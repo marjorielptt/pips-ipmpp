@@ -22,5 +22,7 @@ chmod +x src/configure
 chmod +x src/configurehere
 
 cd src
+#patch dtoa.c -i ../dtoa_patch.txt
+patch makefile.u -i ../makefile_patch.txt
 ./configurehere
 make -j4
