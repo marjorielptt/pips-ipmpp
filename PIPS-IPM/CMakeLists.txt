@@ -12,7 +12,8 @@ if (HAVE_MA57 AND HAVE_METIS)
     add_executable(qpgen-sparse-ma57-mehrotra.exe Core/QpGen/QpGenSparseMa57MehrotraDriver.C)
     target_link_libraries(qpgen-sparse-ma57-mehrotra.exe
       ooqpgensparse ooqpsparse ooqpbase ooqpmehrotra ooqpdense
-      ${MA57_LIBRARY} ${METIS_LIBRARY} ${MATH_LIBS})
+##      ${MA57_LIBRARY} ${METIS_LIBRARY} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${MATH_LIBS})
 
     # add_executable(pipsipm-unitcommit.exe Drivers/unitCommitment.cpp)
     # target_link_libraries(pipsipm-unitcommit.exe
@@ -28,7 +29,8 @@ if (HAVE_MA57 AND HAVE_METIS)
       stochInput ${COIN_LIBS}
       ooqpstoch ooqpstochla ooqpmehrotrastoch
       ooqpgensparse ooqpbase ooqpsparse ooqpdense
-      ${MA57_LIBRARY} ${METIS_LIBRARY}
+##      ${MA57_LIBRARY} ${METIS_LIBRARY}
+      ${HSL_LIBRARY} ${METIS_LIBRARY}
       ${NO_WHOLE_ARCHIVE}
       ${MATH_LIBS})
   endif (HAVE_CLANG)
@@ -48,35 +50,40 @@ if (HAVE_PARDISO)
     add_executable(qpgen-sparse-mehrotra.exe Core/QpGen/QpGenSparseMehrotraDriver.C)
     target_link_libraries(qpgen-sparse-mehrotra.exe
       ooqpgensparse ooqpsparse ooqpbase ooqpmehrotra
-    ${MA27_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+##    ${MA27_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+    ${HSL_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
   endif(HAVE_MA27)
 
   if(HAVE_MA57 AND HAVE_METIS)
     add_executable(qpgen-sparse-ma57-gondzio.exe Core/QpGen/QpGenSparseGondzioDriver.C)
     target_link_libraries(qpgen-sparse-ma57-gondzio.exe
       ooqpgensparse ooqpsparse ooqpbase ooqpgondzio ooqpdense
-      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+##      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
 
     add_executable(pipsipmFromRaw_comm2_schur Drivers/pipsipmFromRaw_comm2_schur.cpp)
     target_link_libraries(pipsipmFromRaw_comm2_schur
       stochInput ${COIN_LIBS}
       ooqpstoch ooqpstochla ooqpmehrotrastoch
       ooqpgensparse ooqpbase ooqpsparse ooqpdense
-      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+##      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
 
     add_executable(pipsipmBatchFromRaw_schur Drivers/pipsipmBatchFromRaw_schur.cpp)
     target_link_libraries(pipsipmBatchFromRaw_schur
       stochInput ${COIN_LIBS}
       ooqpstoch ooqpstochla ooqpmehrotrastoch
       ooqpgensparse ooqpbase ooqpsparse ooqpdense
-      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+##      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
 
     add_executable(pipsipmBatchFromRaw Drivers/pipsipmBatchFromRaw.cpp)
     target_link_libraries(pipsipmBatchFromRaw
       stochInput ${COIN_LIBS}
       ooqpstoch ooqpstochla ooqpmehrotrastoch
       ooqpgensparse ooqpbase ooqpsparse ooqpdense
-      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+##      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
 
     # add_executable(pipsipmFromRaw_schur32 Drivers/pipsipmFromRaw_schur32.cpp)
     # target_link_libraries(pipsipmFromRaw_schur32
@@ -97,21 +104,24 @@ if (HAVE_PARDISO)
     target_link_libraries(ooqpFromRaw
       stochInput ${COIN_LIBS}
       ooqpgensparse ooqpbase ooqpmehrotra ooqpsparse ooqpdense
-      ${MA57_LIBRARY} ${METIS_LIBRARY} ${MA27_LIBRARY} ${MATH_LIBS})
+##      ${MA57_LIBRARY} ${METIS_LIBRARY} ${MA27_LIBRARY} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${MATH_LIBS})
 
     add_executable(pipsipmFromRaw_schur Drivers/pipsipmFromRaw_schur.cpp)
     target_link_libraries(pipsipmFromRaw_schur
       stochInput ${COIN_LIBS}
       ooqpstoch ooqpstochla ooqpmehrotrastoch
       ooqpgensparse ooqpbase ooqpsparse ooqpdense
-      ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+##      ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
 
       add_executable(meanSolveAndRecourseEval Drivers/meanSolveAndRecourseEval.cpp)
       target_link_libraries(meanSolveAndRecourseEval
 	stochInput ${COIN_LIBS}
 	ooqpstoch ooqpstochla ooqpmehrotrastoch
 	ooqpgensparse ooqpbase ooqpmehrotra ooqpsparse ooqpdense
-	${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY}
+##	${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY}
+	${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY}
 	${MATH_LIBS})
 
     endif(HAVE_MA27)
@@ -134,4 +144,5 @@ target_link_libraries(pipsipmFromRaw
     stochInput ${COIN_LIBS}
     ooqpstoch ooqpstochla ooqpmehrotrastoch
     ooqpgensparse ooqpbase ooqpsparse ooqpdense
-    ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY} ${MATH_LIBS})
+##    ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY} ${MATH_LIBS})
+    ${HSL_LIBRARY} ${METIS_LIBRARY} ${MATH_LIBS})

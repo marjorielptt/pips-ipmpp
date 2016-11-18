@@ -19,8 +19,9 @@ target_link_libraries(parmodel1yk
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -45,8 +46,9 @@ target_link_libraries(parmodel1
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}  
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -72,8 +74,9 @@ target_link_libraries(parmodel
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -99,8 +102,9 @@ target_link_libraries(parmodel2
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -126,8 +130,9 @@ target_link_libraries(parmodel3
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -153,8 +158,9 @@ target_link_libraries(parmodel9
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -180,8 +186,9 @@ target_link_libraries(parmodel9_yk
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -207,8 +214,9 @@ target_link_libraries(parleastsquares
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -234,8 +242,9 @@ target_link_libraries(parmodel_lp
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -262,8 +271,9 @@ target_link_libraries(parmodel_1STonly
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -289,8 +299,9 @@ target_link_libraries(parmodelLink
   structStochInfo
   global_var
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}

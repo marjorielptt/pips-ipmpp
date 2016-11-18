@@ -51,7 +51,8 @@ if(HAVE_PETSC)
     nlpbase nlpsparse nlpdense nlpstochla
 	global_var
     ${COIN_LIBS}
-    ${MA27_LIBRARY} ${MA57_LIBRARY}
+##    ${MA27_LIBRARY} ${MA57_LIBRARY}
+    ${HSL_LIBRARY}
     ${UMF_ALLINONE_LIBRARY}
     ${METIS_LIBRARY} ${AMPL_LIBRARY} ${MATH_LIBS}
 #    ${PETSC_LIBRARY}
@@ -74,7 +75,8 @@ if(HAVE_PETSC)
 #	nlpstochla
     ${COIN_LIBS}
     ${AMPL_LIBRARY}
-    ${MA57_LIBRARY}  ${MA27_LIBRARY}
+##    ${MA57_LIBRARY}  ${MA27_LIBRARY}
+    ${HSL_LIBRARY}
 #    ${UMF_ALLINONE_LIBRARY}
 #    ${UMFPACK_LIBRARY_PIPS}
 #    ${AMD_LIBRARY}
@@ -95,7 +97,8 @@ else(HAVE_PETSC)
 	reducedSolverSpecial
 	global_var
 	nlpstoch
-    ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY}
+##    ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY}
+    ${HSL_LIBRARY} ${METIS_LIBRARY}
     ${PARDISO_LIBRARY}
     LU_solvers ${UMF_ALLINONE_LIBRARY}
     ${AMPL_LIBRARY} ${COIN_LIBS} ${MATH_LIBS}
@@ -112,7 +115,8 @@ else(HAVE_PETSC)
 #	nlpstochla
 #	 schurDecompSolver
 #     ReducedSpaceSolver reducedSolverSpecial
-    ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY}
+##    ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY}
+    ${HSL_LIBRARY} ${METIS_LIBRARY}
     ${PARDISO_LIBRARY}
     LU_solvers ${UMF_ALLINONE_LIBRARY}
     ${AMPL_LIBRARY} ${COIN_LIBS} ${MATH_LIBS}
@@ -127,7 +131,8 @@ else(HAVE_PETSC)
     reducedSolverSpecial
     nlpgensparse nlpbase nlpsparse nlpdense
     global_var
-    ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY}
+##    ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY}
+    ${HSL_LIBRARY} ${METIS_LIBRARY}
     ${PARDISO_LIBRARY}
     LU_solvers ${UMF_ALLINONE_LIBRARY}
     ${AMPL_LIBRARY} ${COIN_LIBS} ${MATH_LIBS}
@@ -137,8 +142,8 @@ endif(HAVE_PETSC)
 
 endif(HAVE_PARDISO OR HAVE_MA57)
 
-
-add_library(pipsnlp SHARED Drivers/pipsipmNlp_C_callbacks.cpp)
+##SHARED
+add_library(pipsnlp Drivers/pipsipmNlp_C_callbacks.cpp)
 target_link_libraries(pipsnlp
   #${WHOLE_ARCHIVE}
   updateFromCallBack  
@@ -155,8 +160,9 @@ target_link_libraries(pipsnlp
   nlpstochla	
   reducedSolverSpecial
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
@@ -165,7 +171,8 @@ target_link_libraries(pipsnlp
 
  
 #parallel structure interface 
-add_library(parpipsnlp SHARED Drivers/parallelPipsNlp_C_Callback.cpp)
+##SHARED
+add_library(parpipsnlp Drivers/parallelPipsNlp_C_Callback.cpp)
   target_link_libraries(parpipsnlp
   reducedSolverSpecial
   ${WHOLE_ARCHIVE}
@@ -185,8 +192,9 @@ add_library(parpipsnlp SHARED Drivers/parallelPipsNlp_C_Callback.cpp)
   structStochInfo
   #pipsnlpFLS  
   ${COIN_LIBS}
-  ${MA57_LIBRARY}
-  ${MA27_LIBRARY}
+##  ${MA57_LIBRARY}
+##  ${MA27_LIBRARY}
+  ${HSL_LIBRARY}
   ${UMF_ALLINONE_LIBRARY}
   ${METIS_LIBRARY}
   ${PARDISO_LIBRARY}
