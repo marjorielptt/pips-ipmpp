@@ -19,6 +19,7 @@ ln -s ./${name} ./src
 
 #compile metis
 cd src
+patch Makefile.in -i ../makefile_patch.txt
 sed -i  "s/\bCOPTIONS =/COPTIONS = -fPIC /g" Makefile.in
 make -j4
 
