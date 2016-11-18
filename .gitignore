@@ -47,7 +47,8 @@ install_manifest.txt
 slurm*
 
 # Ignore build directory
-build
+build/*
+!build/install_pips.sh
 SharedLibraries
 build_pips
 
