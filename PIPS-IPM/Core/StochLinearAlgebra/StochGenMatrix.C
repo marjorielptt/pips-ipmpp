@@ -2,7 +2,7 @@
 #include "DoubleMatrixTypes.h"
 #include "StochVector.h"
 #include "SimpleVector.h"
-
+#define PRINT 0
 using namespace std;
 
 StochGenMatrix::StochGenMatrix(int id, 
@@ -18,6 +18,27 @@ StochGenMatrix::StochGenMatrix(int id,
 
   Amat = new SparseGenMatrix(A_m, A_n, A_nnz);
   Bmat = new SparseGenMatrix(B_m, B_n, B_nnz);
+  Blmat = NULL;
+
+  if(mpiComm!=MPI_COMM_NULL) {
+    int size; MPI_Comm_size(MPI_COMM_WORLD, &size);
+    if(size>1) iAmDistrib=1;
+  }
+}
+
+StochGenMatrix::StochGenMatrix(int id,
+			       long long global_m, long long global_n,
+			       int A_m, int A_n, int A_nnz,
+			       int B_m, int B_n, int B_nnz,
+				   int Bl_m, int Bl_n, int Bl_nnz,
+			       MPI_Comm mpiComm_)
+  : id(id), m(global_m), n(global_n),
+    mpiComm(mpiComm_), iAmDistrib(0),
+    workPrimalVec(NULL)
+{
+  Amat = new SparseGenMatrix(A_m, A_n, A_nnz);
+  Bmat = new SparseGenMatrix(B_m, B_n, B_nnz);
+  Blmat = new SparseGenMatrix(Bl_m, Bl_n, Bl_nnz);
 
   if(mpiComm!=MPI_COMM_NULL) {
     int size; MPI_Comm_size(MPI_COMM_WORLD, &size);
@@ -58,6 +79,9 @@ StochGenMatrix::~StochGenMatrix()
 
   if (Bmat)
     delete Bmat;
+
+  if (Blmat)
+    delete Blmat;
 
   if(workPrimalVec)
     delete workPrimalVec;
@@ -127,6 +151,8 @@ void StochGenMatrix::scalarMult( double num)
 {
   Amat->scalarMult(num);
   Bmat->scalarMult(num);
+  if( Blmat ) Blmat->scalarMult(num);
+
   for (size_t it=0; it<children.size(); it++) 
     children[it]->scalarMult(num);
 }
@@ -192,26 +218,51 @@ void StochGenMatrix::mult( double beta,  OoqpVector& y_,
   StochVector & x = dynamic_cast<StochVector&>(x_);
   StochVector & y = dynamic_cast<StochVector&>(y_);
 
-  //check the tree compatibility
-  int nChildren = children.size();
-  assert(y.children.size() - nChildren == 0);
-  assert(x.children.size() - nChildren == 0);
+  //assert tree compatibility
+  assert(y.children.size() - children.size() == 0);
+  assert(x.children.size() - children.size() == 0);
+
+  SimpleVector& xvec = dynamic_cast<SimpleVector&>(*x.vec);
+  SimpleVector& yvec = dynamic_cast<SimpleVector&>(*y.vec);
+#if PRINT
+  xvec[0] = 1.0;
+  xvec[1] = 1.0;
+
+  if( children.size() > 0 )
+  {
+  yvec[0] = 0.0;
+  yvec[1] = 0.0;
+  alpha = 1.0;
+  beta = 1.0;
+  }
+
+#endif
 
   if (0.0 == alpha) {
     y.vec->scale( beta );
+
+    // todo next two lines newly added...are they correct?
+    for(size_t it=0; it<children.size(); it++)
+      children[it]->mult(beta, *y.children[it], alpha, *x.children[it]);
+
     return;
   } else {
     //if( alpha != 1.0 || beta != 1.0 ) {
     //  y.vec->scale( beta/alpha );
     //}
 
-    Bmat->mult(beta, *y.vec, alpha, *x.vec);
+    Bmat->mult(beta, yvec, alpha, xvec);
 
     long long mA, nA; 
     Amat->getSize(mA,nA);
+
+    // not at root?
     if(nA>0) {
-      //not the root
-      Amat->mult(1.0, *y.vec, alpha, *x.parent->vec);
+      Amat->mult(1.0, yvec, alpha, *x.parent->vec);
+
+#if PRINT
+      std::cout << " amat0: " <<  (Amat->M())[0] <<  " bmat1: " <<  (Amat->M())[1] << "\n";
+#endif
     }
 
     //if( 1.0 != alpha ) {
@@ -219,9 +270,108 @@ void StochGenMatrix::mult( double beta,  OoqpVector& y_,
     //}
   }
 
-  for(size_t it=0; it<children.size(); it++)
-    children[it]->mult(beta, *y.children[it], alpha, *x.children[it]);
+#if PRINT
+  std::cout << "mult; id: " << id ;
+  std::cout << " bmat0: " <<  (Bmat->M())[0] <<  " bmat1: " <<  (Bmat->M())[1] << "\n";
+  std::cout << "out: " << yvec[0] << " " << yvec[1] << "\n";
+#endif
+
+
+  /* linking constraints present? */
+  if( Blmat )
+  {
+	//preparations for the parallel case
+	int iAmSpecial = 1;
+	if(iAmDistrib) {
+	  int rank; MPI_Comm_rank(mpiComm, &rank);
+	  if(rank>0) iAmSpecial = 0;
+	}
+
+	SimpleVector& yvecl = dynamic_cast<SimpleVector&>(*y.vecl);
+#if PRINT
+	 yvecl[0] = 0.0;
+	 yvecl[1] = 0.0;
+#endif
+	if( iAmSpecial )
+	  Blmat->mult(beta, yvecl, alpha, xvec);
+	else
+	  yvecl.setToZero();
+
+    for(size_t it=0; it<children.size(); it++)
+	   children[it]->mult2(beta, *y.children[it], alpha, *x.children[it], yvecl);
+
+#if PRINT
+    std::cout << "ylout: " << yvecl[0] << " " << yvecl[1] << "\n";
+#endif
+
+	if(iAmDistrib) {
+	  // sum up linking constraints vectors
+	  int locn=yvecl.length();
+	  double* buffer = new double[locn];
+
+	  MPI_Allreduce(yvecl.elements(), buffer, locn, MPI_DOUBLE, MPI_SUM, mpiComm);
+	  yvecl.copyFromArray(buffer);
+
+	  delete[] buffer;
+    }
+  }
+  else
+  {
+    for(size_t it=0; it<children.size(); it++)
+      children[it]->mult(beta, *y.children[it], alpha, *x.children[it]);
+  }
 }
+
+
+/* mult method for children; needed only for linking constraints */
+void StochGenMatrix::mult2( double beta,  OoqpVector& y_,
+			   double alpha, OoqpVector& x_, OoqpVector& yparentl_ )
+{
+  assert(Blmat != 0);
+
+  StochVector & x = dynamic_cast<StochVector&>(x_);
+  StochVector & y = dynamic_cast<StochVector&>(y_);
+
+  //assert tree compatibility
+  assert(y.children.size() - children.size() == 0);
+  assert(x.children.size() - children.size() == 0);
+
+  if( 0.0 == alpha ) {
+    y.vec->scale( beta );
+    return;
+  }
+
+  SimpleVector& xvec = dynamic_cast<SimpleVector&>(*x.vec);
+  SimpleVector& yvec = dynamic_cast<SimpleVector&>(*y.vec);
+#if PRINT
+  xvec[0] = 1.0;
+  xvec[1] = 1.0;
+
+  yvec[0] = 0.0;
+  yvec[1] = 0.0;
+
+
+	  std::cout << "mult2; id: " << id ;
+	  std::cout << " bmat0: " <<  (Bmat->M())[0] <<  " bmat1: " <<  (Bmat->M())[1] << "\n";
+#endif
+
+  Bmat->mult(beta, yvec, alpha, xvec);
+  Blmat->mult(1.0, yparentl_, alpha, xvec);
+  Amat->mult(1.0, *y.vec, alpha, *x.parent->vec);
+
+  // not implemented
+  assert(children.size() == 0);
+
+#if 0
+  for( size_t it=0; it<children.size(); it++ )
+    children[it]->mult2(beta, *y.children[it], alpha, *x.children[it], yvec);
+#endif
+
+#if PRINT
+  cout << "outchild: " << yvec[0] << " " << yvec[1] << "\n";
+#endif
+}
+
 
 void StochGenMatrix::transMult ( double beta,   OoqpVector& y_,
 				 double alpha,  OoqpVector& x_ )
@@ -229,12 +379,9 @@ void StochGenMatrix::transMult ( double beta,   OoqpVector& y_,
   StochVector & x = dynamic_cast<StochVector&>(x_);
   StochVector & y = dynamic_cast<StochVector&>(y_);
 
-#ifdef DEBUG
-  //check the tree compatibility
-  int nChildren = children.size();
-  assert(y.children.size() == nChildren);
-  assert(x.children.size() == nChildren);
-#endif
+  // assert tree compatibility
+  assert(y.children.size() == children.size());
+  assert(x.children.size() == children.size());
 
   SimpleVector& xvec = dynamic_cast<SimpleVector&>(*x.vec);
   SimpleVector& yvec = dynamic_cast<SimpleVector&>(*y.vec);
@@ -245,21 +392,149 @@ void StochGenMatrix::transMult ( double beta,   OoqpVector& y_,
     int rank; MPI_Comm_rank(mpiComm, &rank);
     if(rank>0) iAmSpecial = 0;
   }
+#if PRINT
+  int rank; MPI_Comm_rank(mpiComm, &rank);
+  cout << "entering!!! rank: " << rank << " children " << children.size() << "\n";
+#endif
 
+  // with linking constraints?
+  if( Blmat )
+  {
+    assert(x.vecl);
+    SimpleVector& xvecl = dynamic_cast<SimpleVector&>(*x.vecl);
+#if PRINT
+  xvec[0] = 1.0;
+  xvec[1] = 1.0;
+  yvec[0] = 0.0;
+  yvec[1] = 0.0;
+  alpha = 1.0;
+  beta = 1.0;
+
+  //cout << "ylength " << yvec.n << " \n";
+  //cout << "xlength " << xvec.n << " \n";
+  xvecl[0] = 1.0;
+  xvecl[1] = 1.0;
+#endif
+
+    if( iAmSpecial )
+    {
+#if PRINT && 0
+	  std::cout << "mult; id: " << id ;
+	  std::cout << "bmat0: " <<  (Bmat->M())[0] <<  "bmat1: " <<  (Bmat->M())[1] << "\n";
+#endif
+      //y_i = beta* y_i  +  alpha* B_i^T* x_i
+      Bmat->transMult(beta, yvec, alpha, xvec);
+
+	  //y_i = y_i  +  alpha* Bl_0^T* xl_i
+	  Blmat->transMult(1.0, yvec, alpha, xvecl);
+    }
+    else
+    {
+      yvec.setToZero();
+    }
+
+    //!opt alloc buffer here and send it through the tree to be used by
+    //!children when MPI_Allreduce
+    //let the children compute their contribution
+    for(size_t it=0; it<children.size(); it++) {
+      children[it]->transMult2(beta, *y.children[it], alpha, *x.children[it], yvec, xvecl);
+    }
+  }
+  else // no linking constraints
+  {
+    if( iAmSpecial )
+      Bmat->transMult(beta, yvec, alpha, xvec);
+    else
+      yvec.setToZero();
+
+    for(size_t it=0; it<children.size(); it++) {
+      children[it]->transMult2(beta, *y.children[it], alpha, *x.children[it], yvec);
+    }
+  }
+
+  if(iAmDistrib) {
+    int locn=yvec.length();
+    double* buffer = new double[locn];
+
+    MPI_Allreduce(yvec.elements(), buffer, locn, MPI_DOUBLE, MPI_SUM, mpiComm);
+    yvec.copyFromArray(buffer);
+
+    delete[] buffer;
+  }
+#if PRINT
+  cout << "leaving!!! rank: " << rank << " mult2outall: " << yvec[0] << " " << yvec[1] << "\n";
+#endif
+}
+
+
+void StochGenMatrix::transMult2 ( double beta,   StochVector& y,
+				  double alpha,  StochVector& x,
+				  OoqpVector& yvecParent, OoqpVector& xvecl)
+{
+  assert(Blmat);
+
+  //assert tree compatibility
+  assert(y.children.size() - children.size() == 0);
+  assert(x.children.size() - children.size() == 0);
+
+  SimpleVector& xvec = dynamic_cast<SimpleVector&>(*x.vec);
+  SimpleVector& yvec = dynamic_cast<SimpleVector&>(*y.vec);
+
+#ifdef DEBUG
+  int nA, mA;
+  Amat->getSize(mA, nA);
+  // this should NOT be the root
+  assert(nA>0);
+#endif
+
+#if PRINT
+  int rank; MPI_Comm_rank(mpiComm, &rank);
+  cout << "child entering rank: " << rank << " children " << children.size() << "\n\n";
+
+  //std::cout << "mult2; id: " << id ;
+  	//  std::cout << "amat0: " <<  (Amat->M())[0] <<  "amat1: " <<  (Amat->M())[1] << "\n";
+
+  	  xvec[0] = 1.0;
+  	  xvec[1] = 1.0;
+
+  	  yvec[0] = 0.0;
+  	  yvec[1] = 0.0;
+#endif
+
+  //do A_i^T x_i and add it to yvecParent which already contains B_0^T x_0
+  Amat->transMult(1.0, yvecParent, alpha, *x.vec);
+
+  //preparations for the parallel case
+  int iAmSpecial = 1;
+  if(iAmDistrib) {
+    int rank; MPI_Comm_rank(mpiComm, &rank);
+    if(rank>0) iAmSpecial = 0;
+  }
+#if PRINT
+  std::cout << "mult2; id: " << id ;
+  std::cout << "bmat0: " <<  (Bmat->M())[0] <<  "bmat1: " <<  (Bmat->M())[1] << "\n";
+#endif
   if(iAmSpecial)
-    //y_i = beta* y_i  +  alpha* B_i^T* x_i
+  {
     Bmat->transMult(beta, yvec, alpha, xvec);
+
+	//y_i = y_i  +  alpha* Bl_i^T* xl_i
+	Blmat->transMult(1.0, yvec, alpha, xvecl);
+  }
   else
     yvec.setToZero();
+  
+  assert(children.size() == 0);
+#if 0
+  for(size_t it=0; it<children.size(); it++)
+    children[it]->transMult2(beta, *y.children[it], 
+			     alpha, *x.children[it],
+			     yvec);
+#endif
 
-
-  //!opt alloc buffer here and send it through the tree to be used by
-  //!children when MPI_Allreduce
-
-  //let the children compute their contribution
-  for(size_t it=0; it<children.size(); it++) {
-      children[it]->transMult2(beta, *y.children[it], alpha, *x.children[it], yvec);
-  }
+#if PRINT
+  cout << "rank: " << rank << " mult2 childout: " << yvec[0] << " " << yvec[1] << "\n";
+#endif
 
   if(iAmDistrib) {
     int locn=yvec.length();
@@ -276,10 +551,9 @@ void StochGenMatrix::transMult2 ( double beta,   StochVector& y,
 				  double alpha,  StochVector& x,
 				  OoqpVector& yvecParent)
 {
-  //check the tree compatibility
-  int nChildren = children.size();
-  assert(y.children.size() - nChildren == 0);
-  assert(x.children.size() - nChildren == 0);
+  //assert tree compatibility
+  assert(y.children.size() - children.size() == 0);
+  assert(x.children.size() - children.size() == 0);
 
   SimpleVector& xvec = dynamic_cast<SimpleVector&>(*x.vec);
   SimpleVector& yvec = dynamic_cast<SimpleVector&>(*y.vec);
@@ -293,7 +567,6 @@ void StochGenMatrix::transMult2 ( double beta,   StochVector& y,
 
   //do A_i^T x_i and add it to yvecParent which already contains B_0^T x_0
   Amat->transMult(1.0, yvecParent, alpha, *x.vec);
-  
 
   //preparations for the parallel case
   int iAmSpecial = 1;
@@ -303,14 +576,16 @@ void StochGenMatrix::transMult2 ( double beta,   StochVector& y,
   }
 
   if(iAmSpecial)
+  {
     //do A_i^T x_i and add it to yvecParent which already contains
     //B_0^T x_0
     Bmat->transMult(beta, yvec, alpha, xvec);
+  }
   else
     yvec.setToZero();
-  
+
   for(size_t it=0; it<children.size(); it++)
-    children[it]->transMult2(beta, *y.children[it], 
+    children[it]->transMult2(beta, *y.children[it],
 			     alpha, *x.children[it],
 			     yvec);
 
@@ -324,8 +599,6 @@ void StochGenMatrix::transMult2 ( double beta,   StochVector& y,
     delete[] buffer;
   }
 }
-
-
 
 
 double StochGenMatrix::abmaxnorm()
@@ -342,6 +615,8 @@ double StochGenMatrix::abmaxnorm()
   }
 
   nrm = max(nrm, max(Amat->abmaxnorm(), Bmat->abmaxnorm()));
+  if( Blmat ) nrm = max(nrm, Blmat->abmaxnorm());
+
   return nrm;
 }
 
@@ -392,6 +667,9 @@ int StochGenMatrix::numberOfNonZeros()
   }
 
   nnz += Amat->numberOfNonZeros() + Bmat->numberOfNonZeros();
+
+  if( Blmat ) nnz += Blmat->numberOfNonZeros();
+
   return nnz;
 }
 

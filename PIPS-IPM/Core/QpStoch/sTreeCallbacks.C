@@ -83,7 +83,31 @@ void sTreeCallbacks::loadLocalSizes()
 // this is usually called before assigning processes
 void sTreeCallbacks::computeGlobalSizes()
 {
-  if (data) {
+   int myrank;
+   MPI_Comm_rank(MPI_COMM_WORLD, &myrank);
+
+  if (data && sTree::isInVector(myrank, myProcs) ) {
+
+    // callback used for sizes?
+    if( data->nCall ) {
+       assert(data->myCall);
+       assert(data->mzCall);
+
+       data->nCall(data->user_data, data->id, &data->n);
+       data->myCall(data->user_data, data->id, &data->my);
+       data->mzCall(data->user_data, data->id, &data->mz);
+
+       if( data->mylCall )
+          data->mylCall(data->user_data, data->id, &data->myl);
+       else
+          data->myl = -1;
+
+       if( data->mzlCall )
+          data->mzlCall(data->user_data, data->id, &data->mzl);
+       else
+          data->myl = -1;
+    }
+
     N  = data->n;
     MY = data->my;
     MZ = data->mz;
@@ -91,10 +115,12 @@ void sTreeCallbacks::computeGlobalSizes()
     NNZQ = data->nnzQ;
     NNZA = data->nnzA;
     NNZB = data->nnzB;
+    NNZBl = data->nnzBl;
     NNZC = data->nnzC;
     NNZD = data->nnzD;
+    NNZDl = data->nnzDl;
   } else {
-    N = MY = MZ = NNZQ = NNZA = NNZB = NNZC = NNZD = 0;
+    N = MY = MZ = NNZQ = NNZA = NNZB = NNZBl = NNZC = NNZD = NNZDl = 0;
   }
   if (tree && np == -1) {
     for(size_t it=0; it<tree->children.size();it++) {
@@ -105,8 +131,10 @@ void sTreeCallbacks::computeGlobalSizes()
       NNZQ += tree->children[it]->nodeInput->nnzQ;
       NNZA += tree->children[it]->nodeInput->nnzA;
       NNZB += tree->children[it]->nodeInput->nnzB;
+      NNZBl += tree->children[it]->nodeInput->nnzBl;
       NNZC += tree->children[it]->nodeInput->nnzC;
       NNZD += tree->children[it]->nodeInput->nnzD;
+      NNZDl += tree->children[it]->nodeInput->nnzDl;
     }
   } else if (fakedata) {
     fakedata->n = fakedata->my = fakedata->mz = fakedata->nnzQ = fakedata->nnzA = fakedata->nnzB = fakedata->nnzC = fakedata->nnzD = 0;	
@@ -117,8 +145,10 @@ void sTreeCallbacks::computeGlobalSizes()
       fakedata->nnzQ += scens[it]->nnzQ;
       fakedata->nnzA += scens[it]->nnzA;
       fakedata->nnzB += scens[it]->nnzB;
+      fakedata->nnzBl += scens[it]->nnzBl;
       fakedata->nnzC += scens[it]->nnzC;
       fakedata->nnzD += scens[it]->nnzD;
+      fakedata->nnzDl += scens[it]->nnzDl;
       real_children[it]->np = np;
     }
     N += fakedata->n;
@@ -127,8 +157,10 @@ void sTreeCallbacks::computeGlobalSizes()
     NNZQ += fakedata->nnzQ;
     NNZA += fakedata->nnzA;
     NNZB += fakedata->nnzB;
+    NNZBl += fakedata->nnzBl;
     NNZC += fakedata->nnzC;
     NNZD += fakedata->nnzD;
+    NNZDl += fakedata->nnzDl;
   }
   for(size_t it=0; it<children.size(); it++) {
     children[it]->np = this->data->n;
@@ -141,8 +173,10 @@ void sTreeCallbacks::computeGlobalSizes()
     NNZQ += ((sTreeCallbacks*)children[it])->NNZQ;
     NNZA += ((sTreeCallbacks*)children[it])->NNZA;
     NNZB += ((sTreeCallbacks*)children[it])->NNZB;
+    NNZBl += ((sTreeCallbacks*)children[it])->NNZBl;
     NNZC += ((sTreeCallbacks*)children[it])->NNZC;
     NNZD += ((sTreeCallbacks*)children[it])->NNZD;
+    NNZDl += ((sTreeCallbacks*)children[it])->NNZDl;
   }
 }
 
@@ -194,7 +228,6 @@ StochSymMatrix* sTreeCallbacks::createQ() const
 
 StochGenMatrix* sTreeCallbacks::createA() const
 {
-
   //is this node a dead-end for this process?
   if(commWrkrs==MPI_COMM_NULL) {
     return new StochGenDummyMatrix(id());
@@ -202,42 +235,80 @@ StochGenMatrix* sTreeCallbacks::createA() const
 
   StochGenMatrix* A = NULL;
   if (!fakedata) {
+
+	 if (data->fnnzBl && data->nnzBl < 0)
+       data->fnnzBl(data->user_data, data->id, &data->nnzBl);
+
+    if (data->nnzA<0)
+      data->fnnzA(data->user_data, data->id, &data->nnzA);
+
+	// are we at the root?
     if (np==-1) {
 
-      //data->fnnzA(data->user_data, data->id, &nnzA);
-      if (data->nnzA<0)
-        data->fnnzA(data->user_data, data->id, &data->nnzA);
       data->nnzB=0;
 
-      //this is the root; populate B with A's data
-      //B_0 is the A_0 from the theoretical form
-      A = new StochGenMatrix(data->id, 
-           N, MY, 
-           data->my, np, data->nnzB,
-           data->my, data->n,  data->nnzA,
-           commWrkrs);
-      //populate the submatrices A and B
-      //data->fA(data->user_data, data->id, A->Amat->krowM(), A->Amat->jcolM(), A->Amat->M());
+      // are there linking constraints?
+      if (data->fnnzBl)
+      {
+    	// populate B with A's data B_0 is the A_0 from the theoretical form; also fill Bl
+    	// (i.e. the first block of linking constraints)
+        A = new StochGenMatrix(data->id,
+             N, MY,
+             data->my, np, data->nnzB,
+             data->my, data->n,  data->nnzA,
+             data->myl, data->n,  data->nnzBl,
+             commWrkrs);
+      }
+      else
+      {
+    	// populate B with A's data B_0 is the A_0 from the theoretical form
+        A = new StochGenMatrix(data->id,
+             N, MY,
+             data->my, np, data->nnzB,
+             data->my, data->n,  data->nnzA,
+             commWrkrs);
+      }
+
+      //populate submatrix B
       data->fA(data->user_data, data->id, A->Bmat->krowM(), A->Bmat->jcolM(), A->Bmat->M());
+
+
+      printf("root  -- my=%d  myl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n",
+        data->my, data->myl, data->n,  np, data->nnzA, data->nnzB, data->nnzBl);
     } else {
 
-      if (data->nnzA<0)
-        data->fnnzA(data->user_data, data->id, &data->nnzA);
       if (data->nnzB<0)
         data->fnnzB(data->user_data, data->id, &data->nnzB);
 
-      A = new StochGenMatrix(data->id, 
-           N, MY, 
-           data->my, np, data->nnzA, 
-           data->my, data->n,  data->nnzB,
-           commWrkrs);
-      //populate the submatrices A and B
+      // are there linking constraints?
+      if (data->fnnzBl)
+      {
+        A = new StochGenMatrix(data->id,
+             N, MY,
+             data->my, np, data->nnzA,
+             data->my, data->n,  data->nnzB,
+	  	     data->myl, data->n,  data->nnzBl,
+             commWrkrs);
+      }
+      else
+      {
+        A = new StochGenMatrix(data->id,
+             N, MY,
+             data->my, np, data->nnzA,
+             data->my, data->n,  data->nnzB,
+             commWrkrs);
+      }
+      //populate the submatrices A, B
       data->fA(data->user_data, data->id, A->Amat->krowM(), A->Amat->jcolM(), A->Amat->M());
       data->fB(data->user_data, data->id, A->Bmat->krowM(), A->Bmat->jcolM(), A->Bmat->M());
 
-      printf("  -- my=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d\n", 
-	     data->my, data->n,  np, data->nnzA, data->nnzB);
+      printf("  -- my=%d  myl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n",
+	     data->my, data->myl, data->n,  np, data->nnzA, data->nnzB, data->nnzBl);
     }
+
+    // populate Bl if existent
+    if (data->fBl)
+      data->fBl(data->user_data, data->id, A->Blmat->krowM(), A->Blmat->jcolM(), A->Blmat->M());
 
     for(size_t it=0; it<children.size(); it++) {
       StochGenMatrix* child = children[it]->createA();
@@ -246,22 +317,6 @@ StochGenMatrix* sTreeCallbacks::createA() const
   } else {
     assert(false);
     return NULL;
-
-//     vector<StochGenMatrix*> v(real_children.size());
-// #ifdef UCTRANS
-//     v[0] = real_children[0]->createA();
-//     for(size_t i = 1; i<real_children.size();i++) v[i] = v[0];
-// #else
-//     for(size_t i = 0; i<real_children.size(); i++) {
-//       v[i] = real_children[i]->createA();
-//     }
-// #endif
-//     A = new StochGenMatrix(v);
-// #ifdef UCTRANS
-//     delete v[0];
-// #else
-//     for(size_t i = 0; i<real_children.size(); i++) delete v[i];
-// #endif
 
   }
   return A;
@@ -274,46 +329,85 @@ StochGenMatrix* sTreeCallbacks::createC() const
     return new StochGenDummyMatrix(id());
 
   printf("Create C\n");
+
   StochGenMatrix* C = NULL;
   if (!fakedata) {
+
+    if (data->fnnzDl && data->nnzDl < 0)
+       data->fnnzDl(data->user_data, data->id, &data->nnzDl);
+
+    if(data->nnzC<0)
+      data->fnnzC(data->user_data, data->id, &data->nnzC);
+
+    // at the root?
     if (np==-1) {
 
-      if(data->nnzC<0)
-        data->fnnzC(data->user_data, data->id, &data->nnzC);
       data->nnzD=0;
       
-      //this is the root; populate D with C's data
-      //D_0 is the C_0 from the theoretical form
-      C = new StochGenMatrix(data->id, 
-           N, MZ, 
-           data->mz, np, data->nnzD, 
-           data->mz, data->n,  data->nnzC, commWrkrs);
+      // are there linking constraints?
+      if (data->fnnzBl)
+      {
+      // populate D with C's data D_0 is the C_0 from the theoretical form; also fill Dl
+      // (i.e. the first block of linking constraints)
+        C = new StochGenMatrix(data->id,
+             N, MZ,
+             data->mz, np, data->nnzD,
+             data->mz, data->n, data->nnzC,
+             data->mzl, data->n, data->nnzDl,
+             commWrkrs);
+      }
+      else
+      {
+        //populate D with C's data
+        //D_0 is the C_0 from the theoretical form
+        C = new StochGenMatrix(data->id,
+             N, MZ,
+             data->mz, np, data->nnzD,
+             data->mz, data->n,  data->nnzC,
+             commWrkrs);
+      }
 
       data->fC(data->user_data, data->id, C->Bmat->krowM(), C->Bmat->jcolM(), C->Bmat->M());
 
-      printf("  -- mz=%d nx=%d   1st stg nx=%d nnzD=%d\n", 
-	     data->mz, data->n,  np, data->nnzC);
+      printf("root  -- mz=%d  mzl=%d nx=%d 1st stg nx=%d nnzD=%d\n",
+	     data->mz, data->mzl, data->n,  np, data->nnzC);
      
     } else {
-      if(data->nnzC<0)
-        data->fnnzC(data->user_data, data->id, &data->nnzC);
+
       if(data->nnzD<0)
         data->fnnzD(data->user_data, data->id, &data->nnzD);
 
-      C = new StochGenMatrix(data->id, 
-           N, MZ, 
-           data->mz, np, data->nnzC, 
-           data->mz, data->n,  data->nnzD,
-           commWrkrs);
+      // are there linking constraints?
+      if (data->fnnzDl)
+      {
+        C = new StochGenMatrix(data->id,
+             N, MZ,
+             data->mz, np, data->nnzC,
+             data->mz, data->n, data->nnzD,
+             data->mzl, data->n, data->nnzDl,
+             commWrkrs);
+      }
+      else
+      {
+        C = new StochGenMatrix(data->id,
+             N, MZ,
+             data->mz, np, data->nnzC,
+             data->mz, data->n, data->nnzD,
+             commWrkrs);
+      }
 
       //populate the submatrices C and D
       data->fC(data->user_data, data->id, C->Amat->krowM(), C->Amat->jcolM(), C->Amat->M());
       data->fD(data->user_data, data->id, C->Bmat->krowM(), C->Bmat->jcolM(), C->Bmat->M());
 
-      printf("  -- mz=%d nx=%d   1st stg nx=%d nnzC=%d nnzD=%d\n", 
-	     data->mz, data->n,  np, data->nnzC, data->nnzD);
+      printf("  -- mz=%d mzl=%d nx=%d  1st stg nx=%d nnzC=%d nnzD=%d, nnzDl=%d\n",
+	     data->mz, data->mzl, data->n,  np, data->nnzC, data->nnzD, data->nnzDl);
     }
       
+    // populate Dl if existent
+    if (data->fDl)
+      data->fDl(data->user_data, data->id, C->Blmat->krowM(), C->Blmat->jcolM(), C->Blmat->M());
+
     for(size_t it=0; it<children.size(); it++) {
       StochGenMatrix* child = children[it]->createC();
       C->AddChild(child);
@@ -321,21 +415,6 @@ StochGenMatrix* sTreeCallbacks::createC() const
   } else {
     assert(false);
     return NULL;
-//     vector<StochGenMatrix*> v(real_children.size());
-// #ifdef UCTRANS
-//     v[0] = real_children[0]->createC();
-//     for(size_t i = 1; i<real_children.size();i++) v[i] = v[0];
-// #else
-//     for(size_t i = 0; i<real_children.size(); i++) {
-//       v[i] = real_children[i]->createC();
-//     }
-// #endif
-//     C = new StochGenMatrix(v);
-// #ifdef UCTRANS
-//     delete v[0];
-// #else
-//     for(size_t i = 0; i<real_children.size(); i++) delete v[i];
-// #endif
   }
   return C;
 }
@@ -350,10 +429,21 @@ int sTreeCallbacks::my() const {
   else return fakedata->my;
 }
 
+int sTreeCallbacks::myl() const {
+  if (data) return data->myl;
+  else return fakedata->myl;
+}
+
 int sTreeCallbacks::mz() const {
   if (data) return data->mz;
   else return fakedata->mz;
 }
+
+int sTreeCallbacks::mzl() const {
+  if (data) return data->mzl;
+  else return fakedata->mzl;
+}
+
 // not sure what this is used for
 int sTreeCallbacks::id() const {
   if (data) return data->id;
@@ -412,11 +502,26 @@ StochVector* sTreeCallbacks::createb() const
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* b = new StochVector(my(), commWrkrs);
-  double* vData = ((SimpleVector*)b->vec)->elements();  
+  int yl = (np == -1) ? myl() : -1;
+
+  StochVector* b = new StochVector(my(), yl, commWrkrs, -1);
+
+  double* vData = ((SimpleVector*)b->vec)->elements();
+  double* vDataLinkCons = NULL;
+
+  if (np == -1 && b->vecl )
+     vDataLinkCons = ((SimpleVector*)b->vecl)->elements();
+
   if (!fakedata) {
     data->fb(data->user_data, data->id, 
        vData, data->my);
+
+    // at root and with linking constraints?
+    if (np == -1 && data->fbl)
+    {
+      assert(vDataLinkCons);
+      data->fbl(data->user_data, data->id, vDataLinkCons, data->myl);
+    }
 
     for(size_t it=0; it<children.size(); it++) {
       StochVector* child = children[it]->createb();
@@ -428,6 +533,13 @@ StochVector* sTreeCallbacks::createb() const
       scens[i]->fb(scens[i]->user_data,scens[i]->id,
         vData+pos, scens[i]->my);
       pos += scens[i]->my;
+    }
+
+    pos = 0;
+    // at root and with linking constraints? todo don't really know whether this is correct
+    if (np == -1 && data->fbl) {
+        assert(vDataLinkCons);
+        scens[0]->fbl(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->myl);
     }
   }
 
@@ -550,11 +662,24 @@ StochVector* sTreeCallbacks::createclow() const
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* clow = new StochVector(mz(), commWrkrs);
-  double* vData = ((SimpleVector*)clow->vec)->elements();  
+  int zl = (np == -1) ? mzl() : -1;
+
+  StochVector* clow = new StochVector(mz(), zl, commWrkrs, -1);
+  double* vData = ((SimpleVector*)clow->vec)->elements();
+  double* vDataLinkCons = NULL;
+
+  if (np == -1 && clow->vecl )
+     vDataLinkCons = ((SimpleVector*)clow->vecl)->elements();
+
   if (!fakedata) {  
-    data->fclow(data->user_data, data->id, 
-         vData, data->mz);
+    data->fclow(data->user_data, data->id, vData, data->mz);
+
+    // at root and with linking constraints?
+    if (np == -1 && data->fdllow)
+    {
+      assert(vDataLinkCons);
+      data->fdllow(data->user_data, data->id, vDataLinkCons, data->mzl);
+    }
 
     for(size_t it=0; it<children.size(); it++) {
       StochVector* child = children[it]->createclow();
@@ -564,9 +689,17 @@ StochVector* sTreeCallbacks::createclow() const
     int pos = 0;
     for(size_t i = 0; i < scens.size(); i++) {
       scens[i]->fclow(scens[i]->user_data, scens[i]->id,
-        vData+pos, scens[i]->mz);
+            vData+pos, scens[i]->mz);
       pos += scens[i]->mz;
     }
+
+    // at root and with linking constraints? todo don't really know whether this is correct
+    if (np == -1 && data->fdllow)
+    {
+        assert(vDataLinkCons);
+        scens[0]->fdllow(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->mzl);
+    }
+
   }
   return clow;
 }
@@ -577,11 +710,24 @@ StochVector* sTreeCallbacks::createiclow() const
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* iclow = new StochVector(mz(), commWrkrs);
+  int zl = (np == -1) ? mzl() : -1;
+
+  StochVector* iclow = new StochVector(mz(), zl, commWrkrs, -1);
   double* vData = ((SimpleVector*)iclow->vec)->elements();  
+  double* vDataLinkCons = NULL;
+
+  if (np == -1 && iclow->vecl )
+    vDataLinkCons = ((SimpleVector*)iclow->vecl)->elements();
+
   if (!fakedata) {
-    data->ficlow(data->user_data, data->id, 
-       vData, data->mz);
+    data->ficlow(data->user_data, data->id,  vData, data->mz);
+
+    // at root and with linking constraints?
+    if (np == -1 && data->fidllow)
+    {
+      assert(vDataLinkCons);
+      data->fidllow(data->user_data, data->id, vDataLinkCons, data->mzl);
+    }
 
     for(size_t it=0; it<children.size(); it++) {
       StochVector* child = children[it]->createiclow();
@@ -594,6 +740,13 @@ StochVector* sTreeCallbacks::createiclow() const
         vData+pos, scens[i]->mz);
       pos += scens[i]->mz;
     }
+
+    // at root and with linking constraints? todo don't really know whether this is correct
+    if (np == -1 && data->fidllow)
+    {
+        assert(vDataLinkCons);
+        scens[0]->fidllow(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->mzl);
+    }
   }
   return iclow;
 }
@@ -604,11 +757,24 @@ StochVector* sTreeCallbacks::createcupp() const
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* cupp = new StochVector(mz(), commWrkrs);
+  int zl = (np == -1) ? mzl() : -1;
+
+  StochVector* cupp = new StochVector(mz(), zl, commWrkrs, -1);
   double* vData = ((SimpleVector*)cupp->vec)->elements();  
-    if (!fakedata) {
-    data->fcupp(data->user_data, data->id, 
-       vData, data->mz);
+  double* vDataLinkCons = NULL;
+
+  if (np == -1 && cupp->vecl)
+    vDataLinkCons = ((SimpleVector*)cupp->vecl)->elements();
+
+  if (!fakedata) {
+    data->fcupp(data->user_data, data->id, vData, data->mz);
+
+    // at root and with linking constraints?
+    if (np == -1 && data->fdlupp)
+    {
+      assert(vDataLinkCons);
+      data->fdlupp(data->user_data, data->id, vDataLinkCons, data->mzl);
+    }
 
     for(size_t it=0; it<children.size(); it++) {
       StochVector* child = children[it]->createcupp();
@@ -622,6 +788,13 @@ StochVector* sTreeCallbacks::createcupp() const
       pos += scens[i]->mz;
     }
 
+    // at root and with linking constraints? todo don't really know whether this is correct
+    if (np == -1 && data->fdlupp)
+    {
+      assert(vDataLinkCons);
+      scens[0]->fdlupp(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->mzl);
+    }
+
   }
   return cupp;
 }
@@ -632,11 +805,25 @@ StochVector* sTreeCallbacks::createicupp() const
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* icupp = new StochVector(mz(), commWrkrs);
-  double* vData = ((SimpleVector*)icupp->vec)->elements();  
+  int zl = (np == -1) ? mzl() : -1;
+
+  StochVector* icupp = new StochVector(mz(), zl, commWrkrs, -1);
+  double* vData = ((SimpleVector*)icupp->vec)->elements();
+  double* vDataLinkCons = NULL;
+
+  if (np == -1 && icupp->vecl)
+     vDataLinkCons = ((SimpleVector*)icupp->vecl)->elements();
+
   if (!fakedata) {
     data->ficupp(data->user_data, data->id, 
        vData, data->mz);
+
+    // at root and with linking constraints?
+    if (np == -1 && data->fidlupp)
+    {
+      assert(vDataLinkCons);
+      data->fidlupp(data->user_data, data->id, vDataLinkCons, data->mzl);
+    }
 
     for(size_t it=0; it<children.size(); it++) {
       StochVector* child = children[it]->createicupp();
@@ -648,6 +835,13 @@ StochVector* sTreeCallbacks::createicupp() const
       scens[i]->ficupp(scens[i]->user_data, scens[i]->id,
         vData+pos, scens[i]->mz);
       pos += scens[i]->mz;
+    }
+
+    // at root and with linking constraints? todo don't really know whether this is correct
+    if (np == -1 && data->fidlupp)
+    {
+      assert(vDataLinkCons);
+      scens[0]->fidlupp(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->mzl);
     }
   }
   return icupp;

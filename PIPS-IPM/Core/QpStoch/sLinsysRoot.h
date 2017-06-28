@@ -53,6 +53,7 @@ class sLinsysRoot : public sLinsys {
   virtual void Ltsolve2( sData *prob, StochVector& x, SimpleVector& xp);
 
   virtual void solveReduced( sData *prob, SimpleVector& b)=0;
+  virtual void solveReducedLinkCons( sData *prob, SimpleVector& b)=0;
 
   virtual void putXDiagonal( OoqpVector& xdiag_ );
   virtual void putZDiagonal( OoqpVector& zdiag );
@@ -69,11 +70,12 @@ class sLinsysRoot : public sLinsys {
 		    int row, int col, 
 		    int rowExtent, int colExtent);
   void submatrixAllReduce(DenseSymMatrix* A, 
-			  int row, int col, int drow, int dcol,
+			  int startRow, int startCol, int nRows, int nCols,
 			  MPI_Comm comm);
  protected: //buffers
 
   OoqpVector* zDiag;
+  OoqpVector* zDiagLinkCons;
   OoqpVector* xDiag;
 
 #ifdef STOCH_TESTING

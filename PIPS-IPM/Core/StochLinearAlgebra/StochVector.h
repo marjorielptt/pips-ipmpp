@@ -15,6 +15,7 @@ protected:
 
 public:
   StochVector( int n, MPI_Comm mpiComm, int isDistributed=-1);
+  StochVector( int n, int nl, MPI_Comm mpiComm, int isDistributed);
   virtual ~StochVector();
 
   void AddChild(StochVector* child);
@@ -22,6 +23,9 @@ public:
 
   /** The data for this node. */
   OoqpVector*               vec;
+
+  /** The linking constraint data for this node. */
+  OoqpVector*               vecl;
 
   /** Children of this node */
   std::vector<StochVector*> children;
@@ -42,10 +46,13 @@ public:
       NO data is copied, for this use one of the 'copy...' functions.
   */
   virtual OoqpVector* dataClone() const;
+  virtual OoqpVector* dataCloneLinkCons() const;
   virtual StochVector* clone() const;
 
   virtual void jointCopyFrom(StochVector& v1, StochVector& v2, StochVector& v3);
+  virtual void jointCopyFromLinkCons(StochVector& vx, StochVector& vy, StochVector& vz);
   virtual void jointCopyTo(StochVector& v1, StochVector& v2, StochVector& v3);
+  virtual void jointCopyToLinkCons(StochVector& vx, StochVector& vy, StochVector& vz);
 
   virtual int isKindOf( int kind );
   virtual void setToZero();

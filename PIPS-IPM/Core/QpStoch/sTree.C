@@ -32,6 +32,16 @@ sTree::~sTree()
     delete children[it];
 }
 
+int sTree::myl() const
+{
+   return -1;
+}
+
+int sTree::mzl() const
+{
+   return -1;
+}
+
 void sTree::assignProcesses(MPI_Comm comm)
 {
   int size;
@@ -68,13 +78,13 @@ void sTree::assignProcesses(MPI_Comm world, vector<int>& processes)
     return;
   }
   //here noProcs >=2 so we have to assign children to them
-
+#if 0
   //what is the load for each children
   vector<double> vecChildNodesLoad(children.size()); 
   for(size_t i=0; i<children.size(); i++) {
     vecChildNodesLoad[i] = children[i]->processLoad();
   }
-
+#endif
   //**** solve the asignment problem ****
   //here we'll have the mapping of children to processes
   vector<vector<int> > mapChildNodesToProcs;
@@ -479,7 +489,10 @@ StochVector* sTree::newDualYVector() const
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* y = new StochVector(my(), commWrkrs);
+  //length of linking part
+  int yl = (np == -1) ? myl() : -1;
+
+  StochVector* y = new StochVector(my(), yl, commWrkrs, -1);
 
   for(size_t it=0; it<children.size(); it++) {
     StochVector* child = children[it]->newDualYVector();
@@ -494,7 +507,11 @@ StochVector* sTree::newDualZVector() const
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* z = new StochVector(mz(), commWrkrs);
+  //length of linking part
+
+  int zl = (np == -1) ? mzl() : -1;
+
+  StochVector* z = new StochVector(mz(), zl, commWrkrs, -1);
 
   for(size_t it=0; it<children.size(); it++) {
     StochVector* child = children[it]->newDualZVector();
@@ -556,7 +573,13 @@ StochVector* sTree::newRhs()
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* rhs = new StochVector(nx() + my() + mz(), commWrkrs);
+  int locmyl = (np == -1) ? myl() : 0;
+  int locmzl = (np == -1) ? mzl() : 0;
+
+  locmyl = max(locmyl, 0);
+  locmzl = max(locmzl, 0);
+
+  StochVector* rhs = new StochVector(nx() + my() + mz() + locmyl + locmzl, commWrkrs);
 
   for(size_t it=0; it<children.size(); it++) {
     StochVector* child = children[it]->newRhs();

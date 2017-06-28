@@ -11,10 +11,29 @@
 #include <math.h>
 
 StochVector::StochVector(int n_, MPI_Comm mpiComm_, int isDistributed/*=-1*/)
+  : OoqpVector(n_), parent(NULL), vecl(NULL), mpiComm(mpiComm_),
+    iAmDistrib(isDistributed)
+{
+  vec = new SimpleVector(n_);
+
+  if(-1==iAmDistrib && MPI_COMM_NULL!=mpiComm) {
+    int size;
+    MPI_Comm_size(mpiComm, &size);
+    iAmDistrib = size==1?0:1;
+  }
+
+}
+
+StochVector::StochVector(int n_, int nl_, MPI_Comm mpiComm_, int isDistributed)
   : OoqpVector(n_), parent(NULL), mpiComm(mpiComm_),
     iAmDistrib(isDistributed)
 {
   vec = new SimpleVector(n_);
+
+  if( nl_ >= 0 )
+    vecl = new SimpleVector(nl_);
+  else
+	 vecl = NULL;
 
   if(-1==iAmDistrib && MPI_COMM_NULL!=mpiComm) {
     int size;
@@ -42,22 +61,37 @@ StochVector::~StochVector()
   for (size_t it=0; it<children.size(); it++)
     delete children[it];
   
-  if (vec)
+  if( vec )
     delete vec;
+
+  if( vecl )
+	 delete vecl;
 }
 
 OoqpVector* StochVector::dataClone() const
 {
+  assert(!vecl);
   OoqpVector* clone = new SimpleVector(vec->length());
+  return clone;
+}
+
+OoqpVector* StochVector::dataCloneLinkCons() const
+{
+  assert(vecl);
+  OoqpVector* clone = new SimpleVector(vecl->length());
   return clone;
 }
 
 StochVector* StochVector::clone() const
 {
-  StochVector* clone = new StochVector(this->vec->length(), mpiComm);
+  StochVector* clone;
+  if( vecl )
+    clone = new StochVector(vec->length(), vecl->length(), mpiComm, -1);
+  else
+	 clone = new StochVector(vec->length(), mpiComm);
 
-  for(size_t it=0; it<this->children.size(); it++) {
-    clone->AddChild(this->children[it]->clone());
+  for(size_t it=0; it<children.size(); it++) {
+    clone->AddChild(children[it]->clone());
   }
   return clone;
 }
@@ -94,6 +128,62 @@ StochVector::jointCopyFrom(StochVector& v1, StochVector& v2, StochVector& v3)
 
 }
 
+void
+StochVector::jointCopyFromLinkCons(StochVector& vx, StochVector& vy, StochVector& vz)
+{
+  SimpleVector& sv  = dynamic_cast<SimpleVector&>(*this->vec);
+  SimpleVector& svx = dynamic_cast<SimpleVector&>(*vx.vec);
+  SimpleVector& svy = dynamic_cast<SimpleVector&>(*vy.vec);
+  SimpleVector& svz = dynamic_cast<SimpleVector&>(*vz.vec);
+
+  int n1 = svx.length();
+  int n2 = svy.length();
+  int n3 = svz.length();
+  int n4 = 0;
+  int n5 = 0;
+
+  assert(n1+n2+n3 <= sv.length());
+  assert(sizeof(double) == sizeof(sv[0]));
+
+  if(n1>0)
+    memcpy(&sv[0], &svx[0], n1*sizeof(double));
+
+  if(n2>0)
+    memcpy(&sv[n1], &svy[0], n2*sizeof(double));
+
+  if(n3>0)
+    memcpy(&sv[n1+n2], &svz[0], n3*sizeof(double));
+
+  if( vy.vecl )
+  {
+    SimpleVector& svyl = dynamic_cast<SimpleVector&>(*vy.vecl);
+    n4 = svyl.length();
+    assert(n4 >= 0);
+
+    if( n4 > 0 );
+      memcpy(&sv[n1+n2+n3], &svyl[0], n4*sizeof(double));
+  }
+
+  if( vz.vecl )
+  {
+    SimpleVector& svzl = dynamic_cast<SimpleVector&>(*vz.vecl);
+    n5 = svzl.length();
+    assert(n5 >= 0);
+
+    if( n5 > 0 );
+      memcpy(&sv[n1+n2+n3+n4], &svzl[0], n5*sizeof(double));
+  }
+
+  assert(n1+n2+n3+n4+n5 == sv.length());
+
+  for(size_t it=0; it<children.size(); it++) {
+    children[it]->jointCopyFromLinkCons(*vx.children[it],
+				*vy.children[it],
+				*vz.children[it]);
+  }
+}
+
+
 void 
 StochVector::jointCopyTo(StochVector& v1, StochVector& v2, StochVector& v3)
 {
@@ -125,6 +215,61 @@ StochVector::jointCopyTo(StochVector& v1, StochVector& v2, StochVector& v3)
   }
 }
 
+void
+StochVector::jointCopyToLinkCons(StochVector& vx, StochVector& vy, StochVector& vz)
+{
+  SimpleVector& sv  = dynamic_cast<SimpleVector&>(*this->vec);
+  SimpleVector& svx = dynamic_cast<SimpleVector&>(*vx.vec);
+  SimpleVector& svy = dynamic_cast<SimpleVector&>(*vy.vec);
+  SimpleVector& svz = dynamic_cast<SimpleVector&>(*vz.vec);
+
+  int n1 = svx.length();
+  int n2 = svy.length();
+  int n3 = svz.length();
+  int n4 = 0;
+  int n5 = 0;
+
+  assert(n1+n2+n3 <= sv.length());
+  assert(sizeof(double) == sizeof(sv[0]));
+
+  if(n1>0)
+    memcpy(&svx[0], &sv[0], n1*sizeof(double));
+
+  if(n2>0)
+    memcpy(&svy[0], &sv[n1], n2*sizeof(double));
+
+  if(n3>0)
+    memcpy(&svz[0], &sv[n1+n2], n3*sizeof(double));
+
+  if( vy.vecl )
+  {
+     SimpleVector& svyl = dynamic_cast<SimpleVector&>(*vy.vecl);
+     n4 = svyl.length();
+     assert(n4 >= 0);
+
+     if( n4 > 0 )
+       memcpy(&svyl[0], &sv[n1+n2+n3], n4*sizeof(double));
+  }
+
+  if( vz.vecl )
+  {
+     SimpleVector& svzl = dynamic_cast<SimpleVector&>(*vz.vecl);
+     n5 = svzl.length();
+     assert(n5>= 0);
+
+     if( n5 > 0 )
+       memcpy(&svzl[0], &sv[n1+n2+n3+n4], n5*sizeof(double));
+  }
+
+  assert(n1+n2+n3+n4+n5 == sv.length());
+
+  for(size_t it=0; it<children.size(); it++) {
+    children[it]->jointCopyToLinkCons(*vx.children[it],
+			      *vy.children[it],
+			      *vz.children[it]);
+  }
+}
+
 
 int StochVector::isKindOf( int kind )
 {
@@ -135,6 +280,8 @@ void StochVector::scale( double alpha )
 {
   vec->scale(alpha);
   
+  if( vecl ) vecl->scale(alpha);
+
   for(size_t it=0; it<children.size(); it++)
     children[it]->scale(alpha);
 }
@@ -142,6 +289,8 @@ void StochVector::scale( double alpha )
 void StochVector::setToZero()
 {
   vec->setToZero();
+
+  if( vecl ) vecl->setToZero();
   
   for(size_t it=0; it<children.size(); it++)
     children[it]->setToZero();
@@ -151,6 +300,8 @@ void StochVector::setToConstant( double c)
 {
   vec->setToConstant(c);
   
+  if( vecl ) vecl->setToConstant(c);
+
   for(size_t it=0; it<children.size(); it++)
     children[it]->setToConstant(c);
 }
@@ -167,7 +318,13 @@ void StochVector::copyFrom( OoqpVector& v_ )
 
   this->vec->copyFrom(*v.vec);
 
-  //check tree compatibility
+  if( this->vecl )
+  {
+     assert(v.vecl);
+     this->vecl->copyFrom(*v.vecl);
+  }
+
+  //assert tree compatibility
   assert(children.size() == v.children.size());
 
   for(size_t it=0; it<children.size(); it++)
@@ -191,6 +348,8 @@ double StochVector::infnorm()
 
   infnrm = max(vec->infnorm(), infnrm);
 
+  if( vecl ) infnrm = max(vecl->infnorm(), infnrm);
+
   return infnrm; 
 }
 
@@ -203,6 +362,8 @@ double StochVector::onenorm()
 {
   double onenrm = vec->onenorm();
 
+  if( vecl ) onenrm += vecl->onenorm();
+
   for(size_t it=0; it<children.size(); it++)
     onenrm += children[it]->onenorm();
 
@@ -211,15 +372,37 @@ double StochVector::onenorm()
   return onenrm; 
 }
 
+
 void StochVector::min( double& m, int& index )
 {
   double lMin; int lInd;
 
   if(NULL==parent) {
     vec->min(m,index);
+    if( vecl )
+    {
+       vecl->min(lMin,lInd);
+       if( lMin < m )
+       {
+          m = lMin;
+          index = lInd + vec->length();
+       }
+    }
   } else {
     vec->min(lMin,lInd);
     
+    if( vecl )
+    {
+       double lMinlink;
+       int lIndlink;
+       vecl->min(lMinlink,lIndlink);
+       if( lMinlink < lMin )
+       {
+          lMin = lMinlink;
+          lInd = lIndlink + vec->length();
+       }
+    }
+
     if(lMin<m) {
       m = lMin;
       index = lInd + parent->n - this->n;
@@ -242,6 +425,14 @@ double StochVector::stepbound(OoqpVector & v_, double maxStep )
   StochVector& v = dynamic_cast<StochVector&>(v_);
 
   double step = this->vec->stepbound(*v.vec, maxStep);
+
+  if( vecl )
+  {
+     assert(v.vecl);
+     double stepl = vecl->stepbound(*v.vecl, maxStep);
+     if( stepl < step )
+        step = stepl;
+  }
 
   //check tree compatibility
   assert(children.size() == v.children.size());
@@ -274,10 +465,22 @@ double StochVector::findBlocking(OoqpVector & wstep_vec,
   StochVector& ustep = dynamic_cast<StochVector&>(ustep_vec);
 
   double step = maxStep;
-  step = w.vec->findBlocking(*wstep.vec, *u.vec, *ustep.vec, step, 
-			      w_elt, wstep_elt, u_elt, ustep_elt, 
-			      first_or_second);
   
+  if( w.vecl )
+  {
+    assert(wstep.vecl);
+    assert(u.vecl);
+    assert(ustep.vecl);
+
+    step = w.vecl->findBlocking(*wstep.vecl, *u.vecl, *ustep.vecl, step,
+                 w_elt, wstep_elt, u_elt, ustep_elt,
+                 first_or_second);
+  }
+
+  step = w.vec->findBlocking(*wstep.vec, *u.vec, *ustep.vec, step,
+			      w_elt, wstep_elt, u_elt, ustep_elt,
+			      first_or_second);
+
   int nChildren=w.children.size();
   //check tree compatibility
   assert( nChildren             - u.children.size() == 0);
@@ -298,7 +501,7 @@ double StochVector::findBlocking(OoqpVector & wstep_vec,
     MPI_Allreduce(&step, &stepG, 1, MPI_DOUBLE, MPI_MIN, mpiComm);
 
     //we prefer a AllReduce instead of a bcast, since the step==stepG m
-    //ay occur for two different processes and a deadlock may occur.
+    //may occur for two different processes and a deadlock may occur.
     double buffer[5]; //0-primal val, 1-primal step, 2-dual value, 3-step, 4-1st or 2nd
     if(step==stepG) {
       buffer[0]=*w_elt; buffer[1]=*wstep_elt; 
@@ -327,6 +530,7 @@ void StochVector::componentMult( OoqpVector& v_ )
   assert(v.children.size() == children.size());
 
   vec->componentMult(*v.vec);
+  if( vecl ) vecl->componentMult(*v.vecl);
 
   for(size_t it=0; it<children.size(); it++) 
     children[it]->componentMult(*v.children[it]);
@@ -338,6 +542,8 @@ void StochVector::componentDiv ( OoqpVector& v_ )
   assert(v.children.size() == children.size());
 
   vec->componentDiv(*v.vec);
+  if( vecl ) vecl->componentDiv(*v.vecl);
+
   for(size_t it=0; it<children.size(); it++) 
     children[it]->componentDiv(*v.children[it]);
 }
@@ -345,6 +551,8 @@ void StochVector::componentDiv ( OoqpVector& v_ )
 void StochVector::scalarMult( double num )
 {
   vec->scalarMult(num);
+  if( vecl ) vecl->scalarMult(num);
+
   for(size_t it=0; it<children.size(); it++) 
     children[it]->scalarMult(num);
 }
@@ -353,6 +561,7 @@ void StochVector::writeToStream( ostream& out ) const
 {
   out << "---" << endl;
   vec->writeToStream(out);
+  if( vecl ) vecl->writeToStream(out);
   out << "~~~" << endl;
   //for(size_t it=0; it<children.size(); it++) 
   //  children[it]->writeToStream(out);
@@ -362,6 +571,7 @@ void StochVector::writefToStream( ostream& out,
 				  const char format[] ) const
 {
   vec->writefToStream(out, format);
+  if( vecl ) vecl->writefToStream(out, format);
 
   for(size_t it=0; it<children.size(); it++) 
     children[it]->writefToStream(out, format);
@@ -374,6 +584,12 @@ void StochVector::axpy  ( double alpha, OoqpVector& x_ )
   assert(x.children.size() == children.size());
 
   vec->axpy(alpha, *x.vec);
+
+  if( vecl )
+  {
+     assert(x.vecl);
+     vecl->axpy(alpha, *x.vecl);
+  }
 
   for(size_t it=0; it<children.size(); it++)
     children[it]->axpy(alpha, *x.children[it]);
@@ -389,6 +605,13 @@ void StochVector::axzpy ( double alpha, OoqpVector& x_, OoqpVector& z_ )
 
   vec->axzpy(alpha, *x.vec, *z.vec);
 
+  if( vecl )
+  {
+     assert(x.vecl);
+     assert(z.vecl);
+     vecl->axzpy(alpha, *x.vecl, *z.vecl);
+  }
+
   for(size_t it=0; it<children.size(); it++)
     children[it]->axzpy(alpha, *x.children[it], *z.children[it]);
 }
@@ -403,6 +626,13 @@ void StochVector::axdzpy( double alpha, OoqpVector& x_, OoqpVector& z_ )
 
   vec->axdzpy(alpha, *x.vec, *z.vec);
 
+  if( vecl )
+  {
+    assert(x.vecl);
+    assert(z.vecl);
+    vecl->axdzpy(alpha, *x.vecl, *z.vecl);
+  }
+
   for(size_t it=0; it<children.size(); it++)
     children[it]->axdzpy(alpha, *x.children[it], *z.children[it]);
 }
@@ -411,6 +641,9 @@ void StochVector::axdzpy( double alpha, OoqpVector& x_, OoqpVector& z_ )
 void StochVector::addConstant( double c )
 {
   vec->addConstant(c);
+
+  if( vecl ) vecl->addConstant(c);
+
   for(size_t it=0; it<children.size(); it++) 
     children[it]->addConstant(c);
 }
@@ -439,6 +672,13 @@ double StochVector::dotProductWith( OoqpVector& v_ )
   }
 
   dotProd += vec->dotProductWith(*v.vec);
+
+  if( vecl )
+  {
+    assert(v.vecl);
+    dotProd += vecl->dotProductWith(*v.vecl);
+  }
+
   return dotProd;
 }
 
@@ -469,12 +709,22 @@ double StochVector::shiftedDotProductWith( double alpha, OoqpVector& mystep_,
 					*yvec.vec,
 					beta, *ystep.vec);
 
+  if( vecl )
+  {
+	 assert(mystep.vecl);
+	 assert(yvec.vecl);
+	 assert(ystep.vecl);
+    dotProd += vecl->shiftedDotProductWith(alpha, *mystep.vecl,  *yvec.vecl, beta, *ystep.vecl);
+  }
+
   return dotProd;
 }
 
 void StochVector::negate()
 {
   vec->negate();
+  if( vecl ) vecl->negate();
+
   for(size_t it=0; it<children.size(); it++) 
     children[it]->negate();
 }
@@ -482,6 +732,8 @@ void StochVector::negate()
 void StochVector::invert()
 {
   vec->invert();
+  if( vecl ) vecl->invert();
+
   for(size_t it=0; it<children.size(); it++) 
     children[it]->invert();
 }
@@ -489,7 +741,7 @@ void StochVector::invert()
 int StochVector::allPositive()
 {
   //!parallel
-  int allPos = vec->allPositive();
+  int allPos = vec->allPositive() && ((vecl != NULL) ? vecl->allPositive() : 1);
   if (!allPos) return 0;
 
   for(size_t it=0; it<children.size() && allPos; it++) 
@@ -504,6 +756,13 @@ int StochVector::matchesNonZeroPattern( OoqpVector& select_ )
   assert(children.size() == select.children.size());
 
   int match = vec->matchesNonZeroPattern(*select.vec);
+
+  if( vecl )
+  {
+     assert(select.vecl);
+     match = match && vecl->matchesNonZeroPattern(*select.vecl);
+  }
+
   if(!match) return 0;
 
   for(size_t it=0; it<children.size() && match; it++) 
@@ -518,6 +777,12 @@ void StochVector::selectNonZeros( OoqpVector& select_ )
   assert(children.size() == select.children.size());
 
   vec->selectNonZeros(*select.vec);
+
+  if( vecl )
+  {
+     assert(select.vecl);
+     vecl->selectNonZeros(*select.vecl);
+  }
 
   for(size_t it=0; it<children.size(); it++) 
     children[it]->selectNonZeros(*select.children[it]);
@@ -538,6 +803,8 @@ long long StochVector::numberOfNonzeros()
   }
   nnz += vec->numberOfNonzeros();
 
+  if( vecl ) nnz += vecl->numberOfNonzeros();
+
   return nnz;
 }
 void StochVector::addSomeConstants( double c, OoqpVector& select_ )
@@ -546,6 +813,12 @@ void StochVector::addSomeConstants( double c, OoqpVector& select_ )
   assert(children.size() == select.children.size());
 
   vec->addSomeConstants(c, *select.vec);
+
+  if( vecl )
+  {
+     assert(select.vecl);
+     vecl->addSomeConstants(c, *select.vecl);
+  }
 
   for(size_t it=0; it<children.size(); it++) 
     children[it]->addSomeConstants(c, *select.children[it]);
@@ -571,6 +844,14 @@ void StochVector::axdzpy( double alpha, OoqpVector& x_,
 
   vec->axdzpy(alpha, *x.vec, *z.vec, *select.vec);
 
+  if( vecl )
+  {
+     assert(x.vecl);
+     assert(z.vecl);
+     assert(select.vecl);
+     vecl->axdzpy(alpha, *x.vecl, *z.vecl, *select.vecl);
+  }
+
   for(size_t it=0; it<children.size(); it++)
     children[it]->axdzpy(alpha, *x.children[it], *z.children[it], *select.children[it]);
 }
@@ -583,6 +864,12 @@ int StochVector::somePositive( OoqpVector& select_ )
   //!parallel stuff needed
 
   int somePos = vec->somePositive(*select.vec);
+
+  if( vecl )
+  {
+    assert(select.vecl);
+    somePos = somePos && vecl->somePositive(*select.vecl);
+  }
 
   for(size_t it=0; it<children.size() && somePos; it++)
     somePos = children[it]->somePositive(*select.children[it]);
@@ -599,6 +886,13 @@ void StochVector::divideSome( OoqpVector& div_, OoqpVector& select_ )
   assert(children.size() == select.children.size());
 
   vec->divideSome(*div.vec, *select.vec);
+
+  if( vecl )
+  {
+     assert(div.vecl);
+     assert(select.vecl);
+     vecl->divideSome(*div.vecl, *select.vecl);
+  }
 
   for(size_t it=0; it<children.size(); it++)
     children[it]->divideSome(*div.children[it], *select.children[it]);

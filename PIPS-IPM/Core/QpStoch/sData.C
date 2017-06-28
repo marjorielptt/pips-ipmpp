@@ -165,6 +165,17 @@ int sData::getLocalmy()
   return my;
 }
 
+int sData::getLocalmyl()
+{
+  long long myl, nxl;
+  StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
+  Ast.Blmat->getSize(myl, nxl);
+  return myl;
+}
+
+
+
+
 int sData::getLocalmz()
 {
   long long mz, nx;
@@ -173,9 +184,41 @@ int sData::getLocalmz()
   return mz;
 }
 
+int sData::getLocalmzl()
+{
+  long long mzl, nxl;
+  StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
+  Cst.Blmat->getSize(mzl, nxl);
+  return mzl;
+}
+
+int sData::getLocalSizes(int& nx, int& my, int& mz, int& myl, int& mzl)
+{
+  long long nxloc, myloc, mzloc, mylloc, mzlloc;
+
+  StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
+  if( Ast.Blmat )
+    Ast.Blmat->getSize(mylloc, nxloc);
+  else
+    mylloc = 0;
+
+  Ast.Bmat->getSize(myloc, nxloc);
+
+  StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
+  if( Cst.Blmat )
+    Cst.Blmat->getSize(mzlloc, nxloc);
+  else
+    mzlloc = 0;
+
+  Cst.Bmat->getSize(mzloc, nxloc);
+
+  nx=nxloc; my=myloc; mz=mzloc; myl=mylloc; mzl=mzlloc;
+  return 0;
+}
+
 int sData::getLocalSizes(int& nx, int& my, int& mz)
 {
-    long long nxll, myll, mzll;
+  long long nxll, myll, mzll;
 
   StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
   Ast.Bmat->getSize(myll, nxll);
@@ -229,6 +272,14 @@ SparseGenMatrix& sData::getLocalB()
   return *Ast.Bmat;
 }
 
+// This is F_i (linking equality matrix):
+SparseGenMatrix& sData::getLocalF()
+{
+  StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
+  return *Ast.Blmat;
+}
+
+
 // low_i <= C_i x_0 + D_i x_i <= upp_i
 
 // This is C_i
@@ -245,6 +296,12 @@ SparseGenMatrix& sData::getLocalD()
   return *Cst.Bmat;
 }
 
+// This is G_i (linking inequality matrix):
+SparseGenMatrix& sData::getLocalG()
+{
+  StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
+  return *Cst.Blmat;
+}
 
 
 void sData::sync()

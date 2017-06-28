@@ -37,8 +37,11 @@ class sData : public QpGenData {
 
   int getLocalnx();
   int getLocalmy();
+  int getLocalmyl();
   int getLocalmz();
+  int getLocalmzl();
   int getLocalSizes(int& nx, int& my, int& mz);
+  int getLocalSizes(int& nx, int& my, int& mz, int& myl, int& mzl);
 
   int getLocalNnz(int& nnzQ, int& nnzB, int& nnzD);
 
@@ -46,8 +49,10 @@ class sData : public QpGenData {
   SparseGenMatrix& getLocalCrossHessian();
   SparseGenMatrix& getLocalA();
   SparseGenMatrix& getLocalB();
+  SparseGenMatrix& getLocalF();
   SparseGenMatrix& getLocalC();
   SparseGenMatrix& getLocalD();
+  SparseGenMatrix& getLocalG();
 
   void sync();
  public:

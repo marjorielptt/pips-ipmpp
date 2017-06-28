@@ -74,9 +74,10 @@ void QpGenResiduals::calcresids(Data *prob_in, Variables *vars_in)
   gap = rQ->dotProductWith(*vars->x); 
 
   prob->ATransmult( 1.0, *rQ, -1.0, *vars->y );
+
   prob->CTransmult( 1.0, *rQ, -1.0, *vars->z );
   //componentNorm = rQ->infnorm();
-  
+
   vars->gamma->selectNonZeros(*ixlow);
   vars->phi->selectNonZeros( *ixupp );
 
@@ -111,8 +112,8 @@ void QpGenResiduals::calcresids(Data *prob_in, Variables *vars_in)
 #ifdef TIMING
   if(0==myRank) cout << " rC norm = " << componentNorm << endl;
 #endif
-  //  cout << " rC norm = " << componentNorm << endl;
-  //if( componentNorm > norm ) norm = componentNorm;
+  // cout << " rC norm = " << componentNorm << endl;
+  // if( componentNorm > norm ) norm = componentNorm;
 
   rz->copyFrom( *vars->z );
 

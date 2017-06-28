@@ -41,13 +41,15 @@ class sTreeCallbacks : public sTree
   StochVector*      createicupp() const;
 
   int nx() const;
-  int my() const; 
+  int my() const;
+  int myl() const;
   int mz() const; 
+  int mzl() const;
   int id() const; 
 
   void computeGlobalSizes();
  public:
-  int NNZA,NNZQ,NNZB,NNZC,NNZD; //global nnz
+  int NNZA,NNZQ,NNZB,NNZBl,NNZC,NNZD,NNZDl; //global nnz
   void loadLocalSizes();
  protected:
   sTreeCallbacks();

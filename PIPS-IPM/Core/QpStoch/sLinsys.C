@@ -7,6 +7,7 @@
 #include "sFactory.h"
 #include "sData.h"
 #include "SparseLinearAlgebraPackage.h"
+#include "math.h"
 
 #ifndef MIN
 #define MIN(a,b) ((a > b) ? b : a)
@@ -101,7 +102,7 @@ void sLinsys::joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
   StochVector& rhs2 = dynamic_cast<StochVector&>(rhs2_in);
   StochVector& rhs3 = dynamic_cast<StochVector&>(rhs3_in);
 
-  rhs.jointCopyFrom(rhs1, rhs2, rhs3);
+  rhs.jointCopyFromLinkCons(rhs1, rhs2, rhs3);
 }
 
 void sLinsys::separateVars( OoqpVector& x_in, OoqpVector& y_in,
@@ -112,7 +113,7 @@ void sLinsys::separateVars( OoqpVector& x_in, OoqpVector& y_in,
   StochVector& z    = dynamic_cast<StochVector&>(z_in);
   StochVector& vars = dynamic_cast<StochVector&>(vars_in);
 
-  vars.jointCopyTo(x, y, z);
+  vars.jointCopyToLinkCons(x, y, z);
 }
 
 
@@ -259,6 +260,72 @@ void sLinsys::addLnizi(sData *prob, OoqpVector& z0_, OoqpVector& zi_)
   C.transMult(1.0, z01, -1.0, zi3);
 }
 
+/** sum up right hand side for (current) scenario i and add it to right hand side of scenario 0 */
+void sLinsys::addLniziLinkCons(sData *prob, OoqpVector& z0_, OoqpVector& zi_, int parentmy, int parentmz)
+{
+  SimpleVector& z0 = dynamic_cast<SimpleVector&>(z0_);
+  SimpleVector& zi = dynamic_cast<SimpleVector&>(zi_);
+
+  solver->Dsolve (zi);
+  solver->Ltsolve(zi);
+
+  SparseGenMatrix& A = prob->getLocalA();
+  SparseGenMatrix& C = prob->getLocalC();
+  SparseGenMatrix& R = prob->getLocalCrossHessian();
+
+  int dummy, nx0;
+  A.getSize(dummy, nx0);
+
+  // todo deleteme
+#if 1
+  int mz, my, test;
+
+  A.getSize(my, test);
+  assert(test == nx0);
+  C.getSize(mz, test);
+  assert(test == nx0);
+
+  assert(mz == locmz);
+  assert(my == locmy);
+#endif
+
+  // zi2, zi3 are just references to fragments of zi
+  SimpleVector zi1 (&zi[0],           locnx);
+  SimpleVector zi2 (&zi[locnx],       locmy);
+  SimpleVector zi3 (&zi[locnx+locmy], locmz);
+  // same for z01 (only the first n0 entries in the output z0 are computed)
+  SimpleVector z01 (&z0[0], nx0);
+
+  R.transMult(1.0, z01, -1.0, zi1);
+  A.transMult(1.0, z01, -1.0, zi2);
+  C.transMult(1.0, z01, -1.0, zi3);
+
+  if( locmyl > 0 )
+  {
+    assert(locmyl >= 0);
+    const int nxMyMz = z0.length() - locmyl - locmzl;
+
+    // todo remove function parameter parentmy parentmz
+    assert(nxMyMz == nx0 + parentmy + parentmz);
+
+    SimpleVector z0myl (&z0[nxMyMz], locmyl);
+    SparseGenMatrix& F = prob->getLocalF();
+    F.mult(1.0, z0myl, -1.0, zi1);
+  }
+
+  if( locmzl > 0 )
+  {
+    assert(locmyl >= 0);
+    const int nxMyMzMyl = z0.length() - locmzl;
+
+    // todo remove function parameter parentmy parentmz
+    assert(nxMyMzMyl == nx0 + parentmy + parentmz + locmyl);
+
+    SimpleVector z0mzl (&z0[nxMyMzMyl], locmzl);
+    SparseGenMatrix& G = prob->getLocalG();
+    G.mult(1.0, z0mzl, -1.0, zi1);
+  }
+}
 
 
 void sLinsys::solveCompressed( OoqpVector& rhs_ )
@@ -298,7 +365,7 @@ void sLinsys::LniTransMult(sData *prob,
   assert(nx0 <= x.length());
 
   N = locnx+locmy+locmz;
-  assert( y.length() == N);
+  assert(y.length() == N);
   
   //!memopt
   SimpleVector LniTx(N);
@@ -313,13 +380,35 @@ void sLinsys::LniTransMult(sData *prob,
   R.mult(0.0, LniTx1, 1.0, x1);
   A.mult(0.0, LniTx2, 1.0, x1);
   C.mult(0.0, LniTx3, 1.0, x1);
- 
-  solver->Lsolve(LniTx); 
+
+  if( locmyl > 0 )
+  {
+	 int nxMyMzP = x.length() - locmyl - locmzl;
+
+	 SparseGenMatrix& F = prob->getLocalF();
+    SimpleVector xlink(&x[nxMyMzP], locmyl);
+
+    F.transMult(1.0, LniTx1, 1.0, xlink);
+  }
+
+  if( locmzl > 0 )
+  {
+    int nxMyMzMylP = x.length() - locmzl;
+
+    SparseGenMatrix& G = prob->getLocalG();
+    SimpleVector xlink(&x[nxMyMzMylP], locmzl);
+
+    G.transMult(1.0, LniTx1, 1.0, xlink);
+  }
+
+  solver->Lsolve(LniTx);
   solver->Dsolve(LniTx);
 
-  y.axpy(alpha,LniTx); 
- 
+  y.axpy(alpha,LniTx);
+
 }
+
+
 /*
  * Computes res += [0 A^T C^T ]*inv(KKT)*[0;A;C] x
  */
@@ -446,51 +535,152 @@ void sLinsys::addTermToSchurResidual(sData* prob,
 /* this is the original code that was doing one column at a time. */
 
 void sLinsys::addTermToDenseSchurCompl(sData *prob, 
-				       DenseSymMatrix& SC) 
+				       DenseSymMatrix& SC, int deleteme)
 {
   SparseGenMatrix& A = prob->getLocalA();
   SparseGenMatrix& C = prob->getLocalC();
+  SparseGenMatrix& F = prob->getLocalF();
+  SparseGenMatrix& G = prob->getLocalG();
   SparseGenMatrix& R = prob->getLocalCrossHessian();
 
-  int N, nxP, NP;
-  A.getSize(N, nxP); assert(N==locmy);
-  NP = SC.size(); assert(NP>=nxP);
+  int N, nxP;
+  A.getSize(N, nxP);
 
-  if(nxP==-1) C.getSize(N,nxP);
-  if(nxP==-1) nxP = NP;
+  assert(N==locmy);
+  assert(locmyl >= 0);
+  assert(locmzl >= 0);
+
+  const int NP = SC.size();
+  assert(NP>=nxP);
+
+  const int nxMyP = NP - locmyl - locmzl;
+  const int nxMyMzP = NP - locmzl;
+
+  assert((deleteme + nxP + locmyl + locmzl) == NP);
+  assert(nxMyP == (nxP + deleteme));
+
+  if(nxP==-1)
+    C.getSize(N,nxP);
+
+  if(nxP==-1)
+    nxP = NP;
+
   N = locnx+locmy+locmz;
 
   SimpleVector col(N);
 
+  const int withMyl = (locmyl > 0);
+  const int withMzl = (locmzl > 0);
+
   for(int it=0; it<nxP; it++) {
-    
+
     double* pcol = &col[0];
     for(int it1=0; it1<locnx; it1++) pcol[it1]=0.0;
 
     R.fromGetDense(0, it, &col[0],           1, locnx, 1);
-    A.fromGetDense(0, it, &col[locnx],       1, locmy, 1);    
+    A.fromGetDense(0, it, &col[locnx],       1, locmy, 1);
     C.fromGetDense(0, it, &col[locnx+locmy], 1, locmz, 1);
 
     solver->solve(col);
 
     //here we have colGi = inv(H_i)* it-th col of Gi^t
-     //now do colSC = Gi * inv(H_i)* it-th col of Gi^t
+    //now do colSC = Gi * inv(H_i)* it-th col of Gi^t
 
-
- 
     // SC+=R*x
-    R.transMult( 1.0, &SC[it][0],     1,
-     		 -1.0, &col[0],      1);
+    R.transMult( 1.0, &SC[it][0],     1,  -1.0, &col[0],      1);
 
     // SC+=At*y
-     A.transMult( 1.0, &SC[it][0],   1,  
-		  -1.0, &col[locnx],  1);
+    A.transMult( 1.0, &SC[it][0],     1,  -1.0, &col[locnx],  1);
 
     // SC+=Ct*z
-    C.transMult( 1.0, &SC[it][0],   1,
-		 -1.0, &col[locnx+locmy], 1);
+    C.transMult( 1.0, &SC[it][0],     1,  -1.0, &col[locnx+locmy], 1);
 
+    // do we have linking equality constraints? If so, set SC+=F*x
+    if( withMyl )
+       F.mult( 1.0, &SC[it][nxMyP],     1, -1.0, &col[0],      1);
+
+    // do we have linking inequality constraints? If so, set SC+=G*x
+    if( withMzl )
+       G.mult( 1.0, &SC[it][nxMyMzP],     1,  -1.0, &col[0],      1);
   }
+
+  // do we have linking equality constraints?
+  if( withMyl )
+  {
+    // do column-wise multiplication for columns containing Ft (F transposed)
+    for(int it=0; it<locmyl; it++) {
+
+      double* pcol = &col[0];
+
+      // get it'th column from Ft (i.e., it'th row from F)
+      F.fromGetDense(it, 0, &col[0],           1, 1, locnx);
+
+      for(int it1=locnx; it1 < locnx+locmy+locmz; it1++) pcol[it1]=0.0;
+
+      solver->solve(col);
+
+      R.transMult( 1.0, &SC[it + nxMyP][0],   1,  -1.0, &col[0],      1);
+      A.transMult( 1.0, &SC[it + nxMyP][0],   1,  -1.0, &col[locnx],  1);
+      C.transMult( 1.0, &SC[it + nxMyP][0],   1,  -1.0, &col[locnx+locmy], 1);
+
+      // here we have colGi = inv(H_i)* (it + locnx + locmy)-th col of Gi^t
+      // now do colSC = Gi * inv(H_i)* (it + locnx + locmy)-th col of Gi^t
+
+      F.mult( 1.0, &SC[it + nxMyP][nxMyP],   1, -1.0, &col[0],  1);
+
+      if( withMzl )
+         G.mult( 1.0, &SC[it + nxMyP][nxMyMzP],   1, -1.0, &col[0],  1);
+    }
+  }
+
+  // do we have linking inequality constraints?
+  if( withMzl )
+  {
+    // do column-wise multiplication for columns containing Gt (G transposed)
+    for(int it=0; it<locmzl; it++) {
+
+      double* pcol = &col[0];
+
+      // get it'th column from Gt (i.e., it'th row from G)
+      G.fromGetDense(it, 0, &col[0],           1, 1, locnx);
+
+      for(int it1=locnx; it1 < locnx+locmy+locmz; it1++) pcol[it1]=0.0;
+
+      solver->solve(col);
+
+      R.transMult( 1.0, &SC[it + nxMyMzP][0],   1,  -1.0, &col[0],      1);
+      A.transMult( 1.0, &SC[it + nxMyMzP][0],   1,  -1.0, &col[locnx],  1);
+      C.transMult( 1.0, &SC[it + nxMyMzP][0],   1,  -1.0, &col[locnx+locmy], 1);
+
+      // here we have colGi = inv(H_i)* (it + locnx + locmy + locmyl)-th col of Gi^t
+      // now do colSC = Gi * inv(H_i)* (it + locnx + locmy + locmyl)-th col of Gi^t
+
+      if( withMyl )
+        F.mult( 1.0, &SC[it + nxMyMzP][nxMyP],   1,  -1.0, &col[0],  1);
+
+      G.mult( 1.0, &SC[it + nxMyMzP][nxMyMzP],   1,  -1.0, &col[0],  1);
+    }
+  }
+
+// todo
+#if 0
+  for( int k = 0; k < NP; k++)
+  {
+  	   for( int k2 = 0; k2 < NP; k2++)
+       cout << "SC[" << k << "][" << k2 << "] = " << SC[k][k2] <<"   ";
+  	   cout << endl;
+  }
+#endif
+
+
+  // assert symmetry todo delete
+
+#if 0
+  const double epsilon = .0001;
+  for( int k = 0; k < NP; k++)
+ 	   for( int k2 = 0; k2 < NP; k2++)
+ 	       assert(fabs(SC[k][k2] - SC[k2][k]) <= epsilon);
+#endif
 }
  
 #include <set>

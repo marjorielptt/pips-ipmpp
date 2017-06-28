@@ -22,10 +22,11 @@ extern int gOuterSolve;
 sLinsysRootAug::sLinsysRootAug(sFactory * factory_, sData * prob_)
   : sLinsysRoot(factory_, prob_), CtDC(NULL)
 { 
-  prob_->getLocalSizes(locnx, locmy, locmz);
+  prob_->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
   kkt = createKKT(prob_);
   solver = createSolver(prob_, kkt);
-  redRhs = new SimpleVector(locnx+locmy+locmz);
+  assert(locmyl >= 0 && locmzl >= 0);
+  redRhs = new SimpleVector(locnx+locmy+locmz+locmyl+locmzl);
 };
 
 sLinsysRootAug::sLinsysRootAug(sFactory* factory_,
@@ -36,6 +37,8 @@ sLinsysRootAug::sLinsysRootAug(sFactory* factory_,
 			       OoqpVector* rhs_)
   : sLinsysRoot(factory_, prob_, dd_, dq_, nomegaInv_, rhs_), CtDC(NULL)
 { 
+  assert(locmyl == 0 && locmzl == 0);
+
   kkt = createKKT(prob_);
   solver = createSolver(prob_, kkt);
   redRhs = new SimpleVector(locnx+locmy+locmz);
@@ -51,7 +54,7 @@ sLinsysRootAug::~sLinsysRootAug()
 SymMatrix* 
 sLinsysRootAug::createKKT(sData* prob)
 {
-  int n = locnx+locmy;
+  int n = locnx + locmy + locmyl + locmzl;
   return new DenseSymMatrix(n);
 }
 
@@ -85,7 +88,7 @@ void sLinsysRootAug::solveReduced( sData *prob, SimpleVector& b)
   troot_total=tchild_total=tcomm_total=0.0; 
 #endif
 
-  assert(locnx+locmy+locmz==b.length());
+  assert(locnx+locmy+locmz == b.length());
   SimpleVector& r = (*redRhs);
   assert(r.length() <= b.length());
   SparseGenMatrix& C = prob->getLocalD();
@@ -152,6 +155,111 @@ void sLinsysRootAug::solveReduced( sData *prob, SimpleVector& b)
 	 << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << endl;
 #endif
 }
+
+void sLinsysRootAug::solveReducedLinkCons( sData *prob, SimpleVector& b)
+{
+  int myRank; MPI_Comm_rank(mpiComm, &myRank);
+
+#ifdef TIMING
+  t_start=MPI_Wtime();
+  troot_total=tchild_total=tcomm_total=0.0;
+#endif
+  assert(locmyl >= 0 && locmzl >= 0);
+
+  assert(locnx+locmy+locmz+locmyl+locmzl == b.length());
+  SimpleVector& r = (*redRhs);
+
+  assert(r.length() == b.length());
+  SparseGenMatrix& C = prob->getLocalD();
+
+  ///////////////////////////////////////////////////////////////////////
+  // LOCAL SOLVE
+  ///////////////////////////////////////////////////////////////////////
+
+  ///////////////////////////////////////////////////////////////////////
+  // b=[b1;b2;b3;b4;b5] is a locnx+locmy+locmz+locmyl+locmz vector
+  // the new rhs should be
+  //           r = [b1-C^T*(zDiag)^{-1}*b3; b2; b4; b5]
+  ///////////////////////////////////////////////////////////////////////
+
+  //copy all elements from b into r except for the the residual values corresponding to z0
+  assert(locnx+locmy > 0);
+  assert(sizeof( double ) == sizeof(r[0]));
+
+
+  memcpy( &r[0], &b[0], (locnx+locmy) * sizeof( double ) );
+  if( locmyl > 0 )
+     memcpy( &r[locnx+locmy], &b[locnx+locmy+locmz], locmyl * sizeof( double ) );
+  if( locmzl > 0 )
+     memcpy( &r[locnx+locmy+locmyl], &b[locnx+locmy+locmz+locmyl], locmzl * sizeof( double ) );
+
+  // aliases to parts (no mem allocations)
+  SimpleVector r2(&r[locnx],       locmy);
+  SimpleVector r1(&r[0],           locnx);
+
+  ///////////////////////////////////////////////////////////////////////
+  // compute r1 = b1 - C^T*(zDiag)^{-1}*b3
+  ///////////////////////////////////////////////////////////////////////
+  if(locmz>0) {
+    memcpy( &r[locnx+locmy+locmyl+locmzl], &b[locnx+locmy], locmz * sizeof( double ) );
+	 SimpleVector b3copy(&r[locnx+locmy+locmyl+locmzl], locmz); // b3copy is used as a temp buffer for b3
+    assert(b3copy.length() == zDiag->length());
+    b3copy.componentDiv(*zDiag);
+    C.transMult(1.0, r1, -1.0, b3copy);
+  }
+  ///////////////////////////////////////////////////////////////////////
+  // r contains all the stuff -> solve for it
+  ///////////////////////////////////////////////////////////////////////
+
+  if(gInnerSCsolve==0) {
+    // Option 1. - solve with the factors
+    solver->Dsolve(r);
+  } else if(gInnerSCsolve==1) {
+    // Option 2 - solve with the factors and perform iter. ref.
+    solveWithIterRef(prob, r);
+  } else {
+    assert(gInnerSCsolve==2);
+    // Option 3 - use the factors as preconditioner and apply BiCGStab
+    solveWithBiCGStab(prob, r);
+  }
+  ///////////////////////////////////////////////////////////////////////
+  // r is the sln to the reduced system
+  // the sln to the aug system should be
+  //      x = [r1; r2;  (zDiag)^{-1} * (b3-C*r1);
+  ///////////////////////////////////////////////////////////////////////
+  SimpleVector b1(&b[0],           locnx);
+  SimpleVector b2(&b[locnx],       locmy);
+  SimpleVector b3(&b[locnx+locmy], locmz);
+
+  b1.copyFrom(r1);
+  b2.copyFrom(r2);
+
+  if(locmz>0) {
+    C.mult(1.0, b3, -1.0, r1);
+    b3.componentDiv(*zDiag);
+  }
+
+  if( locmyl > 0 )
+  {
+    SimpleVector rmyl(&r[locnx+locmy], locmyl);
+    SimpleVector b4(&b[locnx+locmy+locmz], locmyl);
+    b4.copyFrom(rmyl);
+  }
+
+  if( locmzl > 0 )
+  {
+    SimpleVector rmzl(&r[locnx+locmy+locmyl], locmzl);
+    SimpleVector b5(&b[locnx+locmy+locmz+locmyl], locmzl);
+    b5.copyFrom(rmzl);
+  }
+
+#ifdef TIMING
+  if(myRank==0 && gInnerSCsolve>=1)
+    cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
+	 << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << endl;
+#endif
+}
+
 
 /** rxy = beta*rxy + alpha * SC * x */
 void sLinsysRootAug::SCmult( double beta, SimpleVector& rxy, 
@@ -651,7 +759,7 @@ void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
 
 void sLinsysRootAug::finalizeKKT(sData* prob, Variables* vars)
 {
-  int j, p, pend; double val;
+  int j, p, pend;
 
   stochNode->resMon.recFactTmLocal_start();
   stochNode->resMon.recSchurMultLocal_start();
@@ -667,6 +775,7 @@ void sLinsysRootAug::finalizeKKT(sData* prob, Variables* vars)
   //////////////////////////////////////////////////////
 
 
+
   /////////////////////////////////////////////////////////////
   // update the KKT with Q (DO NOT PUT DIAG)
   /////////////////////////////////////////////////////////////
@@ -677,7 +786,7 @@ void sLinsysRootAug::finalizeKKT(sData* prob, Variables* vars)
     for(p=krowQ[i]; p<pend; p++) {
       j = jcolQ[p]; 
       if(i==j) continue;
-      val = dQ[p];
+      double val = dQ[p];
       dKkt[i][j] += val;
       dKkt[j][i] += val;
     }
@@ -718,6 +827,69 @@ void sLinsysRootAug::finalizeKKT(sData* prob, Variables* vars)
   if(locmy>0)
     kktd->symAtPutSubmatrix( locnx, 0, prob->getLocalB(), 0, 0, locmy, locnx, 1);
   //prob->getLocalB().getStorageRef().dump("stage1eqmat2.dump");
+
+
+  /////////////////////////////////////////////////////////////
+  // update the KKT with F
+  /////////////////////////////////////////////////////////////
+  if( locmyl > 0 )
+  {
+    SparseGenMatrix& F = prob->getLocalF();
+    double* dF = F.M();
+    int* krowF = F.krowM();
+    int* jcolF = F.jcolM();
+
+    int iKkt = locnx + locmy;
+    for( int i = 0; i < locmyl; ++i, ++iKkt ) {
+
+      for( p = krowF[i], pend = krowF[i+1]; p < pend; ++p ) {
+        j = jcolF[p];
+        double val = dF[p];
+        dKkt[iKkt][j] += val;
+        dKkt[j][iKkt] += val;
+      }
+    }
+#if 0
+    const double epsilon = .0001;
+    // assert symmetry todo delete
+    for( int k = 0; k < locnx + locmy + locmyl + locmzl; k++)
+   	   for( int k2 = 0; k2 < locnx + locmy + locmyl + locmzl; k2++)
+   	      assert(fabs(dKkt[k][k2] - dKkt[k2][k]) <= epsilon);
+#endif
+  }
+
+  /////////////////////////////////////////////////////////////
+  // update the KKT with G and put z diagonal
+  /////////////////////////////////////////////////////////////
+  if( locmzl > 0 )
+  {
+    SparseGenMatrix& G = prob->getLocalG();
+    assert(zDiagLinkCons);
+    SimpleVector& szDiagLinkCons = dynamic_cast<SimpleVector&>(*zDiagLinkCons);
+
+    double* dG = G.M();
+    int* krowG = G.krowM();
+    int* jcolG = G.jcolM();
+
+    int iKkt = locnx + locmy + locmyl;
+    for( int i = 0; i < locmzl; ++i, ++iKkt ) {
+
+      dKkt[iKkt][iKkt] += szDiagLinkCons[i];
+      for( p = krowG[i], pend = krowG[i+1]; p < pend; ++p ) {
+        j = jcolG[p];
+        double val = dG[p];
+        dKkt[iKkt][j] += val;
+        dKkt[j][iKkt] += val;
+      }
+    }
+#if 0
+    // assert symmetry todo delete
+    const double epsilon = .0001;
+    for( int k = 0; k < locnx + locmy + locmyl + locmzl; k++)
+         for( int k2 = 0; k2 < locnx + locmy + locmyl + locmzl; k2++)
+             assert(fabs(dKkt[k][k2] - dKkt[k2][k]) <= epsilon);
+#endif
+  }
 
   /////////////////////////////////////////////////////////////
   // update the KKT zeros for the lower right block 

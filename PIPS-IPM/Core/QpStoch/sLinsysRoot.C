@@ -110,10 +110,21 @@ void sLinsysRoot::factor2(sData *prob, Variables *vars)
 
     children[c]->stochNode->resMon.recFactTmChildren_start();    
     //---------------------------------------------
-    children[c]->addTermToDenseSchurCompl(prob->children[c], kktd);
+    children[c]->addTermToDenseSchurCompl(prob->children[c], kktd, locmy);
     //---------------------------------------------
     children[c]->stochNode->resMon.recFactTmChildren_stop();
   }
+
+#if 0
+  // todo deleteme
+  cout << "dkkt after:" <<  endl;
+  for( int k = 0; k < locnx + locmy + locmyl + locmzl; k++)
+  {
+    	   for( int k2 = 0; k2 < locnx + locmy + locmyl + locmzl; k2++)
+      cout << "Kkt[" << k << "][" << k2 << "] = " << kktd[k][k2] <<"     ";
+ 	   cout << endl;
+  }
+#endif
 
 #ifdef TIMING
   MPI_Barrier(MPI_COMM_WORLD);
@@ -123,9 +134,19 @@ void sLinsysRoot::factor2(sData *prob, Variables *vars)
  #ifdef TIMING
   stochNode->resMon.recReduceTmLocal_stop();
 #endif  
+
+#if 0
+  // todo deleteme
+  cout << "dkkt after ALL REDUCE:" <<  endl <<  endl;
+  for( int k = 0; k < locnx + locmy + locmyl + locmzl; k++)
+  {
+    	   for( int k2 = 0; k2 < locnx + locmy + locmyl + locmzl; k2++)
+      cout  << "[" << k << "][" << k2 << "] = " << kktd[k][k2] <<"             ";
+ 	   cout << endl;
+  }
+#endif
+
   finalizeKKT(prob, vars);
-  
-  //printf("(%d, %d) --- %f\n", PROW,PCOL, kktd[PROW][PCOL]);
 
   factorizeKKT();
 
@@ -179,6 +200,7 @@ void sLinsysRoot::Lsolve(sData *prob, OoqpVector& x)
   // Do the Schur compl and L0\b0
 
   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*b.vec);
+  assert(!b.vecl);
 
   //this code actually works on a single CPU too :)
   if (iAmDistrib) {
@@ -187,8 +209,9 @@ void sLinsysRoot::Lsolve(sData *prob, OoqpVector& x)
     if(myRank>0) {
       b0.setToZero();
     }
-  } //else b0.writeToStream(cout);
+  }
 
+  // compute B_i^T rhs_i and add it up
 
   for(size_t it=0; it<children.size(); it++) {
 #ifdef TIMING
@@ -201,7 +224,8 @@ void sLinsysRoot::Lsolve(sData *prob, OoqpVector& x)
     //SimpleVector tmp(zi.length());
     //tmp.copyFromArray(zi.elements());
     //children[it]->addLnizi(prob->children[it], b0, tmp);
-    children[it]->addLnizi(prob->children[it], b0, zi);
+    children[it]->addLniziLinkCons(prob->children[it], b0, zi, locmy, locmz);
+
 #ifdef TIMING
     children[it]->stochNode->resMon.recLsolveTmChildren_stop();
 #endif
@@ -337,7 +361,9 @@ void sLinsysRoot::Dsolve( sData *prob, OoqpVector& x )
   stochNode->resMon.eDsolve.clear();
   stochNode->resMon.recDsolveTmLocal_start();
 #endif
-  solveReduced(prob, b0);
+
+  solveReducedLinkCons(prob, b0);
+
 #ifdef TIMING
   stochNode->resMon.recDsolveTmLocal_stop();
 #endif
@@ -414,6 +440,7 @@ void sLinsysRoot::putZDiagonal( OoqpVector& zdiag_ )
 
   //kkt->atPutDiagonal( locnx+locmy, *zdiag.vec );
   zDiag = zdiag.vec;
+  zDiagLinkCons = zdiag.vecl;
 
   // propagate it to the subtree
   for(size_t it=0; it<children.size(); it++)
@@ -477,7 +504,28 @@ void sLinsysRoot::reduceKKT()
   DenseSymMatrix* kktd = dynamic_cast<DenseSymMatrix*>(kkt); 
 
   //parallel communication
-  if(iAmDistrib) submatrixAllReduce(kktd, 0, 0, locnx, locnx, mpiComm);
+  if (iAmDistrib) {
+    submatrixAllReduce(kktd, 0, 0, locnx, locnx, mpiComm);
+	if( locmyl > 0 || locmzl > 0 )
+	{
+	   int locNxMy = locnx + locmy;
+	   int locNxMyMylMzl = locnx + locmy + locmyl + locmzl;
+
+	   assert(kktd->size() == locNxMyMylMzl);
+
+	   // reduce upper right part
+	   submatrixAllReduce(kktd, 0, locNxMy, locnx, locmyl + locmzl, mpiComm);
+
+	   // preserve symmetry todo memopt!
+	   double ** M = kktd->mStorage->M;
+	   for( int k = locNxMy; k < locNxMyMylMzl; k++ )
+		  for( int k2 = 0; k2 < locnx; k2++ )
+		    M[k][k2] = M[k2][k];
+
+	   // reduce lower diagonal part
+	   submatrixAllReduce(kktd, locNxMy, locNxMy, locmyl + locmzl, locmyl + locmzl, mpiComm);
+	}
+  }
 }
 
 
@@ -535,27 +583,32 @@ void sLinsysRoot::myAtPutZeros(DenseSymMatrix* mat)
 
 
 #define CHUNK_SIZE 1024*1024*64 //doubles  = 128 MBytes (maximum)
+// todo delete
+#if 0
 void sLinsysRoot::submatrixAllReduce(DenseSymMatrix* A, 
 				     int row, int col, int drow, int dcol,
 				     MPI_Comm comm)
 {
   double ** M = A->mStorage->M;
   int n = A->mStorage->n;
-#ifdef DEBUG 
+
   assert(n >= row+drow);
   assert(n >= col+dcol);
-#endif
+
   int iErr;
   int chunk_size = CHUNK_SIZE / n * n; 
   chunk_size = min(chunk_size, n*n);
   double* chunk = new double[chunk_size];
 
   int rows_in_chunk = chunk_size/n;
+
   int iRow=row;
   do {
 
     if(iRow+rows_in_chunk > drow)
       rows_in_chunk = drow-iRow;
+
+    assert(rows_in_chunk >= 0);
 
     iErr=MPI_Allreduce(&M[iRow][0], 
 		       chunk, rows_in_chunk*n, 
@@ -566,8 +619,8 @@ void sLinsysRoot::submatrixAllReduce(DenseSymMatrix* A,
     for(int i=iRow; i<iRow+rows_in_chunk; i++) {
 
       int shft = (i-iRow)*n;
-      for(int j=col; j<col+dcol; j++)
-	M[i][j] = chunk[shft+j];
+      for (int j=col; j<col+dcol; j++)
+	    M[i][j] = chunk[shft+j];
     }
     iRow += rows_in_chunk;
   
@@ -575,7 +628,68 @@ void sLinsysRoot::submatrixAllReduce(DenseSymMatrix* A,
 
   delete[] chunk;
 }
+#endif
 
+
+
+void sLinsysRoot::submatrixAllReduce(DenseSymMatrix* A,
+		             int startRow, int startCol, int nRows, int nCols,
+				     MPI_Comm comm)
+{
+  double ** M = A->mStorage->M;
+  int n = A->mStorage->n;
+
+  assert(nRows > 0);
+  assert(nCols > 0);
+  assert(startRow >= 0);
+  assert(startCol >= 0);
+
+  int endRow = startRow + nRows;
+  int endCol = startCol + nCols;
+
+  assert(n >= endRow);
+  if( n < endCol )
+	  cout << n << " " <<  endCol << endl;
+  assert(n >= endCol);
+
+  int iErr;
+  int chunk_size = (CHUNK_SIZE / n) * n;
+  chunk_size = min(chunk_size, n*nRows);
+
+  double* chunk = new double[chunk_size];
+
+  int rows_in_chunk = chunk_size/n;
+
+  int iRow=startRow;
+
+  // main loop
+  do {
+
+    if( iRow + rows_in_chunk > endRow )
+      rows_in_chunk = endRow - iRow;
+
+    assert(rows_in_chunk > 0);
+
+    iErr=MPI_Allreduce(&M[iRow][0], chunk, rows_in_chunk*n, MPI_DOUBLE, MPI_SUM, comm);
+
+    assert(iErr==MPI_SUCCESS);
+
+    int shift = 0;
+
+    // copy into M
+    for( int i = iRow; i < iRow + rows_in_chunk; i++ ) {
+      for( int j = startCol; j < endCol; j++ )
+	    M[i][j] = chunk[shift+j];
+
+      // shift one row forward
+      shift += n;
+    }
+    iRow += rows_in_chunk;
+
+  } while( iRow < endRow );
+
+  delete[] chunk;
+}
 
 
 #ifdef STOCH_TESTING
