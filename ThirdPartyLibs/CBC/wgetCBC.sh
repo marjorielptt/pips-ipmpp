@@ -20,5 +20,11 @@ git apply ${name}.patch
 ln -s ./${name} ./src
 
 cd src
+
 ./configure --enable-static=yes --prefix=`pwd` CC=gcc MPICC=mpicc CXX=g++ MPICXX=mpicxx F77=gfortran MPIF77=mpif77
 make -j4 install
+
+#./configure --enable-static --prefix=`pwd`
+#./configure CFLAGS='-O3' CXXFLAGS='-O3' --enable-static --prefix=`pwd`
+#make -j$1 install
+
