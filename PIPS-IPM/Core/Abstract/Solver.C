@@ -180,7 +180,8 @@ double Solver::finalStepLength( Variables *iterate, Variables *step )
 	if( alpha < gamma_f * maxAlpha ) alpha = gamma_f * maxAlpha;
 
 	// back off just a touch
-	alpha *= .99999999;
+	alpha *= .95;
+	//alpha *= .99999999; todo the original value
 	//alpha *= 0.9995;
 	return alpha;
 }
@@ -258,6 +259,9 @@ int Solver::defaultStatus(Data * /* data */, Variables * /* vars */,
   phi = (rnorm + gap) / dnorm;
   phi_history[idx] = phi;
 
+  // todo deleteme
+  std::cout << "mu/mutol " << mu << "  " << mutol << "rnorm/limit " << rnorm << " " << artol*dnorm  << std::endl;
+
   if(idx > 0) {
     phi_min_history[idx] = phi_min_history[idx-1];
     if(phi < phi_min_history[idx]) phi_min_history[idx] = phi;
@@ -273,8 +277,10 @@ int Solver::defaultStatus(Data * /* data */, Variables * /* vars */,
   if(stop_code != NOT_FINISHED)  return stop_code;
 
   // check infeasibility condition
-  if(idx >= 10 && phi >= 1.e-8 && phi >= 1.e4*phi_min_history[idx]) 
+  if(idx >= 10 && phi >= 1.e-8 && phi >= 1.e4*phi_min_history[idx]) {
+    std::cout << "INFEASIBLITY detected, phi: " << phi << std::endl;
     stop_code = INFEASIBLE;
+  }
   if(stop_code != NOT_FINISHED)  return stop_code;
 
   // check for unknown status: slow convergence first

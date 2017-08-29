@@ -6,7 +6,10 @@
 
 #include "mpi.h"
 
-#define LINKING_CONS 0
+#define LINKING_CONS 1
+
+extern int gOuterSolve;
+extern int gInnerSCsolve;
 
 extern "C" typedef int (*FNNZ)(void* user_data, int id, int* nnz);
 
@@ -243,12 +246,6 @@ int vecLinkRhs(void* user_data, int id, double* vec, int len)
 
 int matAllZero(void* user_data, int id, int* krowM, int* jcolM, double* M)
 {
-   int i;
-    int n = 2;
-
-    for( i = 0; i <= n; i++ )
-        krowM[i] = 0;
-
     return 0;
 }
 
@@ -601,10 +598,10 @@ int main(int argc, char ** argv) {
   if( rank == 0 )
      cout << "Using a total of " << size << " MPI processes." << endl;
 
+  gOuterSolve = 2;
+  gInnerSCsolve = 2;
+
   //PIPSIpmInterface<sFactoryAug, MehrotraStochSolver> pipsIpm(root);
-
-
-
   PIPSIpmInterface<sFactoryAugSchurLeaf, MehrotraStochSolver> pipsIpm(root);
 
 
