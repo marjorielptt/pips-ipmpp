@@ -83,10 +83,10 @@ if (HAVE_PARDISO)
       stochInput ${COIN_LIBS}
       ooqpstoch ooqpstochla ooqpmehrotrastoch
       ooqpgensparse ooqpbase ooqpsparse ooqpdense
+
 ##      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
       ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
 
-      
    endif( 0 )   
    
     # add_executable(pipsipmFromRaw_schur32 Drivers/pipsipmFromRaw_schur32.cpp)
@@ -155,7 +155,7 @@ target_link_libraries(pipsipmFromRaw
 add_executable(pipsipmCallbackExample Drivers/callbackExample.cpp)
 target_link_libraries(pipsipmCallbackExample
     stochInput ${COIN_LIBS}
-    ooqpstoch ooqpstochla ooqpmehrotrastoch
+    ooqpstoch ooqpstochla ooqpmehrotrastoch ooqpgondziostoch
     ooqpgensparse ooqpbase ooqpsparse ooqpdense
     ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS} ${COIN_LIBS})     
 
