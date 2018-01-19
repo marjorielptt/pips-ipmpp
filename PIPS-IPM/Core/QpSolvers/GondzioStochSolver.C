@@ -25,11 +25,17 @@
 #include <cstring>
 #include <iostream>
 #include <fstream>
+#include <algorithm>
 using namespace std;
 
 #include <cstdio>
 #include <cassert>
 #include <cmath>
+
+#include "StochVector.h"
+#include "mpi.h"
+#include "QpGenVars.h"
+#include "QpGenResiduals.h"
 
 // gmu is needed by MA57!
 double gmu;
@@ -40,21 +46,63 @@ extern int gOoqpPrintLevel;
 double g_iterNumber;
 
 
-GondzioStochSolver::GondzioStochSolver( ProblemFormulation * opt, Data * prob )
-  : GondzioSolver(opt, prob)
+GondzioStochSolver::GondzioStochSolver( ProblemFormulation * opt, Data * prob, unsigned int n_linesearch_points )
+  : GondzioSolver(opt, prob), n_linesearch_points(n_linesearch_points)
 {
+   assert(n_linesearch_points > 0);
 
+   // the two StepFactor constants set targets for increase in step
+   // length for each corrector
+   StepFactor0 = 0.3;
+   StepFactor1 = 1.5;
+
+   mutol = 1.e-9; // todo parameter
+
+   temp_step = factory->makeVariables(prob);
 }
-#include "StochVector.h"
-#include "mpi.h"
-#include "QpGenVars.h"
-#include "QpGenResiduals.h"
+
+void GondzioStochSolver::calculateAlphaWeightCandidate(Variables *iterate, Variables* predictor_step, Variables* corrector_step,
+      double alpha_predictor, double& alpha_candidate, double& weight_candidate)
+{
+   assert(alpha_predictor > 0.0 && alpha_predictor <= 1.0);
+
+   double alpha_best = -1.0;
+   double weight_best = -1.0;
+   const double weight_min = alpha_predictor * alpha_predictor;
+   const double weight_intervallength = 1.0 - weight_min;
+
+   // main loop
+   for( unsigned int n = 0; n <= n_linesearch_points; n++ )
+   {
+      double weight_curr = weight_min + (weight_intervallength / (n_linesearch_points)) * n;
+
+      weight_curr = min(weight_curr, 1.0);
+
+      assert(weight_curr > 0.0 && weight_curr <= 1.0);
+
+      temp_step->copy(predictor_step);
+      temp_step->saxpy(corrector_step, weight_curr);
+
+      const double alpha_curr = iterate->stepbound(temp_step);
+      assert(alpha_curr > 0.0 && alpha_curr <= 1.0);
+
+      if( alpha_curr > alpha_best )
+      {
+         alpha_best = alpha_curr;
+         weight_best = weight_curr;
+      }
+   }
+
+   assert(alpha_best >= 0.0 && weight_best >= 0.0);
+
+   weight_candidate = weight_best;
+   alpha_candidate = alpha_best;
+}
 
 int GondzioStochSolver::solve(Data *prob, Variables *iterate, Residuals * resid )
 {
    int done;
    double mu, muaff;
-   int StopCorrections;
    double alpha_target, alpha_enhanced, rmin, rmax;
    int status_code;
    double alpha = 1, sigma = 1;
@@ -120,15 +168,20 @@ int GondzioStochSolver::solve(Data *prob, Variables *iterate, Residuals * resid 
 
       // *** Corrector step ***
 
+      corrector_resid->clear_r1r2();
+
       // form right hand side of linear system:
-      resid->add_r3_xz_alpha(step, -sigma * mu);
+      corrector_resid->set_r3_xz_alpha(step, -sigma * mu);
 
-      sys->solve(prob, iterate, resid, step);
-      step->negate();
+      sys->solve(prob, iterate, corrector_resid, corrector_step);
+      corrector_step->negate();
 
-      // calculate distance to boundary along the Mehrotra
-      // predictor-corrector step:
-      alpha = iterate->stepbound(step);
+      // calculate weighted predictor-corrector step
+      double weight_candidate = -1.0;
+      calculateAlphaWeightCandidate(iterate, step, corrector_step, alpha, alpha, weight_candidate);
+      assert(weight_candidate >= 0.0 && weight_candidate <= 1.0);
+
+      step->saxpy(corrector_step, weight_candidate);
 
       // prepare for Gondzio corrector loop: zero out the
       // corrector_resid structure:
@@ -138,12 +191,10 @@ int GondzioStochSolver::solve(Data *prob, Variables *iterate, Residuals * resid 
       rmin = sigma * mu * beta_min;
       rmax = sigma * mu * beta_max;
 
-      StopCorrections = 0;
       NumberGondzioCorrections = 0;
 
       // enter the Gondzio correction loop:
-      while( NumberGondzioCorrections < maximum_correctors && alpha < 1.0
-            && !StopCorrections )
+      while( NumberGondzioCorrections < maximum_correctors && alpha < 1.0 )
       {
 
          // copy current variables into corrector_step
@@ -156,6 +207,7 @@ int GondzioStochSolver::solve(Data *prob, Variables *iterate, Residuals * resid 
 
          // add a step of this length to corrector_step
          corrector_step->saxpy(step, alpha_target);
+         // corrector_step is now x_k + alpha_target * delta_p (a trial point)
 
          // place XZ into the r3 component of corrector_resids
          corrector_resid->set_r3_xz_alpha(corrector_step, 0.0);
@@ -164,36 +216,39 @@ int GondzioStochSolver::solve(Data *prob, Variables *iterate, Residuals * resid 
          corrector_resid->project_r3(rmin, rmax);
 
          // solve for corrector direction
-         sys->solve(prob, iterate, corrector_resid, corrector_step);
+         sys->solve(prob, iterate, corrector_resid, corrector_step);	// corrector_step is now delta_m
 
-         // add the current step to corrector_step, and calculate the
-         // step to boundary along the resulting direction
-         corrector_step->saxpy(step, 1.0);
-         alpha_enhanced = iterate->stepbound(corrector_step);
+         // calculate weighted predictor-corrector step
+         calculateAlphaWeightCandidate(iterate, step, corrector_step, alpha_target, alpha_enhanced, weight_candidate);
+
+         // todo weight * corrector_step; corrector_step += step
+         temp_step->copy(step);
+         temp_step->saxpy(corrector_step, weight_candidate);
 
          // if the enhanced step length is actually 1, make it official
          // and stop correcting
          if( alpha_enhanced == 1.0 )
          {
-            step->copy(corrector_step);
+            step->copy(temp_step);
             alpha = alpha_enhanced;
             NumberGondzioCorrections++;
-            StopCorrections = 1;
+
+            // exit Gondzio correction loop
+            break;
          }
          else if( alpha_enhanced >= (1.0 + AcceptTol) * alpha )
          {
             // if enhanced step length is significantly better than the
             // current alpha, make the enhanced step official, but maybe
             // keep correcting
-            step->copy(corrector_step);
+            step->copy(temp_step);
             alpha = alpha_enhanced;
             NumberGondzioCorrections++;
-            StopCorrections = 0;
          }
          else
          {
-            // otherwise quit the correction loop
-            StopCorrections = 1;
+            // exit Gondzio correction loop
+            break;
          }
       }
 
@@ -229,4 +284,5 @@ int GondzioStochSolver::solve(Data *prob, Variables *iterate, Residuals * resid 
 
 GondzioStochSolver::~GondzioStochSolver()
 {
+   delete temp_step;
 }

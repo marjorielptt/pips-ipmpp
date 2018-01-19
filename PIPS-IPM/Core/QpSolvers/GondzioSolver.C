@@ -31,7 +31,7 @@ GondzioSolver::GondzioSolver( ProblemFormulation * of, Data * prob )
   corrector_step       = factory->makeVariables( prob );
   corrector_resid      = factory->makeResiduals( prob );
 
-  maxit = 100;
+  maxit = 200;
   printlevel = 0; // has no meaning right now 
   tsig = 3.0;     // the usual value for the centering exponent (tau)
 
@@ -46,7 +46,7 @@ GondzioSolver::GondzioSolver( ProblemFormulation * of, Data * prob )
 
   // accept the enhanced step if it produces a small improvement in
   // the step length
-  AcceptTol = 0.005; 
+  AcceptTol = 0.005; // todo
 
   //define the Gondzio correction box 
   beta_min = 0.1;  
