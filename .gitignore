@@ -48,8 +48,7 @@ slurm*
 
 # Ignore build directory
 build/*
-!build/install_pips.sh
-!build/install_pips_scalasca.sh
+!build/install_pips*.sh
 SharedLibraries
 build_pips
 
