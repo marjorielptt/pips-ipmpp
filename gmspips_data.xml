@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jube>
+  <benchmark name="gmspips" outpath="bench_run">
+<!-- empfehlenswert vor jedem JUBE Laufe den comment sinnvoll anzupassen; kann mit "jube info bench_run-->
+    <comment>first PIPS test</comment>
+
+    <parameterset name="exe_param">
+      <parameter name="load_modules" type="string">
+        module purge; module load GCC ParaStationMPI Boost OpenBLAS
+      </parameter>
+<!-- Pfade in Parametern pips_src und gamssysdir evtl. anpassen-->
+      <parameter name="pips_src" type="string">$$HOME/src/PIPS_beamme</parameter>
+      <parameter name="exe_file" type="string">${pips_src}/build/gmspips</parameter>
+      <parameter name="gamssysdir" type="string">$$HOME/gams/gams24.8_linux_x64_64_sfx</parameter>
+
+      <parameter name="nbregions" type="int">48</parameter> <!-- 10, 48, 96 -->
+      <parameter name="to" type="float">0.125</parameter> <!-- 0.125, 1 -->
+      <parameter name="resolution">\(60/60\)</parameter>
+      <parameter name="tbsize" type="int">24</parameter> <!-- 168, 96, 24-->
+      <parameter name="scaling" type="int">0</parameter>
+      <parameter name="noslack" type="int">0</parameter>
+<!-- ACHTUNG: Formel zur automatischen Berechnung von nblocks ist vermutlich nur fuer resolution=60/60 korrekt -->
+      <parameter name="nblocks" type="int" mode="python">int((8760*${to})/${tbsize})+((8760*${to})%${tbsize}&gt;0)</parameter> 
+<!-- Beispiel, um nblocks explizit zu setzen -->
+<!--      <parameter name="nblocks" type="int">30</parameter> -->
+
+      <parameter name="nblocks1" type="int" mode="python">${nblocks}+1</parameter>
+
+      <parameter name="to_help" mode="python">"${to}".replace(".","")</parameter>
+      <parameter name="res_help" mode="python">"${resolution}".replace("\(","").replace("/","").replace("\)","")</parameter>
+<!-- change path -->
+      <parameter name="input_dir" type="string">$$WORK/simple_data/nbr${nbregions}_to${to_help}_tbs${tbsize}_res${res_help}_nos${noslack}_sc${scaling}</parameter>
+      <parameter name="input_data" type="string">${nblocks1} ${input_dir}/allblocksPips ${gamssysdir}</parameter>
+    </parameterset>
+
+
+<!-- parameter settings for the job execution -->
+    <parameterset name="systemParameter" init_with="platform.xml">
+      <parameter name="nodes" type="int">1</parameter> 
+      <parameter name="taskspernode" type="int">24</parameter>
+      <parameter name="threadspertask" type="int">1</parameter>
+      <parameter name="timelimit">00:30:00</parameter> <!-- wallclock time -->
+      <parameter name="queue">devel</parameter> <!-- partition on JURECA-->
+      <parameter name="env">${load_modules}</parameter>
+      <parameter name="measurement">time -p</parameter>
+      <parameter name="executable">${exe_file}</parameter>
+      <parameter name="args_exec">${input_data}</parameter>
+    </parameterset>
+
+    <substituteset name="executesub" init_with="platform.xml">
+      <sub source="#ENV#">                                                                    
+        export OMP_NUM_THREADS=$${SLURM_CPUS_PER_TASK}                                        
+        $env                                                                                  
+      </sub>
+      <sub source="#MEASUREMENT#" dest="$measurement"/>
+    </substituteset>
+
+    <!-- prepare submit script and submit the job to the batch system-->
+    <step name="exe" suffix="${nodes}_${taskspernode}_${threadspertask}">
+      <use>exe_param</use>
+      <use>systemParameter</use>            
+      <use>executesub</use>
+      <use from="platform.xml">executeset</use>
+      <use from="platform.xml">jobfiles</use>
+      <do done_file="$done_file">${submit} ${submit_script}</do>
+    </step>    
+
+
+<!-- analyse output and create result table -->
+    <!-- pattern to extract time measurement -->
+    <patternset name="runtime_pat">
+      <pattern mode="pattern" name="runtime_sec" type="float">real ${jube_pat_fp}</pattern>
+    </patternset>
+
+    <patternset name="termination_pat">
+      <pattern mode="pattern" name="termination">\*{3}\s*(.*?)\s*\*{3}</pattern>
+      <pattern mode="pattern" name="solve_time">Solve time: $jube_pat_fp</pattern>
+      <pattern mode="pattern" name="duality_gap">${jube_pat_bl}Duality Gap:${jube_pat_bl}$jube_pat_fp</pattern>
+      <pattern mode="pattern" name="objective">${jube_pat_bl}Objective:${jube_pat_bl}$jube_pat_fp</pattern>
+<!--      <pattern mode="pattern" name="iterations">Iterates: $jube_pat_int</pattern> -->
+      <pattern mode="pattern" name="iterations">- Iteration $jube_pat_int -</pattern>
+      <pattern mode="pattern" name="time_per_iter" type="float">TIME ${jube_pat_fp} SOFAR</pattern>
+      <pattern mode="pattern" name="opt_solution">Optimal Solution:${jube_pat_bl}$jube_pat_int</pattern>
+    </patternset>
+
+    <!-- analyse output files in the sandbox directory of step named 'exe'-->
+    <analyser name="analyse_time">
+      <use>runtime_pat</use>
+      <analyse step="exe">
+	<file>${errlogfile}</file>
+        <file use="termination_pat">${outlogfile}</file>
+      </analyse>
+    </analyser>
+
+    <!-- create a result table-->
+    <result>
+      <use>analyse_time</use>
+      <table name="runtime" style="pretty" sort="taskspernode">
+        <column>nodes</column>
+        <column>taskspernode</column>
+	<column>nblocks</column>
+	<column>to</column>
+	<column>tbsize</column>
+	<column>nbregions</column>
+	<column>resolution</column>
+	<column>runtime_sec</column>
+	<column>termination_last</column>
+	<column>iterations_last</column>
+	<column format=".3f">time_per_iter_avg</column>
+	<column format=".3f">time_per_iter_std</column>
+<!--        <column>opt_solution</column> -->
+        <column>duality_gap_last</column>
+        <column>objective_last</column>
+<!--	<column>solve_time</column> -->
+      </table>
+    </result>
+    
+  </benchmark>
+</jube>
