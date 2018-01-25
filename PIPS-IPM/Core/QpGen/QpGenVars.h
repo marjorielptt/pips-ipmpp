@@ -81,7 +81,12 @@ public:
 
   virtual double mustep(Variables *step_in, double alpha);
 
+  virtual double mustep_pd( Variables *step, double alpha_primal, double alpha_dual );
+
   virtual void saxpy( Variables *b, double alpha );
+
+  virtual void saxpy_pd( Variables *b, double alpha_primal, double alpha_dual);
+
   virtual void negate();
   
   /** calculate the largest alpha in (0,1] such that the nonnegative
@@ -92,6 +97,15 @@ public:
    *
    * @see findBlocking */
   virtual double stepbound( Variables *b );
+
+  /** calculate the largest alpha_primal and alpha_dual in (0,1] such that the nonnegative
+   * variables stay nonnegative in the given search direction b. In the
+   * abstract problem formulation, this is the largest value of alphas
+   * such that (s,z) + alpha_primal * (b->s,0) + alpha_dual * (0,b->z) >= 0.
+   *
+   * @see stepbound
+   */
+  virtual void stepbound_pd( Variables *b, double & alpha_primal, double & alpha_dual );
 
   /** Performs the same function as stepbound, and supplies additional
    * information about which component of the nonnegative variables is
@@ -121,6 +135,15 @@ public:
 			       double & dualValue,
 			       double & dualStep,
 			       int& firstOrSecond );
+
+  virtual void findBlocking_pd( Variables * step,
+  				double & primalValue,
+  				double & primalStep,
+  				double & dualValue,
+  				double & dualStep,
+  				double & primalValue_d, double & primalStep_d, double & dualValue_d, double & dualStep_d,
+  				double& alphaPrimal, double& alphaDual,
+				bool& primalBlocking, bool& dualBlocking );
 
   /** sets components of (u,t,v,w) to alpha and of
       (lambda,pi,phi,gamma) to beta */

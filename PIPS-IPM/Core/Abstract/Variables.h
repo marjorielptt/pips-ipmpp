@@ -5,6 +5,8 @@
 #ifndef VARIABLES_H
 #define VARIABLES_H
 
+#include <cassert>
+
 /**
  * @file Variables.h
  * @ingroup AbstractProblemFormulation
@@ -35,6 +37,15 @@ public:
    * "alpha" along direction "step" */
   virtual double mustep(Variables *step, double alpha) = 0;
 
+  /** compute the complementarity gap resulting from a step of length
+   * "alpha_primal" along primal direction of "step" and
+   * "alpha_dual" along dual direction of "step" */
+  virtual double mustep_pd( Variables *step, double alpha_primal, double alpha_dual )
+  {
+    assert(0 && "not implemented here");
+    return 0;
+  }
+
   /** negate the value of all the variables in this structure */
   virtual void negate() = 0;
 
@@ -42,6 +53,16 @@ public:
       variables in this class */
   virtual void saxpy( Variables *b, double alpha) = 0;
   
+  /** given variables b, compute a <- a + alpha_primal * b_primal + alpha_dual * b_dual,
+   *  where a are the variables in this class
+   *
+   *  @see saxpy
+   */
+  virtual void saxpy_pd( Variables *b, double alpha_primal, double alpha_dual)
+  {
+    assert(0 && "not implemented here");
+  }
+
   /** calculate the largest alpha in (0,1] such that the nonnegative
    * variables stay nonnegative in the given search direction. In the
    * abstract problem formulation, this is the largest value of alpha
@@ -50,6 +71,18 @@ public:
    * @see findBlocking
    */
   virtual double stepbound( Variables *b ) = 0;
+
+  /** calculate the largest alpha_primal and alpha_dual in (0,1] such that the nonnegative
+     * variables stay nonnegative in the given search direction b. In the
+     * abstract problem formulation, this is the largest value of alpha
+     * such that (s,z) + alpha_primal * (b->s,0) + alpha_dual * (0,b->z) >= 0.
+     *
+     * @see stepbound
+     */
+  virtual void stepbound_pd( Variables *b, double & alpha_primal, double & alpha_dual )
+  {
+    assert(0 && "not implemented here");
+  }
 
   /** Performs the same function as stepbound, and supplies additional
    * information about which component of the nonnegative variables is
@@ -80,6 +113,18 @@ public:
 			       double & dualValue,
 			       double & dualStep,
 			       int& firstOrSecond ) = 0;
+
+  virtual void findBlocking_pd( Variables * step,
+  				double & primalValue,
+  				double & primalStep,
+  				double & dualValue,
+  				double & dualStep,
+  				double & primalValue_d, double & primalStep_d, double & dualValue_d, double & dualStep_d,
+  				double& alphaPrimal, double& alphaDual,
+				bool& primalBlocking, bool& dualBlocking )
+  {
+    assert(0 && "not implemented here");
+  }
 
   /** In the abstract QP formulation, sets s to alpha, z to beta and
    *  the other variable components to zero. */

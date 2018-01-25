@@ -38,7 +38,7 @@ using namespace std;
 #include "QpGenResiduals.h"
 
 // gmu is needed by MA57!
-double gmu;
+static double gmu;
 
 // double grnorm;
 extern int gOoqpPrintLevel;
@@ -56,7 +56,7 @@ GondzioStochSolver::GondzioStochSolver( ProblemFormulation * opt, Data * prob, u
    StepFactor0 = 0.3;
    StepFactor1 = 1.5;
 
-   mutol = 1.e-9; // todo parameter
+   mutol = 1.e-7; // todo parameter
 
    temp_step = factory->makeVariables(prob);
 }

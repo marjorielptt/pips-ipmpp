@@ -3,6 +3,7 @@
 #include "PIPSIpmInterface.h"
 #include "MehrotraStochSolver.h"
 #include "GondzioStochSolver.h"
+#include "GondzioStochLpSolver.h"
 #include "sFactoryAugSchurLeaf.h"
 #endif
 #if defined(GMS_MPI)
@@ -196,22 +197,41 @@ int main(int argc, char ** argv)
 #endif
 
    GMSPIPSBlockData_t** blocks;
+   bool scale = false;
+   bool stepDiffLp = false;
 
-   if ( (argc<3) || (argc>4) )
+   if ( (argc<3) || (argc>6) )
    {
-      cout << "Usage: " << argv[0] << " numBlocks all.gdx|blockstem [GDXLibDir]" << endl;
+      cout << "Usage: " << argv[0] << " numBlocks all.gdx|blockstem [GDXLibDir] [scale] [stepLp]" << endl;
       exit(1);
    }
    
    allGDX = strstr(argv[2],".gdx")!=NULL;
    numBlocks = atoi(argv[1]);
    strcpy(fileName,argv[2]);
-   if ( 4==argc )
+   if ( argc >= 4 )
    {
       strcpy(GDXDirectory,argv[3]);
       pGDXDirectory = &GDXDirectory[0];
    }
    
+   if( argc >= 5 )
+   {
+      if( strcmp(argv[4], "scale") == 0 )
+         scale = true;
+
+      if( strcmp(argv[4], "stepLp") == 0 )
+         stepDiffLp = true;
+   }
+   if( argc == 6 )
+   {
+      if( strcmp(argv[5], "scale") == 0 )
+         scale = true;
+
+      if( strcmp(argv[5], "stepLp") == 0 )
+         stepDiffLp = true;
+   }
+
    blocks = (GMSPIPSBlockData_t**) calloc(numBlocks,sizeof(GMSPIPSBlockData_t*));
 #if 0
    int nBlock0 = 0;
@@ -370,7 +390,8 @@ int main(int argc, char ** argv)
 
 #if defined(GMS_PIPS)
 #ifdef BiCGStab
-   cout << "using BiCGStab" << endl;
+   if( gmsRank == 0 )
+      cout << "using BiCGStab" << endl;
    gOuterSolve=2;
    gInnerSCsolve=0;
 #else
@@ -378,19 +399,39 @@ int main(int argc, char ** argv)
    gInnerSCsolve=0;
 #endif
 
-   PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH);
+	if (stepDiffLp)
+	{
+	   if( gmsRank == 0 )
+	      cout << "Different steplengths in primal and dual direction are used." << endl;
 
-  // PIPSIpmInterface<sFactoryAugSchurLeaf, MehrotraStochSolver> pipsIpm(root);
-   //PIPSIpmInterface<sFactoryAug, MehrotraStochSolver> pipsIpm(root);
+		PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD,
+				scale ? SCALER_EQUI_STOCH : SCALER_NONE );
 
-   if( gmsRank == 0 )
-      cout << "PIPSIpmInterface created" << endl;
+		if( gmsRank == 0 )
+		   cout << "PIPSIpmInterface created" << endl;
 
-   if( gmsRank == 0 )
-      cout << "solving..." << endl;
-   
-   pipsIpm.go();
+		if( gmsRank == 0 )
+		   cout << "solving..." << endl;
 
+		pipsIpm.go();
+	}
+
+	else {
+
+		PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD,
+				scale ? SCALER_EQUI_STOCH : SCALER_NONE );
+
+		//PIPSIpmInterface<sFactoryAugSchurLeaf, MehrotraStochSolver> pipsIpm(root);
+		//PIPSIpmInterface<sFactoryAug, MehrotraStochSolver> pipsIpm(root);
+
+		if( gmsRank == 0 )
+		   cout << "PIPSIpmInterface created" << endl;
+
+		if( gmsRank == 0 )
+		   cout << "solving..." << endl;
+
+		pipsIpm.go();
+	}
    if( gmsRank == 0 )
       cout << "solving finished." << endl;
 

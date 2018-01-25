@@ -14,7 +14,7 @@
 
 #include <cmath>
 
-#define BAD_NUMERICS
+//#define BAD_NUMERICS
 
 int gOoqpPrintLevel = 1000;
 int gLackOfAccuracy=0;
@@ -204,6 +204,74 @@ double Solver::finalStepLength( Variables *iterate, Variables *step )
 
 
 	return alpha;
+}
+
+void Solver::finalStepLength_PD( Variables *iterate, Variables *step,
+		  	  	  	  	  	  	  double& alpha_primal, double& alpha_dual )
+{
+	double primalValue_p, primalStep_p, dualValue_p, dualStep_p,
+		  maxAlpha_p;
+	double primalValue_d, primalStep_d, dualValue_d, dualStep_d,
+		  maxAlpha_d;
+	double mufull;
+	bool primalBlocking, dualBlocking;
+
+	iterate->findBlocking_pd( step,
+					  primalValue_p, primalStep_p, dualValue_p, dualStep_p,
+					  primalValue_d, primalStep_d, dualValue_d, dualStep_d,
+					  maxAlpha_p, maxAlpha_d,
+					  primalBlocking, dualBlocking );
+	assert( primalBlocking || !primalBlocking );
+	assert( dualBlocking || !dualBlocking );
+
+	mufull = iterate->mustep_pd( step, maxAlpha_p, maxAlpha_d);
+	mufull /= gamma_a;
+
+	alpha_primal = 1.0;
+	if( !primalBlocking )
+	{
+		alpha_primal = 1; // No primal constraints were blocking
+	}
+	else if( primalBlocking )
+	{
+		alpha_primal = ( - primalValue_p +
+						mufull / ( dualValue_p + maxAlpha_d * dualStep_p ) ) /
+					primalStep_p;
+		#ifdef TIMING
+			std::cout << "primal alpha " << primalValue_p + maxAlpha_p * primalStep_p << std::endl;
+		#endif
+	}
+
+	alpha_dual = 1.0;
+	if( !dualBlocking )
+	{
+		alpha_dual = 1; // No dual constraints were blocking
+	}
+	else if( dualBlocking )
+	{
+		alpha_dual = ( - dualValue_d +
+						mufull / ( primalValue_d + maxAlpha_p * primalStep_d ) ) /
+					dualStep_d;
+		#ifdef TIMING
+			std::cout << "dual alpha " << dualValue_d + maxAlpha_d * dualStep_d << std::endl;
+		#endif
+	}
+
+	// make it at least gamma_f * maxAlpha and no bigger than 1
+	if( alpha_primal < gamma_f * maxAlpha_p || alpha_primal > 1 ) alpha_primal = gamma_f * maxAlpha_p;
+	if( alpha_dual < gamma_f * maxAlpha_d || alpha_dual > 1 ) alpha_dual = gamma_f * maxAlpha_d;
+
+	// back off just a touch (or a bit more)
+	#ifdef BAD_NUMERICS
+		alpha_primal *= 0.995;
+		alpha_dual *= 0.995;
+	#else
+		alpha_primal *= .99999999;
+		alpha_dual *= .99999999;
+	#endif
+
+	assert(alpha_primal < 1.0 && alpha_dual < 1.0);
+	assert(alpha_primal >= 0 && alpha_dual >= 0 );
 }
 
 
