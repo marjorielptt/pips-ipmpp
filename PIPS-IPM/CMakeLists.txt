@@ -155,7 +155,7 @@ target_link_libraries(pipsipmFromRaw
 add_executable(pipsipmCallbackExample Drivers/callbackExample.cpp)
 target_link_libraries(pipsipmCallbackExample
     stochInput ${COIN_LIBS}
-    ooqpstoch ooqpstochla ooqpmehrotrastoch ooqpgondziostoch ooqpqpscaler ooqpequistochscaler
+    ooqpstoch ooqpstochla ooqpgondziostoch ooqpqpscaler ooqpequistochscaler
     ooqpgensparse ooqpbase ooqpsparse ooqpdense
     ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS} ${COIN_LIBS})     
 
@@ -169,7 +169,7 @@ target_include_directories(gmspips PUBLIC
 target_link_libraries(gmspips
     dl
     stochInput ${COIN_LIBS}
-    ooqpstoch ooqpstochla ooqpmehrotrastoch ooqpgondziostoch ooqpequistochscaler
+    ooqpstoch ooqpstochla ooqpgondziostoch ooqpequistochscaler
     ooqpgensparse ooqpbase ooqpsparse ooqpdense
     ${HSL_LIBRARY} ${METIS_LIBRARY}  ${PARDISO_LIBRARY} ${MATH_LIBS} ${COIN_LIBS})
 
