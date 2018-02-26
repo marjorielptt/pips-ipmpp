@@ -77,7 +77,7 @@
 <!-- analyse output and create result table -->
     <!-- pattern to extract time measurement -->
     <patternset name="runtime_pat">
-      <pattern mode="pattern" name="runtime_sec" type="float">real ${jube_pat_fp}</pattern>
+      <pattern mode="pattern" name="runtime" unit="sec" type="float">real ${jube_pat_fp}</pattern>
     </patternset>
 
     <patternset name="termination_pat">
@@ -89,6 +89,7 @@
       <pattern mode="pattern" name="iterations">- Iteration $jube_pat_int -</pattern>
       <pattern mode="pattern" name="time_per_iter" type="float">TIME ${jube_pat_fp} SOFAR</pattern>
       <pattern mode="pattern" name="opt_solution">Optimal Solution:${jube_pat_bl}$jube_pat_int</pattern>
+      <pattern mode="python" name="sec_it" type="float">${runtime_sec}/${iterations_last}</pattern>
     </patternset>
 
     <!-- analyse output files in the sandbox directory of step named 'exe'-->
@@ -105,21 +106,19 @@
       <use>analyse_time</use>
       <table name="runtime" style="pretty" sort="taskspernode">
         <column>nodes</column>
-        <column>taskspernode</column>
-	<column>nblocks</column>
-	<column>to</column>
-	<column>tbsize</column>
-	<column>nbregions</column>
-	<column>resolution</column>
-	<column>runtime_sec</column>
+        <column title="taskspn">taskspernode</column>
+        <column title="threadspt">threadspertask</column>
+        <column>nblocks</column>
+        <column>to</column>
+        <column>tbsize</column>
+        <column>nbregions</column>
+        <column>resolution</column>
+        <column>runtime</column>
 	<column>termination_last</column>
-	<column>iterations_last</column>
-	<column format=".3f">time_per_iter_avg</column>
-	<column format=".3f">time_per_iter_std</column>
-<!--        <column>opt_solution</column> -->
-        <column>duality_gap_last</column>
-        <column>objective_last</column>
-<!--	<column>solve_time</column> -->
+        <column title="iter">iterations_last</column>
+        <column format=".3f">sec_it</column>
+	<column title="duality_gap">duality_gap_last</column>
+        <column title="objective">objective_last</column>
       </table>
     </result>
     
