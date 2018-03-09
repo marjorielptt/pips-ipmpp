@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jube>
+  <benchmark name="gmspips" outpath="test_mkl_blas">
+    <comment>MKL - OpenBLAS</comment>
+
+    <parameterset name="exe_param">
+      <parameter name="lib" type="string" tag="mkl">MKL</parameter>
+      <parameter name="lib" type="string" tag="blas">BLAS</parameter>
+
+      <parameter name="load_modules" type="string" tag="mkl">
+        module purge; module use /usr/local/software/jureca/OtherStages; module load Stages/Devel-2017b; module load GCC ParaStationMPI Boost imkl
+      </parameter>
+      <parameter name="load_modules" type="string" tag="blas">
+        module purge; module load GCC ParaStationMPI Boost OpenBLAS 
+      </parameter> 
+      <parameter name="pips_src" type="string">$$HOME/PIPS_beamme</parameter>
+      <parameter name="exe_file" type="string" tag="mkl">${pips_src}/build_mkl/gmspips</parameter>
+      <parameter name="exe_file" type="string" tag="blas">${pips_src}/build/gmspips</parameter>
+      <parameter name="gamssysdir" type="string">$$HOME/gams/gams25.0_linux_x64_64_sfx</parameter>
+      <parameter name="nbregions" type="int">20</parameter>
+      <parameter name="to" type="float">0.25</parameter> 
+      <parameter name="resolution">\(60/60\)</parameter>
+      <parameter name="tbsize" type="int">5</parameter> 
+      <parameter name="scaling" type="int">0</parameter>
+      <parameter name="noslack" type="int">0</parameter>
+      <parameter name="nblocks" type="int" mode="python">int((8760*${to})/${tbsize})+((8760*${to})%${tbsize}&gt;0)</parameter> 
+      <parameter name="nblocks1" type="int" mode="python">${nblocks}+1</parameter>
+
+      <parameter name="to_help" mode="python">"${to}".replace(".","")</parameter>
+      <parameter name="res_help" mode="python">"${resolution}".replace("\(","").replace("/","").replace("\)","")</parameter>
+      <parameter name="input_dir" type="string">$$HOME/simple_data/nbr${nbregions}_to${to_help}_tbs${tbsize}_res${res_help}_nos${noslack}_sc${scaling}</parameter>
+      <parameter name="input_data" type="string">${nblocks1} ${input_dir}/allblocksPips ${gamssysdir} scale stepLp</parameter> 
+    </parameterset>
+
+    <parameterset name="systemParameter" init_with="platform.xml">
+      <parameter name="nodes" type="int">1</parameter> 
+      <parameter name="taskspernode" type="int">1</parameter>
+      <parameter name="threadspertask" type="int">8</parameter>
+      <parameter name="timelimit">00:30:00</parameter>
+      <parameter name="queue">batch</parameter>
+      <parameter name="env">${load_modules}</parameter>
+      <parameter name="measurement">time -p</parameter>
+      <parameter name="executable">${exe_file}</parameter>
+      <parameter name="args_exec">${input_data}</parameter>
+    </parameterset>
+
+    <!-- substitute pattern in submit script-->
+    <substituteset name="executesub" init_with="platform.xml">
+      <sub source="#ENV#">
+        export OMP_NUM_THREADS=$${SLURM_CPUS_PER_TASK}
+        $env                                                                                  
+      </sub>
+      <sub source="#MEASUREMENT#" dest="$measurement"/>
+    </substituteset>
+    
+    <!-- prepare submit script and submit the job to the batch system-->
+    <step name="exe" suffix="${nodes}_${taskspernode}_${threadspertask}">
+      <use>exe_param</use>
+      <use>systemParameter</use>            
+      <use>executesub</use>
+      <use from="platform.xml">executeset</use>
+      <use from="platform.xml">jobfiles</use>
+      <do done_file="$done_file">${submit} ${submit_script}</do>
+    </step>    
+
+
+    <!-- pattern to extract time measurement -->
+    <patternset name="runtime_pat">
+      <pattern mode="pattern" name="runtime" unit="sec" type="float">real ${jube_pat_fp}</pattern>
+    </patternset>
+
+    <patternset name="termination_pat">
+      <pattern mode="pattern" name="termination">\*{3}\s*(.*?)\s*\*{3}</pattern>
+      <pattern mode="pattern" name="solve_time">Solve time: $jube_pat_fp</pattern>
+      <pattern mode="pattern" name="duality_gap">${jube_pat_bl}Duality Gap:${jube_pat_bl}$jube_pat_fp</pattern>
+      <pattern mode="pattern" name="objective">${jube_pat_bl}Objective:${jube_pat_bl}$jube_pat_fp</pattern>
+      <pattern mode="pattern" name="iterations">- Iteration $jube_pat_int -</pattern>
+      <pattern mode="pattern" name="time_per_iter" type="float">TIME ${jube_pat_fp} SOFAR</pattern>
+      <pattern mode="pattern" name="opt_solution">Optimal Solution:${jube_pat_bl}$jube_pat_int</pattern>
+      <pattern mode="python" name="sec_it" type="float">${runtime_sec}/${iterations_last}</pattern>
+    </patternset>
+
+    <!-- analyse the file ${errlogfile} in the sandbox directory of step named 'exe'-->
+    <analyser name="analyse_time">
+      <use>runtime_pat</use>
+      <analyse step="exe">
+	<file>${errlogfile}</file>
+        <file use="termination_pat">${outlogfile}</file>
+      </analyse>
+    </analyser>
+
+    <!-- create a result table-->
+    <result>
+      <use>analyse_time</use>
+      <table name="runtime" style="pretty" sort="taskspernode">
+        <column>nodes</column>
+        <column title="taskspn">taskspernode</column>
+        <column title="threadspt">threadspertask</column>
+        <column>lib</column>
+	<column>nblocks</column>
+	<column>to</column>
+	<column>tbsize</column>
+	<column>nbregions</column>
+	<column>resolution</column>
+	<column>runtime</column>
+	<column>termination_last</column>
+	<column title="iter">iterations_last</column>
+	<column format=".3f">sec_it</column>
+        <column title="duality_gap">duality_gap_last</column>
+        <column title="objective">objective_last</column>
+      </table>
+    </result>
+    
+  </benchmark>
+</jube>
