@@ -80,8 +80,8 @@ class sData : public QpGenData {
   void destroyChildren();
 
  private:
-  const static int nLinkStats = 21;
-  const static double min2LinksRatio = 0.5;
+  constexpr static int nLinkStats = 21;
+  constexpr static double min2LinksRatio = 0.5;
   static std::vector<unsigned int> getAscending2LinkPermutation(std::vector<int>& linkStartBlocks, size_t nBlocks);
 
   // nnz in Schur complement signified by given vector
