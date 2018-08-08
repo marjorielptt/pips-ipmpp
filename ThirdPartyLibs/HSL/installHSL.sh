@@ -6,6 +6,6 @@ tar -xzf $fn
 
 cd $name
 mkdir build_hsl
-./configure --enable-static=yes --enable-shared=no --prefix=`pwd`/build_hsl FC=mpif90 F77=mpif77 CC=mpicc CXX=mpicxx FCFLAGS="-fPIC -fopenmp" FFLAGS="-fPIC -fopenmp" CFLAGS="-fPIC -fopenmp" CXXFLAGS="-fPIC -fopenmp"
+./configure --enable-static=yes --enable-shared=no --prefix=`pwd`/build_hsl FC=mpif90 F77=mpif77 CC=mpicc CXX=mpicxx FCFLAGS="-fPIC -fopenmp -march=native" FFLAGS="-fPIC -fopenmp -march=native" CFLAGS="-fPIC -fopenmp -march=native" CXXFLAGS="-fPIC -fopenmp -march=native"
 make
 make install
