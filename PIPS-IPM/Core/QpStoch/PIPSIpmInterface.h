@@ -17,12 +17,6 @@
 
 #include <cstdlib>
 
-// todo: proper run-time parameter
-#ifdef WITH_PARDISOINDEF
-   const static bool sparsekkt = true;
-#else
-   const static bool sparsekkt = false;
-#endif
 
 template<class FORMULATION, class IPMSOLVER> 
 class PIPSIpmInterface 
@@ -128,6 +122,10 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
   data   = dynamic_cast<sData*>     ( factory->makeData() );
 #ifdef TIMING
   if(mype==0) printf("data created\n");
+#endif
+
+#ifdef WITH_PARDISOINDEF
+  data->activateLinkStructureExploitation();
 #endif
 
   vars   = dynamic_cast<sVars*>     ( factory->makeVariables( data ) );

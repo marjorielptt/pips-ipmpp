@@ -8,6 +8,7 @@
 
 #include "OoqpVector.h"
 #include "SimpleVectorHandle.h"
+#include "pipsdef.h"
 #include "vector"
 
 /**
@@ -54,6 +55,8 @@ public:
   virtual double onenorm();
   virtual void min( double& m, int& index );
   virtual void max( double& m, int& index );
+  virtual void absmin( double& m);
+  virtual void absminNonZero(double& m, double tolerance=pips_eps);
 
   virtual void componentMult( OoqpVector& v );
   virtual void scalarMult( double num);
@@ -78,12 +81,15 @@ public:
    * */
   virtual void gondzioProjection( double rmin, double rmax );
   virtual double dotProductWith( OoqpVector& v );
+  virtual double dotProductSelf( double scaleFactor = 1.0 );
+
   virtual double shiftedDotProductWith( double alpha, OoqpVector& mystep,
 					OoqpVector& yvec,
 					double beta,  OoqpVector& ystep );
   virtual void negate();
   virtual void invert();
   virtual void invertSave( double zeroReplacementVal = 0.0 );
+  virtual void applySqrt();
   virtual void roundToPow2();
   virtual int allPositive();
   virtual long long numberOfNonzeros();

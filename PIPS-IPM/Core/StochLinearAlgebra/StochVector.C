@@ -355,21 +355,39 @@ double StochVector::infnorm()
 
 double StochVector::twonorm()
 {
+#if 0
   return sqrt(this->dotProductWith(*this));
+#else
+  const double scale = this->infnorm();
+  assert(scale >= 0.0);
+
+  if( PIPSisZero(scale) )
+     return 0.0;
+
+  return scale * sqrt(this->dotProductSelf(1 / scale));
+#endif
 }
 
 double StochVector::onenorm()
 {
-  double onenrm = vec->onenorm();
+  double onenrm = 0.0;
 
-  if( vecl ) onenrm += vecl->onenorm();
+  for( size_t it = 0; it < children.size(); it++ )
+     onenrm += children[it]->onenorm();
 
-  for(size_t it=0; it<children.size(); it++)
-    onenrm += children[it]->onenorm();
+  if( iAmDistrib == 1 )
+  {
+     double sum;
+     MPI_Allreduce(&onenrm, &sum, 1, MPI_DOUBLE, MPI_SUM, mpiComm);
+     onenrm = sum;
+  }
 
-  //!parallel
-  assert(false);
-  return onenrm; 
+  onenrm += vec->onenorm();
+
+  if( vecl )
+     onenrm += vecl->onenorm();
+
+  return onenrm;
 }
 
 
@@ -471,6 +489,97 @@ void StochVector::max( double& m, int& index )
       MPI_Allreduce(&m, &maxG, 1, MPI_DOUBLE, MPI_MAX, mpiComm);
       m = maxG;
    }
+}
+
+void StochVector::absmin(double& m)
+{
+   double lMin;
+
+   if(NULL==parent) {
+     vec->absmin(m);
+     if( vecl )
+     {
+        vecl->absmin(lMin);
+        if( lMin < m )
+           m = lMin;
+     }
+   } else {
+     vec->absmin(lMin);
+
+     if( vecl )
+     {
+        double lMinlink;
+        vecl->absmin(lMinlink);
+        if( lMinlink < lMin )
+           lMin = lMinlink;
+     }
+
+     if(lMin<m)
+       m = lMin;
+   }
+
+   for(size_t it=0; it<children.size(); it++) {
+     children[it]->absmin(m);
+   }
+
+   if(iAmDistrib==1) {
+     double minG;
+     MPI_Allreduce(&m, &minG, 1, MPI_DOUBLE, MPI_MIN, mpiComm);
+     m = minG;
+   }
+   assert( m >= 0.0 );
+}
+
+void StochVector::absminNonZero(double& m, double tolerance)
+{
+   double lMin;
+   bool initialized = false;
+
+   if(NULL==parent) {
+     vec->absminNonZero(m, tolerance);
+     if( m >= tolerance )
+        initialized = true;
+     if( vecl )
+     {
+        vecl->absminNonZero(lMin, tolerance);
+        if( lMin >= tolerance && (!initialized || lMin < m) )
+           m = lMin;
+     }
+   } else {
+     vec->absminNonZero(lMin, tolerance);
+     if( lMin >= tolerance )
+        initialized = true;
+
+     if( vecl )
+     {
+        double lMinlink;
+        vecl->absminNonZero(lMinlink, tolerance);
+        if( lMinlink >= tolerance && (!initialized || lMinlink < lMin) )
+        {
+           lMin = lMinlink;
+           initialized = true;
+        }
+     }
+
+     if( initialized && lMin<m )
+       m = lMin;
+   }
+
+   for(size_t it=0; it<children.size(); it++) {
+     children[it]->absminNonZero(m, tolerance);
+   }
+
+   if(iAmDistrib==1) {
+     double minG;
+     if( m == 0.0 )
+        m = std::numeric_limits<double>::max();
+     MPI_Allreduce(&m, &minG, 1, MPI_DOUBLE, MPI_MIN, mpiComm);
+     if( minG < std::numeric_limits<double>::max() )
+        m = minG;
+     else
+        m = 0.0;
+   }
+   assert( m >= tolerance || m == 0.0 );
 }
 
 
@@ -931,6 +1040,28 @@ double StochVector::dotProductWith( OoqpVector& v_ )
   return dotProd;
 }
 
+double StochVector::dotProductSelf(double scaleFactor)
+{
+  double dotSelf = 0.0;
+
+  for(size_t it=0; it<children.size(); it++)
+     dotSelf += children[it]->dotProductSelf(scaleFactor);
+
+  if(iAmDistrib==1) {
+    double dotSelfG = 0.0;
+
+    MPI_Allreduce(&dotSelf, &dotSelfG, 1, MPI_DOUBLE, MPI_SUM, mpiComm);
+
+    dotSelf = dotSelfG;
+  }
+
+  dotSelf += vec->dotProductSelf(scaleFactor);
+
+  if( vecl )
+     dotSelf += vecl->dotProductSelf(scaleFactor);
+
+  return dotSelf;
+}
 
 /** Return the inner product <this + alpha * mystep, yvec + beta * ystep >
  */
@@ -998,6 +1129,15 @@ void StochVector::invertSave(double zeroReplacementVal)
     children[it]->invertSave(zeroReplacementVal);
 }
 
+void StochVector::applySqrt()
+{
+   vec->applySqrt();
+
+   if(vecl) vecl->applySqrt();
+
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->applySqrt();
+}
 
 void StochVector::roundToPow2()
 {
@@ -1182,6 +1322,11 @@ void StochVector::copyFromArray( double v[] )
 void StochVector::copyFromArray( char v[] )
 {
   assert( "Not supported" && 0 );
+}
+
+void StochVector::permuteVec0Entries(const std::vector<unsigned int>& permvec)
+{
+   dynamic_cast<SimpleVector*>(vec)->permuteEntries(permvec);
 }
 
 void StochVector::permuteLinkingEntries(const std::vector<unsigned int>& permvec)
