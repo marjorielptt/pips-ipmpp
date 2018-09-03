@@ -47,7 +47,7 @@ option(WITH_MAKETEST "Enable 'make test'" ON)
 option(WITH_MEMREDUCE "Reduce memory transfer and copying" ON)
 
 #use (sparse) Pardiso solver for summed Schur complement
-option(WITH_PARDISOINDEF "Use Pardiso (if available) for summed Schur complement" ON)
+option(WITH_PARDISOINDEF "Use Pardiso (if available) for summed Schur complement" OFF)
 message(STATUS "WITH_PARDISOINDEF=${WITH_PARDISOINDEF}")
 
 option(WITH_PARDISO_PARALLEL "Use Pardiso (if available) in fully parallel mode" OFF)
