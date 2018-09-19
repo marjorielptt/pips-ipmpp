@@ -560,8 +560,8 @@ void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
 {
   int n = b.length();
 
-  const int maxit=500;
-  const double tol=1e-12, EPS=2e-16;
+  const int maxit=75; //500
+  const double tol=1e-12, EPS=1e-15; // EPS=2e-16
 
   int myRank; MPI_Comm_rank(mpiComm, &myRank);
 
@@ -590,8 +590,7 @@ void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
   n2b = b.twonorm();
   tolb = n2b*tol;
 
-  // todo somewhat too small
-  tolb = max(tolb, 10.0 * std::numeric_limits<double>::min());
+  tolb = max(tolb, EPS);
 
 #ifdef TIMING
   double relres;
@@ -621,18 +620,13 @@ void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
 
   normr=r.twonorm();
 
-#ifdef TIMING
-  if(myRank==0)
-  {
-    cout << "BiCG: initial rel resid: " << normr/n2b << endl;
-    cout << "initial tolb " << tolb << std::endl;
-  }
-#endif
-
   if( normr<=tolb ) {
     //initial guess is good enough
     b.copyFrom(x); flag=0; return;
   }
+
+  if( myRank == 0 )
+      std::cout << "innerBICG starts: " << normr << " > " << tolb << std::endl;
 
   rt.copyFrom(r); //Shadow residual
   double* resvec = new double[2*maxit+1];
@@ -853,6 +847,10 @@ void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
 #endif
   }
 
+  if( myRank == 0 )
+     std::cout << "innerBICG: " << "ii=" << ii << " flag=" << flag << " normr=" << normr << " normr_act="
+        << normr_act << " tolb=" << tolb << std::endl;
+
   b.copyFrom(x);
   delete[] resvec;
 }
@@ -869,6 +867,29 @@ void sLinsysRootAug::finalizeKKTsparse(sData* prob, Variables* vars)
    assert(kkts.size() == locnx + locmy + locmyl + locmzl);
    assert(!kkts.isLower);
    assert(locmyl >= 0 && locmzl >= 0);
+
+#if 0
+   int myRank; MPI_Comm_rank(mpiComm, &myRank);
+
+   if( myRank == 0)
+   {
+      xDiag->writefToStreamStats(std::cout, "xDiag");
+      zDiag->writefToStreamStats(std::cout, "zDiag");
+
+      const SimpleVector& szDiagLinkCons = dynamic_cast<const SimpleVector&>(*zDiagLinkCons);
+      assert(szDiagLinkCons.length() == locmzl);
+      int zerocount = 0;
+      for( int i = 0; i < locmzl; i++ )
+      {
+         if( szDiagLinkCons[i] == 0)
+            zerocount++;
+      }
+
+      zDiagLinkCons->writefToStreamStats(std::cout, "zDiagLinkCons");
+
+      std::cout << "zDiagLinkCons zeroes: " << zerocount << std::endl;
+   }
+#endif
 
    //////////////////////////////////////////////////////
    // compute Q+diag(xdiag) - C' * diag(zDiag) * C

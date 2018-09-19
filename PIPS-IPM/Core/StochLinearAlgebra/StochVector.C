@@ -346,6 +346,25 @@ void StochVector::copyFrom( OoqpVector& v_ )
     children[it]->copyFrom(*v.children[it]);
 }
 
+void StochVector::copyFromAbs(const OoqpVector& v_ )
+{
+  const StochVector& v = dynamic_cast<const StochVector&>(v_);
+
+  this->vec->copyFromAbs(*v.vec);
+
+  if( this->vecl )
+  {
+     assert(v.vecl);
+     this->vecl->copyFromAbs(*v.vecl);
+  }
+
+  //assert tree compatibility
+  assert(children.size() == v.children.size());
+
+  for(size_t it=0; it<children.size(); it++)
+    children[it]->copyFromAbs(*v.children[it]);
+}
+
 double StochVector::infnorm()
 {
   double infnrm;
@@ -504,6 +523,40 @@ void StochVector::max( double& m, int& index )
       MPI_Allreduce(&m, &maxG, 1, MPI_DOUBLE, MPI_MAX, mpiComm);
       m = maxG;
    }
+}
+
+void StochVector::absminVecUpdate(OoqpVector& absminvec)
+{
+   StochVector& absminvecStoch = dynamic_cast<StochVector&>(absminvec);
+   assert(absminvecStoch.children.size() == children.size());
+
+   if( vecl )
+   {
+      assert(absminvecStoch.vecl);
+      vecl->absminVecUpdate(*(absminvecStoch.vecl));
+   }
+
+   vec->absminVecUpdate(*(absminvecStoch.vec));
+
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->absminVecUpdate(*(absminvecStoch.children[it]));
+}
+
+void StochVector::absmaxVecUpdate(OoqpVector& absmaxvec)
+{
+   StochVector& absmaxvecStoch = dynamic_cast<StochVector&>(absmaxvec);
+   assert(absmaxvecStoch.children.size() == children.size());
+
+   if( vecl )
+   {
+      assert(absmaxvecStoch.vecl);
+      vecl->absmaxVecUpdate(*(absmaxvecStoch.vecl));
+   }
+
+   vec->absmaxVecUpdate(*(absmaxvecStoch.vec));
+
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->absmaxVecUpdate(*(absmaxvecStoch.children[it]));
 }
 
 void StochVector::absmin(double& m)

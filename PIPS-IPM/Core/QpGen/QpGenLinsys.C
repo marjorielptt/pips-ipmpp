@@ -17,6 +17,7 @@
 #include <limits>
 #include "mpi.h"
 #include <vector>
+#include <algorithm>
 
 #include <fstream>
 using namespace std;
@@ -24,6 +25,7 @@ using namespace std;
 extern int gOuterSolve;
 extern int gOuterBiCGIter;
 
+// todo provide statistics vector, print if TIMING
 static void BiCGStabPrintStatus(int flag, int it, double resnorm, double rnorm)
 {
    int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
@@ -37,6 +39,8 @@ static void BiCGStabPrintStatus(int flag, int it, double resnorm, double rnorm)
       std::cout << " diverged" << std::endl;
    else if( flag == 4 )
       std::cout << " break-down occurred" << std::endl;
+   else if( flag == 3 )
+      std::cout << " stagnation occurred" << std::endl;
    else if( flag == -1 )
       std::cout << " not converged in max iterations" << std::endl;
    else if( flag == 0 )
@@ -336,11 +340,12 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
    OoqpVector &x = *sol, &r = *res, &b = *rhs;
 
    const double tol = 1e-10;
-   const double eps = 1e-16;
+   const double eps = 1e-15;
    const double n2b = b.twonorm();
    const double tolb = max(n2b * tol, eps);
    const int maxit = 75;
-   const int normrDivLimit = 4; // todo user parameter
+   const int normrDivLimit = 3; // todo user parameter
+   const int stagsLimit = 3;
 
    assert(n2b >= 0);
 
@@ -355,7 +360,13 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
    //initial residual: res=res-A*x
    r.copyFrom(b);
    matXYZMult(1.0, r, -1.0, x, data, stepx, stepy, stepz);
-
+#if 0
+   OoqpVector* test = resx->clone();
+   data->C->addColSums(*test);
+   data->C->writeToStreamDense(std::cout);
+   std::cout << setprecision(12) <<"inf " << test->infnorm() << std::endl ;
+   delete test;
+#endif
    double normr = r.twonorm(), normr_min = normr, normr_act = normr;
 
 #ifdef TIMING
@@ -387,6 +398,16 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
       return;
    }
 
+   const double infb = b.infnorm();
+   const double glbinfnorm = matXYZinfnorm(data, stepx, stepy, stepz);
+   double xonenorm = x.onenorm();
+
+   if( myRank == 0 )
+   {
+       std::cout << "global system infnorm=" << glbinfnorm << " x1norm=" <<  xonenorm << " tolb/tolnew: "<< tolb << " " <<  (tol * xonenorm * glbinfnorm )  <<  std::endl;
+       std::cout << "outerBICG starts: " << normr << " > " << tolb <<  " normb2=" << n2b << " normbinf=" << infb <<  std::endl;
+   }
+
    r0.copyFrom(r);
 
    //normalize
@@ -394,7 +415,11 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
 
    int flag = -1;
    int normrNDiv = 0;
+   int nstags = 0;
    double rho = 1., omega = 1., alpha;
+
+
+   int todo; // save x_best and use it to check for stagnation and rollback!
 
    //main loop
    int it;
@@ -438,6 +463,12 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
             break;
 
          alpha = rho / rtv;
+
+         if( (std::fabs(alpha) * dx.twonorm()) <= eps * x.twonorm() )
+            nstags++;
+         else
+            nstags = 0;
+
          // x = x + alpha*dx (x=x+alpha*ph)
          x.axpy(alpha, dx);
          // r = r-alpha*v (s=r-alpha*v)
@@ -446,7 +477,7 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
          //check for convergence
          normr = r.twonorm();
 
-         if( normr <= tolb )
+         if( normr <= tolb || nstags >= stagsLimit )
          {
             //compute the actual residual
             OoqpVector& res = dx; //use dx
@@ -479,6 +510,11 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
 
          omega = t.dotProductWith(r) / tt;
 
+         if( (std::fabs(omega) * dx.twonorm()) <= eps * x.twonorm() )
+            nstags++;
+         else
+            nstags = 0;
+
          // x=x+omega*dx  (x=x+omega*sh)
          x.axpy(omega, dx);
          // r = r-omega*t (r=s-omega*sh)
@@ -486,7 +522,7 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
          //check for convergence
          normr = r.twonorm();
 
-         if( normr <= tolb )
+         if( normr <= tolb || nstags >= stagsLimit )
          {
             //compute the actual residual
             OoqpVector& res = dx; //use dx
@@ -500,8 +536,7 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
                //converged
                flag = 0;
                break;
-            } // else continue - To Do: detect stagnation (flag==3)
-            // todo norm(x - x_pr) <= norm(x)*eps (where x_pr is the previous iteration approximation)
+            }
          }
          else
          {
@@ -514,12 +549,13 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
             }
 
             // todo rollback to normr_min iterate!
-            if( normrNDiv >= normrDivLimit )
+            if( normrNDiv > normrDivLimit )
             {
                flag = 5;
                break;
             }
          } //~end of convergence test
+
 #if 0
          if( normr < normr_min )
          {
@@ -529,10 +565,19 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
 #endif
       } //~end of scoping
 
+      if( nstags >= stagsLimit )
+      {
+         flag = 3;
+         break;
+      }
+
       if( isZero(omega, flag) )
          break;
 
    } //~ end of BiCGStab loop
+
+   if( myRank == 0 )
+      std::cout << "outer BICGSTAB final normr_act=" <<  normr_act << "\n";
 
    BiCGStabPrintStatus(flag, it, normr_act/n2b, normr/n2b);
 
@@ -883,6 +928,39 @@ void QpGenLinsys::matXYZMult(double beta,  OoqpVector& res,
   resz->axzpy(alpha, *nomegaInv, solz);
   //cout << "resz norm: " << resz->twonorm() << endl;
   this->joinRHS( res, *resx, *resy, *resz );
+}
+
+/* computes infinity norm of entire system; solx, soly, solz are used as temporary buffers */
+double QpGenLinsys::matXYZinfnorm(
+             QpGenData* data,
+             OoqpVector& solx,
+             OoqpVector& soly,
+             OoqpVector& solz)
+{
+   double infnorm;
+
+   assert(data);
+
+   // todo might use extra vectors for A and C and compute them only one time
+   solx.copyFromAbs(*dd);
+
+   //std::cout << "infnorm dd=" << dd->infnorm() << std::endl;
+   //std::cout << "infnorm nomegaInv=" << nomegaInv->infnorm() << std::endl;
+
+
+   data->A->addColSums(solx);
+   data->C->addColSums(solx);
+   infnorm = solx.infnorm();
+
+   soly.setToZero();
+   data->A->addRowSums(soly);
+   infnorm = std::max(infnorm, soly.infnorm());
+
+   solz.copyFromAbs(*nomegaInv);
+   data->C->addRowSums(solz);
+   infnorm = std::max(infnorm, solz.infnorm());
+
+   return infnorm;
 }
 
 void QpGenLinsys::solveCompressedIterRefin(OoqpVector& stepx,
