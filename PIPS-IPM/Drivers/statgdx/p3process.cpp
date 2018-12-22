@@ -500,7 +500,6 @@ libcASyncForkExec (int argc, char *const argv[], SYSTEM_cardinal *pid)
 {
   int result = 1;  /* failure */
   int lPid;        /* local pid, typed appropriately */
-  int wstat;
 
   *pid = ~0;
   lPid = fork();
@@ -562,8 +561,6 @@ static Function(SYSTEM_P3_pansichar ) P3PROCESS_getparamshortstr(
       _P3inc1(p,2);
     } else 
       SYSTEM_break(BRK_1);
-  
-CNT_1:;
   }
 BRK_1:;
   len = 0;
@@ -1362,7 +1359,7 @@ static Function(SYSTEM_integer ) asyncsystem4unix(
 {
   SYSTEM_integer result;
   SYSTEM_cardinal pid;
-  SYSTEM_integer argc, i;
+  SYSTEM_integer argc;
   P3PROCESS_tpargv pargv;
   SYSTEM_P3_pansichar s;
   SYSTEM_shortstring param;
@@ -1408,7 +1405,7 @@ static Function(SYSTEM_integer ) P3PROCESS_system4unix(
 #if defined(_WIN32)
   result = 127; /* should never happen */
 #else
-  if ('\0' == (char *) cmdptr) { /* special case, run default shell */
+  if ('\0' == *(char *) cmdptr) { /* special case, run default shell */
     newptr = (SYSTEM_char *) "sh";
   }
   else {
@@ -1455,7 +1452,7 @@ static Function(SYSTEM_integer ) asyncsystem4win(
 
   _P3strclr(msg);
   SYSUTILS_P3_getenvironmentvariable(cs,255,_P3str1("\007COMSPEC"));
-  if (_P3strcmpE(cs,_P3str1("\000"))) 
+  if (_P3strcmpE(cs,_P3str1("\000"))) {
     if (SYSUTILS_P3_fileexists(P3PROCESS_cmd_win7)) { 
       _P3strcpy(cs,255,P3PROCESS_cmd_win7);
     } else 
@@ -1465,7 +1462,8 @@ static Function(SYSTEM_integer ) asyncsystem4win(
         result = 1;
         _P3strcpy(msg,255,_P3str1("\045COMSPEC not set and cmd.exe not found"));
         return result;
-      } 
+      }
+  }
   csptr = P3PRIVATE_strtostrbuf(cs,csbuf);
   if (*cmdptr == _P3char('\000')) {
     arglen = SYSUTILS_P3_strlen(csptr) + 1;
@@ -1507,7 +1505,7 @@ static Function(SYSTEM_integer ) P3PROCESS_system4win(
   SYSTEM_integer arglen;
 
   SYSUTILS_P3_getenvironmentvariable(cs,255,_P3str1("\007COMSPEC"));
-  if (_P3strcmpE(cs,_P3str1("\000"))) 
+  if (_P3strcmpE(cs,_P3str1("\000"))) {
     if (SYSUTILS_P3_fileexists(P3PROCESS_cmd_win7)) { 
       _P3strcpy(cs,255,P3PROCESS_cmd_win7);
     } else 
@@ -1516,7 +1514,8 @@ static Function(SYSTEM_integer ) P3PROCESS_system4win(
       } else {
         result = 1;
         return result;
-      } 
+      }
+  }
   csptr = P3PRIVATE_strtostrbuf(cs,csbuf);
   if (*cmdptr == _P3char('\000')) {
     arglen = SYSUTILS_P3_strlen(csptr) + 1;
@@ -1989,9 +1988,14 @@ Procedure P3PROCESS_texecarglist_DOT_setcapacity(
   if (newcapacity != self->P3PROCESS_texecarglist_DOT_fcapacity) {
     if (newcapacity < self->P3PROCESS_texecarglist_DOT_fcount) 
       newcapacity = self->P3PROCESS_texecarglist_DOT_fcount;
+#if 0
     SYSTEM_reallocmem(&PointerCast(SYSTEM_pointer,&self->
       P3PROCESS_texecarglist_DOT_flist),newcapacity * sizeof(
       SYSTEM_pointer));
+#else
+      SYSTEM_reallocmem ((void **) & self->P3PROCESS_texecarglist_DOT_flist,
+                         newcapacity * sizeof(SYSTEM_pointer));
+#endif
     self->P3PROCESS_texecarglist_DOT_fcapacity = newcapacity;
   } 
 }  /* setcapacity */
@@ -2039,8 +2043,6 @@ Function(SYSTEM_integer ) P3PROCESS_texecarglist_DOT_split(
     } else 
       P3PROCESS_texecarglist_DOT_insert(self,count,param);
     _P3inc0(count);
-  
-CNT_2:;
   }
 BRK_2:;
   result = count;
