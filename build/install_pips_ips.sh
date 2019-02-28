@@ -15,9 +15,9 @@ cmake -DCMAKE_C_COMPILER=mpicc \
       -DBUILD_SHARED_LIBS=OFF \
       --warn-uninitialized \
       -DCMAKE_VERBOSE_MAKEFILE=TRUE \
-      .. 2>&1 | tee cmake.out
+      .. 2>&1 | tee cmake_ips.out
 
-make -j 4 2>&1 | tee make.out
+make -j 4 2>&1 | tee make_ips.out
 
 # -DCMAKE_VERBOSE_MAKEFILE=TRUE \
 #      -DCMAKE_BUILD_TYPE=DEBUG \
