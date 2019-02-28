@@ -1,4 +1,4 @@
 *
 !.gitignore
-!installHSL.sh
+!installHSL*.sh
 !coinhsl-2011.12.21-gams.tar.gz

@@ -1,0 +1,24 @@
+#!/bin/sh  
+module purge
+module load Intel IntelMPI Boost imkl CMake
+
+cmake -DCMAKE_C_COMPILER=mpiicc \
+      -DCMAKE_CXX_COMPILER=mpiicpc \
+      -DCMAKE_Fortran_COMPILER=mpiifort \
+      -DCMAKE_CXX_FLAGS="-xHost" \
+      -DCMAKE_C_FLAGS="-xHost" \
+      -DCMAKE_EXE_LINKER_FLAGS="-lifcore -lirc" \
+      -DCMAKE_BUILD_TYPE=RELEASE \
+      -DBUILD_ALL=OFF -DBUILD_PIPS_IPM=ON -DBUILD_PIPS_NLP=OFF\
+      -DBUILD_SHARED_LIBS=OFF \
+      -DBUILD_GDX_SOURCE=OFF \
+      --warn-uninitialized \
+      -DCMAKE_VERBOSE_MAKEFILE=TRUE \
+      .. 2>&1 | tee cmake.out
+
+make -j 4 2>&1 | tee make.out
+
+# -DCMAKE_VERBOSE_MAKEFILE=TRUE \
+#      -DCMAKE_BUILD_TYPE=DEBUG \
+#      -DBUILD_ALL=OFF -DBUILD_PIPS_IPM=ON -DBUILD_PIPS_NLP=ON \
+

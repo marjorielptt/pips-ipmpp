@@ -1,4 +1,4 @@
 *
 !.gitignore
-!wgetMETIS.sh
+!wgetMETIS*.sh
 !makefile_patch.txt
