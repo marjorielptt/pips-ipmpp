@@ -3,4 +3,4 @@
 !wgetConicBundle.sh
 !cb_3.11.bugfix.tgz
 !install_bugfix.sh
-!makefile_patch.txt
+!makefile_patch*.txt

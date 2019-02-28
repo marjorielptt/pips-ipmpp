@@ -1,0 +1,10 @@
+--- Makefile.in	2006-08-31 14:22:01.000000000 +0200
++++ Makefile_new	2016-09-29 14:14:00.697140693 +0200
+@@ -1,6 +1,6 @@
+ 
+ # Which compiler to use
+-CC = cc
++CC = mpiicc
+ 
+ # What optimization level to use
+ OPTFLAGS = -O2 

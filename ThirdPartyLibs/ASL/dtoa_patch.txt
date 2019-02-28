@@ -1,0 +1,10 @@
+--- dtoa.c	2016-09-29 15:22:44.331478207 +0200
++++ dtoa.c_new	2016-09-29 15:23:36.347408173 +0200
+@@ -5007,6 +5007,7 @@
+ 	ULLong dbhi, dbits, dblo, den, hb, rb, rblo, res, res0, res3, reslo, sres,
+ 		sulp, tv0, tv1, tv2, tv3, ulp, ulplo, ulpmask, ures, ureslo, zb;
+ 	int eulp, k1, n2, ulpadj, ulpshift;
++        int denorm;
+ #else /*}{*/
+ #ifndef Sudden_Underflow
+ 	ULong x;

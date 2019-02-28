@@ -24,7 +24,7 @@ module load Intel IntelMPI Boost imkl CMake
 
 #compile metis
 cd src
-patch Makefile.in -i ../makefile_patch.txt
+patch Makefile.in -i ../makefile_patch_ii.txt
 sed -i  "s/\bCOPTIONS =/COPTIONS = -O3 -fPIC -xHost /g" Makefile.in
 make -j4
 #make -j$1
