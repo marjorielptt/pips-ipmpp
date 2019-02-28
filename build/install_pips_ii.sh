@@ -9,9 +9,10 @@ cmake -DCMAKE_C_COMPILER=mpiicc \
       -DCMAKE_C_FLAGS="-xHost" \
       -DCMAKE_EXE_LINKER_FLAGS="-lifcore -lirc" \
       -DCMAKE_BUILD_TYPE=RELEASE \
-      -DBUILD_ALL=OFF -DBUILD_PIPS_IPM=ON -DBUILD_PIPS_NLP=OFF\
-      -DBUILD_SHARED_LIBS=OFF \
       -DBUILD_GDX_SOURCE=OFF \
+      -DWITH_REDUCED_ACCURACY=ON \
+      -DBUILD_ALL=OFF -DBUILD_PIPS_IPM=ON -DBUILD_PIPS_NLP=OFF \
+      -DBUILD_SHARED_LIBS=OFF \
       --warn-uninitialized \
       -DCMAKE_VERBOSE_MAKEFILE=TRUE \
       .. 2>&1 | tee cmake_ii.out
