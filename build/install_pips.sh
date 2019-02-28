@@ -11,6 +11,7 @@ cmake -DCMAKE_C_COMPILER=mpicc \
       -DCMAKE_BUILD_TYPE=RELEASE \
       -DBUILD_ALL=OFF -DBUILD_PIPS_IPM=ON -DBUILD_PIPS_NLP=OFF\
       -DBUILD_SHARED_LIBS=OFF \
+      -DBUILD_GDX_SOURCE=OFF \
       --warn-uninitialized \
       -DCMAKE_VERBOSE_MAKEFILE=TRUE \
       .. 2>&1 | tee cmake.out
