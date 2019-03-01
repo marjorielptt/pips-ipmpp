@@ -6,6 +6,8 @@
 * There are different scripts for each compiler - MPI combination (gps, ips, ii):
 
     * The corresponding software modules are automatically loaded within these scripts
+    
+    * Don't mix the different combinations!
 
     * for GNU Compiler and ParaStationMPI (gps):
         * cd ThirdPartyLibs/HSL : ./installHSL_gps.sh 2>&1 | tee installHSL_gps.out
