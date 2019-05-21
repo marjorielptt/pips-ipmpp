@@ -12,6 +12,7 @@
 #include "StochGenMatrix.h"
 #include "PresolveData.h"
 #include "sData.h"
+#include "pipsport.h"
 #include <vector>
 
 typedef struct
@@ -55,17 +56,17 @@ public:
 protected:
 
    // todo do we want to make these adjustable?
-   constexpr static double feastol = 1.0e-6; // was 1.0e-6
-   constexpr static double infinity = 1.0e30;
+   static constexpr double feastol = 1.0e-6; // was 1.0e-6
+   static constexpr double infinity = 1.0e30;
    // todo rename for more clarity
-   constexpr static double tolerance1 = 1.0e-3;  // for model cleanup // was 1.0e-3
-   constexpr static double tolerance2 = 1.0e-2;  // for model cleanup // was 1.0e-2
-   constexpr static double tol_matrix_entry = 1.0e-10; // for model cleanup // was 1.0e-10
-   constexpr static double tolerance4 = 1.0e-12; // for variable fixing
-   constexpr static double limit1 = 1.0e3;   // for bound strengthening
-   constexpr static double limit2 = 1.0e8;   // for bound strengthening
-   constexpr static int maxIterSR = 10;
-   constexpr static double tol_compare_double = 1.0e-8;
+   static constexpr double tolerance1 = 1.0e-3;  // for model cleanup // was 1.0e-3
+   static constexpr double tolerance2 = 1.0e-2;  // for model cleanup // was 1.0e-2
+   static constexpr double tol_matrix_entry = 1.0e-10; // for model cleanup // was 1.0e-10
+   static constexpr double tolerance4 = 1.0e-12; // for variable fixing
+   static constexpr double limit1 = 1.0e3;   // for bound strengthening
+   static constexpr double limit2 = 1.0e8;   // for bound strengthening
+   static constexpr int maxIterSR = 10;
+   static constexpr double tol_compare_double = 1.0e-8;
 
    /* not owned by the class itself - given from the outside */
    PresolveData& presData;

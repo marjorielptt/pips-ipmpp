@@ -8,6 +8,7 @@
 #include "StochVector.h"
 #include "DoubleMatrixHandle.h"
 #include "pipschecks.h"
+#include "pipsport.h"
 #include <vector>
 
 class sTree;
