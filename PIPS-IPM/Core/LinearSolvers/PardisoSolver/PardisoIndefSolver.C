@@ -165,7 +165,7 @@ void PardisoIndefSolver::initPardiso()
    nrhs = 1;
    iparm[0] = 0;
 
-   useSparseRhs = false;
+   useSparseRhs = true;
 
    // todo proper parameter
    char* var = getenv("PARDISO_SPARSE_RHS_ROOT");
@@ -173,12 +173,16 @@ void PardisoIndefSolver::initPardiso()
    {
       int use;
       sscanf(var, "%d", &use);
-      if( use == 1 )
-      {
-         if( myRank == 0 )
-            printf("\n using PARDISO_SPARSE_RHS_ROOT \n");
-         useSparseRhs = true;
-      }
+      if( use == 0 )
+         useSparseRhs = false;
+   }
+
+   if( myRank == 0 )
+   {
+      if( useSparseRhs )
+         printf(" using PARDISO_SPARSE_RHS_ROOT \n");
+      else
+         printf(" NOT using PARDISO_SPARSE_RHS_ROOT \n");
    }
 
 #ifndef WITH_MKL_PARDISO
@@ -559,6 +563,8 @@ void PardisoIndefSolver::solve ( OoqpVector& v )
          printf("\nERROR during solution: %d", error);
          exit(3);
       }
+
+      iparm[30] = 0;
 #if 0
       const double b2norm = sv.twonorm();
       const double binfnorm = sv.infnorm();
