@@ -1,6 +1,6 @@
 #!/bin/sh  
 module purge
-module load Intel IntelMPI Boost imkl CMake
+module load Intel IntelMPI Boost imkl CMake MUMPS
 
 cmake -DCMAKE_C_COMPILER=mpiicc \
       -DCMAKE_CXX_COMPILER=mpiicpc \
@@ -10,6 +10,7 @@ cmake -DCMAKE_C_COMPILER=mpiicc \
       -DCMAKE_EXE_LINKER_FLAGS="-lifcore -lirc" \
       -DCMAKE_BUILD_TYPE=RELEASE \
       -DBUILD_GDX_SOURCE=OFF \
+      -DWITH_MUMPS_LEAF=OFF \
       -DWITH_REDUCED_ACCURACY=ON \
       -DBUILD_ALL=OFF -DBUILD_PIPS_IPM=ON -DBUILD_PIPS_NLP=OFF \
       -DBUILD_SHARED_LIBS=OFF \
