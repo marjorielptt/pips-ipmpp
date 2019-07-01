@@ -17,7 +17,7 @@ if(CMAKE_BUILD_TYPE)
 else()
   message("CMAKE_BUILD_TYPE not set!")
 endif(CMAKE_BUILD_TYPE)
-  
+
 option(BUILD_ALL "Build all of PIPS (PIPS-S, PIPS-IPM, PIPS-NLP)" ON)
 option(BUILD_PIPS_S "Build PIPS-S" OFF)
 option(BUILD_PIPS_IPM "Build PIPS-IPM" OFF)
@@ -57,6 +57,14 @@ message(STATUS "WITH_PARDISOINDEF=${WITH_PARDISOINDEF}")
 #use (sparse) MUMPS solver for local Schur complement
 option(WITH_MUMPS_LEAF "Use MUMPS (if available) for (local) Schur complement at each leaf" OFF)
 message(STATUS "WITH_MUMPS_LEAF=${WITH_MUMPS_LEAF}")
+
+#use (sparse) MUMPS solver for global Schur complement
+option(WITH_MUMPS_ROOT "Use MUMPS (if available) for (global) Schur complement at root" OFF)
+message(STATUS "WITH_MUMPS_ROOT=${WITH_MUMPS_ROOT}")
+
+#use sparse preconditioner for global Schur complement
+option(WITH_DIST_PRECOND "use sparse preconditioner for global Schur complement" ON)
+message(STATUS "WITH_DIST_PRECOND=${WITH_DIST_PRECOND}")
 
 #use conserative step lengths in interior point algorithm
 option(WITH_STEPLENGTH_CONSERVATIVE "use conserative step lengths in interior point algorithm" OFF)
@@ -238,9 +246,11 @@ elseif(IS_DIRECTORY $ENV{EBROOTICCIFORT})
 
 ###    set(MATH_LIBS "-Wl,--start-group  -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -lmkl_avx -lmkl_def -liomp5 -lpthread -lgfortran -lm -ldl -Wl,--end-group")
 elseif(IS_DIRECTORY $ENV{MKLROOT})
-  #set(MATH_LIBS "-Wl,--start-group  $ENV{MKLROOT}/lib/intel64/libmkl_intel_lp64.a $ENV{MKLROOT}/lib/intel64/libmkl_sequential.a $ENV{MKLROOT}/lib/intel64/libmkl_core.a -Wl,--end-group -lpthread -lgfortran -ldl")
-    set(MATH_LIBS "-Wl,--start-group  -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -lmkl_avx -lmkl_def -Wl,--end-group -liomp5 -lgfortran -lpthread -lm -ldl")
-    #    set(MATH_LIBS "-mkl=parallel")
+    #set(MATH_LIBS "-Wl,--start-group -Wl,--no-as-needed -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_lapack95_lp64 -lmkl_sequential -lmkl_core -lgfortran -fopenmp -lpthread -lm -Wl,--end-group -std=c++11 -Wall -O3")
+    
+    set(MATH_LIBS "-Wl,--start-group  $ENV{MKLROOT}/lib/intel64/libmkl_intel_lp64.a $ENV{MKLROOT}/lib/intel64/libmkl_sequential.a $ENV{MKLROOT}/lib/intel64/libmkl_core.a -Wl,--end-group -lpthread -lgfortran -ldl")
+    #set(MATH_LIBS "-Wl,--start-group  -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -lmkl_avx -lmkl_def -liomp5 -lgfortran -lpthread -lm -ldl")
+    #     set(MATH_LIBS "-mkl=parallel")
     message(STATUS "Using MKLROOT:$ENV{MKLROOT} MATH_LIBS=${MATH_LIBS}")
 else(MATH_LIBS)
     message(STATUS "Searching system path for MATH_LIBS")
@@ -329,15 +339,12 @@ if(BUILD_PIPS_IPM OR BUILD_PIPS_NLP)
     set(HAVE_MA27 TRUE)
     message(STATUS "MA27_LIBRARY = ${MA27_LIBRARY}")
   endif(MA27_LIBRARY OR HSL_LIBRARY)
-
   set(METIS_DIR ${SHARED_DIR}/METIS)
   find_library(PARMETIS_LIBRARY NAME libparmetis.a HINTS ${METIS_DIR}/lib PATHS ${METIS_DIR}/lib)
-  find_library(METIS_LIBRARY NAME libmetis.a HINTS ${METIS_DIR}/lib PATHS ${METIS_DIR}/lib)
-  ###find_path(METIS_INCLUDE_DIR NAME metis.h HINTS ${METIS_DIR}/Lib)
+  find_library(METIS_LIBRARY NAME libmetis.a HINTS ${METIS_DIR}/lib PATHS ${METIS_DIR})
   find_path(METIS_INCLUDE_DIR NAME metis.h HINTS ${METIS_DIR}/include)
-  find_path(METIS2_INCLUDE_DIR NAMES defs.h struct.h HINTS ${METIS_DIR}/src/metis/libmetis)
-  
   if(METIS_INCLUDE_DIR AND METIS_LIBRARY)
+    message(STATUS "METIS_INCLUDE_DIR = ${METIS_INCLUDE_DIR}")
     include_directories(${METIS_INCLUDE_DIR})
     include_directories(${METIS2_INCLUDE_DIR})
     set(HAVE_METIS TRUE)
@@ -354,46 +361,74 @@ if(BUILD_PIPS_IPM OR BUILD_PIPS_NLP)
 
   #MA86 is not needed at this time
   #find_library(MA86_LIBRARY hsl_ma86 PATHS ${MA86_DIR}/lib)
-  
+
   #MUMPS Solver REMARK: Identical to the one from PIPS Master, so can simply be replaced if this branch is merged into master
-  ####set(MUMPS_DIR ${SHARED_DIR}/MUMPS)
-  set(MUMPS_DIR $ENV{MUMPSROOT})
-  find_library(MUMPS_LIBRARY libdmumps.a PATHS ${MUMPS_DIR}/lib)
-  find_path(MUMPS_INCLUDE_DIR NAME dmumps_c.h HINTS ${MUMPS_DIR}/include)
-    
-  if(MUMPS_INCLUDE_DIR AND MUMPS_LIBRARY AND PARMETIS_LIBRARY)
+  if(WITH_MUMPS_LEAF OR WITH_MUMPS_ROOT)
+    ###set(MUMPS_DIR ${SHARED_DIR}/MUMPS)
+    set(MUMPS_DIR $ENV{MUMPSROOT})
+    find_library(MUMPS_D_LIBRARY libdmumps.a PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
+    find_library(MUMPS_COMMON_LIBRARY libmumps_common.a PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
+    find_library(MUMPS_PORD_LIBRARY libpord.a PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
+    find_path(MUMPS_INCLUDE_DIR NAME dmumps_c.h HINTS ${MUMPS_DIR}/include NO_DEFAULT_PATH)
+    if(NOT MUMPS_D_LIBRARY OR NOT MUMPS_COMMON_LIBRARY OR NOT MUMPS_PORD_LIBRARY OR NOT MUMPS_INCLUDE_DIR)
+      message(WARNING "even though WITH_MUMPS_LEAF/WITH_MUMPS_ROOT was specified : no MUMPS was found under ${MUMPS_DIR}/lib")
+   endif(NOT MUMPS_D_LIBRARY OR NOT MUMPS_COMMON_LIBRARY OR NOT MUMPS_PORD_LIBRARY OR NOT MUMPS_INCLUDE_DIR)
+  endif(WITH_MUMPS_LEAF OR WITH_MUMPS_ROOT)
+
+  if(MUMPS_INCLUDE_DIR AND MUMPS_D_LIBRARY AND PARMETIS_LIBRARY)
     # we assume the other libraries are in there
     set(HAVE_MUMPS TRUE)
+    message(STATUS "FOUND MUMPS")
     # you may need parmetis if mumps was build with parmetis (we recommend using parmetis). For more info
     # see the readme file in ThirdPartyLibs/MUMPS and the sample build file in PIPS-NLP/Core/LinearSolvers/MumpsSolver
     # In short: insert something like the following line to MUMPS_LIBRARY below
     # -L/home/petra1/work/installs/parmetis-4.0.3/lib -lparmetis
     # hack(ish) way of specifying the many mumps libraries
     # - put all the  mumps libraries: -ldmumps -lmumps_common -lpord
-    # - scalapack and blacs should be set in ${SCALAPACK_LIBRARIES} using Toolchain.cmake (or hardcoded here)
+    # - scalapack should be set in ${SCALAPACK_LIBRARIES} using Toolchain.cmake (or hardcoded here)
     # - mpifort also needed
     # - parmetis 5.0 or later required by mumps but no need to specify it here: it should be detected by the build system at this point
+    # NOTE: the version of METIS recieved with wgetMETIS in ThirdPartyLibs/METIS does not export all necessary symbols for parmetis and MumpsSolver
+    #    use either the metis shipped together with permetis or download seperately and link against it
+    #    related ERROR looks like: ... undefined reference to `metis_setdefaultoptions_'
     if(NOT SCALAPACK_LIBRARIES)
-      MESSAGE("SCALAPACK_LIBRARIES for MUMPS not set. Default linking for Ubuntu.")
-      ###set(SCALAPACK_LIBRARIES "-lscalapack-openmpi -lblacs-openmpi  -lblacsF77init-openmpi -lblacsCinit-openmpi") 
-      set(SCALAPACK_LIBRARIES "-L$ENV{MKLROOT} -lmkl_scalapack_lp64 -lmkl_blacs_intelmpi_lp64") 
+      MESSAGE(STATUS "SCALAPACK_LIBRARIES for MUMPS not set. Default linking for Ubuntu.")
+##TODO: OMPI vs IIMPI
+      ###find_library(SCALAPACK_OMPI_LIBRARY NAMES scalapack-openmpi)
+      ###find_library(BLACS_LIBRARY blacs-openmpi)
+      ###find_library(BLACSF77_LIBRARY blacsF77init-openmpi)
+      ###find_library(BLACS_CINIT_LIBRARY blacsCinit-openmpi)
+      ###set(SCALAPACK_LIBRARIES "${SCALAPACK_OMPI_LIBRARY} ${BLACS_LIBRARY} ${BLACSF77_LIBRARY} ${BLACS_CINIT_LIBRARY}")
+      find_library(SCALAPACK_IMPI_LIBRARY NAMES mkl_scalapack_lp64)
+      find_library(BLACS_LIBRARY mkl_blacs_intelmpi_lp64)
+      set(SCALAPACK_LIBRARIES "${SCALAPACK_IMPI_LIBRARY} ${BLACS_LIBRARY}")### -L$ENV{MKLROOT} -lmkl_scalapack_lp64 -lmkl_blacs_intelmpi_lp64") 
     endif(NOT SCALAPACK_LIBRARIES)
+    message(STATUS "SCALAPACK_LIBRARIES:=${SCALAPACK_LIBRARIES}")
+#TODO##    find_library(BLACS_LIBRARY NAMES blacs-openmpi)
+###    message(STATUS "BLACS_LIBRARY:=${BLACS_LIBRARY}")
     # -lmpi_mpifh includes the OpenMPI Fortran MPI interface used when
     # building MUMPS. MPICH requires -lmpifort
     if(NOT MUMPS_FORT_LIB)
-      MESSAGE("MUMPS_FORT_LIB not set for linking the Fortran MPI interface library required by MUMPS. Using Fortran interface -lmpifort")
-      set(MUMPS_FORT_LIB "-L$ENV{EBROOTPSMPI}/lib -lmpifort")
+###<<<<<<< HEAD
+      ###MESSAGE("MUMPS_FORT_LIB not set for linking the Fortran MPI interface library required by MUMPS. Using Fortran interface -lmpifort")
+      ##set(MUMPS_FORT_LIB "-L$ENV{EBROOTPSMPI}/lib -lmpifort")
+      find_library(MUMPS_FORT_LIB mpifort)
+    ###endif(NOT MUMPS_FORT_LIB)
+    ###set(SCOTCH_LIBRARY "-L$ENV{EBROOTSCOTCH}/lib -lptesmumps -lptscotch -lptscotcherr -lesmumps -lscotch -lscotcherr")
+    ###set(MUMPS_LIBRARY "-DAdd_ -DAdd__ -DUPPER -L${MUMPS_DIR}/lib -ldmumps -lmumps_common -lpord ${SCALAPACK_LIBRARIES} ${SCOTCH_LIBRARY} ${MUMPS_FORT_LIB}")
+####=======
+      MESSAGE(STATUS "MUMPS_FORT_LIB not set for linking the Fortran MPI interface library required by MUMPS. Using OpenMPI Fortran interface -lmpi_mpifh")
+      ###find_library(MUMPS_FORT_LIB mpi_mpifh)
     endif(NOT MUMPS_FORT_LIB)
-    set(SCOTCH_LIBRARY "-L$ENV{EBROOTSCOTCH}/lib -lptesmumps -lptscotch -lptscotcherr -lesmumps -lscotch -lscotcherr")
-    set(MUMPS_LIBRARY "-DAdd_ -DAdd__ -DUPPER -L${MUMPS_DIR}/lib -ldmumps -lmumps_common -lpord ${SCALAPACK_LIBRARIES} ${SCOTCH_LIBRARY} ${MUMPS_FORT_LIB}")
-
-    MESSAGE( "SCALAPACK_LIBRARIES: ${SCALAPACK_LIBRARIES}")
-    MESSAGE( "MUMPS_LIBRARIES: ${MUMPS_LIBRARY}")
+   set(MUMPS_LIBRARY "-Wl,--start-group ${MUMPS_D_LIBRARY} ${MUMPS_COMMON_LIBRARY} ${MUMPS_FORT_LIB} ${MUMPS_PORD_LIBRARY} ${SCALAPACK_LIBRARIES} ${METIS_LIBRARY} ${PARMETIS_LIBRARY} -Wl,--end-group")
+    message(STATUS "MUMPS_LIBRARIES:=${MUMPS_LIBRARY}")
+###>>>>>>> linking-zib-pardiso
     include_directories(${MUMPS_INCLUDE_DIR})
   else ()
+     set(HAVE_MUMPS FALSE)
     message(STATUS "MUMPS library and/or headers are not present. Will build PIPS without MUMPS")
     set(MUMPS_LIBRARY "")
-  endif(MUMPS_INCLUDE_DIR AND MUMPS_LIBRARY AND PARMETIS_LIBRARY) 
+  endif(MUMPS_INCLUDE_DIR AND MUMPS_D_LIBRARY AND PARMETIS_LIBRARY)
 
 
   #MKL_PARDISO Solver
@@ -481,23 +516,27 @@ if(BUILD_PIPS_IPM OR BUILD_PIPS_NLP)
   #else(HAVE_MA57)
   #  set(MA86_LIBRARY "")
   #endif(HAVE_MA86)
-  
+
   if(WITH_STEPLENGTH_CONSERVATIVE)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DSTEPLENGTH_CONSERVATIVE")
   endif(WITH_STEPLENGTH_CONSERVATIVE)
-  
+
   if(WITH_SPARSE_PRECOND)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DSPARSE_PRECOND")
   endif(WITH_SPARSE_PRECOND)
   
+  if(WITH_DIST_PRECOND)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DDIST_PRECOND")
+  endif(WITH_DIST_PRECOND)
+  
   if(WITH_REDUCED_ACCURACY)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DREDUCED_ACCURACY")
   endif(WITH_REDUCED_ACCURACY)
-  
+
   if(WITH_INNER_BICGSTAB)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DINNER_BICGSTAB")
   endif(WITH_INNER_BICGSTAB)
-  
+
   if(HAVE_PARDISO)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DWITH_PARDISO")
     if(WITH_PARDISOINDEF)
@@ -508,21 +547,24 @@ if(BUILD_PIPS_IPM OR BUILD_PIPS_NLP)
     endif(WITH_PARDISO_PARALLEL)
     if(WITH_PARDISO_BLOCKSC)
       set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DPARDISO_BLOCKSC")
-    endif(WITH_PARDISO_BLOCKSC)    
+    endif(WITH_PARDISO_BLOCKSC)
     if(WITH_PARDISOINDEF_SCALE)
       set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DPARDISOINDEF_SCALE")
     endif(WITH_PARDISOINDEF_SCALE)
   else(HAVE_PARDISO)
     set(PARDISO_LIBRARY "")
   endif(HAVE_PARDISO)
-  
+
   if(HAVE_MUMPS)
     if(WITH_MUMPS_LEAF)
       set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DWITH_MUMPS_LEAF")
     endif(WITH_MUMPS_LEAF)
+    if(WITH_MUMPS_ROOT)
+      set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DWITH_MUMPS_ROOT")
+    endif(WITH_MUMPS_ROOT)
   endif(HAVE_MUMPS)
 
-  
+
   if(HAVE_MKL_PARDISO AND WITH_MKL_PARDISO)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DWITH_MKL_PARDISO")
   endif(HAVE_MKL_PARDISO AND WITH_MKL_PARDISO)

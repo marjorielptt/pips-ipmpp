@@ -1,7 +1,7 @@
 #add_definitions(-DTIMING -DSTOCH_TESTING) # timing output
 include_directories(Core/Abstract Core/Vector Core/Utilities Core/QpSolvers Core/QpPreprocess Core/QpGen
   Core/SparseLinearAlgebra Core/DenseLinearAlgebra Core/Readers
-  Core/LinearSolvers/Ma27Solver Core/LinearSolvers/Ma57Solver
+  Core/LinearSolvers/Ma27Solver Core/LinearSolvers/Ma57Solver Core/LinearSolvers/Preconditioners
   Core/LinearSolvers/Ma86Solver Core/LinearSolvers/PardisoSolver Core/LinearSolvers/BiCGStabSolver Core/LinearSolvers/MumpsSolver)
 include_directories(Core/StochLinearAlgebra Core/QpStoch)
 add_subdirectory(Core)
@@ -83,7 +83,7 @@ if (HAVE_PARDISO OR (HAVE_MKL_PARDISO AND WITH_MKL_PARDISO))
       ooqpstoch ooqpstochla ooqpmehrotrastoch
       ooqpgensparse ooqpbase ooqpsparse ooqpdense
 ##      ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
-      ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY_CHOSEN} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY_CHOSEN} ${MUMPS_LIBRARY} ${MATH_LIBS})
 
     add_executable(pipsipmBatchFromRaw Drivers/pipsipmBatchFromRaw.cpp)
     target_link_libraries(pipsipmBatchFromRaw
@@ -124,7 +124,7 @@ if (HAVE_PARDISO OR (HAVE_MKL_PARDISO AND WITH_MKL_PARDISO))
       ooqpstoch ooqpstochla ooqpmehrotrastoch
       ooqpgensparse ooqpbase ooqpsparse ooqpdense
 ##      ${MA27_LIBRARY} ${MA57_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY} ${MATH_LIBS})
-      ${HSL_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY_CHOSEN} ${MATH_LIBS})
+      ${HSL_LIBRARY} ${METIS_LIBRARY} ${MUMPS_LIBRARY} ${PARDISO_LIBRARY_CHOSEN} ${MATH_LIBS})
 
       add_executable(meanSolveAndRecourseEval Drivers/meanSolveAndRecourseEval.cpp)
       target_link_libraries(meanSolveAndRecourseEval 
