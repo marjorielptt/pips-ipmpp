@@ -15,7 +15,7 @@ cmake -DCMAKE_C_COMPILER=mpicc \
       -DBUILD_ALL=OFF -DBUILD_PIPS_IPM=ON -DBUILD_PIPS_NLP=OFF \
       -DBUILD_SHARED_LIBS=OFF \
       --warn-uninitialized \
-      -DCMAKE_VERBOSE_MAKEFILE=TRUE \
+      -DCMAKE_VERBOSE_MAKEFILE=FALSE \
       .. 2>&1 | tee cmake_gps.out
 
 make -j 4 2>&1 | tee make_gps.out
