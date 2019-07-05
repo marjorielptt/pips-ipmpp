@@ -1,6 +1,6 @@
 #!/bin/sh  
 module purge
-module load Intel ParaStationMPI Boost imkl CMake
+module load Intel ParaStationMPI Boost imkl CMake MUMPS
 
 cmake -DCMAKE_C_COMPILER=mpicc \
       -DCMAKE_CXX_COMPILER=mpicxx \
@@ -12,6 +12,7 @@ cmake -DCMAKE_C_COMPILER=mpicc \
       -DCMAKE_BUILD_TYPE=RELEASE \
       -DBUILD_GDX_SOURCE=OFF \
       -DWITH_REDUCED_ACCURACY=ON \
+      -DWITH_MUMPS_LEAF=OFF \
       -DBUILD_ALL=OFF -DBUILD_PIPS_IPM=ON -DBUILD_PIPS_NLP=OFF \
       -DBUILD_SHARED_LIBS=OFF \
       --warn-uninitialized \
