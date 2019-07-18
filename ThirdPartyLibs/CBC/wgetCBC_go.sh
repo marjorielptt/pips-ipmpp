@@ -25,7 +25,7 @@ echo "module purge; module load Stages/Devel-2019a; module load GCC OpenMPI Boos
 module purge
 module load Stages/Devel-2019a; module load GCC OpenMPI Boost imkl CMake
 
-./configure --enable-static=yes --prefix=`pwd` CC=gcc MPICC=mpicc CXX=g++ MPICXX=mpicxx F77=gfortran MPIF77=mpif77
+./configure --enable-static=yes --prefix=`pwd` CC=gcc MPICC=mpicc CXX=g++ MPICXX=mpicxx F77=gfortran MPIF77=mpifort
 make -j4 install
 
 #./configure --enable-static --prefix=`pwd`
