@@ -4,10 +4,10 @@
 #include "StochSymMatrix.h"
 #include "StochGenMatrix.h"
 #include "StochVector.h"
-#include "QpGenVars.h"
 #include "SparseLinearAlgebraPackage.h"
 #include "mpi.h"
 #include <iostream>
+#include "pipsport.h"
 
 static
 std::vector<unsigned int> getInversePermuation(const std::vector<unsigned int>& perm)
@@ -1083,7 +1083,7 @@ std::vector<unsigned int> sData::getAscending2LinkPermutation(std::vector<int>& 
 }
 
 sData::sData(sTree* tree)
-//  : QpGenData(NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)
+//  : QpGenData(nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr)
 {
    stochNode = tree;
    Q = SymMatrixHandle(tree->createQ());
@@ -1202,7 +1202,7 @@ void sData::writeMPSformat(ostream& out)
    out << " N COST" <<endl;
 
    // write all row names and if they are E, L or G
-   (*A).writeMPSformatRows(out, 0, NULL);
+   (*A).writeMPSformatRows(out, 0, nullptr);
    (*C).writeMPSformatRows(out, 1, icupp);
    (*C).writeMPSformatRows(out, 2, iclow);
 
@@ -1213,7 +1213,7 @@ void sData::writeMPSformat(ostream& out)
    // write all rhs / lhs
    out <<  "RHS " << endl;
 
-   (*bA).writeMPSformatRhs(out, 0, NULL);
+   (*bA).writeMPSformatRhs(out, 0, nullptr);
    (*bu).writeMPSformatRhs(out, 1, icupp);
    (*bl).writeMPSformatRhs(out, 2, iclow);
 
@@ -1428,24 +1428,23 @@ void sData::writeMPSColumns(ostream& out)
 
 }
 
-sData*
-sData::cloneFull(bool switchToDynamicStorage) const
+sData* sData::cloneFull(bool switchToDynamicStorage) const
 {
    // todo Q is empty!
    StochSymMatrixHandle Q_clone(dynamic_cast<const StochSymMatrix&>(*Q).clone());
    StochGenMatrixHandle A_clone(dynamic_cast<const StochGenMatrix&>(*A).cloneFull(switchToDynamicStorage));
    StochGenMatrixHandle C_clone(dynamic_cast<const StochGenMatrix&>(*C).cloneFull(switchToDynamicStorage));
 
-   StochVectorHandle c_clone (dynamic_cast<const StochVector&>(*g).cloneFull());
-   StochVectorHandle bA_clone ( dynamic_cast<const StochVector&>(*bA).cloneFull());
-   StochVectorHandle xupp_clone (dynamic_cast<const StochVector&>(*bux).cloneFull());
-   StochVectorHandle ixupp_clone (dynamic_cast<const StochVector&>(*ixupp).cloneFull());
-   StochVectorHandle xlow_clone ( dynamic_cast<const StochVector&>(*blx).cloneFull());
-   StochVectorHandle ixlow_clone ( dynamic_cast<const StochVector&>(*ixlow).cloneFull());
-   StochVectorHandle cupp_clone ( dynamic_cast<const StochVector&>(*bu).cloneFull());
-   StochVectorHandle icupp_clone ( dynamic_cast<const StochVector&>(*icupp).cloneFull());
-   StochVectorHandle clow_clone ( dynamic_cast<const StochVector&>(*bl).cloneFull());
-   StochVectorHandle iclow_clone ( dynamic_cast<const StochVector&>(*iclow).cloneFull());
+   StochVectorHandle c_clone (dynamic_cast<StochVector*>(g->cloneFull()));
+   StochVectorHandle bA_clone ( dynamic_cast<StochVector*>(bA->cloneFull()));
+   StochVectorHandle xupp_clone (dynamic_cast<StochVector*>(bux->cloneFull()));
+   StochVectorHandle ixupp_clone (dynamic_cast<StochVector*>(ixupp->cloneFull()));
+   StochVectorHandle xlow_clone (dynamic_cast<StochVector*>(blx->cloneFull()));
+   StochVectorHandle ixlow_clone (dynamic_cast<StochVector*>(ixlow->cloneFull()));
+   StochVectorHandle cupp_clone (dynamic_cast<StochVector*>(bu->cloneFull()));
+   StochVectorHandle icupp_clone (dynamic_cast<StochVector*>(icupp->cloneFull()));
+   StochVectorHandle clow_clone (dynamic_cast<StochVector*>(bl->cloneFull()));
+   StochVectorHandle iclow_clone (dynamic_cast<StochVector*>(iclow->cloneFull()));
 
    sTree* tree_clone = stochNode; // todo
 
@@ -1540,6 +1539,77 @@ void sData::permuteLinkingVars()
    dynamic_cast<StochVector&>(*blx).permuteVec0Entries(linkVarsPermutation);
    dynamic_cast<StochVector&>(*ixupp).permuteVec0Entries(linkVarsPermutation);
    dynamic_cast<StochVector&>(*ixlow).permuteVec0Entries(linkVarsPermutation);
+}
+
+
+sVars* sData::getVarsUnperm(const sVars& vars) const
+{
+   const std::vector<unsigned int> perm_inv_link_vars = this->getLinkVarsPermInv();   
+   const std::vector<unsigned int> perm_inv_link_cons_eq = this->getLinkConsEqPermInv();   
+   const std::vector<unsigned int> perm_inv_link_cons_ineq = this->getLinkConsIneqPermInv();   
+
+   sVars* unperm_vars = new sVars(vars);
+
+   if( perm_inv_link_vars.size() != 0 )
+   {
+      dynamic_cast<StochVector&>(*unperm_vars->x).permuteVec0Entries(perm_inv_link_vars);   
+      dynamic_cast<StochVector&>(*unperm_vars->v).permuteVec0Entries(perm_inv_link_vars);   
+      dynamic_cast<StochVector&>(*unperm_vars->w).permuteVec0Entries(perm_inv_link_vars);   
+      dynamic_cast<StochVector&>(*unperm_vars->phi).permuteVec0Entries(perm_inv_link_vars);   
+      dynamic_cast<StochVector&>(*unperm_vars->gamma).permuteVec0Entries(perm_inv_link_vars);   
+   }
+
+   if( perm_inv_link_cons_eq.size() != 0 )
+   {
+      dynamic_cast<StochVector&>(*unperm_vars->y).permuteLinkingEntries(perm_inv_link_cons_eq);
+   }
+
+   if( perm_inv_link_cons_ineq.size() != 0 )
+   {
+      dynamic_cast<StochVector&>(*unperm_vars->s).permuteLinkingEntries(perm_inv_link_cons_ineq); 
+      dynamic_cast<StochVector&>(*unperm_vars->z).permuteLinkingEntries(perm_inv_link_cons_ineq); 
+      dynamic_cast<StochVector&>(*unperm_vars->t).permuteLinkingEntries(perm_inv_link_cons_ineq); 
+      dynamic_cast<StochVector&>(*unperm_vars->u).permuteLinkingEntries(perm_inv_link_cons_ineq); 
+      dynamic_cast<StochVector&>(*unperm_vars->pi).permuteLinkingEntries(perm_inv_link_cons_ineq); 
+      dynamic_cast<StochVector&>(*unperm_vars->lambda).permuteLinkingEntries(perm_inv_link_cons_ineq); 
+   }
+
+   return unperm_vars;
+}
+
+sResiduals* sData::getResidsUnperm(const sResiduals& resids) const
+{
+   const std::vector<unsigned int> perm_inv_link_vars = this->getLinkVarsPermInv();   
+   const std::vector<unsigned int> perm_inv_link_cons_eq = this->getLinkConsEqPermInv();   
+   const std::vector<unsigned int> perm_inv_link_cons_ineq = this->getLinkConsIneqPermInv();   
+
+   sResiduals* unperm_resids = new sResiduals(resids);
+
+   if( perm_inv_link_vars.size() != 0 )
+   {
+      dynamic_cast<StochVector&>(*unperm_resids->rQ).permuteVec0Entries(perm_inv_link_vars);   
+      dynamic_cast<StochVector&>(*unperm_resids->rv).permuteVec0Entries(perm_inv_link_vars);   
+      dynamic_cast<StochVector&>(*unperm_resids->rw).permuteVec0Entries(perm_inv_link_vars);   
+      dynamic_cast<StochVector&>(*unperm_resids->rgamma).permuteVec0Entries(perm_inv_link_vars);   
+      dynamic_cast<StochVector&>(*unperm_resids->rphi).permuteVec0Entries(perm_inv_link_vars);   
+   }
+
+   if( perm_inv_link_cons_eq.size() != 0 )
+   {
+      dynamic_cast<StochVector&>(*unperm_resids->rA).permuteLinkingEntries(perm_inv_link_cons_eq);
+   }
+
+   if( perm_inv_link_cons_ineq.size() != 0 )
+   {
+      dynamic_cast<StochVector&>(*unperm_resids->rC).permuteLinkingEntries(perm_inv_link_cons_ineq); 
+      dynamic_cast<StochVector&>(*unperm_resids->rz).permuteLinkingEntries(perm_inv_link_cons_ineq);   
+      dynamic_cast<StochVector&>(*unperm_resids->rt).permuteLinkingEntries(perm_inv_link_cons_ineq);   
+      dynamic_cast<StochVector&>(*unperm_resids->ru).permuteLinkingEntries(perm_inv_link_cons_ineq);   
+      dynamic_cast<StochVector&>(*unperm_resids->rlambda).permuteLinkingEntries(perm_inv_link_cons_ineq);   
+      dynamic_cast<StochVector&>(*unperm_resids->rpi).permuteLinkingEntries(perm_inv_link_cons_ineq);   
+   }
+
+   return unperm_resids;
 }
 
 void sData::activateLinkStructureExploitation()
@@ -1814,15 +1884,20 @@ sData::~sData()
       delete children[it];
 }
 
-std::vector<unsigned int> sData::getLinkVarsPermInv()
+std::vector<unsigned int> sData::getLinkVarsPerm() const
+{
+   std::vector<unsigned int> copy = linkVarsPermutation;
+   return copy;
+}
+std::vector<unsigned int> sData::getLinkVarsPermInv() const
 {
    return getInversePermuation(linkVarsPermutation);
 }
-std::vector<unsigned int> sData::getLinkConsEqPermInv()
+std::vector<unsigned int> sData::getLinkConsEqPermInv() const
 {
    return getInversePermuation(linkConsPermutationA);
 }
-std::vector<unsigned int> sData::getLinkConsIneqPermInv()
+std::vector<unsigned int> sData::getLinkConsIneqPermInv() const
 {
    return getInversePermuation(linkConsPermutationC);
 }
@@ -2112,8 +2187,8 @@ sData::getLocalG()
    return *Cst.Blmat;
 }
 
-void sData::cleanUpPresolvedData(const StochVector& rowNnzVecA, const StochVector& rowNnzVecC,
-      const StochVector& colNnzVec)
+void sData::cleanUpPresolvedData(const StochVectorBase<int>& rowNnzVecA, const StochVectorBase<int>& rowNnzVecC,
+      const StochVectorBase<int>& colNnzVec)
 {
    StochSymMatrix& Q_stoch = dynamic_cast<StochSymMatrix&>(*Q);
 
@@ -2158,7 +2233,7 @@ void sData::cleanUpPresolvedData(const StochVector& rowNnzVecA, const StochVecto
    bu_stoch.removeEntries(rowNnzVecC);
    icupp_stoch.removeEntries(rowNnzVecC);
 
-   assert(stochNode != NULL);
+   assert(stochNode != nullptr);
 
    // adapt sizes and tree
    sTreeCallbacks& callbackTree = dynamic_cast<sTreeCallbacks&>(*stochNode);
@@ -2287,7 +2362,6 @@ int sData::n2linkRowsIneq() const
 // is root node data of sData object same on all procs?
 bool sData::isRootNodeInSync() const
 {
-
    int my_rank, world_size;
    MPI_Comm_rank( dynamic_cast<const StochGenMatrix&>(*A).mpiComm, &my_rank);
    MPI_Comm_size( dynamic_cast<const StochGenMatrix&>(*A).mpiComm, &world_size);

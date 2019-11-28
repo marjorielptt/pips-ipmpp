@@ -2,10 +2,11 @@
 #define STOCHRESIDUALS
 
 #include "QpGenResiduals.h"
+#include "StochVector_fwd.h"
 #include <vector>
 
 class sTree;
-class StochVector;
+
 /** 
  * Class added to supply a more generic constructor for its parent, QpGenResiduals.
  * The default constructor of QpGenResiduals can not be always used since it assumes that vectors
@@ -35,6 +36,8 @@ public:
 	      OoqpVector * ixlow_, OoqpVector * ixupp_,
 	      OoqpVector * iclow_, OoqpVector * icupp_ );
   
+  sResiduals( const sResiduals& res );
+
   virtual void sync();
  private:
   std::vector<sResiduals*> children;
