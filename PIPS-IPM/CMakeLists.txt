@@ -151,6 +151,14 @@ target_link_libraries(pipsipmCallbackExample
     ooqpgensparse ooqpbase ooqpsparse ooqpdense ooqpqppresolver ooqpqpstochpresolver
     ${MA27_LIBRARY} ${MA57_LIBRARY} ${MUMPS_LIBRARY} ${PARMETIS_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY_CHOSEN} ${MATH_LIBS} ${COIN_LIBS})
   
+
+add_executable(pipsipmPyomo Drivers/pipsipmPyomo.cpp Drivers/pyomopipsIO.cpp)
+target_link_libraries(pipsipmPyomo
+    stochInput ${COIN_LIBS}
+    ooqpstoch ooqpstochla ooqpgondziostoch ooqpqpscaler ooqpequistochscaler
+    ooqpgensparse ooqpbase ooqpsparse ooqpdense ooqpqppresolver ooqpqpstochpresolver
+    ${MA27_LIBRARY} ${MA57_LIBRARY} ${MUMPS_LIBRARY} ${PARMETIS_LIBRARY} ${METIS_LIBRARY} ${PARDISO_LIBRARY_CHOSEN} ${MATH_LIBS} ${COIN_LIBS})
+    
 if (BUILD_GDX_SOURCE)
    add_definitions(-D_P3_DllExport= -DSTDCALL= -DGDX_CALLCONV=unwanted -DLEG)
    add_library(statgdx
