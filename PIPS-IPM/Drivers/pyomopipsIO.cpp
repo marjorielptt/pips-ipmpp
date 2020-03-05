@@ -13,7 +13,7 @@ bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int 
 
    assert( 0 <= id && id <= n_scenarios );
 
-   const std::string filename_block = "../PIPS-IPM/Drivers/pyomoTest/" + filename + std::to_string(id) + file_ending;
+   const std::string filename_block = filename + std::to_string(id) + file_ending;
 
    /* open the file read-only */
    std::ifstream ifile;
@@ -44,24 +44,17 @@ bool PyomoReader::readCounts(PyomoBlock& block, std::ifstream& file) const
    success = success && findValue(block.mA, file, "mA");
    success = success && findValue(block.nnzA, file, "nnzA");
 
-   std::cout << "mA: " << block.mA << "\tnnzA: " << block.nnzA << std::endl;
    /* C */
    success = success && findValue(block.mC, file, "mC");
    success = success && findValue(block.nnzC, file, "nnzC");
-
-   std::cout << "mC: " << block.mC << "\tnnzC: " << block.nnzC << std::endl;
 
    /* Bl */
    success = success && findValue(block.mBL, file, "mBL");
    success = success && findValue(block.nnzBL, file, "nnzBL");
 
-   std::cout << "mBL: " << block.mBL << "\tnnzBL: " << block.nnzBL << std::endl;
-
    /* Dl */
    success = success && findValue(block.mDL, file, "mDL");
    success = success && findValue(block.nnzDL, file, "nnzDL");
-
-   std::cout << "mDL: " << block.mDL << "\tnnzDL: " << block.nnzDL << std::endl;
 
    success = success && findValue(block.n_col0, file, "nA");
 

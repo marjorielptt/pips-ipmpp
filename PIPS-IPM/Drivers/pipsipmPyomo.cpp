@@ -456,6 +456,30 @@ static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve,
       printsol = true;
 }
 
+
+/*
+ * call like
+ * mpirun -np 2 ~/git/PIPS_beamme/build/pipsipmPyomo 2 ~/git/PIPS_beamme/PIPS-IPM/Drivers/pyomoTest/Block presolve scaleGeo
+ *
+ * mpirun -np [NumberMPIThreads] [relative or absolute path to executable] [Number of Blocks] [Relative or Absolute Path to the Problem Files] [presolve] [scaling] [stepLP]
+ *
+ * setting presolve currently has no effect
+ * Relative or absolute path to the problem files:
+ *
+ * If you called your files ABC0.txt ... ABCN.txt
+ * with N the number of blocks then the filename specified must only be ABC
+ *
+ * File ending so far must be .txt
+ */
+// TODO: check presolve on Callback Example and let user enable it
+// TODO: the reader should not loop over the files a thousand times - make order in which vars and array are written into files mandatory
+// TODO: tailing spaces should be ignored
+// TODO: probably allso preceeding spaces should be ignored (in a line read from the files)
+// TODO: we need a mechanism to give back the solution
+// TODO: we can always think about a different way of writing stuff to the files
+// TODO: the linking non-linking defines are not properly done - disabling linking constraints will fail
+// TODO: we should free all blocks before doing the go operation - by that time the original callback stuff is no longer necessary and well save some ram
+// TODO: check for memory leaks
 int main(int argc, char ** argv)
 {
    MPI_Init(&argc, &argv);
@@ -482,6 +506,8 @@ int main(int argc, char ** argv)
 
    n_scenarios = atoi(argv[1]);
    file_name = argv[2];
+
+   std::cout << file_name << std::endl;
 
    for( int i = 4; i <= argc; i++ )
       setParams(scaler_type, stepDiffLp, presolve, printsol, argv[i - 1]);
@@ -626,7 +652,7 @@ int main(int argc, char ** argv)
    gOuterSolve = 2;
    gInnerSCsolve = 0;
  #if defined(WITH_MUMPS_LEAF)
-   PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE);
+   PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE));
  #elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
    PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE);
  #else
