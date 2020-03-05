@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 struct PyomoBlock
 {
@@ -27,52 +28,52 @@ struct PyomoBlock
    int nnzDL;             /**< number of nonzeros in fDL */
 
    /* Vectors */
-   double *c;                 /**< objective coefficients c_i, length : blockID==0? n0:ni */
-   double *b;                 /**< right hand side of A_i, length: mA */
-   double *clow;              /**< lower bound of C_i, length: mC */
-   double *cupp;              /**< upper bound of C_i, length: mC */
-   int *iclow;            /**< lower bound indicator of C_i, length: mC */
-   int *icupp;            /**< upper bound indicator of C_i, length: mC */
-   double *xlow;              /**< lower bound of x_i, length: blockID==0? n0:ni */
-   double *xupp;              /**< upper bound of x_i, length: blockID==0? n0:ni */
-   int *ixlow;            /**< lower bound indicator of x_i, length: blockID==0? n0:ni */
-   int *ixupp;            /**< upper bound indicator of x_i, length: blockID==0? n0:ni */
-   double *bL;                /**< right hand side of BL, length: mBL */
-   double *dlow;              /**< lower bound of DL, length: mDL */
-   double *dupp;              /**< upper bound of DL, length: mDL */
-   int *idlow;            /**< lower bound indicator of DL, length: mDL */
-   int *idupp;            /**< upper bound indicator of DL, length: mDL */
+   std::vector<double> c;                 /**< objective coefficients c_i, length : blockID==0? n0:ni */
+   std::vector<double> b;                 /**< right hand side of A_i, length: mA */
+   std::vector<double> clow;              /**< lower bound of C_i, length: mC */
+   std::vector<double> cupp;              /**< upper bound of C_i, length: mC */
+   std::vector<int> iclow;            /**< lower bound indicator of C_i, length: mC */
+   std::vector<int> icupp;            /**< upper bound indicator of C_i, length: mC */
+   std::vector<double> xlow;              /**< lower bound of x_i, length: blockID==0? n0:ni */
+   std::vector<double> xupp;              /**< upper bound of x_i, length: blockID==0? n0:ni */
+   std::vector<int> ixlow;            /**< lower bound indicator of x_i, length: blockID==0? n0:ni */
+   std::vector<int> ixupp;            /**< upper bound indicator of x_i, length: blockID==0? n0:ni */
+   std::vector<double> bL;                /**< right hand side of BL, length: mBL */
+   std::vector<double> dlow;              /**< lower bound of DL, length: mDL */
+   std::vector<double> dupp;              /**< upper bound of DL, length: mDL */
+   std::vector<int> idlow;            /**< lower bound indicator of DL, length: mDL */
+   std::vector<int> idupp;            /**< upper bound indicator of DL, length: mDL */
 
    /* Matrices */
    /* Amat */
-   int *rmA;              /**< row major of A, length: mA+1 */
-   int *ciA;              /**< column index of A, length: nnzA */
-   double *valA;              /**< coefficient value of A, length: nnzA */
+   std::vector<int> rmA;              /**< row major of A, length: mA+1 */
+   std::vector<int> ciA;              /**< column index of A, length: nnzA */
+   std::vector<double> valA;              /**< coefficient value of A, length: nnzA */
 
    /* Bmat */
-   int *rmB;              /**< row major of B, length: mA+1 */
-   int *ciB;              /**< column index of B, length: nnzB */
-   double *valB;              /**< coefficient value of B, length: nnzB */
+   std::vector<int> rmB;              /**< row major of B, length: mA+1 */
+   std::vector<int> ciB;              /**< column index of B, length: nnzB */
+   std::vector<double> valB;              /**< coefficient value of B, length: nnzB */
 
    /* Cmat */
-   int *rmC;              /**< row major of C, length: mC+1 */
-   int *ciC;              /**< column index of C, length: nnzC */
-   double *valC;              /**< coefficient value of C, length: nnzC */
+   std::vector<int> rmC;              /**< row major of C, length: mC+1 */
+   std::vector<int> ciC;              /**< column index of C, length: nnzC */
+   std::vector<double> valC;              /**< coefficient value of C, length: nnzC */
 
    /* Dmat */
-   int *rmD;              /**< row major of D, length: mD+1 */
-   int *ciD;              /**< column index of D, length: nnzD */
-   double *valD;              /**< coefficient value of D, length: nnzD */
+   std::vector<int> rmD;              /**< row major of D, length: mC+1 */
+   std::vector<int> ciD;              /**< column index of D, length: nnzD */
+   std::vector<double> valD;              /**< coefficient value of D, length: nnzD */
 
    /* Blmat */
-   int *rmBL;             /**< row major of BL, length: (blockID==0? n0:ni)+1 */
-   int *ciBL;             /**< column index of BL, length: nnzBL */
-   double *valBL;             /**< coefficient value of BL, length: nnzBL */
+   std::vector<int> rmBL;             /**< row major of BL, length: mBL */
+   std::vector<int> ciBL;             /**< column index of BL, length: nnzBL */
+   std::vector<double> valBL;             /**< coefficient value of BL, length: nnzBL */
 
    /* Dlmat */
-   int *rmDL;             /**< row major of DL, length: (blockID==0? n0:ni)+1 */
-   int *ciDL;             /**< column index of DL, length: nnzDL */
-   double *valDL;             /**< coefficient value of DL, length: nnzDL */
+   std::vector<int> rmDL;             /**< row major of DL, length: mDL */
+   std::vector<int> ciDL;             /**< column index of DL, length: nnzDL */
+   std::vector<double> valDL;             /**< coefficient value of DL, length: nnzDL */
 
    bool isDummyBlock()
    {
@@ -88,6 +89,20 @@ public:
    /* reads in one block of id previously written to a file filename by the pyomo pips interface (on the pyomo side) */
    bool readBlock(PyomoBlock& block, const std::string& filename, int id) const;
 
+private:
+   bool readCounts(PyomoBlock& block, std::ifstream& file) const;
+   bool readVectors(PyomoBlock& block, std::ifstream& file) const;
+   bool readMatrices(PyomoBlock& block, std::ifstream& file) const;
+
+
+   bool findValue(double& vlaue, std::ifstream& file, const std::string&& identifier) const;
+   bool findValue(int &value, std::ifstream& file, const std::string&& identifier) const;
+
+   bool readVector(std::vector<int>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier, const std::string& separator) const;
+   bool readVector(std::vector<double>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier, const std::string& separator) const;
+
+   bool readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int nnzs, std::ifstream& file, const std::string&& identifier,
+         const std::string& separator) const;
 };
 
 #endif

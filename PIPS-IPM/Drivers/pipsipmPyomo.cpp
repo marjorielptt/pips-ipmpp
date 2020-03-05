@@ -36,7 +36,6 @@ class ProbData
 {
 public: //data
   int nScenarios;
-  std::vector<PyomoBlock> blocks;
 
 public: //methods
   ProbData(int nScenarios)
@@ -50,24 +49,24 @@ public: //methods
 static int my_rank = 0;
 static int mpi_size = 0;
 
-static std::string file_name;
+static std::string file_name = "Block";
 static ofstream logfile;
-static int n_scenarios;
+static int n_scenarios = 2;
 static const PyomoReader reader;
 
-static std::vector<PyomoBlock> blocks;
+static std::vector<PyomoBlock> blocks(n_scenarios + 1);
 
 extern "C" {
 
 void checkAndAlloc(int block_id)
 {
-   assert( -1 <= block_id && block_id < n_scenarios );
+   assert( 0 <= block_id && block_id <= n_scenarios );
 
    if( blocks.at(block_id).isDummyBlock() )
    {
       logfile << "Start reading block " << block_id << " on rank " << my_rank << "\n";
 
-      const bool success = reader.readBlock(blocks[block_id], file_name, my_rank);
+      const bool success = reader.readBlock(blocks[block_id], file_name, block_id);
       if (!success)
          logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
       else
@@ -81,9 +80,9 @@ void checkAndAlloc(int block_id)
 /* callbacks for problem sizes m rows and n columns */
 int n_cols(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.n_coli;
    return 0;
@@ -91,9 +90,9 @@ int n_cols(void* user_data, int id, int* nnz)
 
 int m_eq(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.mA;
    return 0;
@@ -101,9 +100,9 @@ int m_eq(void* user_data, int id, int* nnz)
 
 int m_ineq(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.mC;
    return 0;
@@ -111,9 +110,9 @@ int m_ineq(void* user_data, int id, int* nnz)
 
 int m_eq_link(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.mBL;
    return 0;
@@ -121,9 +120,9 @@ int m_eq_link(void* user_data, int id, int* nnz)
 
 int m_ineq_link(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.mDL;
    return 0;
@@ -132,21 +131,20 @@ int m_ineq_link(void* user_data, int id, int* nnz)
 /* callbacks for non-zeros in matrices - stage1 is linking variables stage two is non-linking vars */
 int nnz_mat_eq_stage1(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.nnzA;
-   // * nnz = ?
    return 0;
 }
 
 
 int nnz_mat_ineq_stage1(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.nnzC;
    return 0;
@@ -154,9 +152,9 @@ int nnz_mat_ineq_stage1(void* user_data, int id, int* nnz)
 
 int nnz_mat_eq_stage2(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.nnzB;
    return 0;
@@ -165,9 +163,9 @@ int nnz_mat_eq_stage2(void* user_data, int id, int* nnz)
 
 int nnz_mat_ineq_stage2(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.nnzD;
    return 0;
@@ -175,9 +173,9 @@ int nnz_mat_ineq_stage2(void* user_data, int id, int* nnz)
 
 int nnz_mat_eq_link(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.nnzBL;
    return 0;
@@ -185,9 +183,9 @@ int nnz_mat_eq_link(void* user_data, int id, int* nnz)
 
 int nnz_mat_ineq_link(void* user_data, int id, int* nnz)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
    *nnz = block.nnzDL;
    return 0;
@@ -196,224 +194,224 @@ int nnz_mat_ineq_link(void* user_data, int id, int* nnz)
 /* callbacks for vectors b, xlow, xupp, ixlow, ixupp, clow, cupp, iclow, icupp, obj */
 int vec_b(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.b, block.b + len, vec);
+   std::copy(block.b.begin(), block.b.end(), vec);
    return 0;
 }
 
 int vec_b_link(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.bL, block.bL + len, vec);
+   std::copy(block.bL.begin(), block.bL.end(), vec);
    return 0;
 }
 
 int vec_cupp(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.cupp, block.cupp + len, vec);
+   std::copy(block.cupp.begin(), block.cupp.end(), vec);
    return 0;
 }
 
 int vec_cupp_link(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.dupp, block.dupp + len, vec);
+   std::copy(block.dupp.begin(), block.dupp.end(), vec);
    return 0;
 }
 
 int vec_icupp(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.icupp, block.icupp + len, vec);
+   std::copy(block.icupp.begin(), block.icupp.end(), vec);
    return 0;
 }
 
 int vec_icupp_link(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.idupp, block.idupp + len, vec);
+   std::copy(block.idupp.begin(), block.idupp.end(), vec);
    return 0;
 }
 
 int vec_clow(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.clow, block.clow + len, vec);
+   std::copy(block.clow.begin(), block.clow.end(), vec);
    return 0;
 }
 
 int vec_clow_link(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.dlow, block.dlow + len, vec);
+   std::copy(block.dlow.begin(), block.dlow.end(), vec);
    return 0;
 }
 
 int vec_iclow(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.iclow, block.iclow + len, vec);
+   std::copy(block.iclow.begin(), block.iclow.end(), vec);
    return 0;
 }
 
 int vec_iclow_link(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.idlow, block.idlow + len, vec);
+   std::copy(block.idlow.begin(), block.idlow.end(), vec);
    return 0;
 }
 
 int vec_obj(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.c, block.c + len, vec);
+   std::copy(block.c.begin(), block.c.end(), vec);
    return 0;
 }
 
 int vec_xlow(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.xlow, block.xlow + len, vec);
+   std::copy(block.xlow.begin(), block.xlow.end(), vec);
    return 0;
 }
 
 int vec_ixlow(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.ixlow, block.ixlow + len, vec);
+   std::copy(block.ixlow.begin(), block.ixlow.end(), vec);
    return 0;
 }
 
 int vec_xupp(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.xupp, block.xupp + len, vec);
+   std::copy(block.xupp.begin(), block.xupp.end(), vec);
    return 0;
 }
 
 int vec_ixupp(void* user_data, int id, double* vec, int len)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.ixupp, block.ixupp + len, vec);
+   std::copy(block.ixupp.begin(), block.ixupp.end(), vec);
    return 0;
 }
 
 /* callbacks for matrices */
 int mat_eq_stage1(void* user_data, int id, int* krowM, int* jcolM, double* M)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.rmA, block.rmA+ block.mA, jcolM);
-   std::copy(block.ciA, block.ciA+ block.nnzA, M);
-   std::copy(block.valA, block.valA + block.nnzA, krowM);
+   std::copy(block.ciA.begin(), block.ciA.end(), jcolM);
+   std::copy(block.valA.begin(), block.valA.end(), M);
+   std::copy(block.rmA.begin(), block.rmA.end(), krowM);
    return 0;
 }
 
 int mat_eq_link(void* user_data, int id, int* krowM, int* jcolM, double* M)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert(  0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.rmBL, block.rmBL + block.mBL, jcolM);
-   std::copy(block.ciBL, block.ciBL + block.nnzBL, M);
-   std::copy(block.valBL, block.valBL + block.nnzBL, krowM);
+   std::copy(block.rmBL.begin(), block.rmBL.end(), krowM);
+   std::copy(block.ciBL.begin(), block.ciBL.end(), jcolM);
+   std::copy(block.valBL.begin(), block.valBL.end(), M);
    return 0;
 }
 
 int mat_eq_stage2(void* user_data, int id, int* krowM, int* jcolM, double* M)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert( 0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.rmB, block.rmB + block.mA, jcolM);
-   std::copy(block.ciB, block.ciB + block.nnzB, M);
-   std::copy(block.valB, block.valB + block.nnzB, krowM);
+   std::copy(block.rmB.begin(), block.rmB.end(), krowM);
+   std::copy(block.ciB.begin(), block.ciB.end(), jcolM);
+   std::copy(block.valB.begin(), block.valB.end(), M);
    return 0;
 }
 
 int mat_ineq_stage1(void* user_data, int id, int* krowM, int* jcolM, double* M)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert( 0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.rmC, block.rmC + block.mC, jcolM);
-   std::copy(block.ciC, block.ciC + block.nnzC, M);
-   std::copy(block.valC, block.valC + block.nnzC, krowM);
+   std::copy(block.rmC.begin(), block.rmC.end(), krowM);
+   std::copy(block.ciC.begin(), block.ciC.end(), jcolM);
+   std::copy(block.valC.begin(), block.valC.end(), M);
    return 0;
 }
 
 int mat_ineq_link(void* user_data, int id, int* krowM, int* jcolM, double* M)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert( 0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.rmDL, block.rmDL + block.mDL, jcolM);
-   std::copy(block.ciDL, block.ciDL + block.nnzDL, M);
-   std::copy(block.valDL, block.valDL + block.nnzDL, krowM);
+   std::copy(block.rmDL.begin(), block.rmDL.end(), krowM);
+   std::copy(block.ciDL.begin(), block.ciDL.end(), jcolM);
+   std::copy(block.valDL.begin(), block.valDL.end(), M);
     return 0;
 }
 
 int mat_ineq_stage2(void* user_data, int id, int* krowM, int* jcolM, double* M)
 {
-   assert( -1 <= id && id < n_scenarios );
+   assert( 0 <= id && id <= n_scenarios );
    checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id + 1);
+   const PyomoBlock& block = blocks.at(id);
 
-   std::copy(block.rmD, block.rmD + block.mC, jcolM);
-   std::copy(block.ciD, block.ciD + block.nnzD, M);
-   std::copy(block.valD, block.valD + block.nnzD, krowM);
+   std::copy(block.rmD.begin(), block.rmD.end(), krowM);
+   std::copy(block.ciD.begin(), block.ciD.end(), jcolM);
+   std::copy(block.valD.begin(), block.valD.end(), M);
    return 0;
 }
 
@@ -466,6 +464,8 @@ int main(int argc, char ** argv)
    MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
 
    const double t0 = MPI_Wtime();
+
+   logfile.open("pyomo_read_log.txt", std::ios_base::out);
 
    /* initialize parameters */
    ScalerType scaler_type = SCALER_NONE;
@@ -635,6 +635,8 @@ int main(int argc, char ** argv)
 
    if( my_rank == 0 )
       std::cout << "PIPSIpmInterface created" << std::endl;
+
+   logfile.close();
 
    if( my_rank == 0 )
       std::cout << "solving..." << std::endl;
