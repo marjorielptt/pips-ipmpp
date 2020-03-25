@@ -70,7 +70,7 @@ void checkAndAlloc(int block_id)
       if (!success)
          logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
       else
-         logfile << "Reading of block " << block_id << " on rank " << my_rank << " sucessful\n";
+         logfile << "Reading of block " << block_id << " on rank " << my_rank << " successful\n";
 
       if(!success)
          assert(false);
