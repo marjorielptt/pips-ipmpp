@@ -49,10 +49,10 @@ public: //methods
 static int my_rank = 0;
 static int mpi_size = 0;
 
-static std::string file_name = "Block";
+static std::string file_name;
 static ofstream logfile;
-static int n_scenarios = 2;
-static const PyomoReader reader;
+static int n_scenarios;
+static const PyomoReader* reader;
 
 static std::vector<PyomoBlock> blocks(n_scenarios + 1);
 
@@ -66,7 +66,7 @@ void checkAndAlloc(int block_id)
    {
       logfile << "Start reading block " << block_id << " on rank " << my_rank << "\n";
 
-      const bool success = reader.readBlock(blocks[block_id], file_name, block_id);
+      const bool success = reader->readBlock(blocks[block_id], file_name, block_id);
       if (!success)
          logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
       else
@@ -507,13 +507,12 @@ int main(int argc, char ** argv)
    n_scenarios = atoi(argv[1]);
    file_name = argv[2];
 
-   std::cout << file_name << std::endl;
-
    for( int i = 4; i <= argc; i++ )
       setParams(scaler_type, stepDiffLp, presolve, printsol, argv[i - 1]);
 
+   reader = new PyomoReader(n_scenarios);
    ProbData probData(n_scenarios);
-   blocks.reserve(n_scenarios+ 1);
+   blocks.resize(n_scenarios + 1);
    std::fill(blocks.begin(), blocks.end(), PyomoBlock() );
 
    // set callbacks
@@ -679,6 +678,7 @@ int main(int argc, char ** argv)
    }
 
    delete root;
+   delete reader;
    // todo : free all blocks in the blocks vector
    MPI_Finalize();
 

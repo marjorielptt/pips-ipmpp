@@ -5,13 +5,15 @@
 #include <fstream>
 #include <iostream>
 
+PyomoReader::PyomoReader(int n_scenarios, const std::string& file_ending) :
+   n_scenarios(n_scenarios), file_ending(file_ending)
+{
+
+}
 // todo id is between 0 and nszenarios
 bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int id) const
 {
-   const std::string file_ending = ".txt";
-   const int n_scenarios = 2;
-
-   assert( 0 <= id && id <= n_scenarios );
+   assert( 0 <= id && id <= n_scenarios);
 
    const std::string filename_block = filename + std::to_string(id) + file_ending;
 
@@ -22,7 +24,7 @@ bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int 
    assert(ifile.is_open());
 
 
-   block.n_blocks = 2; // TODO maybe n_scenarios + 1?
+   block.n_blocks = n_scenarios + 1; // TODO maybe n_scenarios + 1?
    block.block_id = id;
 
    const bool success_counts = readCounts(block, ifile);

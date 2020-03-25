@@ -85,7 +85,13 @@ struct PyomoBlock
 // TODO: let also other methods read blocks somehow?
 class PyomoReader
 {
+private:
+   const int n_scenarios;
+   const std::string file_ending;
+
 public:
+   PyomoReader(int n_scenarios, const std::string& file_ending = ".txt");
+
    /* reads in one block of id previously written to a file filename by the pyomo pips interface (on the pyomo side) */
    bool readBlock(PyomoBlock& block, const std::string& filename, int id) const;
 
