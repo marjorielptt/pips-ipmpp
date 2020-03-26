@@ -21,15 +21,13 @@ mBL
 nBL
 2
 valC
-0
 rmC
-0 0
-ciC
 0
+ciC
 nnzC
 0
 mC
-1
+0
 nC
 2
 valDL
