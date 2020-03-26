@@ -49,7 +49,7 @@ b
 clow
 0
 iclow
-1
+0
 cupp
 0
 icupp
@@ -67,7 +67,7 @@ idupp
 xlow
 0 0
 ixlow
-0 0
+1 1
 xupp
 0 0
 ixupp
