@@ -132,6 +132,14 @@ inline bool PIPS_MPIgetDistributed(MPI_Comm comm)
       return false;
 }
 
+void inline PIPS_MPIabortFatal(MPI_Comm comm, std::string message, std::string file, std::string function)
+{
+   std::cerr << "Fatal error in " << file << " function " << function << "!" << std::endl;
+   std::cerr << "Message: " << message << std::endl;
+   std::cerr << "Aborting now." << std::endl;
+   MPI_Abort(comm, 1);
+}
+
 void inline PIPS_MPIabortInfeasible(MPI_Comm comm, std::string message, std::string file, std::string function)
 {
    std::cerr << "Infesibility detected in " << file << " function " << function << "!" << std::endl;

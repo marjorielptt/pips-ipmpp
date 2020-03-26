@@ -101,10 +101,15 @@ private:
    bool readMatrices(PyomoBlock& block, std::ifstream& file) const;
 
 
-   bool findValue(double& vlaue, std::ifstream& file, const std::string&& identifier) const;
-   bool findValue(int &value, std::ifstream& file, const std::string&& identifier) const;
+   template<class T>
+   bool findValue(T& vlaue, std::ifstream& file, const std::string&& identifier) const;
 
-   bool readVector(std::vector<int>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier, const std::string& separator) const;
+   template<class T>
+   bool readVector(std::vector<T>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier, const std::string& separator) const;
+
+   template<class T>
+   void convertStringToValue(T& value, const std::string& string) const;
+
    bool readVector(std::vector<double>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier, const std::string& separator) const;
 
    bool readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int nnzs, std::ifstream& file, const std::string&& identifier,

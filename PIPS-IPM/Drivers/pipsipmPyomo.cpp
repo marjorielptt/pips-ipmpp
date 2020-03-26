@@ -68,7 +68,13 @@ void checkAndAlloc(int block_id)
 
       const bool success = reader->readBlock(blocks[block_id], file_name, block_id);
       if (!success)
+      {
          logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
+         std::cerr << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
+         std::cerr << "Aborting ..." << std::endl;
+
+         PIPS_MPIabortFatal(MPI_COMM_WORLD, "Could not read problem properly", "pipsipmPyomo.cpp", "checkAndAlloc");
+      }
       else
          logfile << "Reading of block " << block_id << " on rank " << my_rank << " successful\n";
 
