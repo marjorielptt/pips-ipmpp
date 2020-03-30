@@ -1,29 +1,29 @@
 valA
 0
 rmA
-0 0 0 0
+0 0 0
 ciA
-0 
+0
 nnzA
 0
 mA
-3
+2
 nA
 2
 valB
 1 -1 1
 rmB
-0 1 2 3 
+0 1 3 
 ciB
 0 0 1
 nnzB
 3
 mB
-3
+2
 nB
 2
 valBL
-0 
+0
 rmBL
 0 0
 ciBL
@@ -35,57 +35,55 @@ mBL
 nBL
 2
 valC
-0 0 -1
+-1
 rmC
-0 1 2 3
+0 1
 ciC
-0 0 0
+0
 nnzC
-3
+1
 mC
-3
+1
 nC
 2
 valD
-0 1 0
+1
 rmD
-0 1 2 3
+0 1
 ciD
-0 1 0
+1
 nnzD
-3
+1
 mD
-3
+1
 nD
 2
 valDL
-0
 rmDL
-0 0
-ciDL
 0
+ciDL
 nnzDL
 0
 mDL
-1
+0
 nDL
 2
 b
-4.2 0 0
+4.2 0
 clow
-0 0 0 
+0
 iclow
-1 1 1 
+0
 cupp
-0 0 0 
+0
 icupp
-0 0 0 
+1
 bL
 0
 dlow
 0
 idlow
-1
+0
 dupp
 0
 idupp
