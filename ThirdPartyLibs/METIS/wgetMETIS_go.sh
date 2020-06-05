@@ -18,9 +18,9 @@ name=`basename ${fn} .tar.gz`
 tar -zxvf $fn
 ln -s ./${name} ./src
 
-echo "module purge; module load Stages/Devel-2019a; module load GCC OpenMPI Boost imkl CMake"
+echo "module purge; module load GCC OpenMPI Boost imkl CMake"
 module purge
-module load Stages/Devel-2019a; module load GCC OpenMPI Boost imkl CMake
+module load GCC OpenMPI Boost imkl CMake
 
 #compile metis
 cd src

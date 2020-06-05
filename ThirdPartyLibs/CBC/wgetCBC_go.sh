@@ -21,9 +21,9 @@ ln -s ./${name} ./src
 
 cd src
 
-echo "module purge; module load Stages/Devel-2019a; module load GCC OpenMPI Boost imkl CMake"
+echo "module purge; module; module load GCC OpenMPI Boost imkl CMake"
 module purge
-module load Stages/Devel-2019a; module load GCC OpenMPI Boost imkl CMake
+module load GCC OpenMPI Boost imkl CMake
 
 ./configure --enable-static=yes --prefix=`pwd` CC=gcc MPICC=mpicc CXX=g++ MPICXX=mpicxx F77=gfortran MPIF77=mpifort
 make -j4 install

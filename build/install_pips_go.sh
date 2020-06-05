@@ -1,6 +1,6 @@
 #!/bin/sh  
 module purge
-module load Stages/Devel-2019a; module load GCC OpenMPI Boost imkl CMake MUMPS
+module load GCC OpenMPI Boost imkl CMake MUMPS
 
 cmake -DCMAKE_C_COMPILER=mpicc \
       -DCMAKE_CXX_COMPILER=mpicxx \
