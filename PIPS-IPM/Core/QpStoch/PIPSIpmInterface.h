@@ -54,6 +54,14 @@ class PIPSIpmInterface
   std::vector<double> gatherDualSolutionVarBounds();
   std::vector<double> gatherDualSolutionVarBoundsUpp();
   std::vector<double> gatherDualSolutionVarBoundsLow();
+  std::vector<double> gatherPrimalResidsEQ();
+  std::vector<double> gatherPrimalResidsIneqUp();
+  std::vector<double> gatherPrimalResidsIneqLow();
+  std::vector<double> gatherDualResids();
+  std::vector<double> gatherSlacksInequalityUp();
+  std::vector<double> gatherSlacksInequalityLow();
+  std::vector<double> gatherSlacksVarsUp();
+  std::vector<double> gatherSlacksVarsLow();
 
   std::vector<double> getFirstStagePrimalColSolution() const;
   std::vector<double> getSecondStagePrimalColSolution(int scen) const;
@@ -61,6 +69,9 @@ class PIPSIpmInterface
   std::vector<double> getFirstStageDualRowSolution() const;
   //std::vector<double> getSecondStageDualColSolution(int scen) const{};
   std::vector<double> getSecondStageDualRowSolution(int scen) const;
+
+  void allgatherBlocksizes(std::vector<unsigned int>& block_lengths_col,
+        std::vector<unsigned int>& block_lengths_A, std::vector<unsigned int>& block_lengths_C) const;
 
   void postsolveComputedSolution();
 
@@ -484,6 +495,150 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolution
 }
 
 template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResidsEQ()
+{
+      if( unscaleUnpermResids == nullptr)
+        this->getResidsUnscaledUnperm();
+
+      if( postsolver != nullptr && postsolvedVars == nullptr )
+        this->postsolveComputedSolution();
+
+      std::vector<double> vec;
+      if( postsolver == nullptr)
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermResids->rA).gatherStochVector();
+      else
+        vec = dynamic_cast<const StochVector&>(*postsolvedResids->rA).gatherStochVector();
+
+      return vec;
+}
+
+template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualResids()
+{
+      if( unscaleUnpermResids == nullptr)
+        this->getResidsUnscaledUnperm();
+
+      if( postsolver != nullptr && postsolvedVars == nullptr )
+        this->postsolveComputedSolution();
+
+      std::vector<double> vec;
+      if( postsolver == nullptr)
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermResids->rQ).gatherStochVector();
+      else
+        vec = dynamic_cast<const StochVector&>(*postsolvedResids->rQ).gatherStochVector();
+
+      return vec;
+}
+
+template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksInequalityUp()
+{
+      if( unscaleUnpermVars == nullptr)
+        this->getVarsUnscaledUnperm();
+
+      if( postsolver != nullptr && postsolvedVars == nullptr )
+        this->postsolveComputedSolution();
+
+      std::vector<double> vec;
+      if( postsolver == nullptr)
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->u).gatherStochVector();
+      else
+        vec = dynamic_cast<const StochVector&>(*postsolvedVars->u).gatherStochVector();
+
+      return vec;
+}
+
+template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksInequalityLow()
+{
+      if( unscaleUnpermVars == nullptr)
+        this->getVarsUnscaledUnperm();
+
+      if( postsolver != nullptr && postsolvedVars == nullptr )
+        this->postsolveComputedSolution();
+
+      std::vector<double> vec;
+      if( postsolver == nullptr)
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->t).gatherStochVector();
+      else
+        vec = dynamic_cast<const StochVector&>(*postsolvedVars->t).gatherStochVector();
+
+      return vec;
+}
+
+template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksVarsUp()
+{
+      if( unscaleUnpermVars == nullptr)
+        this->getVarsUnscaledUnperm();
+
+      if( postsolver != nullptr && postsolvedVars == nullptr )
+        this->postsolveComputedSolution();
+
+      std::vector<double> vec;
+      if( postsolver == nullptr)
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->w).gatherStochVector();
+      else
+        vec = dynamic_cast<const StochVector&>(*postsolvedVars->w).gatherStochVector();
+
+      return vec;
+}
+
+template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksVarsLow()
+{
+      if( unscaleUnpermVars == nullptr)
+        this->getVarsUnscaledUnperm();
+
+      if( postsolver != nullptr && postsolvedVars == nullptr )
+        this->postsolveComputedSolution();
+
+      std::vector<double> vec;
+      if( postsolver == nullptr)
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->v).gatherStochVector();
+      else
+        vec = dynamic_cast<const StochVector&>(*postsolvedVars->v).gatherStochVector();
+
+      return vec;
+}
+
+template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResidsIneqUp()
+{
+      if( unscaleUnpermResids == nullptr)
+        this->getResidsUnscaledUnperm();
+
+      if( postsolver != nullptr && postsolvedVars == nullptr )
+        this->postsolveComputedSolution();
+
+      std::vector<double> vec;
+      if( postsolver == nullptr)
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermResids->ru).gatherStochVector();
+      else
+        vec = dynamic_cast<const StochVector&>(*postsolvedResids->ru).gatherStochVector();
+
+      return vec;
+}
+
+template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResidsIneqLow()
+{
+      if( unscaleUnpermResids == nullptr)
+        this->getResidsUnscaledUnperm();
+
+      if( postsolver != nullptr && postsolvedVars == nullptr )
+        this->postsolveComputedSolution();
+
+      std::vector<double> vec;
+      if( postsolver == nullptr)
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermResids->rt).gatherStochVector();
+      else
+        vec = dynamic_cast<const StochVector&>(*postsolvedResids->rt).gatherStochVector();
+
+      return vec;
+}
+
+template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolutionIneqLow()
 {
   if( unscaleUnpermVars == nullptr)
@@ -704,6 +859,72 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getSecondStageDual
     return multipliers;
   }
   //return std::vector<double>(&v[0],&v[0]+v.length());
+}
+
+template<class FORMULATION, class IPMSOLVER>
+void PIPSIpmInterface<FORMULATION, IPMSOLVER>::allgatherBlocksizes(std::vector<unsigned int>& block_lengths_col,
+      std::vector<unsigned int>& block_lengths_A, std::vector<unsigned int>& block_lengths_C) const
+{
+   const int my_rank = PIPS_MPIgetRank( MPI_COMM_WORLD );
+   /// gather col lengths
+   const StochVector& col_vec = presolver ? dynamic_cast<const StochVector&>(*origData->g) : dynamic_cast<const StochVector&>(*data->g);
+
+   assert( block_lengths_col.size() == col_vec.children.size() + 1);
+   assert( !col_vec.vecl );
+
+   if( my_rank == 0 )
+      block_lengths_col[0] = col_vec.vec->length();
+
+   for( unsigned int i = 0; i < col_vec.children.size(); ++i )
+   {
+      if( !col_vec.children[i]->isKindOf(kStochDummy) )
+      {
+         assert( col_vec.children[i]->vec );
+         assert( !col_vec.children[i]->vecl );
+         block_lengths_col[i + 1] = col_vec.children[i]->vec->length();
+      }
+   }
+
+   PIPS_MPIsumArrayInPlace(block_lengths_col, MPI_COMM_WORLD);
+
+   /// gather row lengths
+   const StochVector& row_A_vec = presolver ? dynamic_cast<const StochVector&>(*origData->bA) : dynamic_cast<const StochVector&>(*data->bA);
+   const StochVector& row_C_vec = presolver ? dynamic_cast<const StochVector&>(*origData->icupp) : dynamic_cast<const StochVector&>(*data->icupp);
+
+   assert( block_lengths_A.size() == row_A_vec.children.size() + 2);
+   assert( block_lengths_C.size() == row_C_vec.children.size() + 2);
+   assert( block_lengths_A.size() == block_lengths_C.size() );
+
+   if( my_rank == 0 )
+   {
+      assert( row_A_vec.vecl );
+      assert( row_C_vec.vecl );
+      assert( row_A_vec.vec );
+      assert( row_C_vec.vec );
+
+      block_lengths_A[0] = row_A_vec.vec->length();
+      block_lengths_C[0] = row_C_vec.vec->length();
+      block_lengths_A[ row_A_vec.children.size() + 1] = row_A_vec.vecl->length();
+      block_lengths_C[ row_C_vec.children.size() + 1] = row_C_vec.vecl->length();
+   }
+
+
+   for( unsigned int i = 0; i < row_A_vec.children.size(); ++i )
+   {
+      if( !row_A_vec.children[i]->isKindOf(kStochDummy) )
+      {
+         assert( row_A_vec.children[i]->vec );
+         assert( row_C_vec.children[i]->vec );
+         assert( !row_A_vec.children[i]->vecl );
+         assert( !row_C_vec.children[i]->vecl );
+
+         block_lengths_A[i + 1] = row_A_vec.children[i]->vec->length();
+         block_lengths_C[i + 1] = row_C_vec.children[i]->vec->length();
+      }
+   }
+
+   PIPS_MPIsumArrayInPlace(block_lengths_A, MPI_COMM_WORLD);
+   PIPS_MPIsumArrayInPlace(block_lengths_C, MPI_COMM_WORLD);
 }
 
 template<class FORMULATION, class IPMSOLVER>
