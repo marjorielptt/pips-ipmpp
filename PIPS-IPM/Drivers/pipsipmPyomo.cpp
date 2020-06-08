@@ -500,14 +500,12 @@ static void writeSolutionXML(PIPSIpmInterface<FORMULATION, IPMSOLVER>& ipm_inter
    std::vector<unsigned int> rowC_block_lengths(n_scenarios + 2);
    ipm_interface.allgatherBlocksizes(col_block_lengths, rowA_block_lengths, rowC_block_lengths);
 
-   std::cout << std::accumulate(col_block_lengths.begin(), col_block_lengths.end(), decltype(col_block_lengths)::value_type(0)) << " " << x_vals.size() << std::endl;
-   assert( std::accumulate(col_block_lengths.begin(), col_block_lengths.end(), decltype(col_block_lengths)::value_type(0)) == x_vals.size() );
-   assert( std::accumulate(rowA_block_lengths.begin(), rowA_block_lengths.end(), decltype(rowA_block_lengths)::value_type(0)) == eq_duals.size() );
-   assert( std::accumulate(rowC_block_lengths.begin(), rowC_block_lengths.end(), decltype(rowC_block_lengths)::value_type(0)) == ineq_duals.size() );
-
    /// write solution
    if( my_rank == 0 )
    {
+      assert( std::accumulate(col_block_lengths.begin(), col_block_lengths.end(), decltype(col_block_lengths)::value_type(0)) == x_vals.size() );
+      assert( std::accumulate(rowA_block_lengths.begin(), rowA_block_lengths.end(), decltype(rowA_block_lengths)::value_type(0)) == eq_duals.size() );
+      assert( std::accumulate(rowC_block_lengths.begin(), rowC_block_lengths.end(), decltype(rowC_block_lengths)::value_type(0)) == ineq_duals.size() );
       std::ofstream sol;
       sol.open("pips.sol");
       if( !sol.is_open() )
