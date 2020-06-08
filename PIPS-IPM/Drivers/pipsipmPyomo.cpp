@@ -874,7 +874,8 @@ int main(int argc, char ** argv)
       std::cout << "solving took " << tn-t0 << " seconds " << std::endl;
    }
 
-   writeSolutionXML(pipsIpm);
+   if( printsol)
+      writeSolutionXML(pipsIpm);
 
    delete root;
    delete reader;
