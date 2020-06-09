@@ -647,7 +647,7 @@ static void writeSolutionXML(PIPSIpmInterface<FORMULATION, IPMSOLVER>& ipm_inter
       assert( offset == x_vals.size() );
 
       sol << "</variables>\n";
-      sol << "<PIPSsolution>\n";
+      sol << "</PIPSsolution>\n";
       sol.close();
    }
    return;
