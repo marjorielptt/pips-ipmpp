@@ -5,7 +5,7 @@ echo "##### Downloading the third party packages for PIPS-NLP:"
 echo " "
 
 echo "### Downloading Ampl Solver Library (ASL):"
-if wget -O solvers.tar.gz http://www.ampl.com/netlib/ampl/solvers.tgz
+if wget --no-check-certificate -O solvers.tar.gz http://www.ampl.com/netlib/ampl/solvers.tgz
 then
   echo "### ASL: Download Successful.\n"
 else
