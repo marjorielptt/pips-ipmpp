@@ -6,7 +6,7 @@ cmake -DCMAKE_C_COMPILER=mpicc \
       -DCMAKE_CXX_COMPILER=mpicxx \
       -DCMAKE_Fortran_COMPILER=mpif90 \
       -DFC=mpif90 \
-      -DCMAKE_CXX_FLAGS="-m64 -march=native" \
+      -DCMAKE_CXX_FLAGS="-fopenmp -m64 -march=native" \
       -DCMAKE_C_FLAGS="-m64 -march=native" \
       -DCMAKE_BUILD_TYPE=RELEASE \
       -DBUILD_GDX_SOURCE=OFF \
