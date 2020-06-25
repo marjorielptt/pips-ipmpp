@@ -1,0 +1,83 @@
+valA
+rmA
+0 
+ciA
+nnzA
+0
+mA
+0
+nA
+2
+valB
+rmB
+0 
+ciB
+nnzB
+0
+mB
+0
+nB
+2
+valBL
+1 1 -1 -1 
+rmBL
+0 0 0 0 1 1 1 1 2 3 4 
+ciBL
+0 1 0 1 
+nnzBL
+4
+mBL
+10
+nBL
+2
+valC
+rmC
+0 
+ciC
+nnzC
+0
+mC
+0
+nC
+2
+valD
+rmD
+0 
+ciD
+nnzD
+0
+mD
+0
+nD
+2
+valDL
+rmDL
+0 
+ciDL
+nnzDL
+0
+mDL
+0
+nDL
+2
+b
+clow
+iclow
+cupp
+icupp
+bL
+0 0 0 0 0 0 0 0 0 0 
+dlow
+idlow
+dupp
+idupp
+xlow
+0 0 
+ixlow
+1 1 
+xupp
+0 0 
+ixupp
+0 0 
+obj
+0 0 
