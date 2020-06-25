@@ -1,0 +1,66 @@
+valA
+1 -1 
+rmA
+0 2 
+ciA
+0 1 
+nnzA
+2
+mA
+1
+nA
+2
+valB
+
+valBL
+rmBL
+0
+ciBL
+nnzBL
+0
+mBL
+0
+nBL
+2
+valC
+rmC
+0
+ciC
+nnzC
+0
+mC
+0
+nC
+0
+valD
+
+valDL
+rmDL
+0
+ciDL
+nnzDL
+0
+mDL
+0
+nDL
+2
+b
+0 
+clow
+
+iclow
+
+cupp
+
+icupp
+
+xlow
+0 0 
+ixlow
+1 1 
+xupp
+0 0 
+ixupp
+0 0 
+obj
+10.0 0 
