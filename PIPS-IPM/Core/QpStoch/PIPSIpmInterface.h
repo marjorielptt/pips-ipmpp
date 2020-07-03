@@ -215,8 +215,6 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
      presolver = nullptr;
   }
 
-  data->writeToStreamDense(std::cout);
-
 #if 0
   ofstream myfile;
   myfile.open ("PipsToMPS_prslv.mps");
