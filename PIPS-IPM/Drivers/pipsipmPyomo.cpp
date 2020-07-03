@@ -847,35 +847,71 @@ int main(int argc, char ** argv)
    /* use BiCGStab for outer solve */
    gOuterSolve = 2;
    gInnerSCsolve = 0;
- #if defined(WITH_MUMPS_LEAF)
-   PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE));
- #elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
-   PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE);
- #else
-   PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE);
- #endif
 
-   if( my_rank == 0 )
-      std::cout << "PIPSIpmInterface created" << std::endl;
-
-   logfile.close();
-
-   if( my_rank == 0 )
-      std::cout << "solving..." << std::endl;
-
-   pipsIpm.go();
-
-   const double tn = MPI_Wtime();
-   const double objective = pipsIpm.getObjective();
-
-   if( my_rank == 0 )
+   if( stepDiffLp )
    {
-      std::cout << "solving finished ... objective value: " << objective << std::endl;
-      std::cout << "solving took " << tn-t0 << " seconds " << std::endl;
-   }
+#if defined(WITH_MUMPS_LEAF)
+      PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE));
+#elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
+      PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+#else
+      PIPSIpmInterface<sFactoryAug, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+#endif
 
-   if( printsol)
-      writeSolutionXML(pipsIpm);
+      if( my_rank == 0 )
+         std::cout << "PIPSIpmInterface created" << std::endl;
+
+      logfile.close();
+
+      if( my_rank == 0 )
+         std::cout << "solving..." << std::endl;
+
+      pipsIpm.go();
+
+      const double tn = MPI_Wtime();
+      const double objective = pipsIpm.getObjective();
+
+      if( my_rank == 0 )
+      {
+         std::cout << "solving finished ... objective value: " << objective << std::endl;
+         std::cout << "solving took " << tn-t0 << " seconds " << std::endl;
+      }
+
+      if( printsol)
+         writeSolutionXML(pipsIpm);
+   }
+   else
+   {
+#if defined(WITH_MUMPS_LEAF)
+      PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE));
+#elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
+      PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+#else
+      PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+#endif
+
+      if( my_rank == 0 )
+         std::cout << "PIPSIpmInterface created" << std::endl;
+
+      logfile.close();
+
+      if( my_rank == 0 )
+         std::cout << "solving..." << std::endl;
+
+      pipsIpm.go();
+
+      const double tn = MPI_Wtime();
+      const double objective = pipsIpm.getObjective();
+
+      if( my_rank == 0 )
+      {
+         std::cout << "solving finished ... objective value: " << objective << std::endl;
+         std::cout << "solving took " << tn-t0 << " seconds " << std::endl;
+      }
+
+      if( printsol)
+         writeSolutionXML(pipsIpm);
+   }
 
    delete root;
    delete reader;
