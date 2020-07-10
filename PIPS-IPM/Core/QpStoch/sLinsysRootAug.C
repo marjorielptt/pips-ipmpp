@@ -29,7 +29,6 @@
 #ifdef STOCH_TESTING
 extern double g_iterNumber;
 #endif
-extern int gInnerSCsolve;
 extern int gInnerBiCGIter;
 extern int gInnerBiCGFails;
 
@@ -431,14 +430,14 @@ void sLinsysRootAug::solveReduced( sData *prob, SimpleVector& b)
   ///////////////////////////////////////////////////////////////////////
   // r contains all the stuff -> solve for it
   ///////////////////////////////////////////////////////////////////////
-  if(gInnerSCsolve==0) {
+  if( innerSCSolve == 0 ) {
     // Option 1. - solve with the factors
     solver->Dsolve(r);
-  } else if(gInnerSCsolve==1) {
+  } else if( innerSCSolve == 1 ) {
     // Option 2 - solve with the factors and perform iter. ref.
     solveWithIterRef(prob, r);
   } else {
-    assert(gInnerSCsolve==2);
+    assert( innerSCSolve == 2 );
     // Option 3 - use the factors as preconditioner and apply BiCGStab
     solveWithBiCGStab(prob, r);
   }
@@ -459,7 +458,7 @@ void sLinsysRootAug::solveReduced( sData *prob, SimpleVector& b)
     b3.componentDiv(*zDiag);
   }
 #ifdef TIMING
-  if(myRank==0 && gInnerSCsolve>=1)
+  if( myRank == 0 && innerSCSolve >= 1 )
     cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
 	 << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << endl;
 #endif
@@ -521,14 +520,14 @@ void sLinsysRootAug::solveReducedLinkCons( sData *prob, SimpleVector& b)
   // we do not need the last locmz elements of r
   SimpleVector rshort(&r[0], locnx+locmy+locmyl+locmzl);
 
-  if(gInnerSCsolve==0) {
+  if( innerSCSolve == 0 ) {
     // Option 1. - solve with the factors
     solver->Dsolve(rshort);
-  } else if(gInnerSCsolve==1) {
+  } else if( innerSCSolve == 1 ) {
     // Option 2 - solve with the factors and perform iter. ref.
     solveWithIterRef(prob, rshort);
   } else {
-    assert(gInnerSCsolve==2);
+    assert( innerSCSolve == 2 );
     // Option 3 - use the factors as preconditioner and apply BiCGStab
     solveWithBiCGStab(prob, rshort);
   }
@@ -571,7 +570,7 @@ void sLinsysRootAug::solveReducedLinkCons( sData *prob, SimpleVector& b)
   }
 
 #ifdef TIMING
-  if(myRank==0 && gInnerSCsolve>=1)
+  if( myRank == 0 && innerSCSolve >= 1 )
     cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
 	 << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << endl;
 #endif
@@ -1559,9 +1558,8 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
        double val = dQ[p];
        dKkt[i][j] += val;
        dKkt[j][i] += val;
- #ifdef DENSE_USE_HALF
-       assert(0 && "Q not supported");
- #endif
+
+       assert(0 && "non-empty Q currently not supported");
      }
    }
 
@@ -1598,14 +1596,8 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
        {
           j = jcolCtDC[p];
 
-#ifdef DENSE_USE_HALF
           if( j <= i )
              dKkt[i][j] -= dCtDC[p];
-#else
-          dKkt[i][j] -= dCtDC[p];
-#endif
-
-            //printf("%d %d %f\n", i,j,dCtDC[p]);
         }
      }
    } //~end if locmz>0
@@ -1615,7 +1607,6 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
    if(locmy>0)
    {
      SparseGenMatrix& A = prob->getLocalB(); // yes, B
- #ifdef DENSE_USE_HALF
      const double* dA = A.M();
      const int* krowA = A.krowM();
      const int* jcolA = A.jcolM();
@@ -1630,9 +1621,6 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
          dKkt[iKkt][j] += dA[p];
        }
      }
- #else
-     kktd->symAtPutSubmatrix( locnx, 0, A, 0, 0, locmy, locnx, 1);
- #endif
    }
    //prob->getLocalB().getStorageRef().dump("stage1eqmat2.dump");
 
@@ -1655,9 +1643,6 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
 
          const double val = dF[p];
          dKkt[iKkt][j] += val;
- #ifndef DENSE_USE_HALF
-         dKkt[j][iKkt] += val;
- #endif
        }
      }
    }
@@ -1685,9 +1670,6 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
 
          const double val = dG[p];
          dKkt[iKkt][j] += val;
- #ifndef DENSE_USE_HALF
-         dKkt[j][iKkt] += val;
- #endif
        }
      }
    }

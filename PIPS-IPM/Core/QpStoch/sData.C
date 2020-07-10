@@ -852,15 +852,6 @@ SparseSymMatrix* sData::createSchurCompSymbSparseUpperDist(int blocksStart, int 
    const int nnz = getSchurCompMaxNnzDist(blocksStart, blocksEnd);
 
    assert(getSchurCompMaxNnzDist(0, linkStartBlockLengthsA.size()) == getSchurCompMaxNnz());
-
-   // todo deleteme
-   if( getSchurCompMaxNnzDist(0, linkStartBlockLengthsA.size()) != getSchurCompMaxNnz() )
-   {
-      std::cout << "fail" << std::endl;
-      std::cout << getSchurCompMaxNnzDist(0, linkStartBlockLengthsA.size()) << "!=" <<  getSchurCompMaxNnz() << std::endl;
-      exit(1);
-   }
-
    assert(blocksStart >= 0 && blocksStart < blocksEnd);
    assert(nnz > 0);
    assert(myl >= 0 && mzl >= 0);
@@ -991,10 +982,6 @@ SparseSymMatrix* sData::createSchurCompSymbSparseUpperDist(int blocksStart, int 
       krowM[i + 1] = nnzcount;
    }
 
-   // todo
-   if( nnz != nnzcount)
-      std::cout << "\n ... nnzcount=" << nnzcount << " nnzmax=" << nnz  << " " << blocksStart << " - " << blocksEnd << std::endl;
-
    assert(nnzcount == nnz);
 
    this->initDistMarker(blocksStart, blocksEnd);
@@ -1032,7 +1019,9 @@ std::vector<unsigned int> sData::get0VarsRightPermutation(const std::vector<int>
 std::vector<unsigned int> sData::getAscending2LinkPermutation(std::vector<int>& linkStartBlockId, size_t nBlocks)
 {
    const size_t size = linkStartBlockId.size();
-   assert(size > 0);
+
+   if( size == 0 )
+      return std::vector<unsigned int>();
 
    std::vector<unsigned int> permvec(size, 0);
    std::vector<int> w(nBlocks + 1, 0);
@@ -1248,7 +1237,6 @@ void sData::writeMPSColumns(ostream& out)
 
    SimpleVector* gSimple = dynamic_cast<SimpleVector*>(gStoch.vec);
    n = gSimple->n;
-   // todo assert ASparseTrans has correct dimensions:
 
    std::stringstream sstmCol;
    std::stringstream sstmRow;
@@ -2293,7 +2281,7 @@ void sData::initDistMarker(int blocksStart, int blocksEnd)
    assert(isSCrowLocal.size() == 0);
    assert(isSCrowMyLocal.size() == 0);
 
-   assert(linkStartBlockIdA.size() > 0 && linkStartBlockIdC.size() > 0);
+   assert(linkStartBlockIdA.size() > 0 || linkStartBlockIdC.size() > 0);
    assert(blocksStart >= 0 && blocksStart < blocksEnd && blocksEnd <= int(linkStartBlockLengthsA.size()));
 
    const int nx0 = getLocalnx();
@@ -2322,6 +2310,7 @@ void sData::initDistMarker(int blocksStart, int blocksEnd)
    // equality linking
    for( int i = nx0 + my0, j = 0; i < nx0 + my0 + myl; i++, j++ )
    {
+      assert( unsigned(j) < linkStartBlockIdA.size() );
       const int block = linkStartBlockIdA[j];
       isSCrowLocal[i] = (block != -1);
       isSCrowMyLocal[i] = (block >= blocksStart && block < blocksEnd);
@@ -2330,6 +2319,7 @@ void sData::initDistMarker(int blocksStart, int blocksEnd)
    // inequality linking
    for( int i = nx0 + my0 + myl, j = 0; i < nx0 + my0 + myl + mzl; i++, j++ )
    {
+      assert( unsigned(j) < linkStartBlockIdC.size() );
       const int block = linkStartBlockIdC[j];
       isSCrowLocal[i] = (block != -1);
       isSCrowMyLocal[i] = (block >= blocksStart && block < blocksEnd);
