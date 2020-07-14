@@ -66,19 +66,22 @@ void checkAndAlloc(int block_id)
 
    if( blocks.at(block_id).isDummyBlock() )
    {
-      logfile << "Start reading block " << block_id << " on rank " << my_rank << "\n";
+      if( my_rank == 0 )
+         logfile << "Start reading block " << block_id << " on rank " << my_rank << "\n";
 
       const bool success = reader->readBlock(blocks[block_id], file_name, block_id);
       if (!success)
       {
-         logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
+         if( my_rank == 0 )
+            logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
          std::cerr << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
          std::cerr << "Aborting ..." << std::endl;
 
          PIPS_MPIabortFatal(MPI_COMM_WORLD, "Could not read problem properly", "pipsipmPyomo.cpp", "checkAndAlloc");
       }
       else
-         logfile << "Reading of block " << block_id << " on rank " << my_rank << " successful\n";
+         if( my_rank == 0 )
+            logfile << "Reading of block " << block_id << " on rank " << my_rank << " successful\n";
 
       if(!success)
          assert(false);
@@ -686,7 +689,8 @@ int main(int argc, char ** argv)
 
    const double t0 = MPI_Wtime();
 
-   logfile.open("pyomo_read_log.txt", std::ios_base::out);
+   if( my_rank == 0 )
+      logfile.open("pyomo_read_log.txt", std::ios_base::out);
 
    /* initialize parameters */
    ScalerType scaler_type = SCALER_NONE;
@@ -860,8 +864,8 @@ int main(int argc, char ** argv)
 
       if( my_rank == 0 )
          std::cout << "PIPSIpmInterface created" << std::endl;
-
-      logfile.close();
+      if( my_rank == 0 )
+         logfile.close();
 
       if( my_rank == 0 )
          std::cout << "solving..." << std::endl;
@@ -891,9 +895,11 @@ int main(int argc, char ** argv)
 #endif
 
       if( my_rank == 0 )
+      {
          std::cout << "PIPSIpmInterface created" << std::endl;
+         logfile.close();
+      }
 
-      logfile.close();
 
       if( my_rank == 0 )
          std::cout << "solving..." << std::endl;
