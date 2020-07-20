@@ -359,6 +359,7 @@ inline MPI_Datatype get_mpi_datatype_t<unsigned int>::get() {
    return MPI_UNSIGNED;
 };
 
+/* long unsigned int == unsigned long */
 template<>
 inline MPI_Datatype get_mpi_datatype_t<long unsigned int>::get() {
    return MPI_UNSIGNED_LONG;
