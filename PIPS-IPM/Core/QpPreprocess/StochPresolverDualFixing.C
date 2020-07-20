@@ -268,7 +268,7 @@ int StochPresolverDualFixing::dualFixColumns(int node, std::vector<int>& fixing_
          {
             // TODO : what is small enough here...
             // We want to remove the variable and all constraints it appears in - set variable to something very small
-            presData.fixColumn( INDEX(COL, node, i), 1e-20 );
+            presData.fixColumn( INDEX(COL, node, i), -1e20 );
          }
          else
          {
