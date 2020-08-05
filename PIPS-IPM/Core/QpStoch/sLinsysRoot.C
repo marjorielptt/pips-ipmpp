@@ -72,8 +72,12 @@ sLinsysRoot::sLinsysRoot(sFactory * factory_, sData * prob_)
   }
 
   usePrecondDist = pips_options::getBoolParameter("PRECONDITION_DISTRIBUTED");
-  computeBlockwiseSC = pips_options::getBoolParameter("SC_COMPUTE_BLOCKWISE");
 
+#ifdef PARDISO_BLOCKSC
+  computeBlockwiseSC = true;
+#else
+  computeBlockwiseSC = false;
+#endif
   // use sparse KKT if link structure is present
   hasSparseKkt = prob_->exploitingLinkStructure();
 
@@ -124,7 +128,12 @@ sLinsysRoot::sLinsysRoot(sFactory* factory_,
   }
 
   usePrecondDist = pips_options::getBoolParameter("PRECONDITION_DISTRIBUTED");
-  computeBlockwiseSC = pips_options::getBoolParameter("SC_COMPUTE_BLOCKWISE");
+
+#ifdef PARDISO_BLOCKSC
+  computeBlockwiseSC = true;
+#else
+  computeBlockwiseSC = false;
+#endif
 
   // use sparse KKT if (enough) 2 links are present
   hasSparseKkt = prob_->exploitingLinkStructure();
@@ -153,10 +162,10 @@ void sLinsysRoot::factor2(sData *prob, Variables *vars)
   initializeKKT(prob, vars);
 
   // First tell children to factorize. 
-  for(size_t c=0; c<children.size(); c++)
+  for(size_t c = 0; c < children.size(); c++)
     children[c]->factor2(prob->children[c], vars);
 
-  for(size_t c=0; c<children.size(); c++) {
+  for(size_t c = 0; c < children.size(); c++) {
 #ifdef STOCH_TESTING
     g_scenNum=c;
 #endif
@@ -1285,9 +1294,6 @@ void sLinsysRoot::myAtPutZeros(DenseSymMatrix* mat)
 
 void sLinsysRoot::addTermToSchurCompl(sData* prob, size_t childindex)
 {
-   // todo bad hack, should be removed once user parameters are available (along all global variables)
-   ipIterations = ipStartFound ? static_cast<int>(g_iterNumber) : -1;
-
    assert(childindex < prob->children.size());
 
    if( computeBlockwiseSC )
