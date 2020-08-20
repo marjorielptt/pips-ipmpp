@@ -10,14 +10,48 @@ PyomoReader::PyomoReader(int n_scenarios, const std::string& file_ending) :
 {
 
 }
-// todo id is between 0 and nszenarios
+
+bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filename, int id) const
+{
+   assert( 0 <= id && id <= n_scenarios);
+   const std::string filename_block = filename + std::to_string(id) + file_ending;
+
+   std::ifstream ifile;
+   ifile.open(filename_block);
+
+   if( !ifile.is_open() )
+   {
+      std::cerr << "Could not open file " << filename << " for block of id " << id << std::endl;
+      return false;
+   }
+
+   block.n_blocks = n_scenarios + 1;
+   block.block_id = id;
+
+   if( !checkSuccessRead( readCountsInOrder(block, ifile), "counts", "", id) )
+      return false;
+
+   /* reset file to beginning */
+   ifile.seekg(0, std::ios::beg);
+
+   if( !checkSuccessRead( readVectorsInOrder(block, ifile), "vectors", "", id) )
+      return false;
+
+   /* reset file to beginning */
+   ifile.seekg(0, std::ios::beg);
+
+   if( !checkSuccessRead( readMatricesInOrder(block, ifile), "matrices", "", id) )
+      return false;
+
+   return true;
+}
+
 bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int id) const
 {
    assert( 0 <= id && id <= n_scenarios);
 
    const std::string filename_block = filename + std::to_string(id) + file_ending;
 
-   /* open the file read-only */
    std::ifstream ifile;
    ifile.open(filename_block);
 
@@ -30,103 +64,45 @@ bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int 
    block.n_blocks = n_scenarios + 1; // TODO maybe n_scenarios + 1?
    block.block_id = id;
 
-   if( !readCounts(block, ifile) )
-   {
-      std::cerr << "Error while reading counts for block " << id << " in file " << filename_block << std::endl;
+   if( checkSuccessRead( readCounts(block, ifile), "counts", "", id) )
       return false;
-   }
 
-   if( !readVectors(block, ifile) )
-   {
-      std::cerr << "Error while reading vectors for block " << id << " in file " << filename_block << std::endl;
+   if( checkSuccessRead( readVectors(block, ifile), "vectors", "", id) )
       return false;
-   }
 
-   if( !readMatrices(block, ifile) )
-   {
-      std::cerr << "Error while reading matrices for block " << id << " in file " << filename_block << std::endl;
+   if( checkSuccessRead( readMatrices(block, ifile), "matrices", "", id) )
       return false;
-   }
 
    return true;
 }
 
 bool PyomoReader::readCounts(PyomoBlock& block, std::ifstream& file) const
 {
+   const std::string type = "constant";
+   const int block_id = block.block_id;
+
    bool success = true;
-   /* A */
-   if( !findValue(block.mA, file, "mA") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant mA in block " << block.block_id << std::endl;
-   }
-   if( !findValue(block.nnzA, file, "nnzA") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant nnzA in block " << block.block_id << std::endl;
-   }
 
-   /* C */
-   if( !findValue(block.mC, file, "mC") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant mC in block " << block.block_id << std::endl;
-   }
-   if( !findValue(block.nnzC, file, "nnzC") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant nnzC in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( findValue(block.mA, file, "mA"), type, "mA", block_id);
+   success = success && checkSuccessRead( findValue(block.nnzA, file, "nnzA"), type, "nnzA", block_id);
 
-   /* Bl */
-   if( !findValue(block.mBL, file, "mBL") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant mBL in block " << block.block_id << std::endl;
-   }
-   if( !findValue(block.nnzBL, file, "nnzBL") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant nnzBL in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( findValue(block.mC, file, "mC"), type, "mC", block_id);
+   success = success && checkSuccessRead( findValue(block.nnzC, file, "nnzC"), type, "nnzC", block_id);
 
-   /* Dl */
-   if( !findValue(block.mDL, file, "mDL") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant mDL in block " << block.block_id << std::endl;
-   }
-   if( !findValue(block.nnzDL, file, "nnzDL") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant nnzDL in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( findValue(block.mBL, file, "mBL"), type, "mBL", block_id);
+   success = success && checkSuccessRead( findValue(block.nnzBL, file, "nnzBL"), type, "nnzBL", block_id);
 
-   if( !findValue(block.n_col0, file, "nA") )
-   {
-      success = false;
-      std::cerr << "Error while reading constant nA in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( findValue(block.mDL, file, "mDL"), type, "mDL", block_id);
+   success = success && checkSuccessRead( findValue(block.nnzDL, file, "nnzDL"), type, "nnzDL", block_id);
+
+   success = success && checkSuccessRead( findValue(block.n_col0, file, "nA"), type, "nA", block_id);
 
    /* the 0 block has no B and D matrix and thus also n_coli = 0 */
    if( block.block_id != 0 )
    {
-      if( !findValue(block.nnzB, file, "nnzB") )
-      {
-         success = false;
-         std::cerr << "Error while reading constant nnzB in block " << block.block_id << std::endl;
-      }
-      if( !findValue(block.nnzD, file, "nnzD") )
-      {
-         success = false;
-         std::cerr << "Error while reading constant nnzD in block " << block.block_id << std::endl;
-      }
-
-      if( !findValue(block.n_coli, file, "nB") )
-      {
-         success = false;
-         std::cerr << "Error while reading constant nB in block " << block.block_id << std::endl;
-      }
+      success = success && checkSuccessRead( findValue(block.nnzB, file, "nnzB"), type, "nnzB", block_id);
+      success = success && checkSuccessRead( findValue(block.nnzD, file, "nnzD"), type, "nnzD", block_id);
+      success = success && checkSuccessRead( findValue(block.n_coli, file, "nB"), type, "nB", block_id);
    }
    else
    {
@@ -138,167 +114,167 @@ bool PyomoReader::readCounts(PyomoBlock& block, std::ifstream& file) const
    return success;
 }
 
+bool PyomoReader::readCountsInOrder(PyomoBlock& block, std::ifstream& file) const
+{
+   const std::string type = "constant";
+   const int block_id = block.block_id;
+
+   bool success = true;
+
+   success = success && checkSuccessRead( findValue(block.nnzA, file, "nnzA", false), type, "nnzA", block_id);
+   success = success && checkSuccessRead( findValue(block.mA, file, "mA", false), type, "mA", block_id);
+   success = success && checkSuccessRead( findValue(block.n_col0, file, "nA", false), type, "nA", block_id);
+
+   /* the 0 block has no B and D matrix and thus also n_coli = 0 */
+   if( block.block_id != 0 )
+   {
+      success = success && checkSuccessRead( findValue(block.nnzB, file, "nnzB", false), type, "nnzB", block_id);
+      success = success && checkSuccessRead( findValue(block.n_coli, file, "nB", false), type, "nB", block_id);
+   }
+   else
+   {
+      block.nnzB = 0;
+      block.n_coli = block.n_col0;
+
+   }
+
+   success = success && checkSuccessRead( findValue(block.nnzBL, file, "nnzBL", false), type, "nnzBL", block_id);
+   success = success && checkSuccessRead( findValue(block.mBL, file, "mBL", false), type, "mBL", block_id);
+
+   success = success && checkSuccessRead( findValue(block.nnzC, file, "nnzC", false), type, "nnzC", block_id);
+   success = success && checkSuccessRead( findValue(block.mC, file, "mC", false), type, "mC", block_id);
+
+   if( block.block_id != 0 )
+      success = success && checkSuccessRead( findValue(block.nnzD, file, "nnzD", false), type, "nnzD", block_id);
+   else
+      block.nnzD = 0;
+
+   success = success && checkSuccessRead( findValue(block.nnzDL, file, "nnzDL", false), type, "nnzDL", block_id);
+   success = success && checkSuccessRead( findValue(block.mDL, file, "mDL", false), type, "mDL", block_id);
+
+   return success;
+}
+
 bool PyomoReader::readVectors(PyomoBlock& block, std::ifstream& file) const
 {
    bool success = true;
 
+   const std::string type = "vector";
    const std::string separator = " ";
 
+   const int block_id = block.block_id;
    const int len_col = (block.block_id == 0) ? block.n_col0 : block.n_coli;
 
-   if( !readVector<double>(block.c, len_col, file, "obj", separator) )
-   {
-      std::cerr << "Error while reading vector obj in block " << block.block_id << std::endl;
-      success = false;
-   }
+   success = success && checkSuccessRead( readVector<double>(block.c, len_col, file, "obj", separator), type, "obj", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.b, block.mA, file, "b", separator), type, "b", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.clow, block.mC, file, "clow", separator), type, "clow", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.cupp, block.mC, file, "cupp", separator), type, "cupp", block_id);
 
-   if( !readVector<double>(block.b, block.mA, file, "b", separator) )
-   {
-      std::cerr << "Error while reading vector b in block " << block.block_id << std::endl;
-      success = false;
-   }
+   success = success && checkSuccessRead( readVector<int>(block.iclow, block.mC, file, "iclow", separator), type, "iclow", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.icupp, block.mC, file, "icupp", separator), type, "icupp", block_id);
 
-   if( !readVector<double>(block.clow, block.mC, file, "clow", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector clow in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<double>(block.xlow, len_col, file, "xlow", separator), type, "xlow", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.xupp, len_col, file, "xupp", separator), type, "xupp", block_id);
 
-   if( !readVector<double>(block.cupp, block.mC, file, "cupp", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector cupp in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<int>(block.ixlow, len_col, file, "ixlow", separator), type, "ixlow", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.ixupp, len_col, file, "ixupp", separator), type, "ixupp", block_id);
 
-   if( !readVector<int>(block.iclow, block.mC, file, "iclow", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector iclow in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<double>(block.bL, block.mBL, file, "bL", separator), type, "bL", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.dlow, block.mDL, file, "dlow", separator), type, "dlow", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.dupp, block.mDL, file, "dupp", separator), type, "dupp", block_id);
 
-   if( !readVector<int>(block.icupp, block.mC, file, "icupp", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector icupp in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<int>(block.idlow, len_col, file, "idlow", separator), type, "idlow", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.idupp, len_col, file, "idupp", separator), type, "idupp", block_id);
 
-   if( !readVector<double>(block.xlow, len_col, file, "xlow", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector xlow in block " << block.block_id << std::endl;
-   }
+   return success;
+}
 
-   if( !readVector<double>(block.xupp, len_col, file, "xupp", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector xupp in block " << block.block_id << std::endl;
-   }
+bool PyomoReader::readVectorsInOrder(PyomoBlock& block, std::ifstream& file) const
+{
+   bool success = true;
 
-   if( !readVector<int>(block.ixlow, len_col, file, "ixlow", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector ixlow in block " << block.block_id << std::endl;
-   }
+   const std::string type = "vector";
+   const std::string separator = " ";
 
-   if( !readVector<int>(block.ixupp, len_col, file, "ixupp", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector ixupp in block " << block.block_id << std::endl;
-   }
+   const int block_id = block.block_id;
+   const int len_col = (block.block_id == 0) ? block.n_col0 : block.n_coli;
 
-   if( !readVector<double>(block.bL, block.mBL, file, "bL", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector bL in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<double>(block.c, len_col, file, "obj", separator, false), type, "obj", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.b, block.mA, file, "b", separator, false), type, "b", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.clow, block.mC, file, "clow", separator, false), type, "clow", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.cupp, block.mC, file, "cupp", separator, false), type, "cupp", block_id);
 
-   if( !readVector<double>(block.dlow, block.mDL, file, "dlow", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector dlow in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<int>(block.iclow, block.mC, file, "iclow", separator, false), type, "iclow", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.icupp, block.mC, file, "icupp", separator, false), type, "icupp", block_id);
 
-   if( !readVector<double>(block.dupp, block.mDL, file, "dupp", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector dupp in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<double>(block.xlow, len_col, file, "xlow", separator, false), type, "xlow", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.xupp, len_col, file, "xupp", separator, false), type, "xupp", block_id);
 
-   if( !readVector<int>(block.idlow, block.mDL, file, "idlow", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector idlow in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<int>(block.ixlow, len_col, file, "ixlow", separator, false), type, "ixlow", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.ixupp, len_col, file, "ixupp", separator, false), type, "ixupp", block_id);
 
-   if( !readVector<int>(block.idupp, block.mDL, file, "idupp", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading vector idupp in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<double>(block.bL, block.mBL, file, "bL", separator, false), type, "bL", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.dlow, block.mDL, file, "dlow", separator, false), type, "dlow", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.dupp, block.mDL, file, "dupp", separator, false), type, "dupp", block_id);
+
+   success = success && checkSuccessRead( readVector<int>(block.idlow, len_col, file, "idlow", separator, false), type, "idlow", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.idupp, len_col, file, "idupp", separator, false), type, "idupp", block_id);
 
    return success;
 }
 
 bool PyomoReader::readMatrices(PyomoBlock& block, std::ifstream& file) const
 {
+   const std::string type = "matrix";
+   const int block_id = block.block_id;
+
    bool success = true;
 
    const std::string separator = " ";
 
-   if( !readMatrix(block.rmA, block.ciA, block.valA, block.mA, block.nnzA, file, "A", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading matrix A in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readMatrix(block.rmA, block.ciA, block.valA, block.mA, block.nnzA, file, "A", separator), type, "A", block_id );
 
    if( block.block_id != 0)
-   {
-      /* Bmat */
-      if( !readMatrix(block.rmB, block.ciB, block.valB, block.mA, block.nnzB, file, "B", separator) )
-      {
-         success = false;
-         std::cerr << "Error while reading matrix B in block " << block.block_id << std::endl;
-      }
-   }
+      success = success && checkSuccessRead( readMatrix(block.rmB, block.ciB, block.valB, block.mA, block.nnzB, file, "B", separator), type, "B", block_id );
 
-   /* Cmat */
-   if( !readMatrix(block.rmC, block.ciC, block.valC, block.mC, block.nnzC, file, "C", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading matrix C in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readMatrix(block.rmC, block.ciC, block.valC, block.mC, block.nnzC, file, "C", separator), type, "C", block_id );
 
    if( block.block_id != 0 )
-   {
-      /* Dmat */
-      if( !readMatrix(block.rmD, block.ciD, block.valD, block.mC, block.nnzD, file, "D", separator) )
-      {
-         success = false;
-         std::cerr << "Error while reading matrix D in block " << block.block_id << std::endl;
-      }
-   }
+      success = success && checkSuccessRead( readMatrix(block.rmD, block.ciD, block.valD, block.mC, block.nnzD, file, "D", separator), type, "D", block_id );
 
-   /* Blmat */
-   if( !readMatrix(block.rmBL, block.ciBL, block.valBL, block.mBL, block.nnzBL, file, "BL", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading matrix BL in block " << block.block_id << std::endl;
-   }
+   success = success && checkSuccessRead( readMatrix(block.rmBL, block.ciBL, block.valBL, block.mBL, block.nnzBL, file, "BL", separator), type, "BL", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmDL, block.ciDL, block.valDL, block.mDL, block.nnzDL, file, "DL", separator), type, "DL", block_id );
 
-   /* Dlmat */
-   if( !readMatrix(block.rmDL, block.ciDL, block.valDL, block.mDL, block.nnzDL, file, "DL", separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading matrix DL in block " << block.block_id << std::endl;
-   }
+   return success;
+}
+
+bool PyomoReader::readMatricesInOrder(PyomoBlock& block, std::ifstream& file) const
+{
+   const std::string type = "matrix";
+   const int block_id = block.block_id;
+
+   bool success = true;
+
+   const std::string separator = " ";
+
+   success = success && checkSuccessRead( readMatrix(block.rmA, block.ciA, block.valA, block.mA, block.nnzA, file, "A", separator, false), type, "A", block_id );
+   if( block.block_id != 0)
+      success = success && checkSuccessRead( readMatrix(block.rmB, block.ciB, block.valB, block.mA, block.nnzB, file, "B", separator, false), type, "B", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmBL, block.ciBL, block.valBL, block.mBL, block.nnzBL, file, "BL", separator, false), type, "BL", block_id );
+
+   success = success && checkSuccessRead( readMatrix(block.rmC, block.ciC, block.valC, block.mC, block.nnzC, file, "C", separator, false), type, "C", block_id );
+   if( block.block_id != 0 )
+      success = success && checkSuccessRead( readMatrix(block.rmD, block.ciD, block.valD, block.mC, block.nnzD, file, "D", separator, false), type, "D", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmDL, block.ciDL, block.valDL, block.mDL, block.nnzDL, file, "DL", separator, false), type, "DL", block_id );
 
    return success;
 }
 
 template<class T>
-bool PyomoReader::findValue(T &value, std::ifstream& file, const std::string&& identifier) const
+bool PyomoReader::findValue(T &value, std::ifstream& file, const std::string&& identifier, bool reset_inputstream) const
 {
-   file.seekg(0, std::ios::beg);
+   if( reset_inputstream )
+      file.seekg(0, std::ios::beg);
 
    std::string line;
    while( std::getline(file, line) )
@@ -319,7 +295,8 @@ bool PyomoReader::findValue(T &value, std::ifstream& file, const std::string&& i
 }
 
 template <class T>
-bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier, const std::string& separator) const
+bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifstream& file,
+      const std::string&& identifier, const std::string& separator, bool reset_inputstream) const
 {
    vec.clear();
    vec.resize(length);
@@ -327,7 +304,8 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
    if(length == 0)
       return true;
 
-   file.seekg(0, std::ios::beg);
+   if( reset_inputstream )
+      file.seekg(0, std::ios::beg);
 
    std::string line;
    while( std::getline(file, line) )
@@ -367,7 +345,7 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
          {
             std::cerr << "Error while reading vector " << identifier << " of length " << length << std::endl;
             std::cerr << "\tCound not find enough entries - only found " << n_found << std::endl;
-
+            return false;
          }
       }
    }
@@ -391,27 +369,21 @@ void PyomoReader::convertStringToValue<double>(double& value, const std::string&
 }
 
 bool PyomoReader::readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int nnzs,
-      std::ifstream& file, const std::string&& identifier, const std::string& separator) const
+      std::ifstream& file, const std::string&& identifier, const std::string& separator, bool reset_inputstream) const
 {
+   const std::string type = "matrix array";
    bool success = true;
 
-   if( !readVector<int>(krowM, rows + 1, file, "rm" + identifier, separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading matrix array rm" << identifier << std::endl;
-   }
+   success = success && checkSuccessRead( readVector<double>(M, nnzs, file, "val" + identifier, separator,  reset_inputstream), type, "val" + identifier, -1);
+   success = success && checkSuccessRead( readVector<int>(krowM, rows + 1, file, "rm" + identifier, separator, reset_inputstream), type, "rm" + identifier, -1);
+   success = success && checkSuccessRead( readVector<int>(jcolM, nnzs, file, "ci" + identifier, separator,  reset_inputstream), type, "ci" + identifier, -1);
 
-   if( !readVector<int>(jcolM, nnzs, file, "ci" + identifier, separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading matrix array ci" << identifier << std::endl;
-   }
+   return success;
+}
 
-   if( !readVector<double>(M, nnzs, file, "val" + identifier, separator) )
-   {
-      success = false;
-      std::cerr << "Error while reading matrix array val" << identifier << std::endl;
-   }
-
+bool PyomoReader::checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id) const
+{
+   if( !success )
+      std::cerr << "Error while reading " << type << " " << name << " in block " << block_id << std::endl;
    return success;
 }

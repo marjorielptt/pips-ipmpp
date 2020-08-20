@@ -94,26 +94,32 @@ public:
 
    /* reads in one block of id previously written to a file filename by the pyomo pips interface (on the pyomo side) */
    bool readBlock(PyomoBlock& block, const std::string& filename, int id) const;
+   bool readBlockInOrder(PyomoBlock& block, const std::string& filename, int id) const;
 
 private:
+   bool checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id) const;
+
    bool readCounts(PyomoBlock& block, std::ifstream& file) const;
+   bool readCountsInOrder(PyomoBlock& block, std::ifstream& file) const;
+
    bool readVectors(PyomoBlock& block, std::ifstream& file) const;
+   bool readVectorsInOrder(PyomoBlock& block, std::ifstream& file) const;
+
    bool readMatrices(PyomoBlock& block, std::ifstream& file) const;
-
-
-   template<class T>
-   bool findValue(T& vlaue, std::ifstream& file, const std::string&& identifier) const;
+   bool readMatricesInOrder(PyomoBlock& block, std::ifstream& file) const;
 
    template<class T>
-   bool readVector(std::vector<T>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier, const std::string& separator) const;
+   bool findValue(T& vlaue, std::ifstream& file, const std::string&& identifier, bool reset_inputstream = true) const;
+
+   template<class T>
+   bool readVector(std::vector<T>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier,
+         const std::string& separator, bool reset_inputstream = true) const;
 
    template<class T>
    void convertStringToValue(T& value, const std::string& string) const;
 
-   bool readVector(std::vector<double>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier, const std::string& separator) const;
-
    bool readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int nnzs, std::ifstream& file, const std::string&& identifier,
-         const std::string& separator) const;
+         const std::string& separator, bool reset_inputstream = true) const;
 };
 
 #endif
