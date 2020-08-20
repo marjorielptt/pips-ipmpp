@@ -176,6 +176,9 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
   MPI_Barrier(comm);
   const double t0 = MPI_Wtime();
 
+#ifdef TIMING
+  if(mype==0) printf("creating factory...");
+#endif
   factory = new FORMULATION( in, comm);
 #ifdef TIMING
   if(mype==0) printf("factory created\n");
