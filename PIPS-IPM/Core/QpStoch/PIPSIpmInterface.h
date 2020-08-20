@@ -5,6 +5,7 @@
 #ifndef PIPSIPM_INTERFACE
 #define PIPSIPM_INTERFACE
 
+#define TIMING
 #include <algorithm>
 #include <functional>
 
@@ -175,9 +176,8 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
 
   MPI_Barrier(comm);
   const double t0 = MPI_Wtime();
-
 #ifdef TIMING
-  if(mype==0) printf("creating factory...");
+  if(mype==0) printf("creating factory...\n");
 #endif
   factory = new FORMULATION( in, comm);
 #ifdef TIMING
