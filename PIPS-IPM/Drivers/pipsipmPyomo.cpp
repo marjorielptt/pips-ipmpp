@@ -69,6 +69,7 @@ void checkAndAlloc(int block_id)
       if( my_rank == 0 )
          logfile << "Start reading block " << block_id << " on rank " << my_rank << "\n";
 
+      std::cout << "Start reading block " << block_id << " on rank " << my_rank << "\n";
       const bool success = reader->readBlockInOrder(blocks[block_id], file_name, block_id);
       if (!success)
       {
