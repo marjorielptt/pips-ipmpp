@@ -845,6 +845,7 @@ int main(int argc, char ** argv)
 
    }
 
+   MPI_Barrier(MPI_COMM_WORLD);
    if( my_rank == 0 )
       std::cout << "Using a total of " << mpi_size << " MPI processes." << std::endl;
 

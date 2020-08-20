@@ -19,7 +19,6 @@
 #include <stdexcept>
 #include <algorithm>
 
-
 #include "PreprocessFactory.h"
 #include "Scaler.h"
 #include "Presolver.h"
