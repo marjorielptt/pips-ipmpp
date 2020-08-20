@@ -34,13 +34,10 @@ bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filenam
    /* reset file to beginning */
    ifile.seekg(0, std::ios::beg);
 
-   if( !checkSuccessRead( readVectorsInOrder(block, ifile), "vectors", "", id) )
+   if( !checkSuccessRead( readMatricesInOrder(block, ifile), "matrices", "", id) )
       return false;
 
-   /* reset file to beginning */
-   ifile.seekg(0, std::ios::beg);
-
-   if( !checkSuccessRead( readMatricesInOrder(block, ifile), "matrices", "", id) )
+   if( !checkSuccessRead( readVectorsInOrder(block, ifile), "vectors", "", id) )
       return false;
 
    return true;
@@ -64,13 +61,13 @@ bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int 
    block.n_blocks = n_scenarios + 1; // TODO maybe n_scenarios + 1?
    block.block_id = id;
 
-   if( checkSuccessRead( readCounts(block, ifile), "counts", "", id) )
+   if( !checkSuccessRead( readCounts(block, ifile), "counts", "", id) )
       return false;
 
-   if( checkSuccessRead( readVectors(block, ifile), "vectors", "", id) )
+   if( !checkSuccessRead( readVectors(block, ifile), "vectors", "", id) )
       return false;
 
-   if( checkSuccessRead( readMatrices(block, ifile), "matrices", "", id) )
+   if( !checkSuccessRead( readMatrices(block, ifile), "matrices", "", id) )
       return false;
 
    return true;
@@ -183,8 +180,8 @@ bool PyomoReader::readVectors(PyomoBlock& block, std::ifstream& file) const
    success = success && checkSuccessRead( readVector<double>(block.dlow, block.mDL, file, "dlow", separator), type, "dlow", block_id);
    success = success && checkSuccessRead( readVector<double>(block.dupp, block.mDL, file, "dupp", separator), type, "dupp", block_id);
 
-   success = success && checkSuccessRead( readVector<int>(block.idlow, len_col, file, "idlow", separator), type, "idlow", block_id);
-   success = success && checkSuccessRead( readVector<int>(block.idupp, len_col, file, "idupp", separator), type, "idupp", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.idlow, block.mDL, file, "idlow", separator), type, "idlow", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.idupp, block.mDL, file, "idupp", separator), type, "idupp", block_id);
 
    return success;
 }
@@ -199,26 +196,29 @@ bool PyomoReader::readVectorsInOrder(PyomoBlock& block, std::ifstream& file) con
    const int block_id = block.block_id;
    const int len_col = (block.block_id == 0) ? block.n_col0 : block.n_coli;
 
-   success = success && checkSuccessRead( readVector<double>(block.c, len_col, file, "obj", separator, false), type, "obj", block_id);
    success = success && checkSuccessRead( readVector<double>(block.b, block.mA, file, "b", separator, false), type, "b", block_id);
-   success = success && checkSuccessRead( readVector<double>(block.clow, block.mC, file, "clow", separator, false), type, "clow", block_id);
-   success = success && checkSuccessRead( readVector<double>(block.cupp, block.mC, file, "cupp", separator, false), type, "cupp", block_id);
 
+   success = success && checkSuccessRead( readVector<double>(block.clow, block.mC, file, "clow", separator, false), type, "clow", block_id);
    success = success && checkSuccessRead( readVector<int>(block.iclow, block.mC, file, "iclow", separator, false), type, "iclow", block_id);
+
+   success = success && checkSuccessRead( readVector<double>(block.cupp, block.mC, file, "cupp", separator, false), type, "cupp", block_id);
    success = success && checkSuccessRead( readVector<int>(block.icupp, block.mC, file, "icupp", separator, false), type, "icupp", block_id);
 
-   success = success && checkSuccessRead( readVector<double>(block.xlow, len_col, file, "xlow", separator, false), type, "xlow", block_id);
-   success = success && checkSuccessRead( readVector<double>(block.xupp, len_col, file, "xupp", separator, false), type, "xupp", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.bL, block.mBL, file, "bL", separator, false), type, "bL", block_id);
 
+   success = success && checkSuccessRead( readVector<double>(block.dlow, block.mDL, file, "dlow", separator, false), type, "dlow", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.idlow, block.mDL, file, "idlow", separator, false), type, "idlow", block_id);
+
+   success = success && checkSuccessRead( readVector<double>(block.dupp, block.mDL, file, "dupp", separator, false), type, "dupp", block_id);
+   success = success && checkSuccessRead( readVector<int>(block.idupp, block.mDL, file, "idupp", separator, false), type, "idupp", block_id);
+
+   success = success && checkSuccessRead( readVector<double>(block.xlow, len_col, file, "xlow", separator, false), type, "xlow", block_id);
    success = success && checkSuccessRead( readVector<int>(block.ixlow, len_col, file, "ixlow", separator, false), type, "ixlow", block_id);
+
+   success = success && checkSuccessRead( readVector<double>(block.xupp, len_col, file, "xupp", separator, false), type, "xupp", block_id);
    success = success && checkSuccessRead( readVector<int>(block.ixupp, len_col, file, "ixupp", separator, false), type, "ixupp", block_id);
 
-   success = success && checkSuccessRead( readVector<double>(block.bL, block.mBL, file, "bL", separator, false), type, "bL", block_id);
-   success = success && checkSuccessRead( readVector<double>(block.dlow, block.mDL, file, "dlow", separator, false), type, "dlow", block_id);
-   success = success && checkSuccessRead( readVector<double>(block.dupp, block.mDL, file, "dupp", separator, false), type, "dupp", block_id);
-
-   success = success && checkSuccessRead( readVector<int>(block.idlow, len_col, file, "idlow", separator, false), type, "idlow", block_id);
-   success = success && checkSuccessRead( readVector<int>(block.idupp, len_col, file, "idupp", separator, false), type, "idupp", block_id);
+   success = success && checkSuccessRead( readVector<double>(block.c, len_col, file, "obj", separator, false), type, "obj", block_id);
 
    return success;
 }
@@ -312,6 +312,7 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
    {
       if( line.compare(identifier) == 0 )
       {
+
          std::getline(file, line);
 
          /* extract all elements from the separated string */
