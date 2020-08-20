@@ -40,6 +40,8 @@ bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filenam
    if( !checkSuccessRead( readVectorsInOrder(block, ifile), "vectors", "", id) )
       return false;
 
+   ifile.close();
+
    return true;
 }
 
