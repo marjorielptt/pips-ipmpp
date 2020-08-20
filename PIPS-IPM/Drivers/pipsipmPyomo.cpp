@@ -855,6 +855,8 @@ int main(int argc, char ** argv)
 
    if( stepDiffLp )
    {
+      if( my_rank == 0 )
+         std::cout << "Creating PIPSIpmInterface ..." << std::endl;
 #if defined(WITH_MUMPS_LEAF)
       PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE));
 #elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
