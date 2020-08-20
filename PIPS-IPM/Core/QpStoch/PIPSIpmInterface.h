@@ -5,7 +5,6 @@
 #ifndef PIPSIPM_INTERFACE
 #define PIPSIPM_INTERFACE
 
-#define TIMING
 #include <algorithm>
 #include <functional>
 

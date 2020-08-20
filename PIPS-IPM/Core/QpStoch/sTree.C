@@ -78,7 +78,7 @@ void sTree::assignProcesses(MPI_Comm world, vector<int>& processes)
   }
   //here noProcs >=2 so we have to assign children to them
 #if 0
-  //what is the load for each children
+  //what is the load for each child
   vector<double> vecChildNodesLoad(children.size()); 
   for(size_t i=0; i<children.size(); i++) {
     vecChildNodesLoad[i] = children[i]->processLoad();

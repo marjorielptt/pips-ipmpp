@@ -47,16 +47,34 @@ sFactory::sFactory( stochasticInput& in, MPI_Comm comm)
 sFactory::sFactory( StochInputTree* inputTree, MPI_Comm comm)
   : QpGen(0,0,0), data(nullptr), m_tmTotal(0.0)
 {
-
+#ifdef TIMING
+  const int my_rank = PIPS_MPIgetRank();
+  if( my_rank == 0 )
+     std::cout << "Creating callback tree..." << std::endl;
+#endif
   tree = new sTreeCallbacks(inputTree);
 
+#ifdef TIMING
+  if( my_rank == 0 )
+       std::cout << "Callback tree created" << std::endl;
+#endif
   //decide how the CPUs are assigned
   tree->assignProcesses(comm);
-
+#ifdef TIMING
+  if( my_rank == 0 )
+       std::cout << "Processes assigned" << std::endl;
+#endif
   tree->computeGlobalSizes();
+#ifdef TIMING
+  if( my_rank == 0 )
+       std::cout << "Global sizes computed"<< std::endl;
+#endif
   //now the sizes of the problem are available, set them for the parent class
   tree->GetGlobalSizes(nx, my, mz);
-
+#ifdef TIMING
+  if( my_rank == 0 )
+       std::cout << "sFactory created" << std::endl;
+#endif
 }
 
 sFactory::sFactory( int nx_, int my_, int mz_, int nnzQ_, int nnzA_, int nnzC_ )
