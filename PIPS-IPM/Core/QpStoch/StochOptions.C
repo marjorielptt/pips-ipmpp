@@ -27,6 +27,8 @@ namespace pips_options
       /* default int values */
       int_options["dummy"] = 1;
 
+      int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 64;
+
       /* default double values */
       double_options["dummy"] = 1.0;
 
@@ -56,7 +58,7 @@ namespace pips_options
       bool_options["PRESOLVE_PARALLEL_ROWS"] = true;
       bool_options["PRESOLVE_COLUMN_FIXATION"] = true;
       bool_options["PRESOLVE_SINGLETON_ROWS"] = true;
-      bool_options["PRESOLVE_SINGLETON_COLUMNS"] = true;
+      bool_options["PRESOLVE_SINGLETON_COLUMNS"] = false;
 
       /// BOUND STRENGTHENING
       /** limit for rounds of bound strengthening per call of presolver */
