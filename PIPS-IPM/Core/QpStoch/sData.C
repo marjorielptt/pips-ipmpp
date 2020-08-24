@@ -1668,11 +1668,11 @@ void sData::activateLinkStructureExploitation()
    }
 
    if( (n2LinksEq + n2LinksIneq + n0LinkVars) / double(linkStartBlockIdA.size() + linkStartBlockIdC.size() + linkVarsNnz.size()) < minStructuredLinksRatio )
-   {
+   //{
       if( myrank == 0 )
-         std::cout << "not enough linking structure found" << std::endl;
-      useLinkStructure = false;
-   }
+         std::cout << "not enough linking structure found - still not using lapack" << std::endl;
+   //   useLinkStructure = false;
+   //}
 
    if( useLinkStructure )
    {
