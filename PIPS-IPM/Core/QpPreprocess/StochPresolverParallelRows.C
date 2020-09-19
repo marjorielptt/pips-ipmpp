@@ -823,15 +823,15 @@ void StochPresolverParallelRows::insertRowsIntoHashtable( boost::unordered_set<r
 
          // colIndices and normalized entries are set as pointers to the original data.
          // create and insert the new element:
-         rows.emplace(rowId, nA, row_B_length, b_mat->getJcolM() + row_B_start, b_mat->getMat() + row_B_start,
-               row_A_length, a_mat->getJcolM() + row_A_start, a_mat->getMat() + row_A_start);
+         rows.emplace(rowId, nA, row_B_length, const_cast<int*>(b_mat->getJcolM()) + row_B_start, const_cast<double*>(b_mat->getMat()) + row_B_start,
+               row_A_length, const_cast<int*>(a_mat->getJcolM()) + row_A_start, const_cast<double*>(a_mat->getMat()) + row_A_start);
       }
       else
       {
          assert(row_B_length != 0);
 
-         rows.emplace(rowId, nA, row_B_length, b_mat->getJcolM() + row_B_start,
-               b_mat->getMat() + row_B_start, 0, nullptr, nullptr);
+         rows.emplace(rowId, nA, row_B_length, const_cast<int*>(b_mat->getJcolM()) + row_B_start,
+               const_cast<double*>(b_mat->getMat()) + row_B_start, 0, nullptr, nullptr);
       }
    }
 }
