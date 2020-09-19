@@ -26,6 +26,8 @@
 extern int gOuterBiCGIter;
 extern int gOuterBiCGFails;
 
+static std::vector<int> bicgIters;
+
 
 int QpGenLinsys::getIntValue(const std::string& s) const
 {
@@ -82,7 +84,15 @@ static void biCGStabPrintStatus(int flag, int it, double resnorm, double rnorm)
    if( myRank != 0 )
       return;
 
-   std::cout << "BiCGStab (it=" << it << ", rel.res.norm=" << resnorm << ", rel.r.norm=" << rnorm  << ")";
+   bicgIters.push_back(it);
+   double iterAvg = 0;
+
+   for( size_t i = 0; i < bicgIters.size(); i++ )
+	  iterAvg += double(bicgIters[i]);
+
+   iterAvg /= bicgIters.size();
+
+   std::cout << "BiCGStab (it=" << it << ", rel.res.norm=" << resnorm << ", rel.r.norm=" << rnorm  << ", avg.iter=" << iterAvg << ")";
 
    if( flag == 5 )
       std::cout << " diverged" << std::endl;
@@ -426,7 +436,6 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
    OoqpVector &x = *sol, &r = *res, &b = *rhs;
 
    const double tol = qpgen_options::getDoubleParameter("OUTER_BICG_TOL");
-
    const double n2b = b.twonorm();
    const double tolb = max(n2b * tol, outer_bicg_eps);
 
@@ -457,10 +466,10 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
    if( normr <= tolb )
    {
       this->separateVars(stepx, stepy, stepz, x);
-      if( myRank == 0 )
-         std::cout << "outer BiCGStab skipped: " << normr << " <= " << tolb <<  std::endl;
 
       bicg_conv_flag = 1;
+      biCGStabPrintStatus(bicg_conv_flag, bicg_niterations, bicg_relresnorm, normr / n2b);
+
       return;
    }
 
@@ -648,7 +657,7 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
    } //~ end of BiCGStab loop
 
    bicg_relresnorm = bicg_resnorm / n2b;
-   biCGStabPrintStatus(bicg_conv_flag, bicg_niterations, bicg_relresnorm, normr / n2b);
+   biCGStabPrintStatus(bicg_conv_flag, std::max(bicg_niterations, 1), bicg_relresnorm, normr / n2b);
    biCGStabCommunicateStatus(bicg_conv_flag, bicg_niterations);
 
    this->separateVars(stepx, stepy, stepz, x);
