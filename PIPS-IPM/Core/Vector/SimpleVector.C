@@ -182,6 +182,27 @@ SimpleVectorBase<T>::SimpleVectorBase( int n_ ) : OoqpVectorBase<T>( n_ )
 }
 
 template<typename T>
+void SimpleVectorBase<T>::pushAwayFromZero( double tol, double amount, const OoqpVectorBase<T>* select )
+{
+   assert( 0 < amount );
+   assert( 0 < tol );
+
+   const SimpleVectorBase<T>* selects = dynamic_cast<const SimpleVectorBase<T>*>(select);
+
+   if( selects )
+      assert( this->n == selects->n );
+
+   for( int i = 0 ; i < this->n ; ++i )
+   {
+      if( selects && (*selects)[i] == 0 )
+            continue;
+
+      if( PIPSisZero( v[i], tol ) )
+         v[i] += amount;
+   }
+}
+
+template<typename T>
 SimpleVectorBase<T>::SimpleVectorBase( T * v_, int n_ )
   : OoqpVectorBase<T>( n_ )
 {
@@ -353,6 +374,20 @@ bool SimpleVectorBase<T>::componentNotEqual( const T val, const T tol ) const
    }
    return true;
 }
+
+template<typename T>
+void SimpleVectorBase<T>::setNotIndicatedEntriesToVal( const T val, const OoqpVectorBase<T>& ind )
+{
+   const SimpleVectorBase<T>& ind_vec = dynamic_cast<const SimpleVectorBase<T>&>(ind);
+   assert( ind_vec.length() == this->length() );
+
+   for( int i = 0; i < ind_vec.length(); ++i )
+   {
+      if( ind_vec[i] == 0 )
+         this->v[i] = val;
+   }
+}
+
 
 template<typename T>
 void SimpleVectorBase<T>::scalarMult( T num)
@@ -593,6 +628,7 @@ void SimpleVectorBase<T>::axdzpy( T alpha, const OoqpVectorBase<T>& xvec,
   int i;
   for( i = 0; i < this->n; i++ ) {
     //if(x[i] > 0 && z[i] > 0)
+     assert( z[i] != 0 );
       v[i] += alpha * x[i] / z[i];
   }
 }
@@ -735,7 +771,7 @@ void SimpleVectorBase<T>::invert()
   for( int i = 0; i < this->n; i++ )
   {
     assert(v[i] != 0.0);
-    v[i] = 1 / v[i];
+    v[i] = 1.0 / v[i];
   }
 }
 
@@ -1010,6 +1046,30 @@ void SimpleVectorBase<T>::permuteEntries(const std::vector<unsigned int>& permve
    std::swap(v, buffer);
 
    delete[] buffer;
+}
+
+template<typename T>
+void SimpleVectorBase<T>::getSumCountIfSmall( double tol, double& sum_small, int& n_close, const OoqpVectorBase<T>* select ) const
+{
+   if( this->n == 0 )
+      return;
+
+
+   const SimpleVectorBase<T>* selects = dynamic_cast<const SimpleVectorBase<T>*>(select);
+   if( selects )
+      assert( this->n == selects->n );
+
+   for( int i = 0; i < this->n; ++i )
+   {
+      const bool small = PIPSisZero( v[i], tol ) &&
+            ( (selects && PIPSisEQ( (*selects)[i], 1.0 )) || selects == nullptr );
+
+      if( small )
+      {
+         sum_small += v[i];
+         ++n_close;
+      }
+   }
 }
 
 template class SimpleVectorBase<int>;

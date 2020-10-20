@@ -182,8 +182,8 @@ void PresolveData::setUndefinedVarboundsTo(double value)
    StochVector& xupp = dynamic_cast<StochVector&>(*presProb->bux);
    StochVector& ixupp = dynamic_cast<StochVector&>(*presProb->ixupp);
 
-   setNotIndicatedEntriesTo(xlow, ixlow, -value);
-   setNotIndicatedEntriesTo(xupp, ixupp, value);
+   xlow.setNotIndicatedEntriesToVal(-value, ixlow);
+   xupp.setNotIndicatedEntriesToVal(value, ixupp);
 }
 
 void PresolveData::setUndefinedRowboundsTo(double value)
@@ -193,44 +193,8 @@ void PresolveData::setUndefinedRowboundsTo(double value)
    StochVector& cupp = dynamic_cast<StochVector&>(*presProb->bu);
    StochVector& icupp = dynamic_cast<StochVector&>(*presProb->icupp);
 
-   setNotIndicatedEntriesTo(clow, iclow, -value);
-   setNotIndicatedEntriesTo(cupp, icupp, value);
-}
-
-// TODO: move to StochVector
-void PresolveData::setNotIndicatedEntriesTo(StochVector& svec, StochVector& sivec, double value)
-{
-   assert(svec.children.size() == sivec.children.size());
-   assert(svec.children.size() == static_cast<unsigned int>(nChildren));
-
-   for( int node = -1; node < nChildren; ++node )
-   {
-      if( !nodeIsDummy(node) )
-      {
-         SimpleVector& vec = getSimpleVecFromColStochVec(svec, node);
-         const SimpleVector& ivec = getSimpleVecFromColStochVec(sivec, node);
-
-         assert(vec.n == ivec.n);
-         for( int row = 0; row < vec.n; ++row )
-         {
-            if( PIPSisZero( ivec[row] ) )
-               vec[row] = value;
-         }
-      }
-   }
-
-   if( sivec.vecl )
-   {
-      assert( svec.vecl );
-      SimpleVector& vec = getSimpleVecFromRowStochVec(svec, -1, true );
-      const SimpleVector& ivec = getSimpleVecFromRowStochVec(sivec, -1, true);
-
-      for( int row = 0; row < vec.n; ++row )
-      {
-         if (PIPSisZero( ivec[row] ) )
-            vec[row] = value;
-      }
-   }
+   clow.setNotIndicatedEntriesToVal(-value, iclow);
+   cupp.setNotIndicatedEntriesToVal(value, icupp);
 }
 
 void PresolveData::initAbsminAbsmaxInCols(StochVector& absmin, StochVector& absmax) const
@@ -1183,7 +1147,8 @@ INDEX PresolveData::getRowMarkedAsImplyingColumnBound(const INDEX& col, bool upp
 
 void PresolveData::markRowAsImplyingColumnBound(const INDEX& col, const INDEX& row, bool upper_bound)
 {
-   assert( row.isRow() );
+   // if row.isEmpty() the row is sitting on another process and we cannot do much with the info that the bound is implied
+   assert( row.isRow() || row.isEmpty() );
    assert( col.isCol() );
 
    SmartPointer<StochVectorBase<int> >& by_node = upper_bound ? upper_bound_implied_by_node : lower_bound_implied_by_node;
@@ -1201,28 +1166,18 @@ bool PresolveData::varBoundImpliedFreeBy( bool upper, const INDEX& col, const IN
    assert( col.isCol() );
    assert( row.isRow() );
 
-   // todo : not sure whether there is an instance that ever calls this
-   // todo : theoretically there might be nnzs changes in some buffers somewhere - should not happen but how to check?
-   // todo : should this be only one method varBoundsImpliedFree?
    if( 0 == getNnzsRow(row) )
       return false;
 
    bool res = false;
-   if( upper )
-      res = (row == getRowMarkedAsImplyingColumnBound(col, true));
-   else
-      res = (row == getRowMarkedAsImplyingColumnBound(col, false));
 
    /* check whether bounds is actually still implied by the row -- also checks whether col is still in that row */
-   if( res == true )
-   {
-      bool upper_implied, lower_implied;
-      varboundImpliedFreeFullCheck(upper_implied, lower_implied, col, row);
-      if(upper)
-         return upper_implied;
-      else
-         return lower_implied;
-   }
+   bool upper_implied, lower_implied;
+   varboundImpliedFreeFullCheck(upper_implied, lower_implied, col, row);
+   if(upper)
+      return upper_implied;
+   else
+      return lower_implied;
 
    return res;
 }
@@ -1238,7 +1193,8 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
    upper_implied = false;
    lower_implied = false;
 
-   /* calculate implied bounds again and check whether the col bounds are actually still implied */
+   /* calculate implied bounds and check whether the col bounds are actually still implied */
+
    /* get activities */
    double max_act, min_act;
    int max_ubndd, min_ubndd;
@@ -1260,7 +1216,7 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
    }
 
    /* if nothing was found the column has already been removed from that row and nothing is implied anymore */
-   if(col_ptr == row_end)
+   if( col_ptr == row_end )
       return;
 
    /* coefficient of col in row */
@@ -1273,13 +1229,27 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
 
    if( coeff > 0 )
    {
-      min_act -= coeff * xlow;
-      max_act -= coeff * xupp;
+      if( xlow != INF_NEG )
+         min_act -= coeff * xlow;
+      else
+         --min_ubndd;
+
+      if( xupp != INF_POS )
+         max_act -= coeff * xupp;
+      else
+         --max_ubndd;
    }
    else
    {
-      min_act -= coeff * xupp;
-      max_act -= coeff * xlow;
+      if( xupp != INF_POS )
+         min_act -= coeff * xupp;
+      else
+         --min_ubndd;
+
+      if( xlow != INF_NEG )
+         max_act -= coeff * xlow;
+      else
+         --max_ubndd;
    }
 
    const double rhs = row.inEqSys() ? getSimpleVecFromRowStochVec(*presProb->bA, row) :
@@ -1288,36 +1258,41 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
       getSimpleVecFromRowStochVec(*presProb->bl, row);
 
    /* check bound implied by row */
-
    /* calculate an check implied upper bound */
-   if( max_ubndd == 0 && xupp != INF_POS )
+   if( max_ubndd == 0 && lhs != INF_NEG )
    {
+      /* lhs <= ax + y */
+      assert( row.inEqSys() || !PIPSisZero(getSimpleVecFromRowStochVec(*presProb->iclow, row)));
+
       if( 0.0 < coeff )
       {
-         assert( row.inEqSys() || !PIPSisZero(getSimpleVecFromRowStochVec(*presProb->icupp, row)));
-         const double implied_upperbound = (rhs - min_act) / coeff;
-         upper_implied = PIPSisLE(implied_upperbound, xupp);
+         /* [lhs - max(y)] / a <= x */
+         const double implied_lowerbound = (lhs - max_act) / coeff;
+         lower_implied = PIPSisLE(xlow, implied_lowerbound);
       }
-      else
+      else if( coeff < 0.0 )
       {
-         assert( row.inEqSys() || !PIPSisZero(getSimpleVecFromRowStochVec(*presProb->iclow, row)));
+         /* [lhs - max(y)] / a >= x */
          const double implied_upperbound = (lhs - max_act) / coeff;
          upper_implied = PIPSisLE(implied_upperbound, xupp);
       }
    }
 
    /* calculate an check implied lower bound */
-   if( min_ubndd == 0 && xlow != INF_NEG )
+   if( min_ubndd == 0 && rhs != INF_POS )
    {
-      if( coeff < 0.0 )
+      /* ax + y <= rhs */
+      assert( row.inEqSys() || !PIPSisZero(getSimpleVecFromRowStochVec(*presProb->icupp, row)));
+
+      if( 0.0 < coeff )
       {
-         assert( row.inEqSys() || !PIPSisZero(getSimpleVecFromRowStochVec(*presProb->iclow, row)));
-         const double implied_lowerbound = (lhs - max_act) / coeff;
-         lower_implied = PIPSisLE(xlow, implied_lowerbound);
+         /* x <= [rhs - min(y)] / a */
+         const double implied_upperbound = (rhs - min_act) / coeff;
+         upper_implied = PIPSisLE(implied_upperbound, xupp);
       }
-      else
+      else if( coeff < 0.0 )
       {
-         assert( row.inEqSys() || !PIPSisZero(getSimpleVecFromRowStochVec(*presProb->icupp, row)));
+         /* x >= [rhs - min(y)] / a */
          const double implied_lowerbound = (rhs - min_act) / coeff;
          lower_implied = PIPSisLE(xlow, implied_lowerbound);
       }
@@ -1577,14 +1552,17 @@ bool PresolveData::rowPropagatedBounds( const INDEX& row, const INDEX& col, doub
          postsolver->notifyRowPropagatedBound( row, col, xupp_old, xupp_new, true, getSystemMatrix(row.getSystemType()) );
    }
 
-   if( (lower_bound_changed || upper_bound_changed) && row.isLinkingRow() && !at_root_node )
+   if( row.isRow() )
    {
-      postsolve_linking_row_propagation_needed = true;
+      if( (lower_bound_changed || upper_bound_changed) && row.isLinkingRow() && !at_root_node )
+      {
+         postsolve_linking_row_propagation_needed = true;
 
-      if( row.inEqSys() )
-         store_linking_row_boundTightening_A[row.getIndex()] = 1;
-      else
-         store_linking_row_boundTightening_C[row.getIndex()] = 1;
+         if( row.inEqSys() )
+            store_linking_row_boundTightening_A[row.getIndex()] = 1;
+         else
+            store_linking_row_boundTightening_C[row.getIndex()] = 1;
+      }
    }
 
    outdated_linking_var_bounds = false;
@@ -2166,28 +2144,32 @@ void PresolveData::removeRedundantRow( const INDEX& row )
       const int icupp = row.inEqSys() ? 1 : getSimpleVecFromRowStochVec(*presProb->icupp, row);
 
 #ifndef NDEBUG
-      double max_act = 0;
-      double min_act = 0;
-
-      int max_ubndd = 0;
-      int min_ubndd = 0;
-
-      getRowActivities(row, max_act, min_act, max_ubndd, min_ubndd);
-
-      if(iclow)
+      /// singelton rows can get removed as redundant even when the bounds on x do not seem to match the current rhs/lhs
+      /// this is the case when we are first locally collect all singleton rows with linking variable entries
+      if( getNnzsRow( row ) != 1 )
       {
-         /// a singleton row with linking var entry or a redundant row
-         assert(min_ubndd <= 1);
+         double max_act = 0;
+         double min_act = 0;
 
-         if( min_ubndd == 0 )
-            assert(PIPSisLEFeas(lhs, min_act));
-      }
-      if(icupp)
-      {
-         assert(max_ubndd <= 1);
+         int max_ubndd = 0;
+         int min_ubndd = 0;
 
-         if( max_ubndd == 0 )
-            assert(PIPSisLEFeas(max_act, rhs));
+         getRowActivities(row, max_act, min_act, max_ubndd, min_ubndd);
+
+         if(iclow)
+         {
+            assert(min_ubndd <= 1);
+
+            if( min_ubndd == 0 )
+               assert(PIPSisLEFeas(lhs, min_act));
+         }
+         if(icupp)
+         {
+            assert(max_ubndd <= 1);
+
+            if( max_ubndd == 0 )
+               assert(PIPSisLEFeas(max_act, rhs));
+         }
       }
 #endif
 
