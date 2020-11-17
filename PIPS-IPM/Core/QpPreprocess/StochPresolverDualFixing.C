@@ -178,6 +178,7 @@ void StochPresolverDualFixing::checkInequalitiesForDualFixing(int node, BlockTyp
       mat = currBmatTrans;
    else
       mat = currBlmatTrans;
+
    assert( mat );
    assert( mat->getM() > 0 );
    assert( static_cast<unsigned int>(mat->getM()) == fixing_candidates.size() );
@@ -188,6 +189,7 @@ void StochPresolverDualFixing::checkInequalitiesForDualFixing(int node, BlockTyp
       objective = currgParent;
    else
       objective = currgChild;
+
    assert( objective );
    assert( objective->n == mat->getM() );
 
@@ -203,6 +205,7 @@ void StochPresolverDualFixing::checkInequalitiesForDualFixing(int node, BlockTyp
 
       const double obj_coeff = (*objective)[i];
       const bool pos_coeff_obj = PIPSisLT(0.0, obj_coeff);
+      const bool zero_coeff_obj = PIPSisZero( obj_coeff );
 
       for( int j = mat->getRowPtr(i).start; j < mat->getRowPtr(i).end; ++j )
       {
