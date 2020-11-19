@@ -13,7 +13,7 @@
 class StochPresolverDualFixing : public StochPresolverBase
 {
    public:
-      StochPresolverDualFixing(PresolveData& pres_data, const sData& orig_prob);
+      StochPresolverDualFixing(PresolveData& presolve_data, const DistributedProblem& origProb);
 
       virtual ~StochPresolverDualFixing();
 

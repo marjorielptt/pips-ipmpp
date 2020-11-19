@@ -8,8 +8,8 @@
 #include "StochPresolverDualFixing.h"
 #include <vector>
 
-StochPresolverDualFixing::StochPresolverDualFixing(PresolveData& pres_data, const sData& orig_prob) :
-   StochPresolverBase(pres_data, orig_prob), fixed_columns(0)
+StochPresolverDualFixing::StochPresolverDualFixing(PresolveData& presolve_data, const DistributedProblem& orig_prob) :
+   StochPresolverBase(presolve_data, orig_prob), fixed_columns(0)
 {
 }
 
@@ -19,10 +19,10 @@ StochPresolverDualFixing::~StochPresolverDualFixing()
 
 bool StochPresolverDualFixing::applyPresolving()
 {
-   assert(presData.reductionsEmpty());
-   assert(presData.presDataInSync());
+   assert(presolve_data.reductionsEmpty());
+   assert(presolve_data.presolve_dataInSync());
 
-   int n_fixed_cols_run = 0;
+   int n_fixed_cols_run = 0;\
 
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1 )
@@ -42,12 +42,11 @@ bool StochPresolverDualFixing::applyPresolving()
 
    for( int i = 0; i < nChildren; ++i )
    {
-      if( !presData.nodeIsDummy(i) )
+      if( !presolve_data.nodeIsDummy(i) )
       {
          n_fixed_cols_run += applyDualFixingNode(i);
       }
    }
-
 
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1 )
@@ -63,8 +62,8 @@ bool StochPresolverDualFixing::applyPresolving()
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << std::endl;
 #endif
 
-   assert(presData.reductionsEmpty());
-   assert(presData.presDataInSync());
+   assert(presolve_data.reductionsEmpty());
+   assert(presolve_data.presolve_dataInSync());
 
    if( n_fixed_cols_run != 0 )
       return true;
@@ -86,26 +85,26 @@ int StochPresolverDualFixing::applyDualFixingRoot()
    updatePointersForCurrentNode(-1, EQUALITY_SYSTEM);
    assert( currBmatTrans );
 
-   const int n_link = currBmat->getN();
-   assert( n_link == currBmatTrans->getM() );
+   const int n_link = currBmat->n_columns();
+   assert( n_link == currBmatTrans->n_rows() );
    std::vector<int> linking_col_cands(n_link, 1);
 
    /* check for empty equality part of matrices */
    checkEqualitiesEmpty(-1, B_MAT, linking_col_cands);
-   if( presData.hasLinking(EQUALITY_SYSTEM) )
+   if( presolve_data.hasLinking(EQUALITY_SYSTEM) )
       checkEqualitiesEmpty(-1, BL_MAT, linking_col_cands);
 
    for( int i = 0; i < nChildren; ++i )
-      if( !presData.nodeIsDummy(i) )
+      if( !presolve_data.nodeIsDummy(i) )
          checkEqualitiesEmpty( i, A_MAT, linking_col_cands );
 
    /* check wether inequlities fulfill dual fixing criterion */
    checkInequalitiesForDualFixing(-1, B_MAT, linking_col_cands);
-   if( presData.hasLinking(INEQUALITY_SYSTEM) )
+   if( presolve_data.hasLinking(INEQUALITY_SYSTEM) )
       checkInequalitiesForDualFixing(-1, BL_MAT, linking_col_cands);
 
    for( int i = 0; i < nChildren; ++i )
-      if( !presData.nodeIsDummy(i) )
+      if( !presolve_data.nodeIsDummy(i) )
          checkInequalitiesForDualFixing(i, A_MAT, linking_col_cands);
 
    return dualFixColumns(-1, linking_col_cands);
@@ -119,19 +118,19 @@ int StochPresolverDualFixing::applyDualFixingNonRoot(int node)
    updatePointersForCurrentNode(node, EQUALITY_SYSTEM);
    assert( currBmatTrans );
 
-   const int n_bmat = currBmat->getN();
-   assert( n_bmat == currBmatTrans->getM() );
+   const int n_bmat = currBmat->n_columns();
+   assert( n_bmat == currBmatTrans->n_rows() );
 
    std::vector<int> b_mat_cands(n_bmat, 1);
 
    checkEqualitiesEmpty(node, B_MAT, b_mat_cands);
-   if( presData.hasLinking(EQUALITY_SYSTEM) )
+   if( presolve_data.hasLinking(EQUALITY_SYSTEM) )
       checkEqualitiesEmpty(node, BL_MAT, b_mat_cands);
 
    /* go though the INEQUALITY_SYSTEM and check whether columns actually qualify for dual fixing and fix them */
    /* check the columns */
    checkInequalitiesForDualFixing(node, B_MAT, b_mat_cands);
-   if( presData.hasLinking(INEQUALITY_SYSTEM) )
+   if( presolve_data.hasLinking(INEQUALITY_SYSTEM) )
       checkInequalitiesForDualFixing(node, BL_MAT, b_mat_cands);
 
    return dualFixColumns(node, b_mat_cands);
@@ -142,7 +141,7 @@ void StochPresolverDualFixing::checkEqualitiesEmpty(int node, BlockType block_ty
    updatePointersForCurrentNode(node, EQUALITY_SYSTEM);
 
    if( block_type == BL_MAT )
-      assert( presData.hasLinking(EQUALITY_SYSTEM) );
+      assert( presolve_data.hasLinking(EQUALITY_SYSTEM) );
 
    /* get transposed of matrix */
    const SparseStorageDynamic* mat;
@@ -153,12 +152,12 @@ void StochPresolverDualFixing::checkEqualitiesEmpty(int node, BlockType block_ty
    else
       mat = currBlmatTrans;
    assert( mat );
-   assert( mat->getM() > 0 );
-   assert( static_cast<unsigned int>(mat->getM()) == fixing_candidates.size() );
+   assert( mat->n_rows() > 0 );
+   assert( static_cast<unsigned int>(mat->n_rows()) == fixing_candidates.size() );
 
-   for( int i = 0; i < mat->getM(); ++i )
+   for( int i = 0; i < mat->n_rows(); ++i )
    {
-      if( mat->getRowPtr(i).start != mat->getRowPtr(i).end || presData.wasColumnRemoved( INDEX(COL, node, i) ) )
+      if( mat->getRowPtr(i).start != mat->getRowPtr(i).end || presolve_data.wasColumnRemoved( INDEX(COL, node, i) ) )
          fixing_candidates[i] = 0;
    }
 }
@@ -168,7 +167,7 @@ void StochPresolverDualFixing::checkInequalitiesForDualFixing(int node, BlockTyp
    updatePointersForCurrentNode(node, INEQUALITY_SYSTEM);
 
    if( block_type == BL_MAT )
-      assert( presData.hasLinking(INEQUALITY_SYSTEM) );
+      assert( presolve_data.hasLinking(INEQUALITY_SYSTEM) );
 
    /* get transposed of matrix */
    const SparseStorageDynamic* mat;
@@ -180,25 +179,25 @@ void StochPresolverDualFixing::checkInequalitiesForDualFixing(int node, BlockTyp
       mat = currBlmatTrans;
 
    assert( mat );
-   assert( mat->getM() > 0 );
-   assert( static_cast<unsigned int>(mat->getM()) == fixing_candidates.size() );
+   assert( mat->n_rows() > 0 );
+   assert( static_cast<unsigned int>(mat->n_rows()) == fixing_candidates.size() );
 
    /* get objective vector */
-   const SimpleVector* objective;
+   const DenseVector<double>* objective;
    if( (node == -1) || block_type == A_MAT )
       objective = currgParent;
    else
       objective = currgChild;
 
    assert( objective );
-   assert( objective->n == mat->getM() );
+   assert( objective->length() == mat->n_rows() );
 
    /* get icupp and iclow */
-   const SimpleVector* icupp = ( block_type == BL_MAT ) ? currIcuppLink : currIcupp;
-   const SimpleVector* iclow = ( block_type == BL_MAT ) ? currIclowLink : currIclow;
+   const DenseVector<double>* icupp = ( block_type == BL_MAT ) ? currIcuppLink : currIcupp;
+   const DenseVector<double>* iclow = ( block_type == BL_MAT ) ? currIclowLink : currIclow;
 
    /* go through all rows of transposed == cols of original matrix */
-   for( int i = 0; i < mat->getM(); ++i )
+   for( int i = 0; i < mat->n_rows(); ++i )
    {
       if( fixing_candidates[i] == 0 )
          continue;
@@ -247,11 +246,11 @@ int StochPresolverDualFixing::dualFixColumns(int node, std::vector<int>& fixing_
    }
 
    updatePointersForCurrentNode(node, INEQUALITY_SYSTEM);
-   const SimpleVector& objective = (node == -1) ? *currgParent : *currgChild;
-   const SimpleVector& ixlow = (node == -1) ? *currIxlowParent : *currIxlowChild;
-   const SimpleVector& ixupp = (node == -1) ? *currIxuppParent : *currIxuppChild;
-   const SimpleVector& xlow = (node == -1) ? *currxlowParent : *currxlowChild;
-   const SimpleVector& xupp = (node == -1) ? *currxuppParent : *currxuppChild;
+   const DenseVector<double>& objective = (node == -1) ? *currgParent : *currgChild;
+   const DenseVector<double>& ixlow = (node == -1) ? *currIxlowParent : *currIxlowChild;
+   const DenseVector<double>& ixupp = (node == -1) ? *currIxuppParent : *currIxuppChild;
+   const DenseVector<double>& xlow = (node == -1) ? *currxlowParent : *currxlowChild;
+   const DenseVector<double>& xupp = (node == -1) ? *currxuppParent : *currxuppChild;
 
    /* after finding all candidates - fix them */
    int n_fixed = 0;
@@ -271,12 +270,12 @@ int StochPresolverDualFixing::dualFixColumns(int node, std::vector<int>& fixing_
          {
             // TODO : what is small enough here...
             // We want to remove the variable and all constraints it appears in - set variable to something very small
-            presData.fixColumn( INDEX(COL, node, i), -1e20 );
+            presolve_data.fixColumn( INDEX(COL, node, i), -1e20 );
          }
          else
          {
             // TODO : maybe postsolve needs a different method here - not sure
-            presData.fixColumn( INDEX(COL, node, i), xlow[i] );
+            presolve_data.fixColumn( INDEX(COL, node, i), xlow[i] );
          }
       }
       else
@@ -288,12 +287,12 @@ int StochPresolverDualFixing::dualFixColumns(int node, std::vector<int>& fixing_
          {
             // TODO : what is small enough here...
             // We want to remove the variable and all constraints it appears in - set variable to something very small
-            presData.fixColumn( INDEX(COL, node, i), 1e20 );
+            presolve_data.fixColumn( INDEX(COL, node, i), 1e20 );
          }
          else
          {
             // TODO : maybe postsolve needs a different method here - not sure
-            presData.fixColumn( INDEX(COL, node, i), xupp[i] );
+            presolve_data.fixColumn( INDEX(COL, node, i), xupp[i] );
          }
       }
       ++n_fixed;
