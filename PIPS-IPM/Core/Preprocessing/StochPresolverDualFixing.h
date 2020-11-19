@@ -23,7 +23,6 @@ class StochPresolverDualFixing : public StochPresolverBase
    private:
       int fixed_columns{};
 
-
       int applyDualFixingNode(int node);
 
       int applyDualFixingRoot();

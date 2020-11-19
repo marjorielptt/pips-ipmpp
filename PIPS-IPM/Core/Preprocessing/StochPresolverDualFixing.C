@@ -13,10 +13,6 @@ StochPresolverDualFixing::StochPresolverDualFixing(PresolveData& presolve_data, 
 {
 }
 
-//StochPresolverDualFixing::~StochPresolverDualFixing()
-//{
-//}
-
 bool StochPresolverDualFixing::applyPresolving()
 {
    assert(presolve_data.reductionsEmpty());
