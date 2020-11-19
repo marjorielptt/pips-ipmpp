@@ -24,8 +24,8 @@ public:
    virtual bool applyPresolving() = 0;
    void countRowsCols(); // theoretically const but sets pointers
 
-   const SparseStorageDynamic& getCurrentStorage(BlockType block_type );
-   const SparseStorageDynamic& getCurrentTransposedStorage(BlockType block_type );
+   const SparseStorageDynamic& getCurrentStorage( SystemType system_type, int node, BlockType block_type );
+   const SparseStorageDynamic& getCurrentTransposedStorage( SystemType system_type, int node, BlockType block_type );
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
@@ -44,6 +44,8 @@ private:
    void setReductionPointers(SystemType system_type, int node);
    void setPointersToNull();
 
+   const SparseStorageDynamic& getCurrentStorage(BlockType block_type );
+   const SparseStorageDynamic& getCurrentTransposedStorage(BlockType block_type );
 protected:
    const int my_rank;
    const bool distributed;
@@ -63,46 +65,49 @@ protected:
    // pointers to the currently needed matrices and vectors for presolving
    const DistributedProblem& origProb;
 
-   const SparseStorageDynamic* currAmat;
-   const SparseStorageDynamic* currAmatTrans;
-   const SparseStorageDynamic* currBmat;
-   const SparseStorageDynamic* currBmatTrans;
-   const SparseStorageDynamic* currBlmat;
-   const SparseStorageDynamic* currBlmatTrans;
+   const SparseStorageDynamic* currAmat{};
+   const SparseStorageDynamic* currAmatTrans{};
+   const SparseStorageDynamic* currBmat{};
+   const SparseStorageDynamic* currBmatTrans{};
+   const SparseStorageDynamic* currBlmat{};
+   const SparseStorageDynamic* currBlmatTrans{};
 
-   const DenseVector<double>* currxlowParent;
-   const DenseVector<double>* currIxlowParent;
-   const DenseVector<double>* currxuppParent;
-   const DenseVector<double>* currIxuppParent;
-   const DenseVector<double>* currxlowChild;
-   const DenseVector<double>* currIxlowChild;
-   const DenseVector<double>* currxuppChild;
-   const DenseVector<double>* currIxuppChild;
+   const DenseVector<double>* currxlowParent{};
+   const DenseVector<double>* currIxlowParent{};
+   const DenseVector<double>* currxuppParent{};
+   const DenseVector<double>* currIxuppParent{};
+   const DenseVector<double>* currxlowChild{};
+   const DenseVector<double>* currIxlowChild{};
+   const DenseVector<double>* currxuppChild{};
+   const DenseVector<double>* currIxuppChild{};
 
-   const DenseVector<double>* currEqRhs;
-   const DenseVector<double>* currIneqLhs;
-   const DenseVector<double>* currIclow;
-   const DenseVector<double>* currIneqRhs;
-   const DenseVector<double>* currIcupp;
-   const DenseVector<double>* currEqRhsLink;
-   const DenseVector<double>* currIneqLhsLink;
-   const DenseVector<double>* currIclowLink;
-   const DenseVector<double>* currIneqRhsLink;
-   const DenseVector<double>* currIcuppLink;
+   const DenseVector<double>* currEqRhs{};
+   const DenseVector<double>* currIneqLhs{};
+   const DenseVector<double>* currIclow{};
+   const DenseVector<double>* currIneqRhs{};
+   const DenseVector<double>* currIcupp{};
+   const DenseVector<double>* currEqRhsLink{};
+   const DenseVector<double>* currIneqLhsLink{};
+   const DenseVector<double>* currIclowLink{};
+   const DenseVector<double>* currIneqRhsLink{};
+   const DenseVector<double>* currIcuppLink{};
 
-   const DenseVector<double>* currgParent;
-   const DenseVector<double>* currgChild;
+   const DenseVector<double>* currgParent{};
+   const DenseVector<double>* currgChild{};
 
-   const DenseVector<int>* currNnzRow;
-   const DenseVector<int>* currNnzRowLink;
+   const DenseVector<int>* currNnzRow{};
+   const DenseVector<int>* currNnzRowLink{};
 
-   const DenseVector<int>* currNnzColParent;
-   const DenseVector<int>* currNnzColChild;
+   const DenseVector<int>* currNnzColParent{};
+   const DenseVector<int>* currNnzColChild{};
+
+   SystemType curr_system{};
+   int curr_node{ std::numeric_limits<int>::infinity() };
 
    /** the number of children */
-   int nChildren;
+   const int nChildren;
    /** number of entry eliminations on this process in the current elimination routine */
-   int localNelims;
+   int localNelims{};
 
 };
 

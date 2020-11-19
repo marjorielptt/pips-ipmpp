@@ -20,14 +20,14 @@ StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const Distri
             dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last
             ? dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length() : 0), n_linking_rows_ineq(
             dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bound_indicators).last
-            ? dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bound_indicators).last->length() : 0), presolve_data(presolve_data), origProb(origProb) {
-   localNelims = 0;
-   nChildren = presolve_data.getNChildren();
-
+            ? dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bound_indicators).last->length() : 0), presolve_data(presolve_data), origProb(origProb), nChildren{ presolve_data.getNChildren() }, localNelims{0}
+{
    setPointersToNull();
 }
 
 void StochPresolverBase::setPointersToNull() {
+   curr_node = std::numeric_limits<int>::infinity();
+
    currAmat = currAmatTrans = currBmat = currBmatTrans = currBlmat = currBlmatTrans = nullptr;
 
    currxlowParent = currIxlowParent = currxuppParent = currIxuppParent = currxlowChild = currIxlowChild = currxuppChild = currIxuppChild = currEqRhs = currIneqLhs = currIclow = currIneqRhs = currIcupp = currEqRhsLink = currIneqLhsLink = currIclowLink = currIneqRhsLink = currIcuppLink = currgParent = currgChild = nullptr;
@@ -289,6 +289,9 @@ void StochPresolverBase::updatePointersForCurrentNode(int node, SystemType syste
    assert(-1 <= node && node < nChildren);
    assert(system_type == EQUALITY_SYSTEM || system_type == INEQUALITY_SYSTEM);
 
+   if( curr_node == node && curr_system == system_type )
+      return;
+
    const GeneralMatrix& matrix = (system_type == EQUALITY_SYSTEM) ? *presolve_data.getPresProb().equality_jacobian : *presolve_data.getPresProb().inequality_jacobian;
 
    /* set matrix pointers for A B and Bl */
@@ -305,6 +308,9 @@ void StochPresolverBase::updatePointersForCurrentNode(int node, SystemType syste
 
    /* set reduction pointers columns and rows */
    setReductionPointers(system_type, node);
+
+   curr_node = node;
+   curr_system = system_type;
 }
 
 // todo : set pointers nullptr if no linking constraints?
@@ -413,6 +419,18 @@ void StochPresolverBase::setReductionPointers(SystemType system_type, int node) 
       currNnzColChild = &getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), node);
    else
       currNnzColChild = nullptr;
+}
+
+const SparseStorageDynamic& StochPresolverBase::getCurrentStorage( SystemType system_type, int node, BlockType block_type )
+{
+   updatePointersForCurrentNode( node, system_type );
+   return getCurrentTransposedStorage( block_type );
+}
+
+const SparseStorageDynamic& StochPresolverBase::getCurrentTransposedStorage( SystemType system_type, int node, BlockType block_type )
+{
+   updatePointersForCurrentNode( node, system_type );
+   return getCurrentStorage( block_type );
 }
 
 const SparseStorageDynamic& StochPresolverBase::getCurrentStorage(BlockType block_type )
