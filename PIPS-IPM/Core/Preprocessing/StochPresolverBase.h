@@ -24,6 +24,9 @@ public:
    virtual bool applyPresolving() = 0;
    void countRowsCols(); // theoretically const but sets pointers
 
+   const SparseStorageDynamic& getCurrentStorage(BlockType block_type );
+   const SparseStorageDynamic& getCurrentTransposedStorage(BlockType block_type );
+
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
 

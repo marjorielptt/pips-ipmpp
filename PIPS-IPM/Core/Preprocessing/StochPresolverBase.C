@@ -414,3 +414,46 @@ void StochPresolverBase::setReductionPointers(SystemType system_type, int node) 
    else
       currNnzColChild = nullptr;
 }
+
+const SparseStorageDynamic& StochPresolverBase::getCurrentStorage(BlockType block_type )
+{
+   if( block_type == A_MAT )
+   {
+      assert( currAmat );
+      return *currAmat;
+   }
+   else if( block_type == B_MAT )
+   {
+      assert( currBmat );
+      return *currBmat;
+   }
+   else
+   {
+      assert( block_type == BL_MAT );
+      assert( currBlmat );
+
+      return *currBlmat;
+   }
+}
+
+const SparseStorageDynamic& StochPresolverBase::getCurrentTransposedStorage(BlockType block_type )
+{
+   if( block_type == A_MAT )
+   {
+      assert( currAmatTrans );
+      return *currAmatTrans;
+   }
+   else if( block_type == B_MAT )
+   {
+      assert( currBmatTrans );
+      return *currBmatTrans;
+   }
+   else
+   {
+      assert( block_type == BL_MAT );
+      assert( currBlmatTrans );
+
+      return *currBlmatTrans;
+   }
+}
+
