@@ -421,6 +421,56 @@ void StochPresolverBase::setReductionPointers(SystemType system_type, int node) 
       currNnzColChild = nullptr;
 }
 
+const DenseVector<double>& StochPresolverBase::getObjective( BlockType block_type, int node )
+{
+   if( block_type == A_MAT || node == -1 )
+   {
+      assert( currgParent );
+      return *currgParent;
+   }
+   else
+   {
+      if( curr_node != node )
+         updatePointersForCurrentNode(node, curr_system);
+      assert( currgChild );
+      return *currgChild;
+   }
+}
+
+const DenseVector<double>& StochPresolverBase::getIclow( BlockType block_type, int node )
+{
+   if( node != curr_node || curr_system != INEQUALITY_SYSTEM )
+      updatePointersForCurrentNode( node, INEQUALITY_SYSTEM );
+
+   if( block_type == BL_MAT )
+   {
+      assert( currIclowLink );
+      return *currIclowLink;
+   }
+   else
+   {
+      assert( currIclow );
+      return *currIclow;
+   }
+}
+
+const DenseVector<double>& StochPresolverBase::getIcupp( BlockType block_type, int node )
+{
+   if( node != curr_node || curr_system != INEQUALITY_SYSTEM )
+      updatePointersForCurrentNode( node, INEQUALITY_SYSTEM );
+
+   if( block_type == BL_MAT )
+   {
+      assert( currIcuppLink );
+      return *currIcuppLink;
+   }
+   else
+   {
+      assert( currIcupp );
+      return *currIcupp;
+   }
+}
+
 const SparseStorageDynamic& StochPresolverBase::getCurrentStorage( SystemType system_type, int node, BlockType block_type )
 {
    updatePointersForCurrentNode( node, system_type );

@@ -24,6 +24,10 @@ public:
    virtual bool applyPresolving() = 0;
    void countRowsCols(); // theoretically const but sets pointers
 
+   const DenseVector<double>& getObjective( BlockType block_type, int node );
+   const DenseVector<double>& getIclow( BlockType block_type, int node );
+   const DenseVector<double>& getIcupp( BlockType block_type, int node );
+
    const SparseStorageDynamic& getCurrentStorage( SystemType system_type, int node, BlockType block_type );
    const SparseStorageDynamic& getCurrentTransposedStorage( SystemType system_type, int node, BlockType block_type );
 
