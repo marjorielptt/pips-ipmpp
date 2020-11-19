@@ -15,13 +15,13 @@ class StochPresolverDualFixing : public StochPresolverBase
    public:
       StochPresolverDualFixing(PresolveData& presolve_data, const DistributedProblem& origProb);
 
-      virtual ~StochPresolverDualFixing();
+      virtual ~StochPresolverDualFixing() = default;
 
       // check for dual fixing in all columns
       bool applyPresolving() override;
 
    private:
-      int fixed_columns;
+      int fixed_columns{};
 
 
       int applyDualFixingNode(int node);
@@ -32,7 +32,6 @@ class StochPresolverDualFixing : public StochPresolverBase
       void checkEqualitiesEmpty( int node, BlockType block_type, std::vector<int>& fixing_candidates );
       void checkInequalitiesForDualFixing( int node, BlockType block_type, std::vector<int>& fixing_candidates );
       int dualFixColumns( int node, std::vector<int>& fixing_candidates );
-
 };
 
 

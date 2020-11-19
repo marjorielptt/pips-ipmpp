@@ -13,9 +13,9 @@ StochPresolverDualFixing::StochPresolverDualFixing(PresolveData& presolve_data, 
 {
 }
 
-StochPresolverDualFixing::~StochPresolverDualFixing()
-{
-}
+//StochPresolverDualFixing::~StochPresolverDualFixing()
+//{
+//}
 
 bool StochPresolverDualFixing::applyPresolving()
 {
@@ -241,7 +241,7 @@ int StochPresolverDualFixing::dualFixColumns(int node, std::vector<int>& fixing_
    /* if we are trying to fix linking columns - communicate the findings first */
    if( node == -1 )
    {
-      assert( PIPS_MPIisValueEqual(fixing_candidates.size()) );
+      assert( PIPS_MPIisValueEqual( static_cast<unsigned int>(fixing_candidates.size())) );
       PIPS_MPIminArrayInPlace(fixing_candidates);
    }
 
