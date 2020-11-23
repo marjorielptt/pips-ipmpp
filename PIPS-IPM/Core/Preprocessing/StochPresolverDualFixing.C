@@ -29,10 +29,16 @@ bool StochPresolverDualFixing::applyPresolving()
    countRowsCols();
 #endif
 
-   /* check all other nodes if not dummy */
-   for( int i = -1; i < nChildren; ++i )
+   n_fixed_cols_run += applyDualFixingNode(-1);
+   if( my_rank != 0 )
+      n_fixed_cols_run = 0;
+
+   for( int i = 0; i < nChildren; ++i )
       n_fixed_cols_run += applyDualFixingNode(i);
 
+   PIPS_MPIgetSumInPlace(n_fixed_cols_run);
+
+   fixed_columns += n_fixed_cols_run;
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1 )
    {
