@@ -140,5 +140,6 @@ public:
    void getRowMinMaxVec(bool getMin, const double* colScaleVec, double* vec) const;
    void getRowMinVec(const double* colScaleVec, double* vec) const;
 
+   bool is_row_empty(int iRow) const;
 };
 #endif /* PIPS_IPM_CORE_SPARSELINEARALGEBRA_SPARSESTORAGEDYNAMIC_H_ */

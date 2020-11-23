@@ -545,6 +545,53 @@ inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD
    return (minmax[0] == -minmax[1]);
 }
 
+template <typename T>
+inline std::vector<bool> PIPS_MPIisVectorEqual( const std::vector<T>& vec, const std::vector<int>& select, MPI_Comm mpiComm = MPI_COMM_WORLD )
+{
+   assert( vec.size() == select.size() );
+
+   std::vector<T> selected;
+   selected.reserve(vec.size());
+
+   for( size_t i = 0; i < vec.size(); ++i )
+   {
+      if( select[i] )
+         selected.push_back(vec[i]);
+   }
+
+   std::vector<bool> selected_equal = PIPS_MPIisVectorEqual(selected, mpiComm);
+
+   std::vector<bool> equal( vec.size(), false);
+   size_t j = 0;
+   for( size_t i = 0; i < vec.size(); ++i )
+   {
+      assert( j < selected_equal.size() );
+      if( selected[i] && selected_equal[j] )
+      {
+         equal[i] = true;
+         ++j;
+      }
+   }
+   assert( j == selected_equal.size() );
+
+   return equal;
+}
+
+template <typename T>
+inline std::vector<bool> PIPS_MPIisVectorEqual( const std::vector<T>& vec, MPI_Comm mpiComm = MPI_COMM_WORLD )
+{
+   std::vector<T> min(vec.size());
+   std::vector<T> max(vec.size());
+   PIPS_MPImaxArray( vec, max, mpiComm );
+   PIPS_MPIminArray( vec, min, mpiComm );
+
+   std::vector<bool> equal(vec.size(), true);
+   for( size_t i = 0; i < vec.size(); ++i )
+      equal[i] = ( max[i] == min[i] );
+
+   return equal;
+}
+
 template<typename T>
 inline void PIPS_MPImaxArrayInPlace(T* localmax, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(length >= 0);

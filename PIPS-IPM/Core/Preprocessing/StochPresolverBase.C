@@ -421,66 +421,105 @@ void StochPresolverBase::setReductionPointers(SystemType system_type, int node) 
       currNnzColChild = nullptr;
 }
 
-const DenseVector<double>& StochPresolverBase::getObjective( BlockType block_type, int node )
+const DenseVector<double>& StochPresolverBase::getRowVector( const DenseVector<double>* parent, const DenseVector<double>* child, int node, BlockType block_type )
 {
    if( block_type == A_MAT || node == -1 )
    {
-      assert( currgParent );
-      return *currgParent;
+      assert( parent );
+      return *parent;
    }
    else
    {
       if( curr_node != node )
          updatePointersForCurrentNode(node, curr_system);
-      assert( currgChild );
-      return *currgChild;
+      assert( child );
+      return *child ;
    }
+}
+
+const DenseVector<double>& StochPresolverBase::getObjective( int node, BlockType block_type )
+{
+   return getRowVector( currgParent, currgChild, node, block_type );
+}
+
+const DenseVector<double>& StochPresolverBase::getIxlow( int node, BlockType block_type )
+{
+   return getRowVector( currIxlowParent, currIxlowChild, node, block_type );
+}
+const DenseVector<double>& StochPresolverBase::getXlow( int node, BlockType block_type )
+{
+   return getRowVector( currxlowParent, currxlowChild, node, block_type );
+}
+const DenseVector<double>& StochPresolverBase::getIxupp( int node, BlockType block_type )
+{
+   return getRowVector( currIxuppParent, currIxuppChild, node, block_type );
+}
+const DenseVector<double>& StochPresolverBase::getXupp( int node, BlockType block_type )
+{
+   return getRowVector( currxuppParent, currxuppChild, node, block_type );
+}
+
+const DenseVector<double>& StochPresolverBase::getColVector( const DenseVector<double>* vec, const DenseVector<double>* vec_link, BlockType block_type, int node )
+{
+   assert( node == curr_node );
+
+   if( block_type == BL_MAT )
+   {
+      assert( vec_link );
+      return *vec_link;
+   }
+   else
+   {
+      assert( vec );
+      return *vec;
+   }
+}
+
+const DenseVector<double>& StochPresolverBase::getB( BlockType block_type, int node )
+{
+   if( node != curr_node || curr_system != EQUALITY_SYSTEM )
+      updatePointersForCurrentNode( node, INEQUALITY_SYSTEM );
+   return getColVector( currEqRhs, currEqRhsLink, block_type, node );
 }
 
 const DenseVector<double>& StochPresolverBase::getIclow( BlockType block_type, int node )
 {
    if( node != curr_node || curr_system != INEQUALITY_SYSTEM )
       updatePointersForCurrentNode( node, INEQUALITY_SYSTEM );
+   return getColVector( currIclow, currIclowLink, block_type, node );
+}
 
-   if( block_type == BL_MAT )
-   {
-      assert( currIclowLink );
-      return *currIclowLink;
-   }
-   else
-   {
-      assert( currIclow );
-      return *currIclow;
-   }
+const DenseVector<double>& StochPresolverBase::getClow( BlockType block_type, int node )
+{
+   if( node != curr_node || curr_system != INEQUALITY_SYSTEM )
+      updatePointersForCurrentNode( node, INEQUALITY_SYSTEM );
+   return getColVector( currIneqLhs, currIneqLhsLink, block_type, node );
 }
 
 const DenseVector<double>& StochPresolverBase::getIcupp( BlockType block_type, int node )
 {
    if( node != curr_node || curr_system != INEQUALITY_SYSTEM )
       updatePointersForCurrentNode( node, INEQUALITY_SYSTEM );
+   return getColVector( currIcupp, currIcuppLink, block_type, node );
+}
 
-   if( block_type == BL_MAT )
-   {
-      assert( currIcuppLink );
-      return *currIcuppLink;
-   }
-   else
-   {
-      assert( currIcupp );
-      return *currIcupp;
-   }
+const DenseVector<double>& StochPresolverBase::getCupp( BlockType block_type, int node )
+{
+   if( node != curr_node || curr_system != INEQUALITY_SYSTEM )
+      updatePointersForCurrentNode( node, INEQUALITY_SYSTEM );
+   return getColVector( currIneqRhs, currIneqRhsLink, block_type, node );
 }
 
 const SparseStorageDynamic& StochPresolverBase::getCurrentStorage( SystemType system_type, int node, BlockType block_type )
 {
    updatePointersForCurrentNode( node, system_type );
-   return getCurrentTransposedStorage( block_type );
+   return getCurrentStorage( block_type );
 }
 
 const SparseStorageDynamic& StochPresolverBase::getCurrentTransposedStorage( SystemType system_type, int node, BlockType block_type )
 {
    updatePointersForCurrentNode( node, system_type );
-   return getCurrentStorage( block_type );
+   return getCurrentTransposedStorage( block_type );
 }
 
 const SparseStorageDynamic& StochPresolverBase::getCurrentStorage(BlockType block_type )

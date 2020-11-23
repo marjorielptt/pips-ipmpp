@@ -45,6 +45,12 @@ public:
    }
    //@}
 
+   T* begin(){ return v; };
+   const T* begin() const { return v; };
+
+   T* end(){ return v + this->n; };
+   const T* end() const { return v + this->n; };
+
    Vector<T>* clone() const override;
    /* copy vector entries as well */
    Vector<T>* clone_full() const override;

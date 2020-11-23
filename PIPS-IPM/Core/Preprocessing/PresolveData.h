@@ -223,6 +223,9 @@ public :
 
    void tightenRowBoundsParallelRow(const INDEX& row_tightened, const INDEX& row_tightening, double clow_new, double cupp_new, double factor);
 
+   void dualFixColumnUpperBound( const INDEX& col );
+   void dualFixColumnLowerBound( const INDEX& col );
+
    void transfrom_ineqalities_to_equalities();
 
    /* call whenever a single entry has been deleted from the matrix */

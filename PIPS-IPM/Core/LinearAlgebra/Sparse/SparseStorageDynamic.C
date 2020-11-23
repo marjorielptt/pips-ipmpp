@@ -1061,6 +1061,12 @@ void SparseStorageDynamic::getRowMinMaxVec(bool getMin, const double* colScaleVe
       getRowMaxVec(colScaleVec, vec);
 }
 
+bool SparseStorageDynamic::is_row_empty(int iRow) const
+{
+   assert(0 <= iRow && iRow < n_rows());
+   return (rowptr[iRow].end - rowptr[iRow].start) == 0;
+}
+
 
 SparseStorageDynamic::~SparseStorageDynamic() {
    delete[] jcolM;

@@ -1476,6 +1476,16 @@ void PresolveData::tightenRowBoundsParallelRow(const INDEX& row1, const INDEX& r
    }
 }
 
+void PresolveData::dualFixColumnUpperBound( const INDEX& col )
+{
+   const auto [lb, ub] = getColBounds(col);
+}
+
+void PresolveData::dualFixColumnLowerBound( const INDEX& col )
+{
+   const auto [lb, ub] = getColBounds(col);
+}
+
 /** this methods does not call any postsolve procedures but simply changes the bounds (lhs, rhs) of either A or B by value */
 void PresolveData::adjustMatrixRhsLhsBy(const INDEX& row, double value, bool at_root) {
    assert(row.isRow());

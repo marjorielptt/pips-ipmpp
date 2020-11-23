@@ -24,15 +24,26 @@ public:
    virtual bool applyPresolving() = 0;
    void countRowsCols(); // theoretically const but sets pointers
 
-   const DenseVector<double>& getObjective( BlockType block_type, int node );
+   const DenseVector<double>& getRowVector( const DenseVector<double>* parent, const DenseVector<double>* child, int node, BlockType block_type );
+   const DenseVector<double>& getObjective( int node, BlockType block_type = B_MAT );
+   const DenseVector<double>& getIxlow( int node, BlockType block_type = B_MAT );
+   const DenseVector<double>& getXlow( int node, BlockType block_type = B_MAT );
+   const DenseVector<double>& getIxupp( int node, BlockType block_type = B_MAT );
+   const DenseVector<double>& getXupp( int node, BlockType block_type = B_MAT );
+
+   const DenseVector<double>& getColVector( const DenseVector<double>* vec, const DenseVector<double>* vec_link, BlockType block_type, int node );
+   const DenseVector<double>& getB( BlockType block_type, int node );
    const DenseVector<double>& getIclow( BlockType block_type, int node );
+   const DenseVector<double>& getClow( BlockType block_type, int node );
    const DenseVector<double>& getIcupp( BlockType block_type, int node );
+   const DenseVector<double>& getCupp( BlockType block_type, int node );
 
    const SparseStorageDynamic& getCurrentStorage( SystemType system_type, int node, BlockType block_type );
    const SparseStorageDynamic& getCurrentTransposedStorage( SystemType system_type, int node, BlockType block_type );
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
+   void setPointersToNull();
 
 private:
    void countRowsBlock(int& n_rows_total, int& n_rows_empty, int& n_rows_onesided, int& n_rows_boxed, int& n_rows_fixed, int& n_rows_singleton,
@@ -46,10 +57,9 @@ private:
    void setPointersVarBounds(int node);
    void setPointersObjective(int node);
    void setReductionPointers(SystemType system_type, int node);
-   void setPointersToNull();
 
-   const SparseStorageDynamic& getCurrentStorage(BlockType block_type );
-   const SparseStorageDynamic& getCurrentTransposedStorage(BlockType block_type );
+   const SparseStorageDynamic& getCurrentStorage(BlockType block_type);
+   const SparseStorageDynamic& getCurrentTransposedStorage(BlockType block_type);
 protected:
    const int my_rank;
    const bool distributed;

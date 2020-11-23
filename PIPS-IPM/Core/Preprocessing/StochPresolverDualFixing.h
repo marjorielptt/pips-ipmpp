@@ -26,11 +26,11 @@ class StochPresolverDualFixing : public StochPresolverBase
       int applyDualFixingNode(int node);
 
       int applyDualFixingRoot();
-      int applyDualFixingNonRoot(int node);
+      int applyDualFixingChild(int child);
 
       void checkEqualitiesEmpty( int node, BlockType block_type, std::vector<int>& fixing_candidates );
-      void checkInequalitiesForDualFixing( int node, BlockType block_type, std::vector<int>& fixing_candidates );
-      int dualFixColumns( int node, std::vector<int>& fixing_candidates );
+      void checkInequalitiesSatisfyDualFixing( int node, BlockType block_type, std::vector<int>& fixing_candidates, std::vector<int>& zero_obj_all_pos );
+      int dualFixColumns( int node, const std::vector<int>& fixing_candidates, const std::vector<int>& fixing_direction_pos );
 };
 
 
