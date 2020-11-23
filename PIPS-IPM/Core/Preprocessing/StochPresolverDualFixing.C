@@ -7,6 +7,7 @@
 
 #include "StochPresolverDualFixing.h"
 #include <vector>
+#include <numeric>
 
 StochPresolverDualFixing::StochPresolverDualFixing(PresolveData& presolve_data, const DistributedProblem& orig_prob) :
    StochPresolverBase(presolve_data, orig_prob), fixed_columns(0)
@@ -139,6 +140,10 @@ int StochPresolverDualFixing::applyDualFixingChild(int child)
    assert( currBmatTrans );
 
    std::vector<int> candidates(currBmat->n_columns(), 1);
+
+   for( size_t i = 0; i < candidates.size(); ++i )
+      if( presData.getNnzsCol( INDEX(COL, child, i) ) == 0 )
+         candidates[i] = 0;
 
    checkEqualitiesEmpty(child, B_MAT, candidates);
    checkEqualitiesEmpty(child, BL_MAT, candidates);
