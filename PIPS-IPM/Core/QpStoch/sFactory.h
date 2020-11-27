@@ -24,33 +24,30 @@ class sLinsysLeaf;
 #include "StochResourcesMonitor.h"
 
 class sFactory : public QpGen {
- protected:
-  int m_blocks;
-
-  long long nnzQ, nnzA, nnzC;
  public:
-  sFactory( stochasticInput&, MPI_Comm comm=MPI_COMM_WORLD );
+  sFactory( stochasticInput&, MPI_Comm comm = MPI_COMM_WORLD );
 
   /** This is a obsolete constructor since it uses sTreeCallbacks to create
    *   data objects
    */
-  sFactory( StochInputTree*, MPI_Comm comm=MPI_COMM_WORLD );
+  sFactory( StochInputTree*, MPI_Comm comm = MPI_COMM_WORLD );
 
  protected:
-  sFactory( int nx_, int my_, int mz_, int nnzQ_, int nnzA_, int nnzC_ );
   sFactory();
 
  public:
 
   virtual ~sFactory();
 
-  virtual Data  * makeData();
+  virtual Data* makeData();
 
-  virtual Residuals     * makeResiduals( Data * prob_in );
-  virtual Variables     * makeVariables( Data * prob_in );
+  virtual Residuals * makeResiduals( Data * prob_in );
+  virtual Variables * makeVariables( Data * prob_in );
 
   virtual LinearSystem* makeLinsys( Data * prob_in );
 
+  virtual Data* switchToHierarchicalData( Data* prob_in );
+  virtual sLinsysRoot* newLinsysRootHierarchical();
 
   virtual void joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
 			OoqpVector& rhs2_in, OoqpVector& rhs3_in );
@@ -59,7 +56,7 @@ class sFactory : public QpGen {
 			     OoqpVector& z_in, OoqpVector& vars_in );
 
   virtual sLinsysRoot* newLinsysRoot() = 0;
-  virtual sLinsysRoot* newLinsysRoot(sData* prob,
+  virtual sLinsysRoot* newLinsysRoot(sData* prob, sTree* tree_,
 				     OoqpVector* dd,OoqpVector* dq,
 				     OoqpVector* nomegaInv, OoqpVector* rhs) = 0;
 
@@ -70,7 +67,6 @@ class sFactory : public QpGen {
 
   sTree * tree;
   sData * data;
-  //  Variables
 
   virtual void iterateStarted();
   virtual void iterateEnded();

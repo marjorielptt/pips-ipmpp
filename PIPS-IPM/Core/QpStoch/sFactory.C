@@ -20,8 +20,14 @@
 #include "sLinsysRoot.h"
 #include "sLinsysLeaf.h"
 
+#ifdef WITH_MA57
 #include "Ma57Solver.h"
+#endif
+
+#ifdef WITH_MA27
 #include "Ma27Solver.h"
+#endif
+
 #include "PardisoSolver.h"
 #include "DeSymIndefSolver.h"
 
@@ -33,41 +39,30 @@
 
 
 sFactory::sFactory( stochasticInput& in, MPI_Comm comm)
-  : QpGen(0,0,0), data(nullptr), m_tmTotal(0.0)
+  : QpGen(0,0,0), tree( new sTreeImpl(in, comm) ), data(nullptr), resid(nullptr), linsys(nullptr), m_tmTotal(0.0)
 {
-  tree = new sTreeImpl(in, comm);
-  //tree->computeGlobalSizes();
-  //tree->GetGlobalSizes(nx, my, mz);
-  //decide how the CPUs are assigned
-  tree->assignProcesses(comm);
-  tree->loadLocalSizes();
+   assert( 0 && " Not used currently " );
+   //tree->computeGlobalSizes();
+   //tree->GetGlobalSizes(nx, my, mz);
+   //decide how the CPUs are assigned
+   tree->assignProcesses(comm);
+   tree->loadLocalSizes();
 }
 
 
 sFactory::sFactory( StochInputTree* inputTree, MPI_Comm comm)
-  : QpGen(0,0,0), data(nullptr), m_tmTotal(0.0)
+  : QpGen(0,0,0), tree( new sTreeCallbacks(inputTree) ), data(nullptr), resid(nullptr), linsys(nullptr), m_tmTotal(0.0)
 {
-
-  tree = new sTreeCallbacks(inputTree);
-
   //decide how the CPUs are assigned
   tree->assignProcesses(comm);
 
   tree->computeGlobalSizes();
   //now the sizes of the problem are available, set them for the parent class
-  tree->GetGlobalSizes(nx, my, mz);
-
+  tree->getGlobalSizes(nx, my, mz);
 }
 
-sFactory::sFactory( int nx_, int my_, int mz_, int nnzQ_, int nnzA_, int nnzC_ )
-  : QpGen( nx_, my_, mz_ ),
-    nnzQ(nnzQ_), nnzA(nnzA_), nnzC(nnzC_),
-    tree(nullptr), data(nullptr), resid(nullptr), linsys(nullptr),
-    m_tmTotal(0.0)
-{ };
-
 sFactory::sFactory()
-  : QpGen( 0,0,0 ), m_tmTotal(0.0)
+  : QpGen( 0,0,0 ), tree(nullptr), data(nullptr), resid(nullptr), linsys(nullptr), m_tmTotal(0.0)
 { };
 
 sFactory::~sFactory()
@@ -80,13 +75,29 @@ sFactory::newLinsysLeaf(sData* prob,
 			OoqpVector* dd, OoqpVector* dq,
 			OoqpVector* nomegaInv, OoqpVector* rhs)
 {
+   static bool printed = false;
 #ifdef WITH_PARDISO
-   PardisoSolver* s=nullptr;
+   if( PIPS_MPIgetRank() == 0 && !printed )
+       std::cout << "Using Pardiso for the leaf schur complement computation - sFactory" << std::endl;
+   PardisoSolver* s = nullptr;
+#elif defined(WITH_MA57)
+   if( PIPS_MPIgetRank() == 0 && !printed )
+      std::cout << "Using MA57 for the blocked leaf schur complement computation - sFactory" << std::endl;
+   Ma57Solver* s = nullptr;
+#elif defined(WITH_MA27)
+   if( PIPS_MPIgetRank() == 0 && !printed )
+      std::cout << "Using M27 for the blocked leaf schur complement computation - sFactory" << std::endl;
+   Ma27Solver* s = nullptr;
 #else
-   Ma27Solver* s=nullptr;
+   Solver* s = nullptr;
+   if( PIPS_MPIgetRank() == 0 )
+      std::cerr << "ERROR, no solver available/specified..." << std::endl;
+   MPI_Barrier(MPI_COMM_WORLD);
+   MPI_Abort(MPI_COMM_WORLD, -1);
 #endif
 
-  return new sLinsysLeaf(this, prob, dd, dq, nomegaInv, rhs, s);
+   printed = true;
+   return new sLinsysLeaf(this, prob, dd, dq, nomegaInv, rhs, s);
 }
 
 
@@ -108,9 +119,9 @@ void dumpaug(int nx, SparseGenMatrix &A, SparseGenMatrix &C) {
 
     int nnzA = A.numberOfNonZeros();
     int nnzC = C.numberOfNonZeros();
-    cout << "augdump  nx=" << nx << endl;
-    cout << "A: " << my << "x" << nx_1 << "   nnz=" << nnzA << endl
-	 << "C: " << mz << "x" << nx_1 << "   nnz=" << nnzC << endl;
+    std::cout << "augdump  nx=" << nx << std::endl;
+    std::cout << "A: " << my << "x" << nx_1 << "   nnz=" << nnzA << std::endl
+              << "C: " << mz << "x" << nx_1 << "   nnz=" << nnzC << std::endl;
 
 	vector<double> eltsA(nnzA), eltsC(nnzC), elts(nnzA+nnzC);
 	vector<int> colptrA(nx_1+1),colptrC(nx_1+1), colptr(nx_1+1), rowidxA(nnzA), rowidxC(nnzC), rowidx(nnzA+nnzC);
@@ -132,26 +143,25 @@ void dumpaug(int nx, SparseGenMatrix &A, SparseGenMatrix &C) {
 		}
 	}
 	colptr[nx_1] = nnz;
-	assert(nnz==nnzA+nnzC);
+	assert(nnz == nnzA + nnzC);
 
-	ofstream fd("augdump.dat");
+	std::ofstream fd("augdump.dat");
 	fd << scientific;
 	fd.precision(16);
-	fd << (nx + my + mz) << endl;
-	fd << nx_1 << endl;
-	fd << nnzA+nnzC << endl;
-	int i;
-	for (i = 0; i <= nx_1; i++)
-	fd << colptr[i] << " ";
-	fd << endl;
-	for (i = 0; i < nnz; i++)
-	fd << rowidx[i] << " ";
-	fd << endl;
-	for (i = 0; i < nnz; i++)
-	fd << elts[i] << " ";
-	fd << endl;
-	printf("finished dumping aug\n");
+	fd << (nx + my + mz) << std::endl;
+	fd << nx_1 << std::endl;
+	fd << nnzA+nnzC << std::endl;
 
+   for( int i = 0; i <= nx_1; i++ )
+      fd << colptr[i] << " ";
+   fd << std::endl;
+   for( int i = 0; i < nnz; i++ )
+      fd << rowidx[i] << " ";
+   fd << std::endl;
+   for( int i = 0; i < nnz; i++ )
+      fd << elts[i] << " ";
+   fd << std::endl;
+   printf("finished dumping aug\n");
 
 }
 
@@ -223,10 +233,22 @@ Data * sFactory::makeData()
 		    A, b,
 		    C, clow, iclow, iclow->numberOfNonzeros(),
 		    cupp, icupp, icupp->numberOfNonzeros());
-
   return data;
 }
 
+Data* sFactory::switchToHierarchicalData( Data* prob_in )
+{
+   assert( 0 && "not implemented here" );
+   return nullptr;
+}
+
+sLinsysRoot* sFactory::newLinsysRootHierarchical()
+{
+   assert( 0 && "not implemented here" );
+   return nullptr;
+}
+
+// TODO adjust this for hierarchical approach
 Variables* sFactory::makeVariables( Data * prob_in )
 {
   sData* prob = dynamic_cast<sData*>(prob_in);
@@ -267,7 +289,6 @@ Variables* sFactory::makeVariables( Data * prob_in )
   return vars;
 }
 
-
 Residuals* sFactory::makeResiduals( Data * prob_in )
 {
   sData* prob = dynamic_cast<sData*>(prob_in);
@@ -277,15 +298,16 @@ Residuals* sFactory::makeResiduals( Data * prob_in )
   return resid;
 }
 
-
-
 LinearSystem* sFactory::makeLinsys( Data * prob_in )
 {
-  linsys = newLinsysRoot();
 
-  return linsys;
+#ifdef HIERARCHICAL
+   linsys = newLinsysRootHierarchical();
+#else
+   linsys = newLinsysRoot();
+#endif
+   return linsys;
 }
-
 
 void sFactory::joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
 			  OoqpVector& rhs2_in, OoqpVector& rhs3_in )
@@ -315,7 +337,7 @@ void sFactory::iterateEnded()
     // balance needed
     data->sync();
 
-    for(size_t i=0; i<registeredVars.size(); i++)
+    for(size_t i=0; i< registeredVars.size(); i++)
       registeredVars[i]->sync();
 
     resid->sync();

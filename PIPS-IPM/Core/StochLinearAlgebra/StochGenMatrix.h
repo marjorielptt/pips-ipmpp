@@ -5,8 +5,11 @@
 #include "OoqpVector_fwd.h"
 #include "DoubleMatrix.h"
 #include "SparseGenMatrix.h"
-#include "mpi.h"
+#include "BorderedGenMatrix.h"
+#include "StringGenMatrix.h"
+
 #include "pipsport.h"
+#include "mpi.h"
 
 #include <vector>
 
@@ -15,29 +18,25 @@ protected:
 
 public:
   /** Constructs a matrix having local A and B blocks having the sizes and number of nz specified by  
-      A_m, A_n, A_nnz and B_m, B_n, B_nnz.
-      Also sets the global sizes to 'global_m' and 'global_n'. The 'id' parameter is used 
-      for output/debug purposes only.
-      The matrix that will be created  has no children, just local data.*/
-  StochGenMatrix(int id, 
-		 long long global_m, long long global_n,
+   *  A_m, A_n, A_nnz and B_m, B_n, B_nnz.
+   *  Also sets the global sizes to 'global_m' and 'global_n'.
+   *  The matrix that will be created  has no children, just local data.
+   */
+  StochGenMatrix(long long global_m, long long global_n,
 		 int A_m, int A_n, int A_nnz,
 		 int B_m, int B_n, int B_nnz,
 		 MPI_Comm mpiComm_);
 
   /** Constructs a matrix with local A, B, and Bl (linking constraints) blocks having the sizes and number of nz specified by
       A_m, A_n, A_nnz, B_m, B_n, B_nnz, and Bl_m, Bl_n, Bl_nnz. Otherwise, identical to the above constructor */
-  StochGenMatrix(int id,
-		 long long global_m, long long global_n,
+  StochGenMatrix(long long global_m, long long global_n,
 		 int A_m, int A_n, int A_nnz,
 		 int B_m, int B_n, int B_nnz,
 		 int Bl_m, int Bl_n, int Bl_nnz,
 		 MPI_Comm mpiComm_);
 
   /** Constructs a matrix with local A, B, and Bl (linking constraints) blocks set to nullptr */
-  StochGenMatrix(int id,
-       long long global_m, long long global_n,
-       MPI_Comm mpiComm_);
+  StochGenMatrix(long long global_m, long long global_n, MPI_Comm mpiComm_);
 
   // constructor for combining scenarios
   virtual ~StochGenMatrix();
@@ -52,14 +51,10 @@ public:
   SparseGenMatrix* Bmat;
   SparseGenMatrix* Blmat;
 
-  int id;
-  long long m,n;
+  long long m, n;
   MPI_Comm mpiComm;
   int iAmDistrib;
  private:
-  OoqpVector* workPrimalVec;
-  OoqpVector* getWorkPrimalVec(const StochVector& origin);
-
   /** trans mult method for children with linking constraints */
   virtual void transMult2 ( double beta,   StochVector& y,
 		    double alpha,  StochVector& x,
@@ -76,10 +71,10 @@ public:
 						   OoqpVector& yvecParent );
 
   /** column scale method for children */
-  virtual void ColumnScale2( OoqpVector& vec, OoqpVector& parentvec );
+  virtual void columnScale2( const OoqpVector& vec, const OoqpVector& parentvec );
 
   /** row scale method for children */
-  virtual void RowScale2( OoqpVector& vec, OoqpVector* linkingvec );
+  virtual void rowScale2( const OoqpVector& vec, const OoqpVector* linkingvec );
 
   virtual void getNnzPerRow(OoqpVectorBase<int>& nnzVec, OoqpVectorBase<int>* linkParent);
 
@@ -105,6 +100,7 @@ public:
   virtual void getLinkVarsNnzChild(std::vector<int>& vec) const;
 
   virtual void writeToStreamDenseChild(stringstream& out, int offset) const;
+  virtual void writeToStreamDenseChildBordered(stringstream& out, int offset, const SparseGenMatrix& border) const;
   virtual std::string writeToStreamDenseRowLink(int rowidx) const;
 
 
@@ -126,9 +122,9 @@ public:
 			   int rowExtent, int colExtent ) override;
   void fromGetDense( int row, int col, double * A, int lda,
 			     int rowExtent, int colExtent ) override;
-  void ColumnScale( OoqpVector& vec ) override;
-  void RowScale( OoqpVector& vec ) override;
-  void SymmetricScale( OoqpVector &vec) override;
+  void columnScale( const OoqpVector& vec ) override;
+  void rowScale( const OoqpVector& vec ) override;
+  void symmetricScale( const OoqpVector &vec) override;
   void scalarMult( double num) override;
   void fromGetSpRow( int row, int col,
 			     double A[], int lenA, int jcolA[], int& nnz,
@@ -143,7 +139,7 @@ public:
 				int& info ) override;
 
   void getDiagonal( OoqpVector& vec ) override;
-  void setToDiagonal( OoqpVector& vec ) override;
+  void setToDiagonal( const OoqpVector& vec ) override;
 
   /** y = beta * y + alpha * this * x */
   void mult ( double beta,  OoqpVector& y,
@@ -153,10 +149,12 @@ public:
                            double alpha,  const OoqpVector& x ) const override;
 
   double abmaxnorm() const override;
+  double abminnormNonZero( double tol = 1e-30 ) const override;
 
   virtual void getLinkVarsNnz(std::vector<int>& vec) const;
 
   void writeToStream(ostream& out) const override;
+  void writeToStreamDenseBordered( const StringGenMatrix& border_left, std::ostream& out ) const;
   void writeToStreamDense(ostream& out) const override;
   void writeMPSformatRows(ostream& out, int rowType, OoqpVector* irhs) const override;
 
@@ -202,16 +200,20 @@ public:
      getColMinMaxVec(getMin, initializeVec, rowScaleVec, nullptr, minmaxVec, nullptr);
   };
 
-  virtual void addRowSums( OoqpVector& sumVec ) {addRowSums(sumVec, nullptr);};
-  virtual void addColSums( OoqpVector& sumVec ) {addColSums(sumVec, nullptr);};
+  void addRowSums( OoqpVector& sumVec ) override
+     { addRowSums(sumVec, nullptr); };
+  void addColSums( OoqpVector& sumVec ) override
+     { addColSums(sumVec, nullptr); };
 
   virtual void initStaticStorageFromDynamic(const OoqpVectorBase<int>& rowNnzVec, const OoqpVectorBase<int>& colNnzVec)
   {
      initStaticStorageFromDynamic(rowNnzVec, colNnzVec, nullptr, nullptr);
   };
   virtual void freeDynamicStorage();
+  virtual void recomputeSize( StochGenMatrix* parent = nullptr );
 
   /** returns Simple Vector indicating which linking rows have entries in exactly two blocks (indicated by 1.0 versus 0.0)*/
+  virtual void get2LinkStartBlocksAndCountsNew( std::vector<int>& block_start, std::vector<int>& block_count) const;
   virtual std::vector<int> get2LinkStartBlocks() const;
 
   virtual void updateKLinkVarsCount(std::vector<int>& linkCount) const;
@@ -233,6 +235,11 @@ public:
   /* y += alpha * RowAt(child, row, linking) */
   virtual void axpyWithRowAt( double alpha, StochVector* y, SimpleVector* y_linking, int child, int row, bool linking) const;
   virtual void axpyWithRowAtPosNeg( double alpha, StochVector* y_pos, SimpleVector* y_link_pos, StochVector* y_neg, SimpleVector* y_link_neg, int child, int row, bool linking ) const;
+
+  virtual BorderedGenMatrix* raiseBorder( int m_conss, int n_vars );
+
+protected:
+  virtual void shaveBorder(int m_conss, int n_vars, StringGenMatrix*& border_left, StringGenMatrix*& border_bottom);
 };
 
 
@@ -246,8 +253,8 @@ protected:
 
 public:
 
-  StochGenDummyMatrix(int id)
-    : StochGenMatrix(id, 0, 0, 0, 0, 0, 0, 0, 0, MPI_COMM_NULL) {};
+  StochGenDummyMatrix()
+    : StochGenMatrix(0, 0, 0, 0, 0, 0, 0, 0, MPI_COMM_NULL) {};
 
   virtual ~StochGenDummyMatrix(){};
 
@@ -259,8 +266,8 @@ public:
   void getSize( int& m, int& n ) const override { m = 0; n = 0; }
   void getSize( long long& m, long long& n ) const override { m = 0; n = 0; }
 
-  StochGenMatrix* cloneEmptyRows(bool switchToDynamicStorage = false) const override { return new StochGenDummyMatrix(id); };
-  StochGenMatrix* cloneFull(bool switchToDynamicStorage = false) const  override { return new StochGenDummyMatrix(id); };
+  StochGenMatrix* cloneEmptyRows(bool switchToDynamicStorage = false) const override { return new StochGenDummyMatrix(); };
+  StochGenMatrix* cloneFull(bool switchToDynamicStorage = false) const  override { return new StochGenDummyMatrix(); };
 
 
   /** The actual number of structural non-zero elements in this sparse
@@ -275,9 +282,9 @@ public:
 			   int rowExtent, int colExtent ) override {};
   void fromGetDense( int row, int col, double * A, int lda,
 			     int rowExtent, int colExtent ) override {};
-  void ColumnScale( OoqpVector& vec ) override {};
-  void RowScale( OoqpVector& vec ) override {};
-  void SymmetricScale( OoqpVector &vec) override {};
+  void columnScale( const OoqpVector& vec ) override {};
+  void rowScale( const OoqpVector& vec ) override {};
+  void symmetricScale( const OoqpVector &vec) override {};
   void scalarMult( double num) override {};
   void fromGetSpRow( int row, int col,
 			     double A[], int lenA, int jcolA[], int& nnz,
@@ -294,7 +301,7 @@ public:
 				int& info ) override {};
 
   void getDiagonal( OoqpVector& vec ) override {};
-  void setToDiagonal( OoqpVector& vec ) override {};
+  void setToDiagonal( const OoqpVector& vec ) override {};
 
   /** y = beta * y + alpha * this * x */
   void mult ( double beta,  OoqpVector& y,
@@ -317,6 +324,7 @@ public:
 		    OoqpVector& yvecParent ) override {};
 
   double abmaxnorm() const override { return 0.0; };
+  double abminnormNonZero( double tol = 1e-30 ) const override { return std::numeric_limits<double>::infinity(); };
 
   void permuteLinkingVarsChild(const std::vector<unsigned int>& permvec)  override {};
   void getLinkVarsNnzChild(std::vector<int>& vec) const override {};
@@ -328,8 +336,8 @@ public:
 
  private:
   void writeToStreamDenseChild(stringstream& out, int offset) const override {};
+  void writeToStreamDenseChildBordered(stringstream& out, int offset, const SparseGenMatrix& border) const override {};
   std::string writeToStreamDenseRowLink(int rowidx) const override { return 0; };
-
  public:
   /** Make the elements in this matrix symmetric. The elements of interest
    *  must be in the lower triangle, and the upper triangle must be empty.
@@ -345,8 +353,8 @@ public:
 
   void initTransposedChild(bool dynamic) override {};
 
-  void ColumnScale2( OoqpVector& vec, OoqpVector& parentvec )override {};
-  void RowScale2( OoqpVector& vec, OoqpVector* linkingvec )override {};
+  void columnScale2( const OoqpVector& vec, const OoqpVector& parentvec ) override {};
+  void rowScale2( const OoqpVector& vec, const OoqpVector* linkingvec ) override {};
 
   void initTransposed(bool dynamic = false) override {};
   void deleteTransposed() override {};
@@ -391,11 +399,19 @@ public:
 
   bool isRootNodeInSync() const override { return true; };
 
-  int appendRow( const StochGenMatrix& matrix_row, int child, int row, bool linking ) override { assert("CANNOT APPEND ROW TO DUMMY MATRIX"); return -1; };
-  double localRowTimesVec( const StochVector& vec, int child, int row, bool linking ) const override { assert("CANNOT MULTIPLY ROW WITH DUMMY MATRIX"); return -1; };
+  int appendRow( const StochGenMatrix& matrix_row, int child, int row, bool linking ) override { assert( 0 && "CANNOT APPEND ROW TO DUMMY MATRIX"); return -1; };
+  double localRowTimesVec( const StochVector& vec, int child, int row, bool linking ) const override { assert( 0 && "CANNOT MULTIPLY ROW WITH DUMMY MATRIX"); return -1; };
 
   void axpyWithRowAt( double alpha, StochVector* y, SimpleVector* y_linking, int child, int row, bool linking) const override {};
   void axpyWithRowAtPosNeg( double alpha, StochVector* y_pos, SimpleVector* y_link_pos, StochVector* y_neg, SimpleVector* y_link_neg, int child, int row, bool linking ) const override {};
+
+  BorderedGenMatrix* raiseBorder( int m_conss, int n_vars ) override { assert(0 && "CANNOT SHAVE BORDER OFF OF A DUMMY MATRIX"); return nullptr; };
+
+  void recomputeSize( StochGenMatrix* parent = nullptr) override {};
+ protected:
+  void shaveBorder(int m_conss, int n_vars, StringGenMatrix*& border_left, StringGenMatrix*& border_bottom) override
+  { border_left = new StringGenDummyMatrix(); border_bottom = new StringGenDummyMatrix(); };
+
 };
 
 

@@ -13,13 +13,12 @@ class StochTree;
 
 template <typename T>
 class StochVectorBase : public OoqpVectorBase<T> {
-private:
-
-  void writeToStreamAllChild( std::stringstream& sout ) const override;
 
 public:
-  StochVectorBase( int n, MPI_Comm mpiComm, int isDistributed = -1);
-  StochVectorBase( int n, int nl, MPI_Comm mpiComm, int isDistributed);
+  StochVectorBase( SimpleVectorBase<T>* vec, SimpleVectorBase<T>* vecl, MPI_Comm mpi_comm);
+
+  StochVectorBase( int n, MPI_Comm mpiComm );
+  StochVectorBase( int n, int nl, MPI_Comm mpiComm );
   virtual ~StochVectorBase();
 
   virtual void AddChild(StochVectorBase<T>* child);
@@ -41,25 +40,17 @@ public:
 
 
   /* MPI communicator */
-  MPI_Comm mpiComm;
+  const MPI_Comm mpiComm;
   /* flag used to indicate if the children are distributed or not. */
-  int iAmDistrib;
-
-  /** Creates and returns a vector of the type used to store data in this node,
-      i.e., same type as 'vec'.
-      NO data is copied, for this use one of the 'copy...' functions.
-  */
-  virtual OoqpVectorBase<T>* dataClone() const;
-  virtual OoqpVectorBase<T>* dataCloneLinkCons() const;
+  const bool iAmDistrib;
+  const bool iAmSpecial;
 
   OoqpVectorBase<T>* clone() const override;
   /* copy vector entries as well */
   OoqpVectorBase<T>* cloneFull() const override;
 
-  virtual void jointCopyFrom(const StochVectorBase<T>& v1, const StochVectorBase<T>& v2, const StochVectorBase<T>& v3);
-  virtual void jointCopyFromLinkCons(const StochVectorBase<T>& vx, const StochVectorBase<T>& vy, const StochVectorBase<T>& vz);
-  virtual void jointCopyTo(StochVectorBase<T>& v1, StochVectorBase<T>& v2, StochVectorBase<T>& v3) const;
-  virtual void jointCopyToLinkCons(StochVectorBase<T>& vx, StochVectorBase<T>& vy,StochVectorBase<T>& vz) const;
+  virtual void jointCopyFrom(const StochVectorBase<T>& vx, const StochVectorBase<T>& vy, const StochVectorBase<T>& vz);
+  virtual void jointCopyTo(StochVectorBase<T>& vx, StochVectorBase<T>& vy,StochVectorBase<T>& vz) const;
 
   bool isKindOf( int kind ) const override;
   void setToZero() override;
@@ -104,10 +95,9 @@ public:
    void setNotIndicatedEntriesToVal( const T val, const OoqpVectorBase<T>& ind ) override;
 
    void scalarMult( T num ) override;
-   void writeToStream(std::ostream& out) const override;
-   void writeToStreamAll(std::ostream& out) const override;
-   void writefToStream( std::ostream& out,
-			       const char format[] ) const override;
+   void writeToStream(std::ostream& out, int offset = 0 ) const override;
+   void writefToStream( std::ostream& out, const char format[] ) const override;
+
    void writeMPSformatOnlyRhs(std::ostream& out, const std::string rowName, const OoqpVectorBase<T>* irhs) const override {};
    void writeMPSformatRhs(std::ostream& out, int rowType, const OoqpVectorBase<T>* irhs) const override;
    void writeMPSformatBounds(std::ostream& out, const OoqpVectorBase<T>* ix, bool upperBound) const override;
@@ -169,9 +159,10 @@ public:
 
    virtual bool isRootNodeInSync() const;
 
+   virtual StochVectorBase<T>* raiseBorder( int n_vars, bool linking_part, bool shave_top );
+
    void pushAwayFromZero( double tol, double amount, const OoqpVectorBase<T>* select ) override;
    void getSumCountIfSmall( double tol, double& sum_small, int& n_close, const OoqpVectorBase<T>* select ) const override;
-
 };
 
 /** DUMMY VERSION
@@ -190,16 +181,11 @@ public:
   void AddChild(StochVectorBase<T>* child) override {};
   void AddChild(OoqpVectorBase<T>* child) override {};
 
-  /** Creates and returns a vector of the type used to store data in this node,
-      i.e., same type as 'vec'.
-      NO data is copied, for this use one of the 'copy...' functions.
-  */
-   OoqpVectorBase<T>* dataClone() const override { return new SimpleVectorBase<T>(0);}
    StochVectorBase<T>* clone() const override { return new StochDummyVectorBase<T>();}
    StochVectorBase<T>* cloneFull() const override { return new StochDummyVectorBase<T>();}
 
-   void jointCopyFrom(const StochVectorBase<T>& v1, const StochVectorBase<T>& v2, const StochVectorBase<T>& v3) override {};
-   void jointCopyTo(StochVectorBase<T>& v1, StochVectorBase<T>& v2, StochVectorBase<T>& v3) const override {};
+   void jointCopyFrom(const StochVectorBase<T>& vx, const StochVectorBase<T>& vy, const StochVectorBase<T>& vz) override {};
+   void jointCopyTo(StochVectorBase<T>& vx, StochVectorBase<T>& vy,StochVectorBase<T>& vz) const override {};
 
    bool isKindOf( int kind ) const override {return kind == kStochDummy;}
    bool isZero() const override { return true; };
@@ -215,8 +201,8 @@ public:
    void max( T& m, int& index ) const override {};
    void absminVecUpdate(OoqpVectorBase<T>& absminvec) const override {};
    void absmaxVecUpdate(OoqpVectorBase<T>& absmaxvec) const override {};
-   void absmin( T& m) const override {};
-   void absminNonZero(T& m, T zero_eps) const override {m=-1.0;};
+   void absmin( T& m ) const override { m = std::numeric_limits<T>::infinity(); };
+   void absminNonZero( T& m, T zero_eps ) const override { m = std::numeric_limits<T>::infinity(); };
    T stepbound( const OoqpVectorBase<T> & v, T maxStep ) const override { return maxStep; }
    T findBlocking(const OoqpVectorBase<T> & wstep_vec,
 			      const OoqpVectorBase<T> & u_vec,
@@ -238,17 +224,15 @@ public:
 
    void componentMult( const OoqpVectorBase<T>& v ) override {};
    void componentDiv ( const OoqpVectorBase<T>& v ) override {};
-   bool componentEqual( const OoqpVectorBase<T>& v, T tol) const override { if(!v.isKindOf(kStochDummy)) std::cout << "one should never end up here"
-     << std::endl; return v.isKindOf(kStochDummy); };
+   bool componentEqual( const OoqpVectorBase<T>& v, T tol) const override
+      { if(!v.isKindOf(kStochDummy)) std::cout << "one should never end up here" << std::endl; return v.isKindOf(kStochDummy); };
    bool componentNotEqual( const T val, const T tol ) const override { return true; };
    void setNotIndicatedEntriesToVal(T val, const OoqpVectorBase<T>& ind ) override {};
 
-   void scalarMult( T num) override {};
-   void writeToStream(std::ostream& out) const override {};
-   void writeToStreamAll(std::ostream& out) const override {};
-   void writeToStreamAllChild( std::stringstream& sout ) const override {};
-   void writefToStream( std::ostream& out,
-			       const char format[] ) const override {};
+   void scalarMult( T num ) override {};
+   void writeToStream( std::ostream& out, int offset ) const override {};
+   void writefToStream( std::ostream& out, const char format[] ) const override {};
+
    void writeMPSformatOnlyRhs(std::ostream& out, const std::string rowName, const OoqpVectorBase<T>* irhs) const override {};
    void writeMPSformatRhs(std::ostream& out, int rowType, const OoqpVectorBase<T>* irhs) const override {};
    void writeMPSformatBounds(std::ostream& out, const OoqpVectorBase<T>* ix, bool upperBound) const override {};
@@ -307,6 +291,9 @@ public:
    int getNnzs() const override { return 0; };
 
    bool isRootNodeInSync() const override { return true; };
+
+   StochVectorBase<T>* raiseBorder( int n_vars, bool linking_part, bool shave_top ) override { assert( 0 && "This should never be attempted" ); return nullptr; };
+
    void pushAwayFromZero( double tol, double amount, const OoqpVectorBase<T>* select ) override {};
    void getSumCountIfSmall( double tol, double& sum_small, int& n_close, const OoqpVectorBase<T>* select ) const override {};
 };

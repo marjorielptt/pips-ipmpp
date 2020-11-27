@@ -3,6 +3,7 @@
    See license and copyright information in the documentation */
 
 #include "StochOptions.h"
+#include "BorderedSymMatrix.h"
 #include "sLinsys.h"
 #include "sTree.h"
 #include "sFactory.h"
@@ -11,23 +12,36 @@
 #include "math.h"
 
 #include "pipsport.h"
-
-#ifdef _OPENMP
 #include "omp.h"
-#endif
-
-#ifndef MIN
-#define MIN(a,b) ((a > b) ? b : a)
-#endif
 
 extern int gOuterIterRefin;
 
-sLinsys::sLinsys(sFactory* factory_, sData* prob)
+sLinsys::sLinsys(sFactory* factory_, sData* prob, bool is_hierarchy_root)
   : QpGenLinsys(), kkt(nullptr), solver(nullptr), nThreads(PIPSgetnOMPthreads()),
         blocksizemax( pips_options::getIntParameter("SC_BLOCKWISE_BLOCKSIZE_MAX") ),
-        colsBlockDense(nullptr), colId(nullptr), colSparsity(nullptr)
+        colsBlockDense(nullptr), colId(nullptr), colSparsity(nullptr), is_hierarchy_root(is_hierarchy_root)
 {
+
+#ifdef HIERARCHICAL
+  assert( is_hierarchy_root );
+#endif
+
+  prob->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
   factory = factory_;
+
+#ifdef PARDISO_BLOCKSC
+  computeBlockwiseSC = true;
+#else
+  computeBlockwiseSC = false;
+#endif
+  // compute schur complement blcokwise when neiher MUMPS nor PARDISO are available
+#if !defined(WTIH_MUMPS_ROOT) && !defined(WITH_PARDISO)
+   computeBlockwiseSC = true;
+#endif
+
+   if( computeBlockwiseSC )
+      if( PIPS_MPIgetRank() == 0 )
+         std::cout << "Using " << nThreads << " solvers in parallel for blockwise SC computation - sLinsys" << std::endl;
 
   nx = prob->nx; my = prob->my; mz = prob->mz;
   ixlow = prob->ixlow;
@@ -40,24 +54,24 @@ sLinsys::sLinsys(sFactory* factory_, sData* prob)
   mclow = prob->mclow;
   mcupp = prob->mcupp;
 
-  //cout << "sLinsys1: nxupp=" << nxupp << " nxlow=" << nxlow << "  sum=" << (nxlow+nxupp) << endl;
-
-  //if( nxupp + nxlow > 0 ) {
-  dd      = factory_->tree->newPrimalVector();
-  assert(dd!=nullptr);
+  dd = factory_->tree->newPrimalVector();
+  assert( dd != nullptr );
   
-  dq      = factory_->tree->newPrimalVector();
-  assert(dq!=nullptr);
+  dq = factory_->tree->newPrimalVector();
+  assert(dq != nullptr);
   prob->getDiagonalOfQ( *dq );
-    //}
-  nomegaInv   = factory_->tree->newDualZVector();
-  rhs         = factory_->tree->newRhs();
 
-  assert(dd!=nullptr);
+  nomegaInv = factory_->tree->newDualZVector();
+  rhs = factory_->tree->newRhs();
+
+  //get the communicator from one of the vectors
+  StochVector& dds = dynamic_cast<StochVector&>(*dd);
+  this->mpiComm = dds.mpiComm;
+  this->iAmDistrib = dds.iAmDistrib;
 
   useRefs=0;
   data = prob;
-  stochNode = prob->stochNode;
+  stochNode = factory_->tree;
 }
 
 sLinsys::sLinsys(sFactory* factory_,
@@ -68,10 +82,21 @@ sLinsys::sLinsys(sFactory* factory_,
 		 OoqpVector* rhs_)
   : QpGenLinsys(), kkt(nullptr), solver(nullptr), nThreads(PIPSgetnOMPthreads()),
     blocksizemax( pips_options::getIntParameter("SC_BLOCKWISE_BLOCKSIZE_MAX") ),
-    colsBlockDense(nullptr), colId(nullptr), colSparsity(nullptr)
+    colsBlockDense(nullptr), colId(nullptr), colSparsity(nullptr), is_hierarchy_root(false)
 {
-  factory = factory_;
+  assert( prob );
 
+  prob->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
+  factory = factory_;
+#ifdef PARDISO_BLOCKSC
+  computeBlockwiseSC = true;
+#else
+  computeBlockwiseSC = false;
+#endif
+  // compute schur complement blockwise when neither MUMPS nor PARDISO are available
+#if !defined(WTIH_MUMPS_ROOT) && !defined(WITH_PARDISO)
+   computeBlockwiseSC = true;
+#endif
 
   nx = prob->nx; my = prob->my; mz = prob->mz;
   ixlow = prob->ixlow;
@@ -84,26 +109,38 @@ sLinsys::sLinsys(sFactory* factory_,
   mclow = prob->mclow;
   mcupp = prob->mcupp;
 
-  //cout << "sLinsys2: nxupp=" << nxupp << " nxlow=" << nxlow << endl;
-
-  //if( nxupp + nxlow > 0 ) {
-  dd= dd_;
+  dd = dd_;
   dq = dq_;
-    //}
   nomegaInv = nomegaInv_;
   rhs = rhs_;
 
-  useRefs=1;
+  if( dd )
+  {
+     StochVector& dds = dynamic_cast<StochVector&>(*dd);
+     this->mpiComm = dds.mpiComm;
+     this->iAmDistrib = dds.iAmDistrib;
+  }
+  else
+  {
+     this->mpiComm = MPI_COMM_NULL;
+     this->iAmDistrib = false;
+  }
+
+  useRefs = 1;
   data = prob;
-  stochNode = prob->stochNode;
+  stochNode = factory_->tree;
 }
 
 
 sLinsys::~sLinsys()
 {
+  if( colSparsity ) delete[] colSparsity;
   if( colId ) delete[] colId;
   if( colsBlockDense ) delete[] colsBlockDense;
-  if (solver) delete solver;
+  if( !computeBlockwiseSC )
+  {
+     if (solver) delete solver;
+  }
   if (kkt)    delete kkt;
 }
 
@@ -115,7 +152,7 @@ void sLinsys::joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
   StochVector& rhs2 = dynamic_cast<StochVector&>(rhs2_in);
   StochVector& rhs3 = dynamic_cast<StochVector&>(rhs3_in);
 
-  rhs.jointCopyFromLinkCons(rhs1, rhs2, rhs3);
+  rhs.jointCopyFrom(rhs1, rhs2, rhs3);
 }
 
 void sLinsys::separateVars( OoqpVector& x_in, OoqpVector& y_in,
@@ -126,16 +163,13 @@ void sLinsys::separateVars( OoqpVector& x_in, OoqpVector& y_in,
   StochVector& z    = dynamic_cast<StochVector&>(z_in);
   StochVector& vars = dynamic_cast<StochVector&>(vars_in);
 
-  vars.jointCopyToLinkCons(x, y, z);
+  vars.jointCopyTo(x, y, z);
 }
-
-
-
 
 void sLinsys::factor(Data *prob_, Variables *vars)
 {
 #ifdef TIMING
-  double tTot=MPI_Wtime();
+  double tTot = MPI_Wtime();
 #endif
   // the call to the the parent's method takes care of all necessary updates
   // to the KKT system (updating diagonals mainly). This is done recursively,
@@ -149,12 +183,12 @@ void sLinsys::factor(Data *prob_, Variables *vars)
   factor2(prob, vars);
 
 #ifdef TIMING
-  tTot = MPI_Wtime()-tTot;
+  tTot = MPI_Wtime() - tTot;
   MPI_Barrier(MPI_COMM_WORLD);
-  int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-  //if(128*(myRank/128)==0)
-  if(0==myRank)
-      cout << "Outer fact. total time " << tTot << endl;
+  const int rank == PIPS_MPIgetRANK(MPI_COMM_WORLD);
+  //if( 128 * ( myRank / 128 ) == 0 )
+  if( 0 == myRank )
+      std::cout << "Outer fact. total time " << tTot << std::endl;
 #endif
 }
  
@@ -208,7 +242,7 @@ void sLinsys::allocU(DenseGenMatrix ** U, int n0)
 {
   int lines,cols;
   if(*U==nullptr) {
-    *U = new DenseGenMatrix(locnx+locmy+locmz, n0);
+    *U = new DenseGenMatrix(locnx + locmy + locmz, n0);
   } else {
     (*U)->getSize(lines,cols);
     
@@ -231,17 +265,15 @@ void sLinsys::allocV(DenseGenMatrix ** V, int n0)
     if(lines!=locnx+locmy+locmz || cols != n0) {
       
       delete (*V);
-      *V = new DenseGenMatrix(locnx+locmy+locmz, n0);
+      *V = new DenseGenMatrix(locnx + locmy + locmz, n0);
     }
   }
 }
 
-
-
 /**
  *       [ R^i^T Ai^T Ci^T ]          [    ]
- * z0 -= [ 0      0   0   ] * Li\Di\ [ zi ]
- *       [ 0      0   0   ]          [    ]
+ * z0 -= [ 0      0   0    ] * Li\Di\ [ zi ]
+ *       [ 0      0   0    ]          [    ]
  *
  * 
  */
@@ -279,8 +311,7 @@ void sLinsys::addLniziLinkCons(sData *prob, OoqpVector& z0_, OoqpVector& zi_, in
   SimpleVector& z0 = dynamic_cast<SimpleVector&>(z0_);
   SimpleVector& zi = dynamic_cast<SimpleVector&>(zi_);
 
-  solver->Dsolve (zi);
-  solver->Ltsolve(zi);
+  solver->Dsolve(zi);
 
   SparseGenMatrix& A = prob->getLocalA();
   SparseGenMatrix& C = prob->getLocalC();
@@ -325,16 +356,204 @@ void sLinsys::addLniziLinkCons(sData *prob, OoqpVector& z0_, OoqpVector& zi_, in
   }
 }
 
-
-void sLinsys::solveCompressed( OoqpVector& rhs_ )
+void sLinsys::addLniZiHierarchyBorder( DenseGenMatrix& result, BorderLinsys& border )
 {
-  StochVector& rhs = dynamic_cast<StochVector&>(rhs_);
+   assert( border.R.children.size() == 0 );
+   assert( border.A.mat );
+   assert( border.C.mat );
+   assert( border.F.mat );
+   assert( border.G.mat );
+   assert( border.R.mat );
+
+   const bool result_sparse = false;
+   const bool result_sym = false;
+
+   BorderBiBlock border_right( *border.R.mat, *border.A.mat, *border.C.mat, border.F.mat->getTranspose(), border.G.mat->getTranspose() );
+   BorderBiBlock border_left_transp( data->getLocalCrossHessian().getTranspose(), data->getLocalA().getTranspose(),
+         data->getLocalC().getTranspose(), data->getLocalF(), data->getLocalG() );
+
+   addBiTLeftKiBiRightToResBlocked( result_sparse, result_sym, border_left_transp, border_right, result);
+}
+
+/* calculate res += X_i * B_i^T */
+void sLinsys::multRightDenseSchurComplBlocked( /*const*/sData* prob, const DenseGenMatrix& X, DenseGenMatrix& result, int parent_nx, int parent_my, int parent_mz )
+{
+   /*          locnx locmy locmz
+    *        [  RiT   AiT   CiT ] pnx
+    *        [   0     0     0  ] pmy
+    * Bi^T = [   0     0     0  ] pmz
+    *        [   Fi    0     0  ] locmyl
+    *        [   Gi    0     0  ] locmzl
+    */
+
+#ifndef NDEBUG
+   int mX, nX; X.getSize(mX, nX);
+   int mRes, nRes; result.getSize(mRes, nRes);
+   assert( locnx + locmy + locmz == nRes );
+   assert( mX == mRes );
+   assert( parent_nx + parent_my + parent_mz + locmyl + locmzl == nX );
+#endif
+
+   SparseGenMatrix& A = prob->getLocalA();
+   SparseGenMatrix& C = prob->getLocalC();
+   SparseGenMatrix& F = prob->getLocalF();
+   SparseGenMatrix& G = prob->getLocalG();
+   SparseGenMatrix& R = prob->getLocalCrossHessian();
+
+#ifndef NDEBUG
+   int mR, nR; R.getSize(mR, nR);
+   assert( nR == parent_nx );
+   assert( mR == locnx );
+
+   int mA, nA; A.getSize( mA, nA );
+   assert( nA == parent_nx );
+   assert( mA == locmy );
+
+   int mC, nC; C.getSize( mC, nC );
+   assert( nC == parent_nx );
+   assert( mC == locmz );
+
+   int mF, dummy; F.getSize( mF, dummy );
+   assert( locmyl == mF );
+
+   int mG; G.getSize( mG, dummy );
+   assert( locmzl == mG );
+#endif
+
+   // X from the right with each column of Bi^T todo add OMP to submethods
+   /*            [ RiT ]
+    *            [  0  ]
+    * res -= X * [  0  ]
+    *            [  Fi ]
+    *            [  Gi ]
+    */
+   X.multMatAt( 0, 1.0, 0, result, -1.0, R.getTranspose() );
+
+   X.multMatAt( parent_nx + parent_my + parent_mz, 1.0, 0, result, -1.0, F );
+
+   X.multMatAt( parent_nx + parent_my + parent_mz + locmyl, 1.0, 0, result, -1.0, G );
+
+   /*            [ AiT ]
+    *            [  0  ]
+    * res -= X * [  0  ]
+    *            [  0  ]
+    *            [  0  ]
+    */
+   X.multMatAt( 0, 1.0, locnx, result, -1.0, A.getTranspose() );
+
+   /*            [ CiT ]
+    *            [  0  ]
+    * res -= X * [  0  ]
+    *            [  0  ]
+    *            [  0  ]
+    */
+   X.multMatAt( 0, 1.0, locnx + locmy, result, -1.0, C.getTranspose() );
+}
+
+void sLinsys::addMatAt( DenseGenMatrix& res, const SparseGenMatrix& mat, int row_0, int col_0 ) const
+{
+   int mres, nres; res.getSize( mres, nres );
+   int mmat, nmat; mat.getSize( mmat, nmat );
+
+   assert( 0 <= row_0 && row_0 + mmat <= mres );
+   assert( 0 <= col_0 && col_0 + nmat <= nres );
+
+   for( int row = 0; row < mmat; ++row )
+   {
+      const int row_start = mat.krowM()[row];
+      const int row_end = mat.krowM()[row + 1];
+
+      for( int j = row_start; j < row_end; ++j )
+      {
+         const int col = mat.jcolM()[j];
+         const double val = mat.M()[j];
+
+         assert( col_0 + col < nres );
+         res[row_0 + row][col_0 + col] += val;
+      }
+   }
+
+}
+
+void sLinsys::addBiTBorder( DenseGenMatrix& res, const BorderBiBlock& BiT ) const
+{
+   int mRt, nRt; BiT.R.getSize(mRt, nRt);
+   int mAt, nAt; BiT.A.getSize(mAt, nAt);
+   int mCt, nCt; BiT.C.getSize(mCt, nCt);
+   int mF, nF; BiT.F.getSize(mF, nF);
+   int mG, nG; BiT.G.getSize(mG, nG);
+
+#ifndef NDEBUG
+   int mres, nres; res.getSize(mres, nres);
+
+   assert( mres == mRt + mF + mG );
+   assert( nF == nG );
+   assert( nF == nRt );
+   assert( nRt + nAt + nCt == nres );
+#endif
+
+   addMatAt( res, BiT.R, 0, 0 );
+   addMatAt( res, BiT.A, 0, nRt );
+   addMatAt( res, BiT.C, 0, nRt + nAt );
+
+   addMatAt( res, BiT.F, mRt, 0 );
+   addMatAt( res, BiT.G, mRt + mF, 0 );
+}
+
+/* compute Bi_{outer}^T X_i = Bi_{outer}^T Ki^-1 (Bi_{outer} - Bi_{inner} X0) and add it to SC */
+void sLinsys::LniTransMultHierarchyBorder( DenseSymMatrix& SC, const DenseGenMatrix& X0, BorderLinsys& border, int parent_nx, int parent_my, int parent_mz )
+{
+   int nx_border, myl_border, mzl_border, dummy;
+
+   border.R.getSize(dummy, nx_border);
+   border.F.getSize(myl_border, dummy);
+   border.G.getSize(mzl_border, dummy);
+
+   /* buffer for (Bi_{outer} - Bi_{inner} X0)^T = Bi_{outer}^T - X0^T Bi_{inner}^T */
+   // TODO : reuse an make member
+   DenseGenMatrix* BiT_buffer = new DenseGenMatrix( nx_border + myl_border + mzl_border, locnx + locmy + locmz );
+
+   /* Bi buffer and X0 are in transposed form for memory alignment reasons when solving with K_i */
+   int m, n; BiT_buffer->getSize(m, n);
+   BiT_buffer->atPutZeros(0, 0, m, n );
+
+   /* put (Bi_{outer})^T into buffer
+    *
+    *                  nxb myb mzb
+    *                [ RiT AiT CiT ]
+    * Bi_{outer}^T = [  Fi  0   0  ]
+    *                [  Gi  0   0  ]
+    */
+   assert( border.R.mat );
+   assert( border.A.mat );
+   assert( border.C.mat );
+   assert( border.F.mat );
+   assert( border.G.mat );
+
+   const BorderBiBlock BiT_outer( border.R.mat->getTranspose(), border.A.mat->getTranspose(), border.C.mat->getTranspose(), *border.F.mat, *border.G.mat);
+   addBiTBorder( *BiT_buffer, BiT_outer);
+
+   /* compute (Bi_{outer} - Bi_{inner} * X0)^T = Bi_{outer}^T - X0^T * Bi_{inner}^T
+    *
+    *                     [ Ri 0 0 FiT GiT ]^T
+    * Bi_{inner} = X0^T * [ Ai 0 0  0   0  ]
+    *                     [ Ci 0 0  0   0  ]
+    */
+   multRightDenseSchurComplBlocked( data, X0, *BiT_buffer, parent_nx, parent_my, parent_mz );
+
+   /* solve blockwise (Ki^T X = Bi_buffer^T) X = Ki^-1 Bi_buffer = Ki^-1 (Bi_{outer}^T - X0^T * Bi_{inner}^T) and multiply from right with Bi_{outer}^T and add to SC */
+   addBiTLeftKiDenseToResBlockedParallelSolvers( false, true, BiT_outer, *BiT_buffer, SC );
+}
+
+void sLinsys::solveCompressed( OoqpVector& rhs_)
+{
+   StochVector& rhs = dynamic_cast<StochVector&>(rhs_);
 #ifdef TIMING
   //double tTot=MPI_Wtime();
 #endif
-  Lsolve (data,rhs); 
-  Dsolve (data,rhs);
-  Ltsolve(data,rhs);
+   Lsolve(data, rhs);
+   Dsolve(data, rhs);
+   Ltsolve(data, rhs);
 #ifdef TIMING
   //cout << "SolveCompressed took: " << (MPI_Wtime()-tTot) << endl;
 #endif
@@ -399,11 +618,9 @@ void sLinsys::LniTransMult(sData *prob,
     G.transMult(1.0, LniTx1, 1.0, xlink);
   }
 
-  solver->Lsolve(LniTx);
+//  solver->Lsolve(LniTx); -> empty
   solver->Dsolve(LniTx);
-
   y.axpy(alpha,LniTx);
-
 }
 
 
@@ -469,99 +686,7 @@ void sLinsys::addTermToSchurResidual(sData* prob,
      G.mult(1.0,&res[res.length() - locmzl],1, 1.0,&y[0],1);
 }
 
-#include "PardisoSolver.h"
-/**
- * Computes U = Gi * inv(H_i) * Gi^T.
- *        [ R 0 0 ]
- * Gi^T = [ A 0 0 ]
- *        [ C 0 0]
- *
- * A and C are the recourse eq. and ineq. matrices, R is the cross
- * Hessian term.
- */
-
-/*void sLinsys::addTermToDenseSchurCompl(sData *prob, 
-				       DenseSymMatrix& SC) 
-{
-  SparseGenMatrix& A = prob->getLocalA();
-  SparseGenMatrix& C = prob->getLocalC();
-  SparseGenMatrix& R = prob->getLocalCrossHessian();
-
-
-  int N, nxP, NP;
-  A.getSize(N, nxP); assert(N==locmy);
-  NP = SC.size(); assert(NP>=nxP);
-
-  if(nxP==-1) C.getSize(N,nxP);
-  if(nxP==-1) nxP = NP;
-  N = locnx+locmy+locmz;
-
-  int blocksize = 64;
-  DenseGenMatrix cols(blocksize,N);
-
-  bool ispardiso=false;
-  PardisoSolver* pardisoSlv = dynamic_cast<PardisoSolver*>(solver);
-  int* colSparsity=nullptr;
-  if(pardisoSlv) {
-    ispardiso=true;
-    colSparsity=new int[N];
-    //blocksize=32;
-  }
-
-  for (int it=0; it < nxP; it += blocksize) {
-    int start=it;
-    int end = MIN(it+blocksize,nxP);
-    int numcols = end-start;
-    cols.getStorageRef().m = numcols; // avoid extra solves
-
-
-    bool allzero = true;
-    memset(&cols[0][0],0,N*blocksize*sizeof(double));
-
-    if(ispardiso) {
-      for(int i=0; i<N; i++) colSparsity[i]=0;
-      R.getStorageRef().fromGetColBlock(start, &cols[0][0], N, numcols, colSparsity, allzero);
-      A.getStorageRef().fromGetColBlock(start, &cols[0][locnx], N, numcols, colSparsity, allzero);
-      C.getStorageRef().fromGetColBlock(start, &cols[0][locnx+locmy], N, numcols, colSparsity, allzero);
-
-    } else {
-      R.getStorageRef().fromGetColBlock(start, &cols[0][0], N, numcols, allzero);
-      A.getStorageRef().fromGetColBlock(start, &cols[0][locnx], N, numcols, allzero);
-      C.getStorageRef().fromGetColBlock(start, &cols[0][locnx+locmy], N, numcols, allzero);
-    }
-
-    if(!allzero) {
-      
-      if(ispardiso)
-	pardisoSlv->solve(cols,colSparsity);
-      else 
-	solver->solve(cols);
-
-      R.getStorageRef().transMultMat( 1.0, SC[start], numcols, NP,  
-       				      -1.0, &cols[0][0], N);
-      A.getStorageRef().transMultMat( 1.0, SC[start], numcols, NP,  
-       				      -1.0, &cols[0][locnx], N);
-      C.getStorageRef().transMultMat( 1.0, SC[start], numcols, NP,
-       				      -1.0, &cols[0][locnx+locmy], N);
-
-      // this code seems to have problems
-       //R.getStorageRef().transMultMatLower( 1.0, SC[start], numcols, NP,
-       //					   -1.0, &cols[0][0], N, start);
-       //A.getStorageRef().transMultMatLower( 1.0, SC[start], numcols, NP,
-       //					   -1.0, &cols[0][locnx], N, start);
-       //C.getStorageRef().transMultMatLower( 1.0, SC[start], numcols, NP,
-       //				   -1.0, &cols[0][locnx+locmy], N, start); 
-
-    } //end !allzero
-  }
-
-  if(ispardiso) delete[] colSparsity;
-}
-
-*/
-/* this is the original code that was doing one column at a time. */
-
-void sLinsys::addTermToDenseSchurCompl(sData *prob, 
+void sLinsys::addTermToDenseSchurCompl(sData *prob,
 				       DenseSymMatrix& SC)
 {
   SparseGenMatrix& A = prob->getLocalA();
@@ -719,81 +844,74 @@ void sLinsys::addTermToDenseSchurCompl(sData *prob,
     }
   }
 }
- 
+
 //#define TIME_SCHUR
 
-void sLinsys::addTermToSchurComplBlocked(sData *prob, bool sparseSC,
-                   SymMatrix& SC)
+/* Solving with
+ *  [ Ri 0 FiT GiT]
+ *  [ Ai 0  0   0 ]
+ *  [ Ci 0  0   0 ]
+ *
+ * where the size of the zero part depends on the size of the factor K^-1:
+ * l = n_K^-1 - nR - nF - nG
+ *
+ * computes (B_left_transp^T K^{-1} B_right)^T and adds it to the SC
+ * matrices in border_left_transp and border_right are already transposed/not depending on what is wanted
+ */
+void sLinsys::addBiTLeftKiBiRightToResBlocked( bool sparse_res, bool sym_res, const BorderBiBlock& border_left_transp,
+      /* const */ BorderBiBlock& border_right, DoubleMatrix& result)
 {
-   SparseGenMatrix& A = prob->getLocalA();
-   SparseGenMatrix& C = prob->getLocalC();
-   SparseGenMatrix& F = prob->getLocalF();
-   SparseGenMatrix& G = prob->getLocalG();
-   SparseGenMatrix& R = prob->getLocalCrossHessian();
+   int m_res, n_res; result.getSize(m_res, n_res);
+   assert( m_res >= 0 && n_res >= 0 );
+   if( sym_res )
+      assert( m_res == n_res );
 
-   int N, nxP;
+   int mR_right, nR_right; border_right.R.getSize(mR_right, nR_right);
 
-   R.getSize(N, nxP);
-   const bool withR = (nxP != -1);
+   int mA_right, nA_right; border_right.A.getSize(mA_right, nA_right);
+   assert( nR_right == nA_right);
 
-   A.getSize(N, nxP);
-   const bool withA = (nxP != -1);
+   int mC_right, nC_right; border_right.C.getSize(mC_right, nC_right);
+   assert( nR_right == nC_right);
 
-   assert(N == locmy);
-   assert(locmyl >= 0);
-   assert(locmzl >= 0);
+   int mF_right, nF_right; border_right.F.getSize(mF_right, nF_right);
+   assert( mR_right == mF_right );
 
-   const int NP = SC.size();
-   assert(NP >= nxP);
+   int mG_right, nG_right; border_right.G.getSize(mG_right, nG_right);
+   assert( mR_right == mG_right );
 
-   const int nxMyP = NP - locmyl - locmzl;
-   const int nxMyMzP = NP - locmzl;
+   /* we add to the transposed of res */
+   assert( nR_right + nF_right + nG_right <= m_res);
 
-   assert( nxMyP > 0 );
-   assert( nxMyMzP > 0 );
+   SimpleVectorBase<int> nnzPerColRAC(nR_right);
 
-   if( nxP == -1 )
-      C.getSize(N, nxP);
+   border_right.R.addNnzPerCol(nnzPerColRAC);
+   border_right.A.addNnzPerCol(nnzPerColRAC);
+   border_right.C.addNnzPerCol(nnzPerColRAC);
 
-   int N2, nxP2;
-   C.getSize(N2, nxP2);
-   const bool withC = (nxP2 != -1);
-
-   if( nxP == -1 )
-      nxP = NP;
-
-   N = locnx + locmy + locmz;
-
-   SimpleVectorBase<int> nnzPerColRAC(nxP);
-
-   if( withR )
-      R.addNnzPerCol(nnzPerColRAC);
-
-   if( withA )
-      A.addNnzPerCol(nnzPerColRAC);
-
-   if( withC )
-      C.addNnzPerCol(nnzPerColRAC);
-
-   const int withF = (locmyl > 0);
-   const int withG = (locmzl > 0);
+   const int withF = ( nF_right > 0 );
+   const int withG = ( nG_right > 0 );
+   const int length_col = mR_right + mA_right + mC_right;
 
    assert(nThreads >= 1);
 
-   // storage for sets of dense cols
    if( colsBlockDense == nullptr )
-      colsBlockDense = new double[blocksizemax * N];
+      colsBlockDense = new double[blocksizemax * length_col];
+//   else
+//   {
+//      delete[] colsBlockDense;
+//      colsBlockDense = new double[blocksizemax * length_col];
+//   }
 
-   // to save original column index of each column in colsBlockTrans
    if( colId == nullptr )
       colId = new int[blocksizemax];
 
-#if 1
-   // indicating whether a right hand side is zero
+   // indicating whether a right hand side is zero - deactivated since problems in Pardiso
+#if 0
    if( colSparsity == nullptr )
-      colSparsity = new int[N];
+      colSparsity = new int[length_col * blocksizemax];
 #else
-   int* colSparsity = nullptr;
+   colSparsity = nullptr;
 #endif
 
 #ifdef TIME_SCHUR
@@ -805,29 +923,29 @@ void sLinsys::addTermToSchurComplBlocked(sData *prob, bool sparseSC,
    //                       (R)
    //     SC +=  B^T  K^-1  (A)
    //                       (C)
-   while( colpos < nxP )
+   while( colpos < nR_right )
    {
       int blocksize = 0;
 
-      for( ; colpos < nxP && blocksize < blocksizemax; colpos++ )
+      for( ; colpos < nR_right && blocksize < blocksizemax; colpos++ )
          if( nnzPerColRAC[colpos] != 0 )
             colId[blocksize++] = colpos;
 
       if( blocksize == 0 )
          break;
 
-      memset(colsBlockDense, 0, blocksize * N * sizeof(double));
+      memset(colsBlockDense, 0, blocksize * length_col * sizeof(double));
 
       if( colSparsity )
-         memset(colSparsity, 0, N * sizeof(int));
+         memset(colSparsity, 0, length_col * sizeof(int));
 
-      R.fromGetColsBlock(colId, blocksize, N, 0, colsBlockDense, colSparsity);
-      A.fromGetColsBlock(colId, blocksize, N, locnx, colsBlockDense, colSparsity);
-      C.fromGetColsBlock(colId, blocksize, N, (locnx + locmy), colsBlockDense, colSparsity);
+      border_right.R.fromGetColsBlock(colId, blocksize, length_col, 0, colsBlockDense, colSparsity);
+      border_right.A.fromGetColsBlock(colId, blocksize, length_col, mR_right, colsBlockDense, colSparsity);
+      border_right.C.fromGetColsBlock(colId, blocksize, length_col, (mR_right + mA_right), colsBlockDense, colSparsity);
 
       solver->solve(blocksize, colsBlockDense, colSparsity);
 
-      multLeftSchurComplBlocked(prob, colsBlockDense, colId, blocksize, sparseSC, SC);
+      addLeftBorderTimesDenseColsToResTransp( border_left_transp, colsBlockDense, colId, length_col, blocksize, sparse_res, sym_res, result);
    }
 
 #ifdef TIME_SCHUR
@@ -843,17 +961,16 @@ void sLinsys::addTermToSchurComplBlocked(sData *prob, bool sparseSC,
       //     SC +=  B^T  K^-1  (0  )
       //                       (0  )
 
-      SimpleVectorBase<int> nnzPerColFt(locmyl);
-      F.addNnzPerRow(nnzPerColFt);
+      SimpleVectorBase<int> nnzPerColFt(nF_right);
+      border_right.F.addNnzPerCol(nnzPerColFt);
 
       colpos = 0;
-
       // do block-wise multiplication for columns of F^T part
-      while( colpos < locmyl )
+      while( colpos < nF_right )
       {
          int blocksize = 0;
 
-         for( ; colpos < locmyl && blocksize < blocksizemax; colpos++ )
+         for( ; colpos < nF_right && blocksize < blocksizemax; colpos++ )
             if( nnzPerColFt[colpos] != 0 )
                colId[blocksize++] = colpos;
 
@@ -861,19 +978,19 @@ void sLinsys::addTermToSchurComplBlocked(sData *prob, bool sparseSC,
             break;
 
          if( colSparsity )
-            memset(colSparsity, 0, N * sizeof(int));
+            memset(colSparsity, 0, length_col * sizeof(int));
 
-         memset(colsBlockDense, 0, blocksize * N * sizeof(double));
+         memset(colsBlockDense, 0, blocksize * length_col * sizeof(double));
 
          // get column block from Ft (i.e., row block from F)
-         F.fromGetRowsBlock(colId, blocksize, N, 0, colsBlockDense, colSparsity);
+         border_right.F.fromGetColsBlock(colId, blocksize, length_col, 0, colsBlockDense, colSparsity);
 
          solver->solve(blocksize, colsBlockDense, colSparsity);
 
          for( int i = 0; i < blocksize; i++ )
-            colId[i] += nxMyP;
+            colId[i] += (m_res - nF_right - nG_right);
 
-         multLeftSchurComplBlocked(prob, colsBlockDense, colId, blocksize, sparseSC, SC);
+         addLeftBorderTimesDenseColsToResTransp( border_left_transp, colsBlockDense, colId, length_col, blocksize, sparse_res, sym_res, result);
       }
    }
 
@@ -884,17 +1001,17 @@ void sLinsys::addTermToSchurComplBlocked(sData *prob, bool sparseSC,
       //     SC +=  B^T  K^-1  (0  )
       //                       (0  )
 
-      SimpleVectorBase<int> nnzPerColGt(locmzl);
-      G.addNnzPerRow(nnzPerColGt);
+      SimpleVectorBase<int> nnzPerColGt(nG_right);
+      border_right.G.addNnzPerCol(nnzPerColGt);
 
       colpos = 0;
 
       // do block-wise multiplication for columns of G^T part
-      while( colpos < locmzl )
+      while( colpos < nG_right )
       {
          int blocksize = 0;
 
-         for( ; colpos < locmzl && blocksize < blocksizemax; colpos++ )
+         for( ; colpos < nG_right && blocksize < blocksizemax; colpos++ )
             if( nnzPerColGt[colpos] != 0 )
                colId[blocksize++] = colpos;
 
@@ -902,18 +1019,18 @@ void sLinsys::addTermToSchurComplBlocked(sData *prob, bool sparseSC,
             break;
 
          if( colSparsity )
-            memset(colSparsity, 0, N * sizeof(int));
+            memset(colSparsity, 0, length_col * sizeof(int));
 
-         memset(colsBlockDense, 0, blocksize * N * sizeof(double));
+         memset(colsBlockDense, 0, blocksize * length_col * sizeof(double));
 
-         G.fromGetRowsBlock(colId, blocksize, N, 0, colsBlockDense, colSparsity);
+         border_right.G.fromGetColsBlock(colId, blocksize, length_col, 0, colsBlockDense, colSparsity);
 
          solver->solve(blocksize, colsBlockDense, colSparsity);
 
          for( int i = 0; i < blocksize; i++ )
-             colId[i] += nxMyMzP;
+             colId[i] += (m_res - nG_right);
 
-          multLeftSchurComplBlocked(prob, colsBlockDense, colId, blocksize, sparseSC, SC);
+         addLeftBorderTimesDenseColsToResTransp( border_left_transp, colsBlockDense, colId, length_col, blocksize, sparse_res, sym_res, result);
       }
    }
 
@@ -934,265 +1051,391 @@ void sLinsys::addTermToSchurComplBlocked(sData *prob, bool sparseSC,
 #endif
 }
 
-
-#include <set>
-#include <algorithm>
-
-// we load the calculated columns into rows of out
-// to match the column-major scalapack format
-
-void sLinsys::addColsToDenseSchurCompl(sData *prob, 
-				       DenseGenMatrix& out, 
-				       int startcol, int endcol) 
+void sLinsys::addBiTLeftKiDenseToResBlockedParallelSolvers( bool sparse_res, bool sym_res, const BorderBiBlock& border_left_transp,
+      /* const */ DenseGenMatrix& BT, DoubleMatrix& result)
 {
-  SparseGenMatrix& A = prob->getLocalA();
-  SparseGenMatrix& C = prob->getLocalC();
-  SparseGenMatrix& R = prob->getLocalCrossHessian();
+   int m_res, n_res; result.getSize(m_res, n_res);
+   assert( m_res >= 0 && n_res >= 0 );
+   if( sym_res )
+      assert( m_res == n_res );
 
-  int ncols = endcol-startcol;
-  int N, nxP, ncols_t, N_out;
-  A.getSize(N, nxP); assert(N==locmy);
-  out.getSize(ncols_t, N_out); 
-  assert(N_out == nxP);
-  assert(endcol <= nxP &&  ncols_t >= ncols);
+   int mB, nB; BT.getSize(mB, nB);
 
-  if(nxP==-1) C.getSize(N,nxP);
-  //if(nxP==-1) nxP = NP;
+   assert(nThreads >= 1);
 
-  N = locnx+locmy+locmz;
-  DenseGenMatrix cols(ncols,N);
-  bool allzero = true;
-  memset(cols[0],0,N*ncols*sizeof(double));
+   int * col_id_cont = new int[blocksizemax * n_solvers];
 
-  R.getStorageRef().fromGetColBlock(startcol, &cols[0][0],
-				    N, endcol-startcol, allzero);
-  A.getStorageRef().fromGetColBlock(startcol, &cols[0][locnx], 
-				    N, endcol-startcol, allzero);
-  C.getStorageRef().fromGetColBlock(startcol, &cols[0][locnx+locmy], 
-				    N, endcol-startcol, allzero);
+#ifdef TIME_SCHUR
+   const double t_start = omp_get_wtime();
+#endif
 
-  //int mype; MPI_Comm_rank(MPI_COMM_WORLD, &mype);
-  //printf("solving with multiple RHS %d \n", mype);	
-  solver->solve(cols);
-  //printf("done solving %d \n", mype);
-  
-  
-  const int blocksize = 20;
-  
-  for (int it=0; it < ncols; it += blocksize) {
-    int end = MIN(it+blocksize,ncols);
-    int numcols = end-it;
-    assert(false); //add Rt*x -- and test the code
-    // SC-=At*y
-    A.getStorageRef().transMultMat( 1.0, out[it], numcols, N_out,  
-				  -1.0, &cols[it][locnx], N);
-    // SC-=Ct*z
-    C.getStorageRef().transMultMat( 1.0, out[it], numcols, N_out,
-				  -1.0, &cols[it][locnx+locmy], N);
-  }
-  
+   //
+   //     res +=  B^T  K^-1 B
+   //
+   const int chunks = std::ceil( static_cast<double>(mB) / blocksizemax );
 
-}
-
-
-
-// adds only lower triangular elements to out
-
-void sLinsys::symAddColsToDenseSchurCompl(sData *prob, 
-				       double *out, 
-				       int startcol, int endcol) 
-{
-  SparseGenMatrix& A = prob->getLocalA();
-  SparseGenMatrix& C = prob->getLocalC();
-
-  int N, nxP;
-  A.getSize(N, nxP); assert(N==locmy);
-  //out.getSize(ncols, N); assert(N == nxP);
-  assert(endcol <= nxP);
-
-  if(nxP==-1) C.getSize(N,nxP);
-//  if(nxP==-1) {assert(false); nxP = NP;} //petra - found that NP may be unitialized; initialized NP (to remove the compile warning) but added an assert
-
-  N = locnx+locmy+locmz;
-
-  const int BLOCKSIZE = 40;
-  
-  DenseGenMatrix cols(BLOCKSIZE,N);
-  int outi = 0;
-  
-
-  for (int col = startcol; col < endcol; col += BLOCKSIZE) {
-    int ecol = MIN(col+BLOCKSIZE,endcol);
-    int nbcols = ecol-col;
-    
-    
-    memset(cols[0],0,BLOCKSIZE*N*sizeof(double));
-    
- 
-    bool allzero = true;
-    assert(false); //! code needs to consider the cross Hessian; fixme
-    A.getStorageRef().fromGetColBlock(col, &cols[0][locnx], N, nbcols, allzero);
-    C.getStorageRef().fromGetColBlock(col, &cols[0][locnx+locmy], N, nbcols, allzero);
-    
-    if (!allzero) {
-      solver->solve(cols);
-      
-      A.getStorageRef().transMultMatLower(out+outi, nbcols, col,
-					-1.0, &cols[0][locnx], N);
-      C.getStorageRef().transMultMatLower(out+outi, nbcols, col,
-					  -1.0, &cols[0][locnx+locmy], N); 
-    }
-    for (int c = col; c < ecol; c++) {
-      outi += nxP-c;
-    }
-  }
-}
-
-void sLinsys:: multLeftSparseSchurComplBlocked(/*const*/sData *prob, /*const*/double* colsBlockDense,
-      const int* colId, int blocksize, SparseSymMatrix& SC)
-{
-   const int withF = (locmyl > 0);
-   const int withG = (locmzl > 0);
-   const int N = locnx + locmy + locmz;
-   const int NP = SC.size();
-   const int nxMyP = NP - locmyl - locmzl;
-   const int nxMyMzP = NP - locmzl;
-
-   SparseGenMatrix& A = prob->getLocalA();
-   SparseGenMatrix& C = prob->getLocalC();
-   SparseGenMatrix& F = prob->getLocalF();
-   SparseGenMatrix& G = prob->getLocalG();
-   SparseGenMatrix& R = prob->getLocalCrossHessian();
-
-   // multiply each column with left factor of SC
-   // todo: #pragma omp parallel for schedule(dynamic, 10)
-   for( int it_col = 0; it_col < blocksize; it_col++ )
+   #pragma omp parallel for schedule(dynamic, 1) num_threads(n_solvers)
+   for( int i = 0; i < chunks; i++ )
    {
-      double* const col = &colsBlockDense[it_col * N];
-      const int row_sc = colId[it_col];
+      const int actual_blocksize = std::min( (i + 1) * blocksizemax, mB) - i * blocksizemax;
 
-      // SC+=R^T*x
-      R.transmultMatSymUpper(1.0, SC, -1.0, &col[0], row_sc, 0);
+      const int id = omp_get_thread_num();
 
-      // SC+=A^T*y
-      A.transmultMatSymUpper(1.0, SC, -1.0, &col[locnx], row_sc, 0);
+      int * colId_loc = col_id_cont + id * blocksizemax;
 
-      // SC+=C^T*z
-      C.transmultMatSymUpper(1.0, SC, -1.0, &col[locnx + locmy], row_sc, 0);
+      for( int j = 0; j < actual_blocksize; ++j )
+            colId_loc[j] = j + i * blocksizemax;
 
-      // do we have linking equality constraints? If so, set SC+=F*x
-      if( withF )
-         F.multMatSymUpper(1.0, SC, -1.0, &col[0], row_sc, nxMyP);
+      double* colsBlockDense_loc = BT[ i * blocksizemax ];
 
-      // do we have linking inequality constraints? If so, set SC+=G*x
-      if( withG )
-         G.multMatSymUpper(1.0, SC, -1.0, &col[0], row_sc, nxMyMzP);
+      solvers_blocked[id]->solve(actual_blocksize, colsBlockDense_loc, nullptr);
+
+      addLeftBorderTimesDenseColsToResTransp(border_left_transp, colsBlockDense_loc, colId_loc, nB, actual_blocksize, sparse_res, sym_res, result);
+   }
+
+#ifdef TIME_SCHUR
+   const double t_end = omp_get_wtime();
+   std::cout << "t_end - t_start:" << (t_end - t_start) << std::endl;
+   assert(0);
+#endif
+}
+
+
+void sLinsys::addBiTLeftKiBiRightToResBlockedParallelSolvers( bool sparse_res, bool sym_res, const BorderBiBlock& border_left_transp,
+      /* const */ BorderBiBlock& border_right, DoubleMatrix& result)
+{
+   int m_res, n_res; result.getSize(m_res, n_res);
+   assert( m_res >= 0 && n_res >= 0 );
+   if( sym_res )
+      assert( m_res == n_res );
+
+   int mR_right, nR_right; border_right.R.getSize(mR_right, nR_right);
+
+   int mA_right, nA_right; border_right.A.getSize(mA_right, nA_right);
+   assert( nR_right == nA_right);
+
+   int mC_right, nC_right; border_right.C.getSize(mC_right, nC_right);
+   assert( nR_right == nC_right);
+
+   int mF_right, nF_right; border_right.F.getSize(mF_right, nF_right);
+   assert( mR_right == mF_right );
+
+   int mG_right, nG_right; border_right.G.getSize(mG_right, nG_right);
+   assert( mR_right == mG_right );
+
+   assert( nR_right + nF_right + nG_right <= m_res);
+
+   SimpleVectorBase<int> nnzPerColRAC(nR_right);
+
+   border_right.R.addNnzPerCol(nnzPerColRAC);
+   border_right.A.addNnzPerCol(nnzPerColRAC);
+   border_right.C.addNnzPerCol(nnzPerColRAC);
+
+   const int withF = ( nF_right > 0 );
+   const int withG = ( nG_right > 0 );
+   const int length_col = mR_right + mA_right + mC_right;
+
+   assert(nThreads >= 1);
+
+   if( colsBlockDense == nullptr )
+      colsBlockDense = new double[blocksizemax * length_col * n_solvers];
+
+   if( colId == nullptr )
+      colId = new int[blocksizemax * n_solvers];
+
+   // indicating whether a right hand side is zero - deactivated since problems in Pardiso
+#if 0
+   if( colSparsity == nullptr )
+      colSparsity = new int[length_col * blocksizemax * n_solvers];
+#else
+   colSparsity = nullptr;
+#endif
+
+#ifdef TIME_SCHUR
+   const double t_start = omp_get_wtime();
+#endif
+
+
+   //                       (R)
+   //     SC +=  B^T  K^-1  (A)
+   //                       (C)
+   const int chunks_RAC = std::ceil( static_cast<double>(nR_right) / blocksizemax );
+
+   #pragma omp parallel for schedule(dynamic, 1) num_threads(n_solvers)
+   for( int i = 0; i < chunks_RAC; i++ )
+   {
+      const int actual_blocksize = std::min( (i + 1) * blocksizemax, nR_right) - i * blocksizemax;
+
+      int nrhs = 0;
+      const int id = omp_get_thread_num();
+
+      int * colId_loc = colId + id * blocksizemax;
+
+      for( int j = 0; j < actual_blocksize; ++j )
+         if( nnzPerColRAC[j + i * blocksizemax] != 0 )
+            colId_loc[nrhs++] = j + i * blocksizemax;
+
+      if( nrhs == 0 )
+         continue;
+
+      double* colsBlockDense_loc = colsBlockDense + id * length_col * blocksizemax;
+      memset(colsBlockDense_loc, 0, blocksizemax * length_col * sizeof(double));
+
+      int* colSparsity_loc = nullptr;
+      if( colSparsity )
+         colSparsity_loc = colSparsity + id * length_col * blocksizemax;
+
+      border_right.R.fromGetColsBlock(colId_loc, nrhs, length_col, 0, colsBlockDense_loc, colSparsity_loc);
+      border_right.A.fromGetColsBlock(colId_loc, nrhs, length_col, mR_right, colsBlockDense_loc, colSparsity_loc);
+      border_right.C.fromGetColsBlock(colId_loc, nrhs, length_col, (mR_right + mA_right), colsBlockDense_loc, colSparsity_loc);
+
+      solvers_blocked[id]->solve(nrhs, colsBlockDense_loc, colSparsity_loc);
+
+      addLeftBorderTimesDenseColsToResTransp(border_left_transp, colsBlockDense_loc, colId_loc, length_col, nrhs, sparse_res, sym_res, result);
+   }
+
+#ifdef TIME_SCHUR
+   const double t_end = omp_get_wtime();
+   std::cout << "t_end - t_start:" << (t_end - t_start) << std::endl;
+   assert(0);
+#endif
+
+   // do we have linking equality constraints?
+   if( withF )
+   {
+      //                       (F^T)
+      //     SC +=  B^T  K^-1  (0  )
+      //                       (0  )
+
+      SimpleVectorBase<int> nnzPerColFt(nF_right);
+      border_right.F.addNnzPerCol(nnzPerColFt);
+
+      const int chunks_F = std::ceil( static_cast<double>(nF_right) / blocksizemax );
+
+      // do block-wise multiplication for columns of F^T part
+      #pragma omp parallel for schedule(dynamic, 1) num_threads(n_solvers)
+      for(int i = 0; i < chunks_F; ++i )
+      {
+         const int actual_blocksize = std::min( (i + 1) * blocksizemax, nF_right) - i * blocksizemax;
+
+         int nrhs = 0;
+         const int id = omp_get_thread_num();
+
+         int * colId_loc = colId + id * blocksizemax;
+
+         for( int j = 0; j < actual_blocksize; ++j )
+            if( nnzPerColFt[j + i * blocksizemax] != 0 )
+               colId_loc[nrhs++] = j + i * blocksizemax;
+
+         if( nrhs == 0 )
+            continue;
+
+         double* colsBlockDense_loc = colsBlockDense + id * length_col * blocksizemax;
+         memset(colsBlockDense_loc, 0, blocksizemax * length_col * sizeof(double));
+
+         int* colSparsity_loc = nullptr;
+         if( colSparsity )
+            colSparsity_loc = colSparsity + id * length_col * blocksizemax;
+
+         // get column block from Ft (i.e., row block from F)
+         border_right.F.fromGetColsBlock(colId_loc, nrhs, length_col, 0, colsBlockDense_loc, colSparsity_loc);
+
+         solvers_blocked[id]->solve(nrhs, colsBlockDense_loc, colSparsity_loc);
+
+         for( int j = 0; j < nrhs; ++j )
+            colId_loc[j] += m_res - nF_right - nG_right;
+
+         addLeftBorderTimesDenseColsToResTransp(border_left_transp, colsBlockDense_loc, colId_loc, length_col, nrhs, sparse_res, sym_res, result);
+      }
+   }
+
+   // do we have linking inequality constraints?
+   if( withG )
+   {
+      //                       (G^T)
+      //     SC +=  B^T  K^-1  (0  )
+      //                       (0  )
+
+      SimpleVectorBase<int> nnzPerColGt(nG_right);
+      border_right.G.addNnzPerCol( nnzPerColGt );
+
+      const int chunks_G = std::ceil( static_cast<double>(nG_right) / blocksizemax );
+
+      // do block-wise multiplication for columns of G^T part
+      #pragma omp parallel for schedule(dynamic, 1) num_threads(n_solvers)
+      for( int i = 0; i < chunks_G; ++i )
+      {
+         const int actual_blocksize = std::min( (i + 1) * blocksizemax, nG_right) - i * blocksizemax;
+
+         int nrhs = 0;
+         const int id = omp_get_thread_num();
+
+         int * colId_loc = colId + id * blocksizemax;
+
+         for( int j = 0; j < actual_blocksize; ++j )
+            if( nnzPerColGt[j + i * blocksizemax] != 0 )
+               colId_loc[nrhs++] = j + i * blocksizemax;
+
+         if( nrhs == 0 )
+            continue;
+
+         double* colsBlockDense_loc = colsBlockDense + id * length_col * blocksizemax;
+         memset(colsBlockDense_loc, 0, blocksizemax * length_col * sizeof(double));
+
+         int* colSparsity_loc = nullptr;
+         if( colSparsity )
+            colSparsity_loc = colSparsity + id * length_col * blocksizemax;
+
+         border_right.G.fromGetColsBlock(colId_loc, nrhs, length_col, 0, colsBlockDense_loc, colSparsity_loc);
+
+         solvers_blocked[id]->solve(nrhs, colsBlockDense_loc, colSparsity_loc);
+
+         for( int j = 0; j < nrhs; ++j )
+            colId_loc[j] += m_res - nG_right;
+
+         addLeftBorderTimesDenseColsToResTransp(border_left_transp, colsBlockDense_loc, colId_loc, length_col, nrhs, sparse_res, sym_res, result);
+      }
+   }
+
+#if 0
+   // debug stuff
+   const int myrank = PIPS_MPIgetRank();
+
+   if( myrank == 0 )
+   {
+      static int iteration = 0;
+      ofstream myfile;
+      char filename[50];
+      sprintf(filename, "../blocked_%d_%d.txt", myrank, iteration);
+      myfile.open(filename);
+      iteration++;
+      SC.writeToStream(myfile); // todo write out in each iteration with global counter and MPI rank!
+      myfile.close();
+
+      assert(0);
+   }
+#endif
+}
+
+void sLinsys::addLeftBorderTimesDenseColsToResTranspSparse( const BorderBiBlock& border_left, const double* cols,
+      const int* cols_id, int length_col, int n_cols, SparseSymMatrix& res) const
+{
+   /*                  [ R A C ]
+    * compute res^T += [ 0 0 0 ] * cols = border_left * cols
+    *                  [ F 0 0 ]
+    *                  [ G 0 0 ]
+    *  the size of the zero rows in border_left is determined by res and can be zero
+    */
+
+   int mR, nR; border_left.R.getSize(mR, nR);
+   int mA, nA; border_left.A.getSize(mA, nA);
+   int mC, nC; border_left.C.getSize(mC, nC);
+   int mF, nF; border_left.F.getSize(mF, nF);
+   int mG, nG; border_left.G.getSize(mG, nG);
+   assert( mR == mA && mA == mC );
+   assert( nF == nG && nF == nR );
+   assert( length_col == nR + nA + nC );
+
+   int mRes, nRes; res.getSize(mRes, nRes);
+   assert( mRes == nRes );
+   assert( nRes >= mR + mF + mG );
+
+   // multiply each column with left_border and add if to res
+   // todo: #pragma omp parallel for schedule(dynamic, 10)
+   for( int it_col = 0; it_col < n_cols; it_col++ )
+   {
+      const double* const col = &cols[it_col * length_col];
+      const int row_res = cols_id[it_col];
+
+      assert( row_res < mRes );
+      border_left.R.multMatSymUpper(1.0, res, -1.0, &col[0], row_res, 0);
+
+      border_left.A.multMatSymUpper(1.0, res, -1.0, &col[nR], row_res, 0);
+
+      border_left.C.multMatSymUpper(1.0, res, -1.0, &col[nR + nA], row_res, 0);
+
+      if( mF > 0 )
+         border_left.F.multMatSymUpper(1.0, res, -1.0, &col[0], row_res, nRes - mF - mG);
+
+      if( mG > 0 )
+         border_left.G.multMatSymUpper(1.0, res, -1.0, &col[0], row_res, nRes - mG);
    }
 }
 
-void sLinsys:: multLeftDenseSchurComplBlocked(/*const*/sData *prob, /*const*/double* colsBlockDense,
-      const int* colId, int blocksize, DenseSymMatrix& SC)
+void sLinsys::addLeftBorderTimesDenseColsToResTranspDense( const BorderBiBlock& border_left, const double* cols,
+      const int* cols_id, int length_col, int n_cols, int m_rows_res, int n_cols_res, double** res) const
 {
-   const int withF = (locmyl > 0);
-   const int withG = (locmzl > 0);
-   const int N = locnx + locmy + locmz;
-   const int NP = SC.size();
-   const int nxMyP = NP - locmyl - locmzl;
-   const int nxMyMzP = NP - locmzl;
+   /*                  [ R A C ]
+    * compute res^T += [ 0 0 0 ] * colsBlockDense = border_left * colsBlockDense
+    *                  [ F 0 0 ]
+    *                  [ G 0 0 ]
+    *
+    *  cols lie as rows in storage
+    *  the size of the zero rows in border_left is determined by res and can be zero
+    */
 
-   SparseGenMatrix& A = prob->getLocalA();
-   SparseGenMatrix& C = prob->getLocalC();
-   SparseGenMatrix& F = prob->getLocalF();
-   SparseGenMatrix& G = prob->getLocalG();
-   SparseGenMatrix& R = prob->getLocalCrossHessian();
+   int mR, nR; border_left.R.getSize(mR, nR);
+   int mA, nA; border_left.A.getSize(mA, nA);
+   int mC, nC; border_left.C.getSize(mC, nC);
+   int mF, nF; border_left.F.getSize(mF, nF);
+   int mG, nG; border_left.G.getSize(mG, nG);
+
+   assert( mR == mA && mA == mC );
+   assert( nF == nG && nF == nR );
+   assert( length_col == nR + nA + nC );
+
+   assert( n_cols_res >= 1 );
+   assert( n_cols_res >= mR + mF + mG );
 
    // multiply each column with left factor of SC todo add OMP
-   for( int it_col = 0; it_col < blocksize; it_col++ )
+   for( int it_col = 0; it_col < n_cols; it_col++ )
    {
-      double* const col = &colsBlockDense[it_col * N];
-      const int row_sc = colId[it_col];
+      const double* const col = &cols[it_col * length_col];
+      const int row_res = cols_id[it_col];
+      assert( row_res < m_rows_res );
 
-      // SC+=R^T*x
-      R.transMult(1.0, &SC[row_sc][0], 1, -1.0, &col[0], 1);
+      border_left.R.mult(1.0, &res[row_res][0], 1, -1.0, &col[0], 1);
+      border_left.A.mult(1.0, &res[row_res][0], 1, -1.0, &col[nR], 1);
+      border_left.C.mult(1.0, &res[row_res][0], 1, -1.0, &col[nR + nA], 1);
 
-      // SC+=A^T*y
-      A.transMult(1.0, &SC[row_sc][0], 1, -1.0, &col[locnx], 1);
-
-      // SC+=C^T*z
-      C.transMult(1.0, &SC[row_sc][0], 1, -1.0, &col[locnx + locmy], 1);
-
-      // do we have linking equality constraints? If so, set SC+=F*x
-      if( withF )
-         F.mult(1.0, &SC[row_sc][nxMyP], 1, -1.0, &col[0], 1);
-
-      // do we have linking inequality constraints? If so, set SC+=G*x
-      if( withG )
-         G.mult(1.0, &SC[row_sc][nxMyMzP], 1, -1.0, &col[0], 1);
+      border_left.F.mult(1.0, &res[row_res][n_cols_res - mF - mG], 1, -1.0, &col[0], 1);
+      border_left.G.mult(1.0, &res[row_res][n_cols_res - mG], 1, -1.0, &col[0], 1);
    }
 }
 
-void sLinsys::multLeftSchurComplBlocked(/*const*/sData* prob, /*const*/double* colsBlockDense,
-      const int* colId, int blocksize, bool sparseSC, SymMatrix& SC)
+void sLinsys::addLeftBorderTimesDenseColsToResTransp( const BorderBiBlock& border_left, const double* cols,
+      const int* cols_id, int length_col, int blocksize, bool sparse_res, bool sym_res, DoubleMatrix& res) const
 {
-   assert(colId && prob && colsBlockDense);
+   assert(cols_id && cols);
 
-   if( sparseSC )
+   if( sparse_res )
    {
-      SparseSymMatrix& SC_sparse = dynamic_cast<SparseSymMatrix&>(SC);
-      multLeftSparseSchurComplBlocked(prob, colsBlockDense, colId, blocksize, SC_sparse);
+      assert( sym_res );
+      SparseSymMatrix& res_sparse = dynamic_cast<SparseSymMatrix&>(res);
+      addLeftBorderTimesDenseColsToResTranspSparse(border_left, cols, cols_id, length_col, blocksize, res_sparse);
    }
    else
    {
-      DenseSymMatrix& SC_dense = dynamic_cast<DenseSymMatrix&>(SC);
-      multLeftDenseSchurComplBlocked(prob, colsBlockDense, colId, blocksize, SC_dense);
+      double** res_array;
+      int res_ncols;
+      int res_mrows;
+
+      if( sym_res )
+      {
+         DenseSymMatrix& res_dense = dynamic_cast<DenseSymMatrix&>(res);
+         res_array = res_dense.mStorage->M;
+         res_ncols = res_dense.size();
+         res_mrows = res_dense.size();
+      }
+      else
+      {
+         DenseGenMatrix& res_dense = dynamic_cast<DenseGenMatrix&>(res);
+         res_array = res_dense.mStorage->M;
+         res_ncols = res_dense.mStorage->n;
+         res_mrows = res_dense.mStorage->m;
+      }
+
+      addLeftBorderTimesDenseColsToResTranspDense(border_left, cols, cols_id, length_col, blocksize, res_mrows, res_ncols, res_array);
    }
+
 }
-
-/*
-
-void sLinsys::symAddColsToDenseSchurCompl(sData *prob, 
-				       double *out, 
-				       int startcol, int endcol) 
-{
-  SparseGenMatrix& A = prob->getLocalA();
-  SparseGenMatrix& C = prob->getLocalC();
-
-  int N, nxP, NP, ncols;
-  A.getSize(N, nxP); assert(N==locmy);
-  N = nxP;
-  //out.getSize(ncols, N); assert(N == nxP);
-  assert(endcol <= nxP);
-
-  if(nxP==-1) C.getSize(N,nxP);
-  if(nxP==-1) nxP = NP;
-
-  N = locnx+locmy+locmz;
-  SimpleVector col(N);
-  int outi = 0;
-
-  for(int it=startcol; it<endcol; it++) {
-    
-    double* pcol = &col[0];
-    for(int it1=0; it1<locnx; it1++) pcol[it1]=0.0;
-
-    A.fromGetDense(0, it, &col[locnx],  1, locmy, 1);    
-    C.fromGetDense(0, it, &col[locnx+locmy], 1, locmz, 1);
-
-    solver->solve(col);
-
-    //here we have colGi = inv(H_i)* it-th col of Gi^t
-    
-    //now do colSC = Gi * inv(H_i)* it-th col of Gi^t
-    //for(int it1=0; it1<locnx; it1++) pcol[it1]=0.0;
-    
-    // SC-=At*y
-    A.getStorageRef().transMultLower( 1.0, out+outi,
-                        -1.0, &col[locnx], it);
-    // SC-=Ct*z
-    C.getStorageRef().transMultLower( 1.0, out+outi, 
-                        -1.0, &col[locnx+locmy], it);
-
-    int nelts = nxP-it;
-    outi += nelts;
-  }
-}*/

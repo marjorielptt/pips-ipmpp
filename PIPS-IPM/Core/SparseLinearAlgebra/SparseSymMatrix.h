@@ -11,6 +11,8 @@
 #include "OoqpVector.h"
 #include "SparseSymMatrixHandle.h"
 
+class SparseGenMatrix;
+
 /** Represents sparse symmetric matrices stored in
  *  row-major Harwell-Boeing format.
  *  @ingroup SparseLinearAlgebra
@@ -19,13 +21,17 @@ class SparseSymMatrix : public SymMatrix {
   SparseStorageHandle mStorage;
 public:
   SparseSymMatrix();
+  SparseSymMatrix( const SparseSymMatrix& mat );
+
   SparseSymMatrix( int size, int nnz, bool isLower = true );
   SparseSymMatrix( int size, int nnz,
 		   int krowM[], int jcolM[], double M[], int deleteElts = 0, bool isLower = true);
-  //SparseSymMatrix(const std::vector<SparseSymMatrix*> &blocks); not needed anymore; cpetra
+  SparseSymMatrix( SparseStorage* m_storage, bool is_lower_ );
 
   SparseStorage&  getStorageRef() { return *mStorage; }
+  const SparseStorage&  getStorageRef() const { return *mStorage; }
   SparseStorageHandle  getStorageHandle() { return mStorage; }
+  const SparseStorageHandle  getStorageHandle() const { return mStorage; }
 
   // is lower part of matrix stored? (otherwise upper part is stored)
   const bool isLower;
@@ -33,6 +39,10 @@ public:
   int * krowM() { return mStorage->krowM; }
   int * jcolM() { return mStorage->jcolM; }
   double * M() { return mStorage->M; }
+
+  const int* krowM() const { return mStorage->krowM; }
+  const int* jcolM() const { return mStorage->jcolM; }
+  const double* M() const { return mStorage->M; }
 
   virtual int isKindOf( int type ) const;
 
@@ -43,9 +53,9 @@ public:
   virtual void fromGetSpRow( int row, int col,
 			     double A[], int lenA, int jcolA[], int& nnz,
 			     int colExtent, int& info );
-  virtual void SymmetricScale ( OoqpVector& vec );
-  virtual void ColumnScale ( OoqpVector& vec );
-  virtual void RowScale ( OoqpVector& vec );
+  void symmetricScale ( const OoqpVector& vec ) override;
+  void columnScale ( const OoqpVector& vec ) override;
+  void rowScale ( const OoqpVector& vec ) override;
   virtual void scalarMult( double num);
 
   virtual void symAtPutSpRow( int col, double A[], int lenA, int jcolA[],
@@ -55,10 +65,10 @@ public:
 
   void getSize( long long& m, long long& n ) const override;
   void getSize( int& m, int& n ) const override;
-  virtual long long size();
+  long long size() const override;
 
-  virtual void getDiagonal( OoqpVector& vec );
-  virtual void setToDiagonal( OoqpVector& vec );
+  void getDiagonal( OoqpVector& vec ) override;
+  void setToDiagonal( const OoqpVector& vec ) override;
 
   virtual void symAtPutSubmatrix( int destRow, int destCol, DoubleMatrix& M,
 				  int srcRow, int srcCol,
@@ -76,6 +86,7 @@ public:
                            double alpha,  const OoqpVector& x ) const override;
 
   double abmaxnorm() const override;
+  double abminnormNonZero( double tol = 1e-30 ) const override;
 
   void writeToStream( std::ostream& out ) const override;
   void writeToStreamDense( std::ostream& out ) const override;
@@ -105,6 +116,7 @@ public:
 
   void getSparseTriplet_fortran2fortran(int*& irn, int*& jcn, double*& val) const;
 
+  virtual SparseGenMatrix* shaveSymLeftBottom( int n_vars );
 
   virtual ~SparseSymMatrix() {};
 };

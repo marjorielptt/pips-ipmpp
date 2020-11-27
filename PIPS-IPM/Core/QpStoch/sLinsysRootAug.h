@@ -14,39 +14,40 @@ class sData;
  * ROOT (= NON-leaf) linear system in reduced augmented form
  */
 class sLinsysRootAug : public sLinsysRoot {
- protected:
-  sLinsysRootAug() {};
 
-  virtual SymMatrix*   createKKT     (sData* prob);
-  virtual DoubleLinearSolver* 
-                       createSolver  (sData* prob, 
-				      SymMatrix* kktmat);
-
-  //virtual void         createChildren(sData* prob) 
-  //{sLinsysRootAug::createChildren(prob);};
  public:
 
   sLinsysRootAug(sFactory * factory_, sData * prob_);
   sLinsysRootAug(sFactory* factory,
+       sTree* tree_,
 		 sData* prob_,				    
 		 OoqpVector* dd_, OoqpVector* dq_, 
 		 OoqpVector* nomegaInv_,
 		 OoqpVector* rhs_);
   virtual ~sLinsysRootAug();
 
- public:
   void finalizeKKT( sData* prob, Variables* vars) override;
   void finalizeKKTdist(sData* prob) override;
 
+  void Lsolve(sData *prob, OoqpVector& x) override;
+  void Dsolve(sData *prob, OoqpVector& x) override;
+  void Ltsolve(sData *prob, OoqpVector& x) override;
+
  protected:
+  virtual SymMatrix* createKKT (sData* prob);
+  virtual DoubleLinearSolver* createSolver (sData* prob, SymMatrix* kktmat);
+  void assembleLocalKKT( sData* prob ) override;
   void solveReduced( sData *prob, SimpleVector& b) override;
   void solveReducedLinkCons( sData *prob, SimpleVector& b) override;
+  void addInnerToHierarchicalSchurComplement( DenseSymMatrix& schur_comp, sData* data_border ) override;
 
  private:
   void finalizeKKTdense( sData* prob, Variables* vars);
   void finalizeKKTsparse( sData* prob, Variables* vars);
   void solveWithIterRef( sData *prob, SimpleVector& b);
   void solveWithBiCGStab( sData *prob, SimpleVector& b);
+
+  void DsolveHierarchyBorder( DenseGenMatrix& b );
 
   // add specified columns of given matrix Ht (either Ft or Gt) to Schur complement
   void addLinkConsBlock0Matrix( sData *prob, SparseGenMatrix& Ht, int nHtOffsetCols, int nKktOffsetCols, int startCol, int endCol);

@@ -10,6 +10,7 @@
 #include "DenseGenMatrixHandle.h"
 
 class DoubleLinearSolver;
+class SparseGenMatrix;
 
 /** A class of dense, non-symmetric, possibly non-square, matrices.
  *  @ingroup DenseLinearAlgebra
@@ -40,7 +41,7 @@ public:
 
 
   virtual void getDiagonal( OoqpVector& vec );
-  virtual void setToDiagonal( OoqpVector& vec );
+  virtual void setToDiagonal( const OoqpVector& vec );
 
   virtual void atPutSubmatrix( int destRow, int destCol,
 			       DoubleMatrix& M,
@@ -72,12 +73,13 @@ public:
 			     double A[], int lenA, int jcolA[], int& nnz,
 			     int rowExtent, int& info );
 
-  virtual void ColumnScale( OoqpVector& vec );
-  virtual void RowScale( OoqpVector& vec );
-  virtual void SymmetricScale( OoqpVector &vec);
+  void columnScale( const OoqpVector& vec ) override;
+  void rowScale( const OoqpVector& vec ) override;
+  void symmetricScale( const OoqpVector &vec ) override;
   virtual void scalarMult( double num);
 
   double abmaxnorm() const override;
+  double abminnormNonZero( double tol = 1e-30 ) const override;
   void writeToStream( std::ostream& out ) const override;
   void writeToStreamDense( std::ostream& out ) const override;
   virtual void randomize( double alpha, double beta, double * seed );
@@ -112,6 +114,10 @@ public:
 		       DenseGenMatrix& A, int transA,
 		       DenseGenMatrix& B, int transB,
 		       double beta);
+
+  /* compute beta * res += alpha * this * mat where mat gets multiplied to the submatrix
+   * starting at mul_start and the results gets added starting at res_start */
+  void multMatAt( int mul_start, double beta, int res_start, DenseGenMatrix& res, double alpha, /* const */ SparseGenMatrix& mat ) const;
 
 };
 

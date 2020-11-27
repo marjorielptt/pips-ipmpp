@@ -32,7 +32,7 @@ public:
   void getSize( int& m, int& n ) const override;
 
   virtual void getDiagonal( OoqpVector& vec );
-  virtual void setToDiagonal( OoqpVector& vec );
+  virtual void setToDiagonal( const OoqpVector& vec );
 
   virtual void atPutDense( int row, int col, double * A, int lda,
 			   int rowExtent, int colExtent );
@@ -46,19 +46,19 @@ public:
   virtual void atAddOuterProductOf( int row, int col, double alpha,
 				    double * x, int incx, int nx );
 
-
   virtual void addToDiagonalAt( double alpha, double x[], int incx,
 				int idiag, int extent );
+
   virtual void fromGetSpRow( int row, int col,
 			     double A[], int lenA, int irowA[], int& nnz,
 			     int rowExtent, int& info );
 
+  void columnScale( const OoqpVector& vec ) override;
+  void rowScale( const OoqpVector& vec ) override;
+  void symmetricScale( const OoqpVector& vec ) override;
+  void scalarMult( double num) override;
   double abmaxnorm() const override;
-
-  virtual void ColumnScale( OoqpVector& vec );
-  virtual void RowScale( OoqpVector& vec );
-  virtual void SymmetricScale( OoqpVector& vec );
-  virtual void scalarMult( double num);
+  double abminnormNonZero( double tol = 1e-30 ) const override;
 
   virtual void atPutSpRow( int col, double A[], int lenA, int irowA[],
 			   int& info );

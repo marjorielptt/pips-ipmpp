@@ -17,6 +17,8 @@ class sTreeImpl : public sTree
 {
  public:
   sTreeImpl(stochasticInput &in, MPI_Comm comm=MPI_COMM_WORLD);
+  vector<int> idx_EqIneq_Map;
+
  private: 
   sTreeImpl(int idx, stochasticInput &in);
  public:
@@ -44,10 +46,17 @@ class sTreeImpl : public sTree
   int nx() const;
   int my() const; 
   int mz() const; 
-  int id() const; 
+  int id() const;
 
   void computeGlobalSizes();
   void loadLocalSizes();
+
+  sTree* switchToHierarchicalTree( int nx_to_shave, int myl_to_shave, int mzl_to_shave, const std::vector<int>& twoLinksStartBlockA,
+        const std::vector<int>& twoLinksStartBlockC ) override { assert( 0 && "not implemented here"); return nullptr; };
+  void splitTreeSquareRoot( const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC ) override
+  { assert( 0 && "not implemented here" ); };
+  sTree* shaveDenseBorder( int nx_to_shave, int myl_to_shave, int mzl_to_shave) override { assert( 0 && "not implemented here" ); return nullptr; };
+
  private:
   int m_id;
   stochasticInput& in;

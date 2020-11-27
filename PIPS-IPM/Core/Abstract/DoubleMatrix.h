@@ -39,15 +39,16 @@ public:
   virtual void getSize( int& m, int& n ) const = 0;
 
   virtual void getDiagonal( OoqpVector& vec ) = 0;
-  virtual void setToDiagonal( OoqpVector& vec ) = 0;
+  virtual void setToDiagonal( const OoqpVector& vec ) = 0;
 
   virtual void atPutDiagonal( int idiag, OoqpVector& x ) = 0;
   virtual void fromGetDiagonal( int idiag, OoqpVector& x ) = 0;
-  virtual void SymmetricScale ( OoqpVector& vec ) = 0;
-  virtual void ColumnScale ( OoqpVector& vec ) = 0;
-  virtual void RowScale ( OoqpVector& vec ) = 0;
+  virtual void symmetricScale ( const OoqpVector& vec ) = 0;
+  virtual void columnScale ( const OoqpVector& vec ) = 0;
+  virtual void rowScale ( const OoqpVector& vec ) = 0;
   virtual void scalarMult( double num) = 0;
   virtual double abmaxnorm() const = 0;
+  virtual double abminnormNonZero( double tol = 1e-30 ) const = 0;
   virtual ~DoubleStorage() {};
 };
 
@@ -114,6 +115,10 @@ public:
    */
   virtual double abmaxnorm() const = 0;
 
+  /** the magnitude of the element in this matrix with smallest absolute value != 0.
+   */
+  virtual double abminnormNonZero( double tol = 1e-30) const = 0;
+
   /** Write this element to a C++ stream */
   virtual void writeToStream( std::ostream& out ) const = 0;
 
@@ -122,7 +127,7 @@ public:
   /** Place the diagonal elements of this matrix in the vector vec */
   virtual void getDiagonal( OoqpVector& vec ) = 0;
   /** Set the matrix to the diagoanl matrix whose diagonal is vec */
-  virtual void setToDiagonal( OoqpVector& vec ) = 0;
+  virtual void setToDiagonal( const OoqpVector& vec ) = 0;
 
   /** Set some of the diagonal elements of this matrix.
    * @param idiag the index of the first diagonal element to be modified.
@@ -139,17 +144,17 @@ public:
    * The length of x is the number of diagonal elements to be gotten.
    * Typically x will have length less than the length of the diagonal.
    */
-  virtual void fromGetDiagonal( int idiag, OoqpVector& x )= 0;
+  virtual void fromGetDiagonal( int idiag, OoqpVector& x ) = 0;
 
   /** Get the number of rows and columns in the matrix 
    * @param m the number of rows
    * @param n the number of columns
    */
 
-  virtual void SymmetricScale ( OoqpVector& vec ) = 0;
-  virtual void ColumnScale ( OoqpVector& vec ) = 0;
-  virtual void RowScale ( OoqpVector& vec ) = 0;
-  virtual void scalarMult( double num) = 0;
+  virtual void symmetricScale ( const OoqpVector& vec ) = 0;
+  virtual void columnScale ( const OoqpVector& vec ) = 0;
+  virtual void rowScale ( const OoqpVector& vec ) = 0;
+  virtual void scalarMult( double num ) = 0;
 
   virtual void getSize( long long& m, long long& n ) const = 0;
   virtual void getSize( int& m, int& n ) const = 0;
@@ -199,7 +204,7 @@ public:
   virtual void symAtPutSpRow( int col, double A[], int lenA, int irowA[],
 			      int& info ) = 0;
   /** the size of this square matrix */
-  virtual long long size() = 0;
+  virtual long long size() const = 0;
 };
 
 /** Parent of all non-symmetric, possibly non-square, matrices.

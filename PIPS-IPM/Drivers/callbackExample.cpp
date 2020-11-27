@@ -6,6 +6,9 @@
 //#include "MehrotraStochSolver.h"
 #include "GondzioStochSolver.h"
 
+#ifdef HIERARCHICAL
+#include "sFactoryHierarchical.h"
+#endif
 
 #include "mpi.h"
 
@@ -568,30 +571,33 @@ int main(int argc, char ** argv) {
   }
 
   if( rank == 0 )
-     cout << "Using a total of " << size << " MPI processes." << endl;
+     std::cout << "Using a total of " << size << " MPI processes." << std::endl;
 
   /* use BiCGStab for outer solve */
   pips_options::setIntParameter("INNER_SC_SOLVE", 0);
-
-#if defined(WITH_MUMPS_LEAF)
+#if defined(HIERARCHICAL)
+  if( rank == 0 )
+     std::cout << "Using hierarchical approach" << std::endl;
+  PIPSIpmInterface<sFactoryHierarchical, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_GEO_STOCH, PRESOLVER_NONE);
+#elif defined(WITH_MUMPS_LEAF)
   PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE);
 #elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
   PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE);
 #else
-  PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_EQUI_STOCH, PRESOLVER_NONE);
+  PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, SCALER_GEO_STOCH, PRESOLVER_NONE);
 #endif
 
   if( rank == 0 )
-     cout << "PIPSIpmInterface created" << endl;
+     std::cout << "PIPSIpmInterface created" << std::endl;
 
   if( rank == 0 )
-     cout << "solving..." << endl;
+     std::cout << "solving..." << std::endl;
 
   pipsIpm.go();
 
   const double objective = pipsIpm.getObjective();
   if( rank == 0 )
-     cout << "solving finished ... objective value: " << objective << endl;
+     std::cout << "solving finished ... objective value: " << objective << std::endl;
 
   delete root;
 

@@ -17,8 +17,7 @@
 #include "OoqpVector.h"
 #include "DoubleMatrix.h"
 
-#include "StochTree.h"
-#include "QpGenStoch.h"
+#include "sFactory.h"
 #include "StochResourcesMonitor.h"
 #include "StochOptions.h"
 
@@ -85,7 +84,11 @@ GondzioStochSolver::GondzioStochSolver( ProblemFormulation * opt, Data * prob, c
 void GondzioStochSolver::calculateAlphaWeightCandidate(Variables *iterate, Variables* predictor_step, Variables* corrector_step,
       double alpha_predictor, double& alpha_candidate, double& weight_candidate)
 {
-   assert(alpha_predictor > 0.0 && alpha_predictor <= 1.0);
+   assert( corrector_step );
+   assert( predictor_step );
+   assert( temp_step );
+
+   assert( alpha_predictor > 0.0 && alpha_predictor <= 1.0);
 
    double alpha_best = -1.0;
    double weight_best = -1.0;
@@ -97,7 +100,7 @@ void GondzioStochSolver::calculateAlphaWeightCandidate(Variables *iterate, Varia
    {
       double weight_curr = weight_min + (weight_intervallength / (n_linesearch_points)) * n;
 
-      weight_curr = min(weight_curr, 1.0);
+      weight_curr = std::min(weight_curr, 1.0);
 
       assert(weight_curr > 0.0 && weight_curr <= 1.0);
 
@@ -122,6 +125,7 @@ void GondzioStochSolver::calculateAlphaWeightCandidate(Variables *iterate, Varia
 
 int GondzioStochSolver::solve(Data *prob, Variables *iterate, Residuals * resid )
 {
+   assert( prob ); assert( iterate ); assert( resid );
    const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
    int done;
@@ -129,7 +133,7 @@ int GondzioStochSolver::solve(Data *prob, Variables *iterate, Residuals * resid 
    double alpha_target, alpha_enhanced;
    int status_code;
    double alpha = 1, sigma = 1;
-   QpGenStoch* stochFactory = reinterpret_cast<QpGenStoch*>(factory);
+   sFactory* stochFactory = dynamic_cast<sFactory*>(factory);
    g_iterNumber = 0.0;
 
    bool pure_centering_step = false;

@@ -25,12 +25,13 @@ sLinsysRootComm2::sLinsysRootComm2(sFactory * factory_, sData * prob_)
 {}
 
 sLinsysRootComm2::sLinsysRootComm2(sFactory* factory_,
+			 sTree* tree_,
 			 sData* prob_,
 			 OoqpVector* dd_, 
 			 OoqpVector* dq_,
 			 OoqpVector* nomegaInv_,
 			 OoqpVector* rhs_)
-  : sLinsysRoot(factory_, prob_, dd_, dq_, nomegaInv_, rhs_)
+  : sLinsysRoot(factory_, tree_, prob_, dd_, dq_, nomegaInv_, rhs_)
 {}
 
 sLinsysRootComm2::~sLinsysRootComm2()
@@ -321,4 +322,21 @@ void sLinsysRootComm2::submatrixReduce(DenseSymMatrix* A,
   delete[] chunk;
 }
 
+void sLinsysRootComm2::assembleLocalKKT( sData* prob )
+{
+   for(size_t c = 0; c < children.size(); c++)
+   {
+#ifdef STOCH_TESTING
+      g_scenNum = c;
+#endif
 
+      if( children[c]->mpiComm == MPI_COMM_NULL )
+         continue;
+
+      children[c]->stochNode->resMon.recFactTmChildren_start();
+      //---------------------------------------------
+      addTermToSchurCompl(prob, c);
+      //---------------------------------------------
+      children[c]->stochNode->resMon.recFactTmChildren_stop();
+   }
+}

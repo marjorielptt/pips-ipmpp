@@ -14,6 +14,7 @@
 #include "SimpleVector.h"
 
 #include "DoubleMatrixTypes.h"
+#include "SparseGenMatrix.h"
 
 int DenseGenMatrix::isKindOf( int type ) const
 {
@@ -85,7 +86,7 @@ void DenseGenMatrix::getDiagonal( OoqpVector& vec )
 }
 
 
-void DenseGenMatrix::setToDiagonal( OoqpVector& vec )
+void DenseGenMatrix::setToDiagonal( const OoqpVector& vec )
 {
   mStorage->setToDiagonal( vec );
 }
@@ -198,36 +199,24 @@ void DenseGenMatrix::matTransDinvMultMat(OoqpVector& d, SymMatrix** res)
 
 double DenseGenMatrix::abmaxnorm() const
 {
-  double norm = 0;
-  
-  int i, j;
-  double ** M = mStorage->M;
-  int m = mStorage->m, n = mStorage->n;
-  double eltNorm;
-
-  for ( i = 0; i < m; i++ ) {
-    for ( j = 0; j < n; j++ ) {
-      eltNorm = std::fabs( M[i][j] );
-      if ( eltNorm > norm ) norm = eltNorm;
-    }
-  }
-  return norm;
+   assert( mStorage.notNil() );
+   return mStorage->abmaxnorm();
 }
-
+double DenseGenMatrix::abminnormNonZero( double tol ) const
+{
+   assert( mStorage.notNil() );
+   return mStorage->abminnormNonZero(tol);
+}
 
 void DenseGenMatrix::writeToStream( std::ostream& out ) const
 {
-  int i, j;
-  int m = mStorage->m, n = mStorage->n;
-  double ** M = mStorage->M;
+   for( int i = 0; i < mStorage->m; i++ )
+   {
+      for( int j = 0; j < mStorage->n; j++ )
+         out << mStorage->M[i][j] << "\t";
 
-  for( i = 0; i < m; i++ ) {
-    for( j = 0; j < n - 1; j++ ) {
-      out << M[i][j] << "\t";
-    }
-    if ( j < n )     out << M[i][j];
-    if ( i < m - 1 ) out << endl;
-  }
+      out << std::endl;
+   }
 }
 
 void DenseGenMatrix::writeToStreamDense( std::ostream& out ) const
@@ -290,19 +279,19 @@ void DenseGenMatrix::getRow ( int rowIndex, OoqpVector& v_in)
   mStorage->fromGetDense(rowIndex, 0, &v[0], 1, 1, mStorage->n);
 }
 
-void DenseGenMatrix::ColumnScale( OoqpVector& vec )
+void DenseGenMatrix::columnScale( const OoqpVector& vec )
 {
-  mStorage->ColumnScale( vec );
+  mStorage->columnScale( vec );
 }
 
-void DenseGenMatrix::SymmetricScale( OoqpVector& vec )
+void DenseGenMatrix::symmetricScale( const OoqpVector& vec )
 {
-  mStorage->SymmetricScale( vec );
+  mStorage->symmetricScale( vec );
 }
 
-void DenseGenMatrix::RowScale( OoqpVector& vec )
+void DenseGenMatrix::rowScale( const OoqpVector& vec )
 {
-  mStorage->ColumnScale( vec );
+  mStorage->columnScale( vec );
 }
 
 void DenseGenMatrix::scalarMult( double num )
@@ -359,5 +348,45 @@ void DenseGenMatrix::matMult(double alpha,
   //  if( n != 0 && m != 0 ) {
   //  dgemv_( &fortranTrans, &n, &m, &alpha, &C[0][0], &n,
   //	    &x[0], &incx, &beta, &y[0], &incy );
+
+}
+
+// TODO : probably move to some utility class..
+/* compute beta * res += alpha * this * mat where mat gets multiplied to the submatrix
+ * starting at mul_start and the results gets added starting at res_start */
+void DenseGenMatrix::multMatAt( int mul_start, double beta, int res_start, DenseGenMatrix& res, double alpha, /* const */ SparseGenMatrix& mat ) const
+{
+   assert( mul_start >= 0 );
+   int mat_m, mat_n; mat.getSize( mat_m, mat_n );
+
+   assert( mul_start <= mStorage->n && mul_start + mat_m <= mStorage->n );
+
+   assert( res_start >= 0 );
+   assert( res_start <= res.mStorage->n && res_start + mat_n <= res.mStorage->n );
+   assert( res.mStorage->m == mStorage->m );
+
+   SparseStorage& mat_tp = mat.getTranspose().getStorageRef();
+   for( int j = 0; j < mStorage->m; ++j )
+   {
+      for( int i = 0; i < mat_n; ++i )
+      {
+         if( beta != 1.0 )
+            res[j][res_start + i] *= beta;
+
+         const int col_start = mat_tp.krowM[i];
+         const int col_end = mat_tp.krowM[i + 1];
+
+         for( int k = col_start; k < col_end; ++k )
+         {
+            const int row = mat_tp.jcolM[k];
+            const double val = mat_tp.M[k];
+
+            assert( res_start + i < res.mStorage->n );
+            assert( row < mat_m );
+            assert( row + mul_start < mStorage->n );
+            res[j][res_start + i] += mStorage->M[j][row + mul_start] * val * alpha;
+         }
+      }
+   }
 
 }

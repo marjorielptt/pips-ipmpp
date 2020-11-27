@@ -68,7 +68,7 @@ void DenseSymMatrix::getDiagonal( OoqpVector& vec )
 }
 
 
-void DenseSymMatrix::setToDiagonal( OoqpVector& vec )
+void DenseSymMatrix::setToDiagonal( const OoqpVector& vec )
 {
   mStorage->setToDiagonal( vec );
 }
@@ -103,7 +103,7 @@ void DenseSymMatrix::getSize( int& m, int& n ) const
 }
 
 
-long long DenseSymMatrix::size()
+long long DenseSymMatrix::size() const
 { 
    return mStorage->m;
 }
@@ -128,8 +128,6 @@ void DenseSymMatrix::symAtPutSubmatrix( int destRow, int destCol,
 
   Mat.fromGetDense( srcRow, srcCol, &M[destRow][destCol], n,
 		     rowExtent, colExtent );
-
-  
 }
 
 
@@ -178,40 +176,23 @@ void DenseSymMatrix::transMult ( double beta,  double y[], int incy,
 
 double DenseSymMatrix::abmaxnorm() const
 {
-  double norm = 0;
-  
-  int i, j;
-  double ** M = mStorage->M;
-  int m = mStorage->m;
-  double eltNorm;
-
-  for ( i = 0; i < m; i++ ) {
-    for ( j = 0; j <= i; j++ ) {
-      eltNorm = std::fabs( M[i][j] );
-      if ( eltNorm > norm )
-        norm = eltNorm;
-    }
-  }
-  return norm;
+   return mStorage->abmaxnorm();
 }
 
+double DenseSymMatrix::abminnormNonZero( double tol ) const
+{
+   return mStorage->abminnormNonZero( tol );
+}
 
 void DenseSymMatrix::writeToStream(ostream& out) const
 {
-  int i, j;
-  int n = mStorage->n;
-  double ** M = mStorage->M;
+   for( int i = 0; i < mStorage->m; i++ )
+   {
+      for( int j = 0; j < mStorage->n; j++ )
+         out << mStorage->M[i][j] << "\t";
 
-  for( i = 0; i < n; i++ ) {
-    for( j = 0; j <= i && j < n - 1; j++ ) {
-      out << M[i][j] << "   ";
-    }
-    for(      ; j < n - 1; j++ ) {
-      out << M[j][i] << "   ";
-    }
-    if ( j < n )     out << M[j][i];
-    if ( i < n - 1 ) out << endl;
-  }
+      out << std::endl;
+   }
 }
 
 void DenseSymMatrix::writeToStreamDense(std::ostream& out) const
@@ -306,19 +287,19 @@ void DenseSymMatrix::symAtPutDense( int row, int col, double * A, int lda,
   mStorage->atPutDense( row, col, A, lda, rowExtent, colExtent );
 }
 
-void DenseSymMatrix::SymmetricScale( OoqpVector& vec )
+void DenseSymMatrix::symmetricScale( const OoqpVector& vec )
 {
-  mStorage->SymmetricScale( vec );
+  mStorage->symmetricScale( vec );
 }
 
-void DenseSymMatrix::ColumnScale( OoqpVector& vec )
+void DenseSymMatrix::columnScale( const OoqpVector& vec )
 {
-  mStorage->ColumnScale( vec );
+  mStorage->columnScale( vec );
 }
 
-void DenseSymMatrix::RowScale( OoqpVector& vec )
+void DenseSymMatrix::rowScale( const OoqpVector& vec )
 {
-  mStorage->RowScale( vec );
+  mStorage->rowScale( vec );
 }
 
 void DenseSymMatrix::scalarMult( double num )

@@ -9,6 +9,7 @@
 #include <functional>
 
 #include "stochasticInput.hpp"
+#include "sTreeImpl.h"
 
 #include "sTree.h"
 #include "sData.h"
@@ -176,6 +177,11 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
   if(mype==0) printf("prefactory created\n");
 #endif
 
+#ifdef HIERARCHICAL
+//  assert( presolver_type == PRESOLVER_NONE );
+  // TODO : get original variables/solution etc from hierarchical data and postsolve
+#endif
+
   // presolving activated?
   if( presolver_type != PRESOLVER_NONE )
   {
@@ -185,7 +191,7 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
      const double t0_presolve = MPI_Wtime();
 
      postsolver = (postsolve == true) ? prefactory->makePostsolver(origData) : nullptr;
-     presolver = prefactory->makePresolver(origData, presolver_type, postsolver);
+     presolver = prefactory->makePresolver(dynamic_cast<sFactory*>(factory)->tree, origData, presolver_type, postsolver);
 
      data = dynamic_cast<sData*>(presolver->presolve());
 
@@ -194,15 +200,18 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
      MPI_Barrier(comm);
      const double t_presolve = MPI_Wtime();
      if( mype == 0 )
-        std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << std::endl;
+        std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
   }
   else
   {
      data = dynamic_cast<sData*>(factory->makeData());
+     assert( data );
      origData = nullptr;
      postsolver = nullptr;
      presolver = nullptr;
   }
+
+//  data->writeToStreamDense(std::cout);
 
 #if 0
   ofstream myfile;
@@ -212,12 +221,20 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
 #endif
 
 #ifdef TIMING
-  if(mype==0) printf("data created\n");
+  if( mype == 0 ) printf("data created\n");
 #endif
 
   dataUnperm = data->cloneFull();
+
+  // after identifying the linking structure switch to hierarchical data structure -> will this do anything to the scaler?
   if( pips_options::getBoolParameter("PARDISO_FOR_GLOBAL_SC") )
      data->activateLinkStructureExploitation();
+
+  // TODO : save "old" data somewhere?
+#ifdef HIERARCHICAL
+  data = dynamic_cast<sData*>(factory->switchToHierarchicalData( data ));
+//  data->writeToStreamDense(std::cout);
+#endif
 
   vars   = dynamic_cast<sVars*>( factory->makeVariables( data ) );
 #ifdef TIMING
@@ -245,7 +262,7 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
      MPI_Barrier(comm);
      const double t_scaling = MPI_Wtime();
      if( mype == 0 )
-        std::cout << "---scaling time (in sec.): " << t_scaling - t0_scaling << std::endl;
+        std::cout << "---scaling time (in sec.): " << t_scaling - t0_scaling << "\n";
   }
 
   solver  = new IPMSOLVER( factory, data, scaler );
@@ -257,35 +274,39 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
 
   MPI_Barrier(comm);
   const double t1 = MPI_Wtime();
-
   if( mype == 0 )
-     std::cout << "---reading time (in sec.): " << t1 - t0 << std::endl;
+     std::cout << "---reading time (in sec.): " << t1 - t0 << "\n";
 }
 
 
 template<typename FORMULATION, typename IPMSOLVER>
 void PIPSIpmInterface<FORMULATION,IPMSOLVER>::go() {
 
-   int mype;
-   MPI_Comm_rank(comm,&mype);
+   const int mype = PIPS_MPIgetRank(comm);
 
-  if(0 == mype) cout << "solving ..." << endl;
+  if( 0 == mype )
+     std::cout << "solving ..." << "\n";
 
-  if(mype==0) {
-    cout << "1st stage " << data->getLocalnx() << " variables, " << data->getLocalmy()
-	 << " equality constraints, " << data->getLocalmz() << " inequality constraints." << endl;
+  // TODO : use unlifted data....
+  if( mype == 0 )
+  {
+#ifndef HIERARCHICAL
+     std::cout << "1st stage " << data->getLocalnx() << " variables, " << data->getLocalmy()
+	       << " equality constraints, " << data->getLocalmz() << " inequality constraints." << "\n";
 
-    int nscens=data->children.size();
-    if(nscens) {
-      cout << "2nd stage " << data->children[0]->getLocalnx() << " variables, "
-	   << data->children[0]->getLocalmy() << " equality constraints, "
-	   << data->children[0]->getLocalmz() << " inequality constraints." << endl;
+    const int nscens = data->children.size();
+    if( nscens )
+    {
+       std::cout << "2nd stage " << data->children[0]->getLocalnx() << " variables, "
+             << data->children[0]->getLocalmy() << " equality constraints, "
+             << data->children[0]->getLocalmz() << " inequality constraints." << "\n";
 
-      cout << nscens << " scenarios." << endl;
-      cout << "Total " << data->getLocalnx()+nscens*data->children[0]->getLocalnx() << " variables, "
-	   << data->getLocalmy()+nscens*data->children[0]->getLocalmy()  << " equality constraints, "
-	   << data->getLocalmz()+nscens*data->children[0]->getLocalmz() << " inequality constraints." << endl;
+       std::cout << nscens << " scenarios." << "\n";
+       std::cout << "Total " << data->getLocalnx() + nscens * data->children[0]->getLocalnx() << " variables, "
+             << data->getLocalmy() + nscens * data->children[0]->getLocalmy()  << " equality constraints, "
+             << data->getLocalmz() + nscens * data->children[0]->getLocalmz() << " inequality constraints." << "\n";
     }
+#endif
   }
 #ifdef TIMING
   double tmElapsed=MPI_Wtime();
@@ -300,7 +321,7 @@ void PIPSIpmInterface<FORMULATION,IPMSOLVER>::go() {
 #endif
 
   if( result != 0 && mype == 0 )
-     std::cout << "failed to solve instance, result code: " << result << std::endl;
+     std::cout << "failed to solve instance, result code: " << result << "\n";
   
   ran_solver = true;
 
@@ -621,7 +642,8 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherInequalityCo
 }
 
 template<class FORMULATION, class IPMSOLVER>
-std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStagePrimalColSolution() const {
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStagePrimalColSolution() const
+{
 	SimpleVector const &v = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->x).vec);
 	return std::vector<double>(&v[0],&v[0]+v.length());
 }
@@ -642,6 +664,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getSecondStagePrim
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStageDualRowSolution() const
 {
+  assert( false && "not in use - can only be called when using sTreeImpl - we use sTreeCallbacks ...");
   SimpleVector const &y =
         *dynamic_cast<SimpleVector const*>((dynamic_cast<StochVector const&>(*vars->y)).vec);
   SimpleVector const &z =
@@ -651,7 +674,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStageDualR
      return std::vector<double>(); //this vector is not on this processor
   else
   {
-     std::vector<int> const &map = factory->tree->idx_EqIneq_Map;
+     std::vector<int> const &map = dynamic_cast<sTreeImpl*>(factory->tree)->idx_EqIneq_Map;
 
      std::vector<double> multipliers(map.size());
      for( size_t i = 0; i < map.size(); i++ )
@@ -680,10 +703,10 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStageDualR
   }
 }
 
-
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getSecondStageDualRowSolution(int scen) const 
 {
+  assert( false && "not in use - can only be called when using sTreeImpl - we use sTreeCallbacks ...");
   SimpleVector const &y = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->y).children[scen]->vec);
   SimpleVector const &z = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->z).children[scen]->vec);
   SimpleVector const &iclow = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->iclow).children[scen]->vec);
@@ -693,7 +716,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getSecondStageDual
     return std::vector<double>(); //this vector is not on this processor
   else 
   {
-    std::vector<int> const &map=factory->tree->children[scen]->idx_EqIneq_Map;
+    std::vector<int> const &map= dynamic_cast<sTreeImpl*>(factory->tree->children[scen])->idx_EqIneq_Map;
 
     std::vector<double> multipliers(map.size());
     for(size_t i = 0; i < map.size(); i++)
@@ -756,11 +779,11 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::printComplementarityResiduals(con
 
   if( my_rank == 0 )
   {
-     std::cout << " rl norm = " << rlambda_infnorm << std::endl;
-     std::cout << " rp norm = " << rpi_infnorm << std::endl;
-     std::cout << " rg norm = " << rgamma_infnorm << std::endl;
-     std::cout << " rf norm = " << rphi_infnorm << std::endl;
-     std::cout << std::endl;
+     std::cout << " rl norm = " << rlambda_infnorm << "\n";
+     std::cout << " rp norm = " << rpi_infnorm << "\n";
+     std::cout << " rg norm = " << rgamma_infnorm << "\n";
+     std::cout << " rf norm = " << rphi_infnorm << "\n";
+     std::cout << "\n";
   }
 }
 
@@ -797,12 +820,12 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::postsolveComputedSolution()
   if( print_residuals )
   {
      if( my_rank == 0 )
-        std::cout << std::endl << "Residuals before postsolve:" << std::endl;
+        std::cout << "\n" << "Residuals before postsolve:" << "\n";
      resids->calcresids(data, vars, print_residuals);
      printComplementarityResiduals(*vars);
 
      if( my_rank == 0 )
-        std::cout << "Residuals after unscaling/permuting:" << std::endl;
+        std::cout << "Residuals after unscaling/permuting:" << "\n";
      unscaleUnpermResids->calcresids(dataUnperm, unscaleUnpermVars, print_residuals);
      printComplementarityResiduals(*unscaleUnpermVars);
   }
@@ -810,7 +833,7 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::postsolveComputedSolution()
   MPI_Barrier(comm);
   const double t0_postsolve = MPI_Wtime();
 
-  sTreeCallbacks& callbackTree = dynamic_cast<sTreeCallbacks&>(*origData->stochNode);
+  sTreeCallbacks& callbackTree = dynamic_cast<sTreeCallbacks&>(*dynamic_cast<sFactory&>(*factory).tree);
   callbackTree.switchToOriginalData();
 
   factory->data = origData;
@@ -827,15 +850,15 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::postsolveComputedSolution()
 
   if( my_rank == 0 )
   {
-     std::cout << "---postsolve time (in sec.): " << t_postsolve - t0_postsolve << std::endl;
-     std::cout << "Objective value after postsolve: " << obj_postsolved << std::endl;
+     std::cout << "---postsolve time (in sec.): " << t_postsolve - t0_postsolve << "\n";
+     std::cout << "Objective value after postsolve: " << obj_postsolved << "\n";
   }
 
   /* compute residuals for postprocessed solution and check for feasibility */
   if( print_residuals )
   {
      if( my_rank == 0 )
-        std::cout << std::endl << "Residuals after postsolve:" << std::endl;
+        std::cout << "\n" << "Residuals after postsolve:" << "\n";
      postsolvedResids->calcresids(origData, postsolvedVars, print_residuals);
 
      printComplementarityResiduals(*postsolvedVars);

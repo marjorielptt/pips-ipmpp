@@ -24,10 +24,15 @@ double g_scenNum;
 extern double g_iterNumber;
 extern bool ipStartFound;
 
-sLinsysRoot::sLinsysRoot(sFactory * factory_, sData * prob_)
-  : sLinsys(factory_, prob_), iAmDistrib(0), sparseKktBuffer(nullptr)
+sLinsysRoot::sLinsysRoot(sFactory * factory_, sData * prob_, bool is_hierarchy_root)
+  : sLinsys(factory_, prob_, is_hierarchy_root), sparseKktBuffer(nullptr)
 {
-  assert(dd!=nullptr);
+
+#ifdef HIERARCHICAL
+   assert( is_hierarchy_root );
+#endif
+  assert( dd!=nullptr );
+  assert( prob_ );
   xDiag = nullptr;
   zDiag = nullptr;
   zDiagLinkCons = nullptr;
@@ -48,14 +53,17 @@ sLinsysRoot::sLinsysRoot(sFactory * factory_, sData * prob_)
 
   precondSC = SCsparsifier(mpiComm);
 
-  if( outerSolve ) {
+  if( outerSolve || xyzs_solve_print_residuals )
+  {
     // stuff for iterative refimenent and BiCG
     sol  = factory_->tree->newRhs();
     res  = factory_->tree->newRhs();
     resx = factory_->tree->newPrimalVector();
     resy = factory_->tree->newDualYVector();
     resz = factory_->tree->newDualZVector();
-    if( outerSolve == 2 ) {
+
+    if( outerSolve == 2 )
+    {
       //BiCGStab; additional vectors needed
       sol2 = factory_->tree->newRhs();
       sol3 = factory_->tree->newRhs();
@@ -63,37 +71,41 @@ sLinsysRoot::sLinsysRoot(sFactory * factory_, sData * prob_)
       res3 = factory_->tree->newRhs();
       res4 = factory_->tree->newRhs();
       res5 = factory_->tree->newRhs();
-    } else {
+      // TODO : deleted where? -> factory?
+    }
+    else
+    {
       sol2 = sol3 = res2 = res3 = res4 = res5 = nullptr;
     }
-  } else {
+  }
+  else
+  {
     sol  = res  = resx = resy = resz = nullptr;
     sol2 = sol3 = res2 = res3 = res4 = res5 = nullptr;
   }
 
   usePrecondDist = pips_options::getBoolParameter("PRECONDITION_DISTRIBUTED");
 
-#ifdef PARDISO_BLOCKSC
-  computeBlockwiseSC = true;
-#else
-  computeBlockwiseSC = false;
-#endif
-  // use sparse KKT if link structure is present
+   // use sparse KKT if link structure is present
   hasSparseKkt = prob_->exploitingLinkStructure();
+  allreduce_kkt = pips_options::getBoolParameter("ALLREDUCE_SCHUR_COMPLEMENT");
+#ifdef HIERARCHICAL
+  assert( allreduce_kkt );
+#endif
 
   usePrecondDist = usePrecondDist && hasSparseKkt && iAmDistrib;
   MatrixEntryTriplet_mpi = MPI_DATATYPE_NULL;
-
   initProperChildrenRange();
 }
 
 sLinsysRoot::sLinsysRoot(sFactory* factory_,
+          sTree* tree_,
 			 sData* prob_,
 			 OoqpVector* dd_, 
 			 OoqpVector* dq_,
 			 OoqpVector* nomegaInv_,
 			 OoqpVector* rhs_)
-  : sLinsys(factory_, prob_, dd_, dq_, nomegaInv_, rhs_), iAmDistrib(0), sparseKktBuffer(nullptr)
+  : sLinsys(factory_, prob_, dd_, dq_, nomegaInv_, rhs_), sparseKktBuffer(nullptr)
 {
   xDiag = nullptr;
   zDiag = nullptr;
@@ -104,21 +116,22 @@ sLinsysRoot::sLinsysRoot(sFactory* factory_,
 
   precondSC = SCsparsifier(mpiComm);
 
-  if( outerSolve ) {
+  if( outerSolve || xyzs_solve_print_residuals )
+  {
       // stuff for iterative refimenent and BiCG 
-      sol  = factory_->tree->newRhs();
-      res  = factory_->tree->newRhs();
-      resx = factory_->tree->newPrimalVector();
-      resy = factory_->tree->newDualYVector();
-      resz = factory_->tree->newDualZVector();
+      sol  = tree_->newRhs();
+      res  = tree_->newRhs();
+      resx = tree_->newPrimalVector();
+      resy = tree_->newDualYVector();
+      resz = tree_->newDualZVector();
     if( outerSolve == 2 ) {
       //BiCGStab; additional vectors needed
-      sol2 = factory_->tree->newRhs();
-      sol3 = factory_->tree->newRhs();
-      res2 = factory_->tree->newRhs();
-      res3 = factory_->tree->newRhs();
-      res4 = factory_->tree->newRhs();
-      res5 = factory_->tree->newRhs();
+      sol2 = tree_->newRhs();
+      sol3 = tree_->newRhs();
+      res2 = tree_->newRhs();
+      res3 = tree_->newRhs();
+      res4 = tree_->newRhs();
+      res5 = tree_->newRhs();
     } else {
       sol2 = sol3 = res2 = res3 = res4 = res5 = nullptr;
     }
@@ -129,14 +142,12 @@ sLinsysRoot::sLinsysRoot(sFactory* factory_,
 
   usePrecondDist = pips_options::getBoolParameter("PRECONDITION_DISTRIBUTED");
 
-#ifdef PARDISO_BLOCKSC
-  computeBlockwiseSC = true;
-#else
-  computeBlockwiseSC = false;
-#endif
-
   // use sparse KKT if (enough) 2 links are present
   hasSparseKkt = prob_->exploitingLinkStructure();
+  allreduce_kkt = pips_options::getBoolParameter("ALLREDUCE_SCHUR_COMPLEMENT");
+#ifdef HIERARCHICAL
+  assert( allreduce_kkt );
+#endif
 
   usePrecondDist = usePrecondDist && hasSparseKkt && iAmDistrib;
   MatrixEntryTriplet_mpi = MPI_DATATYPE_NULL;
@@ -146,7 +157,7 @@ sLinsysRoot::sLinsysRoot(sFactory* factory_,
 
 sLinsysRoot::~sLinsysRoot()
 {
-  for(size_t c=0; c<children.size(); c++)
+  for(size_t c = 0; c < children.size(); c++)
     delete children[c];
 
   delete kktDist;
@@ -159,47 +170,37 @@ extern int gLackOfAccuracy;
 
 void sLinsysRoot::factor2(sData *prob, Variables *vars)
 {
-  initializeKKT(prob, vars);
+   if( this->is_hierarchy_root )
+      assert( children.size() == 1 );
 
-  // First tell children to factorize. 
-  for(size_t c = 0; c < children.size(); c++)
-    children[c]->factor2(prob->children[c], vars);
+   /* set kkt to zero */
+   initializeKKT(prob, vars);
 
-  for(size_t c = 0; c < children.size(); c++) {
-#ifdef STOCH_TESTING
-    g_scenNum=c;
-#endif
-    if(children[c]->mpiComm == MPI_COMM_NULL)
-      continue;
+   // First tell children to factorize.
+   for(size_t c = 0; c < children.size(); c++)
+      children[c]->factor2(prob->children[c], vars);
 
-    children[c]->stochNode->resMon.recFactTmChildren_start();
-    //---------------------------------------------
-    addTermToSchurCompl(prob, c);
-    //---------------------------------------------
-    children[c]->stochNode->resMon.recFactTmChildren_stop();
-  }
+   /* build KKT from local children */
+   assembleLocalKKT( prob );
 
 #ifdef TIMING
-  MPI_Barrier(MPI_COMM_WORLD);
-  stochNode->resMon.recReduceTmLocal_start();
+   MPI_Barrier(MPI_COMM_WORLD);
+   stochNode->resMon.recReduceTmLocal_start();
 #endif 
 
-  reduceKKT(prob);
+   reduceKKT(prob);
 
  #ifdef TIMING
-  stochNode->resMon.recReduceTmLocal_stop();
+   stochNode->resMon.recReduceTmLocal_stop();
 #endif
 
-  finalizeKKT(prob, vars);
+   finalizeKKT(prob, vars);
 
-  factorizeKKT(prob);
-
-  //if (mype==0) dumpMatrix(-1, 0, "kkt", kktd);
+   factorizeKKT(prob);
 
 #ifdef TIMING
-  afterFactor();
+   afterFactor();
 #endif
-  //gLackOfAccuracy=0;
 }
 
 #ifdef TIMING
@@ -229,85 +230,446 @@ void sLinsysRoot::afterFactor()
 }
 #endif
 
-void sLinsysRoot::Lsolve(sData *prob, OoqpVector& x)
+/* compute
+ *              locnx locmy locmyl locmzl
+ * nx_border  [   0    A0T   F0VT   G0VT ]
+ * myl_border [  F0C    0     0      0   ]
+ * mzl_border [  G0C    0     0      0   ]
+ *
+ * [  0 F0C^T  G0C^T ]^T
+ * [ A0   0     0    ]
+ * [ C0   0     0    ]
+ * [ F0V  0     0    ]   + buffer
+ * [ G0V  0     0    ]
+ */
+// TODO : refactor! ..
+void sLinsysRoot::finalizeZ0Hierarchical( DenseGenMatrix& buffer, SparseGenMatrix& A0_border, SparseGenMatrix& C0_border, SparseGenMatrix& F0vec_border,
+      SparseGenMatrix& F0cons_border, SparseGenMatrix& G0vec_border, SparseGenMatrix& G0cons_border )
 {
-  StochVector& b = dynamic_cast<StochVector&>(x);
-  assert(children.size() == b.children.size() );
+   int mA0, nA0; A0_border.getSize(mA0, nA0);
+   int mC0, nC0; C0_border.getSize(mC0, nC0);
+   int mF0V, nF0V; F0vec_border.getSize(mF0V, nF0V);
+   int mG0V, nG0V; G0vec_border.getSize(mG0V, nG0V);
 
-  // children compute their part
-  for(size_t it=0; it<children.size(); it++) {
-    children[it]->Lsolve(prob->children[it], *b.children[it]);  
-  }
+   int mF0CT, nF0CT; F0cons_border.getSize(nF0CT, mF0CT);
+   int mG0CT, nG0CT; G0cons_border.getSize(nG0CT, mG0CT);
 
-  // Since a depth-first traversal is used, Li\bi is already done. 
-  // Do the Schur compl and L0\b0
+   int mB, nB; buffer.getSize(mB, nB);
 
-  SimpleVector& b0 = dynamic_cast<SimpleVector&>(*b.vec);
-  assert(!b.vecl);
+   assert( mA0 == locmy );
+   assert( mC0 == locmz );
+   assert( mF0V == locmyl );
+   assert( mG0V == locmzl );
+   assert( mF0CT == locnx );
 
-  //this code actually works on a single CPU too :)
-  if (iAmDistrib) {
-    //only one process add b0
-    int myRank; MPI_Comm_rank(mpiComm, &myRank);
-    if(myRank>0) {
-      b0.setToZero();
-    }
-  }
+   assert( mA0 + mC0 + mF0V + mG0V + mF0CT == nB );
+   assert( nA0 == nC0 && nC0 == nF0V && nF0V == nG0V );
+   assert( mF0CT == mG0CT );
+   assert( nA0 + nF0CT + nG0CT == mB );
 
-  // compute B_i^T rhs_i and add it up
+   /* add A0^T, C0^T, F0V^T, G0V^T */
+   for( int row = 0; row < nA0; ++row )
+   {
+      /* A0^T */
+      if( mA0 > 0 )
+      {
+         const SparseGenMatrix& A0_transp = A0_border.getTranspose();
 
-  for(size_t it=0; it<children.size(); it++) {
-#ifdef TIMING
-    children[it]->stochNode->resMon.eLsolve.clear();
-    children[it]->stochNode->resMon.recLsolveTmChildren_start();
-#endif
-    SimpleVector& zi = dynamic_cast<SimpleVector&>(*b.children[it]->vec);
+         const double* MAt = A0_transp.M();
+         const int* krowAt = A0_transp.krowM();
+         const int* jcolAt = A0_transp.jcolM();
 
-    //!memopt here
-    //SimpleVector tmp(zi.length());
-    //tmp.copyFromArray(zi.elements());
-    //children[it]->addLnizi(prob->children[it], b0, tmp);
-    children[it]->addLniziLinkCons(prob->children[it], b0, zi, locmy, locmz);
+         const int rowAt_start = krowAt[row];
+         const int rowAt_end = krowAt[row + 1];
 
-#ifdef TIMING
-    children[it]->stochNode->resMon.recLsolveTmChildren_stop();
-#endif
-  }
+         const int col_buffer_start = mF0CT;
+         for( int k = rowAt_start; k < rowAt_end; ++k )
+         {
+            const int col_At = jcolAt[k];
+            const double val_At = MAt[k];
 
-#ifdef TIMING  
-  MPI_Barrier(MPI_COMM_WORLD);
-  stochNode->resMon.eReduce.clear();//reset
-  stochNode->resMon.recReduceTmLocal_start();
-#endif
-  if (iAmDistrib) {
- 
-    double* buffer = new double[b0.length()];
-    MPI_Allreduce(b0.elements(), buffer, b0.length(),
-		  MPI_DOUBLE, MPI_SUM, mpiComm);
+            const int col_buffer = col_buffer_start + col_At;
 
-    b0.copyFromArray(buffer);
+            assert( mF0CT <= col_buffer && col_buffer < mF0CT + mA0 );
+            buffer[row][col_buffer] += val_At;
+         }
+      }
 
-    delete[] buffer;
-  }
-#ifdef TIMING 
-  stochNode->resMon.recReduceTmLocal_stop();
-#endif
-  //dumpRhs(0, "rhs",  b0);
+      /* C0^T */
+      if( mC0 > 0 )
+      {
+         const SparseGenMatrix& C0_transp = C0_border.getTranspose();
 
-#ifdef TIMING
-  stochNode->resMon.eLsolve.clear();
-  stochNode->resMon.recLsolveTmLocal_start();
-#endif
-  solver->Lsolve(b0);
-#ifdef TIMING
-  stochNode->resMon.recLsolveTmLocal_stop();
-#endif
+         const double* MCt = C0_transp.M();
+         const int* krowCt = C0_transp.krowM();
+         const int* jcolCt = C0_transp.jcolM();
 
+         const int rowCt_start = krowCt[row];
+         const int rowCt_end = krowCt[row + 1];
+
+         const int col_buffer_start = mF0CT + mA0;
+         for( int k = rowCt_start; k < rowCt_end; ++k )
+         {
+            const int col_At = jcolCt[k];
+            const double val_Ct = MCt[k];
+
+            const int col_buffer = col_buffer_start + col_At;
+
+            assert( mF0CT + mA0 <= col_buffer && col_buffer < mF0CT + mA0 + mC0 );
+            buffer[row][col_buffer] += val_Ct;
+         }
+      }
+
+      /* F0V^T */
+      if( mF0V > 0 )
+      {
+         const SparseGenMatrix& F0V_transp = F0vec_border.getTranspose();
+
+         const double* MF0Vt = F0V_transp.M();
+         const int* krowF0Vt = F0V_transp.krowM();
+         const int* jcolF0Vt = F0V_transp.jcolM();
+
+         const int rowF0Vt_start = krowF0Vt[row];
+         const int rowF0Vt_end = krowF0Vt[row + 1];
+
+         const int col_buffer_start = mF0CT + mA0 + mC0;
+         for( int k = rowF0Vt_start; k < rowF0Vt_end; ++k )
+         {
+            const int col_F0Vt = jcolF0Vt[k];
+            const double val_F0Vt = MF0Vt[k];
+
+            const int col_buffer = col_buffer_start + col_F0Vt;
+
+            assert( mF0CT + mA0 + mC0 <= col_buffer && col_buffer < mF0CT + mA0 + mC0 + mF0V );
+            buffer[row][col_buffer] += val_F0Vt;
+         }
+      }
+
+      /* G0V^T */
+      if( mG0V > 0 )
+      {
+         const SparseGenMatrix& G0V_transp = G0vec_border.getTranspose();
+
+         const double* MG0Vt = G0V_transp.M();
+         const int* krowG0Vt = G0V_transp.krowM();
+         const int* jcolG0Vt = G0V_transp.jcolM();
+
+         const int rowG0Vt_start = krowG0Vt[row];
+         const int rowG0Vt_end = krowG0Vt[row + 1];
+
+         const int col_buffer_start = mF0CT + mA0 + mC0 + mF0V;
+         for( int k = rowG0Vt_start; k < rowG0Vt_end; ++k )
+         {
+            const int col_G0Vt = jcolG0Vt[k];
+            const double val_G0Vt = MG0Vt[k];
+
+            const int col_buffer = col_buffer_start + col_G0Vt;
+
+            assert( mF0CT + mA0 + mC0 + mF0V <= col_buffer && col_buffer < mF0CT + mA0 + mC0 + mF0V + mG0V );
+            buffer[row][col_buffer] += val_G0Vt;
+         }
+      }
+   }
+
+   /* F0C */
+   if( nF0CT > 0 )
+   {
+      for( int rowF = 0; rowF < nF0CT; ++rowF )
+      {
+         const double* MF0C = F0cons_border.M();
+         const int* krowF0C = F0cons_border.krowM();
+         const int* jcolF0C = F0cons_border.jcolM();
+
+         const int rowF0C_start = krowF0C[rowF];
+         const int rowF0C_end = krowF0C[rowF + 1];
+
+         for( int k = rowF0C_start; k < rowF0C_end; ++k )
+         {
+            const int col = jcolF0C[k];
+            const double val_F0C = MF0C[k];
+
+            const int row_buffer = rowF + nA0;
+
+            assert( nA0 <= row_buffer && row_buffer < nA0 + nF0CT );
+            assert( 0 <= col && col < locnx );
+            buffer[row_buffer][col] += val_F0C;
+         }
+      }
+   }
+
+   /* G0C */
+   if( nG0CT > 0 )
+   {
+      for( int rowG = 0; rowG < nG0CT; ++rowG )
+      {
+         const double* MG0C = G0cons_border.M();
+         const int* krowG0C = G0cons_border.krowM();
+         const int* jcolG0C = G0cons_border.jcolM();
+
+         const int rowG0C_start = krowG0C[rowG];
+         const int rowG0C_end = krowG0C[rowG + 1];
+
+         for( int k = rowG0C_start; k < rowG0C_end; ++k )
+         {
+            const int col = jcolG0C[k];
+            const double val_G0C = MG0C[k];
+
+            const int row_buffer = rowG + nA0 + nF0CT;
+
+            assert( nA0 + nF0CT <= row_buffer && row_buffer < nA0 + nF0CT + nG0CT );
+            assert( 0 <= col && col < locnx );
+            buffer[row_buffer][col] += val_G0C;
+         }
+      }
+   }
+}
+
+/* compute SC -= B0_{outer}^T X0
+ *                [  0  A0T C0T F0VT G0VT ]
+ * B0_{outer}^T = [ F0C  0   0   0    0   ]
+ *                [ G0C  0   0   0    0   ]
+ *
+ * SC is still stored in transposed form as well as X0
+ *
+ * SC -= X0^T B0_{outer} instead
+ *
+ * B0_{outer} = [  0  F0CT G0CT ]
+ *              [  A   0    0   ]
+ *              [  C   0    0   ]
+ *              [ F0V  0    0   ]
+ *              [ G0V  0    0   ]
+ *
+ */
+void sLinsysRoot::finalizeInnerSchurComplementContribution( DenseSymMatrix& SC, SparseGenMatrix& A0_border, SparseGenMatrix& C0_border, SparseGenMatrix& F0vec_border,
+      SparseGenMatrix& F0cons_border, SparseGenMatrix& G0vec_border, SparseGenMatrix& G0cons_border, DenseGenMatrix& X0 )
+{
+   int mA0, nA0; A0_border.getSize(mA0, nA0);
+   int mC0, nC0; C0_border.getSize(mC0, nC0);
+   int mF0V, nF0V; F0vec_border.getSize(mF0V, nF0V);
+   int mG0V, nG0V; G0vec_border.getSize(mG0V, nG0V);
+
+   int mF0C, nF0C; F0cons_border.getSize(mF0C, nF0C);
+   int mG0C, nG0C; G0cons_border.getSize(mG0C, nG0C);
+
+   int mX0, nX0; X0.getSize(mX0, nX0);
+   int mSC, nSC; SC.getSize(mSC, nSC);
+
+   assert( nA0 == nC0 && nC0 == nF0V && nF0V == nG0V );
+   assert( nF0C == nG0C );
+   assert( nX0 == nF0C + mA0 + mC0 + mF0V + mG0V );
+   assert( mX0 == nA0 + mF0C + mG0C );
+   assert( nSC == mSC );
+   assert( mX0 == nSC );
+
+   // multiply each column with B_{outer]}^T and add it to res
+   // todo: #pragma omp parallel for schedule(dynamic, 10)
+   for( int i = 0; i < mX0; i++ )
+   {
+      const double* const col = X0[i];
+
+      A0_border.transMult(1.0, &SC[i][0], 1, -1.0, &col[nF0C], 1);
+
+      C0_border.transMult(1.0, &SC[i][0], 1, -1.0, &col[nF0C + mA0], 1);
+
+      F0vec_border.transMult(1.0, &SC[i][0], 1, -1.0, &col[nF0C + mA0 + mC0], 1);
+
+      G0vec_border.transMult(1.0, &SC[i][0], 1, -1.0, &col[nF0C + mA0 + mC0 + mF0V], 1);
+
+      F0cons_border.mult(1.0, &SC[i][nA0], 1, -1.0, &col[0], 1);
+
+      G0cons_border.mult(1.0, &SC[i][nA0 + mF0C], 1, -1.0, &col[0], 1);
+   }
+}
+
+
+/* compute -SUM_i Bi_{inner}^T Ki^{-1} Bi_{border} */
+void sLinsysRoot::LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& border )
+{
+   assert( this->children.size() == border.R.children.size() );
+   assert( !border.R.isKindOf( kStringGenDummyMatrix ) );
+   assert( !border.A.isKindOf( kStringGenDummyMatrix ) );
+   assert( !border.C.isKindOf( kStringGenDummyMatrix ) );
+   assert( !border.F.isKindOf( kStringGenDummyMatrix ) );
+   assert( !border.G.isKindOf( kStringGenDummyMatrix ) );
+
+   /* get contribution to schur_complement from each child */
+   for( size_t it = 0; it < children.size(); it++ )
+   {
+      BorderLinsys border_child( *border.R.children[it], *border.A.children[it], *border.C.children[it],
+                  *border.F.children[it], *border.G.children[it]);
+      children[it]->addLniZiHierarchyBorder(result, border_child );
+   }
+
+   /* allreduce the result */
+   // TODO : optimize -> do not reduce A_0 part ( all zeros... )
+   if( iAmDistrib )
+   {
+      int m, n;
+      result.getSize(m, n);
+      submatrixAllReduceFull(&result, 0, 0, m, n, mpiComm);
+   }
+}
+
+/* compute SUM_i Bi_{outer}^T X_i = SUM_i Bi_{outer}^T Ki^-1 (Bi_{outer} - Bi_{inner} X0) */
+void sLinsysRoot::LtsolveHierarchyBorder( DenseSymMatrix& SC, const DenseGenMatrix& X0, BorderLinsys& border )
+{
+   assert( !is_hierarchy_root );
+
+   /* X0 is still in transposed form */
+   assert( this->children.size() == border.R.children.size() );
+   assert( !border.R.isKindOf( kStringGenDummyMatrix ) );
+   assert( !border.A.isKindOf( kStringGenDummyMatrix ) );
+   assert( !border.C.isKindOf( kStringGenDummyMatrix ) );
+   assert( !border.F.isKindOf( kStringGenDummyMatrix ) );
+   assert( !border.G.isKindOf( kStringGenDummyMatrix ) );
+
+
+   /* for every child - add Bi_{outer}^T Ki^-1 (Bi_{outer} - Bi_{inner} X0) */
+   for( size_t it = 0; it < children.size(); it++ )
+   {
+      BorderLinsys border_child( *border.R.children[it], *border.A.children[it], *border.C.children[it],
+                  *border.F.children[it], *border.G.children[it]);
+      children[it]->LniTransMultHierarchyBorder( SC, X0, border_child, locnx, locmy, locmz );
+   }
+
+   /* allreduce the border SC */
+   if( iAmDistrib )
+   {
+      int m, n; SC.getSize(m, n);
+      submatrixAllReduceFull(&SC, 0, 0, m, n, mpiComm);
+   }
+}
+
+void sLinsysRoot::addBorderX0ToRhs( StochVector& rhs, const SimpleVector& x0, BorderLinsys& border )
+{
+   assert( rhs.children.size() == this->children.size() );
+   assert( border.A.children.size() == this->children.size() );
+
+   for( size_t i = 0; i < this->children.size(); ++i )
+   {
+      BorderLinsys child_border(*border.R.children[i], *border.A.children[i], *border.C.children[i],
+            *border.F.children[i], *border.G.children[i] );
+      this->children[i]->addBorderX0ToRhs( *rhs.children[i], x0, child_border );
+   }
+
+   /* add schur complement part */
+   assert( border.A.mat );
+   assert( border.C.mat );
+
+   SparseGenMatrix& A0_border = *border.A.mat;
+   int mA0, nA0; A0_border.getSize(mA0, nA0);
+
+   SparseGenMatrix& C0_border = *border.C.mat;
+   int mC0, nC0; C0_border.getSize(mC0, nC0);
+
+   assert( border.F.mat );
+   assert( border.A.mat_link );
+   SparseGenMatrix& F0vec_border = *border.A.mat_link;
+   int mF0V, nF0V; F0vec_border.getSize(mF0V, nF0V);
+   SparseGenMatrix& F0cons_border = *border.F.mat;
+   int mF0C, nF0C; F0cons_border.getSize(mF0C, nF0C);
+
+   assert( border.C.mat_link );
+   assert( border.G.mat );
+   SparseGenMatrix& G0vec_border = *border.C.mat_link;
+   int mG0V, nG0V; G0vec_border.getSize(mG0V, nG0V);
+   SparseGenMatrix& G0cons_border = *border.G.mat;
+   int mG0C, nG0C; G0cons_border.getSize(mG0C, nG0C);
+
+   assert( rhs.vec );
+   assert( rhs.vec->length() == nF0C + mA0 + mC0 + mF0V + mG0V );
+   assert( x0.length() == nA0 + mF0C + mG0C );
+
+   SimpleVector& rhs0 = dynamic_cast<SimpleVector&>(*rhs.vec);
+
+   double* rhs01 = &rhs0[0];
+   double* rhs02 = &rhs0[nF0C];
+   double* rhs03 = &rhs0[nF0C + mA0];
+   double* rhs04 = &rhs0[nF0C + mA0 + mC0];
+   double* rhs05 = &rhs0[nF0C + mA0 + mC0 + mF0V];
+
+   const double* x01 = &x0[0];
+   const double* x02 = &x0[nA0];
+   const double* x03 = &x0[nA0 + mF0C];
+
+   A0_border.mult(1.0, rhs02, 1, -1.0, x01, 1);
+   C0_border.mult(1.0, rhs03, 1, -1.0, x01, 1);
+   F0vec_border.mult(1.0, rhs04, 1, -1.0, x01, 1);
+   G0vec_border.mult(1.0, rhs05, 1, -1.0, x01, 1);
+
+   F0cons_border.transMult(1.0, rhs01, 1, -1.0, x02, 1 );
+   G0cons_border.transMult(1.0, rhs01, 1, -1.0, x03, 1 );
+}
+
+
+void sLinsysRoot::addBorderTimesRhsToB0( StochVector& rhs, SimpleVector& b0, BorderLinsys& border )
+{
+   assert( rhs.children.size() == this->children.size() );
+   assert( border.A.children.size() == this->children.size() );
+
+   for( size_t i = 0; i < this->children.size(); ++i )
+   {
+      BorderLinsys child_border(*border.R.children[i], *border.A.children[i], *border.C.children[i],
+            *border.F.children[i], *border.G.children[i] );
+      this->children[i]->addBorderTimesRhsToB0( *rhs.children[i], b0, child_border );
+   }
+
+   /* add schur complement part */
+   if( PIPS_MPIgetSize() == 0 || PIPS_MPIgetRank(mpiComm) == 0 )
+   {
+      assert( border.A.mat );
+      assert( border.C.mat );
+
+      SparseGenMatrix& A0_border = *border.A.mat;
+      int mA0, nA0; A0_border.getSize(mA0, nA0);
+
+      SparseGenMatrix& C0_border = *border.C.mat;
+      int mC0, nC0; C0_border.getSize(mC0, nC0);
+
+      assert( border.F.mat );
+      assert( border.A.mat_link );
+      SparseGenMatrix& F0vec_border = *border.A.mat_link;
+      int mF0V, nF0V; F0vec_border.getSize(mF0V, nF0V);
+      SparseGenMatrix& F0cons_border = *border.F.mat;
+      int mF0C, nF0C; F0cons_border.getSize(mF0C, nF0C);
+
+      assert( border.C.mat_link );
+      assert( border.G.mat );
+      SparseGenMatrix& G0vec_border = *border.C.mat_link;
+      int mG0V, nG0V; G0vec_border.getSize(mG0V, nG0V);
+      SparseGenMatrix& G0cons_border = *border.G.mat;
+      int mG0C, nG0C; G0cons_border.getSize(mG0C, nG0C);
+
+      assert( rhs.vec );
+      assert( rhs.vec->length() == nF0C + mA0 + mC0 + mF0V + mG0V );
+      assert( b0.length() == nA0 + mF0C + mG0C );
+
+      SimpleVector& zi = dynamic_cast<SimpleVector&>(*rhs.vec);
+
+      SimpleVector zi1 (&zi[0], nF0C);
+      SimpleVector zi2 (&zi[nF0C], mA0 );
+      SimpleVector zi3 (&zi[nF0C + mA0], mC0);
+      SimpleVector zi4 (&zi[nF0C + mA0 + mC0], mF0V);
+      SimpleVector zi5 (&zi[nF0C + mA0 + mC0 + mF0V], mG0V);
+
+      SimpleVector b1( &b0[0], nA0 );
+      SimpleVector b2( &b0[nA0], mF0C );
+      SimpleVector b3( &b0[nA0 + mF0C], mG0C );
+
+      A0_border.transMult(1.0, b1, -1.0, zi2);
+      C0_border.transMult(1.0, b1, -1.0, zi3);
+      F0vec_border.transMult(1.0, b1, -1.0, zi4);
+      G0vec_border.transMult(1.0, b1, -1.0, zi5);
+
+      F0cons_border.mult(1.0, b2, -1.0, zi1);
+      G0cons_border.mult(1.0, b3, -1.0, zi1);
+   }
 }
 
 
 void sLinsysRoot::Ltsolve2( sData *prob, StochVector& x, SimpleVector& xp)
 {
+  assert( false && "never called" );
   StochVector& b   = dynamic_cast<StochVector&>(x);
   SimpleVector& bi = dynamic_cast<SimpleVector&>(*b.vec);
 
@@ -329,133 +691,65 @@ void sLinsysRoot::Ltsolve2( sData *prob, StochVector& x, SimpleVector& xp)
   }
 }
 
-void sLinsysRoot::Ltsolve( sData *prob, OoqpVector& x )
+void sLinsysRoot::createChildren(sData *prob)
 {
-  StochVector& b   = dynamic_cast<StochVector&>(x);
-  SimpleVector& b0 = dynamic_cast<SimpleVector&>(*b.vec);
+   sLinsys *child = nullptr;
+   assert( dd != nullptr );
+   assert( dq != nullptr );
+   assert( nomegaInv != nullptr );
+   assert( rhs != nullptr );
 
-#ifdef TIMING
-  stochNode->resMon.eLtsolve.clear();
-  stochNode->resMon.recLtsolveTmLocal_start();
-#endif
-  solver->Ltsolve(b0);
-#ifdef TIMING
-  stochNode->resMon.recLtsolveTmLocal_stop();
-#endif
-  //dumpRhs(0, "sol",  b0);
+   assert( prob );
+   assert( dynamic_cast<StochVector*>(dd) != nullptr );
+   StochVector &ddst = dynamic_cast<StochVector&>(*dd);
+   StochVector &dqst = dynamic_cast<StochVector&>(*dq);
+   StochVector &nomegaInvst = dynamic_cast<StochVector&>(*nomegaInv);
+   StochVector &rhsst = dynamic_cast<StochVector&>(*rhs);
 
-  SimpleVector& x0 = b0; //just another name, for clarity
-  
-  // Li^T\bi for each child i. The backsolve needs z0
+   for( size_t it = 0; it < prob->children.size(); it++ )
+   {
+      assert( ddst.children[it] != nullptr );
+      if( MPI_COMM_NULL == ddst.children[it]->mpiComm )
+      {
+         child = new sDummyLinsys(dynamic_cast<sFactory*>(factory),
+               prob->children[it]);
+      }
+      else
+      {
+         assert( prob->children[it] );
+         sFactory *stochFactory = dynamic_cast<sFactory*>(factory);
+         if( is_hierarchy_root )
+         {
+            assert( prob->children.size() == 1 );
+            assert( prob->children[0] );
+            assert( ddst.children.size() == 1 && dqst.children.size() == 1 && nomegaInvst.children.size() == 1
+                  && rhsst.children.size() == 1 );
+            assert( MPI_COMM_NULL != ddst.children[0]->mpiComm);
+         }
 
-  for(size_t it=0; it<children.size(); it++) {
-    children[it]->Ltsolve2(prob->children[it], *b.children[it], x0);
-  }
-#ifdef TIMING
-  int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-
-  if(256*(myRank/256) == myRank) {
-    double tTotResChildren=0.0;
-    for(size_t it=0; it<children.size(); it++) {
-	if (children[it]->mpiComm == MPI_COMM_NULL) continue;
-	tTotResChildren += children[it]->stochNode->resMon.eLsolve.tmChildren;
-	tTotResChildren += children[it]->stochNode->resMon.eLsolve.tmLocal;
-    }
-    double tComm=stochNode->resMon.eReduce.tmLocal;
-
-
-    //double tTotChildren=0.0; 
-    //for(size_t it=0; it<children.size(); it++) {   
-    //  tTotChildren += children[it]->stochNode->resMon.eDsolve.tmChildren;
-    //  tTotChildren += children[it]->stochNode->resMon.eDsolve.tmLocal;
-    //} 
-    double tStg1=stochNode->resMon.eDsolve.tmLocal;  
-
-    double tTotStg2Children=0.0;
-    for(size_t it=0; it<children.size(); it++) {
-      if (children[it]->mpiComm == MPI_COMM_NULL) continue;
-      tTotStg2Children += children[it]->stochNode->resMon.eLtsolve.tmChildren;
-      tTotStg2Children += children[it]->stochNode->resMon.eLtsolve.tmLocal;
-    }
-    cout << "  rank " << myRank << " "
-	 << "Resid comp " << tTotResChildren << " " << "reduce " << tComm << " "
-	 << "1stStage solve " << tStg1 << " "
-	 << "2ndStage solve " << tTotStg2Children <<endl;
-  }
-#endif
-
-
-}
-
-void sLinsysRoot::Dsolve( sData *prob, OoqpVector& x )
-{
-//#ifdef TIMING
-//    double tTot = MPI_Wtime();
-//#endif
-  StochVector& b = dynamic_cast<StochVector&>(x);
-
-  //! commented - already done in addLnizi - cpetra
-  //  for(size_t it=0; it<children.size(); it++) {
-  //  children[it]->Dsolve(prob->children[it], *b.children[it]);
-  //}
-
-  SimpleVector& b0 = dynamic_cast<SimpleVector&>(*b.vec);
-#ifdef TIMING
-  stochNode->resMon.eDsolve.clear();
-  stochNode->resMon.recDsolveTmLocal_start();
-#endif
-
-  solveReducedLinkCons(prob, b0);
-
-#ifdef TIMING
-  stochNode->resMon.recDsolveTmLocal_stop();
-#endif
-}
-
-
-
-void sLinsysRoot::createChildren(sData* prob)
-{
-  sLinsys* child=nullptr;
-  assert(dd!=nullptr);
-  assert(dynamic_cast<StochVector*>(dd) !=nullptr);
-  StochVector& ddst = dynamic_cast<StochVector&>(*dd);
-  StochVector& dqst = dynamic_cast<StochVector&>(*dq);
-  StochVector& nomegaInvst = dynamic_cast<StochVector&>(*nomegaInv);
-  StochVector& rhsst = dynamic_cast<StochVector&>(*rhs);
-
-  //get the communicator from one of the vectors
-  this->mpiComm = ddst.mpiComm;
-  this->iAmDistrib = ddst.iAmDistrib;
-  for(size_t it=0; it<prob->children.size(); it++) {
-      assert(ddst.children[it]!=nullptr); 
-      if(MPI_COMM_NULL == ddst.children[it]->mpiComm) {
-	  child = new sDummyLinsys(dynamic_cast<sFactory*>(factory), prob->children[it]);
-      } else {
-	  sFactory* stochFactory = dynamic_cast<sFactory*>(factory);
-	  if(prob->children[it]->children.size() == 0) {	
-	      //child = new sLinsysLeaf(dynamic_cast<QpGenStoch*>(factory),
-	      child = stochFactory->newLinsysLeaf(prob->children[it],
-						  ddst.children[it],
-						  dqst.children[it],
-						  nomegaInvst.children[it],
-						  rhsst.children[it]);
-	  } else {
-	      //child = new sLinsysRoot(dynamic_cast<QpGenStoch*>(factory), 
-	      child = stochFactory->newLinsysRoot(prob->children[it],
-						  ddst.children[it],
-						  dqst.children[it],
-						  nomegaInvst.children[it],
-						  rhsst.children[it]);
-	  }
+         if( prob->children[it]->children.size() == 0 )
+         {
+            child = stochFactory->newLinsysLeaf(prob->children[it],
+                  ddst.children[it], dqst.children[it],
+                  nomegaInvst.children[it], rhsst.children[it]);
+         }
+         else
+         {
+            assert(prob->children[it]);
+            assert(stochNode->children[it]);
+            child = stochFactory->newLinsysRoot(prob->children[it],
+                  stochNode->children[it],
+                  ddst.children[it], dqst.children[it],
+                  nomegaInvst.children[it], rhsst.children[it]);
+         }
       }
       AddChild(child);
-  }
+   }
 }
 
 void sLinsysRoot::deleteChildren()
 {
-  for(size_t it=0; it<children.size(); it++) {
+  for(size_t it=0; it < children.size(); it++) {
     children[it]->deleteChildren();
     delete children[it];
   }
@@ -577,6 +871,9 @@ void sLinsysRoot::sync()
   /* Atoms methods of FACTOR2 for a non-leaf linear system */
 void sLinsysRoot::initializeKKT(sData* prob, Variables* vars)
 {
+   if( is_hierarchy_root )
+      assert( !hasSparseKkt );
+
    if( hasSparseKkt )
    {
       SparseSymMatrix* kkts = dynamic_cast<SparseSymMatrix*>(kkt);
@@ -587,11 +884,6 @@ void sLinsysRoot::initializeKKT(sData* prob, Variables* vars)
       DenseSymMatrix* kktd = dynamic_cast<DenseSymMatrix*>(kkt);
       myAtPutZeros(kktd);
    }
-}
-
-void sLinsysRoot::reduceKKT()
-{
-   reduceKKT(nullptr);
 }
 
 void sLinsysRoot::reduceKKT(sData* prob)
@@ -654,7 +946,40 @@ void sLinsysRoot::reduceKKTsparse()
    assert(kkts.size() == sizeKkt);
    assert(!kkts.isLower);
 
-   reduceToProc0(nnzKkt, MKkt);
+   if( allreduce_kkt )
+      reduceToAllProcs(nnzKkt, MKkt);
+   else
+      reduceToProc0(nnzKkt, MKkt);
+}
+
+#define CHUNK_SIZE (1024*1024*64) //doubles = 128 MBytes (maximum)
+void sLinsysRoot::reduceToAllProcs(int size, double* values)
+{
+   assert(values && values != sparseKktBuffer);
+   assert(size > 0);
+
+   if( sparseKktBuffer == nullptr )
+      sparseKktBuffer = new double[CHUNK_SIZE];
+
+   const int reps = size / CHUNK_SIZE;
+   const int res = size - CHUNK_SIZE * reps;
+   assert(res >= 0 && res < CHUNK_SIZE);
+
+   for( int i = 0; i < reps; i++ )
+   {
+      double* const start = &values[i * CHUNK_SIZE];
+      MPI_Allreduce(start, sparseKktBuffer, CHUNK_SIZE, MPI_DOUBLE, MPI_SUM, mpiComm);
+
+      memcpy(start, sparseKktBuffer, size_t(CHUNK_SIZE) * sizeof(double));
+   }
+
+   if( res > 0 )
+   {
+      double* const start = &values[reps * CHUNK_SIZE];
+      MPI_Allreduce(start, sparseKktBuffer, res, MPI_DOUBLE, MPI_SUM, mpiComm);
+
+         memcpy(start, sparseKktBuffer, size_t(res) * sizeof(double));
+   }
 }
 
 #define CHUNK_SIZE (1024*1024*64) //doubles = 128 MBytes (maximum)
@@ -689,16 +1014,6 @@ void sLinsysRoot::reduceToProc0(int size, double* values)
       if( myRank == 0 )
          memcpy(start, sparseKktBuffer, size_t(res) * sizeof(double));
    }
-
-#if 0
-   if( myRank == 0 && sparseKktBuffer == nullptr )
-      sparseKktBuffer = new double[nnzKkt];
-
-   MPI_Reduce(MKkt, sparseKktBuffer, nnzKkt, MPI_DOUBLE, MPI_SUM, 0, mpiComm);
-
-   if( myRank == 0 )
-      memcpy(MKkt, sparseKktBuffer, size_t(nnzKkt) * sizeof(double));
-#endif
 }
 
 
@@ -1193,7 +1508,10 @@ void sLinsysRoot::reduceKKTdist(sData* prob)
 
    assert(kktDist->getStorageRef().isValid());
 
-   reduceToProc0(nnzDist, MDist);
+   if( allreduce_kkt )
+      reduceToAllProcs(nnzDist, MDist);
+   else
+      reduceToProc0(nnzDist, MDist);
 
    assert(kktDist->getStorageRef().isValid());
    assert(kktDist->getStorageRef().isSorted());
@@ -1212,15 +1530,17 @@ void sLinsysRoot::factorizeKKT(sData* prob)
   extern double g_iterNumber;
   double st=MPI_Wtime();
 #endif
+  if( is_hierarchy_root )
+     assert( !usePrecondDist );
 
   if( usePrecondDist )
   {
-     int myRank; MPI_Comm_rank(mpiComm, &myRank);
+     const int myRank = PIPS_MPIgetRank(mpiComm);
 
      assert(kktDist);
      assert(prob);
 
-     if( myRank == 0)
+     if( allreduce_kkt || myRank == 0)
         precondSC.getSparsifiedSC_fortran(*prob, *kktDist);
 
      // todo do that properly
@@ -1269,8 +1589,6 @@ void sLinsysRoot::factorizeKKT(sData* prob)
 #endif
 }
 
- 
-
 //faster than DenseSymMatrix::atPutZeros
 void sLinsysRoot::myAtPutZeros(DenseSymMatrix* mat, 
 			       int row, int col, 
@@ -1303,15 +1621,14 @@ void sLinsysRoot::addTermToSchurCompl(sData* prob, size_t childindex)
    assert(childindex < prob->children.size());
 
    if( computeBlockwiseSC )
-   {
 	   children[childindex]->addTermToSchurComplBlocked(prob->children[childindex], hasSparseKkt, *kkt);
-   }
    else
    {
 	   if( hasSparseKkt )
 	   {
-		  SparseSymMatrix& kkts = dynamic_cast<SparseSymMatrix&>(*kkt);
-		  children[childindex]->addTermToSparseSchurCompl(prob->children[childindex], kkts);
+	      SparseSymMatrix& kkts = dynamic_cast<SparseSymMatrix&>(*kkt);
+
+	      children[childindex]->addTermToSparseSchurCompl(prob->children[childindex], kkts);
 	   }
 	   else
 	   {
@@ -1379,23 +1696,35 @@ void sLinsysRoot::submatrixAllReduce(DenseSymMatrix* A,
   delete[] chunk;
 }
 
+void sLinsysRoot::submatrixAllReduceFull(DenseSymMatrix* A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm)
+{
+   double** const M = A->mStorage->M;
+   assert(A->mStorage->n == A->mStorage->m);
+   assert(A->mStorage->n >= startRow + nRows);
+   assert(A->mStorage->n >= startCol + nCols);
 
-void sLinsysRoot::submatrixAllReduceFull(DenseSymMatrix* A,
+   submatrixAllReduceFull(M, startRow, startCol, nRows, nCols, comm);
+}
+
+void sLinsysRoot::submatrixAllReduceFull(DenseGenMatrix* A,
                    int startRow, int startCol, int nRows, int nCols,
                  MPI_Comm comm)
 {
    double** const M = A->mStorage->M;
+   assert(A->mStorage->m >= startRow + nRows);
+   assert(A->mStorage->n >= startCol + nCols);
 
+   submatrixAllReduceFull(M, startRow, startCol, nRows, nCols, comm);
+}
+
+void sLinsysRoot::submatrixAllReduceFull(double** A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm)
+{
    assert(nRows > 0);
    assert(nCols > 0);
    assert(startRow >= 0);
    assert(startCol >= 0);
 
    const int endRow = startRow + nRows;
-
-   assert(A->mStorage->n >= endRow);
-   assert(A->mStorage->n >= startCol + nCols);
-
    const int buffersize = nRows * nCols;
 
    double* const bufferSend = new double[buffersize];
@@ -1407,7 +1736,7 @@ void sLinsysRoot::submatrixAllReduceFull(DenseSymMatrix* A,
 
    for( int r = startRow; r < endRow; r++ )
    {
-      memcpy(&bufferSend[counter], &M[r][startCol], nColBytes);
+      memcpy(&bufferSend[counter], &A[r][startCol], nColBytes);
       counter += nCols;
    }
 
@@ -1424,7 +1753,7 @@ void sLinsysRoot::submatrixAllReduceFull(DenseSymMatrix* A,
    counter = 0;
    for( int r = startRow; r < endRow; r++ )
    {
-      memcpy(&M[r][startCol], &bufferRecv[counter], nColBytes);
+      memcpy(&A[r][startCol], &bufferRecv[counter], nColBytes);
       counter += nCols;
    }
 

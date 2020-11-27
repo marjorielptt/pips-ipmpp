@@ -65,8 +65,8 @@ public:
 
   void shiftRows( int row, int shift, int& info );
   void getSize( int& m, int& n ) const override;
-  int rows() { return m; }
-  int cols() { return n; }
+  int rows() const { return m; }
+  int cols() const { return n; }
 
   bool isValid(bool verbose = false) const;
   bool isSorted() const;
@@ -83,11 +83,11 @@ public:
 				int& info );
 
   virtual void getDiagonal( OoqpVector& vec );
-  virtual void setToDiagonal( OoqpVector& vec );
+  virtual void setToDiagonal( const OoqpVector& vec );
 
-  virtual void ColumnScale( OoqpVector& vec );
-  virtual void RowScale( OoqpVector& vec );
-  virtual void SymmetricScale( OoqpVector& vec );
+  void columnScale( const OoqpVector& vec ) override;
+  void rowScale( const OoqpVector& vec ) override;
+  void symmetricScale( const OoqpVector& vec ) override;
   virtual void scalarMult( double num);
 
   virtual void atPutSpRow( int col, double A[], int lenA, int irowA[],
@@ -122,6 +122,7 @@ public:
 
   virtual void symmetrize( int& info);
   double abmaxnorm() const override;
+  double abminnormNonZero( double tol = 1e-30 ) const override;
 
   /** Computes the sparsity pattern of MtM = M^T * D * M 
    *  where D=diag(d) is a diagonal matrix and M=this.
@@ -153,7 +154,7 @@ public:
   void reduceToLower();
 
   void multMatSymUpper( double beta, SparseStorage& y,
-                double alpha, double x[], int yrow, int ycolstart ) const;
+                double alpha, const double x[], int yrow, int ycolstart ) const;
 
   void transMultLower( double beta,  double y[],
 			       double alpha, double x[], int firstrow );
@@ -174,7 +175,7 @@ public:
   void fromGetColBlock(int col, double *A, int lda, int colExtent, int* colSparsity, bool &allzero);
 
   void fromGetRowsBlock(const int* rowIndices, int nRows, int arrayLineSize, int arrayLineOffset,
-        double* rowsArrayDense, int* rowSparsity = nullptr);
+        double* rowsArrayDense, int* rowSparsity = nullptr) const;
 
   /** add nnz per row to given array (of size nRows) */
   void addNnzPerRow(int* vec) const;
@@ -221,6 +222,9 @@ public:
    */
   void fullMatrixFromUpperTriangular(int*& rowPtrFull, int*& colIdxFull, double*& valuesFull) const;
 
+  virtual SparseStorage* shaveLeft( int n_cols );
+  virtual SparseStorage* shaveSymLeftBottom( int n );
+  virtual SparseStorage* shaveBottom( int n_rows );
 
   virtual ~SparseStorage();
 

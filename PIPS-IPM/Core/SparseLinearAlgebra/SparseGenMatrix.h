@@ -44,6 +44,7 @@ public:
   SparseGenMatrix( int rows, int cols, int nnz,
 		   int krowM[], int jcolM[], double M[],
 		   int deleteElts=0);
+  SparseGenMatrix( SparseStorage* m_storage );
 
   virtual SparseGenMatrix* cloneEmptyRows(bool switchToDynamicStorage = false) const;
   virtual SparseGenMatrix* cloneEmptyRowsTransposed(bool switchToDynamicStorage = false) const;
@@ -64,9 +65,9 @@ public:
 			   int rowExtent, int colExtent );
   virtual void fromGetDense( int row, int col, double * A, int lda,
 			     int rowExtent, int colExtent );
-  virtual void ColumnScale( OoqpVector& vec );
-  virtual void RowScale( OoqpVector& vec );
-  virtual void SymmetricScale( OoqpVector &vec);
+  void columnScale( const OoqpVector& vec ) override;
+  void rowScale( const OoqpVector& vec ) override;
+  void symmetricScale( const OoqpVector &vec) override;
   virtual void scalarMult( double num);
   virtual void fromGetSpRow( int row, int col,
 			     double A[], int lenA, int jcolA[], int& nnz,
@@ -81,25 +82,18 @@ public:
 				int& info );
 
   virtual void getDiagonal( OoqpVector& vec );
-  virtual void setToDiagonal( OoqpVector& vec );
+  void setToDiagonal( const OoqpVector& vec ) override;
 
-  void mult ( double beta,  OoqpVector& y,
-                      double alpha, const OoqpVector& x ) const override;
-  virtual void mult ( double beta,  double y[], int incy,
-                      double alpha, double x[], int incx );
+  void mult ( double beta, OoqpVector& y, double alpha, const OoqpVector& x ) const override;
+  virtual void mult ( double beta, double y[], int incy, double alpha, const double x[], int incx ) const;
 
-  virtual void multMatSymUpper( double beta, SymMatrix& y,
-        double alpha, double x[], int yrowstart, int ycolstart ) const;
+  virtual void multMatSymUpper( double beta, SymMatrix& y, double alpha, const double x[], int yrowstart, int ycolstart ) const;
 
-  virtual void transmultMatSymUpper( double beta, SymMatrix& y,
-        double alpha, double x[], int yrowstart, int ycolstart ) const;
+  virtual void transmultMatSymUpper( double beta, SymMatrix& y, double alpha, double x[], int yrowstart, int ycolstart ) const;
 
-  void transMult( double beta,   OoqpVector& y,
-			  double alpha,  const OoqpVector& x ) const override;
-  virtual void transMult( double beta,  OoqpVector& y_in, int incy,
-			  double alpha, OoqpVector& x_in, int incx );
-  virtual void transMult( double beta,  double y_in[], int incy,
-			  double alpha, double x_in[], int incx );
+  void transMult( double beta,   OoqpVector& y, double alpha,  const OoqpVector& x ) const override;
+  virtual void transMult( double beta,  OoqpVector& y_in, int incy, double alpha, const OoqpVector& x_in, int incx ) const;
+  virtual void transMult( double beta,  double y_in[], int incy, double alpha, const double x_in[], int incx ) const;
 
   /** C = this^T * D * this where D=diag(d) is a diagonal matrix. */
   virtual void matTransDMultMat(OoqpVector& d, SymMatrix** res);
@@ -113,6 +107,7 @@ public:
   virtual void matMultTrans(SymMatrix** res);
 
   double abmaxnorm() const override;
+  double abminnormNonZero( double tol = 1e-30 ) const override;
 
   virtual void writeToStream(ostream& out) const;
   virtual void writeToStreamDense(ostream& out) const;
@@ -132,10 +127,19 @@ public:
   virtual void fromGetDiagonal( int idiag, OoqpVector& v );
 
   SparseStorageHandle getStorageHandle() { return mStorage; }
+  const SparseStorageHandle getStorageHandle() const { return mStorage; }
+
   SparseStorage& getStorageRef() { return *mStorage; }
+  const SparseStorage& getStorageRef() const { return *mStorage; }
+
   int * krowM() { return mStorage->krowM; }
+  const int * krowM() const { return mStorage->krowM; }
+
   int * jcolM() { return mStorage->jcolM; }
+  const int * jcolM() const { return mStorage->jcolM; }
+
   double * M() { return mStorage->M; }
+  const double * M() const { return mStorage->M; }
 
   SparseStorageDynamic * getStorageDynamic() { assert(mStorageDynamic != nullptr); return mStorageDynamic; }
   const SparseStorageDynamic * getStorageDynamic() const { assert(mStorageDynamic != nullptr); return mStorageDynamic; }
@@ -147,7 +151,7 @@ public:
   const SparseStorageDynamic& getStorageDynamicTransposedRef() const { assert(m_Mt != nullptr && m_Mt->hasDynamicStorage()); return m_Mt->getStorageDynamicRef(); }
   bool hasDynamicStorage() const { return (mStorageDynamic != nullptr); };
 
-  virtual void addNnzPerRow(OoqpVectorBase<int>& nnzVec);
+  virtual void addNnzPerRow(OoqpVectorBase<int>& nnzVec) const;
   virtual void addNnzPerCol(OoqpVectorBase<int>& nnzVec);
 
   /** fill vector with absolute minimum/maximum value of each row */
@@ -171,8 +175,10 @@ public:
 
   void updateNonEmptyRowsCount(std::vector<int>& rowcount) const;
 
-  void updateNonEmptyRowsCount(int blockPosition, std::vector<int>& rowcount, std::vector<int>& linkBlockPos1,
-     std::vector<int>& linkBlockPos2) const;
+  void updateNonEmptyRowsCountNew(int blockPosition, std::vector<int>& n_blocks_per_row, std::vector<int>& row_start_block,
+     std::vector<int>& row_end_block) const;
+  void updateNonEmptyRowsCount(int blockPosition, std::vector<int>& n_blocks_per_row, std::vector<int>& row_start_block,
+     std::vector<int>& row_end_block) const;
 
   SparseGenMatrix& getTranspose();
 
@@ -181,7 +187,7 @@ public:
   void deleteEmptyRows(int*& orgIndex);
 
   void fromGetRowsBlock(const int* rowIndices, int nRows, int arrayLineSize, int arrayLineOffset,
-        double* rowsArrayDense, int* rowSparsity = nullptr);
+        double* rowsArrayDense, int* rowSparsity = nullptr) const;
 
   void fromGetColsBlock(const int* colIndices, int nCols, int arrayLineSize, int arrayLineOffset,
         double* colsArrayDense, int* rowSparsity = nullptr);
@@ -207,6 +213,9 @@ public:
   virtual void removeEntryAtRowColIndex( int row, int col_index );
 
   virtual void addColToRow( double coeff, int col, int row );
+
+  virtual SparseGenMatrix* shaveLeft(int n_cols);
+  virtual SparseGenMatrix* shaveBottom(int n_rows);
 
   virtual ~SparseGenMatrix();
 };

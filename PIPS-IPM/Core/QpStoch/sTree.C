@@ -22,7 +22,7 @@ int sTree::rankPrcnd =-1;
 int sTree::numProcs  =-1;
 
 sTree::sTree()
-: commP2ZeroW(MPI_COMM_NULL), np(-1), IPMIterExecTIME(-1)
+: commWrkrs(MPI_COMM_NULL), myOldMpiComm(MPI_COMM_NULL), commP2ZeroW(MPI_COMM_NULL), N(0), MY(0), MZ(0), MYL(0), MZL(0), np(-1), IPMIterExecTIME(-1)
 {}
 
 
@@ -44,14 +44,14 @@ int sTree::mzl() const
 
 void sTree::assignProcesses(MPI_Comm comm)
 {
-  int size;
-  MPI_Comm_size(comm, &size);
+   assert( !is_hierarchical_root );
+   const int size = PIPS_MPIgetSize(comm);
 
-  vector<int> processes(size);
-  for(int p=0; p<size; p++)
-    processes[p]=p;
+   std::vector<int> processes(size);
+   for( int p = 0; p < size; p++)
+      processes[p] = p;
 
-  assignProcesses(comm, processes);
+   assignProcesses(comm, processes);
 }
 
 #ifndef MIN
@@ -60,6 +60,8 @@ void sTree::assignProcesses(MPI_Comm comm)
 
 void sTree::assignProcesses(MPI_Comm world, vector<int>& processes)
 {
+   assert( !is_hierarchical_root );
+
    int ierr;
    commWrkrs = world;
    myProcs = processes;
@@ -87,10 +89,8 @@ void sTree::assignProcesses(MPI_Comm world, vector<int>& processes)
    for(size_t i = 0; i < children.size(); i++)
       child_nodes_load[i] = children[i]->processLoad();
 #endif
-
    //**** solve the assignment problem ****
    vector<vector<int> > map_child_nodes_to_procs(children.size());
-   //  map_child_nodes_to_procs.resize(children.size());
 
    const int n_children_per_process = children.size() / n_procs;
    const int n_unassigned = children.size() % n_procs;
@@ -146,7 +146,8 @@ void sTree::assignProcesses(MPI_Comm world, vector<int>& processes)
    MPI_Group mpiWorldGroup;
    ierr = MPI_Comm_group(commWrkrs, &mpiWorldGroup);
    (void) ierr;
-   assert(ierr == MPI_SUCCESS);
+   assert( ierr == MPI_SUCCESS );
+
    for( size_t i = 0; i < children.size(); i++ )
    {
      const int n_ranks_4_this_child = map_child_nodes_to_procs[i].size();
@@ -206,16 +207,17 @@ void sTree::assignProcesses(MPI_Comm world, vector<int>& processes)
 
 double sTree::processLoad() const
 {
+   assert( !is_hierarchical_root );
   //! need a recursive and also a collective call
-  if (IPMIterExecTIME<0.0)
-    //return (NNZQ+NNZA+NNZB+NNZC+NNZD + N+MY+MZ)/1000.0;
-    return (N+MY+MZ)/1000;
+  if( IPMIterExecTIME < 0.0 )
+     //return (NNZQ+NNZA+NNZB+NNZC+NNZD + N+MY+MZ)/1000.0;
+     return (N + MY + MZ) / 1000.0;
   return IPMIterExecTIME;
 }
 
-void sTree::GetGlobalSizes(long long& NOut, long long& MYOut, long long& MZOut)
+void sTree::getGlobalSizes(long long& n, long long& my, long long& mz)
 {
-  NOut=N; MYOut=MY; MZOut=MZ;
+   n = N; my = MY; mz = MZ;
 }
 
 /*void sTree::GetLocalSizes(int& nOut, int& myOut, int& mzOut)
@@ -223,33 +225,42 @@ void sTree::GetGlobalSizes(long long& NOut, long long& MYOut, long long& MZOut)
   nOut=nx(); myOut=my(); mzOut=mz();
 }
 */
-int sTree::innerSize(int which)
+int sTree::innerSize(int which) const
 {
+   assert( false );
   if(which==0) return nx();
   if(which==1) return my();
   assert(which==2);
   return mz();
 }
 
-void sTree::syncPrimalVector(StochVector& stVec)
+void sTree::syncPrimalVector(StochVector& stVec) const
 {
+   assert( !is_hierarchical_root );
+
   //syncStochVector(stVec,0);
   syncStochVector(stVec);
 }
 
-void sTree::syncDualYVector(StochVector& stVec)
+void sTree::syncDualYVector(StochVector& stVec) const
 {
+   assert( !is_hierarchical_root );
+
   //syncStochVector(stVec,1);
   syncStochVector(stVec);
 }
 
-void sTree::syncDualZVector(StochVector& stVec)
+void sTree::syncDualZVector(StochVector& stVec) const
 {
+   assert( !is_hierarchical_root );
+
   syncStochVector(stVec);//,2);
 }
 
-void sTree::syncStochSymMatrix(StochSymMatrix& mat) 
+void sTree::syncStochSymMatrix(StochSymMatrix& mat) const
 {
+   assert( !is_hierarchical_root );
+
   int syncChildren=0;
   char* marked4Del = new char[children.size()];
 
@@ -293,11 +304,11 @@ void sTree::syncStochSymMatrix(StochSymMatrix& mat)
 
 	if(mat.children.size() == children.size()) {
 	  delete mat.children[it];
-	  mat.children[it] = new StochSymMatrix(children[it]->id(), dims[2], dims[0], dims[1],
+	  mat.children[it] = new StochSymMatrix(dims[2], dims[0], dims[1],
 						children[it]->commWrkrs);
 	} else {
 	  assert(mat.children.size()==it);
-	  mat.AddChild( new StochSymMatrix(children[it]->id(), dims[2], dims[0], dims[1],
+	  mat.AddChild( new StochSymMatrix(dims[2], dims[0], dims[1],
 					   children[it]->commWrkrs) );
 	}
 
@@ -320,16 +331,17 @@ void sTree::syncStochSymMatrix(StochSymMatrix& mat)
   for(size_t it=0; it<children.size(); it++) {
     if( marked4Del[it]==1) {
       delete mat.children[it];
-      mat.children[it] = new StochSymDummyMatrix(children[it]->id());
-      //printf(">>>>>>>>>> id %d deleted -> dummy\n", children[it]->id());
+      mat.children[it] = new StochSymDummyMatrix();
     }
   }
   delete[] marked4Del;
 }
 
 
-void sTree::syncStochGenMatrix(StochGenMatrix& mat) 
+void sTree::syncStochGenMatrix(StochGenMatrix& mat) const
 {
+   assert( !is_hierarchical_root );
+
   int syncChildren=0;
   char* marked4Del = new char[children.size()];
 
@@ -382,13 +394,13 @@ void sTree::syncStochGenMatrix(StochGenMatrix& mat)
 
 	if(mat.children.size() == children.size()) {
 	  delete mat.children[it];
-	  mat.children[it] = new StochGenMatrix(children[it]->id(), dims[6], dims[7], 
+	  mat.children[it] = new StochGenMatrix(dims[6], dims[7],
 						dims[0], dims[1], dims[2],
 						dims[3], dims[4], dims[5],
 						children[it]->commWrkrs);
 	} else {
 	  assert(mat.children.size()==it);
-	  mat.AddChild( new StochGenMatrix(children[it]->id(), dims[6], dims[7], 
+	  mat.AddChild( new StochGenMatrix(dims[6], dims[7],
 					   dims[0], dims[1], dims[2],
 					   dims[3], dims[4], dims[5],
 					   children[it]->commWrkrs) );
@@ -420,15 +432,17 @@ void sTree::syncStochGenMatrix(StochGenMatrix& mat)
   for(size_t it=0; it<children.size(); it++) {
     if( marked4Del[it]==1) {
       delete mat.children[it];
-      mat.children[it] = new StochGenDummyMatrix(children[it]->id());
+      mat.children[it] = new StochGenDummyMatrix();
     }
   }
   delete[] marked4Del;
 }
 
-void sTree::syncStochVector(StochVector& stVec)
+void sTree::syncStochVector(StochVector& stVec) const
 {
-  int syncChildren=0;
+   assert( !is_hierarchical_root );
+
+  int syncChildren = 0;
 
   char* marked4Del = new char[children.size()];
   for(size_t it=0; it<children.size(); it++) {
@@ -520,13 +534,14 @@ void sTree::syncStochVector(StochVector& stVec)
 StochVector* sTree::newPrimalVector() const
 {
   //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
+  if( commWrkrs == MPI_COMM_NULL )
     return new StochDummyVector();
 
   StochVector* x = new StochVector(nx(), commWrkrs);
-  assert(x!=nullptr);
+  assert( x != nullptr );
 
-  for(size_t it=0; it<children.size(); it++) {
+  for(size_t it = 0; it < children.size(); it++)
+  {
     StochVector* child = children[it]->newPrimalVector();
     x->AddChild(child);
   }
@@ -542,7 +557,7 @@ StochVector* sTree::newDualYVector() const
   //length of linking part
   int yl = (np == -1) ? myl() : -1;
 
-  StochVector* y = new StochVector(my(), yl, commWrkrs, -1);
+  StochVector* y = new StochVector(my(), yl, commWrkrs);
 
   for(size_t it=0; it<children.size(); it++) {
     StochVector* child = children[it]->newDualYVector();
@@ -558,10 +573,9 @@ StochVector* sTree::newDualZVector() const
     return new StochDummyVector();
 
   //length of linking part
-
   int zl = (np == -1) ? mzl() : -1;
 
-  StochVector* z = new StochVector(mz(), zl, commWrkrs, -1);
+  StochVector* z = new StochVector(mz(), zl, commWrkrs);
 
   for(size_t it=0; it<children.size(); it++) {
     StochVector* child = children[it]->newDualZVector();
@@ -592,7 +606,10 @@ StochVector* sTree::newDualYVectorEmpty() const
   if(commWrkrs==MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* y = new StochVector(0, commWrkrs);
+  //length of linking part
+  int yl = (np == -1) ? myl() : -1;
+
+  StochVector* y = new StochVector(std::min(my(), 0), std::min(0, yl), commWrkrs);
 
   for(size_t it = 0; it < children.size(); it++) {
     StochVector* child = children[it]->newDualYVector();
@@ -607,7 +624,10 @@ StochVector* sTree::newDualZVectorEmpty() const
   if(commWrkrs == MPI_COMM_NULL)
     return new StochDummyVector();
 
-  StochVector* z = new StochVector(0, commWrkrs);
+  //length of linking part
+  int zl = (np == -1) ? mzl() : -1;
+
+  StochVector* z = new StochVector(std::min(mz(), 0), std::min(zl, 0), commWrkrs);
 
   for(size_t it = 0; it < children.size(); it++) {
     StochVector* child = children[it]->newDualZVector();
@@ -626,10 +646,10 @@ StochVector* sTree::newRhs()
   int locmyl = (np == -1) ? myl() : 0;
   int locmzl = (np == -1) ? mzl() : 0;
 
-  locmyl = max(locmyl, 0);
-  locmzl = max(locmzl, 0);
+  locmyl = std::max(locmyl, 0);
+  locmzl = std::max(locmzl, 0);
 
-  StochVector* rhs = new StochVector(nx() + my() + mz() + locmyl + locmzl, commWrkrs);
+  StochVector* rhs = new StochVector(nx() + std::max(my(), 0) + std::max(mz(), 0) + locmyl + locmzl, commWrkrs);
 
   for(size_t it=0; it<children.size(); it++) {
     StochVector* child = children[it]->newRhs();

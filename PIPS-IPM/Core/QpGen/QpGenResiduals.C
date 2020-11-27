@@ -21,8 +21,7 @@ QpGenResiduals::QpGenResiduals( LinearAlgebraPackage * la,
 				OoqpVector * ixlow_in, OoqpVector * ixupp_in,
 				OoqpVector * iclow_in, OoqpVector * icupp_in )
 {
-  /* constructor not in use in PIPS-IPM */
-  assert(false); 
+  assert(false && "Cannot be used with StochLinearAlgebra");
   nx = nx_;
   my = my_;
   mz = mz_;
@@ -115,13 +114,13 @@ void QpGenResiduals::calcresids(Data *prob_in, Variables *vars_in, bool print_re
   prob->getg( *rQ );
   prob->Qmult( 1.0, *rQ,  1.0, *vars->x );
 
-  // calculate x^T (g+Qx) - contribution to the duality gap
+  /* calculate x^T (g + Qx) - contribution to the duality gap */
   gap += rQ->dotProductWith(*vars->x); 
 
   prob->ATransmult( 1.0, *rQ, -1.0, *vars->y );
   prob->CTransmult( 1.0, *rQ, -1.0, *vars->z );
 
-  vars->gamma->selectNonZeros(*ixlow);
+  vars->gamma->selectNonZeros( *ixlow );
   vars->phi->selectNonZeros( *ixupp );
   if( nxlow > 0 ) rQ->axpy( -1.0, *vars->gamma );
   if( nxupp > 0 ) rQ->axpy(  1.0, *vars->phi );
@@ -346,7 +345,8 @@ void QpGenResiduals::add_r3_xz_alpha(const Variables *vars_in, double alpha)
   if( nxlow > 0 ) rgamma ->axzpy( 1.0, *vars->v, *vars->gamma );
   if( nxupp > 0 ) rphi   ->axzpy( 1.0, *vars->w, *vars->phi );
 
-  if( alpha != 0.0 ) {
+  if( alpha != 0.0 )
+  {
     if( mclow > 0 ) rlambda->addSomeConstants( alpha, *iclow );
     if( mcupp > 0 ) rpi    ->addSomeConstants( alpha, *icupp );
     if( nxlow > 0 ) rgamma ->addSomeConstants( alpha, *ixlow );

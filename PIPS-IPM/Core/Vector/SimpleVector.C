@@ -28,9 +28,10 @@ long long SimpleVectorBase<T>::numberOfNonzeros() const
 template<typename T>
 void SimpleVectorBase<T>::min( T& m, int& index ) const
 {
-  if( this->n == 0 ) {
-    m = std::numeric_limits<T>::max();
-    return;
+  if( this->n == 0 )
+  {
+     m = std::numeric_limits<T>::max();
+     return;
   }
   index = 0;
   m     = v[0];
@@ -66,49 +67,41 @@ void SimpleVectorBase<T>::absmaxVecUpdate( OoqpVectorBase<T>& absmaxvec) const
 
    for( int i = 0; i < this->n; i++ )
    {
-      const T abs = fabs(v[i]);
+      const T abs = std::abs(v[i]);
       if( abs > absmaxvecArr[i] )
          absmaxvecArr[i] = abs;
    }
 }
 
 template<typename T>
-void SimpleVectorBase<T>::absmin(T& min) const
+void SimpleVectorBase<T>::absmin(T& m) const
 {
-   if (this->n == 0) {
-     min = std::numeric_limits<T>::max();
-     return;
-   }
-   min = fabs(v[0]);
-   for( int i = 0; i < this->n; i++ ) {
-     if( fabs(v[i]) < min ) {
-        min = fabs(v[i]);
-     }
-   }
-}
-
-/** Compute the min absolute value that is larger than zero_eps.
- * If there is no such value, return -1.0 */
- template<typename T>
-void SimpleVectorBase<T>::absminNonZero(T& m, T zero_eps) const
-{
-   assert(zero_eps >= 0.0);
-
-   m = -1.0;
+   m = std::numeric_limits<T>::infinity();
 
    if( this->n == 0 )
       return;
 
-   T min = std::numeric_limits<T>::max();
+   for( int i = 0; i < this->n; ++i )
+      m = std::min( m, std::abs(v[i]) );
+}
+
+/** Compute the min absolute value that is larger than zero_eps.
+ * If there is no such value, return inf */
+template<typename T>
+void SimpleVectorBase<T>::absminNonZero(T& m, T zero_eps) const
+{
+   assert(zero_eps >= 0.0);
+
+   m = std::numeric_limits<T>::infinity();
+
+   if( this->n == 0 )
+      return;
 
    for( int i = 0; i < this->n; i++ )
    {
-      if( fabs(v[i]) < min && fabs(v[i]) > zero_eps )
-         min = fabs(v[i]);
+      if( std::abs(v[i]) < m && std::abs(v[i]) > zero_eps )
+         m = std::abs(v[i]);
    }
-
-   if( min < std::numeric_limits<T>::max() )
-      m = min;
 }
 
 template<typename T>
@@ -175,10 +168,11 @@ void SimpleVectorBase<T>::copyFromArray( const char w[] )
 template<typename T>
 SimpleVectorBase<T>::SimpleVectorBase( int n_ ) : OoqpVectorBase<T>( n_ )
 {
-  assert(this->n >= 0);
   preserveVec = 0;
   v = new T[this->n];
-  memset(v, 0, this->n * sizeof(T));
+
+  std::uninitialized_fill(v, v + this->n, T{} );
+//  memset(v, 0, this->n * sizeof(T));
 }
 
 template<typename T>
@@ -200,6 +194,13 @@ void SimpleVectorBase<T>::pushAwayFromZero( double tol, double amount, const Ooq
       if( PIPSisZero( v[i], tol ) )
          v[i] += amount;
    }
+}
+
+template<typename T>
+SimpleVectorBase<T>::SimpleVectorBase( const SimpleVectorBase<T>& other )
+   : SimpleVectorBase<T>( other.n )
+{
+   std::copy( other.v, other.v + this->n, v );
 }
 
 template<typename T>
@@ -422,23 +423,14 @@ void SimpleVectorBase<T>::componentDiv ( const OoqpVectorBase<T>& vec )
 }
 
 template<typename T>
-void SimpleVectorBase<T>::writeToStream(std::ostream& out) const
-{
-  this->writefToStream( out, "%{value}" );
-}
-
-template<typename T>
-void SimpleVectorBase<T>::writeToStreamAll(std::ostream& out) const
+void SimpleVectorBase<T>::writeToStream( std::ostream& out, int offset ) const
 {
    for( int i = 0; i < this->n; i++ )
+   {
+      for( int j = 0; j < offset; ++j )
+         out << "\t";
       out << v[i] << "\n";
-}
-
-template<typename T>
-void SimpleVectorBase<T>::writeToStreamAllStringStream(std::stringstream& sout) const
-{
-   for( int i = 0; i < this->n; i++ )
-      sout << v[i] << "\n";
+   }
 }
 
 template<typename T>
@@ -1047,6 +1039,33 @@ void SimpleVectorBase<T>::permuteEntries(const std::vector<unsigned int>& permve
 
    delete[] buffer;
 }
+
+template<typename T>
+SimpleVectorBase<T>* SimpleVectorBase<T>::shaveBorder( int n_shave, bool shave_top )
+{
+   // TODO : adjust for n_shave == this->n
+   assert( n_shave <= this->n );
+   assert( 0 <= n_shave );
+   T* vec_new = new T[n_shave];
+   T* vec_shaved = new T[this->n - n_shave];
+
+   if( shave_top )
+   {
+      std::copy( v, v + n_shave, vec_new );
+      std::copy( v + n_shave, v + this->n, vec_shaved );
+   }
+   else
+   {
+      std::copy( v + this->n - n_shave, v + this->n, vec_new );
+      std::copy( v, v + this->n - n_shave, vec_shaved );
+   }
+   delete[] v;
+   v = vec_shaved;
+   this->n -= n_shave;
+
+   return new SimpleVectorBase<T>( vec_new, n_shave );
+}
+
 
 template<typename T>
 void SimpleVectorBase<T>::getSumCountIfSmall( double tol, double& sum_small, int& n_close, const OoqpVectorBase<T>* select ) const

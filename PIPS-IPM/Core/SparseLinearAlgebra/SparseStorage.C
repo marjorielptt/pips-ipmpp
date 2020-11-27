@@ -109,76 +109,58 @@ void SparseStorage::fromGetDiagonal( int idiag, OoqpVector& vec_in )
 
 }
 
-void SparseStorage::ColumnScale( OoqpVector& scale_in )
+void SparseStorage::columnScale( const OoqpVector& scale_in )
 {
-  SimpleVector & scale = dynamic_cast<SimpleVector &>(scale_in);
+   const SimpleVector &scale = dynamic_cast<const SimpleVector&>(scale_in);
+   assert( scale.length() == n );
 
-  assert( scale.length() == n );
- 
-  int i, j, k;
-
-  for ( i = 0; i < m; i++ ) {
-    // Loop over all rows in the sparse matrix
-    for( k = krowM[i]; k < krowM[i+1]; k++ ) {
-      // Loop over the elements of the sparse row
-      j = jcolM[k];
-      M[k] = M[k] * scale[j];
-    } // End loop over the elements of the sparse row
-  } // End loop over all rows in the sparse matrix
-
+   for( int i = 0; i < m; ++i )
+   {
+      for( int k = krowM[i]; k < krowM[i + 1]; ++k )
+      {
+         const int j = jcolM[k];
+         M[k] = M[k] * scale[j];
+      }
+   }
 }
 
-void SparseStorage::RowScale( OoqpVector& scale_in )
+void SparseStorage::rowScale(const OoqpVector &scale_in)
 {
-  SimpleVector & scale = dynamic_cast<SimpleVector &>(scale_in);
+   const SimpleVector &scale = dynamic_cast<const SimpleVector&>(scale_in);
+   assert(scale.length() == m);
 
-  assert( scale.length() == m );
-
-  int i, k;
-
-  for ( i = 0; i < m; i++ ) {
-    // Loop over all rows in the sparse matrix
-    for( k = krowM[i]; k < krowM[i+1]; k++ ) {
-      // Loop over the elements of the sparse row
-      M[k] = M[k] * scale[i];
-    } // End loop over the elements of the sparse row
-  } // End loop over all rows in the sparse matrix
-
+   for( int i = 0; i < m; ++i )
+   {
+      for( int k = krowM[i]; k < krowM[i + 1]; ++k )
+         M[k] = M[k] * scale[i];
+   }
 }
 
-void SparseStorage::SymmetricScale( OoqpVector& scale_in )
+void SparseStorage::symmetricScale(const OoqpVector &scale_in)
 {
-  SimpleVector & scale = dynamic_cast<SimpleVector &>(scale_in);
+   const SimpleVector &scale = dynamic_cast<const SimpleVector&>(scale_in);
 
-  assert( scale.length() == n );
-  assert( scale.length() == m );
+   assert( scale.length() == n );
+   assert( scale.length() == m );
 
-  int i, j, k;
-
-  for ( i = 0; i < m; i++ ) {
-    // Loop over all rows in the sparse matrix
-    for( k = krowM[i]; k < krowM[i+1]; k++ ) {
-      // Loop over the elements of the sparse row
-      j = jcolM[k];
-      M[k] = M[k] * scale[j] * scale[i];
-    } // End loop over the elements of the sparse row
-  } // End loop over all rows in the sparse matrix
-
+   for( int i = 0; i < m; ++i )
+   {
+      for( int k = krowM[i]; k < krowM[i + 1]; ++k )
+      {
+         const int j = jcolM[k];
+         M[k] = M[k] * scale[j] * scale[i];
+      }
+   }
 }
 
 
-void SparseStorage::scalarMult( double num )
+void SparseStorage::scalarMult(double num)
 {
-  int i, k;
-
-  for ( i = 0; i < m; i++ ) {
-    // Loop over all rows in the sparse matrix
-    for( k = krowM[i]; k < krowM[i+1]; k++ ) {
-      // Loop over the elements of the sparse row
-      M[k] = M[k] * num;
-    } // End loop over the elements of the sparse row
-  } // End loop over all rows in the sparse matrix
-
+   for( int i = 0; i < m; ++i )
+   {
+      for( int k = krowM[i]; k < krowM[i + 1]; ++k )
+         M[k] = M[k] * num;
+   }
 }
 
 void SparseStorage::getDiagonal( OoqpVector& vec_in )
@@ -186,10 +168,10 @@ void SparseStorage::getDiagonal( OoqpVector& vec_in )
   this->fromGetDiagonal( 0, vec_in );
 }
 
-void SparseStorage::setToDiagonal( OoqpVector& vec_in )
+void SparseStorage::setToDiagonal( const OoqpVector& vec_in )
 {
-  SimpleVector & vec = dynamic_cast<SimpleVector &>(vec_in);
-  int diagExtent = (m <= n) ? m : n; 
+  const SimpleVector& vec = dynamic_cast<const SimpleVector &>(vec_in);
+  int diagExtent = std::min(m, n);
 
   assert( diagExtent == vec.length() );
 
@@ -201,10 +183,10 @@ void SparseStorage::setToDiagonal( OoqpVector& vec_in )
     krowM[i] = diagExtent;
   }
   
-  double * v = &vec[0];
+  const double * v = &vec[0];
   for( i = 0; i < diagExtent; i++ ) {
     jcolM[i] = i;
-    M[i]     = v[i];
+    M[i] = v[i];
   }
 }
 
@@ -351,7 +333,7 @@ void SparseStorage::fromGetColBlock(int col, double *A, int lda, int colExtent, 
 
 
 void SparseStorage::fromGetRowsBlock(const int* rowIndices, int nRows, int arrayLineSize,
-      int arrayLineOffset, double* rowsArrayDense, int* rowSparsity)
+      int arrayLineOffset, double* rowsArrayDense, int* rowSparsity) const
 {
    assert(rowsArrayDense && rowIndices);
    assert(arrayLineSize >= 0 && arrayLineOffset >= 0);
@@ -950,7 +932,7 @@ void SparseStorage::transMultMat( double beta,  double* Y, int ny, int ldy,
 // adds this * x to the part of row yrow of y that is in the upper half of y
 // y is assumed to be symmetric and sorted!
 void SparseStorage::multMatSymUpper( double beta, SparseStorage& y,
-              double alpha, double x[], int yrow, int ycolstart ) const
+              double alpha, const double x[], int yrow, int ycolstart ) const
 {
    assert(yrow >= 0 && yrow < y.m);
    assert(ycolstart >= 0 && ycolstart < y.n);
@@ -1225,6 +1207,18 @@ double SparseStorage::abmaxnorm() const
   return norm;
 }
 
+double SparseStorage::abminnormNonZero( double tol ) const
+{
+  double norm = std::numeric_limits<double>::infinity();
+  int nnz = this->numberOfNonZeros();
+
+  for( int i = 0; i < nnz; i++ ) {
+    const double fabsMi = std::fabs( M[i] );
+    if ( fabsMi < norm && tol < fabsMi )
+       norm = fabsMi;
+  }
+  return norm;
+}
 
 void SparseStorage::atPutDiagonal( int idiag, OoqpVector& vvec )
 {
@@ -2248,6 +2242,138 @@ void SparseStorage::fullMatrixFromUpperTriangular(int*& rowPtrFull, int*& colIdx
     }
 }
 
+SparseStorage*  SparseStorage::shaveLeft( int n_cols )
+{
+   assert( n_cols <= n );
+   assert( 0 <= n_cols );
+
+
+   // TODO : adjust for when n_cols == n
+   const int n_border = n_cols;
+   const int m_border = m;
+
+   int count = 0;
+   for( int i = 0; i < len; ++i )
+   {
+      if( jcolM[i] < n_cols )
+         ++count;
+   }
+   const int len_border = count;
+   assert( 0 <= len_border && len_border <= len );
+
+   int* krowM_border = new int[m_border + 1];
+   int* jcolM_border = new int[len_border];
+   double * M_border = new double[len_border];
+
+   count = 0;
+   krowM_border[0] = 0;
+   for( int row = 0; row < m; ++row )
+   {
+      for( int j = krowM[row]; j < krowM[row + 1]; ++j )
+      {
+         const int col = jcolM[j];
+         if( col < n_cols )
+         {
+            jcolM_border[count] = col;
+            M_border[count] = M[j];
+            ++count;
+         }
+      }
+      krowM_border[row + 1] = count;
+   }
+   assert( count == len_border );
+
+   const int len_new = len - len_border;
+   const int n_new = n - n_cols;
+   const int m_new = m;
+   int* krowM_new = new int[m_new + 1];
+   int* jcolM_new = new int[len_new];
+   double * M_new = new double[len_new];
+   count = 0;
+   krowM_new[0] = 0;
+   for( int row = 0; row < m; ++row )
+   {
+      for( int j = krowM[row]; j < krowM[row + 1]; ++j )
+      {
+         const int col = jcolM[j];
+         if( col >= n_cols )
+         {
+            jcolM_new[count] = col- n_cols;
+            M_new[count] = M[j];
+            ++count;
+         }
+      }
+      krowM_new[row + 1] = count;
+   }
+   assert( count == len_new );
+
+   len = len_new;
+   m = m_new;
+   n = n_new;
+   std::swap( M, M_new );
+   std::swap( krowM, krowM_new );
+   std::swap( jcolM, jcolM_new );
+
+   delete[] M_new;
+   delete[] krowM_new;
+   delete[] jcolM_new;
+
+   SparseStorage* border = new SparseStorage( m_border, n_border, len_border, krowM_border, jcolM_border, M_border, true);
+
+   assert( this->isValid() );
+   assert( border->isValid() );
+
+   return border;
+}
+
+SparseStorage*  SparseStorage::shaveBottom( int n_rows )
+{
+   assert( n_rows <= m );
+   assert( 0 <= n_rows );
+
+   // TODO : adjust for n_rows == m
+
+   const int n_border = n;
+   const int m_border = n_rows;
+   const int len_border = krowM[m] - krowM[ m - n_rows ];
+   assert( 0 <= len_border && len_border <= len );
+
+   int* krowM_border = new int[m_border + 1];
+   int* jcolM_border = new int[len_border];
+   double * M_border = new double[len_border];
+
+   const int len_new = len - len_border;
+   const int m_new = m - m_border;
+
+   std::copy( jcolM + len_new, jcolM + len, jcolM_border );
+   std::copy( M + len_new, M + len, M_border );
+
+   for( int i = 0; i <= m_border; ++i )
+   {
+      assert( i + m_new <= m );
+      assert( krowM[i + m_new] - len_new >= 0 );
+      krowM_border[i] = krowM[i + m_new] - len_new;
+   }
+
+   /* for this mat keep old storages but just set other sizes */
+   m = m_new;
+   len = len_new;
+   assert( krowM[m] == len );
+
+   SparseStorage* border = new SparseStorage( m_border, n_border, len_border, krowM_border, jcolM_border, M_border, true);
+   assert( this->isValid() );
+   assert( border->isValid() );
+
+   return border;
+}
+
+SparseStorage* SparseStorage::shaveSymLeftBottom( int n )
+{
+   assert( 0 && "TODO : implement" );
+   // TODO : assert is symmetric - either upper or lower?? then shave of elements from left and top at the same time
+   return nullptr;
+
+}
 
 // concatenate matrices
 // if "diagonal", make a block diagonal matrix:

@@ -34,8 +34,20 @@ namespace pips_options
       int_options["PARDISO_NITERATIVE_REFINS_ROOT"] = -1;
 
       /// PRECONDITIONERS
+#ifdef PARDISO_BLOCKSC
+      bool_options["PRECONDITION_DISTRIBUTED"] = false;
+#else
       bool_options["PRECONDITION_DISTRIBUTED"] = true;
+#endif
       bool_options["PRECONDITION_SPARSE"] = true;
+
+      /// SCHUR COMPLEMENT
+      /** should the schur complement be allreduced to all processes or to a single one */
+#ifdef HIERARCHICAL
+      bool_options["ALLREDUCE_SCHUR_COMPLEMENT"] = true;
+#else
+      bool_options["ALLREDUCE_SCHUR_COMPLEMENT"] = false;
+#endif
 
       /// GONDZIO SOLVERS
       /** should adaptive linesearch be applied in the GondzioStoch solvers - overwritten in gmspips.cpp */
@@ -62,7 +74,7 @@ namespace pips_options
 
       /// SOLVER CONTROLS
 
-      int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 64;
+      int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 20;
 
       /// ERROR ABSORBTION / ITERATIVE REFINEMENT
       // controls the type of error absorbtion at the outer level of the linear system
@@ -71,7 +83,7 @@ namespace pips_options
       // also done at a lower level, for example in the solve with
       // the dense Schur complement
       // - 2:BiCGStab with the factorization as preconditioner
-      int_options["OUTER_SOLVE"] = 0;
+      int_options["OUTER_SOLVE"] = 2;
       // controls the type of error absortion/correction at the inner level when solving
       //with the dense Schur complement
       // - 0: no error correction
@@ -102,7 +114,7 @@ namespace pips_options
 
       /// STOCH PRESOLVER
       /** limit for max rounds to apply all presolvers */
-      int_options["PRESOLVE_MAX_ROUNDS"] = 2;
+      int_options["PRESOLVE_MAX_ROUNDS"] = 1;
       /** should the problem be written to std::cout before and after presolve */
       bool_options["PRESOLVE_PRINT_PROBLEM"] = false;
       /** should the presolved problem be written out in MPS format */
@@ -113,8 +125,8 @@ namespace pips_options
       int_options["PRESOLVE_VERBOSITY"] = 1;
 
       /** turn respective presolvers on/off */
-      bool_options["PRESOLVE_BOUND_STRENGTHENING"] = true;
-      bool_options["PRESOLVE_PARALLEL_ROWS"] = true;
+      bool_options["PRESOLVE_BOUND_STRENGTHENING"] = false;
+      bool_options["PRESOLVE_PARALLEL_ROWS"] = false;
       bool_options["PRESOLVE_COLUMN_FIXATION"] = true;
       bool_options["PRESOLVE_SINGLETON_ROWS"] = true;
       bool_options["PRESOLVE_SINGLETON_COLUMNS"] = false;

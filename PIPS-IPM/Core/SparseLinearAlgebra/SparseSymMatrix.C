@@ -3,6 +3,7 @@
  * (C) 2001 University of Chicago. See Copyright Notification in OOQP */
 
 #include "SparseSymMatrix.h"
+#include "SparseGenMatrix.h"
 #include "SparseStorage.h"
 #include <cassert>
 #include <cmath>
@@ -22,20 +23,24 @@ SparseSymMatrix::SparseSymMatrix()
   mStorage = nullptr;
 }
 
+SparseSymMatrix::SparseSymMatrix( const SparseSymMatrix& mat ) :
+      isLower( mat.isLower )
+{
+   mStorage = SparseStorageHandle(new SparseStorage( mat.mStorage->m, mat.mStorage->n, mat.mStorage->len ));
+   mat.getStorageRef().copyFrom( mStorage->krowM, mStorage->jcolM, mStorage->M );
+}
+
+
 SparseSymMatrix::SparseSymMatrix( int size, int nnz, bool isLower )
 : isLower(isLower)
 {
   mStorage = SparseStorageHandle( new SparseStorage(size, size, nnz) );
 }
 
-
-/*SparseSymMatrix::SparseSymMatrix(const std::vector<SparseSymMatrix*> &blocks)
+SparseSymMatrix::SparseSymMatrix( SparseStorage* m_storage, bool is_lower_ ) : isLower( is_lower_ )
 {
-  vector<SparseStorage*> v(blocks.size());
-  for (size_t i = 0; i < blocks.size(); i++) v[i] = blocks[i]->mStorage;
-  mStorage = SparseStorageHandle(new SparseStorage(v,true)); // must be diagonal
+   mStorage = SparseStorageHandle( m_storage );
 }
-*/
 
 SparseSymMatrix::SparseSymMatrix( int size, int nnz,
 				  int krowM[], int jcolM[], double M[],
@@ -68,7 +73,7 @@ void SparseSymMatrix::getDiagonal( OoqpVector& vec )
   mStorage->getDiagonal( vec );
 }
 
-void SparseSymMatrix::setToDiagonal( OoqpVector& vec )
+void SparseSymMatrix::setToDiagonal( const OoqpVector& vec )
 {
   mStorage->setToDiagonal( vec );
 }
@@ -239,10 +244,11 @@ void SparseSymMatrix::getSize( int& m, int& n ) const
 }
 
 
-long long SparseSymMatrix::size()
+long long SparseSymMatrix::size() const
 {
   return mStorage->rows();
 }
+
 void SparseSymMatrix::mult ( double beta,  OoqpVector& y_in,
 				 double alpha, const OoqpVector& x_in ) const
 {
@@ -286,6 +292,14 @@ double SparseSymMatrix::abmaxnorm() const
   return mStorage->abmaxnorm();
 }
 
+double SparseSymMatrix::abminnormNonZero( double tol ) const
+{
+   if( mStorage.notNil() )
+      return mStorage->abminnormNonZero( tol );
+   else
+      return std::numeric_limits<double>::infinity();
+}
+
 void SparseSymMatrix::writeToStream( std::ostream& out ) const
 {
   mStorage->writeToStream( out );
@@ -322,28 +336,29 @@ std::string SparseSymMatrix::writeToStreamDenseRow( int row ) const
 void SparseSymMatrix::mult ( double beta,  double y[], int incy,
 				 double alpha, const double x[], int incx ) const
 {
-  int m, n, i, j, k;
-  this->getSize(m, n); 
+   int m, n, i, j, k;
+   this->getSize(m, n);
 
-  int * jcolM = mStorage->jcolM;
-  int * krowM = mStorage->krowM;
-  double * M  = mStorage->M;
+   int * jcolM = mStorage->jcolM;
+   int * krowM = mStorage->krowM;
+   double * M  = mStorage->M;
 
-  for ( i = 0; i < m; i++ ) {
-    y[i * incy] *= beta;
-  }
-  for ( i = 0; i < n; i++ ) {
-    for( k = krowM[i]; k < krowM[i+1]; k++ ) {
-      j = jcolM[k];
+   for ( i = 0; i < m; i++ )
+      y[i * incy] *= beta;
+
+   for ( i = 0; i < n; i++ )
+   {
+      for( k = krowM[i]; k < krowM[i+1]; k++ )
+      {
+         j = jcolM[k];
 	  
-      y[i * incy] += alpha * M[k] * x[j * incx];
-      // todo fixme won't work with Q or any other "really" symmetric matrix!
-      // Necessary because CtDC from sLinsysRootAug is stored as a general matrix
-      if ( i != j && 0 ) {
-	y[j * incy] += alpha * M[k] * x[i * incx];
+         y[i * incy] += alpha * M[k] * x[j * incx];
+         // todo fixme won't work with Q or any other "really" symmetric matrix!
+         // Necessary because CtDC from sLinsysRootAug is stored as a general matrix
+         if ( i != j )//&& 0 )
+            y[j * incy] += alpha * M[k] * x[i * incx];
       }
-    }
-  }
+   }
 }
 
 
@@ -357,19 +372,19 @@ void SparseSymMatrix::fromGetDiagonal( int idiag, OoqpVector& v )
   mStorage->fromGetDiagonal( idiag, v );
 }
 
-void SparseSymMatrix::SymmetricScale( OoqpVector& vec )
+void SparseSymMatrix::symmetricScale( const OoqpVector& vec )
 {
-  mStorage->SymmetricScale( vec );
+  mStorage->symmetricScale( vec );
 }
 
-void SparseSymMatrix::ColumnScale( OoqpVector& vec )
+void SparseSymMatrix::columnScale( const OoqpVector& vec )
 {
-  mStorage->ColumnScale( vec );
+  mStorage->columnScale( vec );
 }
 
-void SparseSymMatrix::RowScale( OoqpVector& vec )
+void SparseSymMatrix::rowScale( const OoqpVector& vec )
 {
-  mStorage->RowScale( vec );
+  mStorage->rowScale( vec );
 }
 
 void SparseSymMatrix::scalarMult( double num )
@@ -405,3 +420,20 @@ void SparseSymMatrix::deleteZeroRowsCols(int*& new2orgIdx)
    mStorage->deleteZeroRowsColsSym(new2orgIdx);
 }
 
+SparseGenMatrix* SparseSymMatrix::shaveSymLeftBottom( int n_vars )
+{
+   assert( n_vars <= mStorage->n );
+   assert( n_vars >= 0 );
+   //   SparseStorage* border = mStorage->shaveSymLeftBottom( n_vars );
+   // TODO : not implemented properly ..
+   assert( mStorage->len == 0 );
+   assert( mStorage->m == mStorage->n );
+
+   mStorage->m -= n_vars;
+   mStorage->n -= n_vars;
+
+   SparseStorage* m_border = new SparseStorage(mStorage->m, n_vars, 0);
+   SparseGenMatrix* border = new SparseGenMatrix( m_border );
+
+   return border;
+}

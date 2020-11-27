@@ -39,6 +39,7 @@ public:
   void getSize( int& m, int& n ) const override;
 
   double abmaxnorm() const override;
+  double abminnormNonZero( double tol = 1e-30 ) const override;
   void writeToStream(ostream& out) const override;
   void writeToStreamDense(std::ostream& out) const override;
   virtual void randomizePSD(double * seed);
@@ -50,10 +51,10 @@ public:
 			     double A[], int lenA, int jcolA[], int& nnz,
 			     int rowExtent, int& info );
 
-  virtual void SymmetricScale ( OoqpVector& vec );
-  virtual void ColumnScale ( OoqpVector& vec );
-  virtual void RowScale ( OoqpVector& vec );
-  virtual void scalarMult( double num);
+  void symmetricScale( const OoqpVector& vec ) override;
+  void columnScale( const OoqpVector& vec ) override;
+  void rowScale( const OoqpVector& vec ) override;
+  void scalarMult( double num ) override;
 
   virtual void symAtPutSpRow( int col, double A[], int lenA, int irowA[],
 			      int& info );
@@ -80,7 +81,7 @@ public:
 				  int rowExtent, int colExtent );
 
   virtual void getDiagonal( OoqpVector& vec );
-  virtual void setToDiagonal( OoqpVector& vec );
+  virtual void setToDiagonal( const OoqpVector& vec );
 
   virtual void atPutDiagonal( int idiag, OoqpVector& v );
   virtual void fromGetDiagonal( int idiag, OoqpVector& v );
@@ -97,7 +98,7 @@ public:
   /** Return mMat, an    */
   double **Mat() { return mStorage->M; };
 
-  virtual long long size();
+  long long size() const override;
 
   DenseStorage& getStorageRef() { return *mStorage; }
   DenseStorageHandle  getStorageHandle() { return mStorage; }

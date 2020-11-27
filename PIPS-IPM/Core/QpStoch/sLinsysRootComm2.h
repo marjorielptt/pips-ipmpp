@@ -17,11 +17,10 @@ class sData;
  * ROOT (= NON-leaf) linear system
  */
 class sLinsysRootComm2 : public sLinsysRoot {
- protected:
-  sLinsysRootComm2() {};
  public:
   sLinsysRootComm2(sFactory * factory_, sData * prob_);
   sLinsysRootComm2(sFactory* factory,
+         sTree* tree_,
 	      sData* prob_,
 	      OoqpVector* dd_, OoqpVector* dq_, OoqpVector* nomegaInv_,
 	      OoqpVector* rhs_);
@@ -52,7 +51,8 @@ class sLinsysRootComm2 : public sLinsysRoot {
   void submatrixReduce(DenseSymMatrix* A,
 			  int row, int col, int drow, int dcol,
 			  MPI_Comm comm);
-
+ protected:
+  void assembleLocalKKT( sData* prob ) override;
 };
 
 #endif

@@ -21,15 +21,18 @@ class sTree
 
   int NumberOfChildren() const { return children.size(); }
 
+  // global sizes are still local to each MPI process - they just sum all local data
   virtual void computeGlobalSizes() = 0;
-  void GetGlobalSizes(long long& NXOut, long long& MYOut, long long& MZOut);
-  //void GetLocalSizes(int& nxOut, int& myOut, int& mzOut);
+  void getGlobalSizes(long long& n, long long& my, long long& mz);
 
-  void assignProcesses  ( MPI_Comm comm = MPI_COMM_WORLD);
-  void assignProcesses  ( MPI_Comm, vector<int>&);
+  void assignProcesses( MPI_Comm comm = MPI_COMM_WORLD);
 
+ protected:
+  void assignProcesses( MPI_Comm, vector<int>&);
+
+ public:
   MPI_Comm commWrkrs, myOldMpiComm; //workers only
-  vector<int> myProcs, myOldProcs;
+  std::vector<int> myProcs, myOldProcs;
 
   MPI_Comm commP2ZeroW;   // preconditioner (rank P+1) and special (rank 0) worker
   static int rankPrcnd;   // rank of preconditioner
@@ -43,13 +46,13 @@ class sTree
   bool balanceLoadPrecond();
 
   void getSyncInfo(int myRank, int& syncNeeded, int& sendOrRecv, int& toFromCPU );
-  void syncPrimalVector(StochVector& vec);
-  void syncDualYVector(StochVector& vec);
-  void syncDualZVector(StochVector& vec);
-  void syncStochVector(StochVector& vec);
+  void syncPrimalVector(StochVector& vec) const;
+  void syncDualYVector(StochVector& vec) const;
+  void syncDualZVector(StochVector& vec) const;
+  void syncStochVector(StochVector& vec) const;
 
-  void syncStochGenMatrix(StochGenMatrix& mat);
-  void syncStochSymMatrix(StochSymMatrix& mat);
+  void syncStochGenMatrix(StochGenMatrix& mat) const;
+  void syncStochSymMatrix(StochSymMatrix& mat) const;
 
   virtual StochSymMatrix*   createQ() const = 0;
   virtual StochVector*      createc() const = 0;
@@ -79,13 +82,13 @@ class sTree
 
   StochVector*      newRhs();
 
-  int innerSize(int which);
+  int innerSize(int which) const;
   virtual int nx() const = 0;
   virtual int my() const = 0;
   virtual int myl() const;
   virtual int mzl() const;
   virtual int mz() const = 0; 
-  virtual int id() const = 0; 
+  virtual int id() const = 0;
 
   //returns the global load, i.e. statistic based on the NNZs and
   //dimensions of the node (and subnodes) subproblem before any iteration or the CPU
@@ -95,8 +98,8 @@ class sTree
  protected:
   sTree();
 
-  void   toMonitorsList(list<NodeExecEntry>&);
-  void fromMonitorsList(list<NodeExecEntry>&);
+  void toMonitorsList( std::list<NodeExecEntry>& );
+  void fromMonitorsList( std::list<NodeExecEntry>& );
 
   void computeNodeTotal();
 
@@ -104,19 +107,22 @@ class sTree
 
   int isInVector(int elem, const vector<int>& vec);
 
+  bool is_hierarchical_root = false;
+  bool is_hierarchical_inner = false;
+  bool is_hierarchical_leaf = false;
 
  public:
-  long long N,MY,MZ; //global sizes
+  /* global sizes - global meaning on this process - so the sum of all local matrices - MY, MZ do not include linking constraints */
+  long long N, MY, MZ, MYL, MZL;//global sizes
   int np; //n for the parent
 
-  double IPMIterExecTIME;
+  double IPMIterExecTIME; // not used since we currently do not compute loads for nodes and processes...
   std::vector<sTree*> children;
 
-  vector<int> idx_EqIneq_Map;
-
+  /* global number of all processes available */
   static int numProcs;
 
-  StochNodeResourcesMonitor    resMon;
+  StochNodeResourcesMonitor resMon;
   static StochIterateResourcesMonitor iterMon;
 #ifdef STOCH_TESTING
   void displayProcessInfo(int onWhichRank=0);
@@ -135,7 +141,19 @@ class sTree
   void displayMatVsTreeStructure(StochSymMatrix& stVec, int myRank);
 #endif
 //to be called after assignProcesses
-  virtual void loadLocalSizes()=0;
+  virtual void loadLocalSizes() = 0;
+
+  bool isHierarchicalRoot() const { return is_hierarchical_root; };
+  bool isHierarchicalInner() const { return is_hierarchical_inner; };
+
+  /* shave tree and add an additional top layer */
+  virtual sTree* shaveDenseBorder( int nx_to_shave, int myl_to_shave, int mzl_to_shave) = 0;
+  /* add an additional layer below this one by adding sqrt(nChildren) children each with sqrt(nChildren) of our current children */
+  virtual void splitTreeSquareRoot( const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC ) = 0;
+
+  // TODO : make sure that none of the not suitable methods get called...
+  virtual sTree* switchToHierarchicalTree( int nx_to_shave, int myl_to_shave, int mzl_to_shave, const std::vector<int>& twoLinksStartBlockA,
+        const std::vector<int>& twoLinksStartBlockC ) = 0;
 };
 
 #endif 

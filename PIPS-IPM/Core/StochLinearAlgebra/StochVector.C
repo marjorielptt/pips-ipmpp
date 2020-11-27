@@ -13,37 +13,51 @@
 #include "StochVector_fwd.h"
 
 template<typename T>
-StochVectorBase<T>::StochVectorBase(int n_, MPI_Comm mpiComm_, int isDistributed/*=-1*/)
-  : OoqpVectorBase<T>(n_), vecl(nullptr), parent(nullptr), mpiComm(mpiComm_),
-    iAmDistrib(isDistributed)
+StochVectorBase<T>::StochVectorBase( SimpleVectorBase<T>* vec, SimpleVectorBase<T>* vecl, MPI_Comm mpi_comm)
+   : OoqpVectorBase<T>(0), vec(vec), vecl(vecl), parent(nullptr), mpiComm( mpi_comm ), iAmDistrib( PIPS_MPIgetDistributed(mpiComm) ),
+     iAmSpecial( PIPS_MPIiAmSpecial( iAmDistrib, mpiComm) )
 {
-  vec = new SimpleVectorBase<T>(n_);
+   assert( vec || vecl );
 
-  if( -1 == iAmDistrib && MPI_COMM_NULL != mpiComm) {
-    int size;
-    MPI_Comm_size(mpiComm, &size);
-    iAmDistrib = (size == 1) ? 0 : 1;
-  }
-  vecl = nullptr;
+   if( vec )
+      this->n += vec->length();
+   if( vecl )
+      this->n += vecl->length();
 }
 
 template<typename T>
-StochVectorBase<T>::StochVectorBase(int n_, int nl_, MPI_Comm mpiComm_, int isDistributed)
-  : OoqpVectorBase<T>(n_), parent(nullptr), mpiComm(mpiComm_),
-    iAmDistrib(isDistributed)
+StochVectorBase<T>::StochVectorBase(int n_, MPI_Comm mpiComm_ )
+  : OoqpVectorBase<T>(n_), vecl(nullptr), parent(nullptr), mpiComm(mpiComm_), iAmDistrib( PIPS_MPIgetDistributed(mpiComm) ),
+    iAmSpecial( PIPS_MPIiAmSpecial( iAmDistrib, mpiComm) )
 {
-  vec = new SimpleVectorBase<T>(n_);
+   assert( n_ >= 0 );
 
-  if( nl_ >= 0 )
-    vecl = new SimpleVectorBase<T>(nl_);
-  else
-	 vecl = nullptr;
+   vec = new SimpleVectorBase<T>(n_);
+   vecl = nullptr;
+}
 
-  if( -1 == iAmDistrib && MPI_COMM_NULL != mpiComm) {
-    int size;
-    MPI_Comm_size(mpiComm, &size);
-    iAmDistrib = (size == 1) ? 0 : 1;
-  }
+template<typename T>
+StochVectorBase<T>::StochVectorBase(int n_, int nl_, MPI_Comm mpiComm_ )
+  : OoqpVectorBase<T>(0), parent(nullptr), mpiComm(mpiComm_), iAmDistrib( PIPS_MPIgetDistributed(mpiComm) ),
+    iAmSpecial( PIPS_MPIiAmSpecial( iAmDistrib, mpiComm) )
+{
+   this->n = 0;
+
+   if( n_ >= 0)
+   {
+      vec = new SimpleVectorBase<T>(n_);
+      this->n += n_;
+   }
+   else
+      vec = nullptr;
+
+   if( nl_ >= 0 )
+   {
+      vecl = new SimpleVectorBase<T>(nl_);
+      this->n += nl_;
+   }
+   else
+      vecl = nullptr;
 }
 
 template<typename T>
@@ -51,6 +65,7 @@ void StochVectorBase<T>::AddChild(StochVectorBase<T>* child)
 {
   child->parent = this;
   children.push_back(child);
+
   this->n += child->n;
 }
 
@@ -75,43 +90,27 @@ StochVectorBase<T>::~StochVectorBase()
 }
 
 template<typename T>
-OoqpVectorBase<T>* StochVectorBase<T>::dataClone() const
+OoqpVectorBase<T>*
+StochVectorBase<T>::clone() const
 {
-  assert(!vecl);
-  OoqpVectorBase<T>* clone = new SimpleVectorBase<T>(vec->length());
-  return clone;
-}
+   assert( vec || vecl );
+   StochVectorBase<T> *clone;
+   clone = new StochVectorBase<T>(vec ? vec->length() : -1, vecl ? vecl->length() : -1, mpiComm);
 
-template<typename T>
-OoqpVectorBase<T>* StochVectorBase<T>::dataCloneLinkCons() const
-{
-  assert(vecl);
-  OoqpVectorBase<T>* clone = new SimpleVectorBase<T>(vecl->length());
-  return clone;
-}
+   for( size_t it = 0; it < children.size(); it++ )
+      clone->AddChild(children[it]->clone());
 
-template<typename T>
-OoqpVectorBase<T>* StochVectorBase<T>::clone() const
-{
-  StochVectorBase<T>* clone;
-  if( vecl )
-    clone = new StochVectorBase<T>(vec->length(), vecl->length(), mpiComm, -1);
-  else
-	 clone = new StochVectorBase<T>(vec->length(), mpiComm);
-
-  for(size_t it = 0; it < children.size(); it++) {
-    clone->AddChild(children[it]->clone());
-  }
-  return clone;
+   return clone;
 }
 
 template<typename T>
 OoqpVectorBase<T>* StochVectorBase<T>::cloneFull() const
 {
-   StochVectorBase<T>* clone = new StochVectorBase<T>(vec->length(), (vecl != nullptr) ? vecl->length() : -1, mpiComm, -1);
+   assert( vec || vecl );
+   StochVectorBase<T>* clone = new StochVectorBase<T>(vec ? vec->length() : -1, vecl ? vecl->length() : -1, mpiComm);
 
-   clone->vec->copyFrom(*vec);
-
+   if( vec )
+      clone->vec->copyFrom(*vec);
    if( vecl )
       clone->vecl->copyFrom(*vecl);
 
@@ -140,196 +139,201 @@ void StochVectorBase<T>::setNotIndicatedEntriesToVal(T val, const OoqpVectorBase
       this->children[node]->setNotIndicatedEntriesToVal(val, *ind_vec.children[node] );
 }
 
-
 template<typename T>
-void StochVectorBase<T>::jointCopyFrom(const StochVectorBase<T>& v1, const StochVectorBase<T>& v2, const StochVectorBase<T>& v3)
+void StochVectorBase<T>::jointCopyFrom(const StochVectorBase<T>& vx, const StochVectorBase<T>& vy, const StochVectorBase<T>& vz)
 {
-  SimpleVectorBase<T>& sv  = dynamic_cast<SimpleVectorBase<T>&>(*this->vec);
-  SimpleVectorBase<T>& sv1 = dynamic_cast<SimpleVectorBase<T>&>(*v1.vec);
-  SimpleVectorBase<T>& sv2 = dynamic_cast<SimpleVectorBase<T>&>(*v2.vec);
-  SimpleVectorBase<T>& sv3 = dynamic_cast<SimpleVectorBase<T>&>(*v3.vec);
+   assert( this->vec );
+   SimpleVectorBase<T>& sv  = dynamic_cast<SimpleVectorBase<T>&>(*this->vec);
+   assert( sizeof(T) == sizeof(sv[0]) );
 
-  int n1 = sv1.length();
-  int n2 = sv2.length();
-  int n3 = sv3.length();
+   assert( this->children.size() == vx.children.size() );
+   assert( this->children.size() == vy.children.size() );
+   assert( this->children.size() == vz.children.size() );
+   const int N = sv.length();
+   int n1 = 0;
+   int n2 = 0;
+   int n3 = 0;
+   int n4 = 0;
+   int n5 = 0;
+   int n6 = 0;
 
-  assert( n1 + n2 + n3 == sv.length() );
+   if( vx.vec )
+   {
+      const SimpleVectorBase<T>& svx = dynamic_cast<const SimpleVectorBase<T>&>(*vx.vec);
+      n1 = svx.length();
+      assert( n1 >= 0 );
 
-  if( n1 > 0 )
-    memcpy(&sv[0], &sv1[0], n1 * sizeof(T));
+      assert( n1 <= N );
+      if( n1 > 0 )
+         memcpy(&sv[0], &svx[0], n1 * sizeof(T));
+   }
 
-  if( n2 > 0 )
-    memcpy(&sv[n1], &sv2[0], n2 * sizeof(T));
+   if( vy.vec )
+   {
+      const SimpleVectorBase<T>& svy = dynamic_cast<const SimpleVectorBase<T>&>(*vy.vec);
+      n2 = svy.length();
+      assert( n2 >= 0 );
 
-  if( n3 > 0 )
-    memcpy(&sv[n1 + n2], &sv3[0], n3 * sizeof(T));
+      assert( n1 + n2 <= N );
+      if( n2 > 0 )
+         memcpy(&sv[n1], &svy[0], n2 * sizeof(T));
+   }
 
-  for(size_t it = 0; it < children.size(); it++) {
-    children[it]->jointCopyFrom(*v1.children[it],
-				*v2.children[it],
-				*v3.children[it]);
-  }
+   if( vz.vec )
+   {
+      const SimpleVectorBase<T>& svz = dynamic_cast<const SimpleVectorBase<T>&>(*vz.vec);
+      n3 = svz.length();
+      assert( n3 >= 0 );
 
+      assert( n1 + n2 + n3 <= N );
+      if( n3 > 0 )
+         memcpy(&sv[n1 + n2], &svz[0], n3 * sizeof(T));
+   }
+
+   if( vx.vecl )
+   {
+      const SimpleVectorBase<T>& svxl = dynamic_cast<const SimpleVectorBase<T>&>(*vx.vecl);
+      n4 = svxl.length();
+      assert( n4 >= 0 );
+
+      assert( n1 + n2 + n3 + n4 <= N );
+      if( n4 > 0 )
+         memcpy(&sv[n1 + n2 + n3], &svxl[0], n4 * sizeof(T) );
+   }
+
+   if( vy.vecl )
+   {
+      const SimpleVectorBase<T>& svyl = dynamic_cast<const SimpleVectorBase<T>&>(*vy.vecl);
+      n5 = svyl.length();
+      assert( n5 >= 0 );
+
+      assert( n1 + n2 + n3 + n4 + n5 <= N );
+      if( n5 > 0 )
+         memcpy(&sv[n1 + n2 + n3 + n4], &svyl[0], n5 * sizeof(T));
+   }
+
+   if( vz.vecl )
+   {
+      const SimpleVectorBase<T>& svzl = dynamic_cast<const SimpleVectorBase<T>&>(*vz.vecl);
+      n6 = svzl.length();
+      assert( n6 >= 0 );
+
+      assert( n1 + n2 + n3 + n4 + n5 + n6 <= N );
+      if( n6 > 0 )
+         memcpy(&sv[n1 + n2 + n3 + n4 + n5], &svzl[0], n6 * sizeof(T));
+   }
+
+   assert( n1 + n2 + n3 + n4 + n5 + n6 == N );
+
+   for(size_t it = 0; it < children.size(); it++)
+      children[it]->jointCopyFrom(*vx.children[it], *vy.children[it], *vz.children[it]);
 }
 
 template<typename T>
-void StochVectorBase<T>::jointCopyFromLinkCons(const StochVectorBase<T>& vx, const StochVectorBase<T>& vy, const StochVectorBase<T>& vz)
+void StochVectorBase<T>::jointCopyTo(StochVectorBase<T>& vx, StochVectorBase<T>& vy, StochVectorBase<T>& vz) const
 {
-  SimpleVectorBase<T>& sv  = dynamic_cast<SimpleVectorBase<T>&>(*this->vec);
-  SimpleVectorBase<T>& svx = dynamic_cast<SimpleVectorBase<T>&>(*vx.vec);
-  SimpleVectorBase<T>& svy = dynamic_cast<SimpleVectorBase<T>&>(*vy.vec);
-  SimpleVectorBase<T>& svz = dynamic_cast<SimpleVectorBase<T>&>(*vz.vec);
+   assert( this->vec );
+   const SimpleVectorBase<T>& sv  = dynamic_cast<const SimpleVectorBase<T>&>(*this->vec);
+   assert( sizeof(T) == sizeof(sv[0]) );
 
-  int n1 = svx.length();
-  int n2 = svy.length();
-  int n3 = svz.length();
-  int n4 = 0;
-  int n5 = 0;
+   const int N = sv.length();
+   int n1 = 0;
+   int n2 = 0;
+   int n3 = 0;
+   int n4 = 0;
+   int n5 = 0;
+   int n6 = 0;
 
-  assert(n1+n2+n3 <= sv.length());
-  assert( sizeof(T) == sizeof(sv[0]) );
+   if( vx.vec )
+   {
+      SimpleVectorBase<T> &svx = dynamic_cast<SimpleVectorBase<T>&>(*vx.vec);
+      n1 = svx.length();
+      assert(n1 >= 0);
 
-  if( n1 > 0 )
-    memcpy(&sv[0], &svx[0], n1 * sizeof(T));
+      assert(n1 <= N);
+      if( n1 > 0 )
+         memcpy(&svx[0], &sv[0], n1 * sizeof(T));
+   }
 
-  if( n2 > 0 )
-    memcpy(&sv[n1], &svy[0], n2 * sizeof(T));
+   if( vy.vec )
+   {
+      SimpleVectorBase<T>& svy = dynamic_cast<SimpleVectorBase<T>&>(*vy.vec);
+      n2 = svy.length();
+      assert( n2 >= 0 );
 
-  if( n3 > 0 )
-    memcpy(&sv[n1 + n2], &svz[0], n3 * sizeof(T));
+      assert( n1 + n2 <= N );
+      if( n2 > 0 )
+         memcpy(&svy[0], &sv[n1], n2 * sizeof(T));
+   }
 
-  if( vy.vecl )
-  {
-    SimpleVectorBase<T>& svyl = dynamic_cast<SimpleVectorBase<T>&>(*vy.vecl);
-    n4 = svyl.length();
-    assert( n4 >= 0 );
+   if( vz.vec )
+   {
+      SimpleVectorBase<T>& svz = dynamic_cast<SimpleVectorBase<T>&>(*vz.vec);
+      n3 = svz.length();
+      assert( n3 >= 0 );
 
-    if( n4 > 0 )
-      memcpy(&sv[n1 + n2 + n3], &svyl[0], n4 * sizeof(T));
-  }
+      assert( n1 + n2 + n3 <= N );
+      if( n3 > 0 )
+         memcpy(&svz[0], &sv[n1 + n2], n3 * sizeof(T));
+   }
 
-  if( vz.vecl )
-  {
-    SimpleVectorBase<T>& svzl = dynamic_cast<SimpleVectorBase<T>&>(*vz.vecl);
-    n5 = svzl.length();
-    assert( n5 >= 0 );
+   if( vx.vecl )
+   {
+      SimpleVectorBase<T>& svxl = dynamic_cast<SimpleVectorBase<T>&>(*vx.vecl);
+      n4 = svxl.length();
+      assert( n4 >= 0 );
 
-    if( n5 > 0 )
-      memcpy(&sv[n1 + n2 + n3 + n4], &svzl[0], n5 * sizeof(T));
-  }
+      assert( n1 + n2 + n3 + n4 <= N );
+      if( n4 > 0 )
+         memcpy(&svxl[0], &sv[n1 + n2 + n3], n4 * sizeof(T) );
+   }
 
-  assert(n1+n2+n3+n4+n5 == sv.length());
+   if( vy.vecl )
+   {
+      SimpleVectorBase<T>& svyl = dynamic_cast<SimpleVectorBase<T>&>(*vy.vecl);
+      n5 = svyl.length();
+      assert(n5 >= 0);
 
-  for(size_t it = 0; it < children.size(); it++) {
-    children[it]->jointCopyFromLinkCons(*vx.children[it],
-				*vy.children[it],
-				*vz.children[it]);
-  }
-}
+      assert( n1 + n2 + n3 + n4 + n5 <= N );
+      if( n5 > 0 )
+         memcpy(&svyl[0], &sv[n1 + n2 + n3 + n4], n5 * sizeof(T));
+   }
 
+   if( vz.vecl )
+   {
+      SimpleVectorBase<T>& svzl = dynamic_cast<SimpleVectorBase<T>&>(*vz.vecl);
+      n6 = svzl.length();
+      assert(n6 >= 0);
 
-template<typename T>
-void StochVectorBase<T>::jointCopyTo(StochVectorBase<T>& v1, StochVectorBase<T>& v2, StochVectorBase<T>& v3) const
-{
-  const SimpleVectorBase<T>& sv  = dynamic_cast<const SimpleVectorBase<T>&>(*this->vec);
-  SimpleVectorBase<T>& sv1 = dynamic_cast<SimpleVectorBase<T>&>(*v1.vec);
-  SimpleVectorBase<T>& sv2 = dynamic_cast<SimpleVectorBase<T>&>(*v2.vec);
-  SimpleVectorBase<T>& sv3 = dynamic_cast<SimpleVectorBase<T>&>(*v3.vec);
+      assert( n1 + n2 + n3 + n4 + n5 +n6 <= N );
+      if( n6 > 0 )
+         memcpy(&svzl[0], &sv[n1 + n2 + n3 + n4 + n5], n6 * sizeof(T));
+   }      assert( n1 + n2 + n3 + n4 + n5 <= N );
 
-  int n1 = sv1.length();
-  int n2 = sv2.length();
-  int n3 = sv3.length();
+   assert( n1 + n2 + n3 + n4 + n5 + n6 == N );
 
-  assert(n1+n2+n3 == sv.length());
-
-  if(n1 > 0)
-    memcpy(&sv1[0], &sv[0], n1 * sizeof(T));
-
-  if(n2 > 0)
-    memcpy(&sv2[0], &sv[n1], n2 * sizeof(T));
-
-  if(n3 > 0)
-    memcpy(&sv3[0], &sv[n1+n2], n3 * sizeof(T));
-
-
-  for(size_t it = 0; it < children.size(); it++) {
-    children[it]->jointCopyTo(*v1.children[it],
-			      *v2.children[it],
-			      *v3.children[it]);
-  }
-}
-
-template<typename T>
-void StochVectorBase<T>::jointCopyToLinkCons(StochVectorBase<T>& vx, StochVectorBase<T>& vy, StochVectorBase<T>& vz) const
-{
-  const SimpleVectorBase<T>& sv  = dynamic_cast<const SimpleVectorBase<T>&>(*this->vec);
-  SimpleVectorBase<T>& svx = dynamic_cast<SimpleVectorBase<T>&>(*vx.vec);
-  SimpleVectorBase<T>& svy = dynamic_cast<SimpleVectorBase<T>&>(*vy.vec);
-  SimpleVectorBase<T>& svz = dynamic_cast<SimpleVectorBase<T>&>(*vz.vec);
-
-  int n1 = svx.length();
-  int n2 = svy.length();
-  int n3 = svz.length();
-  int n4 = 0;
-  int n5 = 0;
-
-  assert( n1 + n2 + n3 <= sv.length() );
-  assert( sizeof(T) == sizeof(sv[0]) );
-
-  if(n1 > 0)
-    memcpy(&svx[0], &sv[0], n1 * sizeof(T));
-
-  if(n2 > 0)
-    memcpy(&svy[0], &sv[n1], n2 * sizeof(T));
-
-  if(n3 > 0)
-    memcpy(&svz[0], &sv[n1 + n2], n3 * sizeof(T));
-
-  if( vy.vecl )
-  {
-     SimpleVectorBase<T>& svyl = dynamic_cast<SimpleVectorBase<T>&>(*vy.vecl);
-     n4 = svyl.length();
-     assert(n4 >= 0);
-
-     if( n4 > 0 )
-       memcpy(&svyl[0], &sv[n1 + n2 + n3], n4 * sizeof(T));
-  }
-
-  if( vz.vecl )
-  {
-     SimpleVectorBase<T>& svzl = dynamic_cast<SimpleVectorBase<T>&>(*vz.vecl);
-     n5 = svzl.length();
-     assert(n5>= 0);
-
-     if( n5 > 0 )
-       memcpy(&svzl[0], &sv[n1 + n2 + n3 + n4], n5 * sizeof(T));
-  }
-
-  assert(n1 + n2 + n3 + n4 + n5 == sv.length());
-
-  for(size_t it = 0; it < children.size(); it++) {
-    children[it]->jointCopyToLinkCons(*vx.children[it],
-			      *vy.children[it],
-			      *vz.children[it]);
-  }
+   for(size_t it = 0; it < children.size(); it++)
+      children[it]->jointCopyTo(*vx.children[it], *vy.children[it], *vz.children[it]);
 }
 
 
 template<typename T>
 bool StochVectorBase<T>::isKindOf( int kind ) const
 {
-  return kind==kStochVector;
+  return (kind == kStochVector);
 }
 
 template<typename T>
 void StochVectorBase<T>::scale( T alpha )
 {
-  vec->scale(alpha);
+   if( vec )
+      vec->scale(alpha);
 
-  if( vecl ) vecl->scale(alpha);
+   if( vecl )
+      vecl->scale(alpha);
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->scale(alpha);
+   for(size_t it = 0; it < children.size(); it++)
+      children[it]->scale(alpha);
 }
 
 template<typename T>
@@ -337,13 +341,25 @@ bool StochVectorBase<T>::isZero() const
 {
 	bool is_zero = true;
 
-	is_zero = (is_zero && dynamic_cast<SimpleVectorBase<T>&>(*vec).isZero());
-
-	if(vecl)
-		is_zero = (is_zero && dynamic_cast<SimpleVectorBase<T>&>(*vecl).isZero());
-
 	for( size_t node = 0; node < children.size(); ++node )
-		is_zero = (is_zero && children[node]->isZero());
+	{
+	   const bool is_zero_tmp = children[node]->isZero();
+		is_zero = ( is_zero && is_zero_tmp );
+	}
+
+	PIPS_MPIgetLogicAndInPlace(is_zero, mpiComm);
+
+	if( vec )
+	{
+	   const bool is_zero_tmp = dynamic_cast<SimpleVectorBase<T>&>(*vec).isZero();
+	   is_zero = is_zero && is_zero_tmp;
+	}
+
+	if( vecl )
+   {
+	   const bool is_zero_tmp = dynamic_cast<SimpleVectorBase<T>&>(*vecl).isZero();
+	   is_zero = is_zero && is_zero_tmp;
+   }
 
 	return is_zero;
 }
@@ -351,23 +367,27 @@ bool StochVectorBase<T>::isZero() const
 template<typename T>
 void StochVectorBase<T>::setToZero()
 {
-  vec->setToZero();
+   if( vec )
+      vec->setToZero();
 
-  if( vecl ) vecl->setToZero();
+   if( vecl )
+      vecl->setToZero();
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->setToZero();
+   for(size_t it = 0; it < children.size(); it++)
+      children[it]->setToZero();
 }
 
 template<typename T>
-void StochVectorBase<T>::setToConstant( T c)
+void StochVectorBase<T>::setToConstant(T c)
 {
-  vec->setToConstant(c);
+   if( vec )
+      vec->setToConstant(c);
 
-  if( vecl ) vecl->setToConstant(c);
+   if( vecl )
+      vecl->setToConstant(c);
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->setToConstant(c);
+   for(size_t it = 0; it < children.size(); it++)
+      children[it]->setToConstant(c);
 }
 
 template<typename T>
@@ -380,21 +400,28 @@ void StochVectorBase<T>::randomize( T alpha, T beta, T *ix )
 template<typename T>
 void StochVectorBase<T>::copyFrom( const OoqpVectorBase<T>& v_ )
 {
-  const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
+   const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
 
-  this->vec->copyFrom(*v.vec);
+   if( this->vec )
+   {
+      assert( v.vec );
+      this->vec->copyFrom(*v.vec);
+   }
+   else
+      assert( v.vec == nullptr );
 
-  if( this->vecl )
-  {
-     assert(v.vecl);
-     this->vecl->copyFrom(*v.vecl);
-  }
+   if( this->vecl )
+   {
+      assert( v.vecl );
+      this->vecl->copyFrom(*v.vecl);
+   }
+   else
+      assert( v.vecl == nullptr );
 
-  //assert tree compatibility
-  assert(children.size() == v.children.size());
+   assert( children.size() == v.children.size() );
 
-  for(size_t it  =0; it < children.size(); it++)
-    children[it]->copyFrom(*v.children[it]);
+   for(size_t it = 0; it < children.size(); it++)
+      children[it]->copyFrom( *v.children[it] );
 }
 
 template<typename T>
@@ -402,17 +429,23 @@ void StochVectorBase<T>::copyFromAbs(const OoqpVectorBase<T>& v_ )
 {
   const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
 
-  this->vec->copyFromAbs(*v.vec);
+  if( this->vec )
+  {
+     assert( v.vec );
+     this->vec->copyFromAbs(*v.vec);
+  }
+  else
+     assert( v.vec == nullptr );
 
   if( this->vecl )
   {
      assert(v.vecl);
      this->vecl->copyFromAbs(*v.vecl);
   }
+  else
+     assert( v.vecl == nullptr );
 
-  //assert tree compatibility
   assert(children.size() == v.children.size());
-
   for(size_t it = 0; it < children.size(); it++)
     children[it]->copyFromAbs(*v.children[it]);
 }
@@ -420,293 +453,240 @@ void StochVectorBase<T>::copyFromAbs(const OoqpVectorBase<T>& v_ )
 template<typename T>
 T StochVectorBase<T>::infnorm() const
 {
-  T infnrm;
+   T infnrm = 0.0;
 
-  infnrm = 0.0;
+   for(size_t it = 0; it < children.size(); it++)
+      infnrm = std::max(infnrm, children[it]->infnorm());
 
-  for(size_t it = 0; it < children.size(); it++)
-    infnrm = std::max(infnrm, children[it]->infnorm());
+   if( iAmDistrib )
+      PIPS_MPIgetMaxInPlace(infnrm, mpiComm);
 
-  if(iAmDistrib) {
-    T infnrmG = PIPS_MPIgetMax(infnrm, mpiComm);
-    infnrm = infnrmG;
-  }
+   if( vec )
+      infnrm = std::max(vec->infnorm(), infnrm);
 
-  infnrm = std::max(vec->infnorm(), infnrm);
+   if( vecl )
+      infnrm = std::max(vecl->infnorm(), infnrm);
 
-  if( vecl ) infnrm = std::max(vecl->infnorm(), infnrm);
-
-  return infnrm;
+   return infnrm;
 }
 
 template<typename T>
 double StochVectorBase<T>::twonorm() const
 {
-#if 0
-  return sqrt(this->dotProductWith(*this));
-#else
   const T scale = this->infnorm();
   assert(scale >= 0.0);
 
   if( PIPSisZero(scale) )
      return 0.0;
 
-  return scale * sqrt(this->dotProductSelf(1 / scale));
-#endif
+  return scale * std::sqrt( this->dotProductSelf( 1.0 / scale ) );
 }
 
 template<typename T>
 T StochVectorBase<T>::onenorm() const
 {
-  T onenrm = 0.0;
+  T onenorm = 0.0;
 
   for( size_t it = 0; it < children.size(); it++ )
-     onenrm += children[it]->onenorm();
+     onenorm += children[it]->onenorm();
 
-  if( iAmDistrib == 1 )
-  {
-     T sum = PIPS_MPIgetSum(onenrm, mpiComm);
-     onenrm = sum;
-  }
+  if( iAmSpecial && vec )
+     onenorm += vec->onenorm();
 
-  onenrm += vec->onenorm();
+  if( iAmSpecial && vecl )
+     onenorm += vecl->onenorm();
 
-  if( vecl )
-     onenrm += vecl->onenorm();
+  if( iAmDistrib && parent == nullptr )
+     PIPS_MPIgetSumInPlace(onenorm, mpiComm);
 
-  return onenrm;
+  return onenorm;
 }
 
 
 template<typename T>
 void StochVectorBase<T>::min( T& m, int& index ) const
 {
-  T lMin; int lInd;
+   // index is broken for StochVector
+   index = -1;
 
-  if(nullptr == parent) {
-    vec->min(m,index);
-    if( vecl )
-    {
-       vecl->min(lMin,lInd);
-       if( lMin < m )
-       {
-          m = lMin;
-          index = lInd + vec->length();
-       }
-    }
-  } else {
-    vec->min(lMin,lInd);
+   m = std::numeric_limits<T>::max();
 
-    if( vecl )
-    {
-       T lMinlink;
-       int lIndlink;
-       vecl->min(lMinlink,lIndlink);
-       if( lMinlink < lMin )
-       {
-          lMin = lMinlink;
-          lInd = lIndlink + vec->length();
-       }
-    }
+   if( vec )
+   {
+      T min_tmp;
+      vec->min( min_tmp, index );
 
-    if(lMin < m) {
-      m = lMin;
-      index = lInd + parent->n - this->n;
-    }
-  }
+      m = std::min( min_tmp, m );
+   }
 
-  for(size_t it  =0; it < children.size(); it++) {
-    children[it]->min(m,index);
-  }
+   if( vecl )
+   {
+      T min_tmp;
+      vecl->min(min_tmp, index);
 
-  if(iAmDistrib == 1) {
-    T minG = PIPS_MPIgetMin(m, mpiComm);
-    m = minG;
-  }
+      m = std::min( min_tmp, m );
+   }
+
+   for(size_t it = 0; it < children.size(); it++)
+   {
+      T min_tmp;
+      children[it]->min(min_tmp, index);
+
+      m = std::min( min_tmp, m );
+   }
+
+   if( iAmDistrib )
+      PIPS_MPIgetMinInPlace(m, mpiComm);
 }
-
 
 template<typename T>
 void StochVectorBase<T>::max( T& m, int& index ) const
 {
-   T lMax;
-   int lInd;
+   // index is broken for StochVector
+   index = -1;
 
-   if( nullptr == parent )
+   m = -std::numeric_limits<T>::max();
+   if( vec )
    {
-      vec->max(m, index);
-      if( vecl )
-      {
-         vecl->max(lMax, lInd);
-         if( lMax > m )
-         {
-            m = lMax;
-            index = lInd + vec->length();
-         }
-      }
+      T max_tmp;
+      vec->max( max_tmp, index );
+
+      m = std::max( m, max_tmp );
    }
-   else
+
+   if( vecl )
    {
-      vec->max(lMax, lInd);
+      T max_tmp;
+      vecl->max(max_tmp, index);
 
-      if( vecl )
-      {
-         T lMaxlink;
-         int lIndlink;
-         vecl->max(lMaxlink, lIndlink);
-         if( lMaxlink > lMax )
-         {
-            lMax = lMaxlink;
-            lInd = lIndlink + vec->length();
-         }
-      }
-
-      if( lMax > m )
-      {
-         m = lMax;
-         index = lInd + parent->n - this->n;
-      }
+      m = std::max( m, max_tmp );
    }
 
    for( size_t it = 0; it < children.size(); it++ )
-      children[it]->max(m, index);
-
-   if( iAmDistrib == 1 )
    {
-      T maxG = PIPS_MPIgetMax(m, mpiComm);
-      m = maxG;
+      T max_tmp;
+      children[it]->max(max_tmp, index);
+
+      m = std::max( m, max_tmp );
    }
+
+   if( iAmDistrib )
+      PIPS_MPIgetMaxInPlace(m, mpiComm);
 }
 
 template<typename T>
 void StochVectorBase<T>::absminVecUpdate(OoqpVectorBase<T>& absminvec) const
 {
    StochVectorBase<T>& absminvecStoch = dynamic_cast<StochVectorBase<T>&>(absminvec);
-   assert(absminvecStoch.children.size() == children.size());
+
+   if( vec )
+   {
+      assert( absminvecStoch.vec );
+      vec->absminVecUpdate(*(absminvecStoch.vec));
+   }
+   else
+      assert( absminvecStoch.vec == nullptr );
 
    if( vecl )
    {
-      assert(absminvecStoch.vecl);
-      vecl->absminVecUpdate(*(absminvecStoch.vecl));
+      assert( absminvecStoch.vecl );
+      vecl->absminVecUpdate( *absminvecStoch.vecl );
    }
+   else
+      assert( absminvecStoch.vecl == nullptr );
 
-   vec->absminVecUpdate(*(absminvecStoch.vec));
-
+   assert( absminvecStoch.children.size() == children.size() );
    for( size_t it = 0; it < children.size(); it++ )
-      children[it]->absminVecUpdate(*(absminvecStoch.children[it]));
+      children[it]->absminVecUpdate( *absminvecStoch.children[it] );
 }
 
 template<typename T>
 void StochVectorBase<T>::absmaxVecUpdate(OoqpVectorBase<T>& absmaxvec) const
 {
    StochVectorBase<T>& absmaxvecStoch = dynamic_cast<StochVectorBase<T>&>(absmaxvec);
-   assert(absmaxvecStoch.children.size() == children.size());
+
+   if( vec )
+   {
+      assert( absmaxvecStoch.vec );
+      vec->absmaxVecUpdate( *absmaxvecStoch.vec);
+   }
+   else
+      assert( absmaxvecStoch.vec == nullptr );
 
    if( vecl )
    {
-      assert(absmaxvecStoch.vecl);
-      vecl->absmaxVecUpdate(*(absmaxvecStoch.vecl));
+      assert( absmaxvecStoch.vecl );
+      vecl->absmaxVecUpdate( *absmaxvecStoch.vecl );
    }
+   else
+      assert( absmaxvecStoch.vecl == nullptr );
 
-   vec->absmaxVecUpdate(*(absmaxvecStoch.vec));
-
+   assert( absmaxvecStoch.children.size() == children.size() );
    for( size_t it = 0; it < children.size(); it++ )
-      children[it]->absmaxVecUpdate(*(absmaxvecStoch.children[it]));
+      children[it]->absmaxVecUpdate( *absmaxvecStoch.children[it] );
 }
 
 template<typename T>
 void StochVectorBase<T>::absmin(T& m) const
 {
-   T lMin;
+   T min_tmp = std::numeric_limits<T>::infinity();
 
-   if(nullptr==parent) {
-     vec->absmin(m);
-     if( vecl )
-     {
-        vecl->absmin(lMin);
-        if( lMin < m )
-           m = lMin;
-     }
-   } else {
-     vec->absmin(lMin);
-
-     if( vecl )
-     {
-        T lMinlink;
-        vecl->absmin(lMinlink);
-        if( lMinlink < lMin )
-           lMin = lMinlink;
-     }
-
-     if(lMin < m)
-       m = lMin;
+   if( vec )
+   {
+      vec->absmin( min_tmp );
+      m = std::min( m, min_tmp );
    }
 
-   for(size_t it=0; it<children.size(); it++) {
-     children[it]->absmin(m);
+   if( vecl )
+   {
+      vecl->absmin( min_tmp );
+      m = std::min( m, min_tmp );
    }
 
-   if(iAmDistrib == 1) {
-     T minG = PIPS_MPIgetMin(m, mpiComm);
-     m = minG;
+   for( size_t it = 0; it < children.size(); ++it )
+   {
+      children[it]->absmin( min_tmp );
+      m = std::min( m, min_tmp );
    }
+
+   if( iAmDistrib )
+      PIPS_MPIgetMinInPlace(m, mpiComm);
+
    assert( m >= 0.0 );
 }
 
 template<typename T>
 void StochVectorBase<T>::absminNonZero(T& m, T zero_eps) const
 {
-   T min;
-
    assert(zero_eps >= 0.0);
+   m = std::numeric_limits<T>::infinity();
+   T min_tmp = std::numeric_limits<T>::infinity();
 
-   vec->absminNonZero(m, zero_eps);
-
-   assert(m >= zero_eps || m == -1.0);
-
+   if( vec )
+   {
+      vec->absminNonZero(min_tmp, zero_eps);
+      assert( min_tmp > zero_eps );
+      m = std::min( min_tmp, m );
+   }
 
    if( vecl )
    {
-      vecl->absminNonZero(min, zero_eps);
-      if( min >= 0.0 && (min < m  || m < 0.0) )
-      {
-         m = min;
-         assert(m >= zero_eps || m == -1.0);
-      }
+      vecl->absminNonZero(min_tmp, zero_eps);
+      assert( min_tmp > zero_eps );
+      m = std::min( min_tmp, m );
    }
 
    for( size_t it = 0; it < children.size(); it++ )
    {
-      children[it]->absminNonZero(min, zero_eps);
-
-      if( min >= 0.0 && (min < m  || m < 0.0) )
-      {
-         m = min;
-         assert(m >= zero_eps || m == -1.0);
-      }
+      children[it]->absminNonZero(min_tmp, zero_eps);
+      assert( min_tmp > zero_eps );
+      m = std::min( min_tmp, m );
    }
 
-   if( iAmDistrib == 1 )
-   {
-      T minG;
-      if( m < 0.0 )
-      {
-         min = std::numeric_limits<T>::max();
-      }
-      else
-      {
-         min = m;
-         assert(min >= zero_eps);
-      }
+   if( iAmDistrib )
+      PIPS_MPIgetMinInPlace(m, mpiComm);
 
-      minG = PIPS_MPIgetMin(min, mpiComm);
-
-      if( minG < std::numeric_limits<T>::max() )
-         m = minG;
-      else
-         m = -1.0;
-   }
-   assert(m >= zero_eps || m == -1.0);
+   assert(m > zero_eps );
 }
 
 
@@ -715,7 +695,15 @@ T StochVectorBase<T>::stepbound(const OoqpVectorBase<T> & v_, T maxStep ) const
 {
   const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
 
-  T step = this->vec->stepbound(*v.vec, maxStep);
+  T step = 1.0;
+
+  if( vec )
+  {
+     assert( v.vec );
+     T stepvec = this->vec->stepbound(*v.vec, maxStep);
+     if( stepvec < step )
+        step = stepvec;
+  }
 
   if( vecl )
   {
@@ -726,15 +714,14 @@ T StochVectorBase<T>::stepbound(const OoqpVectorBase<T> & v_, T maxStep ) const
   }
 
   //check tree compatibility
-  assert(children.size() == v.children.size());
+  assert( children.size() == v.children.size() );
 
   for(size_t it = 0; it < children.size(); it++)
     step = children[it]->stepbound(*v.children[it], step);
 
-  if(iAmDistrib == 1) {
-    T stepG = PIPS_MPIgetMin(step, mpiComm);
-    step = stepG;
-  }
+  if(iAmDistrib )
+     PIPS_MPIgetMinInPlace(step, mpiComm);
+
   return step;
 }
 
@@ -770,23 +757,27 @@ T StochVectorBase<T>::findBlocking(const OoqpVectorBase<T> & wstep_vec,
                  first_or_second);
   }
 
-  step = w.vec->findBlocking(*wstep.vec, *u.vec, *ustep.vec, step,
-			      w_elt, wstep_elt, u_elt, ustep_elt,
-			      first_or_second);
+  if( w.vec )
+  {
+     assert(wstep.vec);
+     assert(u.vec);
+     assert(ustep.vec);
 
-  int nChildren=w.children.size();
+     step = w.vec->findBlocking(*wstep.vec, *u.vec, *ustep.vec, step,
+                  w_elt, wstep_elt, u_elt, ustep_elt,
+                  first_or_second);
+  }
+
+  const int nChildren = w.children.size();
   //check tree compatibility
   assert( nChildren - u.children.size() == 0);
   assert( wstep.children.size() == ustep.children.size() );
   assert( nChildren - ustep.children.size() == 0);
 
-  for(int it = 0; it < nChildren; it++) {
-    step = w.children[it]->findBlocking(*wstep.children[it],
-			       *u.children[it],
-			       *ustep.children[it],
-			       step,
-			       w_elt,
-			       wstep_elt,u_elt,ustep_elt, first_or_second);
+  for(int it = 0; it < nChildren; it++)
+  {
+     step = w.children[it]->findBlocking(*wstep.children[it], *u.children[it], *ustep.children[it], step,
+           w_elt, wstep_elt, u_elt,ustep_elt, first_or_second);
   }
 
   if(iAmDistrib == 1) {
@@ -887,10 +878,17 @@ void StochVectorBase<T>::findBlocking_pd(const OoqpVectorBase<T> & wstep_vec,
                  primalBlocking, dualBlocking);
   }
 
-  w.vec->findBlocking_pd(*wstep.vec, *u.vec, *ustep.vec, maxStepPri, maxStepDual,
+  if( w.vec )
+  {
+     assert( wstep.vec );
+     assert( u.vec );
+     assert( ustep.vec );
+
+     w.vec->findBlocking_pd(*wstep.vec, *u.vec, *ustep.vec, maxStepPri, maxStepDual,
 		  	  	  w_elt_p, wstep_elt_p, u_elt_p, ustep_elt_p,
 				  w_elt_d, wstep_elt_d, u_elt_d, ustep_elt_d,
 				  primalBlocking, dualBlocking);
+  }
 
   int nChildren=w.children.size();
   //check tree compatibility
@@ -1029,27 +1027,53 @@ void StochVectorBase<T>::findBlocking_pd(const OoqpVectorBase<T> & wstep_vec,
 template<typename T>
 void StochVectorBase<T>::componentMult( const OoqpVectorBase<T>& v_ )
 {
-  const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
-  assert(v.children.size() == children.size());
+   const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
 
-  vec->componentMult(*v.vec);
-  if( vecl ) vecl->componentMult(*v.vecl);
+   if( vec )
+   {
+      assert( v.vec );
+      vec->componentMult( *v.vec );
+   }
+   else
+      assert( v.vec == nullptr );
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->componentMult(*v.children[it]);
+   if( vecl )
+   {
+      assert( v.vecl );
+      vecl->componentMult( *v.vecl );
+   }
+   else
+      assert( v.vecl == nullptr );
+
+   assert( v.children.size() == children.size() );
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->componentMult( *v.children[it] );
 }
 
 template<typename T>
 void StochVectorBase<T>::componentDiv ( const OoqpVectorBase<T>& v_ )
 {
-  const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
-  assert(v.children.size() == children.size());
+   const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
 
-  vec->componentDiv(*v.vec);
-  if( vecl ) vecl->componentDiv(*v.vecl);
+   if( vec )
+   {
+      assert( v.vec );
+      vec->componentDiv( *v.vec );
+   }
+   else
+      assert( v.vec == nullptr );
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->componentDiv(*v.children[it]);
+   if( vecl )
+   {
+      assert( v.vecl );
+      vecl->componentDiv( *v.vecl );
+   }
+   else
+      assert( v.vecl == nullptr );
+
+   assert( v.children.size() == children.size() );
+   for( size_t it = 0; it < children.size(); ++it )
+      children[it]->componentDiv( *v.children[it] );
 }
 
 template<typename T>
@@ -1059,31 +1083,45 @@ bool StochVectorBase<T>::componentEqual( const OoqpVectorBase<T>& v_, T tol) con
    assert(v.children.size() == children.size());
 
    bool component_equal = true;
-   component_equal = (component_equal && vec->componentEqual(*v.vec, tol));
-   if(!component_equal)
+
+   if( vec )
    {
-      if(parent == NULL)
-        std::cout << "not equal in root node non-link" << std::endl;
-      return component_equal;
+      assert( v.vec );
+      const bool component_equal_tmp = vec->componentEqual(*v.vec, tol);
+      component_equal = component_equal && component_equal_tmp;
    }
+   else
+      assert( v.vec == nullptr );
+
+   if( !component_equal )
+      if( parent == nullptr )
+        std::cout << "not equal in root node non-link" << std::endl;
 
    if( vecl )
-      component_equal = (component_equal && vecl->componentEqual(*v.vecl, tol));
-   if( !component_equal )
    {
-      std::cout << "not equal in root node link" << std::endl;
-      return component_equal;
+      assert( v.vecl );
+      const bool component_equal_tmp = vecl->componentEqual(*v.vecl, tol);
+      component_equal = component_equal && component_equal_tmp;
    }
+   else
+      assert( v.vecl == nullptr );
+
+   if( !component_equal )
+      if( parent == nullptr )
+         std::cout << "not equal in root node link" << std::endl;
 
    for(size_t child = 0; child < children.size(); child++)
    {
-      component_equal = (component_equal && children[child]->componentEqual(*v.children[child], tol));
+      const bool component_equal_tmp = children[child]->componentEqual(*v.children[child], tol);
+      component_equal = component_equal_tmp && component_equal;
+
       if( !component_equal )
-      {
          std::cout << "not equal in root child node " << child << std::endl;
-         return component_equal;
-      }
    }
+
+   if( iAmDistrib )
+      PIPS_MPIgetLogicAndInPlace(component_equal, mpiComm);
+
    return component_equal;
 }
 
@@ -1091,65 +1129,82 @@ template<typename T>
 bool StochVectorBase<T>::componentNotEqual( const T val, const T tol ) const
 {
    bool not_equal = true;
-   not_equal = (not_equal && vec->componentNotEqual( val, tol ) );
-   if( !not_equal )
+
+   if( vec )
    {
-      if(parent == NULL)
-        std::cout << "equal in root node non-link" << std::endl;
-      return not_equal;
+      const bool not_equal_tmp = vec->componentNotEqual( val, tol );
+      not_equal = not_equal_tmp && not_equal;
    }
 
-   if( vecl )
-      not_equal = (not_equal && vecl->componentNotEqual(val, tol));
    if( !not_equal )
+      if( parent == nullptr )
+        std::cout << "equal in root node non-link" << std::endl;
+
+   if( vecl )
    {
-      std::cout << "equal in root node link" << std::endl;
-      return not_equal;
+      const bool not_equal_tmp = vecl->componentNotEqual(val, tol);
+      not_equal = not_equal_tmp && not_equal;
    }
+
+   if( !not_equal )
+      std::cout << "equal in root node link" << std::endl;
 
    for(size_t child = 0; child < children.size(); child++)
    {
-      not_equal = (not_equal && children[child]->componentNotEqual(val, tol));
+      const bool not_equal_tmp = children[child]->componentNotEqual(val, tol);
+      not_equal = not_equal && not_equal_tmp;
+
       if( !not_equal )
-      {
          std::cout << "equal in root child node " << child << std::endl;
-         return not_equal;
-      }
    }
+
+   if( iAmDistrib )
+      PIPS_MPIgetLogicAndInPlace(not_equal, mpiComm);
+
    return not_equal;
 }
 
 template<typename T>
 void StochVectorBase<T>::scalarMult( T num )
 {
-  vec->scalarMult(num);
-  if( vecl ) vecl->scalarMult(num);
+   if( vec )
+      vec->scalarMult(num);
+   if( vecl )
+      vecl->scalarMult(num);
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->scalarMult(num);
+  for( size_t it = 0; it < children.size(); ++it )
+     children[it]->scalarMult( num );
 }
 
 template<typename T>
-void StochVectorBase<T>::writeToStreamAll( std::ostream& out ) const
+void StochVectorBase<T>::writeToStream( std::ostream& out, int offset ) const
 {
-   int rank;
-   MPI_Comm_rank(mpiComm, &rank);
-   int world_size;
-   MPI_Comm_size(mpiComm, &world_size);
+   // TODO modify for hierarchical approach
+   const int rank = PIPS_MPIgetRank(mpiComm);
+   const int world_size = PIPS_MPIgetSize(mpiComm);
+
    MPI_Status status;
    int l;
    std::stringstream sout;
-
-   if( rank == 0)
+   if( rank == 0 )
    {
-      sout << "----" << std::endl;
-      vec->writeToStreamAllStringStream(sout);
+      for( int i = 0; i < offset; ++i )
+         sout << "\t";
+      sout << "--vec--" << std::endl;
+      if( vec )
+         vec->writeToStream( sout, offset );
+      for( int i = 0; i < offset; ++i )
+         sout << "\t";
+      sout << "-------" << std::endl;
+   }
 
+   if( rank == 0 )
+   {
       for( size_t it = 0; it < children.size(); it++ )
-         children[it]->writeToStreamAllChild(sout);
+         children[it]->writeToStream( sout, offset + 1 );
 
       out << sout.str();
-      sout.str(std::string());
+      sout.str( std::string() );
 
       for( int p = 1; p < world_size; p++ )
       {
@@ -1161,56 +1216,47 @@ void StochVectorBase<T>::writeToStreamAll( std::ostream& out ) const
          out << rowPartFromP;
          delete[] buf;
       }
-      if( vecl )
-      {
-         sout << "---" << std::endl;
-         vecl->writeToStreamAllStringStream(sout);
-      }
-      sout << "----" << std::endl;
-      out << sout.str();
    }
-   else if( iAmDistrib==1 )
-   { // rank != 0
+   else if( iAmDistrib == 1 )
+   {
+      // rank != 0
       for( size_t it = 0; it < children.size(); it++ )
-         children[it]->writeToStreamAllChild(sout);
+         children[it]->writeToStream( sout, offset + 1 );
 
       std::string str = sout.str();
       MPI_Ssend(str.c_str(), str.length(), MPI_CHAR, 0, rank, mpiComm);
+   }
 
+   if( rank == 0 )
+   {
+      for( int i = 0; i < offset; ++i )
+         sout << "\t";
+      sout << "--vecl-" << std::endl;
+
+      if( vecl )
+         vecl->writeToStream( sout, offset );
+
+      for( int i = 0; i < offset; ++i )
+         sout << "\t";
+      sout << "-------" << std::endl;
+
+      out << sout.str();
    }
 
    if( iAmDistrib == 1 )
-      MPI_Barrier(mpiComm);
-}
-
-template<typename T>
-void StochVectorBase<T>::writeToStreamAllChild( std::stringstream& sout ) const
-{
-   sout << "--" << std::endl;
-   vec->writeToStreamAllStringStream(sout);
-
-   for( size_t it = 0; it < children.size(); it++ ){
-      sout << "-- " << std::endl;
-      children[it]->writeToStreamAllChild(sout);
-   }
-
-   if( vecl )
-   {
-      sout << "---" << std::endl;
-      vecl->writeToStreamAllStringStream(sout);
-   }
+      MPI_Barrier( mpiComm );
 }
 
 template<typename T>
 void StochVectorBase<T>::pushAwayFromZero( double tol, double amount, const OoqpVectorBase<T>* select )
 {
-   const StochVectorBase<T>* selects = dynamic_cast<const StochVectorBase<T>*>(select);
+   const StochVectorBase<T>* selects = select ? dynamic_cast<const StochVectorBase<T>*>(select) : nullptr;
 
    if( vec )
       vec->pushAwayFromZero( tol, amount, selects ? selects->vec : nullptr );
 
    if( vecl )
-      vec->pushAwayFromZero( tol, amount, selects ? selects->vecl : nullptr );
+      vecl->pushAwayFromZero( tol, amount, selects ? selects->vecl : nullptr );
 
    for( size_t i = 0; i < this->children.size(); ++i )
       this->children[i]->pushAwayFromZero( tol, amount, selects ? selects->children[i] : nullptr );
@@ -1224,10 +1270,7 @@ void StochVectorBase<T>::getSumCountIfSmall( double tol, double& sum_small, int&
    for( size_t i = 0; i < this->children.size(); ++i )
       this->children[i]->getSumCountIfSmall( tol, sum_small, n_close, selects ? selects->children[i] : nullptr );
 
-   PIPS_MPIgetSumInPlace(sum_small, mpiComm);
-   PIPS_MPIgetSumInPlace(n_close, mpiComm);
-
-   if( vec )
+   if( iAmSpecial && vec )
    {
       if( selects )
          assert(selects->vec);
@@ -1235,24 +1278,18 @@ void StochVectorBase<T>::getSumCountIfSmall( double tol, double& sum_small, int&
       vec->getSumCountIfSmall( tol, sum_small, n_close, selects ? selects->vec : nullptr );
    }
 
-   if( vecl )
+   if( iAmSpecial && vecl )
    {
       if( selects )
          assert(selects->vecl);
       vecl->getSumCountIfSmall( tol, sum_small, n_close, selects ? selects->vecl : nullptr );
    }
-}
 
-
-template<typename T>
-void StochVectorBase<T>::writeToStream( std::ostream& out ) const
-{
-  out << "---" << std::endl;
-  vec->writeToStream(out);
-  if( vecl ) vecl->writeToStream(out);
-  out << "~~~" << std::endl;
-  //for(size_t it=0; it<children.size(); it++)
-  //  children[it]->writeToStream(out);
+   if( iAmDistrib && parent == nullptr )
+   {
+      PIPS_MPIgetSumInPlace(sum_small, mpiComm);
+      PIPS_MPIgetSumInPlace(n_close, mpiComm);
+   }
 }
 
 template<typename T>
@@ -1343,142 +1380,185 @@ void StochVectorBase<T>::writeMPSformatBounds(std::ostream& out, const OoqpVecto
 template<typename T>
 void StochVectorBase<T>::axpy ( T alpha, const OoqpVectorBase<T>& x_ )
 {
-  const StochVectorBase<T>& x = dynamic_cast<const StochVectorBase<T>&>(x_);
-  assert(x.children.size() == children.size());
+   const StochVectorBase<T>& x = dynamic_cast<const StochVectorBase<T>&>(x_);
 
-  if( alpha == 0.0)
-     return;
+   if( alpha == 0.0 )
+      return;
 
-  vec->axpy(alpha, *x.vec);
+   if( vec )
+   {
+      assert( x.vec );
+      vec->axpy( alpha, *x.vec );
+   }
+   else
+      assert( x.vec == nullptr );
 
-  if( vecl )
-  {
-     assert(x.vecl);
-     vecl->axpy(alpha, *x.vecl);
-  }
+   if( vecl )
+   {
+      assert( x.vecl );
+      vecl->axpy( alpha, *x.vecl );
+   }
+   else
+      assert( x.vecl == nullptr );
 
-  for(size_t it = 0; it<children.size(); it++)
-    children[it]->axpy(alpha, *x.children[it]);
+   assert( x.children.size() == children.size() );
+   for( size_t it = 0; it < children.size(); ++it )
+      children[it]->axpy( alpha, *x.children[it] );
 }
 
 /** this += alpha * x * z */
 template<typename T>
-void StochVectorBase<T>::axzpy ( T alpha, const OoqpVectorBase<T>& x_, const OoqpVectorBase<T>& z_ )
+void StochVectorBase<T>::axzpy( T alpha, const OoqpVectorBase<T>& x_, const OoqpVectorBase<T>& z_ )
 {
   const StochVectorBase<T>& x = dynamic_cast<const StochVectorBase<T>&>(x_);
   const StochVectorBase<T>& z = dynamic_cast<const StochVectorBase<T>&>(z_);
-  assert(x.children.size() == children.size());
-  assert(z.children.size() == children.size());
 
-  vec->axzpy(alpha, *x.vec, *z.vec);
+  if( vec )
+  {
+     assert( x.vec );
+     assert( z.vec );
+     vec->axzpy( alpha, *x.vec, *z.vec );
+  }
+  else
+  {
+     assert( x.vec == nullptr );
+     assert( z.vec == nullptr );
+  }
 
   if( vecl )
   {
-     assert(x.vecl);
-     assert(z.vecl);
-     vecl->axzpy(alpha, *x.vecl, *z.vecl);
+     assert( x.vecl );
+     assert( z.vecl );
+     vecl->axzpy( alpha, *x.vecl, *z.vecl );
+  }
+  else
+  {
+     assert( x.vecl == nullptr );
+     assert( z.vecl == nullptr );
   }
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->axzpy(alpha, *x.children[it], *z.children[it]);
+  assert( x.children.size() == children.size() );
+  assert( z.children.size() == children.size() );
+  for( size_t it = 0; it < children.size(); ++it )
+     children[it]->axzpy( alpha, *x.children[it], *z.children[it] );
 }
 
 /** this += alpha * x / z */
 template<typename T>
 void StochVectorBase<T>::axdzpy( T alpha, const OoqpVectorBase<T>& x_, const OoqpVectorBase<T>& z_ )
 {
-  const StochVectorBase<T>& x = dynamic_cast<const StochVectorBase<T>&>(x_);
-  const StochVectorBase<T>& z = dynamic_cast<const StochVectorBase<T>&>(z_);
-  assert(x.children.size() == children.size());
-  assert(z.children.size() == children.size());
+   const StochVectorBase<T>& x = dynamic_cast<const StochVectorBase<T>&>(x_);
+   const StochVectorBase<T>& z = dynamic_cast<const StochVectorBase<T>&>(z_);
 
-  vec->axdzpy(alpha, *x.vec, *z.vec);
+   if( vec )
+   {
+      assert( x.vec );
+      assert( z.vec );
+      vec->axdzpy( alpha, *x.vec, *z.vec );
+   }
+   else
+   {
+      assert( x.vec == nullptr );
+      assert( z.vec == nullptr );
+   }
 
-  if( vecl )
-  {
-    assert(x.vecl);
-    assert(z.vecl);
-    vecl->axdzpy(alpha, *x.vecl, *z.vecl);
-  }
+   if( vecl )
+   {
+      assert(x.vecl);
+      assert(z.vecl);
+      vecl->axdzpy(alpha, *x.vecl, *z.vecl );
+   }
+   else
+   {
+      assert( x.vecl == nullptr );
+      assert( z.vecl == nullptr );
+   }
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->axdzpy(alpha, *x.children[it], *z.children[it]);
+   assert( x.children.size() == children.size() );
+   assert( z.children.size() == children.size() );
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->axdzpy( alpha, *x.children[it], *z.children[it] );
 }
 
 
 template<typename T>
 void StochVectorBase<T>::addConstant( T c )
 {
-  vec->addConstant(c);
+   if( vec )
+      vec->addConstant(c);
 
-  if( vecl ) vecl->addConstant(c);
+   if( vecl )
+      vecl->addConstant(c);
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->addConstant(c);
+  for( size_t it = 0; it < children.size(); it++ )
+     children[it]->addConstant(c);
 }
 
 
 template<typename T>
 void StochVectorBase<T>::gondzioProjection( T rmin, T rmax )
 {
-  vec->gondzioProjection( rmin, rmax );
+   if( vec )
+      vec->gondzioProjection( rmin, rmax );
 
+   if( vecl )
+      vecl->gondzioProjection( rmin, rmax );
 
-  if( vecl ) vecl->gondzioProjection( rmin, rmax );
-
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->gondzioProjection( rmin, rmax );
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->gondzioProjection( rmin, rmax );
 }
 
 template<typename T>
 T StochVectorBase<T>::dotProductWith( const OoqpVectorBase<T>& v_ ) const
 {
-  const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
-  assert(v.children.size() == children.size());
+   const StochVectorBase<T>& v = dynamic_cast<const StochVectorBase<T>&>(v_);
 
-  T dotProd = 0.0;
+   T dot_product = 0.0;
 
-  for(size_t it = 0; it < children.size(); it++)
-    dotProd += children[it]->dotProductWith(*v.children[it]);
+   assert( v.children.size() == children.size() );
+   for(size_t it = 0; it < children.size(); it++)
+      dot_product += children[it]->dotProductWith( *v.children[it] );
 
-  assert(!vecl || v.vecl);
+   if( iAmSpecial && vec )
+   {
+      assert( v.vec );
+      dot_product += vec->dotProductWith( *v.vec );
+   }
+   else if( !vec )
+      assert( v.vec == nullptr );
 
-  if(iAmDistrib == 1) {
-    T dotProdG = 0.0;
+   if( iAmSpecial && vecl )
+   {
+      assert( v.vecl );
+      dot_product += vecl->dotProductWith( *v.vecl );
+   }
+   else if( !vecl )
+      assert( v.vecl == nullptr );
 
-    dotProdG = PIPS_MPIgetSum(dotProd, mpiComm);
+   if( iAmDistrib && parent == nullptr )
+      PIPS_MPIgetSumInPlace(dot_product, mpiComm);
 
-    dotProd = dotProdG;
-  }
-
-  dotProd += vec->dotProductWith(*v.vec);
-
-  if( vecl )
-    dotProd += vecl->dotProductWith(*v.vecl);
-
-  return dotProd;
+   return dot_product;
 }
 
 template<typename T>
 T StochVectorBase<T>::dotProductSelf(T scaleFactor) const
 {
-  T dotSelf = 0.0;
+   T dot_product = 0.0;
 
-  for(size_t it = 0; it < children.size(); it++)
-     dotSelf += children[it]->dotProductSelf(scaleFactor);
+   for( size_t it = 0; it < children.size(); it++ )
+      dot_product += children[it]->dotProductSelf( scaleFactor );
 
-  if(iAmDistrib == 1) {
-    T dotSelfG = PIPS_MPIgetSum(dotSelf, mpiComm);
+   if( iAmSpecial && vec )
+      dot_product += vec->dotProductSelf( scaleFactor );
 
-    dotSelf = dotSelfG;
-  }
+   if( iAmSpecial && vecl )
+      dot_product += vecl->dotProductSelf( scaleFactor );
 
-  dotSelf += vec->dotProductSelf(scaleFactor);
+   if( iAmDistrib && parent == nullptr )
+      PIPS_MPIgetSumInPlace(dot_product, mpiComm);
 
-  if( vecl )
-     dotSelf += vecl->dotProductSelf(scaleFactor);
-
-  return dotSelf;
+   return dot_product;
 }
 
 /** Return the inner product <this + alpha * mystep, yvec + beta * ystep >
@@ -1488,75 +1568,99 @@ T StochVectorBase<T>::shiftedDotProductWith( T alpha, const OoqpVectorBase<T>& m
 					const OoqpVectorBase<T>& yvec_,
 					T beta,  const OoqpVectorBase<T>& ystep_ ) const
 {
-  const StochVectorBase<T>& mystep = dynamic_cast<const StochVectorBase<T>&>(mystep_);
-  const StochVectorBase<T>& yvec   = dynamic_cast<const StochVectorBase<T>&>(yvec_);
-  const StochVectorBase<T>& ystep  = dynamic_cast<const StochVectorBase<T>&>(ystep_);
+   const StochVectorBase<T>& mystep = dynamic_cast<const StochVectorBase<T>&>(mystep_);
+   const StochVectorBase<T>& yvec   = dynamic_cast<const StochVectorBase<T>&>(yvec_);
+   const StochVectorBase<T>& ystep  = dynamic_cast<const StochVectorBase<T>&>(ystep_);
 
+   T dot_product = 0.0;
 
-  T dotProd = 0.0;
-  for(size_t it=0; it<children.size(); it++)
-    dotProd += children[it]->shiftedDotProductWith(alpha, *mystep.children[it],
-						   *yvec.children[it],
-						   beta, *ystep.children[it]);
-  if(iAmDistrib) {
-    T dotProdG=0.0;
-    dotProdG = PIPS_MPIgetSum(dotProd, mpiComm);
-    dotProd = dotProdG;
-  }
+   assert( this->children.size() == mystep.children.size() );
+   assert( this->children.size() == yvec.children.size() );
+   assert( this->children.size() == ystep.children.size() );
 
-  dotProd += vec->shiftedDotProductWith(alpha, *mystep.vec,
-					*yvec.vec,
-					beta, *ystep.vec);
+   for( size_t it = 0; it < children.size(); it++ )
+      dot_product += children[it]->shiftedDotProductWith( alpha, *mystep.children[it], *yvec.children[it], beta, *ystep.children[it] );
 
-  if( vecl )
-  {
-	 assert(mystep.vecl);
-	 assert(yvec.vecl);
-	 assert(ystep.vecl);
-    dotProd += vecl->shiftedDotProductWith(alpha, *mystep.vecl,  *yvec.vecl, beta, *ystep.vecl);
-  }
+   if( iAmSpecial && vec )
+   {
+      assert( mystep.vec );
+      assert( yvec.vec );
+      assert( ystep.vec );
+      dot_product += vec->shiftedDotProductWith( alpha, *mystep.vec, *yvec.vec, beta, *ystep.vec );
+   }
+   else if( !vec )
+   {
+      assert( mystep.vec == nullptr );
+      assert( yvec.vec == nullptr );
+      assert( ystep.vec == nullptr );
+   }
 
-  return dotProd;
+   if( iAmSpecial && vecl )
+   {
+      assert( mystep.vecl );
+      assert( yvec.vecl );
+      assert( ystep.vecl );
+      dot_product += vecl->shiftedDotProductWith( alpha, *mystep.vecl, *yvec.vecl, beta, *ystep.vecl );
+   }
+   else if( !vecl )
+   {
+      assert( mystep.vecl == nullptr );
+      assert( yvec.vecl == nullptr );
+      assert( ystep.vecl == nullptr );
+   }
+
+   if( iAmDistrib && parent == nullptr )
+      PIPS_MPIgetSumInPlace(dot_product, mpiComm);
+
+   return dot_product;
 }
 
 template<typename T>
 void StochVectorBase<T>::negate()
 {
-  vec->negate();
-  if( vecl ) vecl->negate();
+   if( vec )
+      vec->negate();
+   if( vecl )
+      vecl->negate();
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->negate();
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->negate();
 }
 
 template<typename T>
 void StochVectorBase<T>::invert()
 {
-  vec->invert();
+   if( vec )
+      vec->invert();
 
-  if( vecl ) vecl->invert();
+   if( vecl )
+      vecl->invert();
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->invert();
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->invert();
 }
 
 template<typename T>
 void StochVectorBase<T>::invertSave(T zeroReplacementVal)
 {
-  vec->invertSave(zeroReplacementVal);
+   if( vec )
+      vec->invertSave( zeroReplacementVal );
 
-  if( vecl ) vecl->invertSave(zeroReplacementVal);
+   if( vecl )
+      vecl->invertSave( zeroReplacementVal );
 
-  for( size_t it = 0; it < children.size(); it++ )
-    children[it]->invertSave(zeroReplacementVal);
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->invertSave( zeroReplacementVal );
 }
 
 template<typename T>
 void StochVectorBase<T>::applySqrt()
 {
-   vec->applySqrt();
+   if( vec )
+      vec->applySqrt();
 
-   if(vecl) vecl->applySqrt();
+   if( vecl )
+      vecl->applySqrt();
 
    for( size_t it = 0; it < children.size(); it++ )
       children[it]->applySqrt();
@@ -1565,45 +1669,79 @@ void StochVectorBase<T>::applySqrt()
 template<typename T>
 void StochVectorBase<T>::roundToPow2()
 {
-  vec->roundToPow2();
+   if( vec )
+      vec->roundToPow2();
 
-  if( vecl ) vecl->roundToPow2();
+   if( vecl )
+      vecl->roundToPow2();
 
-  for( size_t it = 0; it < children.size(); it++ )
-     children[it]->roundToPow2();
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->roundToPow2();
 }
 
 template<typename T>
 bool StochVectorBase<T>::allPositive() const
 {
-  //!parallel
-  bool allPos = vec->allPositive() && ((vecl != nullptr) ? vecl->allPositive() : true);
-  if (!allPos) return false;
+   bool all_pos = true;
 
-  for(size_t it = 0; it < children.size() && allPos; it++)
-    allPos = children[it]->allPositive();
+   if( vec )
+   {
+      const bool all_pos_tmp = vec->allPositive();
+      all_pos = all_pos && all_pos_tmp;
+   }
 
-  return allPos;
+   if( vecl )
+   {
+      const bool all_pos_tmp = vecl->allPositive();
+      all_pos = all_pos && all_pos_tmp;
+   }
+
+   for(size_t it = 0; it < children.size(); it++)
+   {
+      const bool all_pos_tmp = children[it]->allPositive();
+      all_pos = all_pos && all_pos_tmp;
+   }
+
+   if( iAmDistrib )
+      PIPS_MPIgetLogicAndInPlace( all_pos, mpiComm );
+
+   return all_pos;
 }
 
 template<typename T>
 bool StochVectorBase<T>::matchesNonZeroPattern( const OoqpVectorBase<T>& select_ ) const
 {
   const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
-  assert(children.size() == select.children.size());
 
-  bool match = vec->matchesNonZeroPattern(*select.vec);
+  bool match = true;
+
+  if( vec )
+  {
+     assert( select.vec );
+     const bool match_tmp = vec->matchesNonZeroPattern( *select.vec );
+     match = match && match_tmp;
+  }
+  else
+     assert( select.vec == nullptr );
 
   if( vecl )
   {
      assert(select.vecl);
-     match = match && vecl->matchesNonZeroPattern(*select.vecl);
+     const bool match_tmp = vecl->matchesNonZeroPattern( *select.vecl );
+     match = match && match_tmp;
+  }
+  else
+     assert( select.vecl == nullptr );
+
+  assert( children.size() == select.children.size() );
+  for( size_t it = 0; it < children.size() && match; it++ )
+  {
+     const bool match_tmp = children[it]->matchesNonZeroPattern( *select.children[it] );
+     match = match && match_tmp;
   }
 
-  if(!match) return false;
-
-  for(size_t it = 0; it < children.size() && match; it++)
-    match = children[it]->matchesNonZeroPattern(*select.children[it]);
+  if( iAmDistrib )
+     PIPS_MPIgetLogicAndInPlace( match, mpiComm );
 
   return match;
 }
@@ -1611,25 +1749,33 @@ bool StochVectorBase<T>::matchesNonZeroPattern( const OoqpVectorBase<T>& select_
 template<typename T>
 void StochVectorBase<T>::selectNonZeros( const OoqpVectorBase<T>& select_ )
 {
-  const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
-  assert(children.size() == select.children.size());
+   const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
 
-  vec->selectNonZeros(*select.vec);
+   if( vec )
+   {
+      assert( select.vec );
+      vec->selectNonZeros( *select.vec );
+   }
+   else
+      assert( select.vec == nullptr );
+   if( vecl )
+   {
+      assert( select.vecl );
+      vecl->selectNonZeros( *select.vecl );
+   }
+   else
+      assert( select.vecl == nullptr );
 
-  if( vecl )
-  {
-     assert(select.vecl);
-     vecl->selectNonZeros(*select.vecl);
-  }
-
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->selectNonZeros(*select.children[it]);
+   assert(children.size() == select.children.size());
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->selectNonZeros( *select.children[it] );
 }
 
 template<typename T>
 void StochVectorBase<T>::selectPositive()
 {
-   vec->selectPositive();
+   if( vec )
+      vec->selectPositive();
 
    if( vecl )
       vecl->selectPositive();
@@ -1641,7 +1787,8 @@ void StochVectorBase<T>::selectPositive()
 template<typename T>
 void StochVectorBase<T>::selectNegative()
 {
-   vec->selectNegative();
+   if( vec )
+      vec->selectNegative();
 
    if( vecl )
       vecl->selectNegative();
@@ -1653,41 +1800,49 @@ void StochVectorBase<T>::selectNegative()
 template<typename T>
 long long StochVectorBase<T>::numberOfNonzeros() const
 {
-  //!opt - store the number of nnz to avoid communication
+   //!opt - store the number of nnz to avoid communication
   long long nnz = 0;
 
   for(size_t it = 0; it < children.size(); it++)
-    nnz += children[it]->numberOfNonzeros();
+     nnz += children[it]->numberOfNonzeros();
 
-  if(iAmDistrib) {
-    long long nnzG = 0;
-    nnzG = PIPS_MPIgetSum(nnz, mpiComm);
-    // MPI_Allreduce(&nnz, &nnzG, 1, MPI_LONG_LONG, MPI_SUM, mpiComm);
-    nnz = nnzG;
-  }
-  nnz += vec->numberOfNonzeros();
+  if( iAmSpecial && vec )
+     nnz += vec->numberOfNonzeros();
 
-  if( vecl ) nnz += vecl->numberOfNonzeros();
+  if( iAmSpecial && vecl )
+     nnz += vecl->numberOfNonzeros();
+
+  if( iAmDistrib && parent == nullptr )
+     PIPS_MPIgetSumInPlace( nnz, mpiComm );
 
   return nnz;
 }
 
 template<typename T>
-void StochVectorBase<T>::addSomeConstants( T c, const OoqpVectorBase<T>& select_ )
+void
+StochVectorBase<T>::addSomeConstants(T c, const OoqpVectorBase<T> &select_)
 {
-  const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
-  assert(children.size() == select.children.size());
+   const StochVectorBase<T> &select = dynamic_cast<const StochVectorBase<T>&>(select_);
+   assert(children.size() == select.children.size());
 
-  vec->addSomeConstants(c, *select.vec);
+   if( vec )
+   {
+      assert( select.vec );
+      vec->addSomeConstants(c, *select.vec);
+   }
+   else
+      assert( select.vec == nullptr );
 
-  if( vecl )
-  {
-     assert(select.vecl);
-     vecl->addSomeConstants(c, *select.vecl);
-  }
+   if( vecl )
+   {
+      assert(select.vecl);
+      vecl->addSomeConstants(c, *select.vecl);
+   }
+   else
+      assert( select.vecl == nullptr );
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->addSomeConstants(c, *select.children[it]);
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->addSomeConstants(c, *select.children[it]);
 }
 
 template<typename T>
@@ -1695,77 +1850,126 @@ void StochVectorBase<T>::writefSomeToStream( std::ostream& out,
 			 const char format[],
 			 const OoqpVectorBase<T>& select_ ) const
 {
-  assert( "Have not been yet implemented" && 0 );
+   assert( "Not yet implemented" && 0 );
 }
 
 template<typename T>
 void StochVectorBase<T>::axdzpy( T alpha, const OoqpVectorBase<T>& x_,
 		       const OoqpVectorBase<T>& z_, const OoqpVectorBase<T>& select_ )
 {
-  const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
-  const StochVectorBase<T>&      x = dynamic_cast<const StochVectorBase<T>&>(x_);
-  const StochVectorBase<T>&      z = dynamic_cast<const StochVectorBase<T>&>(z_);
+   const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
+   const StochVectorBase<T>& x = dynamic_cast<const StochVectorBase<T>&>(x_);
+   const StochVectorBase<T>& z = dynamic_cast<const StochVectorBase<T>&>(z_);
 
-  assert(children.size() == select.children.size());
-  assert(children.size() == x.     children.size());
-  assert(children.size() == z.     children.size());
+   assert(children.size() == select.children.size());
+   assert(children.size() == x.children.size());
+   assert(children.size() == z.children.size());
 
-  vec->axdzpy(alpha, *x.vec, *z.vec, *select.vec);
+   if( vec )
+   {
+      assert( x.vec );
+      assert( z.vec );
+      assert( select.vec );
+      vec->axdzpy(alpha, *x.vec, *z.vec, *select.vec);
+   }
+   else
+   {
+      assert( x.vec == nullptr );
+      assert( z.vec == nullptr );
+      assert( select.vec == nullptr );
+   }
 
-  if( vecl )
-  {
-     assert(x.vecl);
-     assert(z.vecl);
-     assert(select.vecl);
-     vecl->axdzpy(alpha, *x.vecl, *z.vecl, *select.vecl);
-  }
+   if( vecl )
+   {
+      assert( x.vecl );
+      assert( z.vecl );
+      assert( select.vecl );
+      vecl->axdzpy(alpha, *x.vecl, *z.vecl, *select.vecl);
+   }
+   else
+   {
+      assert( x.vecl == nullptr );
+      assert( z.vecl == nullptr );
+      assert( select.vecl == nullptr );
+   }
 
-  for(size_t it = 0; it < children.size(); it++)
-    children[it]->axdzpy(alpha, *x.children[it], *z.children[it], *select.children[it]);
+   for(size_t it = 0; it < children.size(); it++)
+      children[it]->axdzpy(alpha, *x.children[it], *z.children[it], *select.children[it]);
 }
 
 template<typename T>
 bool StochVectorBase<T>::somePositive( const OoqpVectorBase<T>& select_ ) const
 {
-  const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
-  assert(children.size() == select.children.size());
+   const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
+   assert( children.size() == select.children.size() );
 
-  //!parallel stuff needed
+   bool some_positive = true;;
 
-  bool somePos = vec->somePositive(*select.vec);
+   for(size_t it = 0; it < children.size(); it++)
+   {
+      const bool some_pos_tmp = children[it]->somePositive( *select.children[it] );
+      some_positive = some_positive && some_pos_tmp;
+   }
 
-  if( vecl )
-  {
-    assert(select.vecl);
-    somePos = somePos && vecl->somePositive(*select.vecl);
-  }
+   if( iAmDistrib )
+      PIPS_MPIgetLogicAndInPlace( some_positive, mpiComm );
 
-  for(size_t it = 0; it < children.size() && somePos; it++)
-    somePos = children[it]->somePositive(*select.children[it]);
+   if( vec )
+   {
+      assert( select.vec );
+      const bool some_pos_tmp = vec->somePositive(*select.vec);
+      some_positive = some_positive && some_pos_tmp;
+   }
+   else
+      assert( select.vec == nullptr );
 
-  return somePos;
+   if( vecl )
+   {
+      assert(select.vecl);
+      const bool some_pos_tmp = vecl->somePositive(*select.vecl);
+      some_positive = some_positive && some_pos_tmp;
+   }
+   else
+      assert( select.vecl == nullptr );
+
+   return some_positive;
 }
 
 template<typename T>
 void StochVectorBase<T>::divideSome( const OoqpVectorBase<T>& div_, const OoqpVectorBase<T>& select_ )
 {
-  const StochVectorBase<T>& div    = dynamic_cast<const StochVectorBase<T>&>(div_);
-  const StochVectorBase<T>& select = dynamic_cast<const StochVectorBase<T>&>(select_);
+   const StochVectorBase<T> &div = dynamic_cast<const StochVectorBase<T>&>(div_);
+   const StochVectorBase<T> &select = dynamic_cast<const StochVectorBase<T>&>(select_);
 
-  assert(children.size() == div.   children.size());
-  assert(children.size() == select.children.size());
+   assert(children.size() == div.children.size());
+   assert(children.size() == select.children.size());
 
-  vec->divideSome(*div.vec, *select.vec);
+   if( vec )
+   {
+      assert(div.vec);
+      assert(select.vec);
+      vec->divideSome(*div.vec, *select.vec);
+   }
+   else
+   {
+      assert( div.vec == nullptr );
+      assert( select.vec == nullptr );
+   }
 
-  if( vecl )
-  {
-     assert(div.vecl);
-     assert(select.vecl);
-     vecl->divideSome(*div.vecl, *select.vecl);
-  }
+   if( vecl )
+   {
+      assert(div.vecl);
+      assert(select.vecl);
+      vecl->divideSome(*div.vecl, *select.vecl);
+   }
+   else
+   {
+      assert( div.vecl == nullptr );
+      assert( select.vecl == nullptr );
+   }
 
-  for(size_t it=0; it<children.size(); it++)
-    children[it]->divideSome(*div.children[it], *select.children[it]);
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->divideSome(*div.children[it], *select.children[it]);
 }
 
 template<typename T>
@@ -1787,27 +1991,39 @@ void StochVectorBase<T>::copyFromArray( const char v[] )
 }
 
 template<typename T>
-void StochVectorBase<T>::removeEntries( const OoqpVectorBase<int>& select )
+void StochVectorBase<T>::removeEntries( const OoqpVectorBase<int>& select_ )
 {
-   const StochVectorBase<int>& selectStoch = dynamic_cast<const StochVectorBase<int>&>(select);
+   const StochVectorBase<int>& select = dynamic_cast<const StochVectorBase<int>&>(select_);
+   assert(children.size() == select.children.size());
 
-   assert(children.size() == selectStoch.children.size());
+   this->n = 0;
 
-   vec->removeEntries(*selectStoch.vec);
-   this->n = vec->n;
+   if( vec )
+   {
+      assert( select.vec );
+      vec->removeEntries(*select.vec);
+      this->n = vec->n;
+   }
+   else
+      assert( select.vec == nullptr );
 
    if( vecl )
    {
-      vecl->removeEntries(*selectStoch.vecl);
+      assert( select.vecl );
+      vecl->removeEntries(*select.vecl);
+      this->n += vecl->n;
    }
+   else
+      assert( select.vecl == nullptr );
 
    for( size_t it = 0; it < children.size(); it++ )
    {
-      children[it]->removeEntries(*selectStoch.children[it]);
+      children[it]->removeEntries(*select.children[it]);
       this->n += children[it]->n;
    }
 }
 
+/* uses PIPSisZero() as check instead of == 0.0 */
 template<typename T>
 int StochVectorBase<T>::getNnzs() const
 {
@@ -1816,13 +2032,14 @@ int StochVectorBase<T>::getNnzs() const
    for( size_t it = 0; it < children.size(); it++ )
       non_zeros += children[it]->getNnzs();
 
-   if( iAmDistrib )
-      PIPS_MPIgetSumInPlace(non_zeros, mpiComm);
+   if( iAmSpecial && vec )
+      non_zeros += vec->getNnzs();
 
-   non_zeros += vec->getNnzs();
-
-   if( vecl )
+   if( iAmSpecial && vecl )
       non_zeros += vecl->getNnzs();
+
+   if( iAmDistrib && parent == nullptr )
+      PIPS_MPIgetSumInPlace(non_zeros, mpiComm);
 
    return non_zeros;
 }
@@ -1830,7 +2047,8 @@ int StochVectorBase<T>::getNnzs() const
 template<typename T>
 void StochVectorBase<T>::permuteVec0Entries(const std::vector<unsigned int>& permvec)
 {
-   dynamic_cast<SimpleVectorBase<T>*>(vec)->permuteEntries(permvec);
+   if( vec )
+      dynamic_cast<SimpleVectorBase<T>*>(vec)->permuteEntries(permvec);
 }
 
 template<typename T>
@@ -1843,13 +2061,15 @@ void StochVectorBase<T>::permuteLinkingEntries(const std::vector<unsigned int>& 
 template<typename T>
 std::vector<T> StochVectorBase<T>::gatherStochVector() const
 {
+#ifdef HIERARCHICAL
+   // TODO adapt for hier approach
+//   assert( false && "TODO : implement" );
+#endif
    const SimpleVectorBase<T>& firstvec = dynamic_cast<const SimpleVectorBase<T>&>(*vec);
    const size_t nChildren = children.size();
 
-   int myrank;
-   MPI_Comm_rank(mpiComm, &myrank);
-   int mysize;
-   MPI_Comm_size(mpiComm, &mysize);
+   const int my_rank = PIPS_MPIgetRank(mpiComm);
+   const int my_size = PIPS_MPIgetSize(mpiComm);
 
    std::vector<T> gatheredVecLocal(0);
 
@@ -1866,11 +2086,11 @@ std::vector<T> StochVectorBase<T>::gatherStochVector() const
    // final vector
    std::vector<T> gatheredVec(0);
 
-   if( mysize > 0 )
+   if( my_size > 0 )
    {
       // get all lengths
-      std::vector<int> recvcounts(mysize);
-      std::vector<int> recvoffsets(mysize);
+      std::vector<int> recvcounts(my_size);
+      std::vector<int> recvoffsets(my_size);
 
       int mylength = int(gatheredVecLocal.size());
 
@@ -1878,12 +2098,12 @@ std::vector<T> StochVectorBase<T>::gatherStochVector() const
 
       // all-gather local components
       recvoffsets[0] = 0;
-      for( size_t i = 1; i < size_t(mysize); ++i )
+      for( size_t i = 1; i < size_t(my_size); ++i )
          recvoffsets[i] = recvoffsets[i - 1] + recvcounts[i - 1];
 
-      if( myrank == 0 )
+      if( my_rank == 0 )
       {
-         solLength += recvoffsets[mysize - 1] + recvcounts[mysize - 1];
+         solLength += recvoffsets[my_size - 1] + recvcounts[my_size - 1];
          gatheredVec = std::vector<T>(solLength);
 
          PIPS_MPIgatherv(&gatheredVecLocal[0], mylength, &gatheredVec[0] + firstvec.length(),
@@ -1904,7 +2124,7 @@ std::vector<T> StochVectorBase<T>::gatherStochVector() const
       std::copy(gatheredVecLocal.begin(), gatheredVecLocal.end(), gatheredVec.begin() + firstvec.length());
    }
 
-   if( myrank == 0 )
+   if( my_rank == 0 )
    {
       std::copy(&firstvec[0], &firstvec[0] + firstvec.length(), &gatheredVec[0]);
 
@@ -1921,7 +2141,12 @@ std::vector<T> StochVectorBase<T>::gatherStochVector() const
 template<typename T>
 bool StochVectorBase<T>::isRootNodeInSync() const
 {
-   assert( vec);
+#ifdef HIERARCHICAL
+   // TODO adapt for hier approach
+//   assert( false && "TODO : implement" );
+#endif
+
+   assert(vec);
    assert(mpiComm);
 
    bool in_sync = true;
@@ -1969,6 +2194,37 @@ bool StochVectorBase<T>::isRootNodeInSync() const
    }
 
    return in_sync;
+}
+
+template<typename T>
+StochVectorBase<T>* StochVectorBase<T>::raiseBorder( int n_vars, bool linking_part, bool shave_top )
+{
+   assert( parent == nullptr );
+   assert( vec || vecl );
+
+   SimpleVectorBase<T>* vecs;
+   if( linking_part )
+      vecs = dynamic_cast<SimpleVectorBase<T>*>(vecl);
+   else
+      vecs = dynamic_cast<SimpleVectorBase<T>*>(vec);
+
+   assert( vecs );
+   assert( n_vars <= vecs->length() );
+
+   SimpleVectorBase<T>* border = vecs->shaveBorder(n_vars, shave_top);
+
+   StochVectorBase<T>* top_layer;
+   if( shave_top )
+       top_layer = new StochVectorBase<T>( border, nullptr, mpiComm );
+   else
+       top_layer = new StochVectorBase<T>( nullptr, border, mpiComm );
+
+   this->n -= n_vars;
+
+   this->parent = top_layer;
+   top_layer->AddChild(this);
+
+   return top_layer;
 }
 
 template class StochVectorBase<int>;

@@ -18,15 +18,14 @@ int DenseStorageInstances = 0;
 
 void DenseStorage::fromGetDiagonal( int idiag, OoqpVector& vec )
 { 
-  int k;
-  int extent = vec.length();
+  const int extent = vec.length();
   
   assert( idiag + extent <= n );
   assert( idiag + extent <= m );
 
   SimpleVector &  sv = (SimpleVector &) vec;
 
-  for ( k = idiag; k < idiag + extent; k++ ) {
+  for ( int k = idiag; k < idiag + extent; k++ ) {
     sv[k] = M[k][k];
   }
 }
@@ -37,23 +36,21 @@ void DenseStorage::getDiagonal( OoqpVector& vec )
 }
 
 
-void DenseStorage::setToDiagonal( OoqpVector& vec )
+void DenseStorage::setToDiagonal( const OoqpVector& vec )
 { 
-  int i,k;
-
-  int extent = vec.length();
+  const int extent = vec.length();
 
   assert( extent <= n );
   assert( extent <= m );
 
   SimpleVector &  sv = (SimpleVector &) vec;
-  for( i = 0; i < m; i++ ) {
-    for( k = 0; k < n; k++ ) {
+  for( int i = 0; i < m; i++ ) {
+    for( int k = 0; k < n; k++ ) {
       M[i][k] = 0.0;
     }
   }
 
-  for ( k = 0; k < extent; k++ ) {
+  for ( int k = 0; k < extent; k++ ) {
     M[k][k] = sv[k];
   }
 }
@@ -288,70 +285,66 @@ double DenseStorage::abmaxnorm() const
    return max;
 }
 
-void DenseStorage::ColumnScale( OoqpVector& scale_in )
+double DenseStorage::abminnormNonZero( double tol ) const
 {
-  SimpleVector & scale = dynamic_cast<SimpleVector &>(scale_in);
-  
-  assert( scale.length() == n );
+   double min = std::numeric_limits<double>::infinity();
 
-  int i,j;
-
-  for ( i = 0; i < m; i++ ) {
-    // Loop over all rows in the dense matrix
-    for( j = 0; j < n; j++ ) {
-      // Loop over the elements of the dense row
-      M[i][j] = M[i][j] * scale[j];
-    } // End loop over the elements of the dense row
-  } // End loop over all rows in the dense matrix
-
+   for( int i = 0; i < m; ++i )
+   {
+      for( int j = 0; j < n; ++j )
+      {
+         if( std::fabs(M[i][j]) < min && tol < std::fabs(M[i][j]) )
+            min = std::fabs(M[i][j]);
+      }
+   }
+   return min;
 }
 
-void DenseStorage::scalarMult( double num )
+void DenseStorage::columnScale(const OoqpVector &scale_in)
 {
-  int i,j;
+   const SimpleVector &scale = dynamic_cast<const SimpleVector&>(scale_in);
 
-  for ( i = 0; i < m; i++ ) {
-    // Loop over all rows in the dense matrix
-    for( j = 0; j < n; j++ ) {
-      // Loop over the elements of the dense row
-      M[i][j] = M[i][j] * num;
-    } // End loop over the elements of the dense row
-  } // End loop over all rows in the dense matrix
+   assert(scale.length() == n);
+
+   for( int i = 0; i < m; i++ )
+   {
+      for( int j = 0; j < n; j++ )
+         M[i][j] = M[i][j] * scale[j];
+   }
 }
 
-void DenseStorage::RowScale( OoqpVector& scale_in )
+void DenseStorage::scalarMult(double num)
 {
-  SimpleVector & scale = dynamic_cast<SimpleVector &>(scale_in);
-
-  assert( scale.length() == m );
-
-  int i, j;
-
-  for ( i = 0; i < m; i++ ) {
-    // Loop over all rows in the dense matrix
-    for( j = 0; j < n; j++ ) {
-      // Loop over the elements of the dense row
-      M[i][j] = M[i][j] * scale[i];
-    } // End loop over the elements of the dense row
-  } // End loop over all rows in the dense matrix
-
+   for( int i = 0; i < m; i++ )
+   {
+      for( int j = 0; j < n; j++ )
+         M[i][j] = M[i][j] * num;
+   }
 }
 
-void DenseStorage::SymmetricScale( OoqpVector& scale_in )
+void DenseStorage::rowScale( const OoqpVector& scale_in )
 {
-  SimpleVector & scale = dynamic_cast<SimpleVector &>(scale_in);
+   const SimpleVector &scale = dynamic_cast<const SimpleVector&>(scale_in);
 
-  assert( scale.length() == n );
-  assert( scale.length() == m );
+   assert(scale.length() == m);
 
-  int i, j;
+   for( int i = 0; i < m; i++ )
+   {
+      for( int j = 0; j < n; j++ )
+         M[i][j] = M[i][j] * scale[i];
+   }
+}
 
-  for ( i = 0; i < m; i++ ) {
-    // Loop over all rows in the dense matrix
-    for( j = 0; j < n; j++ ) {
-      // Loop over the elements of the dense row
-      M[i][j] = M[i][j] * scale[i] * scale[j];
-    } // End loop over the elements of the dense row
-  } // End loop over all rows in the dense matrix
+void DenseStorage::symmetricScale(const OoqpVector &scale_in)
+{
+   const SimpleVector &scale = dynamic_cast<const SimpleVector&>(scale_in);
 
+   assert(scale.length() == n);
+   assert(scale.length() == m);
+
+   for( int i = 0; i < m; i++ )
+   {
+      for( int j = 0; j < n; j++ )
+         M[i][j] = M[i][j] * scale[i] * scale[j];
+   }
 }

@@ -21,6 +21,10 @@
 #include <iostream>
 #include <fstream>
 
+#if defined(HIERARCHICAL)
+#include "sFactoryHierarchical.h"
+#endif
+
 extern "C" typedef int (*FNNZ)(void* user_data, int id, int* nnz);
 
 /* Row-major format */
@@ -401,7 +405,13 @@ int main(int argc, char ** argv)
 
 	   if( gmsRank == 0 )
 	      std::cout << "Different steplengths in primal and dual direction are used." << std::endl;
-#if defined(WITH_MUMPS_LEAF)
+
+#if defined(HIERARCHICAL)
+	   if( gmsRank == 0 )
+	      std::cout << "Using hierarchical approach" << std::endl;
+	   PIPSIpmInterface<sFactoryHierarchical, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD,
+	         scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+#elif defined(WITH_MUMPS_LEAF)
       PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD,
             scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE );
 #elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
@@ -440,8 +450,12 @@ int main(int argc, char ** argv)
 	else
 	{
       pips_options::setBoolParameter("GONDZIO_ADAPTIVE_LINESEARCH", true);
-
-#if defined(WITH_MUMPS_LEAF)
+#if defined(HIERARCHICAL)
+      if( gmsRank == 0 )
+         std::cout << "Using hierarchical approach" << std::endl;
+      PIPSIpmInterface<sFactoryHierarchical, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD,
+            scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+#elif defined(WITH_MUMPS_LEAF)
       PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD,
             scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE );
 #elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)

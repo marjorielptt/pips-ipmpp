@@ -154,6 +154,8 @@ QpGenLinsys::QpGenLinsys( QpGen * factory_, QpGenData * prob, LinearAlgebraPacka
   outer_bicg_max_stagnations(qpgen_options::getIntParameter("OUTER_BICG_MAX_STAGNATIONS")),
   xyzs_solve_print_residuals(qpgen_options::getBoolParameter("XYZS_SOLVE_PRINT_RESISDUAL") )
 {
+  assert( false && " currently never called .. " );
+
   nx = prob->nx; my = prob->my; mz = prob->mz;
   const int len_x = nx + my + mz;
 
@@ -175,7 +177,7 @@ QpGenLinsys::QpGenLinsys( QpGen * factory_, QpGenData * prob, LinearAlgebraPacka
   nomegaInv   = la->newVector( mz );
   rhs         = la->newVector( len_x );
 
-  if( outerSolve )
+  if( outerSolve || xyzs_solve_print_residuals )
   {
     //for iterative refinement or BICGStab
     sol  = la->newVector( len_x );
@@ -257,12 +259,28 @@ void QpGenLinsys::factor(Data * /* prob_in */, Variables *vars_in)
 			  *vars->u, *vars->pi,
 			  *vars->v, *vars->gamma,
 			  *vars->w, *vars->phi );
+
   if( nxlow + nxupp > 0 ) this->putXDiagonal( *dd );
+
+  const double infnormdd = dd->infnorm();
+  double mindd; int dummy;
+  dd->min(mindd, dummy);
+
+  if( PIPS_MPIgetRank() == 0 )
+     std::cout << "Diagonal dd : inf " << infnormdd << ", min " << mindd << std::endl;
 
   nomegaInv->invert();
   nomegaInv->negate();
 
   if( mclow + mcupp > 0 ) this->putZDiagonal( *nomegaInv );
+
+  const double infnormomegainv = nomegaInv->infnorm();
+  double minomegainv;
+  dd->min(minomegainv, dummy);
+
+  if( PIPS_MPIgetRank() == 0 )
+     std::cout << "Diagonal omegaInv: inf " << infnormomegainv << ", min " << minomegainv << std::endl;
+
 }
 
 void QpGenLinsys::computeDiagonals( OoqpVector& dd_, OoqpVector& omega,
@@ -335,7 +353,7 @@ void QpGenLinsys::solve(Data * prob_in, Variables *vars_in,
     uInvPi.divideSome( *vars->u, *icupp );
 
     /* step->s = rz + Lambda/T * rt + rlambda/T + Pi/U *ru */
-    step->s-> axzpy(  1.0, uInvPi, *res->ru );
+    step->s->axzpy(  1.0, uInvPi, *res->ru );
     /* step->s = rz + Lambda/T * rt + rlambda/T + Pi/U *ru - rpi/U */
     step->s->axdzpy( -1.0, *res->rpi, *vars->u, *icupp );
   }
@@ -344,7 +362,7 @@ void QpGenLinsys::solve(Data * prob_in, Variables *vars_in,
   step->z->copyFrom( *res->rC );
 
   {
-    // Unfortunately, we need a temporary  OoqpVector for the solve,
+    // Unfortunately, we need a temporary OoqpVector for the solve,
     // Use step->lambda or step->pi
     OoqpVectorHandle ztemp;
     if( mclow > 0 ) {
@@ -443,6 +461,7 @@ void QpGenLinsys::solveXYZS( OoqpVector& stepx, OoqpVector& stepy,
     ///////////////////////////////////////////////////////////////
     // Default solve - Schur complement based decomposition
     ///////////////////////////////////////////////////////////////
+    assert( rhs );
     this->joinRHS( *rhs, stepx, stepy, stepz );
     this->solveCompressed( *rhs );
     this->separateVars( stepx, stepy, stepz, *rhs );
@@ -460,6 +479,7 @@ void QpGenLinsys::solveXYZS( OoqpVector& stepx, OoqpVector& stepy,
 
   if( xyzs_solve_print_residuals )
   {
+     assert( sol );
      const double bnorm = residual->infnorm();
      this->joinRHS(*sol, stepx, stepy, stepz);
      this->matXYZMult(1.0, *residual, -1.0, *sol, prob, stepx, stepy, stepz);
@@ -607,9 +627,9 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
          else
             nstags = 0;
 
-         // x = x + alpha*dx (x=x+alpha*ph)
+         // x = x + alpha * dx ( x = x + alpha * ph)
          x.axpy(alpha, dx);
-         // r = r-alpha*v (s=r-alpha*v)
+         // r = r - alpha * v ( s = r - alpha * v)
          r.axpy(-alpha, v);
 
          //check for convergence
@@ -741,6 +761,12 @@ void QpGenLinsys::matXYZMult(double beta,  OoqpVector& res,
 			     OoqpVector& soly, 
 			     OoqpVector& solz)
 {
+  assert( resx );
+  assert( resy );
+  assert( resz );
+  assert( nomegaInv );
+  assert( dd );
+
   this->separateVars( solx, soly, solz, sol );
   this->separateVars( *resx, *resy, *resz, res);
 

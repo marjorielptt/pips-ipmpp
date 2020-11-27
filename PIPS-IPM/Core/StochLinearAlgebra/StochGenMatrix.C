@@ -6,62 +6,33 @@
 #include "pipsport.h"
 #include <limits>
 #include <algorithm>
-using namespace std;
 
-StochGenMatrix::StochGenMatrix(int id, 
-			       long long global_m, long long global_n,
-			       int A_m, int A_n, int A_nnz,
-			       int B_m, int B_n, int B_nnz,
-			       MPI_Comm mpiComm_)
-  : id(id), m(global_m), n(global_n), 
-    mpiComm(mpiComm_), iAmDistrib(0),
-    workPrimalVec(nullptr)
+StochGenMatrix::StochGenMatrix(long long global_m, long long global_n, int A_m,
+      int A_n, int A_nnz, int B_m, int B_n, int B_nnz, MPI_Comm mpiComm_) :
+      m(global_m), n(global_n), mpiComm(mpiComm_), iAmDistrib(PIPS_MPIgetDistributed(mpiComm))
 {
-  Amat = new SparseGenMatrix(A_m, A_n, A_nnz);
-  Bmat = new SparseGenMatrix(B_m, B_n, B_nnz);
-  Blmat = new SparseGenMatrix(0, 0, 0);
-
-  if(mpiComm!=MPI_COMM_NULL) {
-    int size; MPI_Comm_size(MPI_COMM_WORLD, &size);
-    if(size>1) iAmDistrib=1;
-  }
+   Amat = new SparseGenMatrix(A_m, A_n, A_nnz);
+   Bmat = new SparseGenMatrix(B_m, B_n, B_nnz);
+   Blmat = new SparseGenMatrix(0, 0, 0);
 }
 
-StochGenMatrix::StochGenMatrix(int id,
-			       long long global_m, long long global_n,
-			       int A_m, int A_n, int A_nnz,
-			       int B_m, int B_n, int B_nnz,
-				   int Bl_m, int Bl_n, int Bl_nnz,
-			       MPI_Comm mpiComm_)
-  : id(id), m(global_m), n(global_n),
-    mpiComm(mpiComm_), iAmDistrib(0),
-    workPrimalVec(nullptr)
+StochGenMatrix::StochGenMatrix(long long global_m, long long global_n, int A_m,
+      int A_n, int A_nnz, int B_m, int B_n, int B_nnz, int Bl_m, int Bl_n,
+      int Bl_nnz, MPI_Comm mpiComm_) :
+      m(global_m), n(global_n), mpiComm(mpiComm_), iAmDistrib(PIPS_MPIgetDistributed(mpiComm))
 {
-  Amat = new SparseGenMatrix(A_m, A_n, A_nnz);
-  Bmat = new SparseGenMatrix(B_m, B_n, B_nnz);
-  Blmat = new SparseGenMatrix(Bl_m, Bl_n, Bl_nnz);
-
-  if(mpiComm!=MPI_COMM_NULL) {
-    int size; MPI_Comm_size(MPI_COMM_WORLD, &size);
-    if(size>1) iAmDistrib=1;
-  }
+   Amat = new SparseGenMatrix(A_m, A_n, A_nnz);
+   Bmat = new SparseGenMatrix(B_m, B_n, B_nnz);
+   Blmat = new SparseGenMatrix(Bl_m, Bl_n, Bl_nnz);
 }
 
-StochGenMatrix::StochGenMatrix(int id,
-                long long global_m, long long global_n,
-                MPI_Comm mpiComm_)
-  : id(id), m(global_m), n(global_n),
-    mpiComm(mpiComm_), iAmDistrib(0),
-    workPrimalVec(nullptr)
+StochGenMatrix::StochGenMatrix(long long global_m, long long global_n,
+      MPI_Comm mpiComm_) :
+      m(global_m), n(global_n), mpiComm(mpiComm_), iAmDistrib(PIPS_MPIgetDistributed(mpiComm))
 {
-  Amat = nullptr;
-  Bmat = nullptr;
-  Blmat = nullptr;
-
-  if(mpiComm!=MPI_COMM_NULL) {
-    int size; MPI_Comm_size(MPI_COMM_WORLD, &size);
-    if(size>1) iAmDistrib=1;
-  }
+   Amat = nullptr;
+   Bmat = nullptr;
+   Blmat = nullptr;
 }
 
 StochGenMatrix::~StochGenMatrix()
@@ -77,15 +48,12 @@ StochGenMatrix::~StochGenMatrix()
 
   if (Blmat)
     delete Blmat;
-
-  if(workPrimalVec)
-    delete workPrimalVec;
 }
 
 
 StochGenMatrix* StochGenMatrix::cloneFull(bool switchToDynamicStorage) const
 {
-   StochGenMatrix* clone = new StochGenMatrix(id, m, n, mpiComm);
+   StochGenMatrix* clone = new StochGenMatrix(m, n, mpiComm);
 
    // clone submatrices
    clone->Amat = Amat->cloneFull(switchToDynamicStorage);
@@ -101,7 +69,7 @@ StochGenMatrix* StochGenMatrix::cloneFull(bool switchToDynamicStorage) const
 /* creates an empty copy of the matrix with n = 0 for all submatrices and m (cols) as before */
 StochGenMatrix* StochGenMatrix::cloneEmptyRows(bool switchToDynamicStorage) const
 {
-   StochGenMatrix* clone = new StochGenMatrix(id, m, n, mpiComm);
+   StochGenMatrix* clone = new StochGenMatrix(m, n, mpiComm);
 
    // clone submatrices
    clone->Amat = Amat->cloneEmptyRows(switchToDynamicStorage);
@@ -117,15 +85,6 @@ StochGenMatrix* StochGenMatrix::cloneEmptyRows(bool switchToDynamicStorage) cons
 void StochGenMatrix::AddChild(StochGenMatrix* child)
 {
   children.push_back(child);
-}
-
-OoqpVector* StochGenMatrix::getWorkPrimalVec(const StochVector& origin)
-{
-  if(nullptr == workPrimalVec)
-    workPrimalVec = origin.dataClone();
-  else
-    assert(workPrimalVec->length() == origin.vec->length());
-  return workPrimalVec;
 }
 
 int StochGenMatrix::isKindOf( int type ) const
@@ -159,65 +118,65 @@ void StochGenMatrix::fromGetDense( int row, int col, double * A, int lda,
   assert( "Not implemented" && 0 );
 }
 
-void StochGenMatrix::ColumnScale2( OoqpVector& vec, OoqpVector& parentvec )
+void StochGenMatrix::columnScale2( const OoqpVector& vec, const OoqpVector& parentvec )
 {
-   StochVector& scalevec = dynamic_cast<StochVector&>(vec);
-   SimpleVector& scalevecparent = dynamic_cast<SimpleVector&>(parentvec);
+   const StochVector& scalevec = dynamic_cast<const StochVector&>(vec);
+   const SimpleVector& scalevecparent = dynamic_cast<const SimpleVector&>(parentvec);
 
    assert(scalevec.children.size() == 0 && children.size() == 0);
 
-   Amat->ColumnScale(scalevecparent);
-   Bmat->ColumnScale(*scalevec.vec);
-   Blmat->ColumnScale(*scalevec.vec);
+   Amat->columnScale(scalevecparent);
+   Bmat->columnScale(*scalevec.vec);
+   Blmat->columnScale(*scalevec.vec);
 }
 
-void StochGenMatrix::ColumnScale( OoqpVector& vec )
+void StochGenMatrix::columnScale( const OoqpVector& vec )
 {
-   StochVector& scalevec = dynamic_cast<StochVector&>(vec);
+   const StochVector& scalevec = dynamic_cast<const StochVector&>(vec);
 
    assert(children.size() == scalevec.children.size());
 
-   Bmat->ColumnScale(*scalevec.vec);
-   Blmat->ColumnScale(*scalevec.vec);
+   Bmat->columnScale(*scalevec.vec);
+   Blmat->columnScale(*scalevec.vec);
 
    for( size_t it = 0; it < children.size(); it++ )
-      children[it]->ColumnScale2(*(scalevec.children[it]), *scalevec.vec);
+      children[it]->columnScale2(*(scalevec.children[it]), *scalevec.vec);
 }
 
-void StochGenMatrix::RowScale2( OoqpVector& vec, OoqpVector* linkingvec )
+void StochGenMatrix::rowScale2( const OoqpVector& vec, const OoqpVector* linkingvec )
 {
-   StochVector& scalevec = dynamic_cast<StochVector&>(vec);
+   const StochVector& scalevec = dynamic_cast<const StochVector&>(vec);
 
    assert(scalevec.children.size() == 0 && children.size() == 0);
 
-   Amat->RowScale(*scalevec.vec);
-   Bmat->RowScale(*scalevec.vec);
+   Amat->rowScale(*scalevec.vec);
+   Bmat->rowScale(*scalevec.vec);
 
    if( linkingvec )
    {
-      SimpleVector* vecl = dynamic_cast<SimpleVector*>(linkingvec);
-      Blmat->RowScale(*vecl);
+      const SimpleVector* vecl = dynamic_cast<const SimpleVector*>(linkingvec);
+      Blmat->rowScale(*vecl);
    }
 }
 
-void StochGenMatrix::RowScale( OoqpVector& vec )
+void StochGenMatrix::rowScale( const OoqpVector& vec )
 {
-   StochVector& scalevec = dynamic_cast<StochVector&>(vec);
+   const StochVector& scalevec = dynamic_cast<const StochVector&>(vec);
 
    assert(children.size() == scalevec.children.size());
 
-   Bmat->RowScale(*scalevec.vec);
+   Bmat->rowScale(*scalevec.vec);
 
-   SimpleVector* vecl = dynamic_cast<SimpleVector*>(scalevec.vecl);
+   const SimpleVector* vecl = dynamic_cast<const SimpleVector*>(scalevec.vecl);
 
    if( vecl )
-      Blmat->RowScale(*vecl);
+      Blmat->rowScale(*vecl);
 
    for( size_t it = 0; it < children.size(); it++ )
-      children[it]->RowScale2(*(scalevec.children[it]), vecl);
+      children[it]->rowScale2(*(scalevec.children[it]), vecl);
 }
 
-void StochGenMatrix::SymmetricScale( OoqpVector &vec)
+void StochGenMatrix::symmetricScale( const OoqpVector &vec)
 {
   assert( "Has not been yet implemented" && 0 );
 }
@@ -275,9 +234,9 @@ void StochGenMatrix::getDiagonal( OoqpVector& vec_ )
     children[it]->getDiagonal(*vec.children[it]);
 }
  
-void StochGenMatrix::setToDiagonal( OoqpVector& vec_ )
+void StochGenMatrix::setToDiagonal( const OoqpVector& vec_ )
 {
-  StochVector& vec = dynamic_cast<StochVector&>(vec_);
+  const StochVector& vec = dynamic_cast<const StochVector&>(vec_);
   assert(children.size() == vec.children.size());
 
   Bmat->setToDiagonal( *vec.vec);
@@ -560,17 +519,36 @@ double StochGenMatrix::abmaxnorm() const
   double nrm = 0.0;
   
   for(size_t it = 0; it < children.size(); it++)
-    nrm = max(nrm, children[it]->abmaxnorm());
+    nrm = std::max(nrm, children[it]->abmaxnorm());
 
   if(iAmDistrib)
   {
-    double nrmG = 0;
-    MPI_Allreduce(&nrm, &nrmG, 1, MPI_DOUBLE, MPI_MAX, mpiComm);
-    nrm = nrmG;
+     double nrmG = 0;
+     MPI_Allreduce(&nrm, &nrmG, 1, MPI_DOUBLE, MPI_MAX, mpiComm);
+     nrm = nrmG;
   }
 
-  nrm = max(nrm, max(Amat->abmaxnorm(), Bmat->abmaxnorm()));
-  nrm = max(nrm, Blmat->abmaxnorm());
+  nrm = std::max(nrm, max(Amat->abmaxnorm(), Bmat->abmaxnorm()));
+  nrm = std::max(nrm, Blmat->abmaxnorm());
+
+  nrm = std::max(nrm, max(Amat->abmaxnorm(), Bmat->abmaxnorm()));
+  nrm = std::max(nrm, Blmat->abmaxnorm());
+
+  return nrm;
+}
+
+double StochGenMatrix::abminnormNonZero( double tol ) const
+{
+  double nrm = std::numeric_limits<double>::infinity();
+
+  for(size_t it = 0; it < children.size(); it++)
+    nrm = std::min(nrm, children[it]->abminnormNonZero( tol ) );
+
+  if( iAmDistrib )
+     PIPS_MPIgetMinInPlace( nrm, mpiComm );
+
+  nrm = std::min(nrm, std::min(Amat->abminnormNonZero( tol ), Bmat->abminnormNonZero( tol )));
+  nrm = std::min(nrm, Blmat->abminnormNonZero( tol ));
 
   return nrm;
 }
@@ -603,13 +581,175 @@ void StochGenMatrix::writeToStream(ostream& out) const
   assert( "Has not been yet implemented" && 0 );
 }
 
-void
-StochGenMatrix::writeToStreamDense(ostream& out) const
+void StochGenMatrix::writeToStreamDenseBordered( const StringGenMatrix& border_left, std::ostream& out ) const
 {
-   int rank;
-   MPI_Comm_rank(mpiComm, &rank);
-   int world_size;
-   MPI_Comm_size(mpiComm, &world_size);
+   assert( border_left.children.size() == this->children.size() );
+
+   const int my_rank = PIPS_MPIgetRank(mpiComm);
+   const int world_size = PIPS_MPIgetSize(mpiComm);
+
+   int offset = 0;
+   stringstream sout;
+   MPI_Status status;
+   int l;
+
+   if( iAmDistrib )
+      MPI_Barrier(mpiComm);
+
+   if( iAmDistrib && my_rank > 0 )  // receive offset from previous process
+      MPI_Recv(&offset, 1, MPI_INT, (my_rank - 1), 0, mpiComm, MPI_STATUS_IGNORE);
+   else  //  !iAmDistrib || (iAmDistrib && rank == 0)
+   {
+      assert( border_left.mat );
+      assert( this->Bmat );
+
+      int mBmat, nBmat; this->Bmat->getSize(mBmat, nBmat);
+      int mBd, nBd; border_left.mat->getSize(mBd, nBd);
+
+      assert( mBmat == mBd );
+      for( int i = 0; i < mBmat; ++i )
+      {
+         border_left.mat->writeToStreamDenseRow(sout, i);
+         sout << "|\t";
+         this->Bmat->writeToStreamDenseRow(sout, i);
+         sout << endl;
+      }
+   }
+
+   for( size_t it = 0; it < children.size(); it++ )
+   {
+      const StringGenMatrix& border_child = *border_left.children[it];
+
+      children[it]->writeToStreamDenseChildBordered(sout, offset, *border_child.mat);
+      int mBmat, nBmat; children[it]->Bmat->getSize(mBmat, nBmat);
+      offset += nBmat;
+   }
+
+   if( iAmDistrib && my_rank > 0 )
+   {
+      std::string str = sout.str();
+      // send string to rank ZERO to print it there:
+      MPI_Ssend(str.c_str(), str.length(), MPI_CHAR, 0, my_rank, mpiComm);
+      // send offset to next process:
+      if( my_rank < world_size - 1 )
+         MPI_Ssend(&offset, 1, MPI_INT, my_rank + 1, 0, mpiComm);
+   }
+   else if( !iAmDistrib )
+      out << sout.str();
+   else if( iAmDistrib && my_rank == 0 )
+   {
+      out << sout.str();
+      MPI_Ssend(&offset, 1, MPI_INT, my_rank + 1, 0, mpiComm);
+
+      for( int p = 1; p < world_size; p++ )
+      {
+         MPI_Probe(p, p, mpiComm, &status);
+         MPI_Get_count(&status, MPI_CHAR, &l);
+         char *buf = new char[l];
+         MPI_Recv(buf, l, MPI_CHAR, p, p, mpiComm, &status);
+         std::string rowPartFromP(buf, l);
+         out << rowPartFromP;
+         delete[] buf;
+      }
+
+   }
+
+   // linking contraints ?
+   int mlink, nlink;
+   this->Blmat->getSize(mlink, nlink);
+   if( mlink > 0 )
+   {
+      if( iAmDistrib )
+         MPI_Barrier(mpiComm);
+
+      assert( border_left.mat_link );
+      int mBdl, nBdl; border_left.mat_link->getSize(mBdl, nBdl);
+      assert( mBdl == mlink );
+
+      // for each row r do:
+      for( int r = 0; r < mlink; r++ )
+      {
+         if( iAmDistrib )
+         {
+            MPI_Barrier(mpiComm);
+
+            // process Zero collects all the information and then prints it.
+            if( my_rank == 0 )
+            {
+               out << border_left.mat_link->writeToStreamDenseRow(r);
+               out << "|\t";
+               out << this->Blmat->writeToStreamDenseRow(r);
+
+               out << writeToStreamDenseRowLink(r);
+
+               for( int p = 1; p < world_size; p++ )
+               {
+                  MPI_Probe(p, r + 1, mpiComm, &status);
+                  MPI_Get_count(&status, MPI_CHAR, &l);
+                  char *buf = new char[l];
+                  MPI_Recv(buf, l, MPI_CHAR, p, r + 1, mpiComm, &status);
+                  std::string rowPartFromP(buf, l);
+                  out << rowPartFromP;
+                  delete[] buf;
+               }
+               out << std::endl;
+
+            }
+            else // rank != 0
+            {
+               std::string str = writeToStreamDenseRowLink(r);
+               MPI_Ssend(str.c_str(), str.length(), MPI_CHAR, 0, r + 1, mpiComm);
+            }
+         }
+         else // not distributed
+         {
+            std::stringstream sout;
+            border_left.mat_link->writeToStreamDenseRow(sout, r);
+            sout << "|\t";
+            this->Blmat->writeToStreamDenseRow(sout, r);
+
+            for( size_t it = 0; it < children.size(); it++ )
+               children[it]->Blmat->writeToStreamDenseRow(sout, r);
+
+            out << sout.rdbuf() << std::endl;
+         }
+      }
+   }
+
+   assert( this->Bmat );
+   int mBd, nBd; border_left.getSize(mBd, nBd);
+   int mB0mat, nB0mat; this->Bmat->getSize(mB0mat, nB0mat);
+
+   if( iAmDistrib )
+   {
+      // send offset to next process:
+      if( my_rank == world_size - 1 )
+         MPI_Ssend(&offset, 1, MPI_INT, 0, 0, mpiComm);
+      else if( my_rank == 0 )
+      {
+         MPI_Recv(&offset, 1, MPI_INT, world_size - 1, 0, mpiComm, MPI_STATUS_IGNORE);
+
+         for( int i = 0; i < offset + nBd + nB0mat + 1; ++i )
+            out << "_\t";
+         out << std::endl;
+      }
+   }
+   else
+   {
+      for( int i = 0; i < offset + nBd + nB0mat + 1; ++i )
+         out << "_\t";
+      out << std::endl;
+   }
+
+   if( iAmDistrib )
+      MPI_Barrier(mpiComm);
+}
+
+void StochGenMatrix::writeToStreamDense(ostream& out) const
+{
+   const int my_rank = PIPS_MPIgetRank(mpiComm);
+   const int world_size = PIPS_MPIgetSize(mpiComm);
+
    int m, n;
    int offset = 0;
    stringstream sout;
@@ -617,10 +757,10 @@ StochGenMatrix::writeToStreamDense(ostream& out) const
    int l;
 
    if( iAmDistrib )
-            MPI_Barrier(mpiComm);
+      MPI_Barrier(mpiComm);
 
-   if( iAmDistrib && rank > 0 )  // receive offset from previous process
-      MPI_Recv(&offset, 1, MPI_INT, (rank - 1), 0, mpiComm, MPI_STATUS_IGNORE);
+   if( iAmDistrib && my_rank > 0 )  // receive offset from previous process
+      MPI_Recv(&offset, 1, MPI_INT, (my_rank - 1), 0, mpiComm, MPI_STATUS_IGNORE);
 
    else  //  !iAmDistrib || (iAmDistrib && rank == 0)
       this->Bmat->writeToStreamDense(out);
@@ -632,23 +772,23 @@ StochGenMatrix::writeToStreamDense(ostream& out) const
       offset += n;
    }
 
-   if( iAmDistrib && rank > 0 )
+   if( iAmDistrib && my_rank > 0 )
    {
       std::string str = sout.str();
       // send string to rank ZERO to print it there:
-      MPI_Ssend(str.c_str(), str.length(), MPI_CHAR, 0, rank, mpiComm);
+      MPI_Ssend(str.c_str(), str.length(), MPI_CHAR, 0, my_rank, mpiComm);
       // send offset to next process:
-      if( rank < world_size - 1 )
-         MPI_Ssend(&offset, 1, MPI_INT, rank + 1, 0, mpiComm);
+      if( my_rank < world_size - 1 )
+         MPI_Ssend(&offset, 1, MPI_INT, my_rank + 1, 0, mpiComm);
    }
 
    else if( !iAmDistrib )
       out << sout.str();
 
-   else if( iAmDistrib && rank == 0 )
+   else if( iAmDistrib && my_rank == 0 )
    {
       out << sout.str();
-      MPI_Ssend(&offset, 1, MPI_INT, rank + 1, 0, mpiComm);
+      MPI_Ssend(&offset, 1, MPI_INT, my_rank + 1, 0, mpiComm);
 
       for( int p = 1; p < world_size; p++ )
       {
@@ -679,7 +819,7 @@ StochGenMatrix::writeToStreamDense(ostream& out) const
             MPI_Barrier(mpiComm);
 
             // process Zero collects all the information and then prints it.
-            if( rank == 0 )
+            if( my_rank == 0 )
             {
                out << this->Blmat->writeToStreamDenseRow(r);
 
@@ -733,6 +873,30 @@ void StochGenMatrix::writeToStreamDenseChild(stringstream& out, int offset) cons
          out <<'\t';
       this->Bmat->writeToStreamDenseRow(out, r);
       out << endl;
+   }
+}
+
+void StochGenMatrix::writeToStreamDenseChildBordered(stringstream& out, int offset, const SparseGenMatrix& border) const
+{
+   int mA, mB, mBd, n;
+   this->Amat->getSize(mA, n);
+   this->Bmat->getSize(mB, n);
+   border.getSize(mBd, n);
+
+   assert( mBd == mA );
+   assert( mA == mB );
+
+   for(int r = 0; r < mA; r++)
+   {
+      border.writeToStreamDenseRow(out, r);
+      out << "|\t";
+
+      this->Amat->writeToStreamDenseRow(out, r);
+      for(int i = 0; i < offset; i++)
+         out <<'\t';
+
+      this->Bmat->writeToStreamDenseRow(out, r);
+      out << std::endl;
    }
 }
 
@@ -1228,6 +1392,7 @@ void StochGenMatrix::initStaticStorageFromDynamic(const OoqpVectorBase<int>& row
    }
    else
    {
+      assert( children.size() == 0 );
       if( rowLinkVec != nullptr)
          Blmat->initStaticStorageFromDynamic(*rowLinkVec, colvec);
    }
@@ -1242,6 +1407,42 @@ void StochGenMatrix::freeDynamicStorage()
 
    for( size_t it = 0; it < children.size(); it++ )
       children[it]->freeDynamicStorage();
+}
+
+void StochGenMatrix::recomputeSize( StochGenMatrix* parent )
+{
+   m = 0;
+   n = 0;
+
+   if( parent )
+      Amat->getSize(m,n);
+
+   assert( m >= 0 );
+   assert( n >= 0 );
+
+   int b_mat_m = 0;
+   int b_mat_n = 0;
+   Bmat->getSize(b_mat_m, b_mat_n);
+   assert( b_mat_m >= 0 );
+   assert( b_mat_n >= 0 );
+
+   if( !parent )
+      m += b_mat_m;
+   n += b_mat_n;
+
+   if( parent != nullptr )
+   {
+      parent->m += b_mat_m;
+      parent->n += b_mat_n;
+   }
+
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->recomputeSize( this );
+
+   int bl_mat_m = 0; int bl_mat_n = 0;
+   Blmat->getSize(bl_mat_m, bl_mat_n);
+
+   m += bl_mat_m;
 }
 
 void StochGenMatrix::updateKLinkConsCount(std::vector<int>& linkCount) const
@@ -1266,26 +1467,86 @@ void StochGenMatrix::updateKLinkConsCount(std::vector<int>& linkCount) const
       MPI_Allreduce(MPI_IN_PLACE, &linkCount[0], m, MPI_INT, MPI_SUM, mpiComm);
 }
 
-void StochGenMatrix::updateKLinkVarsCount(std::vector<int>& linkCount) const
+void StochGenMatrix::updateKLinkVarsCount(std::vector<int>& link_block_count) const
 {
    int m, n;
-
    Bmat->getSize(m, n);
 
    if( n == 0 )
       return;
 
-   assert(linkCount.size() == size_t(n));
+   assert(link_block_count.size() == size_t(n));
 
    for( size_t it = 0; it < children.size(); it++ )
       if( !(children[it]->isKindOf(kStochGenDummyMatrix)) )
       {
-         children[it]->Amat->getTranspose().updateNonEmptyRowsCount(linkCount);
+         children[it]->Amat->getTranspose().updateNonEmptyRowsCount(link_block_count);
          children[it]->Amat->deleteTransposed();
       }
 
    if( iAmDistrib )
-      MPI_Allreduce(MPI_IN_PLACE, &linkCount[0], n, MPI_INT, MPI_SUM, mpiComm);
+      PIPS_MPIsumArrayInPlace( link_block_count, mpiComm );
+}
+
+void StochGenMatrix::get2LinkStartBlocksAndCountsNew(std::vector<int>& block_start, std::vector<int>& block_count) const
+{
+   block_start.clear();
+   block_count.clear();
+
+   if( Blmat == nullptr )
+      return;
+
+   int m, n; Blmat->getSize(m, n);
+
+   if( m == 0 )
+      return;
+   assert( m > 0 );
+
+   const int n_blocks = children.size();
+   block_count.resize(m);
+   std::fill(block_count.begin(), block_count.end(), 0);
+
+   /* init with max + 1 and max - 1 for allreduce later */
+   block_start.resize(m);
+   std::fill(block_start.begin(), block_start.end(), n_blocks);
+   std::vector<int> block_end(m, -1);
+
+   std::vector<bool> is_2_link(m, false);
+
+   for( size_t it = 0; it < children.size(); it++ )
+      if( !(children[it]->isKindOf(kStochGenDummyMatrix)) )
+      {
+         assert(children[it]->Blmat);
+         children[it]->Blmat->updateNonEmptyRowsCountNew(it, block_count, block_start, block_end);
+      }
+
+   if( iAmDistrib )
+   {
+      // TODO : one can filter the non-candidates locally first on all processes
+      PIPS_MPIminArrayInPlace(block_start, mpiComm);
+      PIPS_MPImaxArrayInPlace(block_end, mpiComm);
+      PIPS_MPIsumArrayInPlace(block_count, mpiComm);
+   }
+
+   for( int it = 0; it < m; ++it )
+   {
+      const int start = block_start[it];
+      const int end = block_end[it];
+
+      assert( start == n_blocks || (0 <= start && start < n_blocks) );
+      if( start == n_blocks )
+         assert( end == -1 );
+      else
+         assert( start <= end && end < n_blocks );
+
+      if( end == start + 1 )
+         assert( block_count[it] == 2 );
+      else
+      {
+         /* not a consecutive 2 link */
+         block_start[it] = -1;
+      }
+   }
 }
 
 std::vector<int> StochGenMatrix::get2LinkStartBlocks() const
@@ -1298,10 +1559,9 @@ std::vector<int> StochGenMatrix::get2LinkStartBlocks() const
 
    if( m == 0 )
       return std::vector<int>();
-
    assert(m > 0);
 
-   std::vector<int> linkCount(m, 0);
+   std::vector<int> linkBlockCount(m, 0);
    std::vector<int> linkBlockStart(m, -1);
    std::vector<int> linkBlockEnd(m, -1);
    std::vector<bool> is2link(m, false);
@@ -1310,23 +1570,24 @@ std::vector<int> StochGenMatrix::get2LinkStartBlocks() const
       if( !(children[it]->isKindOf(kStochGenDummyMatrix)) )
       {
          assert(children[it]->Blmat);
-         children[it]->Blmat->updateNonEmptyRowsCount(it, linkCount, linkBlockStart, linkBlockEnd);
+         children[it]->Blmat->updateNonEmptyRowsCount(it, linkBlockCount, linkBlockStart, linkBlockEnd);
       }
 
    if( iAmDistrib )
-      PIPS_MPIsumArrayInPlace(linkCount, mpiComm);
+      PIPS_MPIsumArrayInPlace(linkBlockCount, mpiComm);
 
-   // set block identifier
+   /* filter out process local two links already */
    for( int i = 0; i < m; i++ )
    {
       assert(linkBlockEnd[i] == -1 || linkBlockStart[i] <= linkBlockEnd[i]);
 
-      if( linkCount[i] == 2 && (linkBlockEnd[i] - linkBlockStart[i]) == 1 )
+      if( linkBlockCount[i] == 2 && (linkBlockEnd[i] - linkBlockStart[i]) == 1 )
       {
          assert(linkBlockStart[i] >= 0 && linkBlockEnd[i] >= 0);
          is2link[i] = true;
       }
    }
+
 
    if( iAmDistrib )
    {
@@ -1340,9 +1601,9 @@ std::vector<int> StochGenMatrix::get2LinkStartBlocks() const
       std::vector<int> localCandsBlock;
       std::vector<int> candsPerProc(size, -1);
 
-      /* a local candidate is a linking row that appears in exactly two blocks, starts on this process but where the second block is not stored on this process */
+      /* a local candidate is a linking row that appears in exactly two blocks, starts on this process but where the second block is is not stored on this process */
       for( int i = 0; i < m; i++ )
-         if( linkCount[i] == 2 && linkBlockStart[i] >= 0 && linkBlockEnd[i] == -1 )
+         if( linkBlockCount[i] == 2 && linkBlockStart[i] >= 0 && linkBlockEnd[i] == -1 )
          {
             assert(!is2link[i]);
 
@@ -1956,4 +2217,69 @@ double StochGenMatrix::localRowTimesVec(const StochVector &vec, int child, int r
    }
 
    return res;
+}
+
+// TODO specify border and left from sData...
+BorderedGenMatrix* StochGenMatrix::raiseBorder( int m_conss, int n_vars )
+{
+#ifndef NDEBUG
+   int m_link, n_link;
+   Blmat->getSize(m_link, n_link);
+   assert(m_conss <= m_link && n_vars <= n_link);
+#endif
+
+   SparseGenMatrix* const A_left = Bmat->shaveLeft(n_vars);
+
+   SparseGenMatrix* const Bl_left_top = Blmat->shaveLeft(n_vars);
+   SparseGenMatrix* const bottom_left_block = Bl_left_top->shaveBottom(m_conss);
+
+   SparseGenMatrix* const Bl_right_bottom = Blmat->shaveBottom(m_conss);
+
+   StringGenMatrix* const border_bottom = new StringGenMatrix(false, Bl_right_bottom, nullptr, mpiComm);
+   StringGenMatrix* const border_left = new StringGenMatrix(true, A_left, Bl_left_top, mpiComm);
+
+   for( size_t it = 0; it < children.size(); it++ )
+   {
+      StringGenMatrix* border_left_child = nullptr;
+      StringGenMatrix* border_bottom_child = nullptr;
+
+      children[it]->shaveBorder(m_conss, n_vars, border_left_child, border_bottom_child);
+
+      border_left->addChild(border_left_child);
+      border_bottom->addChild(border_bottom_child);
+   }
+
+   m -= m_conss;
+   n -= n_vars;
+
+   BorderedGenMatrix* const bordered_matrix = new BorderedGenMatrix(this, border_left, border_bottom, bottom_left_block, mpiComm);
+
+   assert(m >= 0 && n >= 0);
+
+   return bordered_matrix;
+}
+
+void StochGenMatrix::shaveBorder( int m_conss, int n_vars, StringGenMatrix*& border_left, StringGenMatrix*& border_bottom )
+{
+   SparseGenMatrix* const border_a_mat = Amat->shaveLeft(n_vars);
+   SparseGenMatrix* const border_bl_mat = Blmat->shaveBottom(m_conss);
+
+   border_bottom = new StringGenMatrix(false, border_bl_mat, nullptr, mpiComm);
+   border_left = new StringGenMatrix(true, border_a_mat, nullptr, mpiComm);
+
+   if( children.size() == 0 )
+      assert( PIPS_MPIgetSize( mpiComm ) == 1 );
+
+   for( size_t it = 0; it < children.size(); it++ )
+   {
+      assert(" should not end up here! : todo implement?");
+
+      StringGenMatrix* border_left_child;
+      StringGenMatrix* border_bottom_child;
+
+      children[it]->shaveBorder(m_conss, n_vars, border_left_child, border_bottom_child);
+
+      border_left->addChild(border_left_child);
+      border_bottom->addChild(border_bottom_child);
+   }
 }

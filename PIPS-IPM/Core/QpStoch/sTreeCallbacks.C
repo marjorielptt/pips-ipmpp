@@ -10,8 +10,11 @@
 #include "StochVector.h"
 #include "SimpleVector.h"
 #include "DoubleMatrixTypes.h"
+
 #include <cmath>
 #include <algorithm>    // std::swap
+#include <numeric>
+
 #include "pipsport.h"
 
 #ifndef UCTRANS // see note in smlParDriver.C
@@ -20,76 +23,46 @@
 
 sTreeCallbacks::~sTreeCallbacks()
 {
-  for(size_t it=0; it<children.size(); it++)
-    if (fakedata) delete fakedata;
-  for(size_t i = 0; i < real_children.size(); i++)
-    delete real_children[i];
 }
 
 sTreeCallbacks::sTreeCallbacks() 
-  : NNZA(0), NNZQ(0), NNZB(0), NNZBl(0), NNZC(0), NNZD(0), NNZDl(0),
-    NNZA_INACTIVE(-1), NNZQ_INACTIVE(-1), NNZB_INACTIVE(-1), NNZBl_INACTIVE(-1), NNZC_INACTIVE(-1), NNZD_INACTIVE(-1), NNZDl_INACTIVE(-1),
-    N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1),
+   : N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1), MYL_INACTIVE(-1), MZL_INACTIVE(-1),
     nx_active(0),  my_active(0),  mz_active(0),  myl_active(0),  mzl_active(0),
     nx_inactive(-1),  my_inactive(-1),  mz_inactive(-1),  myl_inactive(-1),  mzl_inactive(-1),
-    isDataPresolved(false), hasPresolvedData(false), data(nullptr), tree(nullptr), fakedata(nullptr)
+    isDataPresolved(false), hasPresolvedData(false), data(nullptr)
 
 {
-  if(-1==rankMe) MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
-  if(-1==numProcs) MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
+   if( -1 == rankMe ) MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
+   if( -1 == numProcs ) MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
 }
 
 sTreeCallbacks::sTreeCallbacks(StochInputTree* inputTree)
   : sTree(),
-    NNZA(0), NNZQ(0), NNZB(0), NNZBl(0), NNZC(0), NNZD(0), NNZDl(0),
-    NNZA_INACTIVE(-1), NNZQ_INACTIVE(-1), NNZB_INACTIVE(-1), NNZBl_INACTIVE(-1), NNZC_INACTIVE(-1), NNZD_INACTIVE(-1), NNZDl_INACTIVE(-1),
-    N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1),
+    N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1), MYL_INACTIVE(-1), MZL_INACTIVE(-1),
     nx_active(0),  my_active(0),  mz_active(0),  myl_active(0),  mzl_active(0),
     nx_inactive(-1),  my_inactive(-1),  mz_inactive(-1),  myl_inactive(-1),  mzl_inactive(-1),
-    isDataPresolved(false), hasPresolvedData(false), tree(nullptr), fakedata(nullptr)
+    isDataPresolved(false), hasPresolvedData(false)
 {
-  if(-1==rankMe) MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
-  if(-1==numProcs) MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
+   if( -1 == rankMe )
+      MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
+   if( -1 == numProcs )
+      MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
   data = inputTree->nodeInput;
 
-#ifndef POOLSCEN
-  for(size_t it=0; it<inputTree->children.size(); it++)
-    children.push_back(new sTreeCallbacks(inputTree->children[it]));
-#else
-	tree = inputTree;
-#endif
+  for(size_t it = 0; it < inputTree->children.size(); it++)
+     children.push_back(new sTreeCallbacks(inputTree->children[it]));
 }
 
-// np==-1 is used to indicate the root node. these can't be root nodes
-sTreeCallbacks::sTreeCallbacks(const vector<StochInputTree::StochInputNode*> &localscens)
+sTreeCallbacks::sTreeCallbacks(InputNode* data_)
   : sTree(), 
-    NNZA(0), NNZQ(0), NNZB(0), NNZBl(0), NNZC(0), NNZD(0), NNZDl(0),
-    NNZA_INACTIVE(-1), NNZQ_INACTIVE(-1), NNZB_INACTIVE(-1), NNZBl_INACTIVE(-1), NNZC_INACTIVE(-1), NNZD_INACTIVE(-1), NNZDl_INACTIVE(-1),
-    N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1),
-    nx_active(0),  my_active(0),  mz_active(0),  myl_active(0),  mzl_active(0),
-    nx_inactive(-1),  my_inactive(-1),  mz_inactive(-1),  myl_inactive(-1),  mzl_inactive(-1),
-    isDataPresolved(false), hasPresolvedData(false), data(nullptr), tree(nullptr), scens(localscens)
-{
-  if(-1==rankMe) MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
-  if(-1==numProcs) MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
-	fakedata = new StochInputTree::StochInputNode();
-	real_children.reserve(scens.size());
-	for(size_t i = 0; i < scens.size(); i++) {
-		real_children.push_back(new sTreeCallbacks(scens[i]));
-
-	}
-}
-sTreeCallbacks::sTreeCallbacks(StochInputTree::StochInputNode* data_)
-  : sTree(), 
-    NNZA(0), NNZQ(0), NNZB(0), NNZBl(0), NNZC(0), NNZD(0), NNZDl(0),
-    NNZA_INACTIVE(-1), NNZQ_INACTIVE(-1), NNZB_INACTIVE(-1), NNZBl_INACTIVE(-1), NNZC_INACTIVE(-1), NNZD_INACTIVE(-1), NNZDl_INACTIVE(-1),
-    N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1),
+    N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1), MYL_INACTIVE(-1), MZL_INACTIVE(-1),
     nx_active(data_->n),  my_active(data_->my),  mz_active(data_->mz),  myl_active(data_->myl),  mzl_active(data_->mzl),
     nx_inactive(-1),  my_inactive(-1),  mz_inactive(-1),  myl_inactive(-1),  mzl_inactive(-1),
-    isDataPresolved(false), hasPresolvedData(false), data(data_), tree(nullptr), fakedata(nullptr)
+    isDataPresolved(false), hasPresolvedData(false), data(data_)
 {
-  if(-1==rankMe) MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
-  if(-1==numProcs) MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
+   assert( 0 && "Not used currently" );
+   if( -1 == rankMe ) MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
+   if( -1 == numProcs ) MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
 }
 
 void sTreeCallbacks::loadLocalSizes()
@@ -99,19 +72,15 @@ void sTreeCallbacks::loadLocalSizes()
 
 void sTreeCallbacks::switchToPresolvedData()
 {
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
    assert(!isDataPresolved);
    assert(hasPresolvedData);
 
-   std::swap(NNZA_INACTIVE, NNZA);
-   std::swap(NNZQ_INACTIVE, NNZQ);
-   std::swap(NNZB_INACTIVE, NNZB);
-   std::swap(NNZBl_INACTIVE, NNZBl);
-   std::swap(NNZC_INACTIVE, NNZC);
-   std::swap(NNZD_INACTIVE, NNZD);
-   std::swap(NNZDl_INACTIVE, NNZDl);
    std::swap(N_INACTIVE, N);
    std::swap(MY_INACTIVE, MY);
    std::swap(MZ_INACTIVE, MZ);
+   std::swap(MYL_INACTIVE, MYL);
+   std::swap(MZL_INACTIVE, MZL);
 
    std::swap(nx_active, nx_inactive);
    std::swap(my_active, my_inactive);
@@ -126,24 +95,19 @@ void sTreeCallbacks::switchToPresolvedData()
    }
 
    isDataPresolved = true;
-
 }
 
 
 void sTreeCallbacks::switchToOriginalData()
 {
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
    assert(isDataPresolved);
 
-   std::swap(NNZA_INACTIVE, NNZA);
-   std::swap(NNZQ_INACTIVE, NNZQ);
-   std::swap(NNZB_INACTIVE, NNZB);
-   std::swap(NNZBl_INACTIVE, NNZBl);
-   std::swap(NNZC_INACTIVE, NNZC);
-   std::swap(NNZD_INACTIVE, NNZD);
-   std::swap(NNZDl_INACTIVE, NNZDl);
    std::swap(N_INACTIVE, N);
    std::swap(MY_INACTIVE, MY);
    std::swap(MZ_INACTIVE, MZ);
+   std::swap(MYL_INACTIVE, MYL);
+   std::swap(MZL_INACTIVE, MZL);
 
    std::swap(nx_active, nx_inactive);
    std::swap(my_active, my_inactive);
@@ -163,17 +127,36 @@ void sTreeCallbacks::switchToOriginalData()
 
 bool sTreeCallbacks::isPresolved()
 {
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
    return isDataPresolved;
 }
 
 bool sTreeCallbacks::hasPresolved()
 {
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
    return hasPresolvedData;
+}
+
+void sTreeCallbacks::initPresolvedData( const sData& presolved_data )
+{
+   const StochSymMatrix& Q = dynamic_cast<const StochSymMatrix&>(*presolved_data.Q);
+   const StochGenMatrix& A = dynamic_cast<const StochGenMatrix&>(*presolved_data.A);
+   const StochGenMatrix& C = dynamic_cast<const StochGenMatrix&>(*presolved_data.C);
+
+   const StochVector& g = dynamic_cast<const StochVector&>(*presolved_data.g);
+   const StochVector& b = dynamic_cast<const StochVector&>(*presolved_data.bA);
+
+   assert( presolved_data.icupp.notNil() || presolved_data.icupp.notNil() );
+   const StochVector& ic = presolved_data.iclow.notNil() ? dynamic_cast<const StochVector&>(*presolved_data.iclow) :
+         dynamic_cast<const StochVector&>(*presolved_data.icupp);
+
+   initPresolvedData(Q, A, C, g, b, ic, -1, -1);
 }
 
 void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMatrix& A, const StochGenMatrix& C,
       const StochVector& nxVec, const StochVector& myVec, const StochVector& mzVec, int mylParent, int mzlParent)
 {
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
    assert(!hasPresolvedData);
 
    assert(nxVec.children.size() == children.size());
@@ -181,9 +164,6 @@ void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMa
    assert(mzVec.children.size() == children.size());
    assert(A.children.size() == children.size());
    assert(C.children.size() == children.size());
-
-   assert(fakedata == nullptr);
-   assert(tree == nullptr);
 
    const SimpleVector& nxVecSimple = dynamic_cast<const SimpleVector&>(*nxVec.vec);
    const SimpleVector& myVecSimple = dynamic_cast<const SimpleVector&>(*myVec.vec);
@@ -202,7 +182,8 @@ void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMa
    if( myVecSimpleLink != nullptr )
    {
       assert(np == -1);
-      myl_inactive = myVecSimpleLink->n;
+      MYL_INACTIVE = myVecSimpleLink->n;
+      myl_inactive = MYL_INACTIVE;
    }
    else
    {
@@ -212,7 +193,8 @@ void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMa
    if( mzVecSimpleLink != nullptr )
    {
       assert(np == -1);
-      mzl_inactive = mzVecSimpleLink->n;
+      MZL_INACTIVE = mzVecSimpleLink->n;
+      mzl_inactive = MZL_INACTIVE;
    }
    else
    {
@@ -226,31 +208,12 @@ void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMa
       mzl_inactive = 0;
    }
 
-
-   // todo needs to be changed for non-empty Q
-   NNZQ_INACTIVE = 0;
-
    // are we at the root?
    if( np == -1 )
    {
       assert(mylParent == -1);
       assert(mzlParent == -1);
-
-      NNZA_INACTIVE = A.Bmat->numberOfNonZeros();
-      NNZB_INACTIVE = A.Amat->numberOfNonZeros();
-      NNZC_INACTIVE = C.Bmat->numberOfNonZeros();
-      NNZD_INACTIVE = C.Amat->numberOfNonZeros();
    }
-   else
-   {
-      NNZA_INACTIVE = A.Amat->numberOfNonZeros();
-      NNZB_INACTIVE = A.Bmat->numberOfNonZeros();
-      NNZC_INACTIVE = C.Amat->numberOfNonZeros();
-      NNZD_INACTIVE = C.Bmat->numberOfNonZeros();
-   }
-
-   NNZBl_INACTIVE = A.Blmat->numberOfNonZeros();
-   NNZDl_INACTIVE =  C.Blmat->numberOfNonZeros();
 
    for( size_t it = 0; it < children.size(); it++ )
    {
@@ -263,837 +226,813 @@ void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMa
       N_INACTIVE += sTreeCallbacksChild->N_INACTIVE;
       MY_INACTIVE += sTreeCallbacksChild->MY_INACTIVE;
       MZ_INACTIVE += sTreeCallbacksChild->MZ_INACTIVE;
-
-      //nnz stuff
-      NNZQ_INACTIVE += sTreeCallbacksChild->NNZQ_INACTIVE;
-      NNZA_INACTIVE += sTreeCallbacksChild->NNZA_INACTIVE;
-      NNZB_INACTIVE += sTreeCallbacksChild->NNZB_INACTIVE;
-      NNZBl_INACTIVE += sTreeCallbacksChild->NNZBl_INACTIVE;
-      NNZC_INACTIVE += sTreeCallbacksChild->NNZC_INACTIVE;
-      NNZD_INACTIVE += sTreeCallbacksChild->NNZD_INACTIVE;
-      NNZDl_INACTIVE += sTreeCallbacksChild->NNZDl_INACTIVE;
+      MYL_INACTIVE += sTreeCallbacksChild->MYL_INACTIVE;
+      MZL_INACTIVE += sTreeCallbacksChild->MZL_INACTIVE;
    }
 
    hasPresolvedData = true;
 }
 
 
-void sTreeCallbacks::writeSizes(ostream& sout) const
+void sTreeCallbacks::writeSizes( std::ostream& sout ) const
 {
-   int myRank;
-   MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
+   const int myRank = PIPS_MPIgetRank(commWrkrs);
 
-#if 0
-    sout << "NNZA : " << NNZA   << "\n";
-    sout << "NNZQ : " << NNZQ   << "\n";
-    sout << "NNZB : " << NNZB   << "\n";
-    sout << "NNZBl : " <<  NNZBl   << "\n";
-    sout << "NNZC : " << NNZC   << "\n";
-    sout << "NNZD : " << NNZD   << "\n";
-    sout << "NNZDl : " <<  NNZDl   << "\n";
-#endif
-
-    if( myRank == 0 )
-    {
-    sout << "N          : "  <<  N           << "\n";
-    sout << "MY         : "  <<  MY          << "\n";
-    sout << "MZ         : "  <<  MZ          << "\n";
-    sout << "nx_active  : "  <<  nx_active    << "\n";
-    sout << "my_active  : "  <<  my_active    << "\n";
-    sout << "mz_active  : "  <<  mz_active    << "\n";
-    sout << "myl_active : "  <<  myl_active   << "\n";
-    sout << "mzl_active : "  <<  mzl_active   << "\n";
-    }
+   MPI_Barrier(commWrkrs);
+   if( myRank == 0 )
+   {
+      sout << "N          : "  <<  N           << "\n";
+      sout << "MY         : "  <<  MY          << "\n";
+      sout << "MZ         : "  <<  MZ          << "\n";
+      sout << "MYL        : "  <<  MYL         << "\n";
+      sout << "MZL        : "  <<  MZL         << "\n";
+      sout << "nx_active  : "  <<  nx_active    << "\n";
+      sout << "my_active  : "  <<  my_active    << "\n";
+      sout << "mz_active  : "  <<  mz_active    << "\n";
+      sout << "myl_active : "  <<  myl_active   << "\n";
+      sout << "mzl_active : "  <<  mzl_active   << "\n";
+   }
 
 
    for( size_t it = 0; it < children.size(); it++ )
    {
-      sout << "child " << it << ": \n\n";
-      dynamic_cast<sTreeCallbacks*>(children[it])->writeSizes(sout);
+      if( children[it]->commWrkrs != MPI_COMM_NULL )
+      {
+         sout << "child " << it << ": \n\n";
+         dynamic_cast<sTreeCallbacks*>(children[it])->writeSizes(sout);
+      }
+      MPI_Barrier(commWrkrs);
    }
+
+   if( myRank == 0 )
+      std::cout << std::endl;
 }
 
 
-// this is usually called before assigning processes
+// this is usually called after assigning processes
 void sTreeCallbacks::computeGlobalSizes()
 {
-   int myrank;
-   MPI_Comm_rank(MPI_COMM_WORLD, &myrank);
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
+   assert( !isDataPresolved );
 
-  if (data && sTree::isInVector(myrank, myProcs) ) {
+   const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
-    // callback used for sizes?
-    if( data->nCall ) {
-       assert(data->myCall);
-       assert(data->mzCall);
+   if( data && sTree::isInVector( my_rank, myProcs ) )
+   {
+      // callback must be used for sizes
+      assert( data->nCall );
+      assert( data->myCall );
+      assert(data->mzCall );
 
-       data->nCall(data->user_data, data->id, &data->n);
-       data->myCall(data->user_data, data->id, &data->my);
-       data->mzCall(data->user_data, data->id, &data->mz);
+      /* load sizes from callbacks */
+      data->nCall(data->user_data, data->id, &data->n);
+      data->myCall(data->user_data, data->id, &data->my);
+      data->mzCall(data->user_data, data->id, &data->mz);
 
-       if( data->mylCall )
-          data->mylCall(data->user_data, data->id, &data->myl);
-       else
-          data->myl = -1;
+      if( data->mylCall )
+         data->mylCall(data->user_data, data->id, &data->myl);
+      else
+         data->myl = 0;
 
-       if( data->mzlCall )
-          data->mzlCall(data->user_data, data->id, &data->mzl);
-       else
-          data->myl = -1;
-    }
+      if( data->mzlCall )
+         data->mzlCall(data->user_data, data->id, &data->mzl);
+      else
+         data->myl = 0;
 
-    N  = data->n;
-    MY = data->my;
-    MZ = data->mz;
+      N = data->n;
+      MY = data->my;
+      MZ = data->mz;
+      MYL = data->myl;
+      MZL = data->mzl;
 
-    nx_active = data->n;
-    my_active = data->my;
-    mz_active = data->mz;
-    myl_active = data->myl;
-    mzl_active = data->mzl;
+      nx_active = data->n;
+      my_active = data->my;
+      mz_active = data->mz;
+      myl_active = data->myl;
+      mzl_active = data->mzl;
+   }
+   else
+   {
+      nx_active = my_active = mz_active = myl_active = mzl_active = 0;
+      N = MY = MZ = MYL = MZL = 0;
+   }
 
-    NNZQ = data->nnzQ;
-    NNZA = data->nnzA;
-    NNZB = data->nnzB;
-    NNZBl = data->nnzBl;
-    NNZC = data->nnzC;
-    NNZD = data->nnzD;
-    NNZDl = data->nnzDl;
-  } else {
-    N = MY = MZ = NNZQ = NNZA = NNZB = NNZBl = NNZC = NNZD = NNZDl = 0;
-  }
-  if (tree && np == -1) {
-    for(size_t it=0; it<tree->children.size();it++) {
-      N += tree->children[it]->nodeInput->n;
-      MY += tree->children[it]->nodeInput->my;
-      MZ += tree->children[it]->nodeInput->mz;
-      
-      NNZQ += tree->children[it]->nodeInput->nnzQ;
-      NNZA += tree->children[it]->nodeInput->nnzA;
-      NNZB += tree->children[it]->nodeInput->nnzB;
-      NNZBl += tree->children[it]->nodeInput->nnzBl;
-      NNZC += tree->children[it]->nodeInput->nnzC;
-      NNZD += tree->children[it]->nodeInput->nnzD;
-      NNZDl += tree->children[it]->nodeInput->nnzDl;
-    }
-  } else if (fakedata) {
-    fakedata->n = fakedata->my = fakedata->mz = fakedata->nnzQ = fakedata->nnzA = fakedata->nnzB = fakedata->nnzC = fakedata->nnzD = 0;	
-    for(size_t it=0; it<scens.size();it++) {
-      fakedata->n += scens[it]->n;
-      fakedata->my += scens[it]->my;
-      fakedata->mz += scens[it]->mz;
-      fakedata->nnzQ += scens[it]->nnzQ;
-      fakedata->nnzA += scens[it]->nnzA;
-      fakedata->nnzB += scens[it]->nnzB;
-      fakedata->nnzBl += scens[it]->nnzBl;
-      fakedata->nnzC += scens[it]->nnzC;
-      fakedata->nnzD += scens[it]->nnzD;
-      fakedata->nnzDl += scens[it]->nnzDl;
-      real_children[it]->np = np;
-    }
-    N += fakedata->n;
-    MY += fakedata->my;
-    MZ += fakedata->mz;
-    NNZQ += fakedata->nnzQ;
-    NNZA += fakedata->nnzA;
-    NNZB += fakedata->nnzB;
-    NNZBl += fakedata->nnzBl;
-    NNZC += fakedata->nnzC;
-    NNZD += fakedata->nnzD;
-    NNZDl += fakedata->nnzDl;
-  }
-  for(size_t it=0; it<children.size(); it++) {
-    children[it]->np = this->data->n;
-    children[it]->computeGlobalSizes();
-    N  += children[it]->N;
-    MY += children[it]->MY;
-    MZ += children[it]->MZ;
-    
-    //nnz stuff
-    NNZQ += ((sTreeCallbacks*)children[it])->NNZQ;
-    NNZA += ((sTreeCallbacks*)children[it])->NNZA;
-    NNZB += ((sTreeCallbacks*)children[it])->NNZB;
-    NNZBl += ((sTreeCallbacks*)children[it])->NNZBl;
-    NNZC += ((sTreeCallbacks*)children[it])->NNZC;
-    NNZD += ((sTreeCallbacks*)children[it])->NNZD;
-    NNZDl += ((sTreeCallbacks*)children[it])->NNZDl;
-  }
+   for( size_t it = 0; it < children.size(); it++ )
+   {
+      children[it]->np = this->data->n;
+      children[it]->computeGlobalSizes();
+      N += children[it]->N;
+      MY += children[it]->MY;
+      MZ += children[it]->MZ;
+   }
 }
 
 StochSymMatrix* sTreeCallbacks::createQ() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochSymDummyMatrix(id());
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
+
+   //is this node a dead-end for this process?
+   if( commWrkrs == MPI_COMM_NULL )
+      return new StochSymDummyMatrix();
   
-  if (!fakedata) {
-    if(data->nnzQ<0)
+   if( data->nnzQ < 0 )
       data->fnnzQ(data->user_data, data->id, &data->nnzQ);
-    
-    StochSymMatrix* Q = 
-      new StochSymMatrix(data->id, 
-			 N, 
-			 data->n, 
-			 data->nnzQ,
-			 commWrkrs);
-    
-    data->fQ(data->user_data, data->id, 
-	     Q->diag->krowM(), 
-	     Q->diag->jcolM(),
-	     Q->diag->M());  
-    
-    for(size_t it=0; it<children.size(); it++) {
-      StochSymMatrix* child = children[it]->createQ();
+
+   StochSymMatrix *Q = new StochSymMatrix(N, data->n, data->nnzQ,
+         commWrkrs);
+
+   data->fQ(data->user_data, data->id, Q->diag->krowM(), Q->diag->jcolM(),
+         Q->diag->M());
+
+   for( size_t it = 0; it < children.size(); it++ )
+   {
+      StochSymMatrix *child = children[it]->createQ();
       Q->AddChild(child);
-    }
-    return Q;
-  } else {
-    assert(false);
-    return nullptr;
-    /*
-    assert(real_children.size() > 0);
-    vector<StochSymMatrix*> v(real_children.size());
-    for(size_t i = 0; i<real_children.size(); i++) {
-      v[i] = real_children[i]->createQ();
-    }
-    StochSymMatrix *out = new StochSymMatrix(v);
-    for(size_t i = 0; i<real_children.size(); i++) delete v[i];
-    return out;
-    */
-  }
+   }
+   return Q;
 }
 
-
-
-
-StochGenMatrix* sTreeCallbacks::createA() const
+StochGenMatrix* sTreeCallbacks::createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
+      DATA_INT nnzAmat, DATA_NNZ fnnzAmat, DATA_MAT Amat, DATA_INT nnzBmat,
+      DATA_NNZ fnnzBmat, DATA_MAT Bmat, DATA_INT m_Blmat, DATA_INT nnzBlmat,
+      DATA_NNZ fnnzBlmat, DATA_MAT Blmat ) const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL) {
-    return new StochGenDummyMatrix(id());
-  }
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
 
-  StochGenMatrix* A = nullptr;
-  if (!fakedata) {
+   if( commWrkrs == MPI_COMM_NULL )
+      return new StochGenDummyMatrix();
 
-	 if (data->fnnzBl && data->nnzBl < 0)
-       data->fnnzBl(data->user_data, data->id, &data->nnzBl);
+   const bool root = (np == -1);
+   const bool has_linking = (data->*fnnzBlmat != nullptr);
 
-    if (data->nnzA<0)
-      data->fnnzA(data->user_data, data->id, &data->nnzA);
+   if( has_linking && data->*nnzBlmat < 0 )
+      (data->*fnnzBlmat)(data->user_data, data->id, &(data->*nnzBlmat));
 
-	// are we at the root?
-    if (np==-1) {
+   if ( data->*nnzAmat < 0 )
+      (data->*fnnzAmat)(data->user_data, data->id, &(data->*nnzAmat));
 
-      data->nnzB=0;
+   StochGenMatrix* A = nullptr;
 
-      // are there linking constraints?
-      if (data->fnnzBl)
+   if( root )
+   {
+      data->*nnzBmat = 0;
+
+      if( data->*fnnzBlmat > 0 )
       {
-    	// populate B with A's data B_0 is the A_0 from the theoretical form; also fill Bl
-    	// (i.e. the first block of linking constraints)
-        A = new StochGenMatrix(data->id,
-             MY, N,
-             data->my, np, data->nnzB,
-             data->my, data->n,  data->nnzA,
-             data->myl, data->n,  data->nnzBl,
-             commWrkrs);
+         // populate B with A's data B_0 is the A_0 from the theoretical form; also fill Bl
+         // (i.e. the first block of linking constraints)
+         A = new StochGenMatrix(MY + MYL, N,
+               data->*m_ABmat, np, data->*nnzBmat,
+               data->*m_ABmat, data->*n_Mat, data->*nnzAmat,
+               data->*m_Blmat, data->*n_Mat, data->*nnzBlmat,
+               commWrkrs);
       }
       else
       {
-    	// populate B with A's data B_0 is the A_0 from the theoretical form
-        A = new StochGenMatrix(data->id,
-             MY, N,
-             data->my, np, data->nnzB,
-             data->my, data->n,  data->nnzA,
-             commWrkrs);
+         // populate B with A's data B_0 is the A_0 from the theoretical form
+         A = new StochGenMatrix(MY + MYL, N,
+               data->*m_ABmat, np, data->*nnzBmat,
+               data->*m_ABmat, data->*n_Mat,  data->*nnzAmat,
+               commWrkrs);
       }
 
       //populate submatrix B
-      data->fA(data->user_data, data->id, A->Bmat->krowM(), A->Bmat->jcolM(), A->Bmat->M());
-
+      (data->*Amat)(data->user_data, data->id, A->Bmat->krowM(), A->Bmat->jcolM(), A->Bmat->M());
 
       printf("root  -- my=%d  myl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n",
-        data->my, data->myl, data->n,  np, data->nnzA, data->nnzB, data->nnzBl);
-    } else {
+            data->*m_ABmat, data->*m_Blmat, data->*n_Mat, np, data->*nnzAmat, data->*nnzBmat, data->*nnzBlmat);
+   }
+   else
+   {
+      if( data->*nnzBmat < 0 )
+         (data->*fnnzBmat)(data->user_data, data->id, &(data->*nnzBmat));
 
-      if (data->nnzB<0)
-        data->fnnzB(data->user_data, data->id, &data->nnzB);
-
-      // are there linking constraints?
-      if (data->fnnzBl)
+      if( data->fnnzBl > 0 )
       {
-        A = new StochGenMatrix(data->id,
-             MY, N,
-             data->my, np, data->nnzA,
-             data->my, data->n,  data->nnzB,
-	  	       data->myl, data->n,  data->nnzBl,
-             commWrkrs);
+         A = new StochGenMatrix(MY + MYL, N,
+               data->*m_ABmat, np, data->*nnzAmat,
+               data->*m_ABmat, data->*n_Mat, data->*nnzBmat,
+               data->*m_Blmat, data->*n_Mat, data->*nnzBlmat,
+               commWrkrs);
       }
       else
       {
-        A = new StochGenMatrix(data->id,
-             MY, N,
-             data->my, np, data->nnzA,
-             data->my, data->n,  data->nnzB,
-             commWrkrs);
+         A = new StochGenMatrix(MY + MYL, N,
+               data->*m_ABmat, np, data->*nnzAmat,
+               data->*m_ABmat, data->*n_Mat,  data->*nnzBmat,
+               commWrkrs);
       }
+
       //populate the submatrices A, B
-      data->fA(data->user_data, data->id, A->Amat->krowM(), A->Amat->jcolM(), A->Amat->M());
-      data->fB(data->user_data, data->id, A->Bmat->krowM(), A->Bmat->jcolM(), A->Bmat->M());
+      (data->*Amat)(data->user_data, data->id, A->Amat->krowM(), A->Amat->jcolM(), A->Amat->M());
+      (data->*Bmat)(data->user_data, data->id, A->Bmat->krowM(), A->Bmat->jcolM(), A->Bmat->M());
 
       printf("  -- my=%d  myl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n",
-	     data->my, data->myl, data->n,  np, data->nnzA, data->nnzB, data->nnzBl);
-    }
+            data->*m_ABmat, data->*m_Blmat, data->*n_Mat, np, data->*nnzAmat, data->*nnzBmat, data->*nnzBlmat);
+   }
 
-    // populate Bl if existent
-    if (data->fBl)
-      data->fBl(data->user_data, data->id, A->Blmat->krowM(), A->Blmat->jcolM(), A->Blmat->M());
+   // populate Bl if existent
+   if( data->*Blmat )
+      (data->*Blmat)(data->user_data, data->id, A->Blmat->krowM(), A->Blmat->jcolM(), A->Blmat->M());
 
-    for(size_t it=0; it<children.size(); it++) {
-      StochGenMatrix* child = children[it]->createA();
+   for(size_t it = 0; it < children.size(); it++)
+   {
+      StochGenMatrix* child = dynamic_cast<sTreeCallbacks*>(children[it])->createMatrix( m_ABmat, n_Mat, nnzAmat, fnnzAmat, Amat,
+            nnzBmat, fnnzBmat, Bmat, m_Blmat, nnzBlmat, fnnzBlmat, Blmat );
       A->AddChild(child);
-    }
-  } else {
-    assert(false);
-    return nullptr;
+   }
+   return A;
+}
 
-  }
-  return A;
+StochGenMatrix* sTreeCallbacks::createA() const
+{
+   DATA_INT m_ABmat = &InputNode::my;
+   DATA_INT n_Mat = &InputNode::n;
+   DATA_INT nnzAmat = &InputNode::nnzA;
+   DATA_NNZ fnnzAmat = &InputNode::fnnzA;
+   DATA_MAT Amat = &InputNode::fA;
+
+   DATA_INT nnzBmat = &InputNode::nnzB;
+   DATA_NNZ fnnzBmat = &InputNode::fnnzB;
+   DATA_MAT Bmat = &InputNode::fB;
+
+   DATA_INT m_Blmat = &InputNode::myl;
+   DATA_INT nnzBlmat = &InputNode::nnzBl;
+   DATA_NNZ fnnzBlmat = &InputNode::fnnzBl;
+   DATA_MAT Blmat = &InputNode::fBl;
+
+   return createMatrix( m_ABmat, n_Mat, nnzAmat, fnnzAmat, Amat, nnzBmat,
+         fnnzBmat, Bmat, m_Blmat, nnzBlmat, fnnzBlmat, Blmat );
 }
 
 StochGenMatrix* sTreeCallbacks::createC() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochGenDummyMatrix(id());
+   DATA_INT m_CDmat = &InputNode::mz;
+   DATA_INT n_Mat = &InputNode::n;
+   DATA_INT nnzCmat = &InputNode::nnzC;
+   DATA_NNZ fnnzCmat = &InputNode::fnnzC;
+   DATA_MAT Cmat = &InputNode::fC;
 
-  StochGenMatrix* C = nullptr;
-  if (!fakedata) {
+   DATA_INT nnzDmat = &InputNode::nnzD;
+   DATA_NNZ fnnzDmat = &InputNode::fnnzD;
+   DATA_MAT Dmat = &InputNode::fD;
 
-    if (data->fnnzDl && data->nnzDl < 0)
-       data->fnnzDl(data->user_data, data->id, &data->nnzDl);
+   DATA_INT m_Dlmat = &InputNode::mzl;
+   DATA_INT nnzDlmat = &InputNode::nnzDl;
+   DATA_NNZ fnnzDlmat = &InputNode::fnnzDl;
+   DATA_MAT Dlmat = &InputNode::fDl;
 
-    if(data->nnzC<0)
-      data->fnnzC(data->user_data, data->id, &data->nnzC);
+   return createMatrix( m_CDmat, n_Mat, nnzCmat, fnnzCmat, Cmat, nnzDmat,
+         fnnzDmat, Dmat, m_Dlmat, nnzDlmat, fnnzDlmat, Dlmat );
+}
 
-    // at the root?
-    if (np==-1) {
+int sTreeCallbacks::nx() const
+{
+   return nx_active;
+}
 
-      data->nnzD=0;
-      
-      // are there linking constraints?
-      if (data->fnnzDl)
-      {
-      // populate D with C's data D_0 is the C_0 from the theoretical form; also fill Dl
-      // (i.e. the first block of linking constraints)
-        C = new StochGenMatrix(data->id,
-             MZ, N,
-             data->mz, np, data->nnzD,
-             data->mz, data->n, data->nnzC,
-             data->mzl, data->n, data->nnzDl,
-             commWrkrs);
-      }
-      else
-      {
-        //populate D with C's data
-        //D_0 is the C_0 from the theoretical form
-        C = new StochGenMatrix(data->id,
-             MZ, N,
-             data->mz, np, data->nnzD,
-             data->mz, data->n,  data->nnzC,
-             commWrkrs);
-      }
+int sTreeCallbacks::my() const
+{
+   return my_active;
+}
 
-      data->fC(data->user_data, data->id, C->Bmat->krowM(), C->Bmat->jcolM(), C->Bmat->M());
+int sTreeCallbacks::myl() const
+{
+   return myl_active;
+}
 
-      printf("root  -- mz=%d  mzl=%d nx=%d 1st stg nx=%d nnzD=%d\n",
-	     data->mz, data->mzl, data->n,  np, data->nnzC);
-     
-    } else {
+int sTreeCallbacks::mz() const
+{
+   return mz_active;
+}
 
-      if(data->nnzD<0)
-        data->fnnzD(data->user_data, data->id, &data->nnzD);
+int sTreeCallbacks::mzl() const
+{
+   return mzl_active;
+}
 
-      // are there linking constraints?
-      if (data->fnnzDl)
-      {
-        C = new StochGenMatrix(data->id,
-             MZ, N,
-             data->mz, np, data->nnzC,
-             data->mz, data->n, data->nnzD,
-             data->mzl, data->n, data->nnzDl,
-             commWrkrs);
-      }
-      else
-      {
-        C = new StochGenMatrix(data->id,
-             MZ, N,
-             data->mz, np, data->nnzC,
-             data->mz, data->n, data->nnzD,
-             commWrkrs);
-      }
+int sTreeCallbacks::id() const
+{
+   return data->id;
+}
 
-      //populate the submatrices C and D
-      data->fC(data->user_data, data->id, C->Amat->krowM(), C->Amat->jcolM(), C->Amat->M());
-      data->fD(data->user_data, data->id, C->Bmat->krowM(), C->Bmat->jcolM(), C->Bmat->M());
+StochVector* sTreeCallbacks::createVector( DATA_INT n_vec, DATA_VEC vec, DATA_INT n_linking_vec, DATA_VEC linking_vec ) const
+{
+   assert( n_vec );
+   assert( vec );
 
-      printf("  -- mz=%d mzl=%d nx=%d  1st stg nx=%d nnzC=%d nnzD=%d, nnzDl=%d\n",
-	     data->mz, data->mzl, data->n,  np, data->nnzC, data->nnzD, data->nnzDl);
+   assert( !(is_hierarchical_root || is_hierarchical_inner || is_hierarchical_leaf)
+         || (false && "cannot be used with hierarchical data") );
+
+   if( commWrkrs == MPI_COMM_NULL )
+      return new StochDummyVector();
+
+   const int nlinking = (np == - 1 && linking_vec != nullptr) ? data->*n_linking_vec : -1;
+
+   StochVector* svec = new StochVector( data->*n_vec, nlinking, commWrkrs );
+
+   assert( svec->vec );
+   double* elems = dynamic_cast<SimpleVector*>(svec->vec)->elements();
+   double* elems_link = (nlinking != -1) ? dynamic_cast<SimpleVector*>(svec->vecl)->elements() : nullptr;
+
+   (data->*vec)(data->user_data, data->id, elems, data->*n_vec);
+
+   // at root and with linking constraints?
+   if( nlinking != -1 )
+   {
+      assert( n_linking_vec );
+      assert( linking_vec );
+      (data->*linking_vec)(data->user_data, data->id, elems_link, data->*n_linking_vec);
+   }
+
+   for( const sTree* child_tree : children )
+   {
+      StochVector* child_vec = dynamic_cast<const sTreeCallbacks*>(child_tree)->createVector( n_vec, vec, n_linking_vec, linking_vec );
+      svec->AddChild( child_vec );
     }
-      
-    // populate Dl if existent
-    if (data->fDl)
-      data->fDl(data->user_data, data->id, C->Blmat->krowM(), C->Blmat->jcolM(), C->Blmat->M());
 
-    for(size_t it=0; it<children.size(); it++) {
-      StochGenMatrix* child = children[it]->createC();
-      C->AddChild(child);
-    }
-  } else {
-    assert(false);
-    return nullptr;
-  }
-  return C;
+   return svec;
 }
 
-int sTreeCallbacks::nx() const {
-   if( data )
-      return nx_active;
-   else
-      return fakedata->n;
-}
-
-int sTreeCallbacks::my() const {
-   if( data )
-      return my_active;
-   else
-      return fakedata->my;
-}
-
-int sTreeCallbacks::myl() const {
-   if( data )
-      return myl_active;
-   else
-      return fakedata->myl;
-}
-
-int sTreeCallbacks::mz() const {
-   if( data )
-      return mz_active;
-   else
-      return fakedata->mz;
-}
-
-int sTreeCallbacks::mzl() const {
-   if( data )
-      return mzl_active;
-   else
-      return fakedata->mzl;
-}
-
-// not sure what this is used for
-int sTreeCallbacks::id() const {
-  if (data) return data->id;
-  else return 0;
-}
-
-static double RESCALE=1.0;
 StochVector* sTreeCallbacks::createc() const
 {
+   DATA_INT n_func = &InputNode::n;
+   DATA_VEC func = &InputNode::fc;
 
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();  
-
-  StochVector* c = new StochVector(nx(), commWrkrs);
-  double* vData = ((SimpleVector*)c->vec)->elements();  
-  if (!fakedata) {
-    // populate the node's data with data from user.
-    //if(children.size()>0) RESCALE=0.001/1000;//children.size();
-#if 0
-    if(0==rankMe)
-      cout << "RESCALE set to " << RESCALE << endl;
-#endif
-
-    data->fc(data->user_data, data->id, 
-       vData, data->n);
-    
-    for(int i=0; i<data->n; i++) vData[i]*=RESCALE;
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createc();
-      c->AddChild(child);
-    }
-  } else {
-#ifdef UCTRANS
-    int n = scens[0]->n;
-    scens[0]->fc(scens[0]->user_data,scens[0]->id,
-        vData, scens[0]->n);
-    for(size_t i = 1; i < scens.size(); i++) {
-      memcpy(vData+i*n,vData,n*sizeof(double));
-    }
-#else
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->fc(scens[i]->user_data,scens[i]->id,
-        vData+pos, scens[i]->n);
-      pos += scens[i]->n;
-    }
-#endif
-  }
-
-  return c;
-}
-
-StochVector* sTreeCallbacks::createb() const
-{
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
-
-  int yl = (np == -1) ? myl() : -1;
-
-  StochVector* b = new StochVector(my(), yl, commWrkrs, -1);
-
-  double* vData = ((SimpleVector*)b->vec)->elements();
-  double* vDataLinkCons = nullptr;
-
-  if (np == -1 && b->vecl )
-     vDataLinkCons = ((SimpleVector*)b->vecl)->elements();
-
-  if (!fakedata) {
-    data->fb(data->user_data, data->id, 
-       vData, data->my);
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fbl)
-    {
-      assert(vDataLinkCons);
-      data->fbl(data->user_data, data->id, vDataLinkCons, data->myl);
-    }
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createb();
-      b->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->fb(scens[i]->user_data,scens[i]->id,
-        vData+pos, scens[i]->my);
-      pos += scens[i]->my;
-    }
-
-    pos = 0;
-    // at root and with linking constraints?
-    if (np == -1 && data->fbl) {
-        assert(vDataLinkCons);
-        scens[0]->fbl(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->myl);
-    }
-  }
-
-  return b;
+   return createVector( n_func, func, nullptr, nullptr );
 }
 
 StochVector* sTreeCallbacks::createxlow() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   DATA_INT n_func = &InputNode::n;
+   DATA_VEC func = &InputNode::fxlow;
 
-  StochVector* xlow = new StochVector(nx(), commWrkrs);
-  double* vData = ((SimpleVector*)xlow->vec)->elements();  
-  if (!fakedata) {
-    data->fxlow(data->user_data, data->id, 
-       vData, data->n);
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createxlow();
-      xlow->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->fxlow(scens[i]->user_data, scens[i]->id,
-        vData+pos, scens[i]->n);
-      pos += scens[i]->n;
-    }
-  }
-  return xlow;
+   return createVector( n_func, func, nullptr, nullptr );
 }
 
 StochVector* sTreeCallbacks::createixlow() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   DATA_INT n_func = &InputNode::n;
+   DATA_VEC func = &InputNode::fixlow;
 
-  StochVector* ixlow = new StochVector(nx(), commWrkrs);
-  double* vData = ((SimpleVector*)ixlow->vec)->elements();  
-  if (!fakedata) {
-    data->fixlow(data->user_data, data->id, 
-       vData, data->n);
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createixlow();
-      ixlow->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->fixlow(scens[i]->user_data, scens[i]->id,
-        vData+pos, scens[i]->n);
-      pos += scens[i]->n;
-    }
-  }
-  return ixlow;
+   return createVector( n_func, func, nullptr, nullptr );
 }
 
 StochVector* sTreeCallbacks::createxupp() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   DATA_INT n_func = &InputNode::n;
+   DATA_VEC func = &InputNode::fxupp;
 
-  StochVector* xupp = new StochVector(nx(), commWrkrs);
-  double* vData = ((SimpleVector*)xupp->vec)->elements();  
-  if (!fakedata) {
-    data->fxupp(data->user_data, data->id, 
-       vData, data->n);
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createxupp();
-      xupp->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->fxupp(scens[i]->user_data, scens[i]->id,
-        vData+pos, scens[i]->n);
-      pos += scens[i]->n;
-    }
-  }
-  return xupp;
+   return createVector( n_func, func, nullptr, nullptr );
 }
 
 StochVector* sTreeCallbacks::createixupp() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   DATA_INT n_func = &InputNode::n;
+   DATA_VEC func = &InputNode::fixupp;
 
-  StochVector* ixupp = new StochVector(nx(), commWrkrs);
-  double* vData = ((SimpleVector*)ixupp->vec)->elements();  
-  if (!fakedata) {
-    data->fixupp(data->user_data, data->id, 
-       vData, data->n);
+   return createVector( n_func, func, nullptr, nullptr );
+}
 
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createixupp();
-      ixupp->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->fixupp(scens[i]->user_data, scens[i]->id,
-        vData+pos, scens[i]->n);
-      pos += scens[i]->n;
-    }
+StochVector* sTreeCallbacks::createb() const
+{
+   DATA_INT n_func = &InputNode::my;
+   DATA_VEC func = &InputNode::fb;
 
-  }
+   DATA_INT n_func_link = &InputNode::myl;
+   DATA_VEC func_link = &InputNode::fbl;
 
-  return ixupp;
+   return createVector( n_func, func, n_func_link, func_link );
 }
 
 StochVector* sTreeCallbacks::createclow() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   DATA_INT n_func = &InputNode::mz;
+   DATA_VEC func = &InputNode::fclow;
 
-  int zl = (np == -1) ? mzl() : -1;
+   DATA_INT n_func_link = &InputNode::mzl;
+   DATA_VEC func_link = &InputNode::fdllow;
 
-  StochVector* clow = new StochVector(mz(), zl, commWrkrs, -1);
-  double* vData = ((SimpleVector*)clow->vec)->elements();
-  double* vDataLinkCons = nullptr;
-
-  if (np == -1 && clow->vecl )
-     vDataLinkCons = ((SimpleVector*)clow->vecl)->elements();
-
-  if (!fakedata) {  
-    data->fclow(data->user_data, data->id, vData, data->mz);
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fdllow)
-    {
-      assert(vDataLinkCons);
-      data->fdllow(data->user_data, data->id, vDataLinkCons, data->mzl);
-    }
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createclow();
-      clow->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->fclow(scens[i]->user_data, scens[i]->id,
-            vData+pos, scens[i]->mz);
-      pos += scens[i]->mz;
-    }
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fdllow)
-    {
-        assert(vDataLinkCons);
-        scens[0]->fdllow(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->mzl);
-    }
-
-  }
-  return clow;
+   return createVector( n_func, func, n_func_link, func_link );
 }
 
 StochVector* sTreeCallbacks::createiclow() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   DATA_VEC func = &InputNode::ficlow;
+   DATA_INT n_func = &InputNode::mz;
 
-  int zl = (np == -1) ? mzl() : -1;
+   DATA_VEC func_link = &InputNode::fidllow;
+   DATA_INT n_func_link = &InputNode::mzl;
 
-  StochVector* iclow = new StochVector(mz(), zl, commWrkrs, -1);
-  double* vData = ((SimpleVector*)iclow->vec)->elements();  
-  double* vDataLinkCons = nullptr;
-
-  if (np == -1 && iclow->vecl )
-    vDataLinkCons = ((SimpleVector*)iclow->vecl)->elements();
-
-  if (!fakedata) {
-    data->ficlow(data->user_data, data->id,  vData, data->mz);
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fidllow)
-    {
-      assert(vDataLinkCons);
-      data->fidllow(data->user_data, data->id, vDataLinkCons, data->mzl);
-    }
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createiclow();
-      iclow->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->ficlow(scens[i]->user_data, scens[i]->id,
-        vData+pos, scens[i]->mz);
-      pos += scens[i]->mz;
-    }
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fidllow)
-    {
-        assert(vDataLinkCons);
-        scens[0]->fidllow(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->mzl);
-    }
-  }
-  return iclow;
+   return createVector( n_func, func, n_func_link, func_link );
 }
 
 StochVector* sTreeCallbacks::createcupp() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   DATA_INT n_func = &InputNode::mz;
+   DATA_VEC func = &InputNode::fcupp;
 
-  int zl = (np == -1) ? mzl() : -1;
+   DATA_INT n_func_link = &InputNode::mzl;
+   DATA_VEC func_link = &InputNode::fdlupp;
 
-  StochVector* cupp = new StochVector(mz(), zl, commWrkrs, -1);
-  double* vData = ((SimpleVector*)cupp->vec)->elements();  
-  double* vDataLinkCons = nullptr;
-
-  if (np == -1 && cupp->vecl)
-    vDataLinkCons = ((SimpleVector*)cupp->vecl)->elements();
-
-  if (!fakedata) {
-    data->fcupp(data->user_data, data->id, vData, data->mz);
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fdlupp)
-    {
-      assert(vDataLinkCons);
-      data->fdlupp(data->user_data, data->id, vDataLinkCons, data->mzl);
-    }
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createcupp();
-      cupp->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->fcupp(scens[i]->user_data, scens[i]->id,
-        vData+pos, scens[i]->mz);
-      pos += scens[i]->mz;
-    }
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fdlupp)
-    {
-      assert(vDataLinkCons);
-      scens[0]->fdlupp(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->mzl);
-    }
-
-  }
-  return cupp;
+   return createVector( n_func, func, n_func_link, func_link );
 }
 
 StochVector* sTreeCallbacks::createicupp() const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   DATA_INT n_func = &InputNode::mz;
+   DATA_VEC func = &InputNode::ficupp;
 
-  int zl = (np == -1) ? mzl() : -1;
+   DATA_INT n_func_link = &InputNode::mzl;
+   DATA_VEC func_link = &InputNode::fidlupp;
 
-  StochVector* icupp = new StochVector(mz(), zl, commWrkrs, -1);
-  double* vData = ((SimpleVector*)icupp->vec)->elements();
-  double* vDataLinkCons = nullptr;
-
-  if (np == -1 && icupp->vecl)
-     vDataLinkCons = ((SimpleVector*)icupp->vecl)->elements();
-
-  if (!fakedata) {
-    data->ficupp(data->user_data, data->id, 
-       vData, data->mz);
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fidlupp)
-    {
-      assert(vDataLinkCons);
-      data->fidlupp(data->user_data, data->id, vDataLinkCons, data->mzl);
-    }
-
-    for(size_t it=0; it<children.size(); it++) {
-      StochVector* child = children[it]->createicupp();
-      icupp->AddChild(child);
-    }
-  } else {
-    int pos = 0;
-    for(size_t i = 0; i < scens.size(); i++) {
-      scens[i]->ficupp(scens[i]->user_data, scens[i]->id,
-        vData+pos, scens[i]->mz);
-      pos += scens[i]->mz;
-    }
-
-    // at root and with linking constraints?
-    if (np == -1 && data->fidlupp)
-    {
-      assert(vDataLinkCons);
-      scens[0]->fidlupp(scens[0]->user_data, scens[0]->id, vDataLinkCons, scens[0]->mzl);
-    }
-  }
-  return icupp;
+   return createVector( n_func, func, n_func_link, func_link );
+   assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
 }
 
+sTree* sTreeCallbacks::shaveDenseBorder( int nx_to_shave, int myl_to_shave, int mzl_to_shave )
+{
+   sTreeCallbacks* top_layer = new sTreeCallbacks();
+
+   /* sTree members */
+   top_layer->commWrkrs = commWrkrs;
+   top_layer->myProcs = myProcs;
+
+   /* this must happen at MPI_COMM_WORLD level */
+   assert( rankMe == PIPS_MPIgetRank() );
+   assert( numProcs == PIPS_MPIgetSize() );
+
+   top_layer->N = N;
+   this->N -= nx_to_shave;
+
+   top_layer->MY = MY;
+   top_layer->MYL = MYL;
+   this->MYL -= myl_to_shave;
+
+   top_layer->MZ = MZ;
+   top_layer->MZL = MZL;
+   this->MZL -= mzl_to_shave;
+   top_layer->np = -1;
+
+   assert( IPMIterExecTIME == -1 );
+   top_layer->children.push_back(this);
+   top_layer->numProcs = numProcs;
+
+   // TODO: not sure about the ressources monitors..: resMon, iterMon..
+   top_layer->is_hierarchical_root = true;
+
+   /* sTreeCallbacks members */
+   top_layer->nx_active = nx_to_shave;
+   this->nx_active -= nx_to_shave;
+
+   top_layer->my_active = -1;
+   top_layer->mz_active = -1;
+
+   top_layer->myl_active = myl_to_shave;
+   this->myl_active -= myl_to_shave;
+
+   top_layer->mzl_active = mzl_to_shave;
+   this->mzl_active -= mzl_to_shave;
+
+   return top_layer;
+}
+
+void sTreeCallbacks::createSubcommunicatorsAndChildren( std::vector<unsigned int>& map_my_procs_to_sub_comm, std::vector<unsigned int>& map_child_to_sub_comm )
+{
+   // TODO : maybe adjust the split at some point - the first n_leftovers procs have one additional block assigned to them .. this will lead to some inbalance in the tree here..
+   const int size_comm = PIPS_MPIgetSize(commWrkrs);
+   assert( size_comm == static_cast<int>(myProcs.size()) );
+
+   if( size_comm < 3 )
+      assert( false && "need at least 4 MPI_COMMS to split a root linsys");
+
+   /* we will split the current communicator into sqrt(size) (rounded) new ones */
+   const int n_split_comms = std::floor(std::sqrt(size_comm));
+   const int leftover_comms = size_comm % n_split_comms;
+
+   if( PIPS_MPIgetRank(commWrkrs) == 0 )
+      std::cout << "Splitting communicator of size " << size_comm << " into " << n_split_comms << " new ones" << std::endl;
+
+   int my_comm = -1;
+   int current_comm_until = 0;
+
+   map_my_procs_to_sub_comm.clear();
+   map_my_procs_to_sub_comm.resize(size_comm);
+
+   const int my_rank = PIPS_MPIgetRank(commWrkrs);
+   for( int i = 0; i < n_split_comms; ++i )
+   {
+      const int current_comm_start = current_comm_until;
+
+      if( current_comm_until < leftover_comms * (n_split_comms + 1) )
+         current_comm_until += (n_split_comms + 1);
+      else
+         current_comm_until += n_split_comms;
+
+      assert( current_comm_until <= size_comm );
+
+      for( int j = current_comm_start; j < current_comm_until; ++j )
+      {
+         map_my_procs_to_sub_comm[j] = i;
+
+         if( my_rank == j )
+            my_comm = i;
+      }
+   }
+   assert( 0 <= my_comm && my_comm < n_split_comms );
+
+   MPI_Comm comm_my_subsystem;
+   MPI_Comm_split(commWrkrs, my_comm, my_rank, &comm_my_subsystem);
+
+
+   std::vector<sTreeCallbacks*> sub_roots(n_split_comms);
+
+   /* create new sub-roots */
+   for( int i = 0; i < n_split_comms; ++i )
+   {
+      sub_roots[i] = new sTreeCallbacks();
+
+      if( i == my_comm )
+         sub_roots[i]->commWrkrs = comm_my_subsystem;
+      else
+         sub_roots[i]->commWrkrs = MPI_COMM_NULL;
+   }
+
+   map_child_to_sub_comm.resize(children.size());
+
+   /* assign children to sub_comm systems and assign processes to them  */
+   for( size_t i = 0; i < children.size(); ++i )
+   {
+      assert( children[i]->myProcs.size() == 1 );
+      const int child_proc = children[i]->myProcs[0];
+      const unsigned int assigned_sub_comm = map_my_procs_to_sub_comm[ child_proc ];
+      sub_roots[assigned_sub_comm]->children.push_back( children[i] );
+      map_child_to_sub_comm[i] = assigned_sub_comm;
+
+      // TODO : inefficient..
+      if( !isInVector(child_proc, sub_roots[assigned_sub_comm]->myProcs) )
+         sub_roots[assigned_sub_comm]->myProcs.push_back( child_proc );
+      assert( isInVector( child_proc, sub_roots[assigned_sub_comm]->myProcs ) );
+   }
+
+   /* add sub_roots as this new children */
+   children.clear();
+   children.insert( this->children.begin(), sub_roots.begin(), sub_roots.end() );
+   assert( children[my_comm]->myProcs.size() == static_cast<const size_t>(PIPS_MPIgetSize(comm_my_subsystem)) );
+}
+
+
+void sTreeCallbacks::splitTreeSquareRoot( const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC )
+{
+   assert( commWrkrs != MPI_COMM_NULL );
+   assert( !is_hierarchical_root );
+
+   assert( twoLinksStartBlockA.size() == twoLinksStartBlockC.size() );
+   assert( twoLinksStartBlockA.size() == children.size() );
+
+   assert( rankMe == PIPS_MPIgetRank(commWrkrs) );
+
+   // assert commWrkrs is MPI_COMM_WORLD
+   assert( numProcs == PIPS_MPIgetSize(commWrkrs) );
+
+   const size_t n_leafs = children.size();
+
+   createSubcommunicatorsAndChildren( map_proc_subcomm, map_block_subcomm );
+   /* children should now be created and an additional layer in the tree should exist */
+   assert( map_proc_subcomm.size() == this->myProcs.size() );
+   assert( map_block_subcomm.size() == n_leafs );
+
+   this->is_hierarchical_inner = true;
+
+   /* count how many 2 links will stay at this */
+   int two_links_root_eq = 0;
+   int two_links_root_ineq = 0;
+   int two_links_children_eq_sum = 0;
+   int two_links_children_ineq_sum = 0;
+   std::vector<int> two_links_children_eq(children.size(), 0);
+   std::vector<int> two_links_children_ineq(children.size(), 0);
+
+   /* count two links for all new sub-communicators */
+   size_t block = 0;
+   for( size_t i = 0; i < children.size(); ++i )
+   {
+      sTreeCallbacks& child = dynamic_cast<sTreeCallbacks&>( *children[i] );
+
+      const std::vector<int>& child_procs = child.myProcs;
+      assert( is_sorted(child_procs.begin(), child_procs.end()) );
+
+      for( size_t j = 0; j < child.children.size(); ++j )
+      {
+         sTreeCallbacks& childchild = dynamic_cast<sTreeCallbacks&>(*child.children[i]);
+
+         /* do not allow splitting of inner nodes yet */
+         assert( childchild.children.size() == 0 );
+
+         if( childchild.children.size() == 0 )
+         {
+            /* assert - either my child or not assigned to me */
+            assert( childchild.commWrkrs == MPI_COMM_SELF || childchild.commWrkrs == MPI_COMM_NULL );
+
+            if( childchild.commWrkrs == MPI_COMM_NULL )
+            {
+               assert( childchild.MYL == 0 );
+               assert( childchild.MZL == 0 );
+            }
+            childchild.is_hierarchical_leaf = true;
+         }
+
+         assert( block < twoLinksStartBlockA.size() );
+         /* the two links from our last child will stay linking in the root node */
+         if( j == child.children.size() - 1 )
+         {
+            two_links_root_eq += twoLinksStartBlockA[block];
+            two_links_root_ineq += twoLinksStartBlockC[block];
+         }
+         else
+         {
+            two_links_children_eq_sum += twoLinksStartBlockA[block];
+            two_links_children_ineq_sum += twoLinksStartBlockC[block];
+            two_links_children_eq[i] += twoLinksStartBlockA[block];
+            two_links_children_ineq[i] += twoLinksStartBlockC[block];
+         }
+
+         ++block;
+      }
+   }
+
+   assert( std::accumulate(two_links_children_eq.begin(), two_links_children_eq.end(),
+         decltype(two_links_children_eq)::value_type(0)) == two_links_children_eq_sum );
+   assert( std::accumulate(two_links_children_ineq.begin(), two_links_children_ineq.end(),
+         decltype(two_links_children_ineq)::value_type(0)) == two_links_children_ineq_sum );
+
+   if( rankMe == 0 )
+   {
+      std::cout << "Splitting " << two_links_children_eq_sum + two_links_root_eq <<
+            " equality two-links into " << two_links_root_eq << " root and " << two_links_children_eq_sum << " child links" << std::endl;
+      std::cout << "Splitting " << two_links_children_ineq_sum + two_links_root_ineq <<
+            " inequality two-links into " << two_links_root_ineq << " root and " << two_links_children_ineq_sum << " child links" << std::endl;
+   }
+
+   assert( block == n_leafs );
+
+   /* now set the linking sizes of all children and this */
+   this->myl_active -= two_links_children_eq_sum;
+   this->mzl_active -= two_links_children_ineq_sum;
+
+   /* recompute sizes for the children */
+   for( size_t i = 0; i < children.size(); ++i )
+   {
+      sTreeCallbacks& child = dynamic_cast<sTreeCallbacks&>(*children[i]);
+
+      child.MYL = two_links_children_eq[i];
+      child.myl_active = two_links_children_eq[i];
+
+      child.MZL = two_links_children_ineq[i];
+      child.mzl_active = two_links_children_ineq[i];
+
+      child.nx_active = 0;
+      child.my_active = 0;
+      child.mz_active = 0;
+      child.np = this->nx_active;
+
+      /* if we are part of the child we compute the sizes - else they get set to 0 */
+      if( isInVector(rankMe, child.myProcs) )
+      {
+         int nx = 0;
+         int my = 0;
+         int mz = 0;
+
+         for( size_t j = 0; j < child.children.size(); ++j )
+         {
+
+            sTreeCallbacks& childchild = dynamic_cast<sTreeCallbacks&>(*child.children[j]);
+            assert( childchild.myProcs.size() == 1 );
+            assert( isInVector( childchild.myProcs[0], child.myProcs ) );
+
+            if( childchild.commWrkrs == MPI_COMM_SELF )
+            {
+               assert( isInVector(rankMe, childchild.myProcs ) );
+               nx += childchild.N;
+               my += childchild.MY;
+               mz += childchild.MZ;
+               childchild.MYL = child.MYL;
+               childchild.myl_active = child.myl_active;
+               childchild.MZL = child.MZL;
+               childchild.mzl_active = child.mzl_active;
+            }
+            else
+            {
+               assert( childchild.MYL == 0 );
+               assert( childchild.myl_active == 0 );
+               assert( childchild.MZL == 0 );
+               assert( childchild.mzl_active == 0 );
+            }
+         }
+         child.N = nx;
+         child.MY = my;
+         child.MZ = mz;
+
+      }
+      else
+      {
+         child.N = child.MY = child.MZ = child.MYL = child.MZL = 0;
+         child.nx_active = child.my_active = child.mz_active = child.myl_active = child.mzl_active = 0;
+      }
+
+   }
+#ifndef NEDBUG
+   int nx = 0;
+   int my = 0;
+   int mz = 0;
+
+   for( size_t i = 0; i < children.size(); ++i )
+   {
+      sTreeCallbacks& child = dynamic_cast<sTreeCallbacks&>(*children[i]);
+      nx += child.N;
+      my += child.MY;
+      mz += child.MZ;
+   }
+
+   assert( this->N == nx + this->nx_active );
+   assert( this->MY == my + this->my_active );
+   assert( this->MZ == mz + this->mz_active );
+#endif
+}
+
+
+sTree* sTreeCallbacks::switchToHierarchicalTree( int nx_to_shave, int myl_to_shave, int mzl_to_shave,
+      const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC )
+{
+   assert( !is_hierarchical_root );
+   assert( np == -1 );
+
+   assert( nx_to_shave >= 0 );
+   assert( myl_to_shave >=0 );
+   assert( mzl_to_shave >= 0 );
+
+   assert( nx_to_shave <= nx_active );
+   assert( myl_to_shave <= myl_active );
+   assert( mzl_to_shave <= mzl_active );
+
+   /* distributed preconditioner must be deactivated */
+   assert( rankZeroW == 0 );
+   assert( rankPrcnd == -1 );
+   assert( commP2ZeroW == MPI_COMM_NULL );
+
+//   this->splitTreeSquareRoot( twoLinksStartBlockA, twoLinksStartBlockC );
+
+   sTreeCallbacks* top_layer = dynamic_cast<sTreeCallbacks*>( shaveDenseBorder( nx_to_shave, myl_to_shave, mzl_to_shave ) );
+
+   return top_layer;
+}
+
+void sTreeCallbacks::splitMatrixAccordingToTree( StochSymMatrix& mat ) const
+{
+
+   assert( false && "TODO : implement " );
+
+}
+
+void sTreeCallbacks::splitMatrixAccordingToTree( StochGenMatrix& mat ) const
+{
+   assert( false && "TODO : implement " );
+
+}
+
+void sTreeCallbacks::splitVectorAccordingToTree( StochVector& vec ) const
+{
+   assert( map_block_subcomm.size() == vec.children.size() );
+
+   std::vector<StochVector*> sub_roots(this->children.size());
+
+   for( size_t i = 0; i < this->children.size(); ++i )
+   {
+//      sub_roots = new StochVector( , , this->children[i]->commWrkrs);
+   }
+
+   assert( false && "TODO : implement " );
+
+}
+
+void sTreeCallbacks::splitDataAccordingToTree( sData& data ) const
+{
+   splitVectorAccordingToTree( dynamic_cast<StochVector&>(*data.g) );
+   splitVectorAccordingToTree( dynamic_cast<StochVector&>(*data.bux) );
+   splitVectorAccordingToTree( dynamic_cast<StochVector&>(*data.ixupp) );
+   splitVectorAccordingToTree( dynamic_cast<StochVector&>(*data.blx) );
+   splitVectorAccordingToTree( dynamic_cast<StochVector&>(*data.ixlow) );
+
+   //   /* we ordered global linking vars first and global linking rows to the end */
+
+   splitMatrixAccordingToTree(dynamic_cast<StochSymMatrix&>(*data.Q));
+   assert( false && "TODO : implement " );
+//
+//   StochVector* bA_hier = dynamic_cast<StochVector&>(*bA).raiseBorder(n_global_eq_linking_conss, true, false);
+//
+//   StochVector* bu_hier = dynamic_cast<StochVector&>(*bu).raiseBorder(n_global_ineq_linking_conss, true, false);
+//   StochVector* icupp_hier = dynamic_cast<StochVector&>(*icupp).raiseBorder(n_global_ineq_linking_conss, true, false);
+//   StochVector* bl_hier = dynamic_cast<StochVector&>(*bl).raiseBorder(n_global_ineq_linking_conss, true, false);
+//   StochVector* iclow_hier = dynamic_cast<StochVector&>(*iclow).raiseBorder(n_global_ineq_linking_conss, true, false);
+//
+
+}

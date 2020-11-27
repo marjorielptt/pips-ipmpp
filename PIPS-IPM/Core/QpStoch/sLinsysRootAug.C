@@ -3,20 +3,32 @@
    See license and copyright information in the documentation */
 
 #include "sLinsysRootAug.h"
+
 #include "DeSymIndefSolver.h"
 #include "DeSymIndefSolver2.h"
 #include "DeSymPSDSolver.h"
+
 #include "PardisoSolver.h"
 #include "PardisoIndefSolver.h"
-#include "sData.h"
-#include "sTree.h"
-#include <limits>
+
+#ifdef WITH_MA57
+#include "Ma57SolverRoot.h"
+#endif
+
+#ifdef WITH_MA27
+#include "Ma27SolverRoot.h"
+#endif
+
 #ifdef WITH_MUMPS_ROOT
 #include "MumpsSolverRoot.h"
 #endif
 
-//#define DUMPKKT
+#include "sData.h"
+#include "sTree.h"
+#include "BorderedSymMatrix.h"
+#include <limits>
 
+//#define DUMPKKT
 #ifdef DUMPKKT
 #include <iostream>
 #include <fstream>
@@ -45,26 +57,36 @@ static void biCGStabCommunicateStatus(int flag, int it)
 sLinsysRootAug::sLinsysRootAug(sFactory * factory_, sData * prob_)
   : sLinsysRoot(factory_, prob_), CtDC(nullptr)
 { 
-  prob_->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
-  kkt = createKKT(prob_);
-  solver = createSolver(prob_, kkt);
-  assert(locmyl >= 0 && locmzl >= 0);
-  redRhs = new SimpleVector(locnx+locmy+locmz+locmyl+locmzl);
+#ifdef HIERARCHICAL
+   assert( false && "should not end up here");
+#endif
+   assert(locmyl >= 0 && locmzl >= 0);
+
+   kkt = createKKT(prob_);
+   solver = createSolver(prob_, kkt);
+   redRhs = new SimpleVector(locnx + locmy + locmz + locmyl + locmzl);
+   redRhs->setToZero();
 }
 
 sLinsysRootAug::sLinsysRootAug(sFactory* factory_,
+		          sTree* tree_,
 			       sData* prob_,
 			       OoqpVector* dd_, 
 			       OoqpVector* dq_,
 			       OoqpVector* nomegaInv_,
 			       OoqpVector* rhs_)
-  : sLinsysRoot(factory_, prob_, dd_, dq_, nomegaInv_, rhs_), CtDC(nullptr)
+  : sLinsysRoot(factory_, tree_, prob_, dd_, dq_, nomegaInv_, rhs_), CtDC(nullptr)
 { 
-  assert(locmyl == 0 && locmzl == 0);
+#ifdef HIERARCHICAL
+   assert(locmyl >= 0 && locmzl >= 0);
+#else
+   assert(locmyl == 0 && locmzl == 0);
+#endif
 
-  kkt = createKKT(prob_);
-  solver = createSolver(prob_, kkt);
-  redRhs = new SimpleVector(locnx+locmy+locmz);
+   kkt = createKKT(prob_);
+   solver = createSolver(prob_, kkt);
+   redRhs = new SimpleVector(locnx + locmy + locmz + locmyl + locmzl );
+   redRhs->setToZero();
 }
 
 sLinsysRootAug::~sLinsysRootAug()
@@ -80,11 +102,10 @@ sLinsysRootAug::createKKT(sData* prob)
 
    if( hasSparseKkt )
    {
-      int myRank; MPI_Comm_rank(mpiComm, &myRank);
       SparseSymMatrix* sparsekkt;
 
-      if( myRank == 0)
-         std::cout << "getSchurCompMaxNnz " << prob->getSchurCompMaxNnz() << std::endl;
+      if( PIPS_MPIgetRank(mpiComm) == 0)
+         std::cout << "getSchurCompMaxNnz " << prob->getSchurCompMaxNnz() << "\n";
 
       if( usePrecondDist )
       {
@@ -106,40 +127,39 @@ sLinsysRootAug::createKKT(sData* prob)
 }
 
 
-DoubleLinearSolver*
-sLinsysRootAug::createSolver(sData* prob, SymMatrix* kktmat_)
+DoubleLinearSolver* sLinsysRootAug::createSolver(sData* prob, SymMatrix* kktmat_)
 {
-   int myRank; MPI_Comm_rank(mpiComm, &myRank);
+   const int my_rank = PIPS_MPIgetRank(mpiComm);
 
+   if( hasSparseKkt )
+   {
+      SparseSymMatrix* kktmat = dynamic_cast<SparseSymMatrix*>(kktmat_);
 
 #ifdef WITH_MUMPS_ROOT
-   if( hasSparseKkt )
-   {
-      if( 0 == myRank )
-         cout << "Using MUMPS for summed Schur complement - sLinsysRootAug" << endl;
-
-      SparseSymMatrix* kktmat = dynamic_cast<SparseSymMatrix*>(kktmat_);
-
-      return new MumpsSolverRoot(mpiComm, kktmat);
-   }
-   else
+      if( 0 == my_rank )
+         std::cout << "Using MUMPS for summed Schur complement - sLinsysRootAug" << "\n";
+      return new MumpsSolverRoot(mpiComm, kktmat, allreduce_kkt);
 #elif defined(WITH_PARDISO)
-   if( hasSparseKkt )
-   {
-      if( 0 == myRank )
-         cout << "Using Pardiso for summed Schur complement - sLinsysRootAug" << endl;
-
-      SparseSymMatrix* kktmat = dynamic_cast<SparseSymMatrix*>(kktmat_);
-
-      return new PardisoIndefSolver(kktmat);
+      if( 0 == my_rank )
+         std::cout << "Using Pardiso for summed Schur complement - sLinsysRootAug" << "\n";
+      return new PardisoIndefSolver(kktmat, allreduce_kkt);
+#elif defined(WITH_MA57)
+      if( 0 == my_rank )
+         std::cout << "Using MA57 for summed Schur complement - sLinsysRootAug" << "\n";
+      return new Ma57SolverRoot(kktmat, allreduce_kkt, mpiComm);
+#elif defined(WITH_MA27)
+      if( 0 == my_rank )
+         std::cout << "Using MA27 for summed Schur complement - sLinsysRootAug" << "\n";
+      return new Ma27SolverRoot(kktmat, "sLinsysRootAug", allreduce_kkt, mpiComm);
+#else
+      assert( false && "No sparse solver available for sparse Schur complement -sLinsysRootAug" );
+      return nullptr;
+#endif
    }
    else
-#else
-   assert(!hasSparseKkt);
-#endif
    {
-      if( 0 == myRank )
-         cout << "Using LAPACK dsytrf for summed Schur complement - sLinsysRootAug" << endl;
+      if( 0 == my_rank )
+         std::cout << "Using LAPACK dsytrf for dense summed Schur complement - sLinsysRootAug" << "\n";
 
       DenseSymMatrix* kktmat = dynamic_cast<DenseSymMatrix*>(kktmat_);
 
@@ -385,12 +405,141 @@ void sLinsysRootAug::finalizeKKTdist(sData* prob)
    }
 }
 
+void sLinsysRootAug::assembleLocalKKT( sData* prob )
+{
+   for(size_t c = 0; c < children.size(); c++)
+   {
+#ifdef STOCH_TESTING
+      g_scenNum = c;
+#endif
+      if( children[c]->mpiComm == MPI_COMM_NULL )
+         continue;
+
+      children[c]->stochNode->resMon.recFactTmChildren_start();
+      //---------------------------------------------
+      addTermToSchurCompl(prob, c);
+      //---------------------------------------------
+      children[c]->stochNode->resMon.recFactTmChildren_stop();
+   }
+}
+
+/* forms right hand side for schur system and solves K_i^-1 bi for all children */
+void sLinsysRootAug::Lsolve(sData *prob, OoqpVector& x)
+{
+   assert( !is_hierarchy_root );
+
+   StochVector& b = dynamic_cast<StochVector&>(x);
+   assert(children.size() == b.children.size() );
+
+   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*b.vec);
+   assert(!b.vecl);
+
+   if( iAmDistrib && PIPS_MPIgetRank(mpiComm) > 0 )
+      b0.setToZero();
+
+   // compute B_i^T rhs_i and add it up
+   for( size_t it = 0; it < children.size(); it++ )
+   {
+#ifdef TIMING
+      children[it]->stochNode->resMon.eLsolve.clear();
+      children[it]->stochNode->resMon.recLsolveTmChildren_start();
+#endif
+      SimpleVector& zi = dynamic_cast<SimpleVector&>(*b.children[it]->vec);
+      children[it]->addLniziLinkCons(prob->children[it], b0, zi, locmy, locmz);
+
+#ifdef TIMING
+      children[it]->stochNode->resMon.recLsolveTmChildren_stop();
+#endif
+   }
+
+#ifdef TIMING
+   MPI_Barrier(MPI_COMM_WORLD);
+   stochNode->resMon.eReduce.clear();//reset
+   stochNode->resMon.recReduceTmLocal_start();
+#endif
+   if(iAmDistrib)
+      PIPS_MPIsumArrayInPlace( b0.elements(), b0.length(), mpiComm );
+
+#ifdef TIMING
+   stochNode->resMon.recReduceTmLocal_stop();
+#endif
+  //dumpRhs(0, "rhs",  b0);
+}
+
+/* does Schur Complement solve */
+void sLinsysRootAug::Dsolve( sData *prob, OoqpVector& x )
+{
+  /* Ki^-1 bi has already been computed in Lsolve */
+
+  /* children have already computed Li^T\Di\Li\bi in Lsolve() */
+  StochVector& b = dynamic_cast<StochVector&>(x);
+  SimpleVector& b0 = dynamic_cast<SimpleVector&>(*b.vec);
+#ifdef TIMING
+  stochNode->resMon.eDsolve.clear();
+  stochNode->resMon.recDsolveTmLocal_start();
+#endif
+
+  solveReducedLinkCons(prob, b0);
+#ifdef TIMING
+  stochNode->resMon.recDsolveTmLocal_stop();
+#endif
+}
+
+void sLinsysRootAug::Ltsolve( sData *prob, OoqpVector& x )
+{
+   StochVector& b = dynamic_cast<StochVector&>(x);
+   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*b.vec);
+
+   //dumpRhs(0, "sol",  b0);
+   SimpleVector& z0 = b0; //just another name, for clarity
+
+   // Adds for each child i. The backsolve needs z0
+   for(size_t it = 0; it < children.size(); it++)
+      children[it]->Ltsolve2(prob->children[it], *b.children[it], z0);
+
+#ifdef TIMING
+   int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
+
+   if( 256 * ( myRank / 256 ) == myRank )
+   {
+      double tTotResChildren=0.0;
+      for( size_t it = 0; it < children.size(); it++)
+      {
+         if( children[it]->mpiComm == MPI_COMM_NULL )
+            continue;
+         tTotResChildren += children[it]->stochNode->resMon.eLsolve.tmChildren;
+         tTotResChildren += children[it]->stochNode->resMon.eLsolve.tmLocal;
+      }
+      double tComm = stochNode->resMon.eReduce.tmLocal;
+
+      //double tTotChildren = 0.0;
+      //for( size_t it = 0; it < children.size(); it++)
+      //{
+      //   tTotChildren += children[it]->stochNode->resMon.eDsolve.tmChildren;
+      //   tTotChildren += children[it]->stochNode->resMon.eDsolve.tmLocal;
+      //}
+      double tStg1 = stochNode->resMon.eDsolve.tmLocal;
+
+      double tTotStg2Children = 0.0;
+      for( size_t it = 0; it < children.size(); it++)
+      {
+         if( children[it]->mpiComm == MPI_COMM_NULL )
+            continue;
+         tTotStg2Children += children[it]->stochNode->resMon.eLtsolve.tmChildren;
+         tTotStg2Children += children[it]->stochNode->resMon.eLtsolve.tmLocal;
+      }
+      std::cout << "  rank " << myRank << " " << "Resid comp " << tTotResChildren << " " << "reduce " << tComm << " "
+            << "1stStage solve " << tStg1 << " " << "2ndStage solve " << tTotStg2Children << "\n";
+   }
+#endif
+}
+
 
 extern int gLackOfAccuracy;
 void sLinsysRootAug::solveReduced( sData *prob, SimpleVector& b)
 {
   int myRank; MPI_Comm_rank(mpiComm, &myRank);
-
+  assert( false && "old method never used");
 #ifdef TIMING
   t_start=MPI_Wtime();
   troot_total=tchild_total=tcomm_total=0.0; 
@@ -464,115 +613,106 @@ void sLinsysRootAug::solveReduced( sData *prob, SimpleVector& b)
 #endif
 }
 
-void sLinsysRootAug::solveReducedLinkCons( sData *prob, SimpleVector& b)
+void sLinsysRootAug::solveReducedLinkCons( sData *prob, SimpleVector& b_vec)
 {
-  int myRank; MPI_Comm_rank(mpiComm, &myRank);
-
 #ifdef TIMING
-  t_start=MPI_Wtime();
-  troot_total=tchild_total=tcomm_total=0.0;
+   t_start = MPI_Wtime();
+   troot_total = tchild_total = tcomm_total = 0.0;
 #endif
-  assert(locmyl >= 0 && locmzl >= 0);
 
-  assert(locnx+locmy+locmz+locmyl+locmzl == b.length());
-  SimpleVector& r = (*redRhs);
+   assert(locmyl >= 0 && locmzl >= 0);
+   assert(locnx + locmy + locmz + locmyl + locmzl == b_vec.length());
 
-  assert(r.length() == b.length());
+   ///////////////////////////////////////////////////////////////////////
+   // LOCAL SOLVE WITH SCHUR COMPLEMENT and i-th rhs from buffer
+   ///////////////////////////////////////////////////////////////////////
+   SparseGenMatrix &C = data->getLocalD();
 
-  SparseGenMatrix& C = prob->getLocalD();
+   double *rhs_reduced = redRhs->elements();
+   assert( redRhs->length() >= b_vec.length() );
 
-  ///////////////////////////////////////////////////////////////////////
-  // LOCAL SOLVE
-  ///////////////////////////////////////////////////////////////////////
+   ///////////////////////////////////////////////////////////////////////
+   // b = [b1; b2; b3; b4; b5] is a locnx + locmy + locmz + locmyl + locmz vector
+   // the new rhs should be
+   //           r = [b1-C^T*(zDiag)^{-1}*b3; b2; b4; b5]
+   ///////////////////////////////////////////////////////////////////////
+   double *b = b_vec.elements();
 
-  ///////////////////////////////////////////////////////////////////////
-  // b=[b1;b2;b3;b4;b5] is a locnx+locmy+locmz+locmyl+locmz vector
-  // the new rhs should be
-  //           r = [b1-C^T*(zDiag)^{-1}*b3; b2; b4; b5]
-  ///////////////////////////////////////////////////////////////////////
+   //copy all elements from b into r except for the the residual values corresponding to z0 = b3
+   // copy b1, b2
+   std::copy(b, b + locnx + locmy, rhs_reduced);
+   // copy b4, b5
+   std::copy(b + locnx + locmy + locmz, b + locnx + locmy + locmz + locmyl + locmzl, rhs_reduced + locnx + locmy);
+   // copy b3 to the end - used as buffer for reduction computations
+   std::copy(b + locnx + locmy, b + locnx + locmy + locmz, rhs_reduced + locnx + locmy + locmyl + locmzl);
+   // rhs_reduced now : [ b1; b2; b4; b5; b3]
 
-  //copy all elements from b into r except for the the residual values corresponding to z0
-  assert(r.n > 0 && sizeof( double ) == sizeof(r[0]));
+   // alias to r1 part (no mem allocations)
+   SimpleVector rhs1(&rhs_reduced[0], locnx);
+   SimpleVector b3(rhs_reduced + locnx + locmy + locmyl + locmzl, locmz);
 
-  memcpy( &r[0], &b[0], (locnx+locmy) * sizeof( double ) );
-  if( locmyl > 0 )
-     memcpy( &r[locnx+locmy], &b[locnx+locmy+locmz], locmyl * sizeof( double ) );
-  if( locmzl > 0 )
-     memcpy( &r[locnx+locmy+locmyl], &b[locnx+locmy+locmz+locmyl], locmzl * sizeof( double ) );
+   ///////////////////////////////////////////////////////////////////////
+   // compute r1 = b1 - C^T * (zDiag)^{-1} * b3
+   ///////////////////////////////////////////////////////////////////////
+   // if we have C part
+   if( locmz > 0 )
+   {
+      assert(b3.length() == zDiag->length());
+      b3.componentDiv(*zDiag);
+      C.transMult(1.0, rhs1, -1.0, b3);
+   }
 
-  // aliases to parts (no mem allocations)
-  SimpleVector r1(&r[0],           locnx);
+   ///////////////////////////////////////////////////////////////////////
+   // rhs_reduced now contains all components -> solve for it
+   ///////////////////////////////////////////////////////////////////////
 
-  ///////////////////////////////////////////////////////////////////////
-  // compute r1 = b1 - C^T*(zDiag)^{-1}*b3
-  ///////////////////////////////////////////////////////////////////////
-  if(locmz>0) {
-    memcpy( &r[locnx+locmy+locmyl+locmzl], &b[locnx+locmy], locmz * sizeof( double ) );
-	 SimpleVector b3copy(&r[locnx+locmy+locmyl+locmzl], locmz); // b3copy is used as a temp buffer for b3
-    assert(b3copy.length() == zDiag->length());
-    b3copy.componentDiv(*zDiag);
-    C.transMult(1.0, r1, -1.0, b3copy);
-  }
-  ///////////////////////////////////////////////////////////////////////
-  // r contains all the stuff -> solve for it
-  ///////////////////////////////////////////////////////////////////////
+   // we do not need the last locmz elements of r since they were buffer only
+   SimpleVector rhs_short(rhs_reduced, locnx + locmy + locmyl + locmzl);
 
-  // we do not need the last locmz elements of r
-  SimpleVector rshort(&r[0], locnx+locmy+locmyl+locmzl);
+   if( innerSCSolve == 0 )
+   {
+      // Option 1. - solve with the factors
+      solver->Dsolve(rhs_short);
+   }
+   else if( innerSCSolve == 1 )
+   {
+      // Option 2 - solve with the factors and perform iter. ref.
+      solveWithIterRef(data, rhs_short);
+   }
+   else
+   {
+      assert(innerSCSolve == 2);
+      // Option 3 - use the factors as preconditioner and apply BiCGStab
+      solveWithBiCGStab(data, rhs_short);
+   }
 
-  if( innerSCSolve == 0 ) {
-    // Option 1. - solve with the factors
-    solver->Dsolve(rshort);
-  } else if( innerSCSolve == 1 ) {
-    // Option 2 - solve with the factors and perform iter. ref.
-    solveWithIterRef(prob, rshort);
-  } else {
-    assert( innerSCSolve == 2 );
-    // Option 3 - use the factors as preconditioner and apply BiCGStab
-    solveWithBiCGStab(prob, rshort);
-  }
+   ///////////////////////////////////////////////////////////////////////
+   // rhs_small is now the solution to the reduced system
+   // the solution to the augmented system can now be computed as
+   //      x = [rhs1; rhs2; zDiag^{-1} * (b3 - C * r1); rhs3; rhs4]
+   ///////////////////////////////////////////////////////////////////////
 
-  ///////////////////////////////////////////////////////////////////////
-  // r is the sln to the reduced system
-  // the sln to the aug system should be
-  //      x = [r1; r2;  (zDiag)^{-1} * (b3-C*r1);
-  ///////////////////////////////////////////////////////////////////////
-  SimpleVector b1(&b[0],           locnx);
+   // copy the solution components and calculate r3
+   // copy rhs1 and rhs2
+   std::copy(rhs_reduced, rhs_reduced + locnx + locmy, b);
+   // compute x3
+   if( locmz > 0 )
+   {
+      SimpleVector rhs1(rhs_reduced, locnx);
+      SimpleVector b3(b + locnx + locmy, locmz);
+      C.mult(1.0, b3, -1.0, rhs1);
+      b3.componentDiv(*zDiag);
+   }
 
-  b1.copyFrom(r1);
-
-  if( locmy > 0 )
-  {
-     SimpleVector r2(&r[locnx],       locmy);
-     SimpleVector b2(&b[locnx],       locmy);
-     b2.copyFrom(r2);
-  }
-
-  if( locmz > 0 )
-  {
-    SimpleVector b3(&b[locnx+locmy], locmz);
-    C.mult(1.0, b3, -1.0, r1);
-    b3.componentDiv(*zDiag);
-  }
-
-  if( locmyl > 0 )
-  {
-    SimpleVector rmyl(&r[locnx+locmy], locmyl);
-    SimpleVector b4(&b[locnx+locmy+locmz], locmyl);
-    b4.copyFrom(rmyl);
-  }
-
-  if( locmzl > 0 )
-  {
-    SimpleVector rmzl(&r[locnx+locmy+locmyl], locmzl);
-    SimpleVector b5(&b[locnx+locmy+locmz+locmyl], locmzl);
-    b5.copyFrom(rmzl);
-  }
+   // copy rhs3 and rhs4
+   std::copy(rhs_reduced + locnx + locmy,
+         rhs_reduced + locnx + locmy + locmyl + locmzl,
+         b + locnx + locmy + locmz);
 
 #ifdef TIMING
   if( myRank == 0 && innerSCSolve >= 1 )
-    cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
-	 << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << endl;
+    std::cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
+       << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << "\n";
 #endif
 }
 
@@ -731,7 +871,7 @@ void sLinsysRootAug::SCmult( double beta, SimpleVector& rxy,
       SparseSymMatrix* CtDC_sp = dynamic_cast<SparseSymMatrix*>(CtDC);
       assert(CtDC_sp);
 
-      CtDC_sp->mult(1.0,&rxy[0],1, -alpha,&x[0],1);
+      CtDC_sp->mult(1.0, &rxy[0], 1, -alpha,&x[0], 1);
     }
 
     SimpleVector& xDiagv = dynamic_cast<SimpleVector&>(*xDiag);
@@ -799,7 +939,6 @@ void sLinsysRootAug::SCmult( double beta, SimpleVector& rxy,
 #endif
 
 }
-
 
 
 void sLinsysRootAug::solveWithIterRef( sData *prob, SimpleVector& r)
@@ -952,7 +1091,6 @@ void sLinsysRootAug::solveWithIterRef( sData *prob, SimpleVector& r)
 #endif  
 }
 
-
 void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
 {
   int n = b.length();
@@ -985,15 +1123,15 @@ void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
   //////////////////////////////////////////////////////////////////
 
   n2b = b.twonorm();
-  tolb = n2b*tol;
+  tolb = n2b * tol;
 
-  tolb = max(tolb, EPS);
+  tolb = std::max(tolb, EPS);
 
 #ifdef TIMING
   double relres;
   double iter=0.0;
   if( myRank == 0 )
-     std::cout << "initial norm of b " << n2b << std::endl;
+     std::cout << "initial norm of b " << n2b << "\n";
   taux = MPI_Wtime();
 #endif
   //initial guess
@@ -1017,13 +1155,13 @@ void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
 
   normr = r.twonorm(); normr_act = normr;
 
-  if( normr<=tolb ) {
+  if( normr <= tolb ) {
     //initial guess is good enough
     b.copyFrom(x); flag=0; return;
   }
 
   if( myRank == 0 )
-      std::cout << "innerBICG starts: " << normr << " > " << tolb << std::endl;
+      std::cout << "innerBICG starts: " << normr << " > " << tolb << "\n";
 
   rt.copyFrom(r); //Shadow residual
   double* resvec = new double[2*maxit+1];
@@ -1248,7 +1386,7 @@ void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
 
   if( myRank == 0 )
      std::cout << "innerBICG: " << "ii=" << ii << " flag=" << flag << " normr=" << normr << " normr_act="
-        << normr_act << " tolb=" << tolb << std::endl;
+        << normr_act << " tolb=" << tolb << "\n";
 
   biCGStabCommunicateStatus(flag, ii);
 
@@ -1290,7 +1428,7 @@ void sLinsysRootAug::finalizeKKTsparse(sData* prob, Variables* vars)
 
       zDiagLinkCons->writefToStreamStats(std::cout, "zDiagLinkCons");
 
-      std::cout << "zDiagLinkCons zeroes: " << zerocount << std::endl;
+      std::cout << "zDiagLinkCons zeroes: " << zerocount << "\n";
    }
 #endif
 
@@ -1337,7 +1475,6 @@ void sLinsysRootAug::finalizeKKTsparse(sData* prob, Variables* vars)
       const int* krowCtDC = CtDCsp->krowM();
       const int* jcolCtDC = CtDCsp->jcolM();
       const double* dCtDC = CtDCsp->M();
-
       for( int i = 0; i < locnx; i++ )
       {
          const int pend = krowCtDC[i + 1];
@@ -1513,22 +1650,20 @@ void sLinsysRootAug::finalizeKKTsparse(sData* prob, Variables* vars)
          const double val = MKkt[i];
          const double col = jcolKkt[i];
          if( val != 0.0 )
-            myfile << r << " " << col << " " << val << std::endl;
+            myfile << r << " " << col << " " << val << "\n";
          else
             zerocount++;
       }
    }
 
-   std::cout << "zero-count " << zerocount << " of " << krowKkt[sizeKkt] << std::endl;
+   std::cout << "zero-count " << zerocount << " of " << krowKkt[sizeKkt] << "\n";
 
    myfile.close();
 
    assert(0);
 
 #endif
-
 }
-
 
 void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
 {
@@ -1683,7 +1818,7 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
    for( int col = 0; col < msize; col++ )
       for( int row = col; row < msize; row++ )
          if( dKkt[row][col] != 0.0 )
-            myfile << col << " " << row << " " << dKkt[row][col] << std::endl;
+            myfile << col << " " << row << " " << dKkt[row][col] << "\n";
 
    myfile.close();
 
@@ -1697,3 +1832,119 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
    //myAtPutZeros(kktd, locnx, locnx, locmy, locmy);
 }
 
+void sLinsysRootAug::DsolveHierarchyBorder( DenseGenMatrix& rhs_mat_transp )
+{
+   /* b holds all rhs in transposed form - C part from schu complement is already missing in b */
+   const int my_rank = PIPS_MPIgetRank( mpiComm );
+
+#ifdef TIMING
+   // TODO
+#endif
+  assert(locmyl >= 0 && locmzl >= 0);
+
+  int m,n; rhs_mat_transp.getSize(m, n);
+  assert( locnx + locmy + locmz + locmyl + locmzl == n );
+
+  /* for every right hand side one of the processes now does the SC solve operation and puts it at the corresponding
+   * position in b
+   * Every process has to do n_rhs / n_procs right hand sides while the first few might have to solve with one additional one
+   */
+
+  const int size = PIPS_MPIgetSize( mpiComm );
+  const int n_blockrhs = static_cast<int>( m / size );
+  const int leftover = m % size;
+
+  const int n_rhs = (my_rank < leftover ) ? n_blockrhs + 1 : n_blockrhs;
+  const int rhs_start = my_rank < leftover ? (n_blockrhs + 1) * my_rank :
+        (n_blockrhs + 1) * leftover + (my_rank - leftover) * n_blockrhs;
+
+  // TODO : also parallelize via omp and many schur complement solvers...
+  for( int rhs_i = 0; rhs_i < rhs_start; ++rhs_i )
+  {
+     SimpleVector b( rhs_mat_transp[rhs_i], n );
+     b.setToZero();
+  }
+
+  for( int rhs_i = rhs_start; rhs_i < rhs_start + n_rhs; ++rhs_i )
+  {
+     assert( rhs_i < m );
+     assert( !data->isHierarchieRoot() );
+
+     // create alias
+     SimpleVector b( rhs_mat_transp[rhs_i], n );
+     solveReducedLinkCons( data, b );
+  }
+
+  for( int rhs_i = rhs_start + n_rhs; rhs_i < m; ++rhs_i )
+  {
+     SimpleVector b( rhs_mat_transp[rhs_i], n );
+     b.setToZero();
+  }
+
+  if( iAmDistrib )
+  {
+     int m, n;
+     rhs_mat_transp.getSize(m, n);
+     submatrixAllReduceFull(&rhs_mat_transp, 0, 0, m, n, mpiComm);
+  }
+}
+
+/* solve own linear system with border data
+ *
+ * rhs-block^T looks like
+ *  [ R1 F1T G1T ]^T       [ RN FNT GNT ]^T [  0   A0 (C0) F0V G0V ]
+ *  [ A1  0   0  ]    ...  [ AN  0   0  ]   [ F0C  0  (0 )  0   0  ]
+ *  [ C1  0   0  ]         [ CN  0   0  ]   [ G0C  0  (0 )  0   0  ]
+ *
+ */
+void sLinsysRootAug::addInnerToHierarchicalSchurComplement( DenseSymMatrix& schur_comp, sData* data_border )
+{
+   /* only called in sLinsysRootAug */
+   assert( !is_hierarchy_root );
+   assert( data_border->children.size() == 1 );
+
+   /* get right hand side parts */
+   BorderLinsys border( *dynamic_cast<BorderedSymMatrix&>(*data_border->Q).border_vertical,
+         *dynamic_cast<BorderedGenMatrix&>(*data_border->A).border_left,
+         *dynamic_cast<BorderedGenMatrix&>(*data_border->C).border_left,
+         *dynamic_cast<BorderedGenMatrix&>(*data_border->A).border_bottom,
+         *dynamic_cast<BorderedGenMatrix&>(*data_border->C).border_bottom);
+
+   /* compute Schur Complement right hand sides SUM_i Bi_{inner} K^-1 Bi_{border}
+    * (keep in mind that in Bi_{inner} and the SC we projected C0 Omega0 out)
+    */
+   int nx_border, myl_border, mzl_border, dummy;
+   border.A.getSize(dummy, nx_border);
+   border.F.getSize(myl_border, dummy);
+   border.G.getSize(mzl_border, dummy);
+
+   const int m_buffer = nx_border + myl_border + mzl_border;
+   const int n_buffer = locnx + locmy + locmz + locmyl + locmzl;
+
+   // buffer for B0_{outer} - SUM_i Bi_{inner}^T Ki^{-1} Bi_{outer}, stored in transposed form (for quick access of cols in solve)
+   DenseGenMatrix* buffer_b0 = new DenseGenMatrix(m_buffer, n_buffer);
+   buffer_b0->atPutZeros(0, 0, m_buffer, n_buffer);
+
+   // buffer_b0 = - SUM_i Bi_{inner}^T Ki^{-1} Bi_{outer}
+   LsolveHierarchyBorder(*buffer_b0, border);
+
+   SparseGenMatrix& A0_border = *dynamic_cast<BorderedGenMatrix&>(*data_border->A).border_left->mat;
+   SparseGenMatrix& C0_border = *dynamic_cast<BorderedGenMatrix&>(*data_border->C).border_left->mat;
+   SparseGenMatrix& F0vec_border = *dynamic_cast<BorderedGenMatrix&>(*data_border->A).border_left->mat_link;
+   SparseGenMatrix& F0cons_border = *dynamic_cast<BorderedGenMatrix&>(*data_border->A).border_bottom->mat;
+
+   SparseGenMatrix& G0vec_border = *dynamic_cast<BorderedGenMatrix&>(*data_border->C).border_left->mat_link;
+   SparseGenMatrix& G0cons_border = *dynamic_cast<BorderedGenMatrix&>(*data_border->C).border_bottom->mat;
+
+   // buffer_b0 = B0_{outer} + buffer_b0 = B0_{outer} - SUM_i Bi_{inner}^T Ki^{-1} Bi_{outer}
+   finalizeZ0Hierarchical(*buffer_b0, A0_border, C0_border, F0vec_border, F0cons_border, G0vec_border, G0cons_border);
+
+   // solve with Schur Complement for B0_{outer} - SUM_i Bi_{inner}^T Ki^{-1} Bi_{outer} (stored in transposed form!)
+   // buffer_b0 = SC_{inner}^-1 buffer_b0 = X0
+   DsolveHierarchyBorder( *buffer_b0 );
+
+   // compute SC = -SUM_i Bi_{outer}^T Ki^{-1} (Bi_{outer} - Bi_{inner} X0 ) = -SUM_i Bi_{outer}^T Xi
+   LtsolveHierarchyBorder( schur_comp, *buffer_b0, border );
+   // compute SC_{outer} += B0_{outer}^T X0
+   finalizeInnerSchurComplementContribution( schur_comp, A0_border, C0_border, F0vec_border, F0cons_border, G0vec_border, G0cons_border, *buffer_b0 );
+}

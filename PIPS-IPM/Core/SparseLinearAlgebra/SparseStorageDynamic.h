@@ -91,13 +91,13 @@ public:
   void getSize( int& m, int& n ) const override;
 
   void getDiagonal( OoqpVector& vec ) override { assert(0 && "not implemented here"); };
-  void setToDiagonal( OoqpVector& vec ) override { assert(0 && "not implemented here"); };
+  void setToDiagonal( const OoqpVector& vec ) override { assert(0 && "not implemented here"); };
 
   void atPutDiagonal( int idiag, OoqpVector& x ) override { assert(0 && "not implemented here"); };
   void fromGetDiagonal( int idiag, OoqpVector& x ) override { assert(0 && "not implemented here"); };
-  void SymmetricScale ( OoqpVector& vec ) override { assert(0 && "not implemented here"); };
-  void ColumnScale ( OoqpVector& vec ) override { assert(0 && "not implemented here"); };
-  void RowScale ( OoqpVector& vec ) override { assert(0 && "not implemented here"); };
+  void symmetricScale ( const OoqpVector& vec ) override { assert(0 && "not implemented here"); };
+  void columnScale ( const OoqpVector& vec ) override { assert(0 && "not implemented here"); };
+  void rowScale ( const OoqpVector& vec ) override { assert(0 && "not implemented here"); };
   void scalarMult( double num ) override { assert(0 && "not implemented here"); };
 
   void removeEntryAtIndex(int row, int col_idx);
@@ -124,6 +124,7 @@ public:
   void restoreOrder();
 
   double abmaxnorm() const override;
+  double abminnormNonZero( double tol = 1e-30 ) const override;
 
   bool isTransposedOf( const SparseStorageDynamic& mat_tp) const; // TODO..
 
