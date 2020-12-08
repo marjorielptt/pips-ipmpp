@@ -1,8 +1,5 @@
-#!/bin/bash
-ml use $OTHERSTAGES
-ml Stages/2020
-ml GCC ParaStationMPI imkl
-
+#!/bin/bash                                                                                                                                                                                                                                    
+ml GCC/9.3.0
 
 if [ ! -f "metis-4.0.3.tar.gz" ]; then
   echo " "
@@ -26,7 +23,7 @@ if [ ! -d "./metis-4.0.3" ]; then
   ln -s ./${name} ./src
 fi
 
-#compile metis
+#compile metis                                                                                                                                                                                                                                 
 echo "### Compiling METIS 4"
 
 cp ./Makefile.in src/Makefile.in
