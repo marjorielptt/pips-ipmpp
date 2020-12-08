@@ -1,0 +1,4 @@
+*
+!.gitignore
+!Makefile.in
+!wgetMETIS4*.sh
