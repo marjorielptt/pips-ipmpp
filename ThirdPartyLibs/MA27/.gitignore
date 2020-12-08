@@ -1,4 +1,4 @@
 *
 !.gitignore
 !README.txt
-!installMa27.sh
+!installMa27*.sh
