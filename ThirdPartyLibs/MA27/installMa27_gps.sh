@@ -1,9 +1,7 @@
 #!/bin/sh
 ### install MA27
 
-ml use $OTHERSTAGES
-ml Stages/2020
-ml GCC
+ml GCC/9.3.0
 
 #we assume ma27 is in a tar.gz file
 fn=`ls ma27*.tar.gz`
