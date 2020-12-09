@@ -23,11 +23,12 @@ class sTreeCallbacks : public sTree
    using DATA_VEC = FVEC InputNode::*;
    using DATA_NNZ = FNNZ InputNode::*;
    using DATA_INT = int InputNode::*;
+   using TREE_SIZE = long long sTree::*;
 
 public:
    sTreeCallbacks(StochInputTree* root);
    sTreeCallbacks(StochInputTree::StochInputNode* data_);
-   ~sTreeCallbacks();
+   ~sTreeCallbacks() = default;
 
    StochSymMatrix*   createQ() const;
 
@@ -67,6 +68,7 @@ public:
 
    sTree* switchToHierarchicalTree( int nx_to_shave, int myl_to_shave, int mzl_to_shave, const std::vector<int>& twoLinksStartBlockA,
          const std::vector<int>& twoLinksStartBlockC ) override;
+   sTree* collapseHierarchicalTree() override;
 
    void splitDataAccordingToTree( sData& data ) const;
    const std::vector<unsigned int>& getMapProcsSubcomms() const
@@ -77,7 +79,7 @@ private:
    virtual void initPresolvedData(const StochSymMatrix& Q, const StochGenMatrix& A, const StochGenMatrix& C,
          const StochVector& nxVec, const StochVector& myVec, const StochVector& mzVec, int mylParent, int mzlParent);
 
-   StochGenMatrix* createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
+   StochGenMatrix* createMatrix( TREE_SIZE my, TREE_SIZE myl, DATA_INT m_ABmat, DATA_INT n_Mat,
          DATA_INT nnzAmat, DATA_NNZ fnnzAmat, DATA_MAT Amat, DATA_INT nnzBmat,
          DATA_NNZ fnnzBmat, DATA_MAT Bmat, DATA_INT m_Blmat, DATA_INT nnzBlmat,
          DATA_NNZ fnnzBlmat, DATA_MAT Blmat ) const;
@@ -89,7 +91,9 @@ private:
 
    void createSubcommunicatorsAndChildren( std::vector<unsigned int>& map_my_procs_to_sub_comm, std::vector<unsigned int>& map_child_to_sub_comm );
    void splitTreeSquareRoot( const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC ) override;
+
    sTree* shaveDenseBorder( int nx_to_shave, int myl_to_shave, int mzl_to_shave) override;
+   sTree* collapseDenseBorder();
 
    /* inactive sizes store the original state of the tree when switching to the presolved data */
    long long N_INACTIVE, MY_INACTIVE, MZ_INACTIVE, MYL_INACTIVE, MZL_INACTIVE; //global inactive sizes

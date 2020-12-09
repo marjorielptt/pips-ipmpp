@@ -21,10 +21,6 @@
 #define UCTRANS
 #endif
 
-sTreeCallbacks::~sTreeCallbacks()
-{
-}
-
 sTreeCallbacks::sTreeCallbacks() 
    : N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1), MYL_INACTIVE(-1), MZL_INACTIVE(-1),
     nx_active(0),  my_active(0),  mz_active(0),  myl_active(0),  mzl_active(0),
@@ -352,7 +348,7 @@ StochSymMatrix* sTreeCallbacks::createQ() const
    return Q;
 }
 
-StochGenMatrix* sTreeCallbacks::createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
+StochGenMatrix* sTreeCallbacks::createMatrix( TREE_SIZE MY, TREE_SIZE MYL, DATA_INT m_ABmat, DATA_INT n_Mat,
       DATA_INT nnzAmat, DATA_NNZ fnnzAmat, DATA_MAT Amat, DATA_INT nnzBmat,
       DATA_NNZ fnnzBmat, DATA_MAT Bmat, DATA_INT m_Blmat, DATA_INT nnzBlmat,
       DATA_NNZ fnnzBlmat, DATA_MAT Blmat ) const
@@ -381,7 +377,7 @@ StochGenMatrix* sTreeCallbacks::createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
       {
          // populate B with A's data B_0 is the A_0 from the theoretical form; also fill Bl
          // (i.e. the first block of linking constraints)
-         A = new StochGenMatrix(MY + MYL, N,
+         A = new StochGenMatrix(this->*MY + this->*MYL, N,
                data->*m_ABmat, np, data->*nnzBmat,
                data->*m_ABmat, data->*n_Mat, data->*nnzAmat,
                data->*m_Blmat, data->*n_Mat, data->*nnzBlmat,
@@ -390,7 +386,7 @@ StochGenMatrix* sTreeCallbacks::createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
       else
       {
          // populate B with A's data B_0 is the A_0 from the theoretical form
-         A = new StochGenMatrix(MY + MYL, N,
+         A = new StochGenMatrix(this->*MY + this->*MYL, N,
                data->*m_ABmat, np, data->*nnzBmat,
                data->*m_ABmat, data->*n_Mat,  data->*nnzAmat,
                commWrkrs);
@@ -409,7 +405,7 @@ StochGenMatrix* sTreeCallbacks::createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
 
       if( data->fnnzBl > 0 )
       {
-         A = new StochGenMatrix(MY + MYL, N,
+         A = new StochGenMatrix(this->*MY, N,
                data->*m_ABmat, np, data->*nnzAmat,
                data->*m_ABmat, data->*n_Mat, data->*nnzBmat,
                data->*m_Blmat, data->*n_Mat, data->*nnzBlmat,
@@ -417,7 +413,7 @@ StochGenMatrix* sTreeCallbacks::createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
       }
       else
       {
-         A = new StochGenMatrix(MY + MYL, N,
+         A = new StochGenMatrix(this->*MY, N,
                data->*m_ABmat, np, data->*nnzAmat,
                data->*m_ABmat, data->*n_Mat,  data->*nnzBmat,
                commWrkrs);
@@ -437,7 +433,7 @@ StochGenMatrix* sTreeCallbacks::createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
 
    for(size_t it = 0; it < children.size(); it++)
    {
-      StochGenMatrix* child = dynamic_cast<sTreeCallbacks*>(children[it])->createMatrix( m_ABmat, n_Mat, nnzAmat, fnnzAmat, Amat,
+      StochGenMatrix* child = dynamic_cast<sTreeCallbacks*>(children[it])->createMatrix( MY, MYL, m_ABmat, n_Mat, nnzAmat, fnnzAmat, Amat,
             nnzBmat, fnnzBmat, Bmat, m_Blmat, nnzBlmat, fnnzBlmat, Blmat );
       A->AddChild(child);
    }
@@ -446,6 +442,9 @@ StochGenMatrix* sTreeCallbacks::createMatrix( DATA_INT m_ABmat, DATA_INT n_Mat,
 
 StochGenMatrix* sTreeCallbacks::createA() const
 {
+   TREE_SIZE MY = &sTree::MY;
+   TREE_SIZE MYL = &sTree::MYL;
+
    DATA_INT m_ABmat = &InputNode::my;
    DATA_INT n_Mat = &InputNode::n;
    DATA_INT nnzAmat = &InputNode::nnzA;
@@ -461,12 +460,15 @@ StochGenMatrix* sTreeCallbacks::createA() const
    DATA_NNZ fnnzBlmat = &InputNode::fnnzBl;
    DATA_MAT Blmat = &InputNode::fBl;
 
-   return createMatrix( m_ABmat, n_Mat, nnzAmat, fnnzAmat, Amat, nnzBmat,
+   return createMatrix( MY, MYL, m_ABmat, n_Mat, nnzAmat, fnnzAmat, Amat, nnzBmat,
          fnnzBmat, Bmat, m_Blmat, nnzBlmat, fnnzBlmat, Blmat );
 }
 
 StochGenMatrix* sTreeCallbacks::createC() const
 {
+   TREE_SIZE MZ= &sTree::MZ;
+   TREE_SIZE MZL = &sTree::MZL;
+
    DATA_INT m_CDmat = &InputNode::mz;
    DATA_INT n_Mat = &InputNode::n;
    DATA_INT nnzCmat = &InputNode::nnzC;
@@ -482,7 +484,7 @@ StochGenMatrix* sTreeCallbacks::createC() const
    DATA_NNZ fnnzDlmat = &InputNode::fnnzDl;
    DATA_MAT Dlmat = &InputNode::fDl;
 
-   return createMatrix( m_CDmat, n_Mat, nnzCmat, fnnzCmat, Cmat, nnzDmat,
+   return createMatrix( MZ, MZL, m_CDmat, n_Mat, nnzCmat, fnnzCmat, Cmat, nnzDmat,
          fnnzDmat, Dmat, m_Dlmat, nnzDlmat, fnnzDlmat, Dlmat );
 }
 
@@ -693,6 +695,9 @@ sTree* sTreeCallbacks::shaveDenseBorder( int nx_to_shave, int myl_to_shave, int 
 
    top_layer->mzl_active = mzl_to_shave;
    this->mzl_active -= mzl_to_shave;
+
+   assert( myl_active >= 0 );
+   assert( mzl_active >= 0 );
 
    return top_layer;
 }
@@ -984,6 +989,49 @@ sTree* sTreeCallbacks::switchToHierarchicalTree( int nx_to_shave, int myl_to_sha
    sTreeCallbacks* top_layer = dynamic_cast<sTreeCallbacks*>( shaveDenseBorder( nx_to_shave, myl_to_shave, mzl_to_shave ) );
 
    return top_layer;
+}
+
+sTree* sTreeCallbacks::collapseDenseBorder()
+{
+   /* this must happen at MPI_COMM_WORLD level */
+   assert( is_hierarchical_root );
+   assert( rankMe == PIPS_MPIgetRank() );
+   assert( numProcs == PIPS_MPIgetSize() );
+   assert( children.size() == 1 );
+
+   sTreeCallbacks* new_top = dynamic_cast<sTreeCallbacks*>(children[0]);
+   children.clear();
+
+   commWrkrs = MPI_COMM_NULL;
+   myProcs.clear();
+
+   new_top->N = N;
+   N = -1;
+   MY = -1;
+   new_top->MYL = MYL;
+   MYL = -1;
+   MZ = -1;
+   new_top->MZL = MZL;
+   MZL = -1;
+
+   numProcs = -1;
+
+   new_top->nx_active += nx_active;
+   nx_active = -1;
+   assert( my_active == - 1 );
+   assert( mz_active == - 1 );
+
+   new_top->myl_active += myl_active;
+   myl_active = -1;
+   new_top->mzl_active += mzl_active;
+   mzl_active = -1;
+
+   return new_top;
+}
+
+sTree* sTreeCallbacks::collapseHierarchicalTree()
+{
+   return collapseDenseBorder();
 }
 
 void sTreeCallbacks::splitMatrixAccordingToTree( StochSymMatrix& mat ) const
