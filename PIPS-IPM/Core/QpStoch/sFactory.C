@@ -5,8 +5,6 @@
 #include "sFactory.h"
 
 #include "sData.h"
-//#include "stochasticInput.hpp"
-//#include "sTreeImpl.h"
 #include "sTreeCallbacks.h"
 #include "StochInputTree.h"
 #include "StochSymMatrix.h"
@@ -20,6 +18,25 @@
 #include "sLinsysRoot.h"
 #include "sLinsysLeaf.h"
 
+#include "DeSymIndefSolver.h"
+
+#include "pipsport.h"
+#include "StochOptions.h"
+#include "mpi.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+class PardisoProjectSolver;
+class PardisoMKLSolver;
+class MumpsSolverLeaf;
+class PardisoSchurSolver;
+class Ma27Solver;
+class Ma57Solver;
+
+#include "sLinsysLeafSchurSlv.h"
+#include "sLinsysLeafMumps.h"
+
 #ifdef WITH_MA57
 #include "Ma57Solver.h"
 #endif
@@ -28,26 +45,19 @@
 #include "Ma27Solver.h"
 #endif
 
-#include "PardisoSolver.h"
-#include "DeSymIndefSolver.h"
+#ifdef WITH_PARDISO
+#include "PardisoProjectSolver.h"
+#include "../LinearSolvers/PardisoSolver/PardisoSchurSolver/PardisoProjectSchurSolver.h"
+#endif
 
-#include "pipsport.h"
-#include "mpi.h"
+#ifdef WITH_MKL_PARDISO
+#include "PardisoMKLSolver.h"
+#include "../LinearSolvers/PardisoSolver/PardisoSchurSolver/PardisoMKLSchurSolver.h"
+#endif
 
-#include <stdio.h>
-#include <stdlib.h>
-
-
-//sFactory::sFactory( stochasticInput& in, MPI_Comm comm)
-//  : QpGen(0,0,0), tree( new sTreeImpl(in, comm) ), data(nullptr), resid(nullptr), linsys(nullptr), m_tmTotal(0.0)
-//{
-//  assert( 0 && " Not used currently " );
-//   //tree->computeGlobalSizes();
-//   //tree->GetGlobalSizes(nx, my, mz);
-//   //decide how the CPUs are assigned
-//   tree->assignProcesses(comm);
-//   tree->loadLocalSizes();
-//}
+#ifdef WITH_MUMPS
+#include "../LinearSolvers/MumpsSolver/MumpsSolverLeaf.h"
+#endif
 
 
 sFactory::sFactory( StochInputTree* inputTree, MPI_Comm comm)
@@ -70,34 +80,97 @@ sFactory::~sFactory()
   if(tree) delete tree;
 }
 
-sLinsysLeaf*
-sFactory::newLinsysLeaf(sData* prob,
+sLinsysLeaf* sFactory::newLinsysLeaf(sData* prob,
 			OoqpVector* dd, OoqpVector* dq,
 			OoqpVector* nomegaInv, OoqpVector* rhs)
 {
+   assert( prob );
    static bool printed = false;
-#ifdef WITH_PARDISO
-   if( PIPS_MPIgetRank() == 0 && !printed )
-       std::cout << "Using Pardiso for the leaf schur complement computation - sFactory" << std::endl;
-   PardisoSolver* s = nullptr;
-#elif defined(WITH_MA57)
-   if( PIPS_MPIgetRank() == 0 && !printed )
-      std::cout << "Using MA57 for the blocked leaf schur complement computation - sFactory" << std::endl;
-   Ma57Solver* s = nullptr;
-#elif defined(WITH_MA27)
-   if( PIPS_MPIgetRank() == 0 && !printed )
-      std::cout << "Using M27 for the blocked leaf schur complement computation - sFactory" << std::endl;
-   Ma27Solver* s = nullptr;
-#else
-   Solver* s = nullptr;
-   if( PIPS_MPIgetRank() == 0 )
-      std::cerr << "ERROR, no solver available/specified..." << std::endl;
-   MPI_Barrier(MPI_COMM_WORLD);
-   MPI_Abort(MPI_COMM_WORLD, -1);
-#endif
 
+   const SolverType leaf_solver = pips_options::getSolverLeaf();
+
+
+   if( !pips_options::getBoolParameter( "SC_COMPUTE_BLOCKWISE" ) )
+   {
+      if( PIPS_MPIgetRank() == 0 && !printed )
+          std::cout << "Using " << leaf_solver << " for leaf schur complement computation - sFactory\n";
+      printed = true;
+
+      if( leaf_solver == SolverType::SOLVER_MUMPS )
+      {
+#ifdef WITH_MUMPS
+         MumpsSolverLeaf* linSolver = nullptr;
+         return new sLinsysLeafMumps(this, prob, dd, dq, nomegaInv, rhs, linSolver);
+#endif
+      }
+      else if( leaf_solver == SolverType::SOLVER_PARDISO )
+      {
+#ifdef WITH_PARDISO
+         PardisoProjectSchurSolver* linSolver = nullptr;
+         return new sLinsysLeafSchurSlv(this, prob, dd, dq, nomegaInv, rhs, linSolver);
+#endif
+      }
+      else if( leaf_solver == SolverType::SOLVER_MKL_PARDISO )
+      {
+#ifdef WITH_MKL_PARDISO
+         PardisoMKLSchurSolver* linSolver = nullptr;
+         return new sLinsysLeafSchurSlv(this, prob, dd, dq, nomegaInv, rhs, linSolver);
+#endif
+      }
+      else
+      {
+         if( PIPS_MPIgetRank() == 0 )
+             std::cout << "Error: did not specify SC_COMPUTE_BLOCKWISE but " << leaf_solver << " can only compute the Schur Complement blockwise\n";
+         MPI_Barrier(MPI_COMM_WORLD);
+         MPI_Abort(MPI_COMM_WORLD, -1);
+      }
+   }
+
+   assert( pips_options::getBoolParameter( "SC_COMPUTE_BLOCKWISE" ) );
+
+   if( PIPS_MPIgetRank() == 0 && !printed )
+      std::cout << "Using " << leaf_solver << " for blockwise Schur Complement computation - deactivating distributed preconditioner - sFactory\n";
+   pips_options::setBoolParameter("PRECONDITION_DISTRIBUTED", false);
    printed = true;
-   return new sLinsysLeaf(this, prob, dd, dq, nomegaInv, rhs, s);
+
+
+   if( leaf_solver == SolverType::SOLVER_PARDISO )
+   {
+#ifdef WITH_PARDISO
+      PardisoProjectSolver* s = nullptr;
+      return new sLinsysLeaf(this, prob, dd, dq, nomegaInv, rhs, s);
+#endif
+   }
+   else if( leaf_solver == SolverType::SOLVER_MKL_PARDISO )
+   {
+#ifdef WITH_MKL_PARDISO
+      PardisoMKLSolver* s = nullptr;
+      return new sLinsysLeaf(this, prob, dd, dq, nomegaInv, rhs, s);
+#endif
+   }
+   else if( leaf_solver == SolverType::SOLVER_MA57 )
+   {
+#ifdef WITH_MA57
+      Ma57Solver* s = nullptr;
+      return new sLinsysLeaf(this, prob, dd, dq, nomegaInv, rhs, s);
+#endif
+   }
+   else if( leaf_solver == SolverType::SOLVER_MA27 )
+   {
+#ifdef WITH_MA27
+      Ma27Solver* s = nullptr;
+      return new sLinsysLeaf(this, prob, dd, dq, nomegaInv, rhs, s);
+#endif
+   }
+   else if( leaf_solver == SolverType::SOLVER_MUMPS )
+   {
+#ifdef WITH_MUMPS
+         MumpsSolverLeaf* linSolver = nullptr;
+         return new sLinsysLeafMumps(this, prob, dd, dq, nomegaInv, rhs, linSolver);
+#endif
+   }
+
+   return nullptr;
 }
 
 
@@ -276,12 +349,11 @@ Residuals* sFactory::makeResiduals( Data * prob_in )
 
 LinearSystem* sFactory::makeLinsys( Data * prob_in )
 {
+   if( pips_options::getBoolParameter( "HIERARCHICAL" ) )
+      linsys = newLinsysRootHierarchical();
+   else
+      linsys = newLinsysRoot();
 
-#ifdef HIERARCHICAL
-   linsys = newLinsysRootHierarchical();
-#else
-   linsys = newLinsysRoot();
-#endif
    return linsys;
 }
 
