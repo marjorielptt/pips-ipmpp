@@ -1,4 +1,4 @@
-project(PIPSAll)
+project(PIPSAll LANGUAGES CXX C)
 
 cmake_minimum_required(VERSION 3.10)
 
@@ -16,7 +16,7 @@ message(STATUS "MPI_CXX_LIBRARIES=${MPI_CXX_LIBRARIES}")
 message(STATUS "MPI_CXX_INCLUDE_DIRS=${MPI_CXX_INCLUDE_DIRS}")
 message(STATUS "MPI_CXX_LINK_FLAGS=${MPI_CXX_LINK_FLAGS}")
 
-include_directories(${MPI_INCLUDE_PATH})
+include_directories(${MPI_CXX_INCLUDE_DIRS})
 
 # For debugging build, set CMAKE_BUILD_TYPE to DEBUG
 # For optimized build, set CMAKE_BUILD_TYPE to RELEASE

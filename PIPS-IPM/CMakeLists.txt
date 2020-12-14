@@ -13,7 +13,7 @@ target_compile_options(pipsipmCallbackExample PRIVATE -Wall ${OpenMP_CXX_FLAGS})
 target_link_libraries(pipsipmCallbackExample PRIVATE
    ooqpstoch ooqpstochla ooqpgondziostoch ooqpqpscaler ooqpequistochscaler
    ooqpgensparse ooqpbase ooqpsparse ooqpdense ooqpqppresolver ooqpqpstochpresolver
-   PRIVATE OpenMP::OpenMP_CXX PRIVATE ${MPI_CXX_LIBRARIES}
+   PRIVATE OpenMP::OpenMP_CXX PRIVATE MPI::MPI_CXX
 )
   
 if (BUILD_GDX_SOURCE)
@@ -64,6 +64,7 @@ if (BUILD_GDX_SOURCE)
        statgdx
        ooqpstoch ooqpstochla ooqpgondziostoch ooqpequistochscaler
        ooqpgensparse ooqpbase ooqpsparse ooqpdense ooqpqppresolver ooqpqpstochpresolver
+       PRIVATE OpenMP::OpenMP_CXX PRIVATE MPI::MPI_CXX
    )
 
    add_executable(gmschk Drivers/gmspips/gmspipschk.cpp Drivers/gmspips/gmspipsio.c)
@@ -78,7 +79,7 @@ else()
    target_link_libraries(gmspips PRIVATE
        ooqpstoch ooqpstochla ooqpgondziostoch ooqpequistochscaler
        ooqpgensparse  ooqpbase ooqpsparse ooqpdense ooqpqppresolver ooqpqpstochpresolver
-       PRIVATE OpenMP::OpenMP_CXX PRIVATE ${MPI_CXX_LIBRARIES}
+       PRIVATE OpenMP::OpenMP_CXX PRIVATE MPI::MPI_CXX
    )
    
    add_executable(gmschk Drivers/gmspips/gmspipschk.cpp Drivers/gmspips/gmspipsio.c ${GAMSDIR}/apifiles/C/api/gmomcc.c ${GAMSDIR}/apifiles/C/api/gevmcc.c ${GAMSDIR}/apifiles/C/api/gdxcc.c)
