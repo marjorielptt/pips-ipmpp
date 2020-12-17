@@ -16,6 +16,8 @@
 class sData;
 
 
+
+
 class sTreeCallbacks : public sTree
 {
    using InputNode = StochInputTree::StochInputNode;
@@ -71,11 +73,13 @@ public:
    sTree* collapseHierarchicalTree() override;
 
    void splitDataAccordingToTree( sData& data ) const;
-   const std::vector<unsigned int>& getMapProcsSubcomms() const
-      { assert( is_hierarchical_inner ); return map_proc_subcomm; };
-   const std::vector<unsigned int>& getMapBlockSubcomms() const
-      { assert( is_hierarchical_inner ); return map_block_subcomm; };
-private:
+   const std::vector<unsigned int>& getMapBlockSubTrees() const
+      { assert( is_hierarchical_inner ); return map_node_sub_root; };
+protected:
+   void assertTreeStructureCorrect() const;
+
+   static unsigned int getMapChildrenToSqrtNSubTrees( std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children );
+
    virtual void initPresolvedData(const StochSymMatrix& Q, const StochGenMatrix& A, const StochGenMatrix& C,
          const StochVector& nxVec, const StochVector& myVec, const StochVector& mzVec, int mylParent, int mzlParent);
 
@@ -89,27 +93,50 @@ private:
    void splitMatrixAccordingToTree( StochGenMatrix& mat ) const;
    void splitVectorAccordingToTree( StochVector& vec ) const;
 
-   void createSubcommunicatorsAndChildren( std::vector<unsigned int>& map_my_procs_to_sub_comm, std::vector<unsigned int>& map_child_to_sub_comm );
+   void createSubcommunicatorsAndChildren( std::vector<unsigned int>& map_child_to_sub_tree );
+   void countTwoLinksForChildTrees(const std::vector<int>& two_links_start_in_child_A, const std::vector<int>& two_links_start_in_child_C,
+         std::vector<unsigned int>& two_links_children_eq, std::vector<unsigned int>& two_links_children_ineq,
+         unsigned int& two_links_root_eq, unsigned int& two_links_root_ineq ) const;
+   void adjustSizesAfterSplit(const std::vector<unsigned int>& two_links_children_eq,
+         const std::vector<unsigned int>& two_links_children_ineq, unsigned int two_links_children_eq_sum, unsigned int two_links_children_ineq_sum);
+
    void splitTreeSquareRoot( const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC ) override;
 
    sTree* shaveDenseBorder( int nx_to_shave, int myl_to_shave, int mzl_to_shave) override;
    sTree* collapseDenseBorder();
 
    /* inactive sizes store the original state of the tree when switching to the presolved data */
-   long long N_INACTIVE, MY_INACTIVE, MZ_INACTIVE, MYL_INACTIVE, MZL_INACTIVE; //global inactive sizes
+   long long N_INACTIVE{-1};
+   long long MY_INACTIVE{-1};
+   long long MZ_INACTIVE{-1};
+   long long MYL_INACTIVE{-1};
+   long long MZL_INACTIVE{-1};
 
-   int nx_active, my_active, mz_active, myl_active, mzl_active;
-   int nx_inactive, my_inactive, mz_inactive, myl_inactive, mzl_inactive;
 
-   bool isDataPresolved;
-   bool hasPresolvedData;
+   int nx_active{0};
+   int my_active{0};
+   int mz_active{0};
+   int myl_active{0};
+   int mzl_active{0};
 
-   /* after this node has been split this will indicate how the procs were split */
-   std::vector<unsigned int> map_proc_subcomm;
-   std::vector<unsigned int> map_block_subcomm;
+   int nx_inactive{-1};
+   int my_inactive{-1};
+   int mz_inactive{-1};
+   int myl_inactive{-1};
+   int mzl_inactive{-1};
+
+   bool isDataPresolved{false};
+   bool hasPresolvedData{false};
+   bool print_tree_sizes_on_reading{false};
+
+   /* after this node has been split this will indicate how the children were assigned to the (new) sub_roots */
+   std::vector<unsigned int> map_node_sub_root;
 
    sTreeCallbacks();
-   InputNode* data; //input data
+   InputNode* data{}; //input data
+
+private:
+   static void mapChildrenToNSubTrees( std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children, unsigned int n_subtrees );
 };
 
 

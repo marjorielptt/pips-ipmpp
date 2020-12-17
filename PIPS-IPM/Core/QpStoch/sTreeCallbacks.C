@@ -21,44 +21,39 @@
 #define UCTRANS
 #endif
 
-sTreeCallbacks::sTreeCallbacks() 
-   : N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1), MYL_INACTIVE(-1), MZL_INACTIVE(-1),
-    nx_active(0),  my_active(0),  mz_active(0),  myl_active(0),  mzl_active(0),
-    nx_inactive(-1),  my_inactive(-1),  mz_inactive(-1),  myl_inactive(-1),  mzl_inactive(-1),
-    isDataPresolved(false), hasPresolvedData(false), data(nullptr)
-
+sTreeCallbacks::sTreeCallbacks()
+   : print_tree_sizes_on_reading{ pips_options::getBoolParameter( "PRINT_TREESIZES_ON_READ" ) }
 {
-   if( -1 == rankMe ) MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
-   if( -1 == numProcs ) MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
+   if( -1 == rankMe )
+      rankMe = PIPS_MPIgetRank();
+   if( -1 == numProcs )
+      numProcs = PIPS_MPIgetSize();
 }
 
 sTreeCallbacks::sTreeCallbacks(StochInputTree* inputTree)
-  : sTree(),
-    N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1), MYL_INACTIVE(-1), MZL_INACTIVE(-1),
-    nx_active(0),  my_active(0),  mz_active(0),  myl_active(0),  mzl_active(0),
-    nx_inactive(-1),  my_inactive(-1),  mz_inactive(-1),  myl_inactive(-1),  mzl_inactive(-1),
-    isDataPresolved(false), hasPresolvedData(false)
+  : sTree(), print_tree_sizes_on_reading{ pips_options::getBoolParameter( "PRINT_TREESIZES_ON_READ" ) },
+    data{ inputTree->nodeInput }
 {
    if( -1 == rankMe )
-      MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
+      rankMe = PIPS_MPIgetRank();
    if( -1 == numProcs )
-      MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
-  data = inputTree->nodeInput;
+      numProcs = PIPS_MPIgetSize();
 
   for(size_t it = 0; it < inputTree->children.size(); it++)
      children.push_back(new sTreeCallbacks(inputTree->children[it]));
 }
 
 sTreeCallbacks::sTreeCallbacks(InputNode* data_)
-  : sTree(), 
-    N_INACTIVE(-1), MY_INACTIVE(-1), MZ_INACTIVE(-1), MYL_INACTIVE(-1), MZL_INACTIVE(-1),
-    nx_active(data_->n),  my_active(data_->my),  mz_active(data_->mz),  myl_active(data_->myl),  mzl_active(data_->mzl),
-    nx_inactive(-1),  my_inactive(-1),  mz_inactive(-1),  myl_inactive(-1),  mzl_inactive(-1),
-    isDataPresolved(false), hasPresolvedData(false), data(data_)
+  : sTree(), nx_active(data_->n), my_active(data_->my), mz_active(data_->mz),
+    myl_active(data_->myl), mzl_active(data_->mzl),
+    print_tree_sizes_on_reading{ pips_options::getBoolParameter( "PRINT_TREESIZES_ON_READ" ) },
+    data(data_)
 {
-   assert( 0 && "Not used currently" );
-   if( -1 == rankMe ) MPI_Comm_rank(MPI_COMM_WORLD, &rankMe);
-   if( -1 == numProcs ) MPI_Comm_size(MPI_COMM_WORLD, &numProcs);
+   assert( false && "Not used currently" );
+   if( -1 == rankMe )
+      rankMe = PIPS_MPIgetRank();
+   if( -1 == numProcs )
+      numProcs = PIPS_MPIgetSize();
 }
 
 void sTreeCallbacks::loadLocalSizes()
@@ -271,14 +266,12 @@ void sTreeCallbacks::computeGlobalSizes()
    assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
    assert( !isDataPresolved );
 
-   const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
-
-   if( data && sTree::isInVector( my_rank, myProcs ) )
+   if( data && sTree::isInVector( rankMe, myProcs ) )
    {
       // callback must be used for sizes
       assert( data->nCall );
       assert( data->myCall );
-      assert(data->mzCall );
+      assert( data->mzCall );
 
       /* load sizes from callbacks */
       data->nCall(data->user_data, data->id, &data->n);
@@ -315,11 +308,91 @@ void sTreeCallbacks::computeGlobalSizes()
 
    for( size_t it = 0; it < children.size(); it++ )
    {
-      children[it]->np = this->data->n;
+      children[it]->np = nx_active;
       children[it]->computeGlobalSizes();
       N += children[it]->N;
       MY += children[it]->MY;
       MZ += children[it]->MZ;
+   }
+//   assertTreeStructureCorrect();
+}
+
+
+
+// TODO : buggy...
+void sTreeCallbacks::assertTreeStructureCorrect() const
+{
+   assert( myProcs.size() <= children.size() || children.size() == 0 );
+   assert( is_sorted(myProcs.begin(), myProcs.end()) );
+
+   for( const sTree* child : children )
+   {
+      dynamic_cast<const sTreeCallbacks*>(child)->assertTreeStructureCorrect();
+      if( child->commWrkrs != MPI_COMM_NULL )
+      {
+         assert( sTree::isInVector(rankMe, child->myProcs) );
+         assert( child->np == nx_active );
+      }
+      assert( std::includes(myProcs.begin(), myProcs.end(), child->myProcs.begin(), child->myProcs.end()) );
+   }
+
+
+   if( commWrkrs == MPI_COMM_NULL )
+   {
+      assert( !sTree::isInVector(rankMe, myProcs) );
+
+      assert( nx_active == 0 );
+      assert( my_active == 0 );
+      assert( mz_active == 0 );
+      assert( myl_active == 0 );
+      assert( mzl_active == 0 );
+      assert( N == 0 );
+      assert( MY == 0 );
+      assert( MZ == 0 );
+      assert( MYL == 0 );
+      assert( MZL == 0 );
+   }
+   else
+   {
+      assert( sTree::isInVector(rankMe, myProcs) );
+
+      if( children.size() == 0 )
+      {
+//         assert( mzl_active == 0 );
+//         assert( myl_active == 0 );
+//         assert( MYL == 0 );
+//         assert( MZL == 0 );
+
+         assert( np != -1 );
+      }
+      else
+      {
+         int nx_children = 0;
+         int my_children = 0;
+         int myl_children = 0;
+         int mz_children = 0;
+         int mzl_children = 0;
+
+         for( const sTree* child : children )
+         {
+            nx_children += child->N;
+            my_children += child->MY;
+            mz_children += child->MZ;
+
+            assert( child->MYL <= MYL );
+            assert( child->MZL <= MZL );
+            myl_children += child->MYL;
+            mzl_children += child->MZL;
+
+         }
+
+         assert( N == nx_children + nx_active );
+         assert( MY == my_children + my_active );
+         assert( MYL == myl_children + myl_active );
+         assert( MZ == mz_children + mz_active );
+         assert( MZL == mzl_children + mzl_active );
+      }
+
    }
 }
 
@@ -395,8 +468,9 @@ StochGenMatrix* sTreeCallbacks::createMatrix( TREE_SIZE MY, TREE_SIZE MYL, DATA_
       //populate submatrix B
       (data->*Amat)(data->user_data, data->id, A->Bmat->krowM(), A->Bmat->jcolM(), A->Bmat->M());
 
-      printf("root  -- my=%d  myl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n",
-            data->*m_ABmat, data->*m_Blmat, data->*n_Mat, np, data->*nnzAmat, data->*nnzBmat, data->*nnzBlmat);
+      if( print_tree_sizes_on_reading )
+         printf("root  -- my=%d  myl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n",
+               data->*m_ABmat, data->*m_Blmat, data->*n_Mat, np, data->*nnzAmat, data->*nnzBmat, data->*nnzBlmat);
    }
    else
    {
@@ -423,8 +497,9 @@ StochGenMatrix* sTreeCallbacks::createMatrix( TREE_SIZE MY, TREE_SIZE MYL, DATA_
       (data->*Amat)(data->user_data, data->id, A->Amat->krowM(), A->Amat->jcolM(), A->Amat->M());
       (data->*Bmat)(data->user_data, data->id, A->Bmat->krowM(), A->Bmat->jcolM(), A->Bmat->M());
 
-      printf("  -- my=%d  myl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n",
-            data->*m_ABmat, data->*m_Blmat, data->*n_Mat, np, data->*nnzAmat, data->*nnzBmat, data->*nnzBlmat);
+      if( print_tree_sizes_on_reading )
+         printf("  -- my=%d  myl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n",
+               data->*m_ABmat, data->*m_Blmat, data->*n_Mat, np, data->*nnzAmat, data->*nnzBmat, data->*nnzBlmat);
    }
 
    // populate Bl if existent
@@ -698,92 +773,238 @@ sTree* sTreeCallbacks::shaveDenseBorder( int nx_to_shave, int myl_to_shave, int 
 
    assert( myl_active >= 0 );
    assert( mzl_active >= 0 );
-
+//   top_layer->assertTreeStructureCorrect();
    return top_layer;
 }
 
-void sTreeCallbacks::createSubcommunicatorsAndChildren( std::vector<unsigned int>& map_my_procs_to_sub_comm, std::vector<unsigned int>& map_child_to_sub_comm )
+void sTreeCallbacks::mapChildrenToNSubTrees( std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children, unsigned int n_subtrees )
 {
-   // TODO : maybe adjust the split at some point - the first n_leftovers procs have one additional block assigned to them .. this will lead to some inbalance in the tree here..
-   const int size_comm = PIPS_MPIgetSize(commWrkrs);
-   assert( size_comm == static_cast<int>(myProcs.size()) );
+   map_child_to_sub_tree.clear();
+   map_child_to_sub_tree.reserve(n_children);
 
-   if( size_comm < 3 )
-      assert( false && "need at least 4 MPI_COMMS to split a root linsys");
+   if( n_subtrees == 0 )
+      return;
 
-   /* we will split the current communicator into sqrt(size) (rounded) new ones */
-   const int n_split_comms = std::floor(std::sqrt(size_comm));
-   const int leftover_comms = size_comm % n_split_comms;
+   const unsigned int everyone_gets = std::floor(n_children / n_subtrees);
+   const unsigned int n_leftovers = n_children % n_subtrees;
 
-   if( PIPS_MPIgetRank(commWrkrs) == 0 )
-      std::cout << "Splitting communicator of size " << size_comm << " into " << n_split_comms << " new ones" << std::endl;
+   std::vector<unsigned int> children_per_tree( n_subtrees, everyone_gets );
 
-   int my_comm = -1;
-   int current_comm_until = 0;
-
-   map_my_procs_to_sub_comm.clear();
-   map_my_procs_to_sub_comm.resize(size_comm);
-
-   const int my_rank = PIPS_MPIgetRank(commWrkrs);
-   for( int i = 0; i < n_split_comms; ++i )
+   if( n_leftovers > 0 )
    {
-      const int current_comm_start = current_comm_until;
+      const unsigned int free_in_leftover_row = n_subtrees - n_leftovers;
 
-      if( current_comm_until < leftover_comms * (n_split_comms + 1) )
-         current_comm_until += (n_split_comms + 1);
-      else
-         current_comm_until += n_split_comms;
+      const unsigned int free_after_each_leftover = std::floor(free_in_leftover_row / n_leftovers);
+      const unsigned int additional_frees = free_in_leftover_row % n_leftovers;
 
-      assert( current_comm_until <= size_comm );
-
-      for( int j = current_comm_start; j < current_comm_until; ++j )
+      unsigned int additional_frees_assigned = 0;
+      for( unsigned int i = 0; i < n_subtrees; i += free_after_each_leftover )
       {
-         map_my_procs_to_sub_comm[j] = i;
+         ++children_per_tree[i];
+         ++i;
 
-         if( my_rank == j )
-            my_comm = i;
+         if( additional_frees != additional_frees_assigned )
+         {
+            ++i;
+            ++additional_frees_assigned;
+         }
       }
+      assert( additional_frees_assigned == additional_frees );
    }
-   assert( 0 <= my_comm && my_comm < n_split_comms );
 
-   MPI_Comm comm_my_subsystem;
-   MPI_Comm_split(commWrkrs, my_comm, my_rank, &comm_my_subsystem);
+   assert( std::accumulate( children_per_tree.begin(), children_per_tree.end(),
+         decltype(children_per_tree)::value_type(0) ) == n_children );
 
+   for( unsigned int i = 0; i < children_per_tree.size(); ++i )
+   {
+      for( unsigned int j = 0; j < children_per_tree[i]; ++j )
+         map_child_to_sub_tree.push_back( i );
+   }
+}
 
-   std::vector<sTreeCallbacks*> sub_roots(n_split_comms);
+unsigned int sTreeCallbacks::getMapChildrenToSqrtNSubTrees( std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children )
+{
+   const unsigned int n_new_roots = std::round( std::sqrt( n_children ) );
+
+   mapChildrenToNSubTrees(map_child_to_sub_tree, n_children, n_new_roots);
+   return n_new_roots;
+}
+
+void sTreeCallbacks::createSubcommunicatorsAndChildren( std::vector<unsigned int>& map_child_to_sub_tree )
+{
+   // TODO : maybe adjust the split at some point - the first n_leftovers procs have one additional block assigned to them .. this will lead to some imbalance in the tree here..
+   PIPS_MPIabortIf( children.size() < 3, "Need at lest 4 child tree nodes to split a root node");
+
+   const unsigned int n_new_roots = getMapChildrenToSqrtNSubTrees( map_child_to_sub_tree, children.size() );
+   assert( map_child_to_sub_tree.size() == children.size() );
 
    /* create new sub-roots */
-   for( int i = 0; i < n_split_comms; ++i )
-   {
-      sub_roots[i] = new sTreeCallbacks();
+   std::vector<sTreeCallbacks*> new_roots(n_new_roots);
+   for( auto& root : new_roots )
+      root = new sTreeCallbacks();
 
-      if( i == my_comm )
-         sub_roots[i]->commWrkrs = comm_my_subsystem;
-      else
-         sub_roots[i]->commWrkrs = MPI_COMM_NULL;
+   /* determine processes for each subtree and assign children */
+   for( size_t child = 0; child < children.size(); ++child )
+   {
+      const auto& child_procs = children[child]->myProcs;
+      assert( child_procs.size() >= 1 );
+
+      const unsigned int assigned_sub_root_for_child = map_child_to_sub_tree[ child ];
+      assert( assigned_sub_root_for_child < new_roots.size() );
+      sTreeCallbacks* assigned_root = new_roots[ assigned_sub_root_for_child ];
+
+      for( int process : child_procs )
+      {
+         // assuming sorted..
+         if( assigned_root->myProcs.empty() || assigned_root->myProcs.back() != process )
+         {
+            if( !assigned_root->myProcs.empty() )
+            {
+               assert( process > assigned_root->myProcs.back() );
+               assert( !isInVector( process, assigned_root->myProcs ) );
+            }
+
+            assigned_root->myProcs.push_back( process );
+         }
+      }
+
+      assigned_root->children.push_back( children[child] );
    }
 
-   map_child_to_sub_comm.resize(children.size());
-
-   /* assign children to sub_comm systems and assign processes to them  */
-   for( size_t i = 0; i < children.size(); ++i )
+   /* create all sub-communicators */
+   for( auto new_root : new_roots )
    {
-      assert( children[i]->myProcs.size() == 1 );
-      const int child_proc = children[i]->myProcs[0];
-      const unsigned int assigned_sub_comm = map_my_procs_to_sub_comm[ child_proc ];
-      sub_roots[assigned_sub_comm]->children.push_back( children[i] );
-      map_child_to_sub_comm[i] = assigned_sub_comm;
+      new_root->commWrkrs = PIPS_MPIcreateGroupFromRanks( new_root->myProcs );
 
-      // TODO : inefficient..
-      if( !isInVector(child_proc, sub_roots[assigned_sub_comm]->myProcs) )
-         sub_roots[assigned_sub_comm]->myProcs.push_back( child_proc );
-      assert( isInVector( child_proc, sub_roots[assigned_sub_comm]->myProcs ) );
+      if( !isInVector( rankMe, new_root->myProcs) )
+         assert( new_root->commWrkrs == MPI_COMM_NULL );
    }
+
+#ifndef NDEBUG
+   for( size_t child = 0; child < children.size(); ++child )
+   {
+      if( isInVector(rankMe, children[child]->myProcs ) )
+      {
+         auto child_new_root = new_roots[map_child_to_sub_tree[child]];
+         assert( isInVector(rankMe, child_new_root->myProcs) );
+         assert( child_new_root->commWrkrs != MPI_COMM_NULL );
+      }
+   }
+#endif
 
    /* add sub_roots as this new children */
    children.clear();
-   children.insert( this->children.begin(), sub_roots.begin(), sub_roots.end() );
-   assert( children[my_comm]->myProcs.size() == static_cast<const size_t>(PIPS_MPIgetSize(comm_my_subsystem)) );
+   children.insert( this->children.begin(), new_roots.begin(), new_roots.end() );
+   this->is_hierarchical_inner = true;
+}
+
+void sTreeCallbacks::countTwoLinksForChildTrees(const std::vector<int>& two_links_start_in_child_A, const std::vector<int>& two_links_start_in_child_C,
+      std::vector<unsigned int>& two_links_children_eq, std::vector<unsigned int>& two_links_children_ineq,
+      unsigned int& two_links_root_eq, unsigned int& two_links_root_ineq ) const
+{
+   const unsigned int n_children = children.size();
+   const unsigned int n_leafs = map_node_sub_root.size();
+   assert( is_hierarchical_inner );
+   assert( n_leafs == two_links_start_in_child_A.size() );
+   assert( n_leafs == two_links_start_in_child_C.size() );
+
+   two_links_children_eq.clear();
+   two_links_children_eq.resize(n_children);
+   two_links_children_ineq.clear();
+   two_links_children_ineq.resize(n_children);
+
+   /* count two links for all new sub-communicators */
+   unsigned int leaf = 0;
+   for( unsigned int i = 0; i < n_children; ++i )
+   {
+      const sTreeCallbacks& sub_root = dynamic_cast<const sTreeCallbacks&>( *children[i] );
+
+      for( size_t j = 0; j < sub_root.children.size(); ++j )
+      {
+         assert( leaf < n_leafs );
+
+         /* the two links of each last child will stay in the root node */
+         if( j == sub_root.children.size() - 1 )
+         {
+            two_links_root_eq += two_links_start_in_child_A[leaf];
+            two_links_root_ineq += two_links_start_in_child_C[leaf];
+         }
+         else
+         {
+            two_links_children_eq[i] += two_links_start_in_child_A[leaf];
+            two_links_children_ineq[i] += two_links_start_in_child_C[leaf];
+         }
+
+         ++leaf;
+      }
+   }
+   assert( leaf == n_leafs );
+}
+
+void sTreeCallbacks::adjustSizesAfterSplit( const std::vector<unsigned int>& two_links_children_eq,
+      const std::vector<unsigned int>& two_links_children_ineq, unsigned int two_links_children_eq_sum, unsigned int two_links_children_ineq_sum)
+{
+   assert( static_cast<unsigned int>(myl_active) >= two_links_children_eq_sum );
+   assert( static_cast<unsigned int>(mzl_active) >= two_links_children_ineq_sum );
+
+   myl_active -= two_links_children_eq_sum;
+   mzl_active -= two_links_children_ineq_sum;
+
+   /* recompute sizes for the children */
+   for( size_t i = 0; i < children.size(); ++i )
+   {
+      sTreeCallbacks& sub_root = dynamic_cast<sTreeCallbacks&>(*children[i]);
+
+      if( isInVector(rankMe, sub_root.myProcs) )
+      {
+         sub_root.MYL = two_links_children_eq[i];
+         sub_root.myl_active = two_links_children_eq[i];
+
+         sub_root.MZL = two_links_children_ineq[i];
+         sub_root.mzl_active = two_links_children_ineq[i];
+
+         sub_root.np = this->nx_active;
+
+         int nx{0};
+         int my{0};
+//         int myl{0};
+         int mz{0};
+//         int mzl{0};
+
+         for( size_t j = 0; j < sub_root.children.size(); ++j )
+         {
+            const sTreeCallbacks& leaf = dynamic_cast<const sTreeCallbacks&>(*sub_root.children[j]);
+
+            if( leaf.commWrkrs != MPI_COMM_NULL )
+            {
+//               nx += childchild.N;
+//               my += childchild.MY;
+//               mz += childchild.MZ;
+//               childchild.MYL = sub_root.MYL;
+//               childchild.myl_active = sub_root.myl_active;
+//               childchild.MZL = sub_root.MZL;
+//               childchild.mzl_active = sub_root.mzl_active;
+//            }
+//            else
+//            {
+//               assert( childchild.MYL == 0 );
+//               assert( childchild.myl_active == 0 );
+//               assert( childchild.MZL == 0 );
+//               assert( childchild.mzl_active == 0 );
+            }
+         }
+         sub_root.N = nx;
+         sub_root.MY = my;
+         sub_root.MZ = mz;
+
+      }
+      else
+      {
+         sub_root.N = sub_root.MY = sub_root.MZ = sub_root.MYL = sub_root.MZL = 0;
+         sub_root.nx_active = sub_root.my_active = sub_root.mz_active = sub_root.myl_active = sub_root.mzl_active = 0;
+      }
+
+   }
 }
 
 
@@ -792,176 +1013,30 @@ void sTreeCallbacks::splitTreeSquareRoot( const std::vector<int>& twoLinksStartB
    assert( commWrkrs != MPI_COMM_NULL );
    assert( !is_hierarchical_root );
 
-   assert( twoLinksStartBlockA.size() == twoLinksStartBlockC.size() );
-   assert( twoLinksStartBlockA.size() == children.size() );
+   const size_t n_old_leafs = children.size();
 
-   assert( rankMe == PIPS_MPIgetRank(commWrkrs) );
+   createSubcommunicatorsAndChildren( map_node_sub_root );
+   assert( map_node_sub_root.size() == n_old_leafs );
 
-   // assert commWrkrs is MPI_COMM_WORLD
-   assert( numProcs == PIPS_MPIgetSize(commWrkrs) );
+   std::vector<unsigned int> two_links_children_eq, two_links_children_ineq;
+   unsigned int two_links_root_eq{0}; unsigned int two_links_root_ineq{0};
 
-   const size_t n_leafs = children.size();
+   countTwoLinksForChildTrees(twoLinksStartBlockA, twoLinksStartBlockC, two_links_children_eq,
+         two_links_children_ineq, two_links_root_eq, two_links_root_ineq );
 
-   createSubcommunicatorsAndChildren( map_proc_subcomm, map_block_subcomm );
-   /* children should now be created and an additional layer in the tree should exist */
-   assert( map_proc_subcomm.size() == this->myProcs.size() );
-   assert( map_block_subcomm.size() == n_leafs );
-
-   this->is_hierarchical_inner = true;
-
-   /* count how many 2 links will stay at this */
-   int two_links_root_eq = 0;
-   int two_links_root_ineq = 0;
-   int two_links_children_eq_sum = 0;
-   int two_links_children_ineq_sum = 0;
-   std::vector<int> two_links_children_eq(children.size(), 0);
-   std::vector<int> two_links_children_ineq(children.size(), 0);
-
-   /* count two links for all new sub-communicators */
-   size_t block = 0;
-   for( size_t i = 0; i < children.size(); ++i )
-   {
-      sTreeCallbacks& child = dynamic_cast<sTreeCallbacks&>( *children[i] );
-
-      const std::vector<int>& child_procs = child.myProcs;
-      assert( is_sorted(child_procs.begin(), child_procs.end()) );
-
-      for( size_t j = 0; j < child.children.size(); ++j )
-      {
-         sTreeCallbacks& childchild = dynamic_cast<sTreeCallbacks&>(*child.children[i]);
-
-         /* do not allow splitting of inner nodes yet */
-         assert( childchild.children.size() == 0 );
-
-         if( childchild.children.size() == 0 )
-         {
-            /* assert - either my child or not assigned to me */
-            assert( childchild.commWrkrs == MPI_COMM_SELF || childchild.commWrkrs == MPI_COMM_NULL );
-
-            if( childchild.commWrkrs == MPI_COMM_NULL )
-            {
-               assert( childchild.MYL == 0 );
-               assert( childchild.MZL == 0 );
-            }
-            childchild.is_hierarchical_leaf = true;
-         }
-
-         assert( block < twoLinksStartBlockA.size() );
-         /* the two links from our last child will stay linking in the root node */
-         if( j == child.children.size() - 1 )
-         {
-            two_links_root_eq += twoLinksStartBlockA[block];
-            two_links_root_ineq += twoLinksStartBlockC[block];
-         }
-         else
-         {
-            two_links_children_eq_sum += twoLinksStartBlockA[block];
-            two_links_children_ineq_sum += twoLinksStartBlockC[block];
-            two_links_children_eq[i] += twoLinksStartBlockA[block];
-            two_links_children_ineq[i] += twoLinksStartBlockC[block];
-         }
-
-         ++block;
-      }
-   }
-
-   assert( std::accumulate(two_links_children_eq.begin(), two_links_children_eq.end(),
-         decltype(two_links_children_eq)::value_type(0)) == two_links_children_eq_sum );
-   assert( std::accumulate(two_links_children_ineq.begin(), two_links_children_ineq.end(),
-         decltype(two_links_children_ineq)::value_type(0)) == two_links_children_ineq_sum );
+   const unsigned int two_links_children_eq_sum = std::accumulate( two_links_children_eq.begin(), two_links_children_eq.end(), unsigned(0) );
+   const unsigned int two_links_children_ineq_sum = std::accumulate( two_links_children_ineq.begin(), two_links_children_ineq.end(), unsigned(0) );
 
    if( rankMe == 0 )
    {
-      std::cout << "Splitting " << two_links_children_eq_sum + two_links_root_eq <<
-            " equality two-links into " << two_links_root_eq << " root and " << two_links_children_eq_sum << " child links" << std::endl;
-      std::cout << "Splitting " << two_links_children_ineq_sum + two_links_root_ineq <<
-            " inequality two-links into " << two_links_root_ineq << " root and " << two_links_children_ineq_sum << " child links" << std::endl;
+      std::cout << "Splitting " << two_links_children_eq_sum + two_links_root_eq << " equality two-links into " << two_links_root_eq
+            << " root and " << two_links_children_eq_sum << " child links" << std::endl;
+      std::cout << "Splitting " << two_links_children_ineq_sum + two_links_root_ineq << " inequality two-links into " << two_links_root_ineq
+            << " root and " << two_links_children_ineq_sum << " child links" << std::endl;
    }
 
-   assert( block == n_leafs );
-
-   /* now set the linking sizes of all children and this */
-   this->myl_active -= two_links_children_eq_sum;
-   this->mzl_active -= two_links_children_ineq_sum;
-
-   /* recompute sizes for the children */
-   for( size_t i = 0; i < children.size(); ++i )
-   {
-      sTreeCallbacks& child = dynamic_cast<sTreeCallbacks&>(*children[i]);
-
-      child.MYL = two_links_children_eq[i];
-      child.myl_active = two_links_children_eq[i];
-
-      child.MZL = two_links_children_ineq[i];
-      child.mzl_active = two_links_children_ineq[i];
-
-      child.nx_active = 0;
-      child.my_active = 0;
-      child.mz_active = 0;
-      child.np = this->nx_active;
-
-      /* if we are part of the child we compute the sizes - else they get set to 0 */
-      if( isInVector(rankMe, child.myProcs) )
-      {
-         int nx = 0;
-         int my = 0;
-         int mz = 0;
-
-         for( size_t j = 0; j < child.children.size(); ++j )
-         {
-
-            sTreeCallbacks& childchild = dynamic_cast<sTreeCallbacks&>(*child.children[j]);
-            assert( childchild.myProcs.size() == 1 );
-            assert( isInVector( childchild.myProcs[0], child.myProcs ) );
-
-            if( childchild.commWrkrs == MPI_COMM_SELF )
-            {
-               assert( isInVector(rankMe, childchild.myProcs ) );
-               nx += childchild.N;
-               my += childchild.MY;
-               mz += childchild.MZ;
-               childchild.MYL = child.MYL;
-               childchild.myl_active = child.myl_active;
-               childchild.MZL = child.MZL;
-               childchild.mzl_active = child.mzl_active;
-            }
-            else
-            {
-               assert( childchild.MYL == 0 );
-               assert( childchild.myl_active == 0 );
-               assert( childchild.MZL == 0 );
-               assert( childchild.mzl_active == 0 );
-            }
-         }
-         child.N = nx;
-         child.MY = my;
-         child.MZ = mz;
-
-      }
-      else
-      {
-         child.N = child.MY = child.MZ = child.MYL = child.MZL = 0;
-         child.nx_active = child.my_active = child.mz_active = child.myl_active = child.mzl_active = 0;
-      }
-
-   }
-#ifndef NEDBUG
-   int nx = 0;
-   int my = 0;
-   int mz = 0;
-
-   for( size_t i = 0; i < children.size(); ++i )
-   {
-      sTreeCallbacks& child = dynamic_cast<sTreeCallbacks&>(*children[i]);
-      nx += child.N;
-      my += child.MY;
-      mz += child.MZ;
-   }
-
-   assert( this->N == nx + this->nx_active );
-   assert( this->MY == my + this->my_active );
-   assert( this->MZ == mz + this->mz_active );
-#endif
+   adjustSizesAfterSplit(two_links_children_eq, two_links_children_ineq, two_links_children_eq_sum, two_links_children_ineq_sum);
+   assertTreeStructureCorrect();
 }
 
 
@@ -980,9 +1055,7 @@ sTree* sTreeCallbacks::switchToHierarchicalTree( int nx_to_shave, int myl_to_sha
    assert( mzl_to_shave <= mzl_active );
 
    /* distributed preconditioner must be deactivated */
-   assert( rankZeroW == 0 );
-   assert( rankPrcnd == -1 );
-   assert( commP2ZeroW == MPI_COMM_NULL );
+   assert( !distributedPreconditionerActive() );
 
 //   this->splitTreeSquareRoot( twoLinksStartBlockA, twoLinksStartBlockC );
 
@@ -1049,7 +1122,7 @@ void sTreeCallbacks::splitMatrixAccordingToTree( StochGenMatrix& mat ) const
 
 void sTreeCallbacks::splitVectorAccordingToTree( StochVector& vec ) const
 {
-   assert( map_block_subcomm.size() == vec.children.size() );
+   assert( map_node_sub_root.size() == vec.children.size() );
 
    std::vector<StochVector*> sub_roots(this->children.size());
 

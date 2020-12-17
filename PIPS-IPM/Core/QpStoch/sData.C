@@ -1614,8 +1614,8 @@ void sData::getLinkConsSplitPermutations(std::vector<unsigned int>& perm_A, std:
    assert( linkStartBlockIdC.size() >= static_cast<size_t>(n_global_links_ineq_after_split + n_global_ineq_linking_conss) );
 
    int last_map_block = -1;
-   const std::vector<unsigned int>& map_block_subcomm = dynamic_cast<const sTreeCallbacks*>(stochNode)->getMapBlockSubcomms();
-
+   const std::vector<unsigned int>& map_block_subcomm = dynamic_cast<const sTreeCallbacks*>(stochNode)->getMapBlockSubTrees();
+   assert( false && "TODO: check..");
    {
       size_t pos_local_twolinks_A = 0;
       const size_t end_local_twolinks_A = static_cast<size_t>(linkStartBlockIdA.size() - n_global_links_eq_after_split - n_global_eq_linking_conss);
@@ -1909,15 +1909,17 @@ sResiduals* sData::getResidsUnperm(const sResiduals& resids, const sData& unperm
    const std::vector<unsigned int> perm_inv_link_cons_eq = this->getLinkConsEqPermInv();
    const std::vector<unsigned int> perm_inv_link_cons_ineq = this->getLinkConsIneqPermInv();
 
+   /* when using the hierarchical approach the unpermute is done in collapsHierarchicalStructure already */
+   const bool do_not_permut_bounds = is_hierarchy_root ? true : false;
 
    if( perm_inv_link_vars.size() != 0 )
-      unperm_resids->permuteVec0Entries( perm_inv_link_vars, true );
+      unperm_resids->permuteVec0Entries( perm_inv_link_vars, do_not_permut_bounds );
 
    if( perm_inv_link_cons_eq.size() != 0 )
       unperm_resids->permuteEqLinkingEntries( perm_inv_link_cons_eq );
 
    if( perm_inv_link_cons_ineq.size() != 0 )
-      unperm_resids->permuteIneqLinkingEntries( perm_inv_link_cons_ineq, true );
+      unperm_resids->permuteIneqLinkingEntries( perm_inv_link_cons_ineq, do_not_permut_bounds );
 
    return unperm_resids;
 }
