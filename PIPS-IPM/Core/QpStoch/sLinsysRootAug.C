@@ -65,9 +65,31 @@ static void biCGStabCommunicateStatus(int flag, int it)
 sLinsysRootAug::sLinsysRootAug(sFactory * factory_, sData * prob_)
   : sLinsysRoot(factory_, prob_), CtDC(nullptr)
 { 
-
    if( pips_options::getBoolParameter( "HIERARCHICAL" ) )
       assert( false && "should not end up here");
+
+   assert(locmyl >= 0 && locmzl >= 0);
+
+   n_solvers = 1;
+   n_threads_solvers = PIPSgetnOMPthreads();
+
+   createSolversAndKKts(data);
+
+   createReducedRhss();
+}
+
+sLinsysRootAug::sLinsysRootAug(sFactory* factory_,
+		          sTree* tree_,
+			       sData* prob_,
+			       OoqpVector* dd_, 
+			       OoqpVector* dq_,
+			       OoqpVector* nomegaInv_,
+			       OoqpVector* rhs_)
+  : sLinsysRoot(factory_, tree_, prob_, dd_, dq_, nomegaInv_, rhs_), CtDC(nullptr)
+{ 
+   assert( pips_options::getBoolParameter( "HIERARCHICAL" ) );
+   assert(locmyl >= 0 && locmzl >= 0);
+   assert( computeBlockwiseSC );
 
    static bool printed = false;
    const int n_omp_threads = PIPSgetnOMPthreads();
@@ -82,60 +104,24 @@ sLinsysRootAug::sLinsysRootAug(sFactory * factory_, sData * prob_)
       n_threads_solvers = 1;
    }
 
-   if( computeBlockwiseSC )
+   if( PIPS_MPIgetRank() == 0 && !printed )
    {
-      if( PIPS_MPIgetRank() == 0 && !printed )
-      {
-         printed = true;
-         std::cout << "Using " << n_solvers << " solvers in parallel (with "
+      printed = true;
+      std::cout << "Using " << n_solvers << " solvers in parallel (with "
             << n_threads_solvers << " threads each) for root SC computations - sLinsysRootAug\n";
-      }
    }
 
-   assert(locmyl >= 0 && locmzl >= 0);
+   createSolversAndKKts(data);
 
-   problems_blocked[0].reset( createKKT(prob_) );
-   kkt = problems_blocked[0].get();
-
-   solvers_blocked[0].reset( createSolver(prob_, kkt) );
-   solver = solvers_blocked[0].get();
-
-   redRhs = new SimpleVector(locnx + locmy + locmz + locmyl + locmzl);
-   redRhs->setToZero();
-}
-
-sLinsysRootAug::sLinsysRootAug(sFactory* factory_,
-		          sTree* tree_,
-			       sData* prob_,
-			       OoqpVector* dd_, 
-			       OoqpVector* dq_,
-			       OoqpVector* nomegaInv_,
-			       OoqpVector* rhs_)
-  : sLinsysRoot(factory_, tree_, prob_, dd_, dq_, nomegaInv_, rhs_), CtDC(nullptr)
-{ 
-   if( pips_options::getBoolParameter( "HIERARCHICAL" ) )
-      assert(locmyl >= 0 && locmzl >= 0);
-   else
-      assert(locmyl == 0 && locmzl == 0);
-
-   problems_blocked[0].reset( createKKT(prob_) );
-   kkt = problems_blocked[0].get();
-
-   solvers_blocked[0].reset( createSolver(prob_, kkt) );
-   solver = solvers_blocked[0].get();
-
-   redRhs = new SimpleVector(locnx + locmy + locmz + locmyl + locmzl );
-   redRhs->setToZero();
+   createReducedRhss();
 }
 
 sLinsysRootAug::~sLinsysRootAug()
 {
-  if(CtDC) delete CtDC;
-  delete redRhs;
+   if(CtDC) delete CtDC;
 }
 
-SymMatrix* 
-sLinsysRootAug::createKKT(sData* prob)
+SymMatrix* sLinsysRootAug::createKKT(sData* prob) const
 {
    const int n = locnx + locmy + locmyl + locmzl;
 
@@ -147,13 +133,9 @@ sLinsysRootAug::createKKT(sData* prob)
          std::cout << "sLinsysRootAug: getSchurCompMaxNnz " << prob->getSchurCompMaxNnz() << "\n";
 
       if( usePrecondDist )
-      {
          sparsekkt = prob->createSchurCompSymbSparseUpperDist(childrenProperStart, childrenProperEnd);
-      }
       else
-      {
          sparsekkt = prob->createSchurCompSymbSparseUpper();
-      }
 
       assert(sparsekkt->size() == n);
 
@@ -165,75 +147,115 @@ sLinsysRootAug::createKKT(sData* prob)
    }
 }
 
+void sLinsysRootAug::createReducedRhss()
+{
+   assert( n_solvers >= 1);
 
-DoubleLinearSolver* sLinsysRootAug::createSolver(sData* prob, SymMatrix* kktmat_)
+   reduced_rhss_blocked.resize(n_solvers);
+
+   #pragma omp parallel num_threads(n_solvers)
+   {
+      const int id = omp_get_thread_num();
+
+      reduced_rhss_blocked[id].reset( new SimpleVector(locnx + locmy + locmz + locmyl + locmzl) );
+      reduced_rhss_blocked[id]->setToZero();
+   }
+
+   redRhs = reduced_rhss_blocked[0].get();
+}
+
+
+void sLinsysRootAug::createSolversAndKKts(sData* prob)
 {
    const int my_rank = PIPS_MPIgetRank(mpiComm);
 
    const SolverType solver_root = pips_options::getSolverRoot();
    static bool printed = false;
 
+   assert( n_solvers >= 1 );
+
+   kkt = createKKT(prob);
+
+   solvers_blocked.resize(n_solvers);
+   problems_blocked.resize(n_solvers);
+
    if( hasSparseKkt )
    {
-      SparseSymMatrix* kktmat = dynamic_cast<SparseSymMatrix*>(kktmat_);
-
       if( !printed && 0 == my_rank )
          std::cout << "Using " << solver_root << " for summed Schur complement - sLinsysRootAug\n";
       printed = true;
-      if( solver_root == SolverType::SOLVER_MUMPS )
+
+      #pragma omp parallel num_threads(n_solvers)
       {
+         omp_set_num_threads(n_threads_solvers);
+         const int id = omp_get_thread_num();
+
+         if( id == 0 )
+            problems_blocked[id].reset( kkt );
+         else
+            problems_blocked[id].reset( new SparseSymMatrix( dynamic_cast<SparseSymMatrix&>(*kkt) ) );
+
+         SparseSymMatrix* kktmat = dynamic_cast<SparseSymMatrix*>(problems_blocked[id].get());
+
+         if( solver_root == SolverType::SOLVER_MUMPS )
+         {
 #ifdef WITH_MUMPS
-         return new MumpsSolverRoot(mpiComm, kktmat, allreduce_kkt);
+            solvers_blocked[id].reset( new MumpsSolverRoot(mpiComm, kktmat, allreduce_kkt) );
 #endif
-      }
-      else if( solver_root == SolverType::SOLVER_PARDISO )
-      {
+         }
+         else if( solver_root == SolverType::SOLVER_PARDISO )
+         {
 #ifdef WITH_PARDISO
-         return new PardisoProjectIndefSolver(kktmat, allreduce_kkt);
+            solvers_blocked[id].reset( new PardisoProjectIndefSolver(kktmat, allreduce_kkt) );
 #endif
-      }
-      else if( solver_root == SolverType::SOLVER_MKL_PARDISO )
-      {
+         }
+         else if( solver_root == SolverType::SOLVER_MKL_PARDISO )
+         {
 #ifdef WITH_MKL_PARDISO
-         return new PardisoMKLIndefSolver(kktmat, allreduce_kkt);
+            solvers_blocked[id].reset( new PardisoMKLIndefSolver(kktmat, allreduce_kkt) );
 #endif
-      }
-      else if( solver_root == SolverType::SOLVER_MA57 )
-      {
+         }
+         else if( solver_root == SolverType::SOLVER_MA57 )
+         {
 #ifdef WITH_MA57
-         return new Ma57SolverRoot(kktmat, allreduce_kkt, mpiComm);
+            solvers_blocked[id].reset( new Ma57SolverRoot(kktmat, allreduce_kkt, mpiComm) );
 #endif
-      }
-      else
-      {
-         assert( solver_root == SolverType::SOLVER_MA27 );
+         }
+         else
+         {
+            assert( solver_root == SolverType::SOLVER_MA27 );
 #ifdef WITH_MA27
-         return new Ma27SolverRoot(kktmat, "sLinsysRootAug", allreduce_kkt, mpiComm);
+            solvers_blocked[id].reset( new Ma27SolverRoot(kktmat, "sLinsysRootAug", allreduce_kkt, mpiComm) );
 #endif
+         }
       }
    }
    else
    {
+      assert( n_solvers == 1 );
+
       const SolverTypeDense solver = pips_options::getSolverDense();
-      DenseSymMatrix* kktmat = dynamic_cast<DenseSymMatrix*>(kktmat_);
+      DenseSymMatrix* kktmat = dynamic_cast<DenseSymMatrix*>(kkt);
 
       if( !printed && 0 == my_rank )
          std::cout << "Using LAPACK dsytrf and " << solver << " for dense summed Schur complement - sLinsysRootAug\n";
       printed = true;
 
+      problems_blocked[0].reset( kktmat );
+
       if( solver == SolverTypeDense::SOLVER_DENSE_SYM_INDEF )
-         return new DeSymIndefSolver(kktmat);
+         solvers_blocked[0].reset( new DeSymIndefSolver(kktmat) );
       else if( solver == SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT )
-         return new DeSymIndefSolver2(kktmat, locnx);
+         solvers_blocked[0].reset( new DeSymIndefSolver2(kktmat, locnx) );
       else
       {
          assert( solver == SolverTypeDense::SOLVER_DENSE_SYM_PSD );
-         return new DeSymPSDSolver(kktmat);
+         solvers_blocked[0].reset( new DeSymPSDSolver(kktmat) );
       }
    }
 
-   assert( false && "Cannot end up here.. ");
-   return nullptr;
+   kkt = problems_blocked[0].get();
+   solver = solvers_blocked[0].get();
 }
 
 #ifdef TIMING
@@ -602,82 +624,82 @@ void sLinsysRootAug::Ltsolve( sData *prob, OoqpVector& x )
 
 
 extern int gLackOfAccuracy;
-void sLinsysRootAug::solveReduced( sData *prob, SimpleVector& b)
-{
-  int myRank; MPI_Comm_rank(mpiComm, &myRank);
-  assert( false && "old method never used");
-#ifdef TIMING
-  t_start=MPI_Wtime();
-  troot_total=tchild_total=tcomm_total=0.0; 
-#endif
-
-  assert(locnx+locmy+locmz == b.length());
-  SimpleVector& r = (*redRhs);
-  assert(r.length() <= b.length());
-  SparseGenMatrix& C = prob->getLocalD();
-
-  ///////////////////////////////////////////////////////////////////////
-  // LOCAL SOLVE
-  ///////////////////////////////////////////////////////////////////////
- 
-  ///////////////////////////////////////////////////////////////////////
-  // b=[b1;b2;b3] is a locnx+locmy+locmz vector 
-  // the new rhs should be 
-  //           r = [b1-C^T*(zDiag)^{-1}*b3; b2]
-  ///////////////////////////////////////////////////////////////////////
-
-  r.copyFromArray(b.elements()); //will copy only as many elems as r has
-
-  // aliases to parts (no mem allocations)
-  SimpleVector r3(&r[locnx+locmy], locmz); //r3 is used as a temp
-                                           //buffer for b3
-  SimpleVector r2(&r[locnx],       locmy);
-  SimpleVector r1(&r[0],           locnx);
-
-  ///////////////////////////////////////////////////////////////////////
-  // compute r1 = b1 - C^T*(zDiag)^{-1}*b3
-  ///////////////////////////////////////////////////////////////////////
-  if(locmz>0) {
-    assert(r3.length() == zDiag->length());
-    r3.componentDiv(*zDiag);//r3 is a copy of b3
-    C.transMult(1.0, r1, -1.0, r3);
-  }
-  ///////////////////////////////////////////////////////////////////////
-  // r contains all the stuff -> solve for it
-  ///////////////////////////////////////////////////////////////////////
-  if( innerSCSolve == 0 ) {
-    // Option 1. - solve with the factors
-    solver->Dsolve(r);
-  } else if( innerSCSolve == 1 ) {
-    // Option 2 - solve with the factors and perform iter. ref.
-    solveWithIterRef(prob, r);
-  } else {
-    assert( innerSCSolve == 2 );
-    // Option 3 - use the factors as preconditioner and apply BiCGStab
-    solveWithBiCGStab(prob, r);
-  }
-
-  ///////////////////////////////////////////////////////////////////////
-  // r is the sln to the reduced system
-  // the sln to the aug system should be 
-  //      x = [r1; r2;  (zDiag)^{-1} * (b3-C*r1);
-  ///////////////////////////////////////////////////////////////////////
-  SimpleVector b1(&b[0],           locnx);
-  SimpleVector b2(&b[locnx],       locmy);
-  SimpleVector b3(&b[locnx+locmy], locmz);
-  b1.copyFrom(r1);
-  b2.copyFrom(r2);
-
-  if(locmz>0) {
-    C.mult(1.0, b3, -1.0, r1);
-    b3.componentDiv(*zDiag);
-  }
-#ifdef TIMING
-  if( myRank == 0 && innerSCSolve >= 1 )
-    cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
-	 << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << endl;
-#endif
-}
+//void sLinsysRootAug::solveReduced( sData *prob, SimpleVector& b)
+//{
+//  int myRank; MPI_Comm_rank(mpiComm, &myRank);
+//  assert( false && "old method never used");
+//#ifdef TIMING
+//  t_start=MPI_Wtime();
+//  troot_total=tchild_total=tcomm_total=0.0;
+//#endif
+//
+//  assert(locnx+locmy+locmz == b.length());
+//  SimpleVector& r = (*redRhs);
+//  assert(r.length() <= b.length());
+//  SparseGenMatrix& C = prob->getLocalD();
+//
+//  ///////////////////////////////////////////////////////////////////////
+//  // LOCAL SOLVE
+//  ///////////////////////////////////////////////////////////////////////
+//
+//  ///////////////////////////////////////////////////////////////////////
+//  // b=[b1;b2;b3] is a locnx+locmy+locmz vector
+//  // the new rhs should be
+//  //           r = [b1-C^T*(zDiag)^{-1}*b3; b2]
+//  ///////////////////////////////////////////////////////////////////////
+//
+//  r.copyFromArray(b.elements()); //will copy only as many elems as r has
+//
+//  // aliases to parts (no mem allocations)
+//  SimpleVector r3(&r[locnx+locmy], locmz); //r3 is used as a temp
+//                                           //buffer for b3
+//  SimpleVector r2(&r[locnx],       locmy);
+//  SimpleVector r1(&r[0],           locnx);
+//
+//  ///////////////////////////////////////////////////////////////////////
+//  // compute r1 = b1 - C^T*(zDiag)^{-1}*b3
+//  ///////////////////////////////////////////////////////////////////////
+//  if(locmz>0) {
+//    assert(r3.length() == zDiag->length());
+//    r3.componentDiv(*zDiag);//r3 is a copy of b3
+//    C.transMult(1.0, r1, -1.0, r3);
+//  }
+//  ///////////////////////////////////////////////////////////////////////
+//  // r contains all the stuff -> solve for it
+//  ///////////////////////////////////////////////////////////////////////
+//  if( innerSCSolve == 0 ) {
+//    // Option 1. - solve with the factors
+//    solver->Dsolve(r);
+//  } else if( innerSCSolve == 1 ) {
+//    // Option 2 - solve with the factors and perform iter. ref.
+//    solveWithIterRef(prob, r);
+//  } else {
+//    assert( innerSCSolve == 2 );
+//    // Option 3 - use the factors as preconditioner and apply BiCGStab
+//    solveWithBiCGStab(prob, r);
+//  }
+//
+//  ///////////////////////////////////////////////////////////////////////
+//  // r is the sln to the reduced system
+//  // the sln to the aug system should be
+//  //      x = [r1; r2;  (zDiag)^{-1} * (b3-C*r1);
+//  ///////////////////////////////////////////////////////////////////////
+//  SimpleVector b1(&b[0],           locnx);
+//  SimpleVector b2(&b[locnx],       locmy);
+//  SimpleVector b3(&b[locnx+locmy], locmz);
+//  b1.copyFrom(r1);
+//  b2.copyFrom(r2);
+//
+//  if(locmz>0) {
+//    C.mult(1.0, b3, -1.0, r1);
+//    b3.componentDiv(*zDiag);
+//  }
+//#ifdef TIMING
+//  if( myRank == 0 && innerSCSolve >= 1 )
+//    cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
+//	 << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << endl;
+//#endif
+//}
 
 void sLinsysRootAug::solveReducedLinkCons( sData *prob, SimpleVector& b_vec)
 {
@@ -738,7 +760,7 @@ void sLinsysRootAug::solveReducedLinkCons( sData *prob, SimpleVector& b_vec)
    if( innerSCSolve == 0 )
    {
       // Option 1. - solve with the factors
-      solver->Dsolve(rhs_short);
+      solver->solveSynchronized(rhs_short);
    }
    else if( innerSCSolve == 1 )
    {
@@ -781,6 +803,125 @@ void sLinsysRootAug::solveReducedLinkCons( sData *prob, SimpleVector& b_vec)
        << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << "\n";
 #endif
 }
+
+void sLinsysRootAug::solveReducedLinkConsBlocked( sData* data, DenseGenMatrix& rhs_mat_transp, int rhs_start, int n_rhs )
+{
+#ifdef TIMING
+   t_start = MPI_Wtime();
+   troot_total = tchild_total = tcomm_total = 0.0;
+#endif
+
+   assert( n_solvers >= 1 );
+   int m, length_rhs; rhs_mat_transp.getSize( m, length_rhs);
+
+   assert(locmyl >= 0 && locmzl >= 0);
+   assert(locnx + locmy + locmz + locmyl + locmzl == length_rhs);
+
+   ///////////////////////////////////////////////////////////////////////
+   // LOCAL SOLVE WITH SCHUR COMPLEMENT and set of buffer rhs
+   ///////////////////////////////////////////////////////////////////////
+   SparseGenMatrix &C = data->getLocalD();
+
+   #pragma omp parallel for schedule(dynamic, 1) num_threads(n_solvers)
+   for( int rhs_i = rhs_start; rhs_i < rhs_start + n_rhs; ++rhs_i )
+   {
+      omp_set_num_threads(n_threads_solvers);
+      const int id = omp_get_thread_num();
+      assert( rhs_i < m );
+
+
+      double *rhs_reduced = reduced_rhss_blocked[id]->elements();
+      assert( reduced_rhss_blocked[id]->length() >= length_rhs );
+
+      SimpleVector b_vec( rhs_mat_transp[rhs_i], length_rhs );
+      double *b = b_vec.elements();
+
+      ///////////////////////////////////////////////////////////////////////
+      // b = [b1; b2; b3; b4; b5] is a locnx + locmy + locmz + locmyl + locmz vector
+      // the new rhs should be
+      //           r = [b1-C^T*(zDiag)^{-1}*b3; b2; b4; b5]
+      ///////////////////////////////////////////////////////////////////////
+      //copy all elements from b into r except for the the residual values corresponding to z0 = b3
+      // copy b1, b2
+      std::copy(b, b + locnx + locmy, rhs_reduced);
+      // copy b4, b5
+      std::copy(b + locnx + locmy + locmz, b + locnx + locmy + locmz + locmyl + locmzl, rhs_reduced + locnx + locmy);
+      // copy b3 to the end - used as buffer for reduction computations
+      std::copy(b + locnx + locmy, b + locnx + locmy + locmz, rhs_reduced + locnx + locmy + locmyl + locmzl);
+      // rhs_reduced now : [ b1; b2; b4; b5; b3]
+      // alias to r1 part (no mem allocations)
+      SimpleVector rhs1(rhs_reduced, locnx);
+      SimpleVector b3(rhs_reduced + locnx + locmy + locmyl + locmzl, locmz);
+
+      ///////////////////////////////////////////////////////////////////////
+      // compute r1 = b1 - C^T * (zDiag)^{-1} * b3
+      ///////////////////////////////////////////////////////////////////////
+      // if we have C part
+      if( locmz > 0 )
+      {
+         assert(b3.length() == zDiag->length());
+         b3.componentDiv(*zDiag);
+         C.transMult(1.0, rhs1, -1.0, b3);
+      }
+
+      ///////////////////////////////////////////////////////////////////////
+      // rhs_reduced now contains all components -> solve for it
+      ///////////////////////////////////////////////////////////////////////
+
+      // we do not need the last locmz elements of r since they were buffer only
+      SimpleVector rhs_short(rhs_reduced, locnx + locmy + locmyl + locmzl);
+
+      if( innerSCSolve == 0 )
+      {
+         // Option 1. - solve with the factors
+         solvers_blocked[id]->Dsolve(rhs_short);
+      }
+      else if( innerSCSolve == 1 )
+      {
+         PIPS_MPIabortIf( true, "innserSCSolve 1 not supported for parallel SC computations .. TODO");
+         // Option 2 - solve with the factors and perform iter. ref.
+         solveWithIterRef(data, rhs_short);
+      }
+      else
+      {
+         PIPS_MPIabortIf( true, "innserSCSolve 2 not supported for parallel SC computations .. TODO");
+         assert(innerSCSolve == 2);
+         // Option 3 - use the factors as preconditioner and apply BiCGStab
+         solveWithBiCGStab(data, rhs_short);
+      }
+
+      ///////////////////////////////////////////////////////////////////////
+      // rhs_small is now the solution to the reduced system
+      // the solution to the augmented system can now be computed as
+      //      x = [rhs1; rhs2; zDiag^{-1} * (b3 - C * r1); rhs3; rhs4]
+      ///////////////////////////////////////////////////////////////////////
+
+      // copy the solution components and calculate r3
+      // copy rhs1 and rhs2
+      std::copy(rhs_reduced, rhs_reduced + locnx + locmy, b);
+      // compute x3
+      if( locmz > 0 )
+      {
+         SimpleVector rhs1(rhs_reduced, locnx);
+         SimpleVector b3(b + locnx + locmy, locmz);
+         C.mult(1.0, b3, -1.0, rhs1);
+         b3.componentDiv(*zDiag);
+      }
+
+      // copy rhs3 and rhs4
+      std::copy(rhs_reduced + locnx + locmy,
+            rhs_reduced + locnx + locmy + locmyl + locmzl,
+            b + locnx + locmy + locmz);
+   }
+#ifdef TIMING
+   // TODO
+  if( myRank == 0 && innerSCSolve >= 1 )
+    std::cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
+       << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << "\n";
+#endif
+
+}
+
 
 /** Ht should be either Ft or Gt */
 void sLinsysRootAug::addLinkConsBlock0Matrix( sData *prob, SparseGenMatrix& Ht, int nHtOffsetCols,
@@ -1009,6 +1150,7 @@ void sLinsysRootAug::SCmult( double beta, SimpleVector& rxy,
 
 void sLinsysRootAug::solveWithIterRef( sData *prob, SimpleVector& r)
 {
+   assert( false && " TODO : not sure if working correctly...");
   SimpleVector r2(&r[locnx],       locmy);
   SimpleVector r1(&r[0],           locnx);
 
@@ -1159,6 +1301,7 @@ void sLinsysRootAug::solveWithIterRef( sData *prob, SimpleVector& r)
 
 void sLinsysRootAug::solveWithBiCGStab( sData *prob, SimpleVector& b)
 {
+   assert( false && "TODO: not sure if working correctly");
   int n = b.length();
 
   const int maxit=75; //500
@@ -1900,59 +2043,55 @@ void sLinsysRootAug::finalizeKKTdense(sData* prob, Variables* vars)
 
 void sLinsysRootAug::DsolveHierarchyBorder( DenseGenMatrix& rhs_mat_transp )
 {
-   /* b holds all rhs in transposed form - C part from schu complement is already missing in b */
+   /* b holds all rhs in transposed form - C part from schur complement is already missing in b */
    const int my_rank = PIPS_MPIgetRank( mpiComm );
 
 #ifdef TIMING
    // TODO
 #endif
-  assert(locmyl >= 0 && locmzl >= 0);
+   assert(locmyl >= 0 && locmzl >= 0);
 
-  int m,n; rhs_mat_transp.getSize(m, n);
-  assert( locnx + locmy + locmz + locmyl + locmzl == n );
+   int m,n; rhs_mat_transp.getSize(m, n);
+   assert( locnx + locmy + locmz + locmyl + locmzl == n );
 
-  /* for every right hand side one of the processes now does the SC solve operation and puts it at the corresponding
-   * position in b
-   * Every process has to do n_rhs / n_procs right hand sides while the first few might have to solve with one additional one
-   */
+   /* for every right hand side one of the processes now does the SC solve operation and puts it at the corresponding
+    * position in b
+    * Every process has to do n_rhs / n_procs right hand sides while the first few might have to solve with one additional one
+    */
 
-  const int size = PIPS_MPIgetSize( mpiComm );
-  const int n_blockrhs = static_cast<int>( m / size );
-  const int leftover = m % size;
+   const int size = PIPS_MPIgetSize( mpiComm );
+   const int n_blockrhs = static_cast<int>( m / size );
+   const int leftover = m % size;
 
-  const int n_rhs = (my_rank < leftover ) ? n_blockrhs + 1 : n_blockrhs;
-  const int rhs_start = my_rank < leftover ? (n_blockrhs + 1) * my_rank :
-        (n_blockrhs + 1) * leftover + (my_rank - leftover) * n_blockrhs;
+   const int n_rhs = (my_rank < leftover ) ? n_blockrhs + 1 : n_blockrhs;
+   const int rhs_start = my_rank < leftover ? (n_blockrhs + 1) * my_rank :
+         (n_blockrhs + 1) * leftover + (my_rank - leftover) * n_blockrhs;
 
-  // TODO : also parallelize via omp and many schur complement solvers...
-  for( int rhs_i = 0; rhs_i < rhs_start; ++rhs_i )
-  {
-     SimpleVector b( rhs_mat_transp[rhs_i], n );
-     b.setToZero();
-  }
+   #pragma omp parallel for schedule(dynamic, 1)
+   for( int rhs_i = 0; rhs_i < rhs_start; ++rhs_i )
+   {
+      SimpleVector b( rhs_mat_transp[rhs_i], n );
+      b.setToZero();
+   }
 
-  for( int rhs_i = rhs_start; rhs_i < rhs_start + n_rhs; ++rhs_i )
-  {
-     assert( rhs_i < m );
-     assert( !data->isHierarchieRoot() );
+   assert( rhs_start < m );
+   assert( rhs_start + n_rhs <= m );
 
-     // create alias
-     SimpleVector b( rhs_mat_transp[rhs_i], n );
-     solveReducedLinkCons( data, b );
-  }
+   solveReducedLinkConsBlocked( data, rhs_mat_transp, rhs_start, n_rhs );
 
-  for( int rhs_i = rhs_start + n_rhs; rhs_i < m; ++rhs_i )
-  {
-     SimpleVector b( rhs_mat_transp[rhs_i], n );
-     b.setToZero();
-  }
+   #pragma omp parallel for schedule(dynamic, 1)
+   for( int rhs_i = rhs_start + n_rhs; rhs_i < m; ++rhs_i )
+   {
+      SimpleVector b( rhs_mat_transp[rhs_i], n );
+      b.setToZero();
+   }
 
-  if( iAmDistrib )
-  {
-     int m, n;
-     rhs_mat_transp.getSize(m, n);
-     submatrixAllReduceFull(&rhs_mat_transp, 0, 0, m, n, mpiComm);
-  }
+   if( iAmDistrib )
+   {
+      int m, n;
+      rhs_mat_transp.getSize(m, n);
+      submatrixAllReduceFull(&rhs_mat_transp, 0, 0, m, n, mpiComm);
+   }
 }
 
 /* solve own linear system with border data
