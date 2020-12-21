@@ -136,5 +136,5 @@ else()
    
    add_executable(gmschk Drivers/gmspips/gmspipschk.cpp Drivers/gmspips/gmspipsio.c ${GAMSDIR}/apifiles/C/api/gmomcc.c ${GAMSDIR}/apifiles/C/api/gevmcc.c ${GAMSDIR}/apifiles/C/api/gdxcc.c)
    target_include_directories(gmschk PUBLIC ${GAMSDIR}/apifiles/C/api/ Drivers/gmspips/)
-   target_link_libraries(gmschk PRIVATE dl)
+   target_link_libraries(gmschk PRIVATE dl PRIVATE OpenMP::OpenMP_CXX)
 endif(BUILD_GDX_SOURCE)
