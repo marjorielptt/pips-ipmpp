@@ -14,25 +14,26 @@
 
 #include "mpi.h"
 
+class sTreeCallbacks;
+
 class sTree
 {
  public:
-  virtual ~sTree();
-
-  int NumberOfChildren() const { return children.size(); }
-
   // global sizes are still local to each MPI process - they just sum all local data
   virtual void computeGlobalSizes() = 0;
   void getGlobalSizes(long long& n, long long& my, long long& mz);
 
   void assignProcesses( MPI_Comm comm = MPI_COMM_WORLD);
 
+  StochNodeResourcesMonitor resMon;
+  static StochIterateResourcesMonitor iterMon;
+
+  virtual ~sTree();
  protected:
+
   void assignProcesses( MPI_Comm, vector<int>&);
 
- public:
   MPI_Comm commWrkrs{ MPI_COMM_NULL };
-  MPI_Comm myOldMpiComm{ MPI_COMM_NULL }; //workers only
   std::vector<int> myProcs, myOldProcs;
 
   MPI_Comm commP2ZeroW{MPI_COMM_NULL};   // preconditioner (rank P+1) and special (rank 0) worker
@@ -54,8 +55,6 @@ class sTree
   /* global number of all processes available */
   static int numProcs;
 
-  StochNodeResourcesMonitor resMon;
-  static StochIterateResourcesMonitor iterMon;
 
 protected:
   bool is_hierarchical_root = false;
@@ -72,41 +71,34 @@ public:
   bool balanceLoadPrecond();
 
   void getSyncInfo(int myRank, int& syncNeeded, int& sendOrRecv, int& toFromCPU );
-  void syncPrimalVector(StochVector& vec) const;
-  void syncDualYVector(StochVector& vec) const;
-  void syncDualZVector(StochVector& vec) const;
-  void syncStochVector(StochVector& vec) const;
 
-  void syncStochGenMatrix(StochGenMatrix& mat) const;
-  void syncStochSymMatrix(StochSymMatrix& mat) const;
+  virtual StochSymMatrix* createQ() const = 0;
+  virtual StochVector* createc() const = 0;
 
-  virtual StochSymMatrix*   createQ() const = 0;
-  virtual StochVector*      createc() const = 0;
+  virtual StochVector* createxlow()  const = 0;
+  virtual StochVector* createixlow() const = 0;
+  virtual StochVector* createxupp()  const = 0;
+  virtual StochVector* createixupp() const = 0;
 
-  virtual StochVector*      createxlow()  const = 0;
-  virtual StochVector*      createixlow() const = 0;
-  virtual StochVector*      createxupp()  const = 0;
-  virtual StochVector*      createixupp() const = 0;
+  virtual StochGenMatrix* createA() const = 0;
+  virtual StochVector* createb() const = 0;
 
 
-  virtual StochGenMatrix*   createA() const = 0;
-  virtual StochVector*      createb() const = 0;
+  virtual StochGenMatrix* createC() const = 0;
+  virtual StochVector* createclow()  const = 0;
+  virtual StochVector* createiclow() const = 0;
+  virtual StochVector* createcupp()  const = 0;
+  virtual StochVector* createicupp() const = 0;
 
+  StochVector* newPrimalVector(bool empty = false) const;
+  StochVector* newDualYVector(bool empty = false)  const;
+  StochVector* newDualZVector(bool empty = false)  const;
 
-  virtual StochGenMatrix*   createC() const = 0;
-  virtual StochVector*      createclow()  const = 0;
-  virtual StochVector*      createiclow() const = 0;
-  virtual StochVector*      createcupp()  const = 0;
-  virtual StochVector*      createicupp() const = 0;
+  StochVector* newRhs();
 
-  StochVector*      newPrimalVector() const;
-  StochVector*      newDualYVector()  const;
-  StochVector*      newDualZVector()  const;
-  StochVector*      newPrimalVectorEmpty() const;
-  StochVector*      newDualYVectorEmpty()  const;
-  StochVector*      newDualZVectorEmpty()  const;
-
-  StochVector*      newRhs();
+  const std::vector<sTree*>& getChildren() const { return children; };
+  int nChildren() const { return children.size(); }
+  MPI_Comm getCommWorkers() const { return commWrkrs; };
 
   int innerSize(int which) const;
   virtual int nx() const = 0;
@@ -133,25 +125,7 @@ public:
 
   int isInVector(int elem, const vector<int>& vec) const;
 public:
-#ifdef STOCH_TESTING
-  void displayProcessInfo(int onWhichRank=0);
-  void displayProcessInfo(char* tab);
-  void runTestNGP();
-  void displayExecTimes(int onWhichRank=0);
-  void displayExecTimes(char* szTabbing);
-
-  void displayVectorVsTreeStructure(StochVector& stVec, int rank, char* szTab);
-  void displayVectorVsTreeStructure(StochVector& stVec, int rank);
-
-  void displayMatVsTreeStructure(StochGenMatrix& stVec, int myRank, char* tab);
-  void displayMatVsTreeStructure(StochGenMatrix& stVec, int myRank);
-
-  void displayMatVsTreeStructure(StochSymMatrix& stVec, int myRank, char* tab);
-  void displayMatVsTreeStructure(StochSymMatrix& stVec, int myRank);
-#endif
-//to be called after assignProcesses
-  virtual void loadLocalSizes() = 0;
-
+  //to be called after assignProcesses
   bool isHierarchicalRoot() const { return is_hierarchical_root; };
   bool isHierarchicalInner() const { return is_hierarchical_inner; };
 
@@ -165,6 +139,8 @@ public:
         const std::vector<int>& twoLinksStartBlockC ) = 0;
   virtual sTree * collapseHierarchicalTree() = 0;
 
+private:
+  friend sTreeCallbacks;
 };
 
 #endif 

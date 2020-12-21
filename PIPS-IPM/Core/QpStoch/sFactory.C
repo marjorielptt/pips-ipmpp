@@ -61,7 +61,7 @@ class Ma57Solver;
 
 
 sFactory::sFactory( StochInputTree* inputTree, MPI_Comm comm)
-  : QpGen(0,0,0), tree( new sTreeCallbacks(inputTree) ), data(nullptr), resid(nullptr), linsys(nullptr), m_tmTotal(0.0)
+  : tree( new sTreeCallbacks(inputTree) )
 {
   //decide how the CPUs are assigned
   tree->assignProcesses(comm);
@@ -71,13 +71,10 @@ sFactory::sFactory( StochInputTree* inputTree, MPI_Comm comm)
   tree->getGlobalSizes(nx, my, mz);
 }
 
-sFactory::sFactory()
-  : QpGen( 0,0,0 ), tree(nullptr), data(nullptr), resid(nullptr), linsys(nullptr), m_tmTotal(0.0)
-{ };
-
 sFactory::~sFactory()
 {
-  if(tree) delete tree;
+   if(tree)
+      delete tree;
 }
 
 sLinsysLeaf* sFactory::newLinsysLeaf(sData* prob,
@@ -174,15 +171,6 @@ sLinsysLeaf* sFactory::newLinsysLeaf(sData* prob,
 }
 
 
-#ifdef TIMING
-#define TIM t = MPI_Wtime();
-#define REP(s) t = MPI_Wtime()-t;if (p) printf("makeData: %s took %f sec\n",s,t);
-#else
-#define TIM
-#define REP(s)
-#endif
-
-
 void dumpaug(int nx, SparseGenMatrix &A, SparseGenMatrix &C) {
 
     long long my, mz, nx_1, nx_2;
@@ -238,75 +226,40 @@ void dumpaug(int nx, SparseGenMatrix &A, SparseGenMatrix &C) {
 
 }
 
-Data * sFactory::makeData()
+Data* sFactory::makeData()
 {
 #ifdef TIMING
-  double t2=MPI_Wtime();
-  int mype; MPI_Comm_rank(tree->commWrkrs,&mype);
+   double t2 = MPI_Wtime();
 #endif
 
-  // use the tree to get the data from user and to create OOQP objects
+   StochGenMatrixHandle A(tree->createA());
+   StochVectorHandle b(tree->createb());
 
-  //TIM;
-  StochGenMatrixHandle     A( tree->createA() );
-  //REP("A");
-  //TIM;
-  StochVectorHandle        b( tree->createb() );
-  //REP("b");
-  //TIM;
-  StochGenMatrixHandle     C( tree->createC() );
-  //REP("C");
-  //TIM;
-  StochVectorHandle     clow( tree->createclow()  );
-  //REP("clow");
-  //TIM;
-  StochVectorHandle    iclow( tree->createiclow() );
-  //REP("iclow");
-  //TIM;
-  StochVectorHandle     cupp( tree->createcupp()  );
-  //REP("cupp");
-  //TIM;
-  StochVectorHandle    icupp( tree->createicupp() );
-  //REP("icupp");
+   StochGenMatrixHandle C(tree->createC());
+   StochVectorHandle clow(tree->createclow());
+   StochVectorHandle iclow(tree->createiclow());
+   StochVectorHandle cupp(tree->createcupp());
+   StochVectorHandle icupp(tree->createicupp());
 
-  //dumpaug(((sTreeImpl*)tree)->nx(), *(A->children[1]->Amat), *(C->children[1]->Amat));
+   StochSymMatrixHandle Q(tree->createQ());
+   StochVectorHandle c(tree->createc());
 
-  //TIM;
-  StochSymMatrixHandle     Q( tree->createQ() );
-  //REP("Q");
-  //TIM;
-  StochVectorHandle        c( tree->createc() );
-  //REP("c");
-  //TIM;
-  StochVectorHandle     xlow( tree->createxlow()  );
-  //REP("xlow");
-  //TIM;
-  StochVectorHandle    ixlow( tree->createixlow() );
-  //REP("ixlow");
-  //TIM;
-  StochVectorHandle     xupp( tree->createxupp()  );
-  //REP("xupp");
-  //TIM;
-  StochVectorHandle    ixupp( tree->createixupp() );
-  //REP("ixupp");
+   StochVectorHandle xlow(tree->createxlow());
+   StochVectorHandle ixlow(tree->createixlow());
+   StochVectorHandle xupp(tree->createxupp());
+   StochVectorHandle ixupp(tree->createixupp());
 
 #ifdef TIMING
-  MPI_Barrier(tree->commWrkrs);
-  t2 = MPI_Wtime() - t2;
-  if (mype == 0) {
-    cout << "IO second part took " << t2 << " sec\n";
-  }
+   MPI_Barrier( tree->getCommWrkrs() );
+   t2 = MPI_Wtime() - t2;
+   if ( PIPS_MPIgetRank(tree->getCommWorkers() == 0) )
+         std::cout << "IO second part took " << t2 << " sec\n";
 #endif
 
-
-  data = new sData( tree,
-		    c, Q,
-		    xlow, ixlow, ixlow->numberOfNonzeros(),
-		    xupp, ixupp, ixupp->numberOfNonzeros(),
-		    A, b,
-		    C, clow, iclow, iclow->numberOfNonzeros(),
-		    cupp, icupp, icupp->numberOfNonzeros());
-  return data;
+   data = new sData(tree, c, Q, xlow, ixlow, ixlow->numberOfNonzeros(), xupp,
+         ixupp, ixupp->numberOfNonzeros(), A, b, C, clow, iclow,
+         iclow->numberOfNonzeros(), cupp, icupp, icupp->numberOfNonzeros());
+   return data;
 }
 
 // TODO adjust this for hierarchical approach
@@ -341,13 +294,11 @@ Variables* sFactory::makeVariables( Data * prob_in )
 Residuals* sFactory::makeResiduals( Data * prob_in )
 {
   sData* prob = dynamic_cast<sData*>(prob_in);
-  resid =  new sResiduals(tree,
-			  prob->ixlow, prob->ixupp,
-			  prob->iclow, prob->icupp);
+  resid =  new sResiduals( tree, prob->ixlow, prob->ixupp, prob->iclow, prob->icupp);
   return resid;
 }
 
-LinearSystem* sFactory::makeLinsys( Data * prob_in )
+LinearSystem* sFactory::makeLinsys( Data* )
 {
    if( pips_options::getBoolParameter( "HIERARCHICAL" ) )
       linsys = newLinsysRootHierarchical();
@@ -355,18 +306,6 @@ LinearSystem* sFactory::makeLinsys( Data * prob_in )
       linsys = newLinsysRoot();
 
    return linsys;
-}
-
-void sFactory::joinRHS( OoqpVector& rhs_in, const OoqpVector& rhs1_in,
-			  const OoqpVector& rhs2_in, const OoqpVector& rhs3_in ) const
-{
-  assert(0 && "not implemented here");
-}
-
-void sFactory::separateVars( OoqpVector& x_in, OoqpVector& y_in,
-			OoqpVector& z_in, const OoqpVector& vars_in ) const
-{
-  assert(0 && "not implemented here");
 }
 
 void sFactory::iterateStarted()
@@ -381,23 +320,14 @@ void sFactory::iterateEnded()
   tree->stopMonitors();
 
   if(tree->balanceLoad()) {
-//    // balance needed
-//    data->sync();
-//
-//    for(size_t i=0; i< registeredVars.size(); i++)
-//      registeredVars[i]->sync();
-//
-//    resid->sync();
-//
-//    linsys->sync();
-
     printf("Should not get here! OMG OMG OMG\n");
   }
   //logging and monitoring
   iterTmMonitor.recIterateTm_stop();
   m_tmTotal += iterTmMonitor.tmIterate;
 
-  if(tree->rankMe==tree->rankZeroW) {
+  if( PIPS_MPIgetRank() == 0 )
+  {
 #ifdef TIMING
     extern double g_iterNumber;
     printf("TIME %g SOFAR %g ITER %d\n", iterTmMonitor.tmIterate, m_tmTotal, (int)g_iterNumber);
@@ -405,83 +335,4 @@ void sFactory::iterateEnded()
     //printf("ITERATION WALLTIME: iter=%g  Total=%g\n", iterTmMonitor.tmIterate, m_tmTotal);
 #endif
   }
-}
-
-void sFactory::writeProblemToStream(ostream& out, bool printRhs) const{
-	int rank;
-	MPI_Comm_rank(tree->commWrkrs, &rank);
-	int world_size;
-	MPI_Comm_size(tree->commWrkrs, &world_size);
-	bool iAmDistrib = (world_size>1);
-
-	if (!iAmDistrib) {
-		out << "--------- Matrix A --------- " << endl;
-		data->A->writeToStreamDense(out);
-		if (printRhs) {
-			out << "--------- Rhs b --------- " << endl;
-			data->bA->writeToStream(out);
-		}
-		out << "--------- Matrix C --------- " << endl;
-		data->C->writeToStreamDense(out);
-		if (printRhs) {
-			out << "--------- Rhs clow --------- " << endl;
-			data->bl->writeToStream(out);
-			out << "--------- Rhs cupp --------- " << endl;
-			data->bu->writeToStream(out);
-		}
-	}
-	else {	// distributed case
-		int token;
-
-		if (rank == 0) {
-			out << "--------- Matrix A --------- " << endl;
-			token = 2;
-		}
-		data->A->writeToStreamDense(out);
-		if (rank == world_size - 1) {
-			MPI_Send(&token, 1, MPI_INT, 0, 1, tree->commWrkrs);
-		}
-
-		if (printRhs) {
-			if (rank == 0) {
-				MPI_Recv(&token, 1, MPI_INT, (world_size - 1), 1, tree->commWrkrs, MPI_STATUS_IGNORE);
-				out << "---------- Rhs b ----------- " << endl;
-				data->bA->writeToStream(out);
-			}
-			if (rank == world_size - 1) {
-				MPI_Send(&token, 1, MPI_INT, 0, 1, tree->commWrkrs);
-			}
-		}
-		if (rank == 0) {
-			MPI_Recv(&token, 1, MPI_INT, (world_size - 1), 1, tree->commWrkrs, MPI_STATUS_IGNORE);
-			out << "--------- Matrix C --------- " << endl;
-		}
-		data->C->writeToStreamDense(out);
-		if (rank == world_size - 1) {
-			MPI_Send(&token, 1, MPI_INT, 0, 2, tree->commWrkrs);
-		}
-		if (printRhs) {
-			if (rank == 0) {
-				MPI_Recv(&token, 1, MPI_INT, (world_size - 1), 1, tree->commWrkrs, MPI_STATUS_IGNORE);
-				out << "---------- Rhs clow ----------- " << endl;
-				// todo: verify if bl is clow
-				data->bl->writeToStream(out);
-			}
-			if (rank == world_size - 1) {
-				MPI_Send(&token, 1, MPI_INT, 0, 1, tree->commWrkrs);
-			}
-			if (rank == 0) {
-				MPI_Recv(&token, 1, MPI_INT, (world_size - 1), 1, tree->commWrkrs, MPI_STATUS_IGNORE);
-				out << "---------- Rhs cupp ----------- " << endl;
-				// todo: verify if bu is cupp
-				data->bu->writeToStream(out);
-			}
-			if (rank == world_size - 1) {
-				MPI_Send(&token, 1, MPI_INT, 0, 1, tree->commWrkrs);
-			}
-		}
-
-	}
-
-
 }

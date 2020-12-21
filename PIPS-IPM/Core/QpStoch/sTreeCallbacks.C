@@ -56,11 +56,6 @@ sTreeCallbacks::sTreeCallbacks(InputNode* data_)
       numProcs = PIPS_MPIgetSize();
 }
 
-void sTreeCallbacks::loadLocalSizes()
-{
-  //already in data structure
-}
-
 void sTreeCallbacks::switchToPresolvedData()
 {
    assert(!is_hierarchical_root || ( false && "cannot be used with hierarchical data" ) );
@@ -162,9 +157,9 @@ void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMa
    const SimpleVector* const myVecSimpleLink = dynamic_cast<const SimpleVector*>(myVec.vecl);
    const SimpleVector* const mzVecSimpleLink = dynamic_cast<const SimpleVector*>(mzVec.vecl);
 
-   N_INACTIVE = nxVecSimple.n;
-   MY_INACTIVE = myVecSimple.n;
-   MZ_INACTIVE = mzVecSimple.n;
+   N_INACTIVE = nxVecSimple.length();
+   MY_INACTIVE = myVecSimple.length();
+   MZ_INACTIVE = mzVecSimple.length();
 
    nx_inactive = N_INACTIVE;
    my_inactive = MY_INACTIVE;
@@ -173,7 +168,7 @@ void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMa
    if( myVecSimpleLink != nullptr )
    {
       assert(np == -1);
-      MYL_INACTIVE = myVecSimpleLink->n;
+      MYL_INACTIVE = myVecSimpleLink->length();
       myl_inactive = MYL_INACTIVE;
    }
    else
@@ -184,7 +179,7 @@ void sTreeCallbacks::initPresolvedData(const StochSymMatrix& Q, const StochGenMa
    if( mzVecSimpleLink != nullptr )
    {
       assert(np == -1);
-      MZL_INACTIVE = mzVecSimpleLink->n;
+      MZL_INACTIVE = mzVecSimpleLink->length();
       mzl_inactive = MZL_INACTIVE;
    }
    else
@@ -232,16 +227,16 @@ void sTreeCallbacks::writeSizes( std::ostream& sout ) const
    MPI_Barrier(commWrkrs);
    if( myRank == 0 )
    {
-      sout << "N          : "  <<  N           << "\n";
-      sout << "MY         : "  <<  MY          << "\n";
-      sout << "MZ         : "  <<  MZ          << "\n";
-      sout << "MYL        : "  <<  MYL         << "\n";
-      sout << "MZL        : "  <<  MZL         << "\n";
-      sout << "nx_active  : "  <<  nx_active    << "\n";
-      sout << "my_active  : "  <<  my_active    << "\n";
-      sout << "mz_active  : "  <<  mz_active    << "\n";
-      sout << "myl_active : "  <<  myl_active   << "\n";
-      sout << "mzl_active : "  <<  mzl_active   << "\n";
+      sout << "N          : " << N << "\n";
+      sout << "MY         : " << MY << "\n";
+      sout << "MZ         : " << MZ << "\n";
+      sout << "MYL        : " << MYL << "\n";
+      sout << "MZL        : " << MZL << "\n";
+      sout << "nx_active  : " << nx_active << "\n";
+      sout << "my_active  : " << my_active << "\n";
+      sout << "mz_active  : " << mz_active << "\n";
+      sout << "myl_active : " << myl_active << "\n";
+      sout << "mzl_active : " << mzl_active << "\n";
    }
 
 
@@ -357,14 +352,7 @@ void sTreeCallbacks::assertTreeStructureCorrect() const
       assert( sTree::isInVector(rankMe, myProcs) );
 
       if( children.size() == 0 )
-      {
-//         assert( mzl_active == 0 );
-//         assert( myl_active == 0 );
-//         assert( MYL == 0 );
-//         assert( MZL == 0 );
-
          assert( np != -1 );
-      }
       else
       {
          int nx_children = 0;
@@ -381,16 +369,24 @@ void sTreeCallbacks::assertTreeStructureCorrect() const
 
             assert( child->MYL <= MYL );
             assert( child->MZL <= MZL );
-            myl_children += child->MYL;
-            mzl_children += child->MZL;
-
+            if( this->is_hierarchical_inner || this->is_hierarchical_root )
+            {
+               myl_children += child->MYL;
+               mzl_children += child->MZL;
+            }
+            else
+            {
+               assert( child->MYL == MYL );
+               assert( child->MZL == MZL );
+            }
          }
 
          assert( N == nx_children + nx_active );
          assert( MY == my_children + my_active );
          assert( MYL == myl_children + myl_active );
          assert( MZ == mz_children + mz_active );
-         assert( MZL == mzl_children + mzl_active );
+         if( this->is_hierarchical_inner || this->is_hierarchical_root )
+            assert( MZL == mzl_children + mzl_active );
       }
 
    }
@@ -446,7 +442,7 @@ StochGenMatrix* sTreeCallbacks::createMatrix( TREE_SIZE MY, TREE_SIZE MYL, DATA_
    {
       data->*nnzBmat = 0;
 
-      if( data->*fnnzBlmat > 0 )
+      if( data->*fnnzBlmat != nullptr )
       {
          // populate B with A's data B_0 is the A_0 from the theoretical form; also fill Bl
          // (i.e. the first block of linking constraints)
@@ -477,7 +473,7 @@ StochGenMatrix* sTreeCallbacks::createMatrix( TREE_SIZE MY, TREE_SIZE MYL, DATA_
       if( data->*nnzBmat < 0 )
          (data->*fnnzBmat)(data->user_data, data->id, &(data->*nnzBmat));
 
-      if( data->fnnzBl > 0 )
+      if( data->fnnzBl != nullptr )
       {
          A = new StochGenMatrix(this->*MY, N,
                data->*m_ABmat, np, data->*nnzAmat,
@@ -991,6 +987,7 @@ void sTreeCallbacks::adjustSizesAfterSplit( const std::vector<unsigned int>& two
 //               assert( childchild.myl_active == 0 );
 //               assert( childchild.MZL == 0 );
 //               assert( childchild.mzl_active == 0 );
+//            leaf.np = nx;
             }
          }
          sub_root.N = nx;
@@ -1041,7 +1038,7 @@ void sTreeCallbacks::splitTreeSquareRoot( const std::vector<int>& twoLinksStartB
 
 
 sTree* sTreeCallbacks::switchToHierarchicalTree( int nx_to_shave, int myl_to_shave, int mzl_to_shave,
-      const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC )
+      const std::vector<int>& /*twoLinksStartBlockA*/, const std::vector<int>& /*twoLinksStartBlockC*/ )
 {
    assert( !is_hierarchical_root );
    assert( np == -1 );
@@ -1107,14 +1104,14 @@ sTree* sTreeCallbacks::collapseHierarchicalTree()
    return collapseDenseBorder();
 }
 
-void sTreeCallbacks::splitMatrixAccordingToTree( StochSymMatrix& mat ) const
+void sTreeCallbacks::splitMatrixAccordingToTree( StochSymMatrix& /*mat*/ ) const
 {
 
    assert( false && "TODO : implement " );
 
 }
 
-void sTreeCallbacks::splitMatrixAccordingToTree( StochGenMatrix& mat ) const
+void sTreeCallbacks::splitMatrixAccordingToTree( StochGenMatrix& /*mat*/ ) const
 {
    assert( false && "TODO : implement " );
 

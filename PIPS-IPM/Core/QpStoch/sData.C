@@ -1345,7 +1345,7 @@ void sData::writeMPSColumns(ostream& out)
    SparseGenMatrix& CSparseTrans = dynamic_cast<SparseGenMatrix*>(CStoch.Bmat)->getTranspose();
 
    SimpleVector* gSimple = dynamic_cast<SimpleVector*>(gStoch.vec);
-   n = gSimple->n;
+   n = gSimple->length();
 
    std::stringstream sstmCol;
    std::stringstream sstmRow;
@@ -1446,7 +1446,7 @@ void sData::writeMPSColumns(ostream& out)
    for( size_t it = 0; it < children.size(); it++ )
    {
       SimpleVector* gSimple = dynamic_cast<SimpleVector*>(gStoch.children[it]->vec);
-      n = gSimple->n;
+      n = gSimple->length();
 
       for( int col = 0; col<n; col++ )
       {
@@ -1575,7 +1575,7 @@ sData::createChildren()
   StochVector& icuppSt = dynamic_cast<StochVector&>(*icupp); 
   
   for(size_t it=0; it<gSt.children.size(); it++) {
-    AddChild(new sData(stochNode->children[it],
+    AddChild(new sData(stochNode->getChildren()[it],
 	       gSt.children[it], QSt.children[it],
 	       xlowSt.children[it], ixlowSt.children[it], nxlow,
 	       xuppSt.children[it], ixuppSt.children[it], nxupp,
@@ -1738,7 +1738,7 @@ void sData::splitDataAccordingToTree( const sTreeCallbacks& tree )
 sData* sData::switchToHierarchicalData( const sTree* tree )
 {
    assert( tree->isHierarchicalRoot() );
-   assert( tree->children.size() == 1 );
+   assert( tree->nChildren() == 1 );
 
 //   this->splitDataAccordingToTree( dynamic_cast<const sTreeCallbacks&>(*tree->children[0]) );
 
@@ -1830,7 +1830,7 @@ sData* sData::switchToHierarchicalData( const sTree* tree )
    hierarchical_top->useLinkStructure = false;
 
    hierarchical_top->children.push_back(this);
-   stochNode = tree->children[0];
+   stochNode = tree->getChildren()[0];
 
    // TODO: implement recursive layering of linear system
    //   this->splitIntoMultiple();
@@ -1843,17 +1843,17 @@ sData* sData::switchToHierarchicalData( const sTree* tree )
 
 void sData::permuteLinkingCons(const std::vector<unsigned int>& permA, const std::vector<unsigned int>& permC)
 {
-   assert( permutationIsValid(linkConsPermutationA) );
-   assert( permutationIsValid(linkConsPermutationC) );
+   assert( permutationIsValid(permA) );
+   assert( permutationIsValid(permC) );
    assert( !is_hierarchy_root );
 
-   dynamic_cast<StochGenMatrix&>(*A).permuteLinkingCons(linkConsPermutationA);
-   dynamic_cast<StochGenMatrix&>(*C).permuteLinkingCons(linkConsPermutationC);
-   dynamic_cast<StochVector&>(*bA).permuteLinkingEntries(linkConsPermutationA);
-   dynamic_cast<StochVector&>(*bl).permuteLinkingEntries(linkConsPermutationC);
-   dynamic_cast<StochVector&>(*bu).permuteLinkingEntries(linkConsPermutationC);
-   dynamic_cast<StochVector&>(*iclow).permuteLinkingEntries(linkConsPermutationC);
-   dynamic_cast<StochVector&>(*icupp).permuteLinkingEntries(linkConsPermutationC);
+   dynamic_cast<StochGenMatrix&>(*A).permuteLinkingCons(permA);
+   dynamic_cast<StochGenMatrix&>(*C).permuteLinkingCons(permC);
+   dynamic_cast<StochVector&>(*bA).permuteLinkingEntries(permA);
+   dynamic_cast<StochVector&>(*bl).permuteLinkingEntries(permC);
+   dynamic_cast<StochVector&>(*bu).permuteLinkingEntries(permC);
+   dynamic_cast<StochVector&>(*iclow).permuteLinkingEntries(permC);
+   dynamic_cast<StochVector&>(*icupp).permuteLinkingEntries(permC);
 }
 
 void sData::permuteLinkingVars(const std::vector<unsigned int>& perm)
@@ -1861,13 +1861,13 @@ void sData::permuteLinkingVars(const std::vector<unsigned int>& perm)
    assert( permutationIsValid(linkVarsPermutation) );
    assert( !is_hierarchy_root );
 
-   dynamic_cast<StochGenMatrix&>(*A).permuteLinkingVars(linkVarsPermutation);
-   dynamic_cast<StochGenMatrix&>(*C).permuteLinkingVars(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*g).permuteVec0Entries(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*bux).permuteVec0Entries(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*blx).permuteVec0Entries(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*ixupp).permuteVec0Entries(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*ixlow).permuteVec0Entries(linkVarsPermutation);
+   dynamic_cast<StochGenMatrix&>(*A).permuteLinkingVars(perm);
+   dynamic_cast<StochGenMatrix&>(*C).permuteLinkingVars(perm);
+   dynamic_cast<StochVector&>(*g).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*bux).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*blx).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*ixupp).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*ixlow).permuteVec0Entries(perm);
 }
 
 sVars* sData::getVarsUnperm(const sVars& vars, const sData& unpermData) const
@@ -1900,7 +1900,7 @@ sResiduals* sData::getResidsUnperm(const sResiduals& resids, const sData& unperm
    sResiduals* unperm_resids = new sResiduals(resids);
 
    if( is_hierarchy_root )
-      unperm_resids->collapseHierarchicalStructure( unpermData.stochNode, unpermData.ixlow, unpermData.ixupp, unpermData.iclow, unpermData.icupp );
+      unperm_resids->collapseHierarchicalStructure( unpermData.ixlow, unpermData.ixupp, unpermData.iclow, unpermData.icupp );
 
    assert( unperm_resids->children.size() == unpermData.children.size() );
 
@@ -1985,8 +1985,8 @@ void sData::activateLinkStructureExploitation()
    }
 #endif
 
-   linkStartBlockLengthsA = get2LinkLengthsVec(linkStartBlockIdA, stochNode->children.size());
-   linkStartBlockLengthsC = get2LinkLengthsVec(linkStartBlockIdC, stochNode->children.size());
+   linkStartBlockLengthsA = get2LinkLengthsVec(linkStartBlockIdA, stochNode->nChildren());
+   linkStartBlockLengthsC = get2LinkLengthsVec(linkStartBlockIdC, stochNode->nChildren());
 
    printLinkConsStats();
    printLinkVarsStats();
@@ -2806,41 +2806,6 @@ void sData::cleanUpPresolvedData(const StochVectorBase<int>& rowNnzVecA, const S
    mclow = iclow_stoch.numberOfNonzeros();
    mcupp = icupp_stoch.numberOfNonzeros();
 }
-
-void
-sData::sync()
-{
-
-   destroyChildren();
-
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*g));
-
-//   int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-//   printf("vec -----------------------------------------------------\n");sleep(myRank+1);  
-//   stochNode->displayVectorVsTreeStructure(dynamic_cast<StochVector&>(*g), myRank);
-//   printf("vec done ----------------------\n"); usleep(10000);
-
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*blx));
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*ixlow));
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*bux));
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*ixupp));
-   stochNode->syncDualYVector(dynamic_cast<StochVector&>(*bA));
-   stochNode->syncDualZVector(dynamic_cast<StochVector&>(*bl));
-   stochNode->syncDualZVector(dynamic_cast<StochVector&>(*bu));
-   stochNode->syncDualZVector(dynamic_cast<StochVector&>(*iclow));
-   stochNode->syncDualZVector(dynamic_cast<StochVector&>(*icupp));
-
-   stochNode->syncStochSymMatrix(dynamic_cast<StochSymMatrix&>(*Q));
-   stochNode->syncStochGenMatrix(dynamic_cast<StochGenMatrix&>(*A));
-
-   //sleep(myRank);printf("A mat------------------------------------------------\n");
-   //stochNode->displayMatVsTreeStructure(dynamic_cast<StochGenMatrix&>(*A), myRank);
-
-   stochNode->syncStochGenMatrix(dynamic_cast<StochGenMatrix&>(*C));
-
-   createChildren();
-}
-
 
 void sData::initDistMarker(int blocksStart, int blocksEnd)
 {

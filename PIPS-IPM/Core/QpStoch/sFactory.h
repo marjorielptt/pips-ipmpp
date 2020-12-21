@@ -25,21 +25,17 @@ class sLinsysLeaf;
 
 #include "StochResourcesMonitor.h"
 
-class sFactory : public QpGen {
- public:
-//  sFactory( stochasticInput&, MPI_Comm comm = MPI_COMM_WORLD );
+class sFactory : public QpGen
+{
+   public:
 
-  /** This is a obsolete constructor since it uses sTreeCallbacks to create
-   *   data objects
-   */
-  sFactory( StochInputTree*, MPI_Comm comm = MPI_COMM_WORLD );
+      sFactory( StochInputTree*, MPI_Comm comm = MPI_COMM_WORLD );
 
- protected:
-  sFactory();
+   protected:
+      sFactory() = default;
+      ~sFactory() override;
 
  public:
-
-  virtual ~sFactory();
 
   virtual Data* makeData();
   virtual Residuals * makeResiduals( Data * prob_in );
@@ -47,16 +43,17 @@ class sFactory : public QpGen {
   virtual LinearSystem* makeLinsys( Data * prob_in );
 
   virtual sLinsysRoot* newLinsysRootHierarchical() { assert( 0 && "not implemented here" ); return nullptr; }
-  virtual Data* switchToHierarchicalData( Data* prob_in ) { assert( 0 && "not implemented here" ); return nullptr; }
+  virtual Data* switchToHierarchicalData( Data* /*prob_in*/ ) { assert( 0 && "not implemented here" ); return nullptr; }
 
   virtual void collapseHierarchicalTree() { assert( 0 && "not implemented here" ); }
 
 
-  void joinRHS( OoqpVector& rhs_in, const OoqpVector& rhs1_in,
-			const OoqpVector& rhs2_in, const OoqpVector& rhs3_in ) const override;
+  void joinRHS( OoqpVector&, const OoqpVector&, const OoqpVector&, const OoqpVector&) const override
+  { assert(0 && "not implemented here"); };
 
-  void separateVars( OoqpVector& x_in, OoqpVector& y_in,
-	      OoqpVector& z_in, const OoqpVector& vars_in ) const override;
+
+  void separateVars( OoqpVector&, OoqpVector&, OoqpVector&, const OoqpVector& ) const override
+  { assert(0 && "not implemented here"); };
 
   virtual sLinsysRoot* newLinsysRoot() = 0;
   virtual sLinsysRoot* newLinsysRoot(sData* prob, sTree* tree_,
@@ -68,20 +65,19 @@ class sFactory : public QpGen {
 				     OoqpVector* nomegaInv, OoqpVector* rhs);
 
 
-  sTree * tree;
-  sData * data;
+  sTree * tree{};
+  sData * data{};
 
   virtual void iterateStarted();
   virtual void iterateEnded();
-  void writeProblemToStream(ostream& out, bool printRhs) const;
 
-  sResiduals *resid;
-  vector<sVars*> registeredVars;
+  sResiduals *resid{};
+  std::vector<sVars*> registeredVars;
 
-  sLinsysRoot* linsys;
+  sLinsysRoot* linsys{};
 
   StochIterateResourcesMonitor iterTmMonitor;
-  double m_tmTotal;
+  double m_tmTotal{0.0};
 };
 
 #endif

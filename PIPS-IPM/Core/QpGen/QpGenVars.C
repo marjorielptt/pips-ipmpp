@@ -83,6 +83,7 @@ QpGenVars::QpGenVars( LinearAlgebraPackage * la,
   SpReferTo( iclow, iclow_in );
   SpReferTo( icupp, icupp_in );
 
+  assert( false && "Not used anymore");
   nx = nx_;
   my = my_;
   mz = mz_;
@@ -173,7 +174,7 @@ QpGenVars::QpGenVars( const QpGenVars& vars) : Variables(vars)
    nComplementaryVariables = mclow + mcupp + nxlow + nxupp;
 }
 
-double QpGenVars::getAverageDistanceToBoundForConvergedVars( const Data& data, double tol ) const
+double QpGenVars::getAverageDistanceToBoundForConvergedVars( const Data&, double tol ) const
 {
    assert( 0 < tol );
 
