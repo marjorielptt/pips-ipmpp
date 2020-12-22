@@ -1,8 +1,10 @@
 #!/bin/sh
 module purge
 ml use $PROJECT_chbu25/software/modules
-ml GAMS MA27/1.0.0-intel MC30/1.0.0-intel METIS/4.0.3-intel #Intel/2020.2.254-GCC-9.3.0
+ml GAMS MA27/1.0.0-intel MA57/3.10.0-ips MC30/1.0.0-intel METIS/4.0.3-intel
 ml Intel ParaStationMPI Boost imkl CMake
+
+ml 2>&1 | tee module_list.out
 
 cmake -DCMAKE_C_COMPILER=icc \
       -DCMAKE_CXX_COMPILER=icpc \
