@@ -74,10 +74,10 @@
       </parameter>
 
       <parameter name="blockwise_config" mode="python">
-	"SC_COMPUTE_BLOCKWISE true bool" if "${blockwise}" else ""
+	"SC_COMPUTE_BLOCKWISE true bool" if "${pips_mode}" == "blockwise" else ""
       </parameter>
       <parameter name="precondition_config" mode="python">
-	"PRECONDITION_DISTRIBUTED false bool" if "${blockwise}" else ""
+	"PRECONDITION_DISTRIBUTED false bool" if "${pips_mode}" == "blockwise" else ""
       </parameter>
 
       <parameter name="s512"></parameter>
