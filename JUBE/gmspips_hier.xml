@@ -4,7 +4,17 @@
     <comment>stage 2020</comment>
 
     <!--
-	-t ...ToDo: add tag infos
+        -t ips
+        -t gps
+
+        -t sall
+            -t s512
+            -t s1024
+	-t allmode
+           -t normal
+            -t block
+            -t hier
+
 	-t v2: simple version 2 
     -->
 
@@ -41,11 +51,11 @@
       <parameter name="exe_file" type="string">${pips_src}/build/gmspips</parameter>
 
       <parameter name="normal"></parameter>
-      <parameter name="normal" tag="normal">normal</parameter>
+      <parameter name="normal" tag="normal|allmode">normal</parameter>
       <parameter name="blockwise"></parameter>
-      <parameter name="blockwise" tag="block">blockwise</parameter>
+      <parameter name="blockwise" tag="block|allmode">blockwise</parameter>
       <parameter name="hierarchical"></parameter>
-      <parameter name="hierarchical" tag="hier">hierarchical</parameter>
+      <parameter name="hierarchical" tag="hier|allmode">hierarchical</parameter>
       <parameter name="pips_mode" mode="python">",".join([i for i in "${normal} ${blockwise} ${hierarchical}".split(" ") if len(i) > 0])</parameter>
       <parameter name="gmspips_param" mode="python">
         {"normal":       "scaleGeo presolve stepLp",
@@ -59,17 +69,17 @@
       <parameter name="solver_file">PIPSIPMpp.opt</parameter>
       <parameter name="s" type="int" mode="python">
         {"normal":       0,
-         "blockwise":    0,
-         "hierarchical": "0,1"}.get("${pips_mode}","999")
+         "blockwise":    "1,2",
+         "hierarchical": "0,1,2,3"}.get("${pips_mode}","999")
       </parameter>
       <parameter name="leaf" type="int" mode="python">
         {"normal":       0,
-         "blockwise":    0,
+         "blockwise":    [1,1,3,3][$s],
          "hierarchical": [1,1,3,3][$s]}.get("${pips_mode}","999")
       </parameter>
       <parameter name="root" type="int" mode="python">
         {"normal":       0,
-         "blockwise":    0,
+         "blockwise":    [1,3,3,1][$s],
          "hierarchical": [1,3,3,1][$s]}.get("${pips_mode}","999")
       </parameter>
 
@@ -81,9 +91,9 @@
       </parameter>
 
       <parameter name="s512"></parameter>
-      <parameter name="s512" tag="s512">s512</parameter>
+      <parameter name="s512" tag="s512|sall">s512</parameter>
       <parameter name="s1024"></parameter>
-      <parameter name="s1024" tag="s1024">s1024</parameter>
+      <parameter name="s1024" tag="s1024|sall">s1024</parameter>
       <parameter name="instance" mode="python">",".join([i for i in "${s512} ${s1024}".split(" ") if len(i) > 0])</parameter>
       <parameter name="nbregions" type="int" mode="python"> 
 	{"s512":  "20",
@@ -147,12 +157,23 @@
 
     
     <parameterset name="systemParameter" init_with="platform.xml">
-      <parameter name="i">6</parameter>  <!--0,1,2,3,4,5, -->
-      <parameter name="i" tag="s512">5</parameter>  <!--0,1,2,3,4,5, -->
-      <parameter name="nodes" type="int" mode="python">[1,2,4,8,16,32,64][$i]</parameter>
-      <parameter name="taskspernode" type="int" mode="python">[16,16,16,16,16,16,16][$i]</parameter>
-      <parameter name="threadspertask" type="int" mode="python">[2,2,2,2,2,2,2][$i]</parameter>
-      <parameter name="timelimit">00:15:00</parameter>
+      <parameter name="i" type="int" mode="python">
+        {"s512":  1,
+         "s1024": 1}.get("${instance}","999")
+      </parameter>
+      <parameter name="nodes" type="int" mode="python">
+        {"s512":  [32,64][$i],
+         "s1024": [64,128][$i]}.get("${instance}","-1")
+      </parameter>
+      <parameter name="taskspernode" type="int" mode="python">
+        {"s512":  [16,8][$i],
+         "s1024": [16,8][$i]}.get("${instance}","-1")
+      </parameter>
+      <parameter name="threadspertask" type="int" mode="python">
+        {"s512":  [2,4][$i],
+         "s1024": [2,4][$i]}.get("${instance}","999")
+      </parameter>
+      <parameter name="timelimit">00:10:00</parameter>
       <parameter name="queue">batch</parameter>
       <parameter name="env">${load_modules}</parameter>
       <parameter name="measurement">time -p</parameter>
@@ -227,7 +248,7 @@
     <!-- create a result table-->
     <result>
       <use>analyse_time</use>
-      <table name="runtime" style="pretty" sort="nodes,taskspernode">
+      <table name="runtime" style="pretty" sort="nodes,taskspernode,pips_mode,leaf,root">
         <column>nodes</column>
         <column title="TpN">taskspernode</column>
         <column title="TpT">threadspertask</column>
@@ -237,6 +258,7 @@
 	<column title="nbr">nbregions</column>
 	<column title="res">resolution</column>
         <column title="mod">modules</column>
+	<column>pips_mode</column>
 	<column>leaf</column>
 	<column>root</column>
 	<column title="runtime">runtime_sec</column>
