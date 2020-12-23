@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jube>
+  <benchmark name="gmspips" outpath="bench_run">
+    <comment>stage 2020</comment>
+
+    <!--
+	-t ...ToDo: add tag infos
+	-t v2: simple version 2 
+    -->
+
+    <parameterset name="exe_param">
+      <parameter name="ii"></parameter>
+      <parameter name="ii" tag="ii|all">ii</parameter>
+      <parameter name="ips"></parameter>
+      <parameter name="ips" tag="ips|all">ips</parameter>
+      <parameter name="gps"></parameter>
+      <parameter name="gps" tag="gps|all">gps</parameter>
+      <parameter name="io"></parameter>
+      <parameter name="io" tag="io|all">io</parameter>
+      <parameter name="go"></parameter>
+      <parameter name="go" tag="go|all">go</parameter>
+
+      <parameter name="modules" mode="python">",".join([i for i in "${ii} ${ips} ${gps} ${io} ${go}".split(" ") if len(i) > 0])</parameter> 
+
+      <parameter name="ext_path">ml use $PROJECT_chbu25/software/modules</parameter>
+      <parameter name="load_modules" mode="python">
+        {"ii" : "",
+         "ips" : "module purge; ${ext_path}; ml Intel ParaStationMPI Boost imkl GAMS MA27/1.0.0-intel MC30/1.0.0-intel METIS/4.0.3-intel",
+         "gps" : "module purge; ${ext_path}; ml GCC ParaStationMPI Boost imkl GAMS MA27/1.0.0-gcc MA57/3.10.0-gps MC30/1.0.0-gcc METIS/4.0.3-gcc",
+         "io" : "",
+	 "go" : ""}.get("${modules}","${modules}")
+      </parameter>
+
+      <parameter name="pips_src" mode="python"> 
+	{"ii": "",
+	 "ips": "/p/project/chbu25/breuer1/pips/PIPS_ips_2020",
+         "gps": "/p/project/chbu25/breuer1/pips/PIPS_gps_2020",
+	 "io": "",
+	 "go": ""}.get("${modules}","${modules}") 
+      </parameter>
+      <parameter name="exe_file" type="string">${pips_src}/build/gmspips</parameter>
+
+      <parameter name="normal"></parameter>
+      <parameter name="normal" tag="normal">normal</parameter>
+      <parameter name="blockwise"></parameter>
+      <parameter name="blockwise" tag="block">blockwise</parameter>
+      <parameter name="hierarchical"></parameter>
+      <parameter name="hierarchical" tag="hier">hierarchical</parameter>
+      <parameter name="pips_mode" mode="python">",".join([i for i in "${normal} ${blockwise} ${hierarchical}".split(" ") if len(i) > 0])</parameter>
+      <parameter name="gmspips_param" mode="python">
+        {"normal":       "scaleGeo presolve stepLp",
+         "blockwise":    "scaleGeo presolve stepLp",
+         "hierarchical": "scaleGeo presolve stepLp hierarchical"}.get("${pips_mode}","${pips_mode}")
+      </parameter>
+<!--      <parameter name="gmspips_param" type="string" tag="nopresolve">scaleGeo stepLp</parameter> -->
+
+
+      <!-- MA27 = 1, MA57 = 2, PARDISO = 3, MKL_PARDISO = 4, MUMPS = 5 -->
+      <parameter name="solver_file">PIPSIPMpp.opt</parameter>
+      <parameter name="s" type="int" mode="python">
+        {"normal":       0,
+         "blockwise":    0,
+         "hierarchical": "0,1"}.get("${pips_mode}","999")
+      </parameter>
+      <parameter name="leaf" type="int" mode="python">
+        {"normal":       0,
+         "blockwise":    0,
+         "hierarchical": [1,1,3,3][$s]}.get("${pips_mode}","999")
+      </parameter>
+      <parameter name="root" type="int" mode="python">
+        {"normal":       0,
+         "blockwise":    0,
+         "hierarchical": [1,3,3,1][$s]}.get("${pips_mode}","999")
+      </parameter>
+
+      <parameter name="blockwise_config" mode="python">
+	"SC_COMPUTE_BLOCKWISE true bool" if "${blockwise}" else ""
+      </parameter>
+      <parameter name="precondition_config" mode="python">
+	"PRECONDITION_DISTRIBUTED false bool" if "${blockwise}" else ""
+      </parameter>
+
+      <parameter name="s512"></parameter>
+      <parameter name="s512" tag="s512">s512</parameter>
+      <parameter name="s1024"></parameter>
+      <parameter name="s1024" tag="s1024">s1024</parameter>
+      <parameter name="instance" mode="python">",".join([i for i in "${s512} ${s1024}".split(" ") if len(i) > 0])</parameter>
+      <parameter name="nbregions" type="int" mode="python"> 
+	{"s512":  "20",
+	 "s1024": "10"}.get("${instance}","${instance}") 
+      </parameter> <!-- 40, 10-->
+      <parameter name="to" type="float" mode="python"> 
+	{"s512":  "0.992",
+	 "s1024": "0.974"}.get("${instance}","${instance}") 
+      </parameter> <!-- 0.974, 0.974-->
+      <parameter name="mins" type="int" mode="python"> 
+	{"s512":  "20",
+	 "s1024": "5"}.get("${instance}","${instance}") 
+      </parameter>  <!-- 20, 10-->
+      <parameter name="mins2" type="int" mode="python"> 
+	{"s512":  "60",
+	 "s1024": "120"}.get("${instance}","${instance}") 
+      </parameter> <!-- 60, 120-->
+      <parameter name="resolution">\(${mins}/${mins2}\)</parameter>
+      <parameter name="tbsize" type="int" mode="python"> 
+	{"s512":  "51",
+	 "s1024": "200"}.get("${instance}","${instance}") 
+      </parameter> <!--25, 100-->
+
+      <parameter name="scaling" type="int">0</parameter>
+      <parameter name="noslack" type="int">0</parameter>
+      <parameter name="nbshifts" type="int" tag="v2">0</parameter>
+      <parameter name="nblocks" type="int" mode="python">int((8760*${to}*(${mins2}/${mins}))/${tbsize})+((8760*${to}*(${mins2}/${mins}))%${tbsize}&gt;0)</parameter>
+      <parameter name="nblocks1" type="int" mode="python">${nblocks}+1</parameter>
+      <parameter name="nblocks" type="int" mode="python" tag="disp">251</parameter>
+      <parameter name="nblocks" type="int" mode="python" tag="elmod2">438</parameter>
+
+      <parameter name="gamssysdir" type="string">$${GAMSSYSDIR}</parameter>
+      
+      <parameter name="to_help" mode="python">"${to}".replace(".","")</parameter>
+      <parameter name="res_help" mode="python">"${resolution}".replace("\(","").replace("/","").replace("\)","").replace(".","")</parameter>
+      <parameter name="input_dir" type="string">$SCRATCH_cjsc/breuer/simple_data/nbr${nbregions}_to${to_help}_tbs${tbsize}_res${res_help}_nos${noslack}_sc${scaling}</parameter>
+      <parameter name="input_dir" type="string" tag="v2">$SCRATCH_cjsc/breuer/simple_v2_data/nbr${nbregions}_to${to_help}_tbs${tbsize}_res${res_help}_nbs${nbshifts}</parameter>
+      <parameter name="input_data" type="string">${nblocks1} ${input_dir}/allblocksPips ${gamssysdir} ${gmspips_param}</parameter>
+      <parameter name="input_data" type="string" tag="v2">${nblocks1} ${input_dir}/block_noVEnames ${gamssysdir} ${gmspips_param}</parameter>
+
+      <parameter name="input_data" type="string" tag="yssp">121 /p/scratch/chbu25/hbu254/PIPS/yssp120/__OptiMoSystem_novenames_noUELs ${gamssysdir} ${gmspips_param}</parameter>
+      <parameter name="input_data" type="string" tag="manuel">25 /p/scratch/ccstao/cstao02/jw/pips/pips_gnu_2018b/manuel/__NTVR_smart_t_tmod_4d_24tb_novenames ${gamssysdir} ${gmspips_param}</parameter>
+      <parameter name="input_data" type="string" tag="elmod">439 /p/scratch/chbu25/hbu254/PIPS/TUD/Set4/ELMOD_438_20_noVEnames ${gamssysdir} ${gmspips_param}</parameter>
+      <parameter name="input_data" type="string" tag="disp">251 /p/scratch/chbu25/hbu254/PIPS/yssp/disp_488r_t_250b/YSSP_disp_488r_t_250b_novenames ${gamssysdir} ${gmspips_param}</parameter>
+      <parameter name="input_data" type="string" tag="elmod2">439 /p/scratch/chbu25/hbu254/PIPS/TUD/Set4_CWE15/ELMOD_438_20_noVEnames ${gamssysdir} ${gmspips_param}</parameter>
+    </parameterset>
+
+
+    <fileset name="solver_opt">
+        <copy>$jube_benchmark_home/${solver_file}.in</copy>
+    </fileset>
+
+    <substituteset name="solver_sub">
+      <iofile in="${solver_file}.in" out="${solver_file}" />
+      <sub source="#LEAF#" dest="${leaf}" />
+      <sub source="#ROOT#" dest="${root}" />
+      <sub source="#BLOCKWISE#" dest="${blockwise_config}" />
+      <sub source="#PRECONDITION#" dest="${precondition_config}" />
+    </substituteset>
+
+
+    
+    <parameterset name="systemParameter" init_with="platform.xml">
+      <parameter name="i">6</parameter>  <!--0,1,2,3,4,5, -->
+      <parameter name="i" tag="s512">5</parameter>  <!--0,1,2,3,4,5, -->
+      <parameter name="nodes" type="int" mode="python">[1,2,4,8,16,32,64][$i]</parameter>
+      <parameter name="taskspernode" type="int" mode="python">[16,16,16,16,16,16,16][$i]</parameter>
+      <parameter name="threadspertask" type="int" mode="python">[2,2,2,2,2,2,2][$i]</parameter>
+      <parameter name="timelimit">00:15:00</parameter>
+      <parameter name="queue">batch</parameter>
+      <parameter name="env">${load_modules}</parameter>
+      <parameter name="measurement">time -p</parameter>
+      <parameter name="executable">${exe_file}</parameter>
+      <parameter name="args_exec">${input_data}</parameter>
+      <parameter name="account">hbu25</parameter>
+    </parameterset>
+
+    <!-- substitute pattern in submit script-->
+    <substituteset name="executesub" init_with="platform.xml">
+      <sub source="#ENV#">
+        export OMP_NUM_THREADS=$${SLURM_CPUS_PER_TASK}
+        #export MKL_NUM_THREADS=$${SLURM_CPUS_PER_TASK}
+	export PARDISOLICMESSAGE=1
+        $env
+      </sub>  <!-- export PIPS_DIAG_DOM_BOUND=0.001 -->
+      <sub source="#MEASUREMENT#" dest="$measurement"/>
+    </substituteset>
+    
+    <!-- prepare submit script and submit the job to the batch system-->
+    <step name="exe" suffix="${nodes}_${taskspernode}_${threadspertask}_${pips_mode}_${leaf}_${root}" iterations="1">
+      <use>exe_param</use>
+      <use>solver_opt</use>
+      <use>solver_sub</use>
+      <use>systemParameter</use>            
+      <use>executesub</use>
+      <use from="platform.xml">executeset</use>
+      <use from="platform.xml">jobfiles</use>
+      <do active="'${pips_mode}'=='normal'">rm ${solver_file}*</do>
+      <do done_file="$done_file">${submit} ${submit_script}</do>
+      <do tag="darshan">module load Intel IntelMPI darshan-util; darshan-job-summary.pl *.darshan</do>
+      <do tag="aps">${load_modules}; aps-report ${aps_dir}</do>
+    </step>    
+
+    <!-- pattern to extract time measurement -->
+    <patternset name="runtime_pat">
+      <pattern mode="pattern" name="runtime_sec" type="float">real ${jube_pat_fp}</pattern>
+    </patternset>
+
+    <patternset name="status_pat">
+      <pattern name="job_id" type="int">Submitted batch job $jube_pat_int</pattern>
+      <pattern name="status" mode="perl">'`sacct --format State -j $job_id | head -n 3 | tail -n 1`'</pattern>
+      <pattern name="exit_code" mode="perl">'`sacct --format ExitCode -j $job_id | head -n 3 | tail -n 1`'</pattern>
+    </patternset>
+
+
+    <!-- analyse the file ${errlogfile} in the sandbox directory of step named 'exe'-->
+    <analyser name="analyse_time" reduce="false">
+      <use>runtime_pat</use>
+      <analyse step="exe">
+	<file>${errlogfile}</file>
+        <file use="termination_pat">${outlogfile}</file>
+        <file use="status_pat">stdout</file>
+      </analyse>
+    </analyser>
+
+    <patternset name="termination_pat">
+      <pattern mode="pattern" name="termination">\*{3}\s*(.*?) TERMINATION \s*\*{3}</pattern>
+      <pattern mode="pattern" name="solve_time">Solve time: $jube_pat_fp</pattern>
+      <pattern mode="pattern" name="duality_gap">${jube_pat_bl}Duality Gap:${jube_pat_bl}$jube_pat_fp</pattern>
+      <pattern mode="pattern" name="objective">${jube_pat_bl}---Objective value:${jube_pat_bl}$jube_pat_fp</pattern>
+<!--      <pattern mode="pattern" name="iterations">Iterates: $jube_pat_int</pattern> -->
+      <pattern mode="pattern" name="iterations">- Iteration $jube_pat_int -</pattern>
+      <pattern mode="pattern" name="time_per_iter" type="float">TIME ${jube_pat_fp} SOFAR</pattern>
+      <pattern mode="pattern" name="opt_solution">Optimal Solution:${jube_pat_bl}$jube_pat_int</pattern>
+      <pattern mode="python" name="sec_it" type="float">${runtime_sec}/${iterations_last}</pattern>
+      <pattern mode="pattern" name="time_internal" type="float">---total time \(in sec.\): ${jube_pat_fp}</pattern> <!-- unit="sec" -->
+<!--      <pattern mode="pattern" name="time_internal" unit="sec" type="float">total_time = ${jube_pat_fp}</pattern> -->
+    </patternset>
+
+
+    <!-- create a result table-->
+    <result>
+      <use>analyse_time</use>
+      <table name="runtime" style="pretty" sort="nodes,taskspernode">
+        <column>nodes</column>
+        <column title="TpN">taskspernode</column>
+        <column title="TpT">threadspertask</column>
+	<column>nblocks</column>
+	<column>to</column>
+	<column>tbsize</column>
+	<column title="nbr">nbregions</column>
+	<column title="res">resolution</column>
+        <column title="mod">modules</column>
+	<column>leaf</column>
+	<column>root</column>
+	<column title="runtime">runtime_sec</column>
+	<column format=".3f" title="int_time">time_internal</column>
+	<column title="termination">termination_last</column>
+	<column title="iter">iterations_last</column>
+<!--	<column format=".3f">sec_it</column> -->
+<!--	<column format=".3f">time_per_iter_avg</column>
+	<column format=".3f">time_per_iter_std</column> -->
+<!--        <column>opt_solution</column> -->
+        <column title="duality_gap">duality_gap_last</column>
+        <column title="obj">objective_last</column>
+        <column>status</column>
+<!--        <column>exit_code</column> -->
+<!--        <column>job_id</column> -->
+<!--	<column>solve_time</column> -->
+      </table>
+    </result>
+    
+  </benchmark>
+</jube>
