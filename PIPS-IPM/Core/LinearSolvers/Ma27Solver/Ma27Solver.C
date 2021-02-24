@@ -15,7 +15,7 @@
 extern int gOoqpPrintLevel;
 
 Ma27Solver::Ma27Solver(const SparseSymMatrix* sgm, const std::string& name_) :
-       mat(sgm), mat_storage(sgm->getStorageHandle()), name( name_ ), scaler( new Mc30Scaler() )
+       mat(sgm), mat_storage(sgm->getStorageHandle()), name( name_ ) //, scaler( new Mc30Scaler() )
 {
    init();
 }
@@ -81,11 +81,11 @@ void Ma27Solver::firstCall()
   delete [] iw;
   delete [] iw1;
 
-  la = rpessimism * this->minimumRealWorkspace();
+  la = rpessimism * minimumRealWorkspace() * 10;
   fact.resize(la);
 
   // set iw and iw1 in prep for calls to ma27bd and ma27cd
-  liw = ipessimism * this->minimumIntWorkspace();
+  liw = ipessimism * minimumIntWorkspace();
   iw = new int[liw];
   iw1 = new int[n];
 }  
@@ -107,8 +107,9 @@ void Ma27Solver::matrixChanged()
    do
    {
       // copy M to fact
-      this->copyMatrixElements(fact, la);
-      scaler->scaleMatrixTripletFormat( n, nnz, fact.data(), irowM.data(), jcolM.data(), true);
+      copyMatrixElements(fact, la);
+      if( scaler )
+         scaler->scaleMatrixTripletFormat( n, nnz, fact.data(), irowM.data(), jcolM.data(), true);
 
       FNAME(ma27bd)(&n, &nnz, irowM.data(), jcolM.data(), fact.data(), &la, iw, &liw, ikeep, &nsteps,
             &maxfrt, iw1, icntl.data(), cntl.data(), info.data());
@@ -126,6 +127,10 @@ void Ma27Solver::matrixChanged()
 
    assert( 0 < nsteps && nsteps < n );
    assert( 0 < maxfrt && nsteps < n );
+
+   delete[] iw2;
+   delete[] w;
+
    iw2 = new int[nsteps];
    w = new double[maxfrt];
 
@@ -189,11 +194,13 @@ void Ma27Solver::solve( OoqpVector& rhs_in )
       assert( iw1 );
 
       /* solve DAD y = D*residual */
-      scaler->scaleVector(*residual);
+      if( scaler )
+         scaler->scaleVector(*residual);
       FNAME(ma27cd)(&n, fact.data(), &la, iw, &liw, w, &maxfrt, residual->elements(), iw1,
             &nsteps, icntl.data(), info.data());
       /* Dy = x */
-      scaler->scaleVector(*residual);
+      if( scaler )
+         scaler->scaleVector(*residual);
 
       iter->axpy(1.0, *residual);
 

@@ -48,10 +48,19 @@ protected:
 public:
 
   virtual void joinRHS( OoqpVector& rhs_in, const OoqpVector& rhs1_in,
-			const OoqpVector& rhs2_in, const OoqpVector& rhs3_in ) const = 0;
+        const OoqpVector& rhs2_in, const OoqpVector& rhs3_in ) const = 0;
 
   virtual void separateVars( OoqpVector& x_in, OoqpVector& y_in,
-			     OoqpVector& z_in, const OoqpVector& vars_in ) const = 0;
+        OoqpVector& z_in, const OoqpVector& vars_in ) const = 0;
+
+  /** create x shaped vector using LinearAlgebraPackage */
+  virtual OoqpVector* makePrimalVector() const;
+  /** create dual A shaped vector using LinearAlgebraPackage */
+  virtual OoqpVector* makeDualYVector() const;
+  /** create dual C shaped vector using LinearAlgebraPackage */
+  virtual OoqpVector* makeDualZVector() const;
+  /** create a rhs vector for the augmented system */
+  virtual OoqpVector* makeRhs() const;
 
   ~QpGen() override = default;
 };

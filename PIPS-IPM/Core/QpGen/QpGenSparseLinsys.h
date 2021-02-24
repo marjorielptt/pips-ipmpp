@@ -23,7 +23,7 @@ protected:
 public:
   QpGenSparseLinsys(  QpGen * factory,
 		QpGenData * data,
-		LinearAlgebraPackage * la, SparseSymMatrix * Mat,
+		SparseSymMatrix * Mat,
 		DoubleLinearSolver * solver );
 
   /** perform the actual solve using the factors produced in factor.
@@ -32,17 +32,17 @@ public:
    * the augmented system; on output contains the solution in
    * aggregated form
    */
-  virtual void solveCompressed( OoqpVector& rhs );
+  void solveCompressed( OoqpVector& rhs ) override;
 
-  virtual void putXDiagonal( OoqpVector& xdiag );
-  virtual void putZDiagonal( OoqpVector& zdiag );
+  void putXDiagonal( OoqpVector& xdiag ) override;
+  void putZDiagonal( OoqpVector& zdiag ) override;
 
   /** calls QpGenLinsys::factor to assemble the augmented system
    * matrix, then calls matrixChanged to factor it
    *
    * @see QpGenLinsys::factor 
    */
-  virtual void factor(Data *prob, Variables *vars);
+  void factor(Data *prob, Variables *vars) override;
   
   virtual ~QpGenSparseLinsys();
 };

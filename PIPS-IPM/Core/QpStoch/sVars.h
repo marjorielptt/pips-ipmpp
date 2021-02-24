@@ -3,6 +3,7 @@
 
 #include "QpGenVars.h"
 #include "OoqpVectorHandle.h"
+#include "StochVector.h"
 #include <vector>
 
 class QpGen;
@@ -44,6 +45,8 @@ public:
   void permuteVec0Entries( const std::vector<unsigned int>& perm, bool vars_only = false );
   void permuteEqLinkingEntries( const std::vector<unsigned int>& perm );
   void permuteIneqLinkingEntries( const std::vector<unsigned int>& perm, bool vars_only = false );
+
+  void sync();
 
 protected:
   void createChildren();

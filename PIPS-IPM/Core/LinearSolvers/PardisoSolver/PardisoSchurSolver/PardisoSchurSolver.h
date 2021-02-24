@@ -39,11 +39,11 @@ class PardisoSchurSolver : public DoubleLinearSolver {
   PardisoSchurSolver( SparseSymMatrix * sgm );
 
 
-  virtual void diagonalChanged( int idiag, int extent );
-  virtual void matrixChanged();
+  void diagonalChanged( int idiag, int extent ) override;
+  void matrixChanged() override;
 
   using DoubleLinearSolver::solve;
-  virtual void solve( OoqpVector& rhs ) = 0;
+  void solve( OoqpVector& rhs ) override = 0;
   void solve( GenMatrix& ) override { assert(false && "Function not supported. Use PardisoSolver for this functionality."); };
 
   /** Functions specific to the Schur approach. The last argument is the Schur first
@@ -106,7 +106,7 @@ class PardisoSchurSolver : public DoubleLinearSolver {
   double *eltsAug{};
   /** mapping from from the diagonals of the PIPS linear systems to
       the diagonal elements of the (1,1) block  in the augmented system */
-  map<int,int> diagMap;
+  std::map<int,int> diagMap;
 
   //temporary vector of size n
   double* nvec{};

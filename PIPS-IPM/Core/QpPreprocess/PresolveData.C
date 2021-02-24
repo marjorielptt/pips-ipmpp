@@ -350,10 +350,10 @@ void PresolveData::recomputeActivities(bool linking_only, StochVector& actmax_eq
       SimpleVectorBase<int>& actmin_ineq_root_ubndd = dynamic_cast<SimpleVectorBase<int>&>(*actmin_ineq_ubndd.vec);
       SimpleVectorBase<int>& actmax_ineq_root_ubndd = dynamic_cast<SimpleVectorBase<int>&>(*actmax_ineq_ubndd.vec);
 
-      addActivityOfBlock(mat_A.Bmat->getStorageDynamicRef(), actmin_eq_root_part, actmin_eq_root_ubndd, actmax_eq_root_part, actmax_eq_root_ubndd,
+      addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_A.Bmat)->getStorageDynamicRef(), actmin_eq_root_part, actmin_eq_root_ubndd, actmax_eq_root_part, actmax_eq_root_ubndd,
             xlow_root, ixlow_root, xupp_root, ixupp_root);
 
-      addActivityOfBlock(mat_C.Bmat->getStorageDynamicRef(), actmin_ineq_root_part, actmin_ineq_root_ubndd, actmax_ineq_root_part, actmax_ineq_root_ubndd,
+      addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_C.Bmat)->getStorageDynamicRef(), actmin_ineq_root_part, actmin_ineq_root_ubndd, actmax_ineq_root_part, actmax_ineq_root_ubndd,
             xlow_root, ixlow_root, xupp_root, ixupp_root);
    }
 
@@ -370,10 +370,10 @@ void PresolveData::recomputeActivities(bool linking_only, StochVector& actmax_eq
    /* Bl0 */
    if( my_rank == 0 )
    {
-      addActivityOfBlock(mat_A.Blmat->getStorageDynamicRef(), actmin_eq_link_part, actmin_eq_link_ubndd, actmax_eq_link_part, actmax_eq_link_ubndd,
+      addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_A.Blmat)->getStorageDynamicRef(), actmin_eq_link_part, actmin_eq_link_ubndd, actmax_eq_link_part, actmax_eq_link_ubndd,
             xlow_root, ixlow_root, xupp_root, ixupp_root);
 
-      addActivityOfBlock(mat_C.Blmat->getStorageDynamicRef(), actmin_ineq_link_part, actmin_ineq_link_ubndd, actmax_ineq_link_part, actmax_ineq_link_ubndd,
+      addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_C.Blmat)->getStorageDynamicRef(), actmin_ineq_link_part, actmin_ineq_link_ubndd, actmax_ineq_link_part, actmax_ineq_link_ubndd,
             xlow_root, ixlow_root, xupp_root, ixupp_root);
    }
 
@@ -400,15 +400,15 @@ void PresolveData::recomputeActivities(bool linking_only, StochVector& actmax_eq
             SimpleVectorBase<int>& actmax_eq_child_ubndd = dynamic_cast<SimpleVectorBase<int>&>(*actmax_eq_ubndd.children[node]->vec);
 
             /* Ai */
-            addActivityOfBlock(mat_A.children[node]->Amat->getStorageDynamicRef(), actmin_eq_child_part, actmin_eq_child_ubndd, actmax_eq_child_part,
+            addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_A.children[node]->Amat)->getStorageDynamicRef(), actmin_eq_child_part, actmin_eq_child_ubndd, actmax_eq_child_part,
                   actmax_eq_child_ubndd, xlow_root, ixlow_root, xupp_root, ixupp_root);
 
             /* Bi */
-            addActivityOfBlock(mat_A.children[node]->Bmat->getStorageDynamicRef(), actmin_eq_child_part, actmin_eq_child_ubndd,
+            addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_A.children[node]->Bmat)->getStorageDynamicRef(), actmin_eq_child_part, actmin_eq_child_ubndd,
                   actmax_eq_child_part, actmax_eq_child_ubndd, xlow_child, ixlow_child, xupp_child, ixupp_child);
          }
          /* Bli */
-         addActivityOfBlock(mat_A.children[node]->Blmat->getStorageDynamicRef(), actmin_eq_link_part, actmin_eq_link_ubndd, actmax_eq_link_part,
+         addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_A.children[node]->Blmat)->getStorageDynamicRef(), actmin_eq_link_part, actmin_eq_link_ubndd, actmax_eq_link_part,
                actmax_eq_link_ubndd, xlow_child, ixlow_child, xupp_child, ixupp_child);
 
       }
@@ -424,16 +424,16 @@ void PresolveData::recomputeActivities(bool linking_only, StochVector& actmax_eq
             SimpleVectorBase<int>& actmax_ineq_child_ubndd = dynamic_cast<SimpleVectorBase<int>&>(*actmax_ineq_ubndd.children[node]->vec);
 
             /* Ai */
-            addActivityOfBlock(mat_C.children[node]->Amat->getStorageDynamicRef(), actmin_ineq_child_part, actmin_ineq_child_ubndd, actmax_ineq_child_part,
+            addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_C.children[node]->Amat)->getStorageDynamicRef(), actmin_ineq_child_part, actmin_ineq_child_ubndd, actmax_ineq_child_part,
                   actmax_ineq_child_ubndd, xlow_root, ixlow_root, xupp_root, ixupp_root);
 
             /* Bi */
-            addActivityOfBlock(mat_C.children[node]->Bmat->getStorageDynamicRef(), actmin_ineq_child_part, actmin_ineq_child_ubndd, actmax_ineq_child_part,
+            addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_C.children[node]->Bmat)->getStorageDynamicRef(), actmin_ineq_child_part, actmin_ineq_child_ubndd, actmax_ineq_child_part,
                   actmax_ineq_child_ubndd, xlow_child, ixlow_child, xupp_child, ixupp_child);
          }
 
          /* Bli */
-         addActivityOfBlock(mat_C.children[node]->Blmat->getStorageDynamicRef(), actmin_ineq_link_part, actmin_ineq_link_ubndd,
+         addActivityOfBlock(dynamic_cast<SparseGenMatrix*>(mat_C.children[node]->Blmat)->getStorageDynamicRef(), actmin_ineq_link_part, actmin_ineq_link_ubndd,
                actmax_ineq_link_part, actmax_ineq_link_ubndd, xlow_child, ixlow_child, xupp_child, ixupp_child);
       }
 
@@ -1151,8 +1151,6 @@ bool PresolveData::varBoundImpliedFreeBy( bool upper, const INDEX& col, const IN
    if( 0 == getNnzsRow(row) )
       return false;
 
-   bool res = false;
-
    /* check whether bounds is actually still implied by the row -- also checks whether col is still in that row */
    bool upper_implied, lower_implied;
    varboundImpliedFreeFullCheck(upper_implied, lower_implied, col, row);
@@ -1160,8 +1158,6 @@ bool PresolveData::varBoundImpliedFreeBy( bool upper, const INDEX& col, const IN
       return upper_implied;
    else
       return lower_implied;
-
-   return res;
 }
 
 /* uses current activities (non-updated) to check whether said column's bounds are implied by row */
@@ -1203,7 +1199,7 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
 
    /* coefficient of col in row */
    const double coeff = mat.getMat(col_ptr);
-   assert(!PIPSisZero(coeff));
+   assert( !PIPSisZero(coeff) );
 
    /* current bounds */
    double xupp, xlow;
@@ -1221,7 +1217,7 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
       else
          --max_ubndd;
    }
-   else
+   else if (coeff < 0 )
    {
       if( xupp != INF_POS )
          min_act -= coeff * xupp;

@@ -6,15 +6,22 @@
 #define SPSTOCHFACTORY
 
 #include "QpGen.h"
+
+// save diagnostic state
+#pragma GCC diagnostic push 
+#pragma GCC diagnostic ignored "-Wsuggest-override"
 #include "mpi.h"
+// turn the warnings back 
+#pragma GCC diagnostic pop
+
 #include <cassert>
+#include <memory>
 
 class QpGenData;
 class sData;
 
 class QpGenVars;
 class StochInputTree;
-//class stochasticInput;
 class sTree;
 class StochSymMatrix;
 class sResiduals;
@@ -38,31 +45,37 @@ class sFactory : public QpGen
  public:
 
   virtual Data* makeData();
-  virtual Residuals * makeResiduals( Data * prob_in );
-  virtual Variables * makeVariables( Data * prob_in );
-  virtual LinearSystem* makeLinsys( Data * prob_in );
+  Residuals * makeResiduals( Data * prob_in ) override;
+  Variables * makeVariables( Data * prob_in ) override;
+  LinearSystem* makeLinsys( Data * prob_in ) override;
+
+  /** create x shaped vector using tree */
+  OoqpVector* makePrimalVector() const override;
+  /** create dual A shaped vector using tree */
+  OoqpVector* makeDualYVector() const override;
+  /** create dual C shaped vector using tree */
+  OoqpVector* makeDualZVector() const override;
+  /** create rhs for augmented system using tree */
+  OoqpVector* makeRhs() const override;
+
 
   virtual sLinsysRoot* newLinsysRootHierarchical() { assert( 0 && "not implemented here" ); return nullptr; }
   virtual Data* switchToHierarchicalData( Data* /*prob_in*/ ) { assert( 0 && "not implemented here" ); return nullptr; }
 
-  virtual void collapseHierarchicalTree() { assert( 0 && "not implemented here" ); }
-
+  virtual void switchToOriginalTree() { assert( 0 && "not implemented here" ); }
 
   void joinRHS( OoqpVector&, const OoqpVector&, const OoqpVector&, const OoqpVector&) const override
   { assert(0 && "not implemented here"); };
-
 
   void separateVars( OoqpVector&, OoqpVector&, OoqpVector&, const OoqpVector& ) const override
   { assert(0 && "not implemented here"); };
 
   virtual sLinsysRoot* newLinsysRoot() = 0;
-  virtual sLinsysRoot* newLinsysRoot(sData* prob, sTree* tree_,
-				     OoqpVector* dd,OoqpVector* dq,
+  virtual sLinsysRoot* newLinsysRoot(sData* prob, OoqpVector* dd,OoqpVector* dq,
 				     OoqpVector* nomegaInv, OoqpVector* rhs) = 0;
-
-  virtual sLinsysLeaf* newLinsysLeaf(sData* prob,
-				     OoqpVector* dd,OoqpVector* dq,
+  virtual sLinsysLeaf* newLinsysLeaf(sData* prob, OoqpVector* dd,OoqpVector* dq,
 				     OoqpVector* nomegaInv, OoqpVector* rhs);
+
 
 
   sTree * tree{};
@@ -78,6 +91,9 @@ class sFactory : public QpGen
 
   StochIterateResourcesMonitor iterTmMonitor;
   double m_tmTotal{0.0};
+
+ protected:
+  std::unique_ptr<sTree> hier_tree_swap{};
 };
 
 #endif

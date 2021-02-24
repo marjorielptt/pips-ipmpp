@@ -149,13 +149,13 @@ bool SimpleVectorBase<T>::isKindOf( int kind ) const
 template<typename T>
 void SimpleVectorBase<T>::copyIntoArray( T w[] ) const
 {
-  memcpy( w, this->v, this->n * sizeof( T ) );
+   std::copy( v, v + this->n, w );
 }
 
 template<typename T>
 void SimpleVectorBase<T>::copyFromArray( const T w[] )
 {
-  memcpy( this->v, w, this->n * sizeof( T ) );
+   std::copy( w, w + this->n, v );
 }
 
 template<typename T>
@@ -249,15 +249,13 @@ bool SimpleVectorBase<T>::isZero() const
 template<typename T>
 void SimpleVectorBase<T>::setToZero()
 {
-  int i;
-  for( i = 0; i < this->n; i++ ) v[i] = 0.0;
+   setToConstant(0.0);
 }
 
 template<typename T>
 void SimpleVectorBase<T>::setToConstant( T c)
 {
-  int i;
-  for( i = 0; i < this->n; i++ ) v[i] = c;
+   std::fill( v, v + this->n, c );
 }
 
 // specialiced for double only
@@ -648,11 +646,22 @@ void SimpleVectorBase<T>::axdzpy( T alpha, const OoqpVectorBase<T>& xvec,
   }
 }
 
+template<>
+double SimpleVectorBase<double>::dotProductWith( const OoqpVectorBase<double>& vec ) const
+{
+  assert( this->n == vec.length() );
+  const SimpleVectorBase<double> & svec = dynamic_cast<const SimpleVectorBase<double> &>(vec);
+
+  const int incx = 1;
+  return ddot_( &this->n, v, &incx, svec.v, &incx );
+}
+
 template<typename T>
 T SimpleVectorBase<T>::dotProductWith( const OoqpVectorBase<T>& vec ) const
 {
   assert( this->n == vec.length() );
   const SimpleVectorBase<T> & svec = dynamic_cast<const SimpleVectorBase<T> &>(vec);
+
   T * vvec = svec.v;
 
   T dot1 = 0.0;
@@ -686,19 +695,11 @@ T SimpleVectorBase<T>::dotProductSelf( T scaleFactor ) const
    T dot = 0.0;
 
    if( scaleFactor == 1.0 )
-   {
-      for( int i = 0; i < this->n; i++ )
-         if( !PIPSisZero(v[i]) )
-            dot += v[i] * v[i];
-   }
+      dot = dotProductWith( *this );
    else
    {
       for( int i = 0; i < this->n; i++ )
-      {
-         const T valScaled = v[i] * scaleFactor;
-         if( !PIPSisZero(valScaled) )
-            dot += valScaled * valScaled;
-      }
+         dot += (v[i] * scaleFactor) * (v[i] * scaleFactor);
    }
    return dot;
 }
@@ -1042,6 +1043,24 @@ void SimpleVectorBase<T>::permuteEntries(const std::vector<unsigned int>& permve
 }
 
 template<typename T>
+void SimpleVectorBase<T>::appendToFront( unsigned int n_to_add, const T& value )
+{
+   assert( !preserveVec );
+
+   const int new_len = this->n + n_to_add;
+
+   T* new_v = new T[new_len];
+
+   std::uninitialized_fill( new_v, new_v + n_to_add, value );
+   std::uninitialized_copy( this->v, this->v + this->n, new_v + n_to_add );
+
+   delete[] this->v;
+
+   this->n = new_len;
+   this->v = new_v;
+}
+
+template<typename T>
 void SimpleVectorBase<T>::appendToFront( const SimpleVectorBase<T>& other )
 {
    assert( !preserveVec );
@@ -1052,6 +1071,24 @@ void SimpleVectorBase<T>::appendToFront( const SimpleVectorBase<T>& other )
 
    std::uninitialized_copy( other.v, other.v + other.n, new_v );
    std::uninitialized_copy( this->v, this->v + this->n, new_v + other.n );
+
+   delete[] this->v;
+
+   this->n = new_len;
+   this->v = new_v;
+}
+
+template<typename T>
+void SimpleVectorBase<T>::appendToBack( unsigned int n_to_add, const T& value )
+{
+   assert( !preserveVec );
+
+   const int new_len = this->n + n_to_add;
+
+   T* new_v = new T[new_len];
+
+   std::uninitialized_copy( this->v, this->v + this->n, new_v );
+   std::uninitialized_fill( new_v + this->n, new_v + new_len, value );
 
    delete[] this->v;
 
@@ -1128,6 +1165,44 @@ void SimpleVectorBase<T>::getSumCountIfSmall( double tol, double& sum_small, int
       }
    }
 }
+
+template<typename T>
+void SimpleVectorBase<T>::pushSmallComplementarityPairs( OoqpVectorBase<T>& other_vec_in, const OoqpVectorBase<T>& select_in, double tol_this, double tol_other, double tol_pairs )
+{
+   assert( tol_other > 0 );
+   assert( tol_this > 0 );
+   assert( tol_pairs > 0 );
+   assert( this->n == other_vec_in.length() );
+   assert( this->n == select_in.length() );
+
+   SimpleVectorBase<T>& other_vec = dynamic_cast<SimpleVectorBase<T>&>(other_vec_in);
+   const SimpleVectorBase<T>& select = dynamic_cast<const SimpleVectorBase<T>&>(select_in);
+
+   for( int  i = 0; i < this->n; ++i )
+   {
+      if( PIPSisEQ(1.0, select[i]) )
+      {
+         T& x = this->v[i];
+         T& y = other_vec[i];
+
+         const T complementary_product = x * y;
+         assert( complementary_product >= 0.0 );
+         if( complementary_product < tol_pairs )
+         {
+            if( x < y )
+               x = tol_pairs / y;
+            else
+               y = tol_pairs / x;
+         }
+
+         if( x < tol_this )
+            x += tol_this;
+         if( y < tol_other )
+            y += tol_other;
+      }
+   }
+}
+
 
 template class SimpleVectorBase<int>;
 template class SimpleVectorBase<double>;

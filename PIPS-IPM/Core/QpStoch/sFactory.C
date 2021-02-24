@@ -184,8 +184,8 @@ void dumpaug(int nx, SparseGenMatrix &A, SparseGenMatrix &C) {
     std::cout << "A: " << my << "x" << nx_1 << "   nnz=" << nnzA << std::endl
               << "C: " << mz << "x" << nx_1 << "   nnz=" << nnzC << std::endl;
 
-	vector<double> eltsA(nnzA), eltsC(nnzC), elts(nnzA+nnzC);
-	vector<int> colptrA(nx_1+1),colptrC(nx_1+1), colptr(nx_1+1), rowidxA(nnzA), rowidxC(nnzC), rowidx(nnzA+nnzC);
+	std::vector<double> eltsA(nnzA), eltsC(nnzC), elts(nnzA+nnzC);
+	std::vector<int> colptrA(nx_1+1),colptrC(nx_1+1), colptr(nx_1+1), rowidxA(nnzA), rowidxC(nnzC), rowidx(nnzA+nnzC);
 	A.getStorageRef().transpose(&colptrA[0],&rowidxA[0],&eltsA[0]);
 	C.getStorageRef().transpose(&colptrC[0],&rowidxC[0],&eltsC[0]);
 
@@ -207,7 +207,7 @@ void dumpaug(int nx, SparseGenMatrix &A, SparseGenMatrix &C) {
 	assert(nnz == nnzA + nnzC);
 
 	std::ofstream fd("augdump.dat");
-	fd << scientific;
+	fd << std::scientific;
 	fd.precision(16);
 	fd << (nx + my + mz) << std::endl;
 	fd << nx_1 << std::endl;
@@ -256,9 +256,8 @@ Data* sFactory::makeData()
          std::cout << "IO second part took " << t2 << " sec\n";
 #endif
 
-   data = new sData(tree, c, Q, xlow, ixlow, ixlow->numberOfNonzeros(), xupp,
-         ixupp, ixupp->numberOfNonzeros(), A, b, C, clow, iclow,
-         iclow->numberOfNonzeros(), cupp, icupp, icupp->numberOfNonzeros());
+   data = new sData(tree, c, Q, xlow, ixlow, xupp, ixupp,
+         A, b, C, clow, iclow, cupp, icupp );
    return data;
 }
 
@@ -267,18 +266,18 @@ Variables* sFactory::makeVariables( Data * prob_in )
 {
   sData* prob = dynamic_cast<sData*>(prob_in);
 
-  OoqpVectorHandle x      = OoqpVectorHandle( tree->newPrimalVector() );
-  OoqpVectorHandle s      = OoqpVectorHandle( tree->newDualZVector() );
-  OoqpVectorHandle y      = OoqpVectorHandle( tree->newDualYVector() );
-  OoqpVectorHandle z      = OoqpVectorHandle( tree->newDualZVector() );
-  OoqpVectorHandle v      = OoqpVectorHandle( tree->newPrimalVector() );
-  OoqpVectorHandle gamma  = OoqpVectorHandle( tree->newPrimalVector() );
-  OoqpVectorHandle w      = OoqpVectorHandle( tree->newPrimalVector() );
-  OoqpVectorHandle phi    = OoqpVectorHandle( tree->newPrimalVector() );
-  OoqpVectorHandle t      = OoqpVectorHandle( tree->newDualZVector() );
-  OoqpVectorHandle lambda = OoqpVectorHandle( tree->newDualZVector() );
-  OoqpVectorHandle u      = OoqpVectorHandle( tree->newDualZVector() );
-  OoqpVectorHandle pi     = OoqpVectorHandle( tree->newDualZVector() );
+  OoqpVectorHandle x      = OoqpVectorHandle( makePrimalVector() );
+  OoqpVectorHandle s      = OoqpVectorHandle( makeDualZVector() );
+  OoqpVectorHandle y      = OoqpVectorHandle( makeDualYVector() );
+  OoqpVectorHandle z      = OoqpVectorHandle( makeDualZVector() );
+  OoqpVectorHandle v      = OoqpVectorHandle( makePrimalVector() );
+  OoqpVectorHandle gamma  = OoqpVectorHandle( makePrimalVector() );
+  OoqpVectorHandle w      = OoqpVectorHandle( makePrimalVector() );
+  OoqpVectorHandle phi    = OoqpVectorHandle( makePrimalVector() );
+  OoqpVectorHandle t      = OoqpVectorHandle( makeDualZVector() );
+  OoqpVectorHandle lambda = OoqpVectorHandle( makeDualZVector() );
+  OoqpVectorHandle u      = OoqpVectorHandle( makeDualZVector() );
+  OoqpVectorHandle pi     = OoqpVectorHandle( makeDualZVector() );
 
   sVars* vars = new sVars( tree, x, s, y, z,
 			   v, gamma, w, phi,
@@ -306,6 +305,30 @@ LinearSystem* sFactory::makeLinsys( Data* )
       linsys = newLinsysRoot();
 
    return linsys;
+}
+
+OoqpVector* sFactory::makePrimalVector() const
+{
+   assert( !la );
+   return tree->newPrimalVector();
+}
+
+OoqpVector* sFactory::makeDualYVector() const
+{
+   assert( !la );
+   return tree->newDualYVector();
+}
+
+OoqpVector* sFactory::makeDualZVector() const
+{
+   assert( !la );
+   return tree->newDualZVector();
+}
+
+OoqpVector* sFactory::makeRhs() const
+{
+   assert( !la );
+   return tree->newRhs();
 }
 
 void sFactory::iterateStarted()

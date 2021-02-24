@@ -30,7 +30,6 @@ SparseSymMatrix::SparseSymMatrix( const SparseSymMatrix& mat ) :
    mat.getStorageRef().copyFrom( mStorage->krowM, mStorage->jcolM, mStorage->M );
 }
 
-
 SparseSymMatrix::SparseSymMatrix( int size, int nnz, bool isLower )
 : isLower(isLower)
 {
@@ -60,6 +59,10 @@ void SparseSymMatrix::putSparseTriple( int irow[], int len,
   mStorage->putSparseTriple( irow, len, jcol, A, info );
 }
 
+SymMatrix* SparseSymMatrix::clone() const
+{
+   return new SparseSymMatrix( *this );
+}
 
 void SparseSymMatrix::fromGetDense( int row, int col, double * A, int lda,
 					int rowExtent, int colExtent )
@@ -305,32 +308,24 @@ void SparseSymMatrix::writeToStream( std::ostream& out ) const
   mStorage->writeToStream( out );
 }
 
+void SparseSymMatrix::writeNNZpatternToStreamDense( std::ostream& out ) const
+{
+   mStorage->writeNNZpatternToStreamDense( out );
+}
+
 void SparseSymMatrix::writeToStreamDense( std::ostream& out ) const
 {
   mStorage->writeToStreamDense( out );
 }
 
 
-void SparseSymMatrix::writeToStreamDenseRow( std::stringstream& out, int row ) const
+void SparseSymMatrix::writeToStreamDenseRow( std::ostream& out, int row ) const
 {
    if( mStorage->n > 0 )
    {
       assert(row < mStorage->m);
       mStorage->writeToStreamDenseRow(out, row);
    }
-}
-
-std::string SparseSymMatrix::writeToStreamDenseRow( int row ) const
-{
-   std::stringstream out;
-
-   if( mStorage->n > 0 )
-   {
-      assert(row < mStorage->m);
-      mStorage->writeToStreamDenseRow(out, row);
-   }
-
-   return out.str();
 }
 
 void SparseSymMatrix::mult ( double beta,  double y[], int incy,
@@ -397,10 +392,15 @@ void SparseSymMatrix::reduceToLower()
   mStorage->reduceToLower();
 }
 
-
 void SparseSymMatrix::deleteEmptyRowsCols(const OoqpVectorBase<int>& nnzVec)
 {
    const SimpleVectorBase<int>& vec = dynamic_cast<const SimpleVectorBase<int>&>(nnzVec);
+#ifndef NDEBUG
+   int m,n;
+   mStorage->getSize(m,n);
+   assert( nnzVec.length() == m );
+   assert( nnzVec.length() == n );
+#endif
    mStorage->deleteEmptyRowsCols(vec.elements(), vec.elements());
 }
 

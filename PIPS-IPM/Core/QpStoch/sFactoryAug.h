@@ -10,18 +10,17 @@
 class sFactoryAug : public sFactory {
 
 public:
-  sFactoryAug( StochInputTree*, MPI_Comm comm=MPI_COMM_WORLD );
+  sFactoryAug( StochInputTree*, MPI_Comm comm = MPI_COMM_WORLD );
  ~sFactoryAug() override = default;
 
   sLinsysRoot* newLinsysRoot() override;
   sLinsysRoot* newLinsysRootHierarchical() override;
 
-  sLinsysRoot* newLinsysRoot(sData* prob, sTree* tree_,
-				     OoqpVector* dd,OoqpVector* dq,
+  sLinsysRoot* newLinsysRoot(sData* prob, OoqpVector* dd,OoqpVector* dq,
 				     OoqpVector* nomegaInv, OoqpVector* rhs) override;
 
   Data* switchToHierarchicalData(Data* prob_in) override;
-  void collapseHierarchicalTree() override;
+  void switchToOriginalTree() override;
 
 };
 #endif

@@ -32,23 +32,31 @@ class sLinsysLeaf : public sLinsys
   ~sLinsysLeaf() override = default;
 
   void factor2( sData *prob, Variables *vars) override;
+  void assembleKKT(sData*, Variables*) override {};
+  void allreduceAndFactorKKT(sData* prob, Variables* vars) override { factor2( prob, vars ); };
+
   void Lsolve( sData*, OoqpVector& ) override {};
   void Dsolve( sData*, OoqpVector& x ) override;
   void Ltsolve( sData*, OoqpVector& ) override {};
 
-  //virtual void Lsolve2 ( OoqpVector& x );
-  //virtual void Dsolve2 ( OoqpVector& x );
-  virtual void Ltsolve2( sData *prob, StochVector& x, SimpleVector& xp);
+  //void Lsolve2 ( OoqpVector& x ) override;
+  //void Dsolve2 ( OoqpVector& x ) override;
+  void Ltsolve2( sData *prob, StochVector& x, SimpleVector& xp) override;
 
-  virtual void putZDiagonal( OoqpVector& zdiag );
-  //virtual void solveCompressed( OoqpVector& rhs );
-  virtual void putXDiagonal( OoqpVector& xdiag_ );
+  void putZDiagonal( OoqpVector& zdiag ) override;
+  //void solveCompressed( OoqpVector& rhs ) override;
+  void putXDiagonal( OoqpVector& xdiag_ ) override;
 
   //void Ltsolve_internal(  sData *prob, StochVector& x, SimpleVector& xp);
-  virtual void deleteChildren();
+  void deleteChildren() override;
 
-  using sLinsys::addTermToSchurComplBlocked;
-  void addTermToSchurComplBlocked(sData *prob, bool sparseSC, SymMatrix& SC) override;
+  void addTermToSchurComplBlocked( sData *prob, bool sparseSC, SymMatrix& SC, bool use_local_RAC ) override;
+
+  void addLniziLinkCons(sData *prob, OoqpVector& z0_, OoqpVector& zi_, bool ) override;
+
+  void addInnerBorderKiInvBrToRes( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border ) override;
+  void LniTransMultHierarchyBorder( DoubleMatrix& res, const DenseGenMatrix& X0, BorderLinsys& Bl, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border,
+        bool sparse_res, bool sym_res ) override;
 
  protected:
 
@@ -58,9 +66,18 @@ class sLinsysLeaf : public sLinsys
   void initBlockedSolvers();
 
   void addBorderTimesRhsToB0( StochVector& rhs, SimpleVector& b0, BorderLinsys& border ) override;
-
   void addBorderX0ToRhs( StochVector& rhs, const SimpleVector& x0, BorderLinsys& border ) override;
+ private:
+  void addBorderTimesRhsToB0( SimpleVector& rhs, SimpleVector& b0, BorderBiBlock& border );
+  void addBorderX0ToRhs( SimpleVector& rhs, const SimpleVector& x0, BorderBiBlock& border );
 
+protected:
+
+  /* compute result += B_inner^T K^-1 Br */
+  void addInnerBorderKiInvBrToRes( DenseGenMatrix& result, BorderLinsys& Br );
+
+  /* compute result += B_inner^T K^-1 ( Br - Br_mod_border ) */
+  void addInnerBorderKiInvBrToResDense( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border );
 }; 
 
 template<class LINSOLVER>
@@ -70,7 +87,7 @@ sLinsysLeaf::sLinsysLeaf(sFactory *factory_, sData* prob,
 			 OoqpVector* nomegaInv_,
 			 OoqpVector* rhs_,
 			 LINSOLVER* /*thesolver*/)
-  : sLinsys(factory_, prob, dd_, dq_, nomegaInv_, rhs_)
+  : sLinsys(factory_, prob, dd_, dq_, nomegaInv_, rhs_, false)
 {
    static bool printed = false;
    const int n_omp_threads = PIPSgetnOMPthreads();
