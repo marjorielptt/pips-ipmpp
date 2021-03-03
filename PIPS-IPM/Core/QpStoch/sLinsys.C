@@ -107,9 +107,9 @@ void sLinsys::factor(Data *prob_, Variables *vars)
   
   sData* prob = dynamic_cast<sData*>(prob_);
   // in order to avoid a call to QpGenLinsys::factor, call factor2 method.
-  // factor2(prob, vars);
-  assembleKKT(prob, vars);
-  allreduceAndFactorKKT(prob, vars);
+   factor2(prob, vars);
+//  assembleKKT(prob, vars);
+//  allreduceAndFactorKKT(prob, vars);
 
 #ifdef TIMING
   tTot = MPI_Wtime() - tTot;
@@ -280,6 +280,9 @@ void sLinsys::finalizeDenseBorderBlocked( BorderLinsys& B, const DenseGenMatrix&
 {
    const bool has_RAC = B.has_RAC;
 
+   if( !B.has_RAC && !B.use_local_RAC )
+      return;
+
    int mX0, nX0; X.getSize( mX0, nX0 );
    int mRes, nRes; result.getSize( mRes, nRes );
    assert( mX0 == mRes );
@@ -289,9 +292,11 @@ void sLinsys::finalizeDenseBorderBlocked( BorderLinsys& B, const DenseGenMatrix&
 
    SparseGenMatrix* A0_border = has_RAC ? dynamic_cast<SparseGenMatrix*>(B.A.mat) : nullptr;
    SparseGenMatrix* C0_border = has_RAC ? dynamic_cast<SparseGenMatrix*>(B.C.mat) : nullptr;
-   SparseGenMatrix* F0vec_border = has_RAC ? dynamic_cast<SparseGenMatrix*>(B.A.mat_link) : dynamic_cast<SparseGenMatrix*>(B.F.mat);
-   SparseGenMatrix* G0vec_border = has_RAC ? dynamic_cast<SparseGenMatrix*>(B.C.mat_link) : dynamic_cast<SparseGenMatrix*>(B.G.mat);
+   SparseGenMatrix* F0vec_border = has_RAC ? dynamic_cast<SparseGenMatrix*>(B.A.mat_link) : &data->getLocalF();
+   SparseGenMatrix* G0vec_border = has_RAC ? dynamic_cast<SparseGenMatrix*>(B.C.mat_link) : &data->getLocalG();
 
+   if( has_RAC )
+      assert( F0cons_border && G0cons_border && A0_border && C0_border && F0vec_border && G0vec_border );
    assert( F0vec_border );
    assert( G0vec_border );
 
@@ -310,13 +315,17 @@ void sLinsys::finalizeDenseBorderBlocked( BorderLinsys& B, const DenseGenMatrix&
    int mF0V{0}; int nF0V{0};
    F0vec_border->getSize(mF0V, nF0V);
 
+   int mG0V{0}; int nG0V{0};
+   G0vec_border->getSize(mG0V, nG0V);
+
+   if( !has_RAC && nF0V == 0 && nG0V == 0 )
+      return;
+
 #ifndef NDEBUG
    int mG0C{0}; int nG0C{0};
    if( G0cons_border )
       G0cons_border->getSize( mG0C, nG0C );
 
-   int mG0V{0}; int nG0V{0};
-   G0vec_border->getSize(mG0V, nG0V);
 
    assert( nA0 == nC0 );
    assert( nF0V == nG0V );
@@ -356,6 +365,7 @@ void sLinsys::finalizeDenseBorderBlocked( BorderLinsys& B, const DenseGenMatrix&
        */
       X.multMatAt( 0, 1.0, nF0C + mA0, result, -1.0, C0_border->getTranspose() );
    }
+
    /*            [ F0VT ]
     * res -= X * [  0   ]
     *            [  0   ]
@@ -390,7 +400,6 @@ void sLinsys::multRightDenseBorderBlocked( BorderBiBlock& BT, const DenseGenMatr
 
 #ifndef NDEBUG
    int mRes, nRes; result.getSize(mRes, nRes);
-   assert( mX == mRes );
 
    assert( nF == nG );
    if( with_RAC )
@@ -400,10 +409,15 @@ void sLinsys::multRightDenseBorderBlocked( BorderBiBlock& BT, const DenseGenMatr
       assert( mR == mC );
       assert( nR == nF );
 
+      assert( nR + nA + nC == nRes );
       assert( mR + mF + mG <= nX );
    }
    else
+   {
+      assert( nF <= nRes );
       assert( mF + mG == nX );
+   }
+   assert( mX == mRes );
 #endif
    // X from the right with each column of Bi^T todo add OMP to submethods
 
@@ -496,7 +510,7 @@ void sLinsys::addBiTBorder( DenseGenMatrix& res, const BorderBiBlock& BiT ) cons
    else
    {
       assert( mres == mF + mG );
-      assert( nres == nF );
+      assert( nres >= nF );
    }
 #endif
 

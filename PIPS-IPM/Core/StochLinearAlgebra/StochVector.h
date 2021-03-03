@@ -11,6 +11,7 @@
 #include <vector>
 
 class sTree;
+class sData;
 
 enum class VectorType{ PRIMAL, DUAL_Y, DUAL_Z };
 
@@ -159,14 +160,16 @@ public:
    virtual int getSize() const { return this->n; };
    int getNnzs() const override;
 
+   virtual void recomputeSize();
+
    virtual bool isRootNodeInSync() const;
 
    virtual void split( const std::vector<unsigned int>& map_blocks_children, const std::vector<MPI_Comm>& child_comms,
          const std::vector<int>& twolinks_start_in_block = std::vector<int>(), int n_links_in_root = -1);
    virtual StochVectorBase<T>* raiseBorder( int n_vars, bool linking_part, bool shave_top );
-   virtual void collapseFromHierarchical( const sTree& tree_hier, VectorType type, bool empty_vec = false );
+   virtual void collapseFromHierarchical( const sData& data_hier, const sTree& tree_hier, VectorType type, bool empty_vec = false );
    virtual void appendHierarchicalToThis( SimpleVectorBase<T>* new_vec, SimpleVectorBase<T>* new_vecl,
-         std::vector<StochVectorBase<T>*>& new_children, const sTree& tree_hier, VectorType type, bool empty_vec );
+         std::vector<StochVectorBase<T>*>& new_children, const sTree& tree_hier, const sData& data_hier, VectorType type, bool empty_vec );
 
    virtual OoqpVectorBase<T>* getLinkingVecNotHierarchicalTop() const;
 
@@ -283,6 +286,8 @@ public:
    int getSize() const override { return 0; };
    int getNnzs() const override { return 0; };
 
+   void recomputeSize() override{};
+
    bool isRootNodeInSync() const override { return true; };
 
    void split( const std::vector<unsigned int>&, const std::vector<MPI_Comm>&,
@@ -290,7 +295,7 @@ public:
    StochVectorBase<T>* raiseBorder( int, bool, bool ) override { assert( 0 && "This should never be attempted" ); return nullptr; };
 
    void appendHierarchicalToThis( SimpleVectorBase<T>* new_vec, SimpleVectorBase<T>* new_vecl, std::vector<StochVectorBase<T>*>& new_children,
-         const sTree& tree_hier, VectorType type, bool empty_vec ) override;
+         const sTree& tree_hier, const sData& data_hier, VectorType type, bool empty_vec ) override;
 
    OoqpVectorBase<T>* getLinkingVecNotHierarchicalTop() const override { assert( false && "Should not end up here"); return nullptr; };
 

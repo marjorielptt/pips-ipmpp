@@ -10,6 +10,7 @@
 #include "StochVector.h"
 #include "SimpleVector.h"
 #include "DoubleMatrixTypes.h"
+#include "sTreeCallbacks.h"
 
 #include "pipsdef.h"
 #include <algorithm>
@@ -365,15 +366,7 @@ void StringGenMatrix::getRowMinMaxVecVertical( bool get_min, bool initialize_vec
    {
       assert( minmax.children[i]);
       if( children[i]->isKindOf(kStringGenDummyMatrix) )
-      {
-         if( !minmax.children[i]->isKindOf(kStochDummy) )
-         {
-            std::cout << i << "\n";
-            minmax.children[i]->writeToStream(std::cout);
-            std::cout << minmax.children[i]->isKindOf(kStochDummy) << " " << minmax.children[i]->vec->isKindOf(kStochDummy) << "\n";
-         }
          assert( minmax.children[i]->isKindOf(kStochDummy) );
-      }
 
       children[i]->getRowMinMaxVecVertical(get_min, initialize_vec, col_scale, *minmax.children[i]);
    }
@@ -633,7 +626,9 @@ void StringGenMatrix::combineChildrenInNewChildren( const std::vector<unsigned i
 
    assert( n_children == n_new_children );
    assert( children.size() == n_new_children + map_child_subchild.size() );
+
    children.erase( children.begin(), children.begin() + map_child_subchild.size() );
+   assert( children.size() == n_new_children );
 }
 
 GenMatrix* StringGenMatrix::shaveBottom( int n_rows )
@@ -721,4 +716,37 @@ void StringGenMatrix::writeDashedLineToStream( std::ostream& out ) const
 
    if( mat_link && PIPS_MPIgetRank(mpi_comm) == 0 )
       mat_link->writeDashedLineToStream( out );
+}
+
+void StringGenMatrix::splitAlongTree( const sTreeCallbacks& tree )
+{
+   if( tree.getMapBlockSubTrees().empty() )
+      return;
+   combineChildrenInNewChildren(tree.getMapBlockSubTrees(), tree.getChildComms() );
+
+   assert( tree.getChildComms().size() == children.size() );
+
+   for( size_t i = 0; i < children.size(); ++i )
+   {
+      auto& child = children[i];
+      StringGenMatrix* new_child = new StringGenMatrix( is_vertical, child, nullptr, tree.getChildComms()[i]);
+      child = new_child;
+   }
+
+   assert( children.size() == tree.getChildren().size() );
+   const auto tree_children = tree.getChildren();
+   for( size_t i = 0; i < tree_children.size(); ++i )
+   {
+      const auto& tree_child = tree_children[i];
+      if( tree_child->getCommWorkers() == MPI_COMM_NULL )
+      {
+         delete children[i];
+         children[i] = new StringGenDummyMatrix();
+      }
+      else if( tree_child->getSubRoot() )
+      {
+         assert( children[i]->mat->isKindOf(kStringGenMatrix) );
+         dynamic_cast<StringGenMatrix*>(children[i]->mat)->splitAlongTree( dynamic_cast<const sTreeCallbacks&>(*tree_child->getSubRoot()) );
+      }
+   }
 }

@@ -448,7 +448,8 @@ void sTreeCallbacks::assertTreeStructureIsMyNodeChildren() const
 
          assert( child->MYL <= MYL );
          assert( child->MZL <= MZL );
-         if( is_hierarchical_inner_root )
+
+         if( child->sub_root )
          {
             assert( child->MYL >= myl_active );
             assert( child->MZL >= mzl_active );
@@ -870,6 +871,7 @@ StochVector* sTreeCallbacks::createicupp() const
 
 sTree* sTreeCallbacks::shaveDenseBorder( int nx_to_shave, int myl_to_shave, int mzl_to_shave )
 {
+   assertTreeStructureCorrect();
    if( PIPS_MPIgetRank() == 0 && !pips_options::getBoolParameter("SILENT") )
       std::cout << "Trimming " << nx_to_shave << " vars, " << myl_to_shave << " dense equalities, and " <<
          mzl_to_shave << " inequalities for the border\n";
@@ -923,20 +925,22 @@ sTree* sTreeCallbacks::shaveDenseBorder( int nx_to_shave, int myl_to_shave, int 
    return top_layer;
 }
 
-unsigned int sTreeCallbacks::getMapChildrenToSqrtNSubTrees( std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children )
+unsigned int sTreeCallbacks::getMapChildrenToNthRootSubTrees( int take_nth_root, std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children )
 {
-   const unsigned int n_new_roots = std::round( std::sqrt( n_children ) );
+   // old way - results in a lot of wait at Allreduces..
+//   const unsigned int n_new_roots = std::round( std::sqrt( n_children ) );
+   const unsigned int n_new_roots = std::floor( std::pow( n_children, 1.0 / take_nth_root ) );
 
    mapChildrenToNSubTrees(map_child_to_sub_tree, n_children, n_new_roots);
    return n_new_roots;
 }
 
-void sTreeCallbacks::createSubcommunicatorsAndChildren( std::vector<unsigned int>& map_child_to_sub_tree )
+void sTreeCallbacks::createSubcommunicatorsAndChildren( int take_nth_root, std::vector<unsigned int>& map_child_to_sub_tree )
 {
    // TODO : maybe adjust the split at some point - the first n_leftovers procs have one additional block assigned to them .. this will lead to some imbalance in the tree here..
-   PIPS_MPIabortIf( children.size() < 3, "Need at lest 4 child tree nodes to split a root node");
+   PIPS_MPIabortIf( children.size() < 3, "Need at least 4 child tree nodes left to split a root node");
 
-   const unsigned int n_new_roots = getMapChildrenToSqrtNSubTrees( map_child_to_sub_tree, children.size() );
+   const unsigned int n_new_roots = getMapChildrenToNthRootSubTrees( take_nth_root, map_child_to_sub_tree, children.size() );
    assert( map_child_to_sub_tree.size() == children.size() );
 
    /* create new sub-roots */
@@ -947,12 +951,14 @@ void sTreeCallbacks::createSubcommunicatorsAndChildren( std::vector<unsigned int
       leaf->setHierarchicalInnerLeaf();
 
       leaf->sub_root = new sTreeCallbacks();
+      leaf->sub_root->setHierarchicalInnerLeaf();
    }
 
    /* determine processes for each subtree and assign children */
    for( size_t child = 0; child < children.size(); ++child )
    {
       const auto& child_procs = children[child]->myProcs;
+
       assert( child_procs.size() >= 1 );
 
       const unsigned int assigned_sub_root_for_child = map_child_to_sub_tree[ child ];
@@ -981,7 +987,7 @@ void sTreeCallbacks::createSubcommunicatorsAndChildren( std::vector<unsigned int
    /* create all sub-communicators */
    for( auto new_leaf : new_leafs )
    {
-      new_leaf->commWrkrs = PIPS_MPIcreateGroupFromRanks( new_leaf->myProcs );
+      new_leaf->commWrkrs = PIPS_MPIcreateGroupFromRanks( new_leaf->myProcs, commWrkrs );
 
       if( !isInVector( rankMe, new_leaf->myProcs) )
          assert( new_leaf->commWrkrs == MPI_COMM_NULL );
@@ -1004,7 +1010,9 @@ void sTreeCallbacks::createSubcommunicatorsAndChildren( std::vector<unsigned int
    /* add sub_roots as this new children */
    children.clear();
    children.insert( children.begin(), new_leafs.begin(), new_leafs.end() );
-   is_hierarchical_inner_root = true;
+
+   if( !is_hierarchical_inner_leaf )
+      is_hierarchical_inner_root = true;
 }
 
 void sTreeCallbacks::countTwoLinksForChildTrees(const std::vector<int>& two_links_start_in_child_A, const std::vector<int>& two_links_start_in_child_C,
@@ -1015,7 +1023,6 @@ void sTreeCallbacks::countTwoLinksForChildTrees(const std::vector<int>& two_link
 #ifndef NDEBUG
    const unsigned int n_leafs = map_node_sub_root.size();
 #endif
-   assert( is_hierarchical_inner_root );
    assert( n_leafs == two_links_start_in_child_A.size() );
    assert( n_leafs == two_links_start_in_child_C.size() );
 
@@ -1054,7 +1061,6 @@ void sTreeCallbacks::countTwoLinksForChildTrees(const std::vector<int>& two_link
 
 void sTreeCallbacks::adjustActiveMylBy( int adjustment )
 {
-   assert( !is_hierarchical_inner_leaf );
    assert( isInVector(rankMe, myProcs) );
 
    myl_active += adjustment;
@@ -1081,7 +1087,6 @@ void sTreeCallbacks::adjustActiveMylBy( int adjustment )
 
 void sTreeCallbacks::adjustActiveMzlBy( int adjustment )
 {
-   assert( !is_hierarchical_inner_leaf );
    assert( isInVector(rankMe, myProcs) );
    mzl_active += adjustment;
    MZL += adjustment;
@@ -1101,10 +1106,9 @@ void sTreeCallbacks::adjustActiveMzlBy( int adjustment )
    }
 }
 
-void sTreeCallbacks::adjustSizesAfterSplit( const std::vector<unsigned int>& two_links_children_eq,
+std::pair<int,int> sTreeCallbacks::adjustSizesAfterSplit( const std::vector<unsigned int>& two_links_children_eq,
       const std::vector<unsigned int>& two_links_children_ineq )
 {
-   assert( is_hierarchical_inner_root );
    assert( two_links_children_eq.size() == two_links_children_ineq.size() );
 
    unsigned int my_two_links_eq{0};
@@ -1193,20 +1197,26 @@ void sTreeCallbacks::adjustSizesAfterSplit( const std::vector<unsigned int>& two
          }
 #endif
       }
-
    }
+   return std::make_pair(not_my_two_links_eq, not_my_two_links_ineq);
 }
 
-void sTreeCallbacks::splitTreeSquareRoot( const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC )
+std::pair<int,int> sTreeCallbacks::splitTree( int n_layers, sData* data )
 {
-   assert( commWrkrs != MPI_COMM_NULL );
+   if( n_layers == 1 || commWrkrs == MPI_COMM_NULL )
+      return std::make_pair(0,0);
+
+   const std::vector<int>& twoLinksStartBlockA = data->getTwoLinksStartBlockA();
+   const std::vector<int>& twoLinksStartBlockC = data->getTwoLinksStartBlockC();
+
    assert( !is_hierarchical_root );
 
 #ifndef NDEBUG
    const size_t n_old_leafs = children.size();
 #endif
 
-   createSubcommunicatorsAndChildren( map_node_sub_root );
+   createSubcommunicatorsAndChildren( n_layers, map_node_sub_root );
+
    assert( map_node_sub_root.size() == n_old_leafs );
 
    std::vector<unsigned int> two_links_children_eq, two_links_children_ineq;
@@ -1227,37 +1237,86 @@ void sTreeCallbacks::splitTreeSquareRoot( const std::vector<int>& twoLinksStartB
             << " root and " << two_links_children_ineq_sum << " child links\n";
    }
 
-   adjustSizesAfterSplit(two_links_children_eq, two_links_children_ineq);
+   std::pair<int,int> deleted_myl_mzl = adjustSizesAfterSplit(two_links_children_eq, two_links_children_ineq);
+   data->splitDataAccordingToTree();
+   assertTreeStructureCorrect();
+
+   assert( children.size() == data->children.size() );
+
+   std::pair<int,int> deleted_children(0,0);
+   for( size_t i = 0; i < children.size(); ++i )
+   {
+      if( n_layers - 1 > 1 )
+      {
+         if( children[i]->sub_root->getCommWorkers() != MPI_COMM_NULL )
+         {
+            std::pair<int,int> child_deleted = children[i]->sub_root->splitTree( n_layers - 1, data->children[i] );
+            children[i]->MYL -= child_deleted.first;
+            children[i]->MZL -= child_deleted.second;
+
+            deleted_children = std::make_pair( deleted_children.first + child_deleted.first, deleted_children.second + child_deleted.second);
+            data->children[i]->splitStringMatricesAccordingToSubtreeStructure();
+         }
+      }
+   }
+   MYL -= deleted_children.first;
+   MZL -= deleted_children.second;
 
    assertTreeStructureCorrect();
+   data->recomputeSize();
+   return std::make_pair<int,int>(deleted_myl_mzl.first + deleted_children.first, deleted_myl_mzl.second + deleted_children.second);
 }
 
-sTree* sTreeCallbacks::switchToHierarchicalTree( int nx_to_shave, int myl_to_shave, int mzl_to_shave,
-      const std::vector<int>& twoLinksStartBlockA, const std::vector<int>& twoLinksStartBlockC )
+sTree* sTreeCallbacks::switchToHierarchicalTree( sData*& data )
 {
+   assert( data->exploitingLinkStructure() );
+
+   const int n_layers = pips_options::getIntParameter("HIERARCHICAL_APPROACH_N_LAYERS");
+
    assert( !is_hierarchical_root );
    assert( np == -1 );
    assertTreeStructureCorrect();
 
-   assert( nx_to_shave >= 0 );
-   assert( myl_to_shave >=0 );
-   assert( mzl_to_shave >= 0 );
-
-   assert( nx_to_shave <= nx_active );
-   assert( myl_to_shave <= myl_active );
-   assert( mzl_to_shave <= mzl_active );
-
    /* distributed preconditioner must be deactivated */
    assert( !distributedPreconditionerActive() );
 
-   if( pips_options::getBoolParameter("HIERARCHICAL_APPLY_SPLIT") )
-      splitTreeSquareRoot( twoLinksStartBlockA, twoLinksStartBlockC );
+   if( n_layers >= 1 )
+   {
+      if( PIPS_MPIgetRank() == 0 )
+      {
+         std::cout << "Building hierarchical data\n";
+         std::cout << "Adding " << n_layers << " layers to hierarchical data\n";
+      }
 
-   sTreeCallbacks* top_layer = dynamic_cast<sTreeCallbacks*>( shaveDenseBorder( nx_to_shave, myl_to_shave, mzl_to_shave ) );
+      if( n_layers > 1 && pips_options::getBoolParameter("HIERARCHICAL_APPLY_SPLIT") )
+      {
+         splitTree( n_layers, data );
+         assertTreeStructureCorrect();
+         printProcessTree();
+      }
 
-   printProcessTree();
+      const int nx_to_shave = data->getNGlobalVars();
+      const int myl_to_shave = data->getNGlobalEQConss();
+      const int mzl_to_shave = data->getNGlobalINEQConss();
 
-   return top_layer;
+      assert( nx_to_shave >= 0 );
+      assert( myl_to_shave >=0 );
+      assert( mzl_to_shave >= 0 );
+
+      assert( nx_to_shave <= nx_active );
+      assert( myl_to_shave <= myl_active );
+      assert( mzl_to_shave <= mzl_active );
+
+      sTreeCallbacks* top_layer = dynamic_cast<sTreeCallbacks*>( shaveDenseBorder( nx_to_shave, myl_to_shave, mzl_to_shave ) );
+      data = data->shaveDenseBorder( top_layer );
+
+      if( PIPS_MPIgetRank() == 0 )
+         std::cout << "Hierarchical data built\n";
+
+      return top_layer;
+   }
+   else
+      return this;
 }
 
 std::vector<MPI_Comm> sTreeCallbacks::getChildComms() const
