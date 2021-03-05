@@ -24,8 +24,8 @@ bool StochPresolverDualFixing::applyPresolving()
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1 )
    {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << std::endl;
-      std::cout << "--- Before dual fixing:" << std::endl;
+      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
+      std::cout << "--- Before dual fixing:\n";
    }
    countRowsCols();
 #endif
@@ -43,15 +43,15 @@ bool StochPresolverDualFixing::applyPresolving()
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1 )
    {
-      std::cout << "\tFixed columns in dual fixing: " << fixed_columns << std::endl;
-      std::cout << "--- After dual fixing:" << std::endl;
+      std::cout << "\tFixed columns in dual fixing: " << fixed_columns << "\n";
+      std::cout << "--- After dual fixing:\n";
    }
    else if( my_rank == 0 && verbosity == 1)
-      std::cout << "DuFix:\t removed " << fixed_columns << " cols" << std::endl;
+      std::cout << "DuFix:\t removed " << fixed_columns << " cols\n";
 
    countRowsCols();
    if( my_rank == 0 && verbosity > 1 )
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << std::endl;
+      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
 #endif
 
    assert(presolve_data.reductionsEmpty());
