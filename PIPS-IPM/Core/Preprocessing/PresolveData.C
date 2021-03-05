@@ -1479,11 +1479,21 @@ void PresolveData::tightenRowBoundsParallelRow(const INDEX& row1, const INDEX& r
 void PresolveData::dualFixColumnUpperBound( const INDEX& col )
 {
    const auto [lb, ub] = getColBounds(col);
+
+   assert( ub != INF_POS );
+   fixColumn(col, ub);
 }
 
 void PresolveData::dualFixColumnLowerBound( const INDEX& col )
 {
    const auto [lb, ub] = getColBounds(col);
+
+   assert( lb != INF_NEG );
+   fixColumn(col, lb);
+}
+
+void PresolveData::dualFixColumnFree( const INDEX& col )
+{
 }
 
 /** this methods does not call any postsolve procedures but simply changes the bounds (lhs, rhs) of either A or B by value */

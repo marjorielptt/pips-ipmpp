@@ -225,6 +225,7 @@ public :
 
    void dualFixColumnUpperBound( const INDEX& col );
    void dualFixColumnLowerBound( const INDEX& col );
+   void dualFixColumnFree( const INDEX& col );
 
    void transfrom_ineqalities_to_equalities();
 

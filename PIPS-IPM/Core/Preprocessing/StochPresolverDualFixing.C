@@ -295,10 +295,12 @@ int StochPresolverDualFixing::dualFixColumns(int node, const std::vector<int>& f
          const int all_pos = fixing_direction_pos[col];
          assert( all_pos == 1 || all_pos == 0 );
 
-         if( all_pos )
+         if( all_pos && ixlow[col] )
             presolve_data.dualFixColumnLowerBound( INDEX(COL, node, col) );
-         else
+         else if( !all_pos && ixupp[col] )
             presolve_data.dualFixColumnUpperBound( INDEX(COL, node, col) );
+         else
+            presolve_data.dualFixColumnFree( INDEX(COL, node, col) );
       }
       else if( 0.0 <= obj_coeff )
       {
