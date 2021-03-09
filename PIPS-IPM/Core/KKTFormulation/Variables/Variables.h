@@ -49,10 +49,10 @@ public:
    std::shared_ptr<Vector<double>> inequality_lower_bound_indicators;
    std::shared_ptr<Vector<double>> inequality_upper_bound_indicators;
 
-   std::unique_ptr<Vector<double>> primals;
-   std::unique_ptr<Vector<double>> slacks;
-   std::unique_ptr<Vector<double>> equality_duals;
-   std::unique_ptr<Vector<double>> inequality_duals;
+   std::unique_ptr<Vector<double>> primals; // x
+   std::unique_ptr<Vector<double>> slacks; // s
+   std::unique_ptr<Vector<double>> equality_duals; // y
+   std::unique_ptr<Vector<double>> inequality_duals; // z
 
    std::unique_ptr<Vector<double>> primal_lower_bound_gap; // v
    std::unique_ptr<Vector<double>> primal_lower_bound_gap_dual; // gamma

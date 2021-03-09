@@ -57,6 +57,8 @@ public:
    void notifyForcingRow(const INDEX& row, double lhs, double rhs, int iclow, int icupp, int towards_max_activity,
      const DistributedMatrix& matrix_row);
    void notifyFixedColumn(const INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
+   void notifyDualFixedColumn( const INDEX& col, double xlow, double xupp, bool fixed_to_upper_bound, double objective, const std::vector<INDEX>& removed_rows,
+         const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat );
    void notifyFixedEmptyColumn(const INDEX& col, double value, double obj_coeff, double xlow, double xupp);
    void notifySetRowDualZero(const INDEX& row);
 
@@ -150,6 +152,7 @@ private:
       COLUMN_BOUND_REMOVED = 20,
       FORCING_ROW = 21,
       SET_ROW_DUAL_ZERO = 22,
+      DUAL_FIXED_COLUMN = 23,
    };
 
    const unsigned int n_rows_original;
@@ -237,6 +240,7 @@ private:
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveForcingRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveSetRowDualZero(DistributedVariables& original_vars, int reduction_idx) const;
+   bool postsolveDualFixedColumn(DistributedVariables& original_vars, int reduction_idx);
 
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);

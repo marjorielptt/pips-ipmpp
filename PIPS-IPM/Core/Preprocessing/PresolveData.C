@@ -131,7 +131,7 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
    }
 
    if (iTrackRow()) {
-      std::cout << "TRACKING_ROW: " << tracked_row << "\n";
+      std::cout << "TRACKING_ROW: " << tracked_row << "(nnzs : " << getNnzsRow(tracked_row) << ")\n";
       writeRowLocalToStreamDense(std::cout, tracked_row);
    }
 }
@@ -1481,7 +1481,19 @@ void PresolveData::dualFixColumnUpperBound( const INDEX& col )
    const auto [lb, ub] = getColBounds(col);
 
    assert( ub != INF_POS );
-   fixColumn(col, ub);
+
+   const double objective = getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
+   const bool fixed_to_upper_bound = true;
+   const std::vector<INDEX> removed_rows;
+
+   if( track_col && tracked_col == col )
+      std::cout << "TRACKING_COL: dual fixing of " << col << " to is upper bound " << ub << ", obj: " << objective << "\n";
+
+   if( postsolver )
+      postsolver->notifyDualFixedColumn( col, lb, ub, fixed_to_upper_bound, objective, removed_rows, getSystemMatrix(EQUALITY_SYSTEM), getSystemMatrix(INEQUALITY_SYSTEM) );
+
+   std::cout << "actual removal upper " << col << " to " << ub << ", obj " << objective << std::endl;
+   removeColumn(col, ub);
 }
 
 void PresolveData::dualFixColumnLowerBound( const INDEX& col )
@@ -1489,7 +1501,19 @@ void PresolveData::dualFixColumnLowerBound( const INDEX& col )
    const auto [lb, ub] = getColBounds(col);
 
    assert( lb != INF_NEG );
-   fixColumn(col, lb);
+
+   const double objective = getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
+   const bool fixed_to_upper_bound = false;
+   const std::vector<INDEX> removed_rows;
+
+   if( track_col && tracked_col == col )
+      std::cout << "TRACKING_COL: dual fixing of " << col << " to is lower bound " << lb << ", obj: " << objective << "\n";
+
+   if( postsolver )
+      postsolver->notifyDualFixedColumn( col, lb, ub, fixed_to_upper_bound, objective, removed_rows, getSystemMatrix(EQUALITY_SYSTEM), getSystemMatrix(INEQUALITY_SYSTEM) );
+
+   std::cout << "actual removal lower " << col << " to " << lb << ", obj " << objective << std::endl;
+   removeColumn(col, lb);
 }
 
 void PresolveData::dualFixColumnFree( const INDEX& col )
@@ -3443,7 +3467,7 @@ void PresolveData::updateRowActivitiesBlock(const INDEX& row, const INDEX& col, 
          assert(new_bound != INF_NEG && new_bound != INF_POS);
 
          if (track_row && tracked_row == row_INDEX)
-            std::cout << "TRACKING_ROW: " << " no changes in ubndd counters - only adjust activities\n";
+            std::cout << "TRACKING_ROW: no changes in ubndd counters - only adjust activities\n";
 
          const bool activity_is_being_tracked = (is_linking_row && act_ubndd + act_ubndd_chgs <= 1) || (!is_linking_row && act_ubndd <= 1);
 
@@ -3812,7 +3836,8 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const INDEX& ro
    if (node == -1 && my_rank != 0)
       return;
 
-   out << "SystemType: " << system_type << "\tnode: " << node << "\tLinkingCons: " << linking << "\trow: " << row_index << "\n";
+   out << "SystemType: " << system_type << "\tnode: " << node << "\tLinkingCons: " << linking << "\trow: " << row_index << " " << row << "\n";
+
 
    if (row.inEqSys())
       out << getSimpleVecFromRowStochVec(*presProb->equality_rhs, row) << " = ";
@@ -3843,7 +3868,7 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const INDEX& ro
 
       for (int child = 0; child < nChildren; ++child) {
          if (!nodeIsDummy(child))
-            writeMatrixRowToStreamDense(out, *getSparseGenMatrix(row, INDEX(COL, row.getNode(), dummy_index)), child, row_index,
+            writeMatrixRowToStreamDense(out, *getSparseGenMatrix(row, INDEX(COL, child, dummy_index)), child, row_index,
                   getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, child), getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, child),
                   getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, child), getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, child));
       }

@@ -547,6 +547,50 @@ StochPostsolver::notifyFixedEmptyColumn(const INDEX& col, double value, double o
    finishNotify();
 }
 
+void StochPostsolver::notifyDualFixedColumn( const INDEX& col, double xlow, double xupp, bool fixed_to_upper_bound, double objective, const std::vector<INDEX>& removed_rows,
+   const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat )
+{
+   assert( col.isCol() );
+   assert( !wasColumnRemoved(col) );
+   if( col.isLinkingCol() )
+      assert( PIPS_MPIisValueEqual(col.getNode()) );
+
+   markColumnRemoved(col);
+
+   if( fixed_to_upper_bound && xupp != INF_POS )
+      assert( removed_rows.empty() );
+   if( !fixed_to_upper_bound && xlow != INF_NEG )
+      assert( removed_rows.empty() );
+
+   reductions.push_back(ReductionType::DUAL_FIXED_COLUMN);
+   indices.push_back(col);
+   float_values.push_back(xlow);
+   float_values.push_back(xupp);
+   float_values.push_back(objective);
+
+   const int index_stored_col = storeColumn(col, eq_mat, ineq_mat);
+   int_values.push_back(index_stored_col);
+
+   int_values.push_back(fixed_to_upper_bound);
+   int_values.push_back(removed_rows.size());
+
+   for( const INDEX& row : removed_rows )
+   {
+      assert( row.isRow() );
+      assert( !wasRowRemoved(row) );
+      assert( row.inInEqSys() );
+
+      markRowRemoved(row);
+
+      const int index_stored_row = storeRow(row, ineq_mat);
+
+      indices.push_back(row);
+      int_values.push_back(index_stored_row);
+   }
+
+   finishNotify();
+}
+
 void StochPostsolver::notifyRedundantSide(const INDEX& row, bool is_upper_side, double lhs, double rhs) {
    assert(row.isRow());
    assert(row.inInEqSys());
@@ -594,7 +638,7 @@ void StochPostsolver::notifyRedundantRow(const INDEX& row, int iclow, int icupp,
    reductions.push_back(REDUNDANT_ROW);
    indices.push_back(row);
 
-   int index_stored_row = storeRow(row, matrix_row);
+   const int index_stored_row = storeRow(row, matrix_row);
 
    float_values.push_back(lhs);
    float_values.push_back(rhs);
@@ -632,7 +676,7 @@ void StochPostsolver::notifyForcingRow(const INDEX& row, double lhs, double rhs,
    float_values.push_back(lhs);
    float_values.push_back(rhs);
 
-   int index_stored_row = storeRow(row, matrix_row);
+   const int index_stored_row = storeRow(row, matrix_row);
    int_values.push_back(index_stored_row);
 
    int_values.push_back(iclow);
@@ -885,6 +929,12 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case PARALLEL_ROWS_BOUNDS_TIGHTENED: {
             const bool success = postsolveParallelRowsBoundsTightened(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case DUAL_FIXED_COLUMN:
+         {
+            const bool success = postsolveDualFixedColumn(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -2303,6 +2353,116 @@ StochPostsolver::postsolveFreeColumnSingletonInequalityRow(DistributedVariables&
    /* slack for row is zero by construction */
    getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, row) = 0;
    getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, row) = 0;
+
+   return true;
+}
+
+bool StochPostsolver::postsolveDualFixedColumn(DistributedVariables& original_vars, int reduction_idx)
+{
+   assert( reductions.at(reduction_idx) == ReductionType::DUAL_FIXED_COLUMN );
+
+   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
+   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
+   const unsigned int first_index = start_idx_indices.at(reduction_idx);
+
+   const int n_rows = int_values.at(first_int_val + 2);
+#ifndef NDEBUG
+   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
+   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
+   const unsigned int next_first_index = start_idx_indices.at(reduction_idx + 1);
+
+   assert(first_index + 1 + n_rows == next_first_index);
+   assert(first_float_val + 3 == next_first_float_val);
+   assert(first_int_val + 3 + n_rows == next_first_int_val);
+#endif
+
+   const INDEX& col = indices.at(first_index);
+   assert( col.isCol() );
+   assert( wasColumnRemoved(col) );
+
+   const double xlow = float_values.at(first_float_val);
+   const double xupp = float_values.at(first_float_val + 1);
+   const double objective = float_values.at(first_float_val + 2);
+
+   const int index_stored_col = int_values.at(first_int_val);
+   const bool fixed_to_upper_bound = int_values.at(first_int_val + 1);
+
+   const INDEX stored_col(COL, col.getNode(), index_stored_col);
+
+   std::vector<INDEX> rows_indices;
+   std::vector<int> row_storage_indices;
+
+   for( int i = 0; i < n_rows; ++i )
+   {
+      rows_indices.push_back(indices.at(first_index + i) );
+      row_storage_indices.push_back(int_values.at(first_int_val + 1 + i));
+   }
+
+   const bool has_xupp = xupp != INF_POS;
+   const bool has_xlow = xlow != INF_NEG;
+
+   assert( rows_indices.empty() );
+   if( rows_indices.empty() )
+      assert( fixed_to_upper_bound ? has_xupp : has_xlow );
+   else
+      assert( fixed_to_upper_bound ? !has_xupp : !has_xlow );
+   assert( xlow <= xupp );
+
+   /* if column was fixed to its bound simply re-add it and set all duals to zero */
+   if( rows_indices.empty() )
+   {
+      markColumnAdded(col);
+
+      const double value = fixed_to_upper_bound ? xupp : xlow;
+
+      /* set x value */
+      getSimpleVecFromColStochVec(*original_vars.primals, col) = value;
+
+      /* set slacks for x bounds to zero (bounds were tight) */
+      if( has_xlow )
+         getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col) = fixed_to_upper_bound ? value - xlow : 0.0;
+      if( has_xupp )
+         getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, col) = fixed_to_upper_bound ? 0.0 : xupp - value;
+
+      /* set duals for bounds to satisfy reduced costs of reintroduced column times x */
+      const double col_times_duals = col_storage.multColTimesVec(stored_col,
+         dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals),
+         dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals));
+
+      const double reduced_costs = objective - col_times_duals;
+
+      /* adjust slacks in inequalities */
+      /* add col * value to slacks */
+      /* for linking rows we have to store the slack changes if they are not happening in the root node */
+      if( col.isLinkingCol() )
+         col_storage.axpyAtCol( 1.0, nullptr, &dynamic_cast<DistributedVector<double>&>(*original_vars.slacks), nullptr, nullptr, value, stored_col );
+      else
+      {
+         outdated_inequality_linking_rows = true;
+         col_storage.axpyAtCol( 1.0, nullptr, &dynamic_cast<DistributedVector<double>&>(*original_vars.slacks), nullptr, s_changes.get(), value, stored_col );
+      }
+
+      /* set duals of bounds of x */
+      double& gamma = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col);
+      double& phi = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col);
+      gamma = 0.0;
+      phi = 0.0;
+
+      if( PIPSisLT(reduced_costs, 0.0) )
+         phi = -reduced_costs;
+      else if( PIPSisLT(0.0, reduced_costs) )
+         gamma = reduced_costs;
+
+      assert( PIPSisZeroFeas(reduced_costs - gamma + phi) );
+   }
+   else
+   {
+      /* if column was removed and with it all rows in which it appeared re-add all rows
+       * and calculate the min/max column value necessary to satisfy all inequalites. Then
+       * set column respectively and add the rows. All duals are zero.
+       */
+      assert( false && "TODO : implement" );
+   }
 
    return true;
 }

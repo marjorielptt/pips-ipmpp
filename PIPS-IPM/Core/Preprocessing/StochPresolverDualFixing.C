@@ -30,6 +30,8 @@ bool StochPresolverDualFixing::applyPresolving()
    countRowsCols();
 #endif
 
+   presolve_data.startColumnFixation();
+
    n_fixed_cols_run += applyDualFixingNode(-1);
    if( my_rank != 0 )
       n_fixed_cols_run = 0;
@@ -54,6 +56,12 @@ bool StochPresolverDualFixing::applyPresolving()
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
 #endif
 
+   presolve_data.allreduceAndApplyLinkingRowActivities();
+   presolve_data.allreduceAndApplyNnzChanges();
+   presolve_data.allreduceAndApplyObjVecChanges();
+   presolve_data.allreduceObjOffset();
+   presolve_data.allreduceLinkingVarBounds();
+
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
@@ -70,8 +78,9 @@ int StochPresolverDualFixing::applyDualFixingNode(int node)
       return applyDualFixingChild(node);
 }
 
-void checkSameDualFixingDirectionForZeroObjectiveCandidates( std::vector<int>& fixing_candidates, std::vector<int>& all_pos )
+void checkSameDualFixingDirectionForZeroObjectiveCandidates( const DenseVector<double>& objective, std::vector<int>& fixing_candidates, std::vector<int>& all_pos )
 {
+   assert( fixing_candidates.size() == static_cast<size_t>(objective.length()) );
    // TODO : optimize only for obj != 0 ..
 
    std::vector<int> min( all_pos );
@@ -86,8 +95,13 @@ void checkSameDualFixingDirectionForZeroObjectiveCandidates( std::vector<int>& f
 
    for( size_t i = 0; i < fixing_candidates.size(); ++i )
    {
-      if( fixing_candidates[i] && ( min[i] != max[i] ) )
-         fixing_candidates[i] = 0;
+      if( PIPSisZero(objective[i]) )
+      {
+         if( fixing_candidates[i] && ( min[i] != max[i] ) )
+            fixing_candidates[i] = 0;
+         else
+            all_pos[i] = min[i];
+      }
    }
 
 #ifndef NDEBUG
@@ -106,6 +120,13 @@ int StochPresolverDualFixing::applyDualFixingRoot()
 
    std::vector<int> candidates(n_link, 1);
 
+   for( size_t i = 0; i < candidates.size(); ++i )
+   {
+      const INDEX col(COL, -1, i);
+      if( presolve_data.wasColumnRemoved(col) || presolve_data.getNnzsCol( col ) == 0 )
+         candidates[i] = 0;
+   }
+
    checkEqualitiesEmpty(-1, B_MAT, candidates);
    checkEqualitiesEmpty(-1, BL_MAT, candidates);
 
@@ -123,7 +144,7 @@ int StochPresolverDualFixing::applyDualFixingRoot()
 
    PIPS_MPIminArrayInPlace(candidates);
 
-   checkSameDualFixingDirectionForZeroObjectiveCandidates( candidates, all_pos );
+   checkSameDualFixingDirectionForZeroObjectiveCandidates( getObjective(-1, B_MAT) ,candidates, all_pos );
 
    return dualFixColumns(-1, candidates, all_pos);
 }
@@ -138,8 +159,11 @@ int StochPresolverDualFixing::applyDualFixingChild(int child)
    std::vector<int> candidates(currBmat->n_columns(), 1);
 
    for( size_t i = 0; i < candidates.size(); ++i )
-      if( presolve_data.getNnzsCol( INDEX(COL, child, i) ) == 0 )
+   {
+      const INDEX col(COL, child, i);
+      if( presolve_data.wasColumnRemoved(col) || presolve_data.getNnzsCol( col ) == 0 )
          candidates[i] = 0;
+   }
 
    checkEqualitiesEmpty(child, B_MAT, candidates);
    checkEqualitiesEmpty(child, BL_MAT, candidates);
@@ -162,16 +186,21 @@ void StochPresolverDualFixing::checkEqualitiesEmpty(int node, BlockType block_ty
 
    assert( static_cast<unsigned int>(mat.n_rows()) == fixing_candidates.size() );
 
-   std::transform( mat.getRowPtr(), mat.getRowPtr() + mat.n_rows(), fixing_candidates.begin(), fixing_candidates.begin(), [](const auto& row, int& cand){
-      return ( row.start != row.end ) ? 0 : cand;
-   } );
+   for( int i = 0; i < mat.n_rows(); ++i )
+   {
+      if( mat.getRowPtr(i).start != mat.getRowPtr(i).end )
+         fixing_candidates[i] = 0;
+   }
+//   std::transform( mat.getRowPtr(), mat.getRowPtr() + mat.getM(), fixing_candidates.begin(), fixing_candidates.begin(), [](const auto& row, int& cand){
+//      return ( row.start != row.end ) ? 0 : cand;
+//   } );
 }
 
 /* For a row for each coeff a_i we define:
- *    a_i is pos if     cupp && clow && a_i == 0
+ *      i is pos if     cupp && clow && a_i == 0
  *                   || clow && a_i <= 0
  *                   || cupp && a_i >= 0
- *    a_i is neg if     cupp && clow && a_i == 0
+ *      i is neg if     cupp && clow && a_i == 0
  *                   || clow && a_i >= 0
  *                   || cupp && a_i <= 0
  */
@@ -184,7 +213,21 @@ std::pair<bool,bool> checkRowAllCoeffsPositiveOrNegative( const SparseStorageDyn
    const int row_end = mat.getRowPtr(row).end;
    const double* M = mat.getMat();
 
-   const bool all_pos = std::all_of( M + row_beg, M + row_end, [&iclow, &icupp, col_it = mat.getJcolM()]( const double a ) mutable {
+   bool all_pos_test = true;
+   for( int i = row_beg; i < row_end; ++i )
+   {
+      const int col = mat.getJcolM(i);
+      const double val = mat.getMat(i);
+
+      if( iclow[col] != 0 && icupp[col] != 0 )
+         all_pos_test = all_pos_test && PIPSisZero(val);
+      else if( iclow[col] != 0 )
+         all_pos_test = all_pos_test && val <= 0.0;
+      else if( icupp[col] != 0 )
+         all_pos_test = all_pos_test && val >= 0.0;
+   }
+
+   const bool all_pos = std::all_of( M + row_beg, M + row_end, [&iclow, &icupp, col_it = mat.getJcolM() + row_beg]( const double a ) mutable {
       const int col = *col_it;
       bool res = false;
       if( iclow[col] && icupp[col] )
@@ -197,7 +240,22 @@ std::pair<bool,bool> checkRowAllCoeffsPositiveOrNegative( const SparseStorageDyn
       return res;
    });
 
-   const bool all_neg = std::all_of( M + row_beg, M + row_end, [&iclow, &icupp, col_it = mat.getJcolM()]( const double a ) mutable {
+   if( all_pos != all_pos_test )
+   {
+      for( int i = row_beg; i < row_end; ++i )
+      {
+         const double val = mat.getMat(i);
+         const double col = mat.getJcolM(i);
+         const double clow = iclow[col];
+         const double cupp = icupp[col];
+
+         std::cout << clow << " val_" << col << " " << val << " " << cupp << std::endl;
+      }
+      assert(false);
+   }
+   assert( all_pos == all_pos_test );
+
+   const bool all_neg = std::all_of( M + row_beg, M + row_end, [&iclow, &icupp, col_it = mat.getJcolM() + row_beg]( const double a ) mutable {
       const int col = *col_it;
       bool res = false;
       if( iclow[col] && icupp[col] )
