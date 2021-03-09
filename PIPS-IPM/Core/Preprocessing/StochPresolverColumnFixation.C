@@ -15,18 +15,16 @@ StochPresolverColumnFixation::StochPresolverColumnFixation(PresolveData& presolv
       fixed_columns(0) {
 }
 
-StochPresolverColumnFixation::~StochPresolverColumnFixation() {
-}
-
 /* scan through columns and fix those that have tight bounds */
 bool StochPresolverColumnFixation::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
 #ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-      std::cout << "--- Before column fixation presolving:" << "\n";
+   if( my_rank == 0 && verbosity > 1)
+   {
+      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
+      std::cout << "--- Before column fixation presolving:\n";
    }
    countRowsCols();
 #endif
@@ -122,14 +120,14 @@ bool StochPresolverColumnFixation::applyPresolving() {
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
       std::cout << "\tFixed columns during column fixation: " << fixed_columns << "\n";
-   else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Colfix:\t removed " << fixed_columns << " columns" << "\n";
+   else if( my_rank == 0 && verbosity == 1)
+      std::cout << "Colfix:\t removed " << fixed_columns << " columns\n";
 
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- After column fixation presolving:" << "\n";
+   if( my_rank == 0 && verbosity > 1)
+      std::cout << "--- After column fixation presolving:\n";
    countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
+   if( my_rank == 0 && verbosity > 1)
+      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
 #endif
 
    assert(presolve_data.reductionsEmpty());

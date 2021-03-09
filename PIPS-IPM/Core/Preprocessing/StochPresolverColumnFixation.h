@@ -15,7 +15,7 @@ public:
 
    StochPresolverColumnFixation(PresolveData& presolve_data, const DistributedProblem& origProb);
 
-   virtual ~StochPresolverColumnFixation();
+   virtual ~StochPresolverColumnFixation() = default;
 
    bool applyPresolving() override;
 

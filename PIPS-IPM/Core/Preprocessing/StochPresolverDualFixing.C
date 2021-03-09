@@ -57,11 +57,7 @@ bool StochPresolverDualFixing::applyPresolving()
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if( n_fixed_cols_run != 0 )
-      return true;
-   else
-      return false;
-
+   return n_fixed_cols_run != 0;
 }
 
 int StochPresolverDualFixing::applyDualFixingNode(int node)
