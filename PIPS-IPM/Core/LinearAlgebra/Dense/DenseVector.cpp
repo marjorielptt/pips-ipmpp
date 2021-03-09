@@ -414,8 +414,8 @@ void DenseVector<T>::gondzioProjection(T rmin, T rmax) {
          v[i] = 0.0;
       }
 
-      if (v[i] < -rmax)
-         v[i] = -rmax;
+    assert( !v[i] < -rmax );
+    // ????    if( v[i] < -rmax ) v[i] = -rmax;
    }
 }
 
