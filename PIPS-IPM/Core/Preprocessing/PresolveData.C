@@ -1518,6 +1518,7 @@ void PresolveData::dualFixColumnLowerBound( const INDEX& col )
 
 void PresolveData::dualFixColumnFree( const INDEX& col )
 {
+   std::cout << "here" << std::endl;
 }
 
 /** this methods does not call any postsolve procedures but simply changes the bounds (lhs, rhs) of either A or B by value */
