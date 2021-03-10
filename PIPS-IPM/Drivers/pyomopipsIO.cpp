@@ -21,7 +21,7 @@ bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filenam
 
    if( !ifile.is_open() )
    {
-      std::cerr << "Could not open file " << filename << " for block of id " << id << std::endl;
+      std::cerr << "Could not open file " << filename << " for block of id " << id << "\n";
       return false;
    }
 
@@ -56,7 +56,7 @@ bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int 
 
    if( !ifile.is_open() )
    {
-      std::cerr << "Could not open file " << filename << " for block of id " << id << std::endl;
+      std::cerr << "Could not open file " << filename << " for block of id " << id << "\n";
       return false;
    }
 
@@ -290,8 +290,8 @@ bool PyomoReader::findValue(T &value, std::ifstream& file, const std::string&& i
       }
    }
 
-   std::cerr << "Error while reading constant " << identifier << std::endl;
-   std::cerr << "\tCould not find identifier in file" << std::endl;
+   std::cerr << "Error while reading constant " << identifier << "\n";
+   std::cerr << "\tCould not find identifier in file" << "\n";
 
    return false;
 }
@@ -326,8 +326,8 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
          {
             if( n_found >= vec.size() )
             {
-               std::cerr << "Error while reading vector " << identifier << " of length " << length << std::endl;
-               std::cerr << "\tFound more entries than expected" << std::endl;
+               std::cerr << "Error while reading vector " << identifier << " of length " << length << "\n";
+               std::cerr << "\tFound more entries than expected" << "\n";
 
                return false;
             }
@@ -346,15 +346,15 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
             return true;
          else
          {
-            std::cerr << "Error while reading vector " << identifier << " of length " << length << std::endl;
-            std::cerr << "\tCound not find enough entries - only found " << n_found << std::endl;
+            std::cerr << "Error while reading vector " << identifier << " of length " << length << "\n";
+            std::cerr << "\tCound not find enough entries - only found " << n_found << "\n";
             return false;
          }
       }
    }
 
-   std::cerr << "Error while reading vector " << identifier << " of length " << length << std::endl;
-   std::cerr << "\tCould not find identifier in file" << std::endl;
+   std::cerr << "Error while reading vector " << identifier << " of length " << length << "\n";
+   std::cerr << "\tCould not find identifier in file" << "\n";
 
    return false;
 }
@@ -387,6 +387,6 @@ bool PyomoReader::readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, s
 bool PyomoReader::checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id) const
 {
    if( !success )
-      std::cerr << "Error while reading " << type << " " << name << " in block " << block_id << std::endl;
+      std::cerr << "Error while reading " << type << " " << name << " in block " << block_id << "\n";
    return success;
 }

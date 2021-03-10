@@ -669,7 +669,6 @@ static void writeSolutionXML(PIPSIpmInterface<FORMULATION, IPMSOLVER>& ipm_inter
  * File ending so far must be .txt
  */
 // TODO: check presolve on Callback Example and let user enable it
-// TODO: the reader should not loop over the files a thousand times - make order in which vars and array are written into files mandatory
 // TODO: tailing spaces should be ignored
 // TODO: probably also preceeding spaces should be ignored (in a line read from the files)
 // TODO: we need a mechanism to give back the solution
