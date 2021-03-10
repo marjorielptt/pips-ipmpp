@@ -11,7 +11,6 @@
 
 #include <cstring>
 #include <iostream>
-using namespace std;
 #include "OoqpVectorHandle.h"
 #include "DoubleMatrixHandle.h"
 
@@ -23,7 +22,7 @@ class DoubleLinearSolver;
  */
 class DoubleStorage : public IotrRefCount {
 public:
-  DoubleStorage() { };
+  DoubleStorage() = default;
 
   virtual void atPutDense( int row, int col, double * A, int lda,
 			   int rowExtent, int colExtent ) = 0;
@@ -39,15 +38,17 @@ public:
   virtual void getSize( int& m, int& n ) const = 0;
 
   virtual void getDiagonal( OoqpVector& vec ) = 0;
-  virtual void setToDiagonal( OoqpVector& vec ) = 0;
+  virtual void setToDiagonal( const OoqpVector& vec ) = 0;
 
   virtual void atPutDiagonal( int idiag, OoqpVector& x ) = 0;
   virtual void fromGetDiagonal( int idiag, OoqpVector& x ) = 0;
-  virtual void SymmetricScale ( OoqpVector& vec ) = 0;
-  virtual void ColumnScale ( OoqpVector& vec ) = 0;
-  virtual void RowScale ( OoqpVector& vec ) = 0;
+  virtual void symmetricScale ( const OoqpVector& vec ) = 0;
+  virtual void columnScale ( const OoqpVector& vec ) = 0;
+  virtual void rowScale ( const OoqpVector& vec ) = 0;
   virtual void scalarMult( double num) = 0;
-  virtual ~DoubleStorage() {};
+  virtual double abmaxnorm() const = 0;
+  virtual double abminnormNonZero( double tol = 1e-30 ) const = 0;
+  virtual ~DoubleStorage() = default;
 };
 
 /** Parent of all matrix classes
@@ -55,7 +56,7 @@ public:
  */
 class DoubleMatrix : public IotrRefCount {
 public:
-  DoubleMatrix() {}
+  DoubleMatrix() = default;
 
   /** True if this matrix identifies itself to be of type matrixType. */
   virtual int isKindOf( int matrixType ) const = 0;
@@ -111,17 +112,25 @@ public:
 
   /** the magnitude of the element in this matrix with largest absolute value.
    */
-  virtual double abmaxnorm() = 0;
+  virtual double abmaxnorm() const = 0;
+
+  /** the magnitude of the element in this matrix with smallest absolute value != 0.
+   */
+  virtual double abminnormNonZero( double tol = 1e-30) const = 0;
 
   /** Write this element to a C++ stream */
   virtual void writeToStream( std::ostream& out ) const = 0;
 
   virtual void writeToStreamDense( std::ostream& out ) const = 0;
 
+  virtual void writeToStreamDenseRow( std::ostream&, int) const { assert( false && "not implemented" ); };
+
+  virtual void writeDashedLineToStream( std::ostream& ) const { assert( false && "not implemented" ); };
+
   /** Place the diagonal elements of this matrix in the vector vec */
   virtual void getDiagonal( OoqpVector& vec ) = 0;
   /** Set the matrix to the diagoanl matrix whose diagonal is vec */
-  virtual void setToDiagonal( OoqpVector& vec ) = 0;
+  virtual void setToDiagonal( const OoqpVector& vec ) = 0;
 
   /** Set some of the diagonal elements of this matrix.
    * @param idiag the index of the first diagonal element to be modified.
@@ -138,22 +147,28 @@ public:
    * The length of x is the number of diagonal elements to be gotten.
    * Typically x will have length less than the length of the diagonal.
    */
-  virtual void fromGetDiagonal( int idiag, OoqpVector& x )= 0;
+  virtual void fromGetDiagonal( int idiag, OoqpVector& x ) = 0;
 
   /** Get the number of rows and columns in the matrix 
    * @param m the number of rows
    * @param n the number of columns
    */
 
-  virtual void SymmetricScale ( OoqpVector& vec ) = 0;
-  virtual void ColumnScale ( OoqpVector& vec ) = 0;
-  virtual void RowScale ( OoqpVector& vec ) = 0;
-  virtual void scalarMult( double num) = 0;
+  virtual void symmetricScale ( const OoqpVector& vec ) = 0;
+  virtual void columnScale ( const OoqpVector& vec ) = 0;
+  virtual void rowScale ( const OoqpVector& vec ) = 0;
+  virtual void scalarMult( double num ) = 0;
 
   virtual void getSize( long long& m, long long& n ) const = 0;
   virtual void getSize( int& m, int& n ) const = 0;
 
-  virtual ~DoubleMatrix() {};
+  void printSize() const
+  {
+     long long m, n; getSize(m,n);
+     std::cout << m << " x " << n << " (rows x cols)\n";
+  }
+
+  virtual ~DoubleMatrix() = default;
 };
 
 /** Parent of all Symmetric matrices. 
@@ -198,7 +213,11 @@ public:
   virtual void symAtPutSpRow( int col, double A[], int lenA, int irowA[],
 			      int& info ) = 0;
   /** the size of this square matrix */
-  virtual long long size() = 0;
+  virtual long long size() const = 0;
+
+  /** deep clone matrix */
+  virtual SymMatrix* clone() const { assert( false && "not implmented"); return nullptr; };
+
 };
 
 /** Parent of all non-symmetric, possibly non-square, matrices.
@@ -245,33 +264,44 @@ public:
   virtual void randomize(double alpha, double beta, double * seed) = 0;
 
   /** C = this^T * D * this where D=diag(d) is a diagonal matrix. */
-  virtual void matTransDMultMat(OoqpVector& d, SymMatrix** res)=0;
+  virtual void matTransDMultMat(OoqpVector& d, SymMatrix** res) = 0;
 
   /** C = this^T * inv(D) * this where D=diag(d) is a diagonal matrix. */
-  virtual void matTransDinvMultMat(OoqpVector& d, SymMatrix** res)=0;
+  virtual void matTransDinvMultMat(OoqpVector& d, SymMatrix** res) = 0;
 
-  virtual void writeMPSformatRows(ostream& out, int rowType, OoqpVector* irhs) const {}
+  virtual void writeMPSformatRows( std::ostream& /*out*/, int /*rowType*/, OoqpVector* /*irhs*/) const {}
 
   /** get number of elements per row to given vector */
-  virtual void getNnzPerRow(OoqpVectorBase<int>& nnzVec) { assert(0 && "not implemented"); };
+  virtual void getNnzPerRow(OoqpVectorBase<int>& /*nnzVec*/) { assert(0 && "not implemented"); };
 
   /** get number of elements per column to given vector */
-  virtual void getNnzPerCol(OoqpVectorBase<int>& nnzVec) { assert(0 && "not implemented"); };
+  virtual void getNnzPerCol(OoqpVectorBase<int>& /*nnzVec*/) { assert(0 && "not implemented"); };
 
   /** fill vector with absolute minimum/maximum value of each row */
-  virtual void getRowMinMaxVec( bool getMin, bool initializeVec,
-        const OoqpVector* colScaleVec, OoqpVector& minmaxVec ) { assert(0 && "not implemented"); };
+  virtual void getRowMinMaxVec( bool /*getMin*/, bool /*initializeVec*/,
+        const OoqpVector* /*colScaleVec*/, OoqpVector& /*minmaxVec*/ ) { assert(0 && "not implemented"); };
 
   /** fill vector with absolute minimum/maximum value of each column */
-  virtual void getColMinMaxVec( bool getMin, bool initializeVec,
-        const OoqpVector* rowScaleVec, OoqpVector& minmaxVec ) { assert(0 && "not implemented"); };
+  virtual void getColMinMaxVec( bool /*getMin*/, bool /*initializeVec*/,
+        const OoqpVector* /*rowScaleVec*/, OoqpVector& /*minmaxVec*/ ) { assert(0 && "not implemented"); };
 
   /** add absolute value sum of each row to vector */
-  virtual void addRowSums( OoqpVector& vec ) { assert(0 && "not implemented"); };
+  virtual void addRowSums( OoqpVector& /*vec*/ ) const { assert(0 && "not implemented"); };
 
   /** add absolute value sum of each column to vector */
-  virtual void addColSums( OoqpVector& vec ) { assert(0 && "not implemented"); };
+  virtual void addColSums( OoqpVector& /*vec*/ ) const { assert(0 && "not implemented"); };
 
+  /** return nonzeros in matrix */
+  virtual int numberOfNonZeros() const { assert( false && "not implmented"); return -1; };
+
+  /** clone of matrix with n = 0 - possibly with underlying dynamic sparse storage */
+  virtual GenMatrix* cloneEmptyRows(bool /*s witchToDynamicStorage = false*/ ) const { assert( false && "not implmented"); return nullptr; };
+
+  /** full clone of matrix - possibly with underlying dynamic sparse storage */
+  virtual GenMatrix* cloneFull(bool /* switchToDynamicStorage = false */) const { assert( false && "not implmented"); return nullptr; };
+
+  /** shave of bottom n constraints and return them in a new matrix */
+  virtual GenMatrix* shaveBottom( int ) { assert( false && "not implemented"); return nullptr; };
 };
 
 #endif

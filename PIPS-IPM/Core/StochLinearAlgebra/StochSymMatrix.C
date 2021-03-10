@@ -1,9 +1,18 @@
 #include "StochSymMatrix.h"
 #include "StochVector.h"
 #include "DoubleMatrixTypes.h"
+#include "BorderedSymMatrix.h"
+#include "StringGenMatrix.h"
 #include "pipsport.h"
 
 #include <cassert>
+
+StochSymMatrix::StochSymMatrix( SymMatrix* diag_, SparseGenMatrix* border_, MPI_Comm mpiComm_ ) :
+   diag{ diag_ }, border{ border_ }, mpiComm{ mpiComm_ }, iAmDistrib( PIPS_MPIgetDistributed(mpiComm) )
+{
+   assert( diag );
+   recomputeSize();
+}
 
 /**
  * This the constructor is usually called for the root node. In this case
@@ -15,113 +24,76 @@
  * 'AddChild' method correctly sets the parent and (re)creates an EMPTY
  * border with correct sizes.
  */
-StochSymMatrix::StochSymMatrix(int id, long long global_n, int local_n, int local_nnz, 
+StochSymMatrix::StochSymMatrix(long long global_n, int local_n, int local_nnz,
 			       MPI_Comm mpiComm_)
-  :id(id), n(global_n), mpiComm(mpiComm_), iAmDistrib(0), parent(nullptr)
+  : n(global_n), mpiComm(mpiComm_), iAmDistrib( PIPS_MPIgetDistributed(mpiComm) )
 {
   diag = new SparseSymMatrix(local_n, local_nnz);
   // the cross Hessian is nullptr for the root node; it may be also nullptr for 
   // children in the case when the Hessian does not have cross terms and
   // the children are created with this constructor. The border will be 
   // set up to correct sizes later for this case.
-  border = new SparseGenMatrix(0, 0, 0);
-
-  if(mpiComm!=MPI_COMM_NULL) {
-    int size; MPI_Comm_size(MPI_COMM_WORLD, &size);
-    if(size>1) iAmDistrib=1;
-  }
-}
-
-StochSymMatrix::StochSymMatrix( int id, long long global_n, 
-				int nrows, int diag_nnz, 
-				int nbordercols, int border_nnz,
-				MPI_Comm mpiComm_)
-  :id(id), n(global_n), mpiComm(mpiComm_), iAmDistrib(0), parent(nullptr)
-{
-  diag = new SparseSymMatrix(nrows, diag_nnz);
-  //printf("Creating cross Hessian: m=%d n=%d  nnz=%d\n", nbordercols, nrows, border_nnz);
-  border = new SparseGenMatrix(nrows, nbordercols, border_nnz);
-
-  if(mpiComm!=MPI_COMM_NULL) {
-    int size; MPI_Comm_size(MPI_COMM_WORLD, &size);
-    if(size>1) iAmDistrib=1;
-  }
 }
 
 void StochSymMatrix::AddChild(StochSymMatrix* child)
 {
-  child->parent=this;
+   child->parent = this;
+   assert( this->border == nullptr );
 
-  int m,n; child->border->getStorageRef().getSize(m,n);
+   if( !child->border )
+      child->border = new SparseGenMatrix(child->diag->size(), this->diag->size(), 0);
 
-  if (m==0 && n==0) {
-    // create an empty border for this children with correct dimensions
-    delete child->border;
-
-    //printf("(RE)Creating cross Hessian: m=%d n=%d  nnz=%d\n", this->diag->size(), child->diag->size(), 0);
-
-    child->border = new SparseGenMatrix(child->diag->size(), this->diag->size(), 0);
-  }
-
-  children.push_back(child);
+   children.push_back(child);
 }
 
 StochSymMatrix::~StochSymMatrix()
 {
-  for(size_t it=0; it<children.size(); it++)
-    delete children[it];
+   for(size_t it = 0; it < children.size(); it++)
+      delete children[it];
 
-  if (diag) delete diag;
-  if (border) delete border;
+   delete diag;
+   delete border;
 }
 
-StochSymMatrix* StochSymMatrix::clone() const
+SymMatrix* StochSymMatrix::clone() const
 {
-   const int local_n = diag->getStorageRef().n;
-   const int local_nnz = diag->getStorageRef().len;
+   SymMatrix* diag_clone = diag->clone();
+   SparseGenMatrix* border_clone = border ? dynamic_cast<SparseGenMatrix*>(border->cloneFull()) : nullptr;
 
-   StochSymMatrix* clone = new StochSymMatrix(id, n, local_n, local_nnz, mpiComm);
+   StochSymMatrix* clone = new StochSymMatrix( diag_clone, border_clone, mpiComm);
 
    for( size_t it = 0; it < children.size(); it++ )
    {
-      StochSymMatrix* child = children[it]->clone();
+      StochSymMatrix* child = dynamic_cast<StochSymMatrix*>(children[it]->clone());
       clone->AddChild(child);
+      clone->n += child->n;
    }
 
+   assert( size() == clone->size() );
    return clone;
 }
+
+void StochSymMatrix::recomputeSize()
+{
+   assert( diag );
+   n = 0;
+   for( auto& child : children )
+   {
+      child->recomputeSize();
+
+      n += child->size();
+   }
+
+   if( diag->isKindOf(kStochSymMatrix) )
+      dynamic_cast<StochSymMatrix*>(diag)->recomputeSize();
+
+   n += diag->size();
+}
+
 
 int StochSymMatrix::isKindOf( int type ) const
 {
   return type == kStochSymMatrix || type == kSymMatrix;
-}
-
-void StochSymMatrix::atPutDense( int /* row */, int /* col */,
-				 double * /* A */, int /* lda */,
-				 int /* rowExtent */,
-				 int /* colExtent */ )
-{
-  assert( "Not implemented" && 0 );
-}
-
-void StochSymMatrix::fromGetDense( int row, int col, double * A, int lda,
-		   int rowExtent, int colExtent )
-{
-  assert( "Not implemented" && 0 );
-}
-
-void StochSymMatrix::symAtPutSpRow( int row, 
-				    double A[], int lenA, int jcolA[],
-				    int& info )
-{
-  assert( "Not implemented" && 0 );
-}
-
-void StochSymMatrix::fsymAtPutSpRow( int row, 
-				     double A[], int lenA, int jcolA[],
-				     int& info )
-{
-  assert( "Not implemented" && 0 );
 }
 
 void StochSymMatrix::getSize( long long& m_, long long& n_ ) const
@@ -135,29 +107,9 @@ void StochSymMatrix::getSize( int& m_, int& n_ ) const
 }
 
 
-long long StochSymMatrix::size()
+long long StochSymMatrix::size() const
 {
   return n;
-}
-
-void StochSymMatrix::symAtPutSubmatrix( int destRow, int destCol,
-					DoubleMatrix& M,
-					int srcRow, int srcCol,
-					int rowExtent, int colExtent )
-{
-  assert( "Not implemented" && 0 );
-}
-
-void StochSymMatrix::fromGetSpRow( int row, int col,
-				   double A[], int lenA, int irowA[], int& nnz,
-				   int rowExtent, int& info )
-{
-  assert( "Not implemented" && 0 );
-}
-
-void StochSymMatrix::atPutZeros( int row, int col, int rowExtent, int colExtent )
-{
-  assert( "Not implemented" && 0 );
 }
 
 /** y = beta * y + alpha * this * x 
@@ -170,77 +122,48 @@ void StochSymMatrix::atPutZeros( int row, int col, int rowExtent, int colExtent 
  *
  * Here Qi are diagonal blocks, Ri are left bordering blocks
  */
-void StochSymMatrix::mult ( double beta,  OoqpVector& y_,
+void StochSymMatrix::mult( double beta,  OoqpVector& y_,
 			    double alpha, const OoqpVector& x_ ) const
 {
-//   return;
-  const StochVector & x = dynamic_cast<const StochVector&>(x_);
-  StochVector & y = dynamic_cast<StochVector&>(y_);
+   const StochVector & x = dynamic_cast<const StochVector&>(x_);
+   StochVector & y = dynamic_cast<StochVector&>(y_);
 
-  //check the tree compatibility
-  size_t nChildren = children.size();
-  assert(y.children.size() - nChildren ==0);
-  assert(x.children.size() - nChildren ==0);
+   if( 0.0 == alpha)
+   {
+      y.vec->scale( beta );
+      return;
+   }
 
-  //check the node size compatibility
-  assert(this->diag->size() == y.vec->length());
-  assert(this->diag->size() == x.vec->length());
-
-  SimpleVector & yvec = dynamic_cast<SimpleVector&>(*y.vec);
-  const SimpleVector & xvec = dynamic_cast<const SimpleVector&>(*x.vec);
-
-  if (0.0 == alpha) {
-    yvec.scale( beta );
-    return;
-  } else {
-
-    bool iAmRoot = (parent==nullptr);
-    bool iAmSpecial = true; //the process that computes Q_0 * x_0
-    int rank; MPI_Comm_rank(mpiComm, &rank);
-    if(rank > 0) iAmSpecial = false;
-
-    if(iAmRoot)
-      // y0=beta*y0 + alpha * Q0*x0
-      if(iAmSpecial)
-         diag->mult( beta, yvec, alpha, xvec );
+   if( !parent )
+   {
+      if( PIPS_MPIiAmSpecial(iAmDistrib, mpiComm) )
+         diag->mult( beta, *y.vec, alpha, *x.vec );
       else
-         yvec.setToZero();
-    else
-      // yi=beta*yi + alpha * Qi*xi
-      diag->mult( beta, yvec, alpha, xvec ); 
-    
-    // y0 = y0 + alpha*sum( Ri^T * xi)
-    for (size_t it=0; it<nChildren; it++) {
-      int m,n;
-      children[it]->border->getStorageRef().getSize(m,n);
-      //printf(" child=%d ---- transMult mat=[%d %d %d]  y->%d  x->%d\n", it,m,n, children[it]->border->getStorageRef().length(), yvec.length(),  x.children[it]->vec->length());
-      children[it]->border->transMult(1.0, yvec, alpha, *x.children[it]->vec);
-      //printf("transMult DONE\n");
-    }
-  
-    if(iAmDistrib && nChildren>0) {
-      int locn=yvec.length();
-      double* buffer = new double[locn];
-      
-      MPI_Allreduce(yvec.elements(), buffer, locn, MPI_DOUBLE, MPI_SUM, mpiComm);
-      yvec.copyFromArray(buffer);
-      
-      delete[] buffer;
-    } 
+         y.vec->setToZero();
+   }
+   else
+      diag->mult( beta, *y.vec, alpha, *x.vec );
 
-    // yi = yi + alpha*R0*x0
-    if (!iAmRoot) {
+   // y0 = y0 + alpha * border^T * xi
+   if( border )
+   {
+      assert( parent );
+      assert( x.parent );
+      assert( y.parent );
 
-      // this is a child, must add alpha*Ri*x0 to yvec
-      // yvec already contains beta*y + alpha*Qi*xi
+      border->transMult( 1.0, *y.getLinkingVecNotHierarchicalTop(), alpha, *x.vec );
+      border->mult(1.0, *y.vec, alpha, *x.getLinkingVecNotHierarchicalTop() );
+   }
 
-      border->mult(1.0, yvec, alpha, *x.parent->vec);
-    }
-  }
-  // reccursively multiply the children
-  for (size_t it = 0; it < nChildren; it++) {
-    children[it]->mult(beta, *(y.children[it]), alpha, *(x.children[it]));
-  }
+   assert(y.children.size() == children.size() );
+   assert(x.children.size() == children.size() );
+
+   // recursively multiply the children
+   for (size_t it = 0; it < children.size(); it++)
+      children[it]->mult(beta, *(y.children[it]), alpha, *(x.children[it]));
+
+   if( iAmDistrib && !parent )
+      PIPS_MPIsumArrayInPlace( dynamic_cast<SimpleVector*>(y.vec)->elements(), y.vec->length(), mpiComm );
 }
 
 /** y = beta * y + alpha * this^T * x */
@@ -253,31 +176,36 @@ void StochSymMatrix::transMult ( double beta,  OoqpVector& y_,
   
 /** the magnitude of the element in this matrix with largest absolute value.
    */
-double StochSymMatrix::abmaxnorm()
+double StochSymMatrix::abmaxnorm() const
 {
-  double maxNorm=0.0, localMaxNorm, childMaxNorm;
+  double maxNorm = 0.0;
 
-  //!parallel stuff needed
+  for(size_t it = 0; it < children.size(); it++)
+    maxNorm = std::max( maxNorm, children[it]->abmaxnorm() );
 
-  localMaxNorm = diag->abmaxnorm();
-  maxNorm = max(localMaxNorm, maxNorm);
-  
-  for (size_t it=0; it<children.size(); it++) {
-    childMaxNorm = children[it]->abmaxnorm();
-    maxNorm = max(childMaxNorm, maxNorm);
-  }
+  if( iAmDistrib )
+     PIPS_MPIgetMaxInPlace( maxNorm, mpiComm );
 
+  maxNorm = std::max( maxNorm, diag->abmaxnorm() );
+  if( border )
+     maxNorm = std::max( maxNorm, border->abmaxnorm() );
   return maxNorm;
 }
 
-void StochSymMatrix::writeToStream(ostream& out) const
+double StochSymMatrix::abminnormNonZero( double tol ) const
 {
-  assert( "Not implemented" && 0 );
-}
+  double min = std::numeric_limits<double>::infinity();
 
-void StochSymMatrix::randomizePSD(double * seed)
-{
-  assert( "Not implemented" && 0 );
+  for(size_t it = 0; it < children.size(); it++)
+    min = std::min( min, children[it]->abminnormNonZero(tol) );
+
+  if( iAmDistrib )
+     PIPS_MPIgetMinInPlace( min, mpiComm );
+
+  min = std::min( min, diag->abminnormNonZero(tol) );
+  if( border )
+     min = std::min( min, diag->abminnormNonZero(tol) );
+  return min;
 }
 
 void StochSymMatrix::writeToStreamDense(std::ostream& out) const
@@ -292,7 +220,7 @@ void StochSymMatrix::writeToStreamDense(std::ostream& out) const
    int l;
 
    /* this is at the root node - thus there is no border */
-   assert(this->border->numberOfNonZeros() == 0);
+   assert(this->border == nullptr );
 
    if( iAmDistrib )
       MPI_Barrier(mpiComm);
@@ -300,7 +228,7 @@ void StochSymMatrix::writeToStreamDense(std::ostream& out) const
    if( iAmDistrib && rank > 0 )  // receive offset from previous process
       MPI_Recv(&offset, 1, MPI_INT, (rank - 1), 0, mpiComm, MPI_STATUS_IGNORE);
    else  //  !iAmDistrib || (iAmDistrib && rank == 0)
-      this->diag->writeToStreamDense(out);
+      this->diag->writeToStreamDense(sout);
 
    for( size_t it = 0; it < children.size(); it++ )
    {
@@ -339,27 +267,27 @@ void StochSymMatrix::writeToStreamDense(std::ostream& out) const
 
    if( iAmDistrib )
       MPI_Barrier(mpiComm);
-   std::cout << " done " << std::endl;
+   std::cout << " done\n";
 }
 
-void StochSymMatrix::writeToStreamDenseChild(stringstream& out, int offset) const
+void StochSymMatrix::writeToStreamDenseChild(std::stringstream& out, int offset) const
 {
-   int m_diag, m_border, n;
-   this->diag->getSize(m_diag, n);
-   this->border->getSize(m_border, n);
-
-   assert( m_diag == m_border );
-
-   for(int r = 0; r < m_diag; r++)
+   if( diag->isKindOf(kSparseSymMatrix) )
    {
-      this->border->writeToStreamDenseRow(out, r);
+      for( int r = 0; r < diag->size(); r++)
+      {
+         if( border )
+            border->writeToStreamDenseRow(out, r);
 
-      for(int i = 0; i < offset; i++)
-         out <<'\t';
+         for(int i = 0; i < offset; i++)
+            out <<'\t';
 
-      this->diag->writeToStreamDenseRow(r);
-      out << std::endl;
+         dynamic_cast<const SparseSymMatrix&>(*diag).writeToStreamDenseRow(out, r);
+         out << "\n";
+      }
    }
+   else
+      dynamic_cast<const StochSymMatrix&>(*diag).writeToStreamDense(out);
 }
 
 
@@ -375,12 +303,12 @@ void StochSymMatrix::getDiagonal( OoqpVector& vec_ )
     children[it]->getDiagonal(*vec.children[it]);
 }
 
-void StochSymMatrix::setToDiagonal( OoqpVector& vec_ )
+void StochSymMatrix::setToDiagonal( const OoqpVector& vec_ )
 {
-  StochVector& vec = dynamic_cast<StochVector&>(vec_);
+  const StochVector& vec = dynamic_cast<const StochVector&>(vec_);
   assert(children.size() == vec.children.size());
 
-  diag->setToDiagonal( *vec.vec);
+  diag->setToDiagonal(*vec.vec);
 
   for(size_t it=0; it<children.size(); it++)
     children[it]->setToDiagonal(*vec.children[it]);
@@ -403,111 +331,223 @@ void StochSymMatrix::atPutDiagonal( int idiag, OoqpVector& v_ )
     children[it]->atPutDiagonal( idiag, *v.children[it]);
 }
 
-void StochSymMatrix::fromGetDiagonal( int idiag, OoqpVector& x_ )
+void StochSymMatrix::fromGetDiagonal( int, OoqpVector& x_ )
 {
-  assert("The value of the parameter is not supported!" && idiag==0);
+   assert( "The value of the parameter is not supported!" );
 
-  StochVector& x = dynamic_cast<StochVector&>(x_);
-  assert(x.children.size() == children.size());
+   StochVector& x = dynamic_cast<StochVector&>(x_);
+   assert(x.children.size() == children.size());
 
-  diag->getDiagonal(*x.vec);
+   diag->getDiagonal(*x.vec);
 
-  for (size_t it=0; it<children.size(); it++) 
-    children[it]->getDiagonal(*x.children[it]);
+   for (size_t it = 0; it < children.size(); it++)
+      children[it]->getDiagonal(*x.children[it]);
 }
 
-void StochSymMatrix::putSparseTriple( int irow[], int len, int jcol[], 
-				      double A[], int& info )
+void StochSymMatrix::symmetricScale( const OoqpVector& vec_ )
 {
-  assert("Not implemented!" && 0);
-}
-
-void StochSymMatrix::SymmetricScale( OoqpVector& vec_ )
-{
-  StochVector& vec = dynamic_cast<StochVector&>(vec_);
+  const StochVector& vec = dynamic_cast<const StochVector&>(vec_);
   assert(children.size() == vec.children.size());
 
-  diag->SymmetricScale(*vec.vec);
+  diag->symmetricScale(*vec.vec);
 
   for (size_t it=0; it<children.size(); it++) 
-    children[it]->SymmetricScale(*vec.children[it]);
+    children[it]->symmetricScale(*vec.children[it]);
 }
 
-void StochSymMatrix::ColumnScale( OoqpVector& vec_ )
+void StochSymMatrix::columnScale( const OoqpVector& vec_ )
 {
-  StochVector& vec = dynamic_cast<StochVector&>(vec_);
-  assert(children.size() == vec.children.size());
+   const StochVector& vec = dynamic_cast<const StochVector&>(vec_);
+   assert(children.size() == vec.children.size());
 
-  diag->ColumnScale(*vec.vec);
+   diag->columnScale(*vec.vec);
 
-  for (size_t it=0; it<children.size(); it++) 
-    children[it]->ColumnScale(*vec.children[it]);
+   if( border )
+      border->columnScale( *vec.getLinkingVecNotHierarchicalTop() );
+
+   for (size_t it = 0; it < children.size(); it++)
+      children[it]->columnScale(*vec.children[it]);
 }
 
-void StochSymMatrix::RowScale ( OoqpVector& vec_ )
+void StochSymMatrix::rowScale ( const OoqpVector& vec_ )
 {
-  StochVector& vec = dynamic_cast<StochVector&>(vec_);
-  assert(children.size() == vec.children.size());
+   const StochVector& vec = dynamic_cast<const StochVector&>(vec_);
+   assert(children.size() == vec.children.size());
 
-  diag->RowScale(*vec.vec);
+   diag->rowScale( *vec.vec );
+   if( border )
+      border->rowScale( *vec.vec );
 
-  for (size_t it=0; it<children.size(); it++) 
-    children[it]->RowScale(*vec.children[it]);
+   for (size_t it = 0; it < children.size(); it++)
+      children[it]->rowScale(*vec.children[it]);
 }
 
 
 void StochSymMatrix::scalarMult( double num )
 {
-  diag->scalarMult(num);
-  for (size_t it=0; it<children.size(); it++) 
-    children[it]->scalarMult(num);
+   diag->scalarMult(num);
+   if( border )
+      border->scalarMult(num);
+   for (size_t it = 0; it < children.size(); it++)
+      children[it]->scalarMult(num);
 }
 
 
 void StochSymMatrix::deleteEmptyRowsCols(const OoqpVectorBase<int>& nnzVec, const OoqpVectorBase<int>* linkParent)
 {
    const StochVectorBase<int>& nnzVecStoch = dynamic_cast<const StochVectorBase<int>&>(nnzVec);
+   assert( children.size() == nnzVecStoch.children.size() );
 
-   assert(children.size() == nnzVecStoch.children.size());
+   const SimpleVectorBase<int>* vec = dynamic_cast<const SimpleVectorBase<int>*>( nnzVecStoch.vec );
+   assert( vec );
 
-   const SimpleVectorBase<int>* const vec = dynamic_cast<const SimpleVectorBase<int>*>(nnzVecStoch.vec);
-   assert(vec);
+   const int n_old = n;
+   for( size_t it = 0; it < children.size(); it++ )
+      children[it]->deleteEmptyRowsCols(*nnzVecStoch.children[it], vec);
 
-   diag->deleteEmptyRowsCols(*vec);
-
-   // at root?
-   if( linkParent == nullptr )
+   if( linkParent != nullptr )
    {
-      for( size_t it = 0; it < children.size(); it++ )
-         children[it]->deleteEmptyRowsCols(*nnzVecStoch.children[it], vec);
-   }
-   else
-   {
+      assert( border );
+      assert( children.size() == 0 );
      // adapt border
       assert(dynamic_cast<const SimpleVectorBase<int>*>(linkParent));
       border->deleteEmptyRowsCols(*vec, *linkParent);
+   }
+   else
+      assert( !border );
+
+   assert( diag->isKindOf(kSparseSymMatrix) );
+   dynamic_cast<SparseSymMatrix&>(*diag).deleteEmptyRowsCols(*vec);
+
+   const int nnzs = vec->getNnzs();
+   const int length = vec->length();
+
+   assert( nnzs <= length );
+   n -= (length - nnzs);
+
+   assert( n <= n_old );
+   assert( n >= 0 );
+
+   const int n_changes = n_old - n;
+
+   if( linkParent != nullptr )
+   {
+      assert( parent != nullptr );
+      parent->n -= n_changes;
    }
 }
 
 
 int StochSymDummyMatrix::isKindOf( int type ) const
 { 
-  return type==kStochSymDummyMatrix;
+  return type == kStochSymDummyMatrix || type == kStochSymMatrix;
 }
 
-/*StochSymMatrix::StochSymMatrix(const vector<StochSymMatrix*> &blocks) 
+void StochSymMatrix::splitMatrix( const std::vector<unsigned int>& map_blocks_children, const std::vector<MPI_Comm>& child_comms )
 {
-  mpiComm = blocks[0]->mpiComm;
-  n = blocks[0]->n;
-  id = blocks[0]->id;
+   const unsigned int n_curr_children = children.size();
+   assert( n_curr_children == map_blocks_children.size() );
 
-  vector<SparseSymMatrix*> v(blocks.size());
-  for(size_t i = 0; i < blocks.size(); i++) 
-    v[i] = blocks[i]->mat;
+   const unsigned int n_new_children = getNDistinctValues(map_blocks_children);
+   std::vector<StochSymMatrix*> new_children(n_new_children);
 
-  mat = new SparseSymMatrix(v);
+   unsigned int begin_curr_child_blocks{0};
+   unsigned int end_curr_child_blocks{0};
+   for( unsigned int i = 0; i < n_new_children; ++i )
+   {
+      while( end_curr_child_blocks != (n_curr_children - 1) &&
+            map_blocks_children[end_curr_child_blocks] == map_blocks_children[end_curr_child_blocks + 1] )
+         ++end_curr_child_blocks;
 
-  border = nullptr;
+      const unsigned int n_blocks_for_child = end_curr_child_blocks - begin_curr_child_blocks + 1;
 
+      StochSymMatrix* diag = (child_comms[i] == MPI_COMM_NULL) ? nullptr :
+            new StochSymMatrix( 0, 0, 0, child_comms[i] );
+
+      /* shave off empty two link part from respective children and add them to the new root/remove them from the old root */
+      for( unsigned int j = 0; j < n_blocks_for_child; ++j )
+      {
+         StochSymMatrix* child = children.front();
+         children.erase(children.begin());
+
+         if( child_comms[i] == MPI_COMM_NULL )
+            assert( child->mpiComm == MPI_COMM_NULL );
+
+         if( diag )
+            diag->AddChild(child);
+//         else
+//            delete child;
+      }
+      if( diag )
+         diag->recomputeSize();
+
+      /* create child holding the new Bmat and it's Blmat part */
+      new_children[i] = (child_comms[i] != MPI_COMM_NULL) ? new StochSymMatrix( diag, nullptr, child_comms[i] ) : new StochSymDummyMatrix();
+      if( child_comms[i] != MPI_COMM_NULL )
+         dynamic_cast<StochSymMatrix*>(new_children[i]->diag)->parent = new_children[i];
+
+      ++end_curr_child_blocks;
+      begin_curr_child_blocks = end_curr_child_blocks;
+   }
+   assert( children.size() == 0 );
+
+   /* exchange children and recompute sizes */
+   children.insert(children.end(), new_children.begin(), new_children.end());
+
+   for( auto& child : children )
+   {
+      child->recomputeSize();
+      child->parent = this;
+   }
+   this->recomputeSize();
 }
-*/
+
+BorderedSymMatrix* StochSymMatrix::raiseBorder(int n_vars)
+{
+   assert( parent == nullptr );
+   assert( border == nullptr );
+
+   StringGenMatrix* border_vertical = shaveBorder(n_vars);
+
+   BorderedSymMatrix* const border_layer = new BorderedSymMatrix(this, border_vertical, new SparseSymMatrix(n_vars, 0, false), mpiComm);
+
+   StochSymMatrix* me = this;
+   IotrAddRef(&me);
+
+   assert(n >= 0);
+
+   return border_layer;
+}
+
+StringGenMatrix* StochSymMatrix::shaveBorder( int n_vars )
+{
+   assert( diag->isKindOf(kSparseSymMatrix) );
+
+   SparseGenMatrix* const border_top_left = parent ? new SparseGenMatrix(0,n_vars,0) : dynamic_cast<SparseSymMatrix*>(diag)->shaveSymLeftBottom(n_vars);
+   StringGenMatrix* const border_vertical = new StringGenMatrix(true, border_top_left, nullptr, mpiComm);
+
+   for( size_t it = 0; it < children.size(); it++ )
+      border_vertical->addChild( children[it]->shaveBorder2(n_vars) );
+
+   n -= n_vars;
+   return border_vertical;
+}
+
+StringGenMatrix* StochSymMatrix::shaveBorder2(int n_vars)
+{
+   n -= n_vars;
+
+   if( border )
+   {
+      SparseGenMatrix* const border_block = border->shaveLeft(n_vars);
+      return new StringGenMatrix(true, border_block, nullptr, mpiComm);
+   }
+   else
+   {
+      assert( children.size() == 0 );
+      assert( diag->isKindOf(kStochSymMatrix) );
+
+      StochSymMatrix& diags = dynamic_cast<StochSymMatrix&>(*diag);
+      return new StringGenMatrix(true, diags.shaveBorder(n_vars), nullptr, mpiComm);
+   }
+}

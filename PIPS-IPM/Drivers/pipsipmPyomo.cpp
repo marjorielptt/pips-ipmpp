@@ -3,8 +3,6 @@
 #include "GondzioStochSolver.h"
 #include "GondzioStochLpSolver.h"
 #include "sFactoryAug.h"
-#include "sFactoryAugMumpsLeaf.h"
-#include "sFactoryAugSchurLeaf.h"
 
 #include "mpi.h"
 
@@ -23,9 +21,6 @@
 
 #define BICGSTAB
 #define LINKING_CONS 1
-
-extern int gOuterSolve;
-extern int gInnerSCsolve;
 
 extern "C" typedef int (*FNNZ)(void* user_data, int id, int* nnz);
 /* Row-major format */
@@ -52,7 +47,7 @@ static int my_rank = 0;
 static int mpi_size = 0;
 
 static std::string file_name;
-static ofstream logfile;
+static std::ofstream logfile;
 static int n_scenarios;
 static const PyomoReader* reader;
 
@@ -75,7 +70,7 @@ void checkAndAlloc(int block_id)
          if( my_rank == 0 )
             logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
          std::cerr << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
-         std::cerr << "Aborting ..." << std::endl;
+         std::cerr << "Aborting ...\n";
 
          PIPS_MPIabortFatal(MPI_COMM_WORLD, "Could not read problem properly", "pipsipmPyomo.cpp", "checkAndAlloc");
       }
@@ -451,7 +446,7 @@ int mat_all_zero(void* user_data, int id, int* krowM, int* jcolM, double* M)
 
 } /* extern C */
 
-static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve, bool& printsol, const char* paramname)
+static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve, bool& printsol, bool& hierarchical, const char* paramname)
 {
    if( strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0 )
       scaler_type = SCALER_EQUI_STOCH;
@@ -465,6 +460,8 @@ static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve,
       presolve = true;
    else if( strcmp(paramname, "printsol") == 0 )
       printsol = true;
+   else if( strcmp(paramname, "hierarchical") == 0 )
+      hierarchical = true;
 }
 
 template <class FORMULATION, class IPMSOLVER>
@@ -513,7 +510,7 @@ static void writeSolutionXML(PIPSIpmInterface<FORMULATION, IPMSOLVER>& ipm_inter
       sol.open("pips.sol");
       if( !sol.is_open() )
       {
-         std::cout << "error when trying to create the sol-file pips.sol - cannot write solution" << std::endl;
+         std::cout << "error when trying to create the sol-file pips.sol - cannot write solution\n";
          return;
       }
 
@@ -661,7 +658,7 @@ static void writeSolutionXML(PIPSIpmInterface<FORMULATION, IPMSOLVER>& ipm_inter
  * call like
  * mpirun -np 2 ~/git/PIPS_beamme/build/pipsipmPyomo 2 ~/git/PIPS_beamme/PIPS-IPM/Drivers/pyomoTest/Block presolve scaleGeo
  *
- * mpirun -np [NumberMPIThreads] [relative or absolute path to executable] [Number of Blocks] [Relative or Absolute Path to the Problem Files] [presolve] [scaling] [stepLP]
+ * mpirun -np [NumberMPIThreads] [relative or absolute path to executable] [Number of Blocks] [Relative or Absolute Path to the Problem Files] [presolve] [scaling] [stepLP] [hierarchical]
  *
  * setting presolve currently has no effect
  * Relative or absolute path to the problem files:
@@ -697,11 +694,12 @@ int main(int argc, char ** argv)
    bool stepDiffLp = false;
    bool presolve = false;
    bool printsol = false;
+   bool hierarchical = false;
 
-   if ( (argc < 3) || (argc > 7) )
+   if ( (argc < 3) || (argc > 8) )
    {
-      std::cout << "Usage: " << argv[0] << " num_blocks file_name [scale] [stepLp] [presolve] [printsol]" << std::endl;
-      std::cout << "Expecting files to be of the form file_name_i, where i specifies a block from 0 to num_blocks!" << std::endl;
+      std::cout << "Usage: " << argv[0] << " num_blocks file_name [scale] [stepLp] [presolve] [printsol] [hierarchical]\n";
+      std::cout << "Expecting files to be of the form file_name_i, where i specifies a block from 0 to num_blocks!\n";
       exit(1);
    }
 
@@ -709,7 +707,7 @@ int main(int argc, char ** argv)
    file_name = argv[2];
 
    for( int i = 4; i <= argc; i++ )
-      setParams(scaler_type, stepDiffLp, presolve, printsol, argv[i - 1]);
+      setParams(scaler_type, stepDiffLp, presolve, printsol, hierarchical, argv[i - 1]);
 
    reader = new PyomoReader(n_scenarios);
    ProbData probData(n_scenarios);
@@ -847,31 +845,38 @@ int main(int argc, char ** argv)
 
    MPI_Barrier(MPI_COMM_WORLD);
    if( my_rank == 0 )
-      std::cout << "Using a total of " << mpi_size << " MPI processes." << std::endl;
+      std::cout << "Using a total of " << mpi_size << " MPI processes.\n";
 
    /* use BiCGStab for outer solve */
-   gOuterSolve = 2;
-   gInnerSCsolve = 0;
+   if( hierarchical )
+   {
+      if( my_rank == 0 )
+         std::cout << "Using Hierarchical approach\n";
+      pips_options::activateHierarchialApproach();
+   }
+
+   pips_options::setIntParameter("OUTER_SOLVE", 2);
+   if( my_rank == 0 )
+      std::cout << "Using outer BICGSTAB\n";
+
+   if( my_rank == 0 && pips_options::getIntParameter("INNER_SC_SOLVE") == 2 )
+      std::cout << "Using inner BICGSTAB\n";
 
    if( stepDiffLp )
    {
       if( my_rank == 0 )
-         std::cout << "Creating PIPSIpmInterface ..." << std::endl;
-#if defined(WITH_MUMPS_LEAF)
-      PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE));
-#elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
-      PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
-#else
-      PIPSIpmInterface<sFactoryAug, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
-#endif
+         std::cout << "Creating PIPSIpmInterface ...\n";
 
+      PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD,
+	      scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+      
       if( my_rank == 0 )
-         std::cout << "PIPSIpmInterface created" << std::endl;
+         std::cout << "PIPSIpmInterface created\n";
       if( my_rank == 0 )
          logfile.close();
 
       if( my_rank == 0 )
-         std::cout << "solving..." << std::endl;
+         std::cout << "solving...\n";
 
       pipsIpm.go();
 
@@ -880,8 +885,8 @@ int main(int argc, char ** argv)
 
       if( my_rank == 0 )
       {
-         std::cout << "solving finished ... objective value: " << objective << std::endl;
-         std::cout << "solving took " << tn-t0 << " seconds " << std::endl;
+         std::cout << "solving finished ... objective value: " << objective << "\n";
+         std::cout << "solving took " << tn-t0 << " seconds \n";
       }
 
       if( printsol)
@@ -889,23 +894,17 @@ int main(int argc, char ** argv)
    }
    else
    {
-#if defined(WITH_MUMPS_LEAF)
-      PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE));
-#elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
-      PIPSIpmInterface<sFactoryAugSchurLeaf, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
-#else
-      PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
-#endif
+      PIPSIpmInterface<sFactoryAug, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD,
+	         scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
 
       if( my_rank == 0 )
       {
-         std::cout << "PIPSIpmInterface created" << std::endl;
+         std::cout << "PIPSIpmInterface created\n";
          logfile.close();
       }
 
-
       if( my_rank == 0 )
-         std::cout << "solving..." << std::endl;
+         std::cout << "solving...\n";
 
       pipsIpm.go();
 
@@ -914,8 +913,8 @@ int main(int argc, char ** argv)
 
       if( my_rank == 0 )
       {
-         std::cout << "solving finished ... objective value: " << objective << std::endl;
-         std::cout << "solving took " << tn-t0 << " seconds " << std::endl;
+         std::cout << "solving finished ... objective value: " << objective << "\n";
+         std::cout << "solving took " << tn-t0 << " seconds \n";
       }
 
       if( printsol)

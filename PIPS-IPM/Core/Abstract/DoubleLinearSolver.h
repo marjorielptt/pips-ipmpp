@@ -35,7 +35,7 @@ public:
   virtual void matrixChanged() = 0;
 
   /** called if new matrix (but same dimension) is to be used. Triggers factorization  */
-  virtual void matrixRebuild( DoubleMatrix& matrixNew ) { assert(0 && "Not implemented"); }
+  virtual void matrixRebuild( DoubleMatrix& /*matrixNew*/ ) { assert(0 && "Not implemented"); }
 
   /** solves a linear system.
    *
@@ -43,19 +43,42 @@ public:
    *           On exit, the solution.  */
    virtual void solve ( OoqpVector& x ) = 0;
 
+   /* override if necessary */
+   virtual void solveSynchronized( OoqpVector& x ) { solve(x); };
+
    // solve with multiple RHS
-   virtual void solve ( GenMatrix& rhs ) { assert(0 && "Not implemented"); }
+   virtual void solve ( GenMatrix& /*rhs*/ ) { assert(0 && "Not implemented"); }
 
    // solve with multiple RHS and column sparsity array (can be nullptr)
-   virtual void solve ( int nrhss, double* rhss, int* colSparsity ) { assert(0 && "Not implemented"); }
+   virtual void solve ( int /*nrhss*/, double* /*rhss*/, int* /*colSparsity*/ ) { assert(0 && "Not implemented"); }
 
-  virtual void Lsolve  ( OoqpVector& x ) {}
-  virtual void Lsolve  ( GenMatrix& mat ) { assert(0 && "Not implemented"); }
-  virtual void Dsolve  ( OoqpVector& x ) { solve(x);}
-  virtual void Ltsolve ( OoqpVector& x ) {}
+   // TODO: remove and only use solve
+   void Lsolve( OoqpVector& /*x*/ ) { assert(false && "is always empty.. "); }
+   virtual void Lsolve( GenMatrix& /*mat*/ ) { assert(0 && "Not implemented"); }
+   void Dsolve( OoqpVector& x ) { solve(x);}
+   void Ltsolve( OoqpVector& /*x*/ ){ assert(false && "is always empty.. "); }
 
   /** Destructor  */
-  virtual ~DoubleLinearSolver() {};
+  virtual ~DoubleLinearSolver() = default;
+};
+
+class SymmetricLinearScaler
+{
+   public:
+      /** compute scaling for a symmetric indefinite matrix and scale it */
+      virtual void scaleMatrixTripletFormat( int n, int nnz, double* M, const int* rowM, const int* colM, bool fortran_indexed ) = 0;
+
+      virtual void scaleMatrixCSRFormat( int n, int nnz, double* M, const int* krowM, const int* jcolM, bool fortran_indexed ) = 0;
+
+      virtual const double* getScaling() const = 0;
+
+      /* unscale a vector */
+      virtual void scaleVector( OoqpVector& vec_in ) const = 0;
+
+      /* scale a vector */
+      virtual void unscaleVector( OoqpVector& vec_in ) const = 0;
+
+      virtual ~SymmetricLinearScaler() {};
 };
 
 /**
@@ -83,17 +106,17 @@ class DoubleIterativeLinearSolver : public DoubleLinearSolver {
  public:
   DoubleIterativeLinearSolver( MatTimesVec* A, MatTimesVec* M1, MatTimesVec* M2=nullptr );
 
-  virtual void diagonalChanged( int idiag, int extent );
-  virtual void matrixChanged();
+  void diagonalChanged( int, int ) override {};
+  void matrixChanged() override {};
 
-  virtual ~DoubleIterativeLinearSolver();
+  virtual ~DoubleIterativeLinearSolver() = default;
  protected:
-  DoubleIterativeLinearSolver();
+  DoubleIterativeLinearSolver() = default;
   /** MatVec operation involving system matrix*/
-  MatTimesVec *A;
+  MatTimesVec* A{};
 
   /** MatVec ops for left and right preconditioner */
-  MatTimesVec *ML, *MR;
+  MatTimesVec *ML{}, *MR{};
 
   /** Actual mat-vec operations */
   void applyA (double beta, OoqpVector& res, double alpha, OoqpVector& x);
@@ -112,7 +135,7 @@ class StoredMatTimesVec : public MatTimesVec {
   StoredMatTimesVec(DoubleMatrix* mat);
   virtual ~StoredMatTimesVec() {};
 
-  void doIt(double beta, OoqpVector& y, double alpha, OoqpVector& x);
+  void doIt(double beta, OoqpVector& y, double alpha, OoqpVector& x) override;
  protected:
   DoubleMatrix* mMat;
 };
@@ -127,7 +150,7 @@ class StoredMatTransTimesVec : public MatTimesVec {
   StoredMatTransTimesVec(DoubleMatrix* mat);
   virtual ~StoredMatTransTimesVec() {};
 
-  void doIt(double beta, OoqpVector& y, double alpha, OoqpVector& x);
+  void doIt(double beta, OoqpVector& y, double alpha, OoqpVector& x) override;
  protected:
   DoubleMatrix* mMat;
 };

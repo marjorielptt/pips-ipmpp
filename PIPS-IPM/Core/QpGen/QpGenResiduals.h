@@ -24,21 +24,23 @@ class LinearAlgebraPackage;
 
 class QpGenResiduals : public Residuals {
 protected:
-  long long nx, my, mz;
+  long long nx{0};
+  long long my{0};
+  long long mz{0};
 
-  long long nxupp;
+  long long nxupp{0};
   OoqpVectorHandle ixupp;
 
-  long long nxlow;
+  long long nxlow{0};
   OoqpVectorHandle ixlow;
 
-  long long mcupp;
+  long long mcupp{0};
   OoqpVectorHandle icupp;
 
-  long long mclow;
+  long long mclow{0};
   OoqpVectorHandle iclow;
 
-  QpGenResiduals() {};
+  QpGenResiduals() = default;
 
 public:
   OoqpVectorHandle rQ;
@@ -66,23 +68,27 @@ public:
   const long long& getMcupp() { return mcupp; };
   const long long& getMclow() { return mclow; };
 
-  virtual ~QpGenResiduals();
+  virtual ~QpGenResiduals() = default;
   
   void calcresids(Data *problem, Variables *vars, bool print_resids = false) override;
 
-  virtual void add_r3_xz_alpha(Variables *vars, double alpha);
+  void add_r3_xz_alpha(const Variables *vars, double alpha) override;
 
-  virtual void set_r3_xz_alpha(Variables *vars, double alpha);
-  
-  virtual void clear_r3();
-  
-  virtual void clear_r1r2();
+  double recomputeResidualNorm() override;
 
-  virtual void project_r3(double rmin, double rmax);
+  void set_r3_xz_alpha(const Variables *vars, double alpha) override;
+  
+  void clear_r3() override;
+  
+  void clear_r1r2() override;
+
+  void project_r3(double rmin, double rmax) override;
 
   virtual int  validNonZeroPattern();
   
   virtual void writeToStream(std::ostream& out);
+
+  void copyFrom( const Residuals& other ) override;
 };
 
 #endif

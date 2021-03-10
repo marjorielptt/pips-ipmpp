@@ -9,65 +9,61 @@
 #include "StochGenMatrix.h"
 #include "StochVector.h"
 #include "DoubleMatrixHandle.h"
+
+#include "sTreeCallbacks.h"
+
 #include "pipschecks.h"
 #include "pipsport.h"
+
 #include <vector>
+#include <memory>
 
 class sTree;
 class LinearAlgebraPackage;
 
 class sData : public QpGenData {
- public:
-  /** constructor that makes data objects of the specified dimensions */
-  sData( sTree* tree);
-
+   protected:
+      sData() = default;
+   public:
   /** constructor that sets up pointers to the data objects that are
       passed as arguments */
-  sData( sTree* stochNode,
+  sData( const sTree* stochNode,
 	 OoqpVector * c, SymMatrix * Q,
-	 OoqpVector * xlow, OoqpVector * ixlow, long long nxlow,
-	 OoqpVector * xupp, OoqpVector * ixupp, long long nxupp,
+	 OoqpVector * xlow, OoqpVector * ixlow,
+	 OoqpVector * xupp, OoqpVector * ixupp,
 	 GenMatrix * A, OoqpVector * bA,
 	 GenMatrix * C,
-	 OoqpVector * clow, OoqpVector * iclow, long long mclow,
-	 OoqpVector * cupp, OoqpVector * ciupp, long long mcupp);
+	 OoqpVector * clow, OoqpVector * iclow,
+	 OoqpVector * cupp, OoqpVector * ciupp,
+	 bool add_children = true, bool is_hierarchy_root = false, bool is_hierarchy_inner_root = false,
+    bool is_hierarchy_inner_leaf = false );
 
   std::vector<sData*> children;
   void AddChild(sData* child);
-  sTree* stochNode;
+  const sTree* stochNode{};
+
+  PERMUTATION getLinkVarsPermInv() const;
+  PERMUTATION getLinkConsEqPermInv() const;
+  PERMUTATION getLinkConsIneqPermInv() const;
 
 public:
-  long long nxlow, nxupp, mclow, mcupp;
-
-  
-private: 
-  // returns permutation vector or empty vector if no permutation has been performed
-  std::vector<unsigned int> getLinkVarsPerm() const;
-  // returns inverse permutation vector or empty vector if no permutation has been performed
-  std::vector<unsigned int> getLinkVarsPermInv() const;
-  // returns inverse permutation vector or empty vector if no permutation has been performed
-  std::vector<unsigned int> getLinkConsEqPermInv () const;
-  // returns inverse permutation vector or empty vector if no permutation has been performed
-  std::vector<unsigned int> getLinkConsIneqPermInv() const;
-
-public:
-  int getLocalnx();
-  int getLocalmy();
-  int getLocalmyl();
-  int getLocalmz();
-  int getLocalmzl();
-  int getLocalSizes(int& nx, int& my, int& mz);
-  int getLocalSizes(int& nx, int& my, int& mz, int& myl, int& mzl);
+  int getLocalnx() const;
+  int getLocalmy() const;
+  int getLocalmyl() const;
+  int getLocalmz() const;
+  int getLocalmzl() const;
+  int getLocalSizes(int& nx, int& my, int& mz) const;
+  int getLocalSizes(int& nx, int& my, int& mz, int& myl, int& mzl) const;
 
   int getLocalNnz(int& nnzQ, int& nnzB, int& nnzD);
-  int getN0LinkVars() {return n0LinkVars;}
+  int getN0LinkVars() { return n0LinkVars; }
 
   // returns upper bound on number of non-zeroes in Schur complement
   int getSchurCompMaxNnz();
 
   // distributed version
   int getSchurCompMaxNnzDist(int blocksStart, int blocksEnd);
-  bool exploitingLinkStructure() {return useLinkStructure;};
+  bool exploitingLinkStructure() { return useLinkStructure; };
 
   SparseSymMatrix* createSchurCompSymbSparseUpper();
 
@@ -82,24 +78,52 @@ public:
   SparseGenMatrix& getLocalC();
   SparseGenMatrix& getLocalD();
   SparseGenMatrix& getLocalG();
+  StringGenMatrix& getLocalGBorder();
+  StringGenMatrix& getLocalFBorder();
+
 
   void printLinkVarsStats();
   void printLinkConsStats();
 
   void activateLinkStructureExploitation();
+
   sResiduals* getResidsUnperm(const sResiduals& resids, const sData& unpermData) const;
   sVars* getVarsUnperm(const sVars& vars, const sData& unpermData) const;
 
-  void sync();
   bool isRootNodeInSync() const;
 
+protected:
+  static void removeN0LinkVarsIn2Links( std::vector<int>& n_blocks_per_link_var, const StochGenMatrix& Astoch,
+        const StochGenMatrix& Cstoch, const std::vector<int>& linkStartBlockIdA,
+        const std::vector<int>& linkStartBlockIdC );
+
+  static PERMUTATION getChildLinkConsFirstOwnLinkConsLastPermutation( const std::vector<unsigned int>& map_block_subtree,
+        const std::vector<int>& linkStartBlockId, int n_links_after_split );
+
+  void addChildrenForSplit();
+  void splitData();
+  void reorderLinkingConstraintsAccordingToSplit();
+  void splitDataAndAddAsChildLayer();
+
+  sData* shaveBorderFromDataAndCreateNewTop( const sTree* tree );
+
  public:
-  virtual void writeToStreamDense(ostream& out) const;
-  void writeMPSformat(ostream& out);
-  void writeMPSColumns(ostream& out);
+  sData* shaveDenseBorder( const sTree* tree );
+  void splitDataAccordingToTree();
+  void recomputeSize();
+  void splitStringMatricesAccordingToSubtreeStructure();
+
+  int getNGlobalVars() const { return n_global_linking_vars; };
+  int getNGlobalEQConss() const { return n_global_eq_linking_conss; };
+  int getNGlobalINEQConss() const { return n_global_ineq_linking_conss; };
+
+  virtual void writeToStreamDense( std::ostream& out) const;
+  void writeMPSformat( std::ostream& out);
+  void writeMPSColumns( std::ostream& out);
   virtual sData* cloneFull(bool switchToDynamicStorage = false) const;
-  virtual double objectiveValue( QpGenVars * vars );
-  virtual void createScaleFromQ();
+
+  double objectiveValue( const QpGenVars * vars ) const override;
+  void createScaleFromQ();
 
   void cleanUpPresolvedData(const StochVectorBase<int>& rowNnzVecA, const StochVectorBase<int>& rowNnzVecC, const StochVectorBase<int>& colNnzVec);
 
@@ -125,18 +149,27 @@ public:
   void getSCrangeMarkersMy(int blocksStart, int blocksEnd, int& local2linksStartEq, int& local2linksEndEq,
         int& local2linksStartIneq, int& local2linksEndIneq);
 
-  virtual ~sData();
+  bool isHierarchyRoot() const { return is_hierarchy_root; };
+  bool isHierarchyInnerRoot() const { return is_hierarchy_inner_root; };
+  bool isHierarchyInnerLeaf() const { return is_hierarchy_inner_leaf; };
+  bool hasRAC() const { return has_RAC; };
+
+  ~sData() override;
 
  protected:
   void createChildren();
   void destroyChildren();
 
  private:
-  int n0LinkVars;
-  constexpr static int nLinkStats = 6;
-  constexpr static double minStructuredLinksRatio = 0.5;
-  static std::vector<unsigned int> get0VarsRightPermutation(const std::vector<int>& linkVarsNnzCount);
-  static std::vector<unsigned int> getAscending2LinkPermutation(std::vector<int>& linkStartBlocks, size_t nBlocks);
+  int n0LinkVars{0};
+
+  constexpr static int threshold_global_cons{2};
+  constexpr static int threshold_global_vars{4}; // TODO: adapt properly
+  constexpr static int nLinkStats{6};
+  constexpr static double minStructuredLinksRatio{0.5};
+  static PERMUTATION get0VarsLastGlobalsFirstPermutation(std::vector<int>& linkVarsNnzCount, int& n_globals);
+  static PERMUTATION getAscending2LinkFirstGlobalsLastPermutation(std::vector<int>& linkStartBlockId,
+        std::vector<int>& n_blocks_per_row, size_t nBlocks, int& n_globals);
 
   // returns number of block rows
   static int getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths);
@@ -170,29 +203,55 @@ public:
   // number of sparse 2-link rows
   static int n2linksRows(const std::vector<int>& linkStartBlockLengths);
 
-  static std::vector<int> get2LinkLengthsVec(const std::vector<int>& linkStartBlocks, size_t nBlocks);
+  static std::vector<int> get2LinkLengthsVec(const std::vector<int>& linkStartBlocks, const size_t nBlocks);
 
   /* a two link must be in two blocks directly after one another */
-  bool useLinkStructure;
-  /* number of entries in each linking column */
-  std::vector<int> linkVarsNnz;
+  const bool is_hierarchy_root{false};
+  bool is_hierarchy_inner_root{false};
+  bool is_hierarchy_inner_leaf{false};
+  /* only for leafs: indicate wether A_mat stroed in this child belongs to the child (true) or is part of the border (false) */
+  bool has_RAC{true};
+
+  bool useLinkStructure{false};
+
+  int n_global_linking_vars{-1};
+  int n_global_eq_linking_conss{-1};
+  int n_global_ineq_linking_conss{-1};
+
+  /* number non-empty of blocks for each linking column */
+  std::vector<int> n_blocks_per_link_var;
+
   /* which blocks do the individual two-links start in */
   std::vector<int> linkStartBlockIdA;
+  std::vector<int> n_blocks_per_link_row_A;
+
   std::vector<int> linkStartBlockIdC;
+  std::vector<int> n_blocks_per_link_row_C;
+
+ public:
+  const std::vector<int>& getTwoLinksStartBlockA()
+  { return linkStartBlockLengthsA; }
+  const std::vector<int>& getTwoLinksStartBlockC()
+  { return linkStartBlockLengthsC; }
+
+ private:
   /* how many two-links start in block i */
   std::vector<int> linkStartBlockLengthsA;
   std::vector<int> linkStartBlockLengthsC;
-  std::vector<unsigned int> linkVarsPermutation;
-  std::vector<unsigned int> linkConsPermutationA;
-  std::vector<unsigned int> linkConsPermutationC;
+
+  PERMUTATION linkVarsPermutation;
+  PERMUTATION linkConsPermutationA;
+  PERMUTATION linkConsPermutationC;
   std::vector<bool> isSCrowLocal;
   std::vector<bool> isSCrowMyLocal;
 
   void initDistMarker(int blocksStart, int blocksEnd);
 
-
-  void permuteLinkingVars();
-  void permuteLinkingCons();
+  void permuteLinkStructureDetection( const PERMUTATION& perm_A, const PERMUTATION& perm_C );
+  void permuteLinkingVars( const PERMUTATION& perm );
+  void permuteLinkingCons( const PERMUTATION& permA, const PERMUTATION& permC );
+public:
+  void printRanges() const;
 };
 
 

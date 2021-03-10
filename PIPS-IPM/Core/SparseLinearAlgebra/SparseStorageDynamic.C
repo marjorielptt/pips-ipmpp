@@ -156,13 +156,13 @@ const ROWPTRS SparseStorageDynamic::getRowPtr(int i) const
    return rowptr[i];
 }
 
-const int SparseStorageDynamic::getJcolM(int i) const
+int SparseStorageDynamic::getJcolM(int i) const
 {
    assert( 0 <= i && i < len );
    return jcolM[i];
 }
 
-const double& SparseStorageDynamic::getMat(int i) const
+double SparseStorageDynamic::getMat(int i) const
 {
    assert( 0 <= i && i < len );
    return M[i];
@@ -396,7 +396,7 @@ void SparseStorageDynamic::addNnzPerRow(int* vec) const
 #endif
 }
 
-void SparseStorageDynamic::writeToStreamDense( ostream& out) const
+void SparseStorageDynamic::writeToStreamDense( std::ostream& out) const
 {
    int i, k;
    //todo: instead of \t, use length of longest value in M
@@ -421,11 +421,11 @@ void SparseStorageDynamic::writeToStreamDense( ostream& out) const
          out << 0 << '\t';
          j++;
       }
-      out << endl;
+      out << "\n";
    }
 }
 
-void SparseStorageDynamic::writeToStreamDenseRow( stringstream& out, int rowidx) const
+void SparseStorageDynamic::writeToStreamDenseRow( std::ostream& out, int rowidx) const
 {
    int j = 0; // Column j
 
@@ -450,6 +450,34 @@ void SparseStorageDynamic::writeToStreamDenseRow( stringstream& out, int rowidx)
    }
 }
 
+double SparseStorageDynamic::abmaxnorm() const
+{
+   double max = 0.0;
+   for( int i = 0; i < m; ++i )
+   {
+      for( int j = rowptr[m].start; j < rowptr[m].end; ++j )
+      {
+         if( std::fabs(M[j]) > max )
+            max = std::fabs(M[j]);
+      }
+   }
+   return max;
+}
+
+double SparseStorageDynamic::abminnormNonZero( double tol ) const
+{
+   double min = std::numeric_limits<double>::infinity();
+   for( int i = 0; i < m; ++i )
+   {
+      for( int j = rowptr[m].start; j < rowptr[m].end; ++j )
+      {
+         if( std::fabs(M[j]) < min && tol < std::fabs(M[j]) )
+            min = std::fabs(M[j]);
+      }
+   }
+   return min;
+}
+
 void SparseStorageDynamic::restoreOrder()
 {
    for(int i = 0; i < m; i++)  // row i
@@ -461,7 +489,7 @@ void SparseStorageDynamic::restoreOrder()
       std::vector<std::pair<int, double> > pairVector;
 
       for(int j = start; j < end; j++)
-         pairVector.push_back(make_pair(jcolM[j], M[j]));
+         pairVector.push_back(std::make_pair(jcolM[j], M[j]));
 
       std::sort(pairVector.begin(), pairVector.end(), first_is_smaller());
       for(int j = start; j < end; j++)
@@ -782,9 +810,9 @@ void SparseStorageDynamic::rebuildSpareStructure(int guaranteed_spare)
 
    assert( rowptr[m].start == rowptr[m].end );
 #ifndef NDEBUG
-#ifndef PRE_CPP11
-   assert( len_free == len - std::accumulate(rowptr, rowptr + m, 0, [](int a, ROWPTRS rp)->int { return a + (rp.end - rp.start); }));
-#endif
+   assert( len_free == len - std::accumulate(rowptr, rowptr + m, 0, [](int a, ROWPTRS rp)->int {
+      return a + (rp.end - rp.start); })
+   );
 #endif
 }
 
@@ -792,6 +820,9 @@ double SparseStorageDynamic::rowTimesVec( const double* vec, int length, int row
 {
    assert(0 <= row && row < m);
    assert(length == n);
+
+   if( length == 0 )
+      return 0.0;
 
    double res = 0.0;
    for( int i = rowptr[row].start; i < rowptr[row].end; ++i)
@@ -808,6 +839,8 @@ void SparseStorageDynamic::axpyWithRowAt( double alpha, double* y, int length, i
    assert(y);
    assert(0 <= row && row < m);
    assert(length == n);
+   if( length == 0 )
+      return;
 
    for(int i = rowptr[row].start; i < rowptr[row].end; ++i)
    {
@@ -821,6 +854,8 @@ void SparseStorageDynamic::axpyWithRowAtPosNeg( double alpha, double * y_pos, do
    assert(y_pos);
    assert(0 <= row && row < m);
    assert(length == n);
+   if( length == 0 )
+      return;
 
    for(int i = rowptr[row].start; i < rowptr[row].end; ++i)
    {

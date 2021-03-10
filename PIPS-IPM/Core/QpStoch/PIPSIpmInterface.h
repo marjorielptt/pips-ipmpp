@@ -7,17 +7,18 @@
 
 #include <algorithm>
 #include <functional>
+#include <cstdlib>
+#include <stdexcept>
+#include <memory>
 
-#include "stochasticInput.hpp"
+//#include "stochasticInput.hpp"
+//#include "sTreeImpl.h"
 
 #include "sTree.h"
 #include "sData.h"
 #include "sResiduals.h"
 #include "sVars.h"
 #include "StochMonitor.h"
-#include <cstdlib>
-#include <stdexcept>
-#include <algorithm>
 
 #include "PreprocessFactory.h"
 #include "Scaler.h"
@@ -35,10 +36,9 @@ template<class FORMULATION, class IPMSOLVER>
 class PIPSIpmInterface 
 {
  public:
-  PIPSIpmInterface(stochasticInput &in, MPI_Comm = MPI_COMM_WORLD);
   PIPSIpmInterface(StochInputTree* in, MPI_Comm = MPI_COMM_WORLD,
         ScalerType scaler_type = SCALER_NONE, PresolverType presolver_type = PRESOLVER_NONE, std::string settings = "PIPSIPMpp.opt");
-  ~PIPSIpmInterface();
+  ~PIPSIpmInterface() = default;
 
   void go();
   double getObjective();
@@ -73,8 +73,11 @@ class PIPSIpmInterface
         std::vector<unsigned int>& block_lengths_A, std::vector<unsigned int>& block_lengths_C) const;
 
   void postsolveComputedSolution();
+
 private:
   void printComplementarityResiduals(const sVars& vars) const;
+  std::vector<double> gatherFromSolution( OoqpVectorHandle sVars::* member_to_gather );
+
 public:
   std::vector<double> gatherEqualityConsValues();
   std::vector<double> gatherInequalityConsValues();
@@ -86,135 +89,85 @@ public:
   static bool isDistributed() { return true; }
 
  protected:
-  FORMULATION * factory;
-  PreprocessFactory * prefactory;
-  sData *        data;       // possibly presolved data
-  sData *        dataUnperm; // data after presolve before permutation and scaling
-  sData *        origData;   // original data
-  sVars *        vars;
-  sVars *        unscaleUnpermVars;
-  sVars *        postsolvedVars;
+  std::unique_ptr<FORMULATION> factory{};
+  std::unique_ptr<PreprocessFactory> prefactory{};
 
-  sResiduals *   resids;
-  sResiduals *   unscaleUnpermResids;
-  sResiduals *   postsolvedResids;
+  std::unique_ptr<sData> data{};       // possibly presolved data
+  std::unique_ptr<sData> dataUnpermNotHier{}; // data after presolve before permutation, scaling and hierarchical data
+  std::unique_ptr<sData> origData{};   // original data
+  std::unique_ptr<sVars> vars{};
+  std::unique_ptr<sVars> unscaleUnpermNotHierVars{};
+  std::unique_ptr<sVars> postsolvedVars{};
 
-  Presolver*    presolver;
-  Postsolver* postsolver;
-  Scaler *      scaler;
-  IPMSOLVER *   solver;
+  std::unique_ptr<sResiduals> resids{};
+  std::unique_ptr<sResiduals> unscaleUnpermNotHierResids{};
+  std::unique_ptr<sResiduals> postsolvedResids{};
 
-  MPI_Comm comm;
-  bool ran_solver;
+  std::unique_ptr<Presolver> presolver{};
+  std::unique_ptr<Postsolver> postsolver{};
+  std::unique_ptr<Scaler> scaler{};
+  std::unique_ptr<IPMSOLVER> solver{};
+
+  MPI_Comm comm = MPI_COMM_NULL;
+  const int my_rank = -1;
+  bool ran_solver = false;
 };
 
 //----------------------------------------------------------------------
 // IMPLEMENTATION
 //----------------------------------------------------------------------
 
-
-template<class FORMULATION, class IPMSOLVER>
-PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(stochasticInput &in, MPI_Comm comm) : prefactory(nullptr), dataUnperm(nullptr), origData(nullptr),
-   unscaleUnpermVars(nullptr), postsolvedVars(nullptr), unscaleUnpermResids(nullptr), postsolvedResids(nullptr), presolver(nullptr),
-   postsolver(nullptr), comm(comm), ran_solver(false)
-{
-#ifdef TIMING
-  int mype;
-  MPI_Comm_rank(comm,&mype);
-#endif
-
-  factory = new FORMULATION( in, comm);
-#ifdef TIMING
-  if(mype==0) printf("factory created\n");
-#endif
-
-  prefactory = nullptr;
-  origData = nullptr;
-  postsolver = nullptr;
-  presolver = nullptr;
-
-#ifdef TIMING
-  if(mype==0) printf("prefactory created\n");
-#endif
-
-  data   = dynamic_cast<sData*>     ( factory->makeData() );
-#ifdef TIMING
-  if(mype==0) printf("data created\n");
-#endif
-
-  vars   = dynamic_cast<sVars*>     ( factory->makeVariables( data ) );
-#ifdef TIMING
-  if(mype==0) printf("variables created\n");
-#endif
-
-  resids = dynamic_cast<sResiduals*>( factory->makeResiduals( data ) );
-#ifdef TIMING
-  if(mype==0) printf("resids created\n");
-#endif
-
-  scaler = nullptr;
-
-  solver  = new IPMSOLVER( factory, data );
-  solver->addMonitor(new StochMonitor( factory ));
-#ifdef TIMING
-  if(mype==0) printf("solver created\n");
-  //solver->monitorSelf();
-#endif
-
-}
-
 template<class FORMULATION, class IPMSOLVER>
 PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, MPI_Comm comm, ScalerType scaler_type,
-      PresolverType presolver_type, std::string settings) : unscaleUnpermVars(nullptr), postsolvedVars(nullptr), unscaleUnpermResids(nullptr), postsolvedResids(nullptr), comm(comm), ran_solver(false)
+      PresolverType presolver_type, std::string settings) : comm(comm), my_rank( PIPS_MPIgetRank() )
 {
   pips_options::setOptions(settings);
   const bool postsolve = pips_options::getBoolParameter("POSTSOLVE");
-
-  int mype;
-  MPI_Comm_rank(comm,&mype);
 
   MPI_Barrier(comm);
   const double t0 = MPI_Wtime();
 #ifdef TIMING
   if(mype==0) printf("creating factory...\n");
 #endif
-  factory = new FORMULATION( in, comm);
+  factory.reset( new FORMULATION( in, comm) );
 #ifdef TIMING
-  if(mype==0) printf("factory created\n");
+  if( my_rank == 0 ) printf("factory created\n");
 #endif
 
-  prefactory = new PreprocessFactory();
+  prefactory.reset( new PreprocessFactory() );
 #ifdef TIMING
-  if(mype==0) printf("prefactory created\n");
+  if( my_rank == 0 ) printf("prefactory created\n");
 #endif
 
   // presolving activated?
   if( presolver_type != PRESOLVER_NONE )
   {
-     origData = dynamic_cast<sData*>(factory->makeData());
+     origData.reset( dynamic_cast<sData*>(factory->makeData()) );
 
      MPI_Barrier(comm);
      const double t0_presolve = MPI_Wtime();
 
-     postsolver = (postsolve == true) ? prefactory->makePostsolver(origData) : nullptr;
-     presolver = prefactory->makePresolver(origData, presolver_type, postsolver);
+     if( postsolve )
+        postsolver.reset( prefactory->makePostsolver( origData.get() ) );
 
-     data = dynamic_cast<sData*>(presolver->presolve());
+     presolver.reset( prefactory->makePresolver(dynamic_cast<sFactory*>(factory.get())->tree, origData.get(), presolver_type, postsolver.get()) );
 
-     factory->data = data; // todo update also sTree* of factory
+     data.reset( dynamic_cast<sData*>(presolver->presolve()) );
+
+     factory->data = data.get(); // todo update also sTree* of factory
 
      MPI_Barrier(comm);
      const double t_presolve = MPI_Wtime();
-     if( mype == 0 )
-        std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << std::endl;
+     if( my_rank == 0 )
+        std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
   }
   else
   {
-     data = dynamic_cast<sData*>(factory->makeData());
-     origData = nullptr;
-     postsolver = nullptr;
-     presolver = nullptr;
+     data.reset( dynamic_cast<sData*>(factory->makeData()) );
+     assert( data );
   }
+
+//  data->writeToStreamDense(std::cout);
 
 #if 0
   ofstream myfile;
@@ -224,28 +177,41 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
 #endif
 
 #ifdef TIMING
-  if(mype==0) printf("data created\n");
+  if( my_rank == 0 ) printf("data created\n");
 #endif
 
-  dataUnperm = data->cloneFull();
-#ifdef WITH_PARDISOINDEF
-  data->activateLinkStructureExploitation();
-#endif
+  dataUnpermNotHier.reset( data->cloneFull() );
 
-  vars   = dynamic_cast<sVars*>( factory->makeVariables( data ) );
+  // after identifying the linking structure switch to hierarchical data structure -> will this do anything to the scaler?
+  if( pips_options::getBoolParameter("PARDISO_FOR_GLOBAL_SC") )
+     data->activateLinkStructureExploitation();
+
+  // TODO : save "old" data somewhere?
+  if( pips_options::getBoolParameter( "HIERARCHICAL" ) )
+  {
+     if( my_rank == 0 )
+        std::cout << "Using hierarchical approach!\n";
+
+     data.reset( dynamic_cast<sData*>(factory->switchToHierarchicalData( data.release()) ) );
+
+     if( pips_options::getBoolParameter("HIERARCHICAL_PRINT_HIER_DATA") )
+      data->writeToStreamDense(std::cout);
+  }
+
+  vars.reset( dynamic_cast<sVars*>( factory->makeVariables( data.get() ) ) );
 #ifdef TIMING
-  if(mype==0) printf("variables created\n");
+  if( my_rank == 0 ) printf("variables created\n");
 #endif
 
-  resids = dynamic_cast<sResiduals*>( factory->makeResiduals( data ) );
+  resids.reset( dynamic_cast<sResiduals*>( factory->makeResiduals( data.get() ) ) );
 #ifdef TIMING
-  if(mype==0) printf("resids created\n");
+  if( my_rank == 0 ) printf("resids created\n");
 #endif
 
-  scaler = prefactory->makeScaler(data, scaler_type);
+  scaler.reset( prefactory->makeScaler(data.get(), scaler_type) );
 
 #ifdef TIMING
-  if(mype==0) printf("scaler created\n");
+  if( my_rank == 0 ) printf("scaler created\n");
 #endif
 
   if( scaler )
@@ -257,48 +223,53 @@ PIPSIpmInterface<FORMULATION, IPMSOLVER>::PIPSIpmInterface(StochInputTree* in, M
 
      MPI_Barrier(comm);
      const double t_scaling = MPI_Wtime();
-     if( mype == 0 )
-        std::cout << "---scaling time (in sec.): " << t_scaling - t0_scaling << std::endl;
+     if( my_rank == 0 )
+        std::cout << "---scaling time (in sec.): " << t_scaling - t0_scaling << "\n";
   }
 
-  solver  = new IPMSOLVER( factory, data );
-  solver->addMonitor(new StochMonitor( factory, scaler ));
+  solver.reset( new IPMSOLVER( factory.get(), data.get(), scaler.get() ) );
+  solver->addMonitor(new StochMonitor( factory.get(), scaler.get() ));
 #ifdef TIMING
-  if(mype==0) printf("solver created\n");
+  if( my_rank == 0 ) printf("solver created\n");
   //solver->monitorSelf();
 #endif
 
   MPI_Barrier(comm);
   const double t1 = MPI_Wtime();
-
-  if( mype == 0 )
-     std::cout << "---reading time (in sec.): " << t1 - t0 << std::endl;
+  if( my_rank == 0 )
+     std::cout << "---reading time (in sec.): " << t1 - t0 << "\n";
 }
 
 
 template<typename FORMULATION, typename IPMSOLVER>
-void PIPSIpmInterface<FORMULATION,IPMSOLVER>::go() {
+void PIPSIpmInterface<FORMULATION,IPMSOLVER>::go()
+{
 
-   int mype;
-   MPI_Comm_rank(comm,&mype);
+  if( my_rank == 0 )
+     std::cout << "solving ...\n";
 
-  if(0 == mype) cout << "solving ..." << endl;
+  if( my_rank == 0 )
+  {
 
-  if(mype==0) {
-    cout << "1st stage " << data->getLocalnx() << " variables, " << data->getLocalmy()
-	 << " equality constraints, " << data->getLocalmz() << " inequality constraints." << endl;
+     // TODO : use unlifted data....
+     if( !pips_options::getBoolParameter( "HIERARCHICAL" ) )
+     {
+        std::cout << "1st stage " << data->getLocalnx() << " variables, " << data->getLocalmy()
+	             << " equality constraints, " << data->getLocalmz() << " inequality constraints.\n";
 
-    int nscens=data->children.size();
-    if(nscens) {
-      cout << "2nd stage " << data->children[0]->getLocalnx() << " variables, "
-	   << data->children[0]->getLocalmy() << " equality constraints, "
-	   << data->children[0]->getLocalmz() << " inequality constraints." << endl;
+        const int nscens = data->children.size();
+        if( nscens )
+        {
+           std::cout << "2nd stage " << data->children[0]->getLocalnx() << " variables, "
+                 << data->children[0]->getLocalmy() << " equality constraints, "
+                 << data->children[0]->getLocalmz() << " inequality constraints.\n";
 
-      cout << nscens << " scenarios." << endl;
-      cout << "Total " << data->getLocalnx()+nscens*data->children[0]->getLocalnx() << " variables, "
-	   << data->getLocalmy()+nscens*data->children[0]->getLocalmy()  << " equality constraints, "
-	   << data->getLocalmz()+nscens*data->children[0]->getLocalmz() << " inequality constraints." << endl;
-    }
+           std::cout << nscens << " scenarios." << "\n";
+           std::cout << "Total " << data->getLocalnx() + nscens * data->children[0]->getLocalnx() << " variables, "
+                 << data->getLocalmy() + nscens * data->children[0]->getLocalmy()  << " equality constraints, "
+                 << data->getLocalmz() + nscens * data->children[0]->getLocalmz() << " inequality constraints.\n";
+        }
+     }
   }
 #ifdef TIMING
   double tmElapsed=MPI_Wtime();
@@ -308,12 +279,12 @@ void PIPSIpmInterface<FORMULATION,IPMSOLVER>::go() {
   const int result = 0;
 #else
   //---------------------------------------------
-  const int result = solver->solve(data,vars,resids);
+  const int result = solver->solve(data.get(), vars.get(), resids.get());
   //---------------------------------------------
 #endif
 
-  if( result != 0 && mype == 0 )
-     std::cout << "failed to solve instance, result code: " << result << std::endl;
+  if( result != 0 && my_rank == 0 )
+     std::cout << "failed to solve instance, result code: " << result << "\n";
   
   ran_solver = true;
 
@@ -325,20 +296,20 @@ void PIPSIpmInterface<FORMULATION,IPMSOLVER>::go() {
 
    const double objective = getObjective();
 
-   if( 0 == mype ) {
-    //cout << " " << data->nx << " variables, " << data->my
+   if( my_rank == 0 ) {
+    //std::cout << " " << data->nx << " variables, " << data->my
     // << " equality constraints, " << data->mz << " inequality constraints.\n";
 
-    cout << " Iterates: " << solver->iter <<",    Optimal Solution:  "
-	 << objective << endl;
+    std::cout << " Iterates: " << solver->iter <<",    Optimal Solution:  "
+          << objective << "\n";
 
-    cout << "Solve time: " << tmElapsed << " seconds." << endl;
+    std::cout << "Solve time: " << tmElapsed << " seconds." << endl;
 
     char *var = getenv("OMP_NUM_THREADS");
     if(var != nullptr) {
       int num_threads;
       sscanf( var, "%d", &num_threads );
-      cout << "Num threads: " << num_threads << endl;
+      std::cout << "Num threads: " << num_threads << "\n";
     }
   }
 #endif
@@ -359,10 +330,10 @@ double PIPSIpmInterface<FORMULATION,SOLVER>::getObjective() {
 
   double obj;
   if(postsolvedVars != nullptr)
-    obj = origData->objectiveValue(postsolvedVars);
+    obj = origData->objectiveValue( postsolvedVars.get() );
   else
   {
-    obj = data->objectiveValue(vars);
+    obj = data->objectiveValue( vars.get() );
     if( scaler )
        obj = scaler->getObjUnscaled(obj);
   }
@@ -372,76 +343,52 @@ double PIPSIpmInterface<FORMULATION,SOLVER>::getObjective() {
 
 
 template<typename FORMULATION, typename SOLVER>
-double PIPSIpmInterface<FORMULATION,SOLVER>::getFirstStageObjective() const {
+double PIPSIpmInterface<FORMULATION,SOLVER>::getFirstStageObjective() const
+{
   OoqpVector& x = *(dynamic_cast<StochVector&>(*vars->x).vec);
   OoqpVector& c = *(dynamic_cast<StochVector&>(*data->g).vec);
   return c.dotProductWith(x);
 }
 
-
-
-template<class FORMULATION, class IPMSOLVER>
-PIPSIpmInterface<FORMULATION, IPMSOLVER>::~PIPSIpmInterface()
-{
-  delete solver;
-  delete scaler;
-  delete postsolvedResids;
-  delete unscaleUnpermResids;
-  delete resids;
-  delete postsolvedVars;
-  delete unscaleUnpermVars;
-  delete vars;
-  delete dataUnperm;
-  delete data;
-  delete postsolver;
-  delete presolver;
-  delete origData;
-  delete prefactory;
-  delete factory;
-}
-
 template<class FORMULATION, class IPMSOLVER>
 void PIPSIpmInterface<FORMULATION, IPMSOLVER>::getVarsUnscaledUnperm()
 {
-  assert(unscaleUnpermVars == nullptr);
-  assert(dataUnperm);
+  assert(unscaleUnpermNotHierVars == nullptr);
+  assert(dataUnpermNotHier);
 
   if(!ran_solver)
-    throw std::logic_error("Must call go() and start solution process before trying to retrieve unscaled unpermutated solution");
+    throw std::logic_error("Must call go() and start solution process before trying to retrieve unscaled unpermuted solution");
   if( scaler )
   {
-    sVars* unscaled_vars = dynamic_cast<sVars*>(scaler->getVariablesUnscaled(*vars));
-    unscaleUnpermVars = data->getVarsUnperm(*unscaled_vars, *dataUnperm);
-    delete unscaled_vars;
+    std::unique_ptr<sVars> unscaled_vars{ dynamic_cast<sVars*>(scaler->getVariablesUnscaled(*vars)) };
+    unscaleUnpermNotHierVars.reset( data->getVarsUnperm(*unscaled_vars, *dataUnpermNotHier) );
   }
   else
-    unscaleUnpermVars = data->getVarsUnperm(*vars, *dataUnperm);
+    unscaleUnpermNotHierVars.reset( data->getVarsUnperm(*vars, *dataUnpermNotHier) );
 
 }
 
 template<class FORMULATION, class IPMSOLVER>
 void PIPSIpmInterface<FORMULATION, IPMSOLVER>::getResidsUnscaledUnperm()
 {
-  assert(unscaleUnpermResids == nullptr);
-  assert(dataUnperm);
+  assert(unscaleUnpermNotHierResids == nullptr);
+  assert(dataUnpermNotHier);
 
   if(!ran_solver)
-    throw std::logic_error("Must call go() and start solution process before trying to retrieve unscaled unpermutated residuals");
+    throw std::logic_error("Must call go() and start solution process before trying to retrieve unscaled unpermuted residuals");
   if( scaler )
   {
-    sResiduals* unscaled_resids = dynamic_cast<sResiduals*>(scaler->getResidualsUnscaled(*resids));
-    unscaleUnpermResids = data->getResidsUnperm(*unscaled_resids, *dataUnperm);
-    delete unscaled_resids;
+    std::unique_ptr<sResiduals> unscaled_resids{ dynamic_cast<sResiduals*>(scaler->getResidualsUnscaled(*resids)) };
+    unscaleUnpermNotHierResids.reset( data->getResidsUnperm(*unscaled_resids, *dataUnpermNotHier) );
   }
   else
-    unscaleUnpermResids = data->getResidsUnperm(*resids, *dataUnperm);
+    unscaleUnpermNotHierResids.reset( data->getResidsUnperm(*resids, *dataUnpermNotHier) );
 }
 
-
 template<class FORMULATION, class IPMSOLVER>
-std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalSolution()
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherFromSolution( OoqpVectorHandle sVars::* member_to_gather )
 {
-  if( unscaleUnpermVars == nullptr)
+  if( unscaleUnpermNotHierVars == nullptr)
     this->getVarsUnscaledUnperm();
 
   if( postsolver != nullptr && postsolvedVars == nullptr)
@@ -449,71 +396,42 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalSoluti
 
   std::vector<double> vec;
   if( postsolver == nullptr)
-    vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->x).gatherStochVector();
+    vec = dynamic_cast<const StochVector&>(*(unscaleUnpermNotHierVars.get()->*member_to_gather)).gatherStochVector();
   else
-    vec = dynamic_cast<const StochVector&>(*postsolvedVars->x).gatherStochVector();
+    vec = dynamic_cast<const StochVector&>(*(postsolvedVars.get()->*member_to_gather)).gatherStochVector();
 
   return vec;
+
+}
+
+template<class FORMULATION, class IPMSOLVER>
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalSolution()
+{
+  return gatherFromSolution( &sVars::x );
 }
 
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolutionEq()
 {
-  if( unscaleUnpermVars == nullptr)
-    this->getVarsUnscaledUnperm();
-
-  if( postsolver != nullptr && postsolvedVars == nullptr )
-    this->postsolveComputedSolution();
-
-  std::vector<double> vec;
-  if(postsolver == nullptr)
-    vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->y).gatherStochVector();
-  else
-    vec = dynamic_cast<const StochVector&>(*postsolvedVars->y).gatherStochVector();
-
-  return vec;
+  return gatherFromSolution( &sVars::y );
 }
 
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolutionIneq()
 {
-  if( unscaleUnpermVars == nullptr)
-    this->getVarsUnscaledUnperm();
-
-  if( postsolver != nullptr && postsolvedVars == nullptr )
-    this->postsolveComputedSolution();
-  
-  std::vector<double> vec;
-  if( postsolver == nullptr)
-    vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->z).gatherStochVector();
-  else
-    vec = dynamic_cast<const StochVector&>(*postsolvedVars->z).gatherStochVector();
-
-  return vec;
+  return gatherFromSolution( &sVars::z );
 }
 
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolutionIneqUpp()
 {
-  if( unscaleUnpermVars == nullptr)
-    this->getVarsUnscaledUnperm();
-
-  if( postsolver != nullptr && postsolvedVars == nullptr )
-    this->postsolveComputedSolution();
-
-  std::vector<double> vec;
-  if( postsolver == nullptr)
-    vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->pi).gatherStochVector();
-  else
-    vec = dynamic_cast<const StochVector&>(*postsolvedVars->pi).gatherStochVector();
-
-  return vec;
+  return gatherFromSolution( &sVars::pi );
 }
 
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResidsEQ()
 {
-      if( unscaleUnpermResids == nullptr)
+      if( unscaleUnpermNotHierResids == nullptr)
         this->getResidsUnscaledUnperm();
 
       if( postsolver != nullptr && postsolvedVars == nullptr )
@@ -521,7 +439,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResids
 
       std::vector<double> vec;
       if( postsolver == nullptr)
-        vec = dynamic_cast<const StochVector&>(*unscaleUnpermResids->rA).gatherStochVector();
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermNotHierResids->rA).gatherStochVector();
       else
         vec = dynamic_cast<const StochVector&>(*postsolvedResids->rA).gatherStochVector();
 
@@ -531,7 +449,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResids
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualResids()
 {
-      if( unscaleUnpermResids == nullptr)
+      if( unscaleUnpermNotHierResids == nullptr)
         this->getResidsUnscaledUnperm();
 
       if( postsolver != nullptr && postsolvedVars == nullptr )
@@ -539,7 +457,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualResids()
 
       std::vector<double> vec;
       if( postsolver == nullptr)
-        vec = dynamic_cast<const StochVector&>(*unscaleUnpermResids->rQ).gatherStochVector();
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermNotHierResids->rQ).gatherStochVector();
       else
         vec = dynamic_cast<const StochVector&>(*postsolvedResids->rQ).gatherStochVector();
 
@@ -549,7 +467,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualResids()
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksInequalityUp()
 {
-      if( unscaleUnpermVars == nullptr)
+      if( unscaleUnpermNotHierVars == nullptr)
         this->getVarsUnscaledUnperm();
 
       if( postsolver != nullptr && postsolvedVars == nullptr )
@@ -557,7 +475,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksInequa
 
       std::vector<double> vec;
       if( postsolver == nullptr)
-        vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->u).gatherStochVector();
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermNotHierVars->u).gatherStochVector();
       else
         vec = dynamic_cast<const StochVector&>(*postsolvedVars->u).gatherStochVector();
 
@@ -567,7 +485,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksInequa
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksInequalityLow()
 {
-      if( unscaleUnpermVars == nullptr)
+      if( unscaleUnpermNotHierVars == nullptr)
         this->getVarsUnscaledUnperm();
 
       if( postsolver != nullptr && postsolvedVars == nullptr )
@@ -575,7 +493,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksInequa
 
       std::vector<double> vec;
       if( postsolver == nullptr)
-        vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->t).gatherStochVector();
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermNotHierVars->t).gatherStochVector();
       else
         vec = dynamic_cast<const StochVector&>(*postsolvedVars->t).gatherStochVector();
 
@@ -585,7 +503,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksInequa
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksVarsUp()
 {
-      if( unscaleUnpermVars == nullptr)
+      if( unscaleUnpermNotHierVars == nullptr)
         this->getVarsUnscaledUnperm();
 
       if( postsolver != nullptr && postsolvedVars == nullptr )
@@ -593,7 +511,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksVarsUp
 
       std::vector<double> vec;
       if( postsolver == nullptr)
-        vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->w).gatherStochVector();
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermNotHierVars->w).gatherStochVector();
       else
         vec = dynamic_cast<const StochVector&>(*postsolvedVars->w).gatherStochVector();
 
@@ -603,7 +521,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksVarsUp
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksVarsLow()
 {
-      if( unscaleUnpermVars == nullptr)
+      if( unscaleUnpermNotHierVars == nullptr)
         this->getVarsUnscaledUnperm();
 
       if( postsolver != nullptr && postsolvedVars == nullptr )
@@ -611,7 +529,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksVarsLo
 
       std::vector<double> vec;
       if( postsolver == nullptr)
-        vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->v).gatherStochVector();
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermNotHierVars->v).gatherStochVector();
       else
         vec = dynamic_cast<const StochVector&>(*postsolvedVars->v).gatherStochVector();
 
@@ -621,7 +539,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherSlacksVarsLo
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResidsIneqUp()
 {
-      if( unscaleUnpermResids == nullptr)
+      if( unscaleUnpermNotHierResids == nullptr)
         this->getResidsUnscaledUnperm();
 
       if( postsolver != nullptr && postsolvedVars == nullptr )
@@ -629,7 +547,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResids
 
       std::vector<double> vec;
       if( postsolver == nullptr)
-        vec = dynamic_cast<const StochVector&>(*unscaleUnpermResids->ru).gatherStochVector();
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermNotHierResids->ru).gatherStochVector();
       else
         vec = dynamic_cast<const StochVector&>(*postsolvedResids->ru).gatherStochVector();
 
@@ -639,7 +557,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResids
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResidsIneqLow()
 {
-      if( unscaleUnpermResids == nullptr)
+      if( unscaleUnpermNotHierResids == nullptr)
         this->getResidsUnscaledUnperm();
 
       if( postsolver != nullptr && postsolvedVars == nullptr )
@@ -647,7 +565,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResids
 
       std::vector<double> vec;
       if( postsolver == nullptr)
-        vec = dynamic_cast<const StochVector&>(*unscaleUnpermResids->rt).gatherStochVector();
+        vec = dynamic_cast<const StochVector&>(*unscaleUnpermNotHierResids->rt).gatherStochVector();
       else
         vec = dynamic_cast<const StochVector&>(*postsolvedResids->rt).gatherStochVector();
 
@@ -657,19 +575,7 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherPrimalResids
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolutionIneqLow()
 {
-  if( unscaleUnpermVars == nullptr)
-    this->getVarsUnscaledUnperm();
-
-  if( postsolver != nullptr && postsolvedVars == nullptr )
-    this->postsolveComputedSolution();
-  
-  std::vector<double> vec;
-  if( postsolver == nullptr)
-    vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->lambda).gatherStochVector();
-  else
-    vec = dynamic_cast<const StochVector&>(*postsolvedVars->lambda).gatherStochVector();
-
-  return vec;
+  return gatherFromSolution( &sVars::lambda );
 }
 
 template<class FORMULATION, class IPMSOLVER>
@@ -691,49 +597,25 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolution
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolutionVarBoundsUpp()
 {
-  if( unscaleUnpermVars == nullptr)
-    this->getVarsUnscaledUnperm();
-
-  if( postsolver != nullptr && postsolvedVars == nullptr )
-    this->postsolveComputedSolution();
-
-  std::vector<double> vec;
-  if( postsolver == nullptr)
-    vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->phi).gatherStochVector();
-  else
-    vec = dynamic_cast<const StochVector&>(*postsolvedVars->phi).gatherStochVector();
-
-  return vec;
+  return gatherFromSolution( &sVars::phi );
 }
 
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherDualSolutionVarBoundsLow()
 {
-  if( unscaleUnpermVars == nullptr)
-    this->getVarsUnscaledUnperm();
-
-  if( postsolver != nullptr && postsolvedVars == nullptr )
-    this->postsolveComputedSolution();
-
-  std::vector<double> vec;
-  if( postsolver == nullptr)
-    vec = dynamic_cast<const StochVector&>(*unscaleUnpermVars->gamma).gatherStochVector();
-  else
-    vec = dynamic_cast<const StochVector&>(*postsolvedVars->gamma).gatherStochVector();
-
-  return vec;
+  return gatherFromSolution( &sVars::gamma );
 }
 
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherEqualityConsValues()
 {
-  if( unscaleUnpermResids == nullptr)
+  if( unscaleUnpermNotHierResids == nullptr)
     this->getResidsUnscaledUnperm();
 
   if( postsolver != nullptr && postsolvedVars == nullptr )
     this->postsolveComputedSolution();
 
-  StochVector* eq_vals = (postsolvedVars == nullptr) ? dynamic_cast<StochVector*>(unscaleUnpermResids->rA->cloneFull()) : 
+  StochVector* eq_vals = (postsolvedVars == nullptr) ? dynamic_cast<StochVector*>(unscaleUnpermNotHierResids->rA->cloneFull()) :
     dynamic_cast<StochVector*>(postsolvedResids->rA->cloneFull());
 
   if( origData == nullptr || postsolvedVars == nullptr )
@@ -752,20 +634,20 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherEqualityCons
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherInequalityConsValues()
 {
-  if( unscaleUnpermVars == nullptr)
+  if( unscaleUnpermNotHierVars == nullptr)
     this->getVarsUnscaledUnperm();
 
-  if( unscaleUnpermResids == nullptr)
+  if( unscaleUnpermNotHierResids == nullptr)
     this->getResidsUnscaledUnperm();
 
   if( postsolver != nullptr && postsolvedVars == nullptr )
     this->postsolveComputedSolution();
 
-  StochVector* ineq_vals = (postsolvedVars == nullptr) ? dynamic_cast<StochVector*>(unscaleUnpermResids->rC->cloneFull()) : 
+  StochVector* ineq_vals = (postsolvedVars == nullptr) ? dynamic_cast<StochVector*>(unscaleUnpermNotHierResids->rC->cloneFull()) :
     dynamic_cast<StochVector*>(postsolvedResids->rC->cloneFull());
 
   if( postsolvedVars == nullptr )
-    ineq_vals->axpy(1.0, *unscaleUnpermVars->s);
+    ineq_vals->axpy(1.0, *unscaleUnpermNotHierVars->s);
   else
     ineq_vals->axpy(1.0, *postsolvedVars->s);
 
@@ -777,7 +659,8 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::gatherInequalityCo
 }
 
 template<class FORMULATION, class IPMSOLVER>
-std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStagePrimalColSolution() const {
+std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStagePrimalColSolution() const
+{
 	SimpleVector const &v = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->x).vec);
 	return std::vector<double>(&v[0],&v[0]+v.length());
 }
@@ -785,96 +668,10 @@ std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStagePrima
 template<class FORMULATION, class IPMSOLVER>
 std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getSecondStagePrimalColSolution(int scen) const {
 	SimpleVector const &v = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->x).children[scen]->vec);
-	//int mype;
-	//MPI_Comm_rank(comm,&mype);
-	//if (!v.length()) printf("oops, asked for scen %d on proc %d\n", scen, mype);
-	//assert(v.length());
 	if(!v.length())
 	  return std::vector<double>(); //this vector is not on this processor
 	else
 	  return std::vector<double>( &v[0], &v[0] + v.length() );
-}
-
-template<class FORMULATION, class IPMSOLVER>
-std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getFirstStageDualRowSolution() const
-{
-  SimpleVector const &y =
-        *dynamic_cast<SimpleVector const*>((dynamic_cast<StochVector const&>(*vars->y)).vec);
-  SimpleVector const &z =
-        *dynamic_cast<SimpleVector const*>((dynamic_cast<StochVector const&>(*vars->z)).vec);
-
-  if( !y.length() && !z.length() )
-     return std::vector<double>(); //this vector is not on this processor
-  else
-  {
-     std::vector<int> const &map = factory->tree->idx_EqIneq_Map;
-
-     std::vector<double> multipliers(map.size());
-     for( size_t i = 0; i < map.size(); i++ )
-     {
-        int idx = map[i];
-        if( idx < 0 )
-        {
-           //equality
-           idx = -idx - 1;
-           assert(idx >= 0);
-           multipliers[i] = y[idx];
-        }
-        else
-        {
-           //inequality - since, we have z-\lambda+\pi=0, where \lambda is the multiplier for low and
-           //\pi is the multiplier for upp, therefore z containts the right multiplier for this row.
-#ifndef NDEBUG
-           SimpleVector const &iclow = *dynamic_cast<SimpleVector const*>((dynamic_cast<StochVector const&>(*vars->iclow)).vec);
-           SimpleVector const &icupp = *dynamic_cast<SimpleVector const*>((dynamic_cast<StochVector const&>(*vars->icupp)).vec);
-           assert(iclow[idx] > 0 || icupp[idx] > 0);
-#endif
-           multipliers[i] = z[idx];
-        }
-     }
-     return multipliers;
-  }
-}
-
-
-template<class FORMULATION, class IPMSOLVER>
-std::vector<double> PIPSIpmInterface<FORMULATION, IPMSOLVER>::getSecondStageDualRowSolution(int scen) const 
-{
-  SimpleVector const &y = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->y).children[scen]->vec);
-  SimpleVector const &z = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->z).children[scen]->vec);
-  SimpleVector const &iclow = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->iclow).children[scen]->vec);
-  SimpleVector const &icupp = *dynamic_cast<SimpleVector const*>(dynamic_cast<StochVector const&>(*vars->icupp).children[scen]->vec);
-  //assert(v.length());
-  if( !y.length() && !z.length() )
-    return std::vector<double>(); //this vector is not on this processor
-  else 
-  {
-    std::vector<int> const &map=factory->tree->children[scen]->idx_EqIneq_Map;
-
-    std::vector<double> multipliers(map.size());
-    for(size_t i = 0; i < map.size(); i++)
-    {
-      int idx = map[i];
-      if(idx<0) 
-      {
-	      //equality
-	      idx =- idx - 1;
-        assert( idx >= 0 );
-        multipliers[i] = y[idx];
-      } 
-      else
-      {
-	      //inequality - since, we have z-\lambda+\pi=0, where \lambda is the multiplier for low and
-	      //\pi is the multiplier for upp, therefore z containts the right multiplier for this row.
-#ifndef NDEBUG
-	      assert(iclow[idx] > 0 || icupp[idx] > 0);
-	      multipliers[i] = z[idx];
-#endif
-      }
-    }
-    return multipliers;
-  }
-  //return std::vector<double>(&v[0],&v[0]+v.length());
 }
 
 template<class FORMULATION, class IPMSOLVER>
@@ -943,16 +740,17 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::allgatherBlocksizes(std::vector<u
    PIPS_MPIsumArrayInPlace(block_lengths_C, MPI_COMM_WORLD);
 }
 
+
 template<class FORMULATION, class IPMSOLVER>
 void PIPSIpmInterface<FORMULATION, IPMSOLVER>::printComplementarityResiduals(const sVars& svars) const
 {
-  const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
+  const int my_rank = PIPS_MPIgetRank();
 
   /* complementarity residuals before postsolve */
-  OoqpVectorBase<double>* t_clone = svars.t->cloneFull();
-  OoqpVectorBase<double>* u_clone = svars.u->cloneFull();
-  OoqpVectorBase<double>* v_clone = svars.v->cloneFull();
-  OoqpVectorBase<double>* w_clone = svars.w->cloneFull();
+  std::unique_ptr<OoqpVectorBase<double>> t_clone{ svars.t->cloneFull() };
+  std::unique_ptr<OoqpVectorBase<double>> u_clone{ svars.u->cloneFull() };
+  std::unique_ptr<OoqpVectorBase<double>> v_clone{ svars.v->cloneFull() };
+  std::unique_ptr<OoqpVectorBase<double>> w_clone{ svars.w->cloneFull() };
 
   t_clone->componentMult(*svars.lambda);
   t_clone->selectNonZeros(*svars.iclow);
@@ -971,25 +769,20 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::printComplementarityResiduals(con
   const double rgamma_infnorm = v_clone->infnorm();
   const double rphi_infnorm = w_clone->infnorm();
 
-  delete t_clone;
-  delete u_clone;
-  delete v_clone;
-  delete w_clone;
-
   if( my_rank == 0 )
   {
-     std::cout << " rl norm = " << rlambda_infnorm << std::endl;
-     std::cout << " rp norm = " << rpi_infnorm << std::endl;
-     std::cout << " rg norm = " << rgamma_infnorm << std::endl;
-     std::cout << " rf norm = " << rphi_infnorm << std::endl;
-     std::cout << std::endl;
+     std::cout << " rl norm = " << rlambda_infnorm << "\n";
+     std::cout << " rp norm = " << rpi_infnorm << "\n";
+     std::cout << " rg norm = " << rgamma_infnorm << "\n";
+     std::cout << " rf norm = " << rphi_infnorm << "\n";
+     std::cout << "\n";
   }
 }
 
 template<class FORMULATION, class IPMSOLVER>
 void PIPSIpmInterface<FORMULATION, IPMSOLVER>::postsolveComputedSolution()
 {
-//  const bool print_resudial = true; // TODO make PIPSoption
+  const bool print_residuals = pips_options::getBoolParameter("POSTSOLVE_PRINT_RESIDS");
   const int my_rank = PIPS_MPIgetRank(comm);
 
   assert(origData);
@@ -1001,10 +794,10 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::postsolveComputedSolution()
   resids->calcresids(data, vars);
 #endif
 
-  if( unscaleUnpermVars == nullptr)
+  if( unscaleUnpermNotHierVars == nullptr)
     this->getVarsUnscaledUnperm();
 
-  if( unscaleUnpermResids == nullptr)
+  if( unscaleUnpermNotHierResids == nullptr)
     this->getResidsUnscaledUnperm();
 
   if( postsolvedVars != nullptr || postsolvedResids != nullptr )
@@ -1016,45 +809,55 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::postsolveComputedSolution()
     return;
   }
 
+  if( print_residuals )
+  {
+     if( my_rank == 0 )
+        std::cout << "\n" << "Residuals before postsolve:" << "\n";
+     resids->calcresids(data.get(), vars.get(), print_residuals);
+     printComplementarityResiduals(*vars);
+
+     MPI_Barrier(MPI_COMM_WORLD);
+     if( my_rank == 0 )
+        std::cout << "Residuals after unscaling/permuting:" << "\n";
+     unscaleUnpermNotHierResids->calcresids(dataUnpermNotHier.get(), unscaleUnpermNotHierVars.get(), print_residuals);
+     printComplementarityResiduals(*unscaleUnpermNotHierVars);
+  }
+
   MPI_Barrier(comm);
   const double t0_postsolve = MPI_Wtime();
 
-  if( my_rank == 0 )
-     std::cout << std::endl << "Residuals before postsolve:" << std::endl;
-  resids->calcresids(data, vars, true);
-  printComplementarityResiduals(*vars);
 
-  if( my_rank == 0 )
-     std::cout << "Residuals after unscaling/permuting:" << std::endl;
-  unscaleUnpermResids->calcresids(dataUnperm, unscaleUnpermVars, true);
-  printComplementarityResiduals(*unscaleUnpermVars);
+  if( pips_options::getBoolParameter( "HIERARCHICAL" ) )
+     factory->switchToOriginalTree();
 
-  sTreeCallbacks& callbackTree = dynamic_cast<sTreeCallbacks&>(*origData->stochNode);
-  callbackTree.switchToOriginalData();
+  dynamic_cast<sTreeCallbacks*>(factory->tree)->switchToOriginalData();
+  factory->data = origData.get();
 
-  factory->data = origData;
+  postsolvedVars.reset( dynamic_cast<sVars*>( factory->makeVariables( origData.get() ) ) );
 
-  postsolvedVars = dynamic_cast<sVars*>( factory->makeVariables( origData ) );
+  postsolvedResids.reset( dynamic_cast<sResiduals*>( factory->makeResiduals( origData.get() ) ) );
+  postsolver->postsolve(*unscaleUnpermNotHierVars, *postsolvedVars);
 
-  postsolvedResids = dynamic_cast<sResiduals*>( factory->makeResiduals( origData ) );
-  postsolver->postsolve(*unscaleUnpermVars, *postsolvedVars);
-
-  double obj_postsolved = origData->objectiveValue(postsolvedVars);
+  double obj_postsolved = origData->objectiveValue(postsolvedVars.get());
 
   MPI_Barrier(comm);
   const double t_postsolve = MPI_Wtime();
 
   if( my_rank == 0 )
   {
-     std::cout << "---postsolve time (in sec.): " << t_postsolve - t0_postsolve << std::endl;
-     std::cout << "Objective value after postsolve: " << obj_postsolved << std::endl;
+     std::cout << "---postsolve time (in sec.): " << t_postsolve - t0_postsolve << "\n";
+     std::cout << "Objective value after postsolve: " << obj_postsolved << "\n";
   }
 
   /* compute residuals for postprocessed solution and check for feasibility */
-  if( my_rank == 0 )
-     std::cout << std::endl << "Residuals after postsolve:" << std::endl;
-  postsolvedResids->calcresids(origData, postsolvedVars, true);
+  if( print_residuals )
+  {
+     if( my_rank == 0 )
+        std::cout << "\n" << "Residuals after postsolve:" << "\n";
+     postsolvedResids->calcresids(origData.get(), postsolvedVars.get(), print_residuals);
 
-  printComplementarityResiduals(*postsolvedVars);
+     printComplementarityResiduals(*postsolvedVars);
+  }
 }
+
 #endif

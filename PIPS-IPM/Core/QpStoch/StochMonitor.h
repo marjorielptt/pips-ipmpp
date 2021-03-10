@@ -2,7 +2,6 @@
 #define STOCH_MONITOR
 
 #include "OoqpMonitor.h"
-#include "QpGenStoch.h"
 #include "sFactory.h"
 #include "Scaler.h"
 #include "pipsport.h"
@@ -15,36 +14,37 @@ class Residuals;
 class StochMonitor : public OoqpMonitor 
 {
  private:
-  void doItStoch( Solver * solver, Data * data, Variables * vars,
-        Residuals * resids,
-        double alpha_primal, double alpha_dual, double sigma,
+  void doItStoch( const Solver * solver, const Data * data, const Variables * vars,
+        const Residuals * resids,
+        double alpha_primal, double alpha_dual, double,
         int i, double mu,
                   int status_code,
-        int level );
+        int level ) const;
 
  public:  
-  StochMonitor(QpGenStoch* qp, Scaler* scaler = nullptr);
+  StochMonitor(Scaler* scaler = nullptr);
   StochMonitor(sFactory* qp, Scaler* scaler = nullptr);
-  virtual void doIt( Solver * solver, Data * data, Variables * vars,
-		     Residuals * resids,
+
+  void doIt( const Solver * solver, const Data * data, const Variables * vars,
+		     const Residuals * resids,
 		     double alpha, double sigma,
 		     int i, double mu,
-                     int status_code,
-		     int level );
+		     int status_code,
+		     int level ) override;
 
-  virtual void doItPd( Solver * solver, Data * data, Variables * vars,
-                Residuals * resids,
+  void doItPd( const Solver * solver, const Data * data, const Variables * vars,
+                const Residuals * resids,
                 double alpha_primal, double alpha_dual, double sigma,
                 int i, double mu,
-                     int status_code,
-                int level );
+                int status_code,
+                int level ) override;
 
  protected:
-  QpGenStoch* qp;
-  Scaler* scaler;
+  Scaler* scaler{};
 
   MPI_Comm mpiComm;
-  int myRank, myGlobRank;
+  int myRank{-1};
+  int myGlobRank{-1};
 };
 
 #endif

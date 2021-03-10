@@ -6,14 +6,14 @@
 #include "QpGenLinsys.h"
 #include "StochVector.h"
 #include "sTree.h"
+#include "sTreeCallbacks.h"
 
 #include "LinearAlgebraPackage.h"
 
 #include <iostream> 
 #include <fstream>
-using namespace std;
 
-sVars::sVars(sTree* tree, 
+sVars::sVars( const sTree* tree,
 	     OoqpVector * ixlow_in, OoqpVector * ixupp_in,
 	     OoqpVector * iclow_in, OoqpVector * icupp_in)
   : QpGenVars()
@@ -71,7 +71,7 @@ sVars::sVars(sTree* tree,
   createChildren();
 }
 
-sVars::sVars( sTree* tree, OoqpVector * x_in, OoqpVector * s_in,
+sVars::sVars( const sTree* tree, OoqpVector * x_in, OoqpVector * s_in,
 	      OoqpVector * y_in, OoqpVector * z_in,
 	      OoqpVector * v_in, OoqpVector * gamma_in,
 	      OoqpVector * w_in, OoqpVector * phi_in,
@@ -108,10 +108,10 @@ sVars::sVars( sTree* tree, OoqpVector * x_in, OoqpVector * s_in,
   mz = z->length();
 
   assert( nx == ixlow->length() || 0 == ixlow->length() );
-  assert( nx == ixlow->length() || 0 == ixlow->length() );
+  assert( nx == ixupp->length() || 0 == ixupp->length() );
   assert( mz == iclow->length() || 0 == iclow->length() );
   assert( mz == icupp->length() || 0 == icupp->length() );
-  
+
   nxlow = nxlowGlobal; 
   nxupp = nxuppGlobal; 
   mclow = mclowGlobal;
@@ -137,19 +137,10 @@ sVars::sVars( sTree* tree, OoqpVector * x_in, OoqpVector * s_in,
 sVars::sVars(const sVars& vars) : QpGenVars(vars)
 {
   stochNode = vars.stochNode;
-  for(unsigned int i = 0; i < children.size(); ++i)
+  for(unsigned int i = 0; i < vars.children.size(); ++i)
   {
     children.push_back( new sVars(*vars.children[i]));
   }
-}
-
-sVars::sVars(const sVars& vars, OoqpVectorHandle ixlow_, OoqpVectorHandle ixupp_,
-      OoqpVectorHandle iclow_, OoqpVectorHandle icupp_) : sVars(vars)
-{
-   ixlow = ixlow_;
-   ixupp = ixupp_;
-   iclow = iclow_;
-   icupp = icupp_;
 }
 
 sVars::~sVars()
@@ -185,7 +176,7 @@ void sVars::createChildren()
     
 
   for (size_t it=0; it<xst.children.size(); it++) {
-    AddChild( new sVars( stochNode->children[it],
+    AddChild( new sVars( stochNode->getChildren()[it],
 			 xst.children[it],     sst.children[it],
 			 yst.children[it],     zst.children[it],
 			 vst.children[it],     gammast.children[it],
@@ -200,32 +191,73 @@ void sVars::createChildren()
 
 }
 
-void sVars::sync()
+void sVars::collapseHierarchicalStructure(const sData& hier_data, const sTree* stochNode_, OoqpVectorHandle ixlow_, OoqpVectorHandle ixupp_,
+      OoqpVectorHandle iclow_, OoqpVectorHandle icupp_)
 {
-  stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*x));
+   dynamic_cast<StochVector&>(*x).collapseFromHierarchical(hier_data, *stochNode, VectorType::PRIMAL);
 
-  stochNode->syncDualYVector(dynamic_cast<StochVector&>(*y));
-  stochNode->syncDualZVector(dynamic_cast<StochVector&>(*z));
-  stochNode->syncDualZVector(dynamic_cast<StochVector&>(*s));
+   dynamic_cast<StochVector&>(*v).collapseFromHierarchical(hier_data, *stochNode, VectorType::PRIMAL);
+   dynamic_cast<StochVector&>(*w).collapseFromHierarchical(hier_data, *stochNode, VectorType::PRIMAL);
+   dynamic_cast<StochVector&>(*phi).collapseFromHierarchical(hier_data, *stochNode, VectorType::PRIMAL);
+   dynamic_cast<StochVector&>(*gamma).collapseFromHierarchical(hier_data, *stochNode, VectorType::PRIMAL);
 
-  if ( mclow > 0 ) {
-    stochNode->syncDualZVector(dynamic_cast<StochVector&>(*t));
-    stochNode->syncDualZVector(dynamic_cast<StochVector&>(*lambda));
-  }
-  if( mcupp > 0 ) {
-    stochNode->syncDualZVector(dynamic_cast<StochVector&>(*u));
-    stochNode->syncDualZVector(dynamic_cast<StochVector&>(*pi));
-  }
-  if( nxlow > 0 ) {
-    stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*v));
-    stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*gamma));
-  }
-  if( nxupp > 0 ) {
-    stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*w));
-    stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*phi));
-  }
-  //stochNode->syncDualZVector(dynamic_cast<StochVector&>(*));
+   dynamic_cast<StochVector&>(*y).collapseFromHierarchical(hier_data, *stochNode, VectorType::DUAL_Y);
 
+   dynamic_cast<StochVector&>(*s).collapseFromHierarchical(hier_data, *stochNode, VectorType::DUAL_Z);
+   dynamic_cast<StochVector&>(*z).collapseFromHierarchical(hier_data, *stochNode, VectorType::DUAL_Z);
+   dynamic_cast<StochVector&>(*t).collapseFromHierarchical(hier_data, *stochNode, VectorType::DUAL_Z);
+   dynamic_cast<StochVector&>(*u).collapseFromHierarchical(hier_data, *stochNode, VectorType::DUAL_Z);
+   dynamic_cast<StochVector&>(*pi).collapseFromHierarchical(hier_data, *stochNode, VectorType::DUAL_Z);
+   dynamic_cast<StochVector&>(*lambda).collapseFromHierarchical(hier_data, *stochNode, VectorType::DUAL_Z);
+
+   stochNode = stochNode_;
+
+   ixlow = ixlow_;
+   ixupp = ixupp_;
+   iclow = iclow_;
+   icupp = icupp_;
+
+   for (size_t c = 0; c < children.size(); c++)
+     delete children[c];
+
+   children.clear();
+   createChildren();
+}
+
+void sVars::permuteVec0Entries( const std::vector<unsigned int>& perm, bool vars_only )
+{
+   if( !vars_only )
+   {
+      dynamic_cast<StochVector&>(*ixlow).permuteVec0Entries(perm);
+      dynamic_cast<StochVector&>(*ixupp).permuteVec0Entries(perm);
+   }
+
+   dynamic_cast<StochVector&>(*x).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*v).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*w).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*phi).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*gamma).permuteVec0Entries(perm);
+}
+
+void sVars::permuteEqLinkingEntries( const std::vector<unsigned int>& perm )
+{
+   dynamic_cast<StochVector&>(*y).permuteLinkingEntries(perm);
+}
+
+void sVars::permuteIneqLinkingEntries( const std::vector<unsigned int>& perm, bool vars_only )
+{
+   if( !vars_only )
+   {
+      dynamic_cast<StochVector&>(*iclow).permuteLinkingEntries(perm);
+      dynamic_cast<StochVector&>(*icupp).permuteLinkingEntries(perm);
+   }
+
+   dynamic_cast<StochVector&>(*s).permuteLinkingEntries(perm);
+   dynamic_cast<StochVector&>(*z).permuteLinkingEntries(perm);
+   dynamic_cast<StochVector&>(*t).permuteLinkingEntries(perm);
+   dynamic_cast<StochVector&>(*u).permuteLinkingEntries(perm);
+   dynamic_cast<StochVector&>(*pi).permuteLinkingEntries(perm);
+   dynamic_cast<StochVector&>(*lambda).permuteLinkingEntries(perm);
 }
 
 bool sVars::isRootNodeInSync() const

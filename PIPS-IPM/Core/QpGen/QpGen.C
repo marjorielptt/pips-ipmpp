@@ -6,34 +6,36 @@
 #include "QpGenData.h"
 #include "QpGenVars.h"
 #include "QpGenResiduals.h"
+#include "LinearAlgebraPackage.h"
 
-QpGen::QpGen( int nx_, int my_, int mz_ )
+
+QpGen::QpGen( int nx_, int my_, int mz_ ) :
+   nx( nx_ ), my( my_ ), mz( mz_ )
 {
-  nx = nx_;
-  my = my_;
-  mz = mz_;
 }
 
-
-Residuals * QpGen::makeResiduals( Data * prob_in )
+OoqpVector* QpGen::makePrimalVector() const
 {
-  QpGenData * prob = (QpGenData *) prob_in;
-
-  return new QpGenResiduals( la,
-			     nx, my, mz,
-			     prob->ixlow, prob->ixupp,
-			     prob->iclow, prob->icupp );
+   assert(la);
+   return la->newVector( nx );
 }
 
-
-Variables * QpGen::makeVariables( Data * prob_in )
+OoqpVector* QpGen::makeDualYVector() const
 {
-  QpGenData * prob = (QpGenData *) prob_in;
+   assert(la);
+   return la->newVector( my );
 
-  return new QpGenVars( la,
-			nx, my, mz,
-			prob->ixlow, prob->ixupp,
-			prob->iclow, prob->icupp );
 }
 
-void QpGen::writeProblemToStream(std::ostream& out) const {}
+OoqpVector* QpGen::makeDualZVector() const
+{
+   assert(la);
+   return la->newVector( mz );
+}
+
+OoqpVector* QpGen::makeRhs() const
+{
+   assert(la);
+   return la->newVector( nx + my + mz );
+}
+

@@ -6,36 +6,29 @@
 #include "StochVector.h"
 #include "SparseLinearAlgebraPackage.h"
 #include "mpi.h"
-#include <iostream>
+
 #include "pipsport.h"
+#include "StochOptions.h"
+#include "BorderedSymMatrix.h"
 
-static
-std::vector<unsigned int> getInversePermutation(const std::vector<unsigned int>& perm)
-{
-   size_t size = perm.size();
-   std::vector<unsigned int> perm_inv(size, 0);
+#include <iomanip>
+#include <iostream>
+#include <algorithm>
+#include <numeric>
+#include <functional>
 
-   for( size_t i = 0; i < size; i++ )
-      perm_inv[perm[i]] = i;
-
-   return perm_inv;
-}
-
-static inline
-bool blockIsInRange(int block, int blocksStart, int blocksEnd)
+static bool blockIsInRange(int block, int blocksStart, int blocksEnd)
 {
    return ((block >= (blocksStart - 1) && block < blocksEnd) || block == -1);
 }
 
-static inline
-int nnzTriangular(int size)
+static int nnzTriangular(int size)
 {
    assert(size >= 0);
    return ((1 + size) * size) / 2;
 }
 
-static
-void appendRowDense(int start, int end, int& nnz, int* jcolM)
+static void appendRowDense(int start, int end, int& nnz, int* jcolM)
 {
    assert(jcolM);
    assert(nnz >= 0);
@@ -45,8 +38,7 @@ void appendRowDense(int start, int end, int& nnz, int* jcolM)
       jcolM[nnz++] = i;
 }
 
-static
-void appendRowSparse(int startColIdx, int endColIdx, int colOffset, const int* jcolM_append, int& nnz, int* jcolM)
+static void appendRowSparse(int startColIdx, int endColIdx, int colOffset, const int* jcolM_append, int& nnz, int* jcolM)
 {
    assert(jcolM);
    assert(nnz >= 0);
@@ -57,8 +49,7 @@ void appendRowSparse(int startColIdx, int endColIdx, int colOffset, const int* j
 }
 
 
-static
-int appendDiagBlocks(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths, int borderstart, int bordersize, int rowSC,
+static int appendDiagBlocks(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths, int borderstart, int bordersize, int rowSC,
                                           int rowBlock, int& blockStartrow, int& nnz, int* jcolM)
 {
    assert(rowBlock >= blockStartrow && blockStartrow >= 0 && borderstart >= 0 && bordersize >= 0 && nnz >= 0);
@@ -101,8 +92,7 @@ int appendDiagBlocks(const std::vector<int>& linkStartBlockId, const std::vector
    return rownnz;
 }
 
-static
-void appendDiagBlocksDist(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths, int borderstart, int bordersize, int rowSC,
+static void appendDiagBlocksDist(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths, int borderstart, int bordersize, int rowSC,
                                           int rowBlock, int blocksStart, int blocksEnd, int& blockStartrow, int& nnz, int* jcolM)
 {
    assert(rowBlock >= blockStartrow && blockStartrow >= 0 && borderstart >= 0 && bordersize >= 0 && nnz >= 0);
@@ -156,8 +146,7 @@ void appendDiagBlocksDist(const std::vector<int>& linkStartBlockId, const std::v
 }
 
 
-static
-int appendMixedBlocks(const std::vector<int>& linkStartBlockId_Left,
+static int appendMixedBlocks(const std::vector<int>& linkStartBlockId_Left,
       const std::vector<int>& linkStartBlockId_Right,
       const std::vector<int>& linkStartBlockLengths_Left,
       const std::vector<int>& linkStartBlockLengths_Right,
@@ -251,8 +240,7 @@ int appendMixedBlocks(const std::vector<int>& linkStartBlockId_Left,
 }
 
 
-static
-void appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left,
+static void appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left,
       const std::vector<int>& linkStartBlockId_Right,
       const std::vector<int>& linkStartBlockLengths_Left,
       const std::vector<int>& linkStartBlockLengths_Right,
@@ -681,7 +669,7 @@ int sData::n2linksRows(const std::vector<int>& linkStartBlockLengths)
    return n;
 }
 
-std::vector<int> sData::get2LinkLengthsVec(const std::vector<int>& linkStartBlockId, size_t nBlocks)
+std::vector<int> sData::get2LinkLengthsVec(const std::vector<int>& linkStartBlockId, const size_t nBlocks)
 {
    std::vector<int> linkStartBlockLengths(nBlocks, 0);
 
@@ -697,7 +685,6 @@ std::vector<int> sData::get2LinkLengthsVec(const std::vector<int>& linkStartBloc
          linkStartBlockLengths[block]++;
       }
    }
-
    assert(nBlocks == 0 || linkStartBlockLengths[nBlocks - 1] == 0);
 
    return linkStartBlockLengths;
@@ -706,7 +693,6 @@ std::vector<int> sData::get2LinkLengthsVec(const std::vector<int>& linkStartBloc
 SparseSymMatrix* sData::createSchurCompSymbSparseUpper()
 {
    assert(children.size() > 0);
-
    const int nx0 = getLocalnx();
    const int my0 = getLocalmy();
    const int myl = getLocalmyl();
@@ -720,6 +706,7 @@ SparseSymMatrix* sData::createSchurCompSymbSparseUpper()
    int* krowM = new int[sizeSC + 1];
    int* jcolM = new int[nnz];
    double* M = new double[nnz];
+   std::uninitialized_fill(M, M + nnz, 0);
 
    krowM[0] = 0;
 
@@ -729,9 +716,17 @@ SparseSymMatrix* sData::createSchurCompSymbSparseUpper()
    int* const colidxBtrans = Btrans.jcolM();
 
 #ifndef NDEBUG
+   if( !is_hierarchy_inner_leaf )
+   {
       int bm, bn;
       Btrans.getSize(bm, bn);
       assert(bm == nx0 && bn == my0);
+   }
+   else
+   {
+      assert( nx0 == 0 );
+      assert( my0 == 0 );
+   }
 #endif
 
    const int nx0NonZero = nx0 - n0LinkVars;
@@ -747,16 +742,19 @@ SparseSymMatrix* sData::createSchurCompSymbSparseUpper()
 
       krowM[i + 1] = krowM[i] + (nx0 - i) + blength + myl + mzl;
 
+      /* dense square block */
       appendRowDense(i, nx0, nnzcount, jcolM);
 
+      /* B0^T */
       appendRowSparse(startRowBtrans[i], startRowBtrans[i + 1], nx0, colidxBtrans, nnzcount, jcolM);
 
+      /* dense sum X1^T Fi^T and X1^T Gi^T */
       appendRowDense(nx0 + my0, nx0 + my0 + myl + mzl, nnzcount, jcolM);
 
       assert(nnzcount == krowM[i + 1]);
    }
 
-   // dense square block and rest of B_0, F_0^T, G_0^T
+   // dense square block from 0LinkVars and rest of B_0^T, F_0^T, G_0^T
    for( int i = nx0NonZero; i < nx0; ++i )
    {
       appendRowDense(i, nx0, nnzcount, jcolM);
@@ -859,6 +857,7 @@ SparseSymMatrix* sData::createSchurCompSymbSparseUpperDist(int blocksStart, int 
    int* const krowM = new int[sizeSC + 1];
    int* const jcolM = new int[nnz];
    double* const M = new double[nnz];
+   std::uninitialized_fill(M, M + nnz, 0);
 
    krowM[0] = 0;
 
@@ -989,187 +988,292 @@ SparseSymMatrix* sData::createSchurCompSymbSparseUpperDist(int blocksStart, int 
    return (new SparseSymMatrix(sizeSC, nnzcount, krowM, jcolM, M, 1, false));
 }
 
-std::vector<unsigned int> sData::get0VarsRightPermutation(const std::vector<int>& linkVarsNnzCount)
+PERMUTATION sData::get0VarsLastGlobalsFirstPermutation(std::vector<int>& link_vars_n_blocks, int& n_globals)
 {
-   const int size = int(linkVarsNnzCount.size());
+   const size_t n_link_vars = link_vars_n_blocks.size();
+   n_globals = 0;
 
-   if( size == 0 )
-      return std::vector<unsigned int>();
+   if( n_link_vars == 0 )
+      return PERMUTATION();
 
-   std::vector<unsigned int> permvec(size, 0);
+   PERMUTATION permvec(n_link_vars, 0);
 
    int count = 0;
-   int backCount = size - 1;
-   for( int i = 0; i < size; ++i )
-   {
-      assert(count <= backCount);
-      assert(linkVarsNnzCount[i] >= 0);
+   int back_count = n_link_vars - 1;
 
-      if( linkVarsNnzCount[i] != 0 )
+   for( size_t i = 0; i < n_link_vars; ++i )
+   {
+      assert( count <= back_count );
+      assert( link_vars_n_blocks[i] >= -1 );
+
+      if( link_vars_n_blocks[i] > threshold_global_vars )
+      {
+         ++n_globals;
          permvec[count++] = i;
-      else
-         permvec[backCount--] = i;
+      }
+      else if( link_vars_n_blocks[i] == 0 )
+         permvec[back_count--] = i;
    }
 
-   assert(count == backCount + 1);
+   for( size_t i = 0; i < n_link_vars; ++i )
+   {
+      if( link_vars_n_blocks[i] == -1 || (link_vars_n_blocks[i] > 0 && link_vars_n_blocks[i] <= threshold_global_vars) )
+      {
+         assert( count <= back_count );
+         permvec[count++] = i;
+      }
+   }
+   assert(count == back_count + 1);
+
+   permuteVector(permvec, link_vars_n_blocks);
+
+#ifndef NDEBUG
+   int n_globals_copy = 0;
+   int phase = 0;
+   for( size_t i = 0; i < n_link_vars; ++i )
+   {
+      if( phase == 0 )
+      {
+         if( link_vars_n_blocks[i] <= threshold_global_vars )
+         {
+            ++phase;
+            --i;
+         }
+         else
+            ++n_globals_copy;
+      }
+      else if( phase == 1 )
+      {
+         if( link_vars_n_blocks[i] == 0 )
+         {
+            ++phase;
+            --i;
+         }
+         else
+         {
+            assert( 0 < link_vars_n_blocks[i] || link_vars_n_blocks[i] == -1 );
+            assert( link_vars_n_blocks[i] <= threshold_global_vars );
+         }
+      }
+      else if( phase == 2 )
+         assert( link_vars_n_blocks[i] == 0 );
+   }
+   assert( n_globals_copy == n_globals );
+#endif
 
    return permvec;
 }
 
-std::vector<unsigned int> sData::getAscending2LinkPermutation(std::vector<int>& linkStartBlockId, size_t nBlocks)
+PERMUTATION sData::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int>& linkStartBlockId,
+      std::vector<int>& n_blocks_per_row, size_t nBlocks, int& n_globals)
 {
-   const size_t size = linkStartBlockId.size();
+   assert( linkStartBlockId.size() == n_blocks_per_row.size() );
+   const size_t n_links = linkStartBlockId.size();
+   n_globals = 0;
 
-   if( size == 0 )
-      return std::vector<unsigned int>();
+   if( n_links == 0 )
+      return PERMUTATION();
 
-   std::vector<unsigned int> permvec(size, 0);
+   PERMUTATION permvec(n_links, 0);
    std::vector<int> w(nBlocks + 1, 0);
 
-   for( size_t i = 0; i < size; ++i )
+   /* count the 2-links per block - the ones starting at block -1 are no 2-links and are counted in w[0] */
+   for( size_t i = 0; i < n_links; ++i )
    {
-      assert(linkStartBlockId[i] >= - 1 && linkStartBlockId[i] < int(nBlocks));
+      assert( -1 <= linkStartBlockId[i] );
+      assert( linkStartBlockId[i] < int(nBlocks) );
+
       w[linkStartBlockId[i] + 1]++;
    }
 
-   // initialize start pointers
-   int sum = 0;
+   /* set w[i] to the amount of preceding 2-links, so the start of the 2-links starting in block i */
+   size_t n_two_links = 0;
    for( size_t i = 1; i <= nBlocks; ++i )
    {
-      sum += w[i];
-      w[i] = sum;
+      n_two_links += w[i];
+      w[i] = n_two_links;
    }
 
-   assert(unsigned(sum + w[0]) == size);
+   assert( n_two_links + w[0] == n_links);
+   w[0] = 0; // former n non 2-links
 
-   w[0] = 0;
-
-   for( size_t i = 0; i < size; ++i )
+   /* sort 2-links ascending to front */
+   for( size_t i = 0; i < n_links; ++i )
    {
-      const int startBlock = (linkStartBlockId[i] >= 0) ? linkStartBlockId[i] : int(nBlocks);
+      /* index of 2_link_start of nBlocks if not a 2 link */
+      const int two_link_start = (linkStartBlockId[i] >= 0) ? linkStartBlockId[i] : int(nBlocks);
 
-      assert(w[startBlock] <= int(size));
-      assert(permvec[w[startBlock]] == 0);
+      assert(w[two_link_start] <= int(n_links));
+      assert(permvec[w[two_link_start]] == 0);
 
-      permvec[w[startBlock]] = i;
-      w[startBlock]++;
+      permvec[w[two_link_start]] = i;
+
+      /* move start of i-2-link block */
+      w[two_link_start]++;
    }
 
+   /* permvec now moves 2-links ascending and the rest to the end */
+   /* now permute global (long) linking constraints further to the end */
 #ifndef NDEBUG
-     for( size_t i = 1; i < permvec.size(); i++ )
-        assert(linkStartBlockId[permvec[i]] == - 1 || linkStartBlockId[permvec[i - 1]] <=  linkStartBlockId[permvec[i]]);
+   for( size_t i = 1; i < n_two_links; i++ )
+      assert( linkStartBlockId[permvec[i - 1]] <= linkStartBlockId[permvec[i]] );
+   for( size_t i = n_two_links; i < n_links; ++i )
+      assert( linkStartBlockId[permvec[i]] == -1 );
 #endif
 
-   // permute linkStartBlockId
-   std::vector<int> tmpvec(size);
+   /* got through non-2-links from front and back and swap all globals to the back */
+   int front_pointer = n_two_links;
+   assert( n_links > 0 );
+   int end_pointer = n_links - 1;
 
-   for( size_t i = 0; i < size; ++i )
-      tmpvec[i] = linkStartBlockId[permvec[i]];
+   while( front_pointer <= end_pointer )
+   {
+      assert( linkStartBlockId[permvec[front_pointer]] == -1 );
+      assert( linkStartBlockId[permvec[end_pointer]] == -1 );
 
-   linkStartBlockId = tmpvec;
+      if( n_blocks_per_row[permvec[front_pointer]] <= threshold_global_cons )
+         ++front_pointer;
+      else if( n_blocks_per_row[permvec[end_pointer]] > threshold_global_cons )
+         --end_pointer;
+      else
+      {
+         assert( front_pointer < end_pointer );
+         std::swap( permvec[end_pointer], permvec[front_pointer] );
+         assert( n_blocks_per_row[permvec[front_pointer]] <= threshold_global_cons );
+         assert( n_blocks_per_row[permvec[end_pointer]] > threshold_global_cons );
+
+         ++front_pointer;
+         --end_pointer;
+      }
+   }
+   n_globals = n_links - front_pointer;
+
+   assert( permutationIsValid(permvec) );
+
+   permuteVector(permvec, n_blocks_per_row);
+   permuteVector(permvec, linkStartBlockId);
+
+#ifndef NDEBUG
+   int phase = 0;
+   int n_globals_copy = 0;
+   for( size_t i = 0; i < linkStartBlockId.size(); ++i )
+   {
+      /* first ones are ascending 2-links */
+      if( phase == 0 )
+      {
+         if( linkStartBlockId[i] == -1 )
+         {
+            ++phase;
+            --i;
+         }
+         else
+         {
+            assert( n_blocks_per_row[i] == 2 );
+            if( i > 1 )
+               assert( linkStartBlockId[i - 1] <= linkStartBlockId[i] );
+         }
+      }
+      /* n-links up to the threshold */
+      else if( phase == 1 )
+      {
+         if( n_blocks_per_row[i] > threshold_global_cons )
+         {
+            ++phase;
+            --i;
+         }
+         else
+            assert( linkStartBlockId[i] == -1);
+      }
+      /* global linking constraints */
+      else
+      {
+         ++n_globals_copy;
+         assert( n_blocks_per_row[i] > threshold_global_cons );
+      }
+   }
+   assert( n_globals == n_globals_copy );
+#endif
 
    return permvec;
 }
 
-sData::sData(sTree* tree)
-//  : QpGenData(nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr)
-{
-   stochNode = tree;
-   Q = SymMatrixHandle(tree->createQ());
-   g = OoqpVectorHandle(tree->createc());
-
-   blx = OoqpVectorHandle(tree->createxlow());
-   ixlow = OoqpVectorHandle(tree->createixlow());
-   bux = OoqpVectorHandle(tree->createxupp());
-   ixupp = OoqpVectorHandle(tree->createixupp());
-
-   A = GenMatrixHandle(tree->createA());
-   bA = OoqpVectorHandle(tree->createb());
-
-   C = GenMatrixHandle(tree->createC());
-   bl = OoqpVectorHandle(tree->createclow());
-   iclow = OoqpVectorHandle(tree->createiclow());
-   bu = OoqpVectorHandle(tree->createcupp());
-   icupp = OoqpVectorHandle(tree->createicupp());
-
-   sc = OoqpVectorHandle(tree->newPrimalVector());
-
-   nxlow = ixlow->numberOfNonzeros();
-   nxupp = ixupp->numberOfNonzeros();
-   mclow = iclow->numberOfNonzeros();
-   mcupp = icupp->numberOfNonzeros();
-
-   sc = OoqpVectorHandle ( tree->newPrimalVector() );
-
-   nxlow = ixlow->numberOfNonzeros();
-   nxupp = ixupp->numberOfNonzeros();
-   mclow = iclow->numberOfNonzeros();
-   mcupp = icupp->numberOfNonzeros();
-
-   createChildren();
-
-   useLinkStructure = false;
-   n0LinkVars = 0;
-}
-
-sData::sData(sTree* tree_, OoqpVector * c_in, SymMatrix * Q_in,
-        OoqpVector * xlow_in, OoqpVector * ixlow_in, long long nxlow_,
-        OoqpVector * xupp_in, OoqpVector * ixupp_in, long long nxupp_,
+sData::sData(const sTree* tree_, OoqpVector * c_in, SymMatrix * Q_in,
+        OoqpVector * xlow_in, OoqpVector * ixlow_in,
+        OoqpVector * xupp_in, OoqpVector * ixupp_in,
         GenMatrix  * A_in, OoqpVector * bA_in,
         GenMatrix  * C_in,
-        OoqpVector * clow_in, OoqpVector * iclow_in, long long mclow_,
-        OoqpVector * cupp_in, OoqpVector * icupp_in, long long mcupp_
+        OoqpVector * clow_in, OoqpVector * iclow_in,
+        OoqpVector * cupp_in, OoqpVector * icupp_in,
+        bool add_children, bool is_hierarchy_root, bool is_hierarchy_inner_root,
+        bool is_hierarchy_inner_leaf
         )
   : QpGenData(SparseLinearAlgebraPackage::soleInstance(),
-         c_in, Q_in,
-         xlow_in, ixlow_in, xupp_in, ixupp_in,
-         A_in, bA_in,
-         C_in,
-         clow_in, iclow_in, cupp_in, icupp_in)
+         c_in, Q_in, xlow_in, ixlow_in, xupp_in, ixupp_in,
+         A_in, bA_in, C_in, clow_in, iclow_in, cupp_in, icupp_in),
+         stochNode{ tree_ },
+         is_hierarchy_root{ is_hierarchy_root },
+         is_hierarchy_inner_root{ is_hierarchy_inner_root },
+         is_hierarchy_inner_leaf{ is_hierarchy_inner_leaf }
 {
-  nxlow = nxlow_; nxupp = nxupp_;
-  mclow = mclow_; mcupp = mcupp_;
-  stochNode = tree_;
-
-  createChildren();
-
-  useLinkStructure = false;
-  n0LinkVars = 0;
+   if( add_children )
+      createChildren();
 }
 
-void sData::writeToStreamDense(ostream& out) const
+void sData::writeToStreamDense( std::ostream& out ) const
 {
-   int myRank;
-   MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
+   const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
-   if( myRank == 0 ) out <<  "A: " << std::endl;
+   if( myRank == 0 )
+      out << "A:\n";
    (*A).writeToStreamDense(out);
-   if( myRank == 0 ) out <<  "C: " << std::endl;
+
+   if( myRank == 0 )
+      out << "C:\n";
    (*C).writeToStreamDense(out);
-   if( myRank == 0 ) out <<  "obj: " << std::endl;
-   (*g).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "bA: " << std::endl;
-   (*bA).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "xupp: " << std::endl;
-   (*bux).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "ixupp: " << std::endl;
-   (*ixupp).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "xlow: " << std::endl;
-   (*blx).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "ixlow: " << std::endl;
-   (*ixlow).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "cupp: " << std::endl;
-   (*bu).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "icupp: " << std::endl;
-   (*icupp).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "clow: " << std::endl;
-   (*bl).writeToStreamAll(out);
-   if( myRank == 0 ) out <<  "iclow: " << std::endl;
-   (*iclow).writeToStreamAll(out);
+
+   if( myRank == 0 )
+      out << "obj:\n";
+   (*g).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "bA:\n";
+   (*bA).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "xupp:\n";
+   (*bux).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "ixupp:\n";
+   (*ixupp).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "xlow:\n";
+   (*blx).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "ixlow:\n";
+   (*ixlow).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "cupp:\n";
+   (*bu).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "icupp:\n";
+   (*icupp).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "clow:\n";
+   (*bl).writeToStream(out);
+
+   if( myRank == 0 )
+      out << "iclow:\n";
+   (*iclow).writeToStream(out);
 }
 
 /** Write the LP in MPS format. Only works if not distributed. */
-void sData::writeMPSformat(ostream& out)
+void sData::writeMPSformat( std::ostream& out)
 {
    // Note: only write the inequalities that have a finite rhs
    // (because no specified rhs of a row implies rhs=0).
@@ -1181,14 +1285,14 @@ void sData::writeMPSformat(ostream& out)
 
    if( world_size > 1 )
    {
-      cout<<"MPS format writer only available using one Process!"<<endl;
+      std::cout << "MPS format writer only available using one Process!\n";
       return;
    }
-   cout<<"Writing MPS format..."<<endl;
+   std::cout << "Writing MPS format...\n";
 
-   out <<  "NAME PIPS_to_MPS " << endl;
-   out << "ROWS" <<endl;
-   out << " N COST" <<endl;
+   out << "NAME PIPS_to_MPS\n";
+   out << "ROWS\n";
+   out << " N COST\n";
 
    // write all row names and if they are E, L or G
    (*A).writeMPSformatRows(out, 0, nullptr);
@@ -1196,37 +1300,37 @@ void sData::writeMPSformat(ostream& out)
    (*C).writeMPSformatRows(out, 2, iclow);
 
    // write all variable names
-   out <<  "COLUMNS " << endl;
+   out << "COLUMNS\n";
    writeMPSColumns(out);
 
    // write all rhs / lhs
-   out <<  "RHS " << endl;
+   out << "RHS\n";
 
    (*bA).writeMPSformatRhs(out, 0, nullptr);
    (*bu).writeMPSformatRhs(out, 1, icupp);
    (*bl).writeMPSformatRhs(out, 2, iclow);
 
    // write all variable bounds
-   out <<  "BOUNDS " << endl;
+   out << "BOUNDS\n";
    (*bux).writeMPSformatBounds(out, ixupp, true);
    (*blx).writeMPSformatBounds(out, ixlow, false);
 
-   out <<  "ENDATA " << endl;
+   out << "ENDATA\n";
 
-   cout<<"Finished writing MPS format."<<endl;
+   std::cout << "Finished writing MPS format.\n";
 }
 
-void sData::writeMPSColumns(ostream& out)
+void sData::writeMPSColumns(std::ostream& out)
 {
    int world_size;
    MPI_Comm_size(MPI_COMM_WORLD, &world_size);
    assert( world_size == 1 );
 
    int n;
-   string varName;
-   string rowNameStub;
-   string rowNameStubLT;
-   string rowNameStubGT;
+   std::string varName;
+   std::string rowNameStub;
+   std::string rowNameStubLT;
+   std::string rowNameStubGT;
    StochVector& gStoch = dynamic_cast<StochVector&>(*g);
    StochVector& icuppStoch = dynamic_cast<StochVector&>(*icupp);
    StochVector& iclowStoch = dynamic_cast<StochVector&>(*iclow);
@@ -1236,7 +1340,7 @@ void sData::writeMPSColumns(ostream& out)
    SparseGenMatrix& CSparseTrans = dynamic_cast<SparseGenMatrix*>(CStoch.Bmat)->getTranspose();
 
    SimpleVector* gSimple = dynamic_cast<SimpleVector*>(gStoch.vec);
-   n = gSimple->n;
+   n = gSimple->length();
 
    std::stringstream sstmCol;
    std::stringstream sstmRow;
@@ -1253,12 +1357,12 @@ void sData::writeMPSColumns(ostream& out)
       // cost coefficients:
       rowNameStub = "COST";
       if( gSimple->elements()[col] != 0 )
-         out<<varName<< " " << rowNameStub << " " << gSimple->elements()[col] <<endl;
+         out<<varName<< " " << rowNameStub << " " << gSimple->elements()[col] <<"\n";
 
       // coefficients in A_0:
       rowNameStub = "row_E_R_";
       for( int k = ASparseTrans.krowM()[col]; k<ASparseTrans.krowM()[col+1]; k++ )
-         out<<varName<< " " << rowNameStub << ASparseTrans.jcolM()[k] << " " << ASparseTrans.M()[k] <<endl;
+         out<<varName<< " " << rowNameStub << ASparseTrans.jcolM()[k] << " " << ASparseTrans.M()[k] <<"\n";
 
       // coefficients in F_0:
       if( AStoch.Blmat )
@@ -1266,7 +1370,7 @@ void sData::writeMPSColumns(ostream& out)
          SparseGenMatrix& ABlmatSparseTrans = dynamic_cast<SparseGenMatrix*>(AStoch.Blmat)->getTranspose();
          rowNameStub = "row_E_L_";
          for( int k = ABlmatSparseTrans.krowM()[col]; k<ABlmatSparseTrans.krowM()[col+1]; k++ )
-            out<<varName<< " " << rowNameStub << ABlmatSparseTrans.jcolM()[k] << " " << ABlmatSparseTrans.M()[k] <<endl;
+            out<<varName<< " " << rowNameStub << ABlmatSparseTrans.jcolM()[k] << " " << ABlmatSparseTrans.M()[k] <<"\n";
          dynamic_cast<SparseGenMatrix*>(AStoch.Blmat)->deleteTransposed();
       }
       // coefficients in A_i:
@@ -1278,7 +1382,7 @@ void sData::writeMPSColumns(ostream& out)
          sstmRow << "row_E_"<<(int)it<<"_";
          rowNameStub = sstmRow.str();
          for( int k = AChildSparseTrans.krowM()[col]; k<AChildSparseTrans.krowM()[col+1]; k++ )
-            out<<varName<< " " << rowNameStub << AChildSparseTrans.jcolM()[k] << " " << AChildSparseTrans.M()[k] <<endl;
+            out<<varName<< " " << rowNameStub << AChildSparseTrans.jcolM()[k] << " " << AChildSparseTrans.M()[k] <<"\n";
          dynamic_cast<SparseGenMatrix*>(AStoch.children[it]->Amat)->deleteTransposed();
       }
 
@@ -1289,9 +1393,9 @@ void sData::writeMPSColumns(ostream& out)
       {
          int rowIdx = CSparseTrans.jcolM()[k];
          if( dynamic_cast<SimpleVector*>(icuppStoch.vec)->elements()[rowIdx] != 0.0)
-            out<<varName<< " " << rowNameStubLT << rowIdx << " " << CSparseTrans.M()[k] <<endl;
+            out<<varName<< " " << rowNameStubLT << rowIdx << " " << CSparseTrans.M()[k] <<"\n";
          if( dynamic_cast<SimpleVector*>(iclowStoch.vec)->elements()[rowIdx] != 0.0)
-            out<<varName<< " " << rowNameStubGT << rowIdx << " " << CSparseTrans.M()[k] <<endl;
+            out<<varName<< " " << rowNameStubGT << rowIdx << " " << CSparseTrans.M()[k] <<"\n";
       }
       // coefficients in G_0:
       if( CStoch.Blmat )
@@ -1303,9 +1407,9 @@ void sData::writeMPSColumns(ostream& out)
          {
             int rowIdx = CBlmatSparseTrans.jcolM()[k];
             if( dynamic_cast<SimpleVector*>(icuppStoch.vecl)->elements()[rowIdx] != 0.0)
-               out<<varName<< " " << rowNameStubLT << rowIdx << " " << CBlmatSparseTrans.M()[k] <<endl;
+               out<<varName<< " " << rowNameStubLT << rowIdx << " " << CBlmatSparseTrans.M()[k] <<"\n";
             if( dynamic_cast<SimpleVector*>(iclowStoch.vecl)->elements()[rowIdx] != 0.0)
-               out<<varName<< " " << rowNameStubGT << rowIdx << " " << CBlmatSparseTrans.M()[k] <<endl;
+               out<<varName<< " " << rowNameStubGT << rowIdx << " " << CBlmatSparseTrans.M()[k] <<"\n";
          }
          dynamic_cast<SparseGenMatrix*>(CStoch.Blmat)->deleteTransposed();
       }
@@ -1325,9 +1429,9 @@ void sData::writeMPSColumns(ostream& out)
          {
             int rowIdx = CChildSparseTrans.jcolM()[k];
             if( dynamic_cast<SimpleVector*>(icuppStoch.children[it]->vec)->elements()[rowIdx] != 0.0)
-               out<<varName<< " " << rowNameStubLT << rowIdx << " " << CChildSparseTrans.M()[k] <<endl;
+               out<<varName<< " " << rowNameStubLT << rowIdx << " " << CChildSparseTrans.M()[k] <<"\n";
             if( dynamic_cast<SimpleVector*>(iclowStoch.children[it]->vec)->elements()[rowIdx] != 0.0)
-               out<<varName<< " " << rowNameStubGT << rowIdx << " " << CChildSparseTrans.M()[k] <<endl;
+               out<<varName<< " " << rowNameStubGT << rowIdx << " " << CChildSparseTrans.M()[k] <<"\n";
          }
          dynamic_cast<SparseGenMatrix*>(CStoch.children[it]->Amat)->deleteTransposed();
       }
@@ -1337,7 +1441,7 @@ void sData::writeMPSColumns(ostream& out)
    for( size_t it = 0; it < children.size(); it++ )
    {
       SimpleVector* gSimple = dynamic_cast<SimpleVector*>(gStoch.children[it]->vec);
-      n = gSimple->n;
+      n = gSimple->length();
 
       for( int col = 0; col<n; col++ )
       {
@@ -1349,7 +1453,7 @@ void sData::writeMPSColumns(ostream& out)
          // coeffs in COST:
          rowNameStub = "COST";
          if( gSimple->elements()[col] != 0 )
-            out<<varName<< " " << rowNameStub << " " << gSimple->elements()[col] <<endl;
+            out<<varName<< " " << rowNameStub << " " << gSimple->elements()[col] <<"\n";
 
          // coeffs in A_i:
          SparseGenMatrix& AChildSparseTrans = dynamic_cast<SparseGenMatrix*>(AStoch.children[it]->Bmat)->getTranspose();
@@ -1358,7 +1462,7 @@ void sData::writeMPSColumns(ostream& out)
          sstmRow << "row_E_"<<(int)it<<"_";
          rowNameStub = sstmRow.str();
          for( int k = AChildSparseTrans.krowM()[col]; k<AChildSparseTrans.krowM()[col+1]; k++ )
-            out<<varName<< " " << rowNameStub << AChildSparseTrans.jcolM()[k] << " " << AChildSparseTrans.M()[k] <<endl;
+            out<<varName<< " " << rowNameStub << AChildSparseTrans.jcolM()[k] << " " << AChildSparseTrans.M()[k] <<"\n";
          dynamic_cast<SparseGenMatrix*>(AStoch.children[it]->Bmat)->deleteTransposed();
 
          // coefficients in D_i:
@@ -1375,9 +1479,9 @@ void sData::writeMPSColumns(ostream& out)
          {
             int rowIdx = CChildSparseTrans.jcolM()[k];
             if( dynamic_cast<SimpleVector*>(icuppStoch.children[it]->vec)->elements()[rowIdx] != 0.0)
-               out<<varName<< " " << rowNameStubLT << CChildSparseTrans.jcolM()[k] << " " << CChildSparseTrans.M()[k] <<endl;
+               out<<varName<< " " << rowNameStubLT << CChildSparseTrans.jcolM()[k] << " " << CChildSparseTrans.M()[k] <<"\n";
             if( dynamic_cast<SimpleVector*>(iclowStoch.children[it]->vec)->elements()[rowIdx] != 0.0)
-               out<<varName<< " " << rowNameStubGT << CChildSparseTrans.jcolM()[k] << " " << CChildSparseTrans.M()[k] <<endl;
+               out<<varName<< " " << rowNameStubGT << CChildSparseTrans.jcolM()[k] << " " << CChildSparseTrans.M()[k] <<"\n";
          }
          dynamic_cast<SparseGenMatrix*>(CStoch.children[it]->Bmat)->deleteTransposed();
 
@@ -1387,7 +1491,7 @@ void sData::writeMPSColumns(ostream& out)
             SparseGenMatrix& ABlmatSparseTrans = dynamic_cast<SparseGenMatrix*>(AStoch.children[it]->Blmat)->getTranspose();
             rowNameStub = "row_E_L_";
             for( int k = ABlmatSparseTrans.krowM()[col]; k<ABlmatSparseTrans.krowM()[col+1]; k++ )
-               out<<varName<< " " << rowNameStub << ABlmatSparseTrans.jcolM()[k] << " " << ABlmatSparseTrans.M()[k] <<endl;
+               out<<varName<< " " << rowNameStub << ABlmatSparseTrans.jcolM()[k] << " " << ABlmatSparseTrans.M()[k] <<"\n";
             dynamic_cast<SparseGenMatrix*>(AStoch.children[it]->Blmat)->deleteTransposed();
          }
 
@@ -1401,9 +1505,9 @@ void sData::writeMPSColumns(ostream& out)
             {
                int rowIdx = CBlmatSparseTrans.jcolM()[k];
                if( dynamic_cast<SimpleVector*>(icuppStoch.vecl)->elements()[rowIdx] != 0.0)
-                  out<<varName<< " " << rowNameStubLT << rowIdx << " " << CBlmatSparseTrans.M()[k] <<endl;
+                  out<<varName<< " " << rowNameStubLT << rowIdx << " " << CBlmatSparseTrans.M()[k] <<"\n";
                if( dynamic_cast<SimpleVector*>(iclowStoch.vecl)->elements()[rowIdx] != 0.0)
-                  out<<varName<< " " << rowNameStubGT << rowIdx << " " << CBlmatSparseTrans.M()[k] <<endl;
+                  out<<varName<< " " << rowNameStubGT << rowIdx << " " << CBlmatSparseTrans.M()[k] <<"\n";
             }
             dynamic_cast<SparseGenMatrix*>(CStoch.children[it]->Blmat)->deleteTransposed();
          }
@@ -1419,9 +1523,9 @@ void sData::writeMPSColumns(ostream& out)
 sData* sData::cloneFull(bool switchToDynamicStorage) const
 {
    // todo Q is empty!
-   StochSymMatrixHandle Q_clone(dynamic_cast<const StochSymMatrix&>(*Q).clone());
-   StochGenMatrixHandle A_clone(dynamic_cast<const StochGenMatrix&>(*A).cloneFull(switchToDynamicStorage));
-   StochGenMatrixHandle C_clone(dynamic_cast<const StochGenMatrix&>(*C).cloneFull(switchToDynamicStorage));
+   SymMatrixHandle Q_clone(Q->clone());
+   GenMatrixHandle A_clone(dynamic_cast<const StochGenMatrix&>(*A).cloneFull(switchToDynamicStorage));
+   GenMatrixHandle C_clone(dynamic_cast<const StochGenMatrix&>(*C).cloneFull(switchToDynamicStorage));
 
    StochVectorHandle c_clone (dynamic_cast<StochVector*>(g->cloneFull()));
    StochVectorHandle bA_clone ( dynamic_cast<StochVector*>(bA->cloneFull()));
@@ -1434,12 +1538,12 @@ sData* sData::cloneFull(bool switchToDynamicStorage) const
    StochVectorHandle clow_clone (dynamic_cast<StochVector*>(bl->cloneFull()));
    StochVectorHandle iclow_clone (dynamic_cast<StochVector*>(iclow->cloneFull()));
 
-   sTree* tree_clone = stochNode; // todo
+   const sTree* tree_clone = stochNode;
 
+   // TODO : proper copy ctor..
    sData* clone = new sData(tree_clone, c_clone, Q_clone, xlow_clone,
-         ixlow_clone, nxlow, xupp_clone, ixupp_clone, nxupp, A_clone, bA_clone,
-         C_clone, clow_clone, iclow_clone, mclow, cupp_clone, icupp_clone,
-         mcupp);
+         ixlow_clone, xupp_clone, ixupp_clone, A_clone, bA_clone,
+         C_clone, clow_clone, iclow_clone, cupp_clone, icupp_clone );
 
    return clone;
 }
@@ -1466,20 +1570,19 @@ sData::createChildren()
   StochVector& icuppSt = dynamic_cast<StochVector&>(*icupp); 
   
   for(size_t it=0; it<gSt.children.size(); it++) {
-    AddChild(new sData(stochNode->children[it],
+    AddChild(new sData(stochNode->getChildren()[it],
 	       gSt.children[it], QSt.children[it],
-	       xlowSt.children[it], ixlowSt.children[it], nxlow,
-	       xuppSt.children[it], ixuppSt.children[it], nxupp,
+	       xlowSt.children[it], ixlowSt.children[it],
+	       xuppSt.children[it], ixuppSt.children[it],
 	       ASt.children[it], bASt.children[it],
 	       CSt.children[it],
-	       clowSt.children[it], iclowSt.children[it], mclow,
-	       cuppSt.children[it], icuppSt.children[it], mcupp ));
+	       clowSt.children[it], iclowSt.children[it],
+	       cuppSt.children[it], icuppSt.children[it] )
+    );
   }
-
 }
 
-void
-sData::destroyChildren()
+void sData::destroyChildren()
 {
    for( size_t it = 0; it < children.size(); it++ )
    {
@@ -1489,119 +1592,665 @@ sData::destroyChildren()
    children.clear();
 }
 
-void sData::permuteLinkingCons()
+sData* sData::shaveBorderFromDataAndCreateNewTop( const sTree* tree )
 {
-   assert(linkConsPermutationA.size() == 0);
-   assert(linkConsPermutationC.size() == 0);
+   SymMatrixHandle Q_hier( dynamic_cast<StochSymMatrix&>(*Q).raiseBorder(n_global_linking_vars) );
 
-   const size_t nBlocks = dynamic_cast<StochVector&>(*g).children.size();
+   GenMatrixHandle A_hier( dynamic_cast<StochGenMatrix&>(*A).raiseBorder(n_global_eq_linking_conss, n_global_linking_vars) );
+   GenMatrixHandle C_hier( dynamic_cast<StochGenMatrix&>(*C).raiseBorder(n_global_ineq_linking_conss, n_global_linking_vars) );
 
-   // compute permutation vectors
-   linkConsPermutationA = getAscending2LinkPermutation(linkStartBlockIdA, nBlocks);
-   linkConsPermutationC = getAscending2LinkPermutation(linkStartBlockIdC, nBlocks);
+   /* we ordered global linking vars first and global linking rows to the end */
+   StochVectorHandle g_hier( dynamic_cast<StochVector&>(*g).raiseBorder(n_global_linking_vars, false, true) );
+   StochVectorHandle bux_hier( dynamic_cast<StochVector&>(*bux).raiseBorder(n_global_linking_vars, false, true) );
+   StochVectorHandle ixupp_hier( dynamic_cast<StochVector&>(*ixupp).raiseBorder(n_global_linking_vars, false, true) );
+   StochVectorHandle blx_hier( dynamic_cast<StochVector&>(*blx).raiseBorder(n_global_linking_vars, false, true) );
+   StochVectorHandle ixlow_hier( dynamic_cast<StochVector&>(*ixlow).raiseBorder(n_global_linking_vars, false, true) );
 
-   assert(permutationIsValid(linkConsPermutationA));
-   assert(permutationIsValid(linkConsPermutationC));
+   StochVectorHandle bA_hier( dynamic_cast<StochVector&>(*bA).raiseBorder(n_global_eq_linking_conss, true, false) );
 
-   dynamic_cast<StochGenMatrix&>(*A).permuteLinkingCons(linkConsPermutationA);
-   dynamic_cast<StochGenMatrix&>(*C).permuteLinkingCons(linkConsPermutationC);
-   dynamic_cast<StochVector&>(*bA).permuteLinkingEntries(linkConsPermutationA);
-   dynamic_cast<StochVector&>(*bl).permuteLinkingEntries(linkConsPermutationC);
-   dynamic_cast<StochVector&>(*bu).permuteLinkingEntries(linkConsPermutationC);
-   dynamic_cast<StochVector&>(*iclow).permuteLinkingEntries(linkConsPermutationC);
-   dynamic_cast<StochVector&>(*icupp).permuteLinkingEntries(linkConsPermutationC);
+   StochVectorHandle bu_hier( dynamic_cast<StochVector&>(*bu).raiseBorder(n_global_ineq_linking_conss, true, false) );
+   StochVectorHandle icupp_hier( dynamic_cast<StochVector&>(*icupp).raiseBorder(n_global_ineq_linking_conss, true, false) );
+   StochVectorHandle bl_hier( dynamic_cast<StochVector&>(*bl).raiseBorder(n_global_ineq_linking_conss, true, false) );
+   StochVectorHandle iclow_hier( dynamic_cast<StochVector&>(*iclow).raiseBorder(n_global_ineq_linking_conss, true, false) );
+
+   // TODO what is this?
+   //StochVector* sc_hier = dynamic_cast<StochVector&>(*sc).shaveBorder(-1);
+
+   return new sData(tree, g_hier.ptr_unsave(), Q_hier.ptr_unsave(), blx_hier.ptr_unsave(),
+         ixlow_hier.ptr_unsave(), bux_hier.ptr_unsave(), ixupp_hier.ptr_unsave(),
+         A_hier.ptr_unsave(), bA_hier.ptr_unsave(), C_hier.ptr_unsave(), bl_hier.ptr_unsave(),
+         iclow_hier.ptr_unsave(), bu_hier.ptr_unsave(), icupp_hier.ptr_unsave(),
+         false, true);
 }
 
-void sData::permuteLinkingVars()
+sData* sData::shaveDenseBorder( const sTree* tree )
 {
-   assert(linkVarsPermutation.size() == 0);
+   sData* hierarchical_top = shaveBorderFromDataAndCreateNewTop( tree );
 
-   linkVarsPermutation = get0VarsRightPermutation(linkVarsNnz);
+   const StochVector& ixlow = dynamic_cast<const StochVector&>(*hierarchical_top->ixlow);
+   const StochVector& ixupp = dynamic_cast<const StochVector&>(*hierarchical_top->ixupp);
+   assert( ixlow.vec );
+   assert( ixupp.vec );
+   nxlow -= ixlow.vec->numberOfNonzeros();
+   nxupp -= ixupp.vec->numberOfNonzeros();
 
-   assert(permutationIsValid(linkVarsPermutation));
+   const StochVector& iclow = dynamic_cast<const StochVector&>(*hierarchical_top->iclow);
+   const StochVector& icupp = dynamic_cast<const StochVector&>(*hierarchical_top->icupp);
+   assert( iclow.vecl );
+   assert( icupp.vecl );
+   mclow -= iclow.vecl->numberOfNonzeros();
+   mcupp -= icupp.vecl->numberOfNonzeros();
 
-   dynamic_cast<StochGenMatrix&>(*A).permuteLinkingVars(linkVarsPermutation);
-   dynamic_cast<StochGenMatrix&>(*C).permuteLinkingVars(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*g).permuteVec0Entries(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*bux).permuteVec0Entries(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*blx).permuteVec0Entries(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*ixupp).permuteVec0Entries(linkVarsPermutation);
-   dynamic_cast<StochVector&>(*ixlow).permuteVec0Entries(linkVarsPermutation);
+   long long dummy;
+   nx = g->length();
+   A->getSize( my, dummy );
+   C->getSize( mz, dummy );
+
+   /* adapt vectors and global link sizes - we pushed these up */
+
+   /* global linking variables have been ordered to the front, global linking constraints to the end of the matrices */
+   /* linking vars */
+   hierarchical_top->n_blocks_per_link_var = this->n_blocks_per_link_var;
+   this->n_blocks_per_link_var.erase(n_blocks_per_link_var.begin(), n_blocks_per_link_var.begin() + n_global_linking_vars);
+
+   /* Amat linking cons */
+   hierarchical_top->linkStartBlockIdA = this->linkStartBlockIdA;
+   this->linkStartBlockIdA.erase(linkStartBlockIdA.end() - n_global_eq_linking_conss, linkStartBlockIdA.end() );
+   hierarchical_top->n_blocks_per_link_row_A = this->n_blocks_per_link_row_A;
+   this->n_blocks_per_link_row_A.erase(n_blocks_per_link_row_A.end() - n_global_eq_linking_conss, n_blocks_per_link_row_A.end());
+
+   /* Cmat linking cons */
+   hierarchical_top->linkStartBlockIdC = this->linkStartBlockIdC;
+   this->linkStartBlockIdC.erase(linkStartBlockIdC.end() - n_global_ineq_linking_conss, linkStartBlockIdC.end() );
+   hierarchical_top->n_blocks_per_link_row_C = this->n_blocks_per_link_row_C;
+   this->n_blocks_per_link_row_C.erase(n_blocks_per_link_row_C.end() - n_global_ineq_linking_conss, n_blocks_per_link_row_C.end() );
+
+   assert( isSCrowLocal.size() == 0 );
+   assert( isSCrowMyLocal.size() == 0 );
+
+   hierarchical_top->n_global_eq_linking_conss = n_global_eq_linking_conss;
+   this->n_global_eq_linking_conss = 0;
+
+   hierarchical_top->n_global_ineq_linking_conss = n_global_ineq_linking_conss;
+   this->n_global_ineq_linking_conss = 0;
+
+   hierarchical_top->n_global_linking_vars = n_global_linking_vars;
+   this->n_global_linking_vars = 0;
+
+   hierarchical_top->useLinkStructure = false;
+
+   hierarchical_top->children.push_back(this);
+   stochNode = tree->getChildren()[0];
+
+   return hierarchical_top;
 }
 
+PERMUTATION sData::getChildLinkConsFirstOwnLinkConsLastPermutation( const std::vector<unsigned int>& map_block_subtree,
+      const std::vector<int>& linkStartBlockId, int n_links_after_split )
+{
+   /* assuming that global links have already been ordered last */
+   PERMUTATION perm( linkStartBlockId.size() );
+
+   assert( n_links_after_split >= 0 );
+
+#ifndef NDEBUG
+   int last_map_block = -1;
+#endif
+
+   size_t pos_child_twolinks = 0;
+   const size_t end_child_twolinks = static_cast<size_t>(linkStartBlockId.size() - n_links_after_split);
+   size_t pos_remaining_links = end_child_twolinks;
+
+   for( size_t i = 0; i < linkStartBlockId.size(); ++i )
+   {
+      assert( last_map_block <= linkStartBlockId[i] );
+
+      /* we arrived at the global links which will all stay at this node */
+      if( linkStartBlockId[i] == - 1 )
+      {
+         assert( pos_child_twolinks == end_child_twolinks );
+         perm[pos_remaining_links] = i;
+         ++pos_remaining_links;
+      }
+      else
+      {
+         assert( 0 <= linkStartBlockId[i] );
+         const size_t start_block_link_i = static_cast<size_t>(linkStartBlockId[i]);
+         assert( start_block_link_i < map_block_subtree.size() );
+
+         if( start_block_link_i == map_block_subtree.size() - 1 )
+         {
+            perm[pos_child_twolinks] = i;
+            ++pos_child_twolinks;
+         }
+         else if( map_block_subtree[start_block_link_i] != map_block_subtree[start_block_link_i + 1] )
+         {
+            perm[pos_remaining_links] = i;
+            ++pos_remaining_links;
+         }
+         else
+         {
+            assert( map_block_subtree[start_block_link_i] == map_block_subtree[start_block_link_i + 1] );
+            perm[pos_child_twolinks] = i;
+            ++pos_child_twolinks;
+         }
+      }
+   }
+   assert( pos_child_twolinks == end_child_twolinks );
+   assert( pos_remaining_links == linkStartBlockId.size() );
+   assert( permutationIsValid(perm) );
+   return perm;
+}
+
+void sData::reorderLinkingConstraintsAccordingToSplit()
+{
+   /* assert that distributed Schur complement has not yet been initialized */
+   assert( isSCrowLocal.size() == 0 );
+   assert( isSCrowMyLocal.size() == 0 );
+
+   const std::vector<unsigned int>& map_block_subtree = dynamic_cast<const sTreeCallbacks*>(stochNode)->getMapBlockSubTrees();
+
+   PERMUTATION perm_A = getChildLinkConsFirstOwnLinkConsLastPermutation( map_block_subtree, linkStartBlockIdA, stochNode->myl() );
+   PERMUTATION perm_C = getChildLinkConsFirstOwnLinkConsLastPermutation( map_block_subtree, linkStartBlockIdC, stochNode->mzl() );
+
+   /* which blocks do the individual two-links start in */
+   permuteLinkingCons(perm_A, perm_C);
+   permuteLinkStructureDetection(perm_A, perm_C);
+}
+
+void sData::addChildrenForSplit()
+{
+   if( stochNode->isHierarchicalInnerLeaf() )
+      is_hierarchy_inner_leaf = true;
+   else
+      is_hierarchy_inner_root = true;
+
+   assert( isSCrowLocal.size() == 0 );
+   assert( isSCrowMyLocal.size() == 0 );
+
+   const std::vector<unsigned int>& map_blocks_children = dynamic_cast<const sTreeCallbacks*>(stochNode)->getMapBlockSubTrees();
+   const unsigned int n_new_children = getNDistinctValues(map_blocks_children);
+
+   const sTreeCallbacks& tree = dynamic_cast<const sTreeCallbacks&>(*stochNode);
+   std::vector<sData*> new_children(n_new_children);
+
+   unsigned int childchild_pos{0};
+   for( unsigned int i = 0; i < n_new_children; ++i )
+   {
+      StochSymMatrix* Q_child = is_hierarchy_inner_root ? dynamic_cast<StochSymMatrix&>(*Q).children[i] :
+            dynamic_cast<StochSymMatrix&>(*dynamic_cast<StochSymMatrix&>(*Q).diag).children[i];
+
+      StochGenMatrix* A_child = is_hierarchy_inner_root ? dynamic_cast<StochGenMatrix&>(*A).children[i] :
+            dynamic_cast<StochGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*A).Bmat).children[i];
+      StochGenMatrix* C_child = is_hierarchy_inner_root ? dynamic_cast<StochGenMatrix&>(*C).children[i] :
+            dynamic_cast<StochGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*C).Bmat).children[i];
+
+      StochVector* g_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*g).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*g).vec).children[i];
+      StochVector* blx_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*blx).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*blx).vec).children[i];
+      StochVector* ixlow_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*ixlow).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*ixlow).vec).children[i];
+      StochVector* bux_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*bux).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bux).vec).children[i];
+      StochVector* ixupp_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*ixupp).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*ixupp).vec).children[i];
+
+      StochVector* bA_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*bA).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bA).vec).children[i];
+
+      StochVector* bl_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*bl).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bl).vec).children[i];
+      StochVector* iclow_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*iclow).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*iclow).vec).children[i];
+      StochVector* bu_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*bu).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bu).vec).children[i];
+      StochVector* icupp_child = is_hierarchy_inner_root ? dynamic_cast<StochVector&>(*icupp).children[i] :
+            dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*icupp).vec).children[i];
+
+      assert( dynamic_cast<const sTreeCallbacks&>(*tree.getChildren()[i]).isHierarchicalInnerLeaf() );
+      const sTree* tree_child = dynamic_cast<const sTreeCallbacks&>(*tree.getChildren()[i]).getSubRoot();
+
+      sData* child = new sData(tree_child, g_child, Q_child, blx_child, ixlow_child, bux_child, ixupp_child,
+            A_child, bA_child, C_child, bl_child, iclow_child, bu_child, icupp_child,
+            false, false, false, true);
+      new_children[i] = child;
+
+      const int myl = tree_child->myl();
+      const int mzl = tree_child->mzl();
+
+      child->linkConsPermutationA.resize(myl);
+      std::iota(child->linkConsPermutationA.begin(), child->linkConsPermutationA.end(), 0);
+
+      child->linkConsPermutationC.resize(mzl);
+      std::iota(child->linkConsPermutationC.begin(), child->linkConsPermutationC.end(), 0);
+
+      /// A
+      child->linkStartBlockIdA.insert(child->linkStartBlockIdA.begin(), linkStartBlockIdA.begin(), linkStartBlockIdA.begin() + myl);
+      std::transform(child->linkStartBlockIdA.begin(), child->linkStartBlockIdA.end(), child->linkStartBlockIdA.begin(),
+            [&childchild_pos](const int& a){ return a - childchild_pos; } );
+
+      child->n_blocks_per_link_row_A.insert(child->n_blocks_per_link_row_A.begin(), n_blocks_per_link_row_A.begin(), n_blocks_per_link_row_A.begin() + myl);
+      n_blocks_per_link_row_A.erase(n_blocks_per_link_row_A.begin(), n_blocks_per_link_row_A.begin() + myl);
+
+      /// C
+      child->linkStartBlockIdC.insert(child->linkStartBlockIdC.begin(), linkStartBlockIdC.begin(), linkStartBlockIdC.begin() + mzl);
+      std::transform(child->linkStartBlockIdC.begin(), child->linkStartBlockIdC.end(), child->linkStartBlockIdC.begin(),
+            [&childchild_pos](const int& a){ return a - childchild_pos; } );
+
+      child->n_blocks_per_link_row_C.insert(child->n_blocks_per_link_row_C.begin(), n_blocks_per_link_row_C.begin(), n_blocks_per_link_row_C.begin() + mzl);
+      n_blocks_per_link_row_C.erase(n_blocks_per_link_row_C.begin(), n_blocks_per_link_row_C.begin() + mzl);
+
+      const int first_child = childchild_pos;
+      while( childchild_pos < map_blocks_children.size() && map_blocks_children[childchild_pos] == i )
+      {
+         children[childchild_pos]->has_RAC = false;
+         child->AddChild(children[childchild_pos]);
+
+         if( childchild_pos + 1 == map_blocks_children.size()
+               || map_blocks_children[childchild_pos + 1] != i )
+         {
+            child->linkStartBlockLengthsA.push_back( 0 );
+            child->linkStartBlockLengthsC.push_back( 0 );
+         }
+         else
+         {
+            child->linkStartBlockLengthsA.push_back( linkStartBlockLengthsA[childchild_pos] );
+            linkStartBlockLengthsA[childchild_pos] = -20;
+
+            child->linkStartBlockLengthsC.push_back( linkStartBlockLengthsC[childchild_pos] );
+            linkStartBlockLengthsC[childchild_pos] = -20;
+         }
+         ++childchild_pos;
+      }
+      const int last_child = childchild_pos;
+
+      int eq_to_erase{0};
+      if( !linkStartBlockIdA.empty() )
+         while( first_child <= *(linkStartBlockIdA.begin() + eq_to_erase) && *(linkStartBlockIdA.begin() + eq_to_erase) < last_child )
+            ++eq_to_erase;
+
+      int ineq_to_erase{0};
+      if( !linkStartBlockIdC.empty() )
+         while( first_child <= *(linkStartBlockIdC.begin() + ineq_to_erase) && *(linkStartBlockIdC.begin() + ineq_to_erase) < last_child )
+            ++ineq_to_erase;
+      assert( myl == 0 || myl == eq_to_erase );
+      assert( mzl == 0 || mzl == ineq_to_erase );
+
+      linkStartBlockIdA.erase(linkStartBlockIdA.begin(), linkStartBlockIdA.begin() + eq_to_erase);
+      linkStartBlockIdC.erase(linkStartBlockIdC.begin(), linkStartBlockIdC.begin() + ineq_to_erase);
+
+      assert( child->linkStartBlockLengthsA.size() == child->children.size() );
+      assert( child->linkStartBlockLengthsA.back() == 0 );
+
+      // Leaving child->linkVarsPermutation, child->n_blocks_per_link_var empty for now - not sure if ever needed
+
+      child->useLinkStructure = true;
+   }
+
+   linkStartBlockLengthsA.erase( std::remove_if(linkStartBlockLengthsA.begin(),
+         linkStartBlockLengthsA.end(),
+         [](int a){ return a == -20; }),
+         linkStartBlockLengthsA.end()
+   );
+
+   linkStartBlockLengthsC.erase( std::remove_if(linkStartBlockLengthsC.begin(),
+         linkStartBlockLengthsC.end(),
+         [](int a){ return a == -20; }),
+         linkStartBlockLengthsC.end()
+   );
+
+   for( unsigned int i = 0; i < linkStartBlockIdA.size(); ++i )
+      if( linkStartBlockIdA[i] >= 0 )
+         linkStartBlockIdA[i] = map_blocks_children[linkStartBlockIdA[i]];
+
+   for( unsigned int i = 0; i < linkStartBlockIdC.size(); ++i )
+      if( linkStartBlockIdC[i] >= 0 )
+         linkStartBlockIdC[i] = map_blocks_children[linkStartBlockIdC[i]];
+
+   children.clear();
+   children.insert( children.begin(), new_children.begin(), new_children.end() );
+
+   assert( linkStartBlockLengthsA.size() == linkStartBlockLengthsC.size() );
+   assert( linkStartBlockLengthsA.size() == new_children.size() );
+}
+
+void sData::splitData()
+{
+   const std::vector<unsigned int>& map_block_subtree = dynamic_cast<const sTreeCallbacks*>(stochNode)->getMapBlockSubTrees();
+   const std::vector<MPI_Comm> child_comms = dynamic_cast<const sTreeCallbacks*>(stochNode)->getChildComms();
+   assert( child_comms.size() == getNDistinctValues(map_block_subtree) );
+
+// TODO : DELETEME
+//   OoqpVector* x_bef = g;
+//   OoqpVector* y_bef = bA;
+//   OoqpVector* z_bef = bl;
+//   x_bef->setToConstant(2.0);
+//   y_bef->setToConstant(2.0);
+//   z_bef->setToConstant(2.0);
+//
+//   const double norm2_bef = g->twonorm();
+//   const double norm1_bef = g->onenorm();
+//
+//   A->transMult(2.0, *x_bef, 3.0, *y_bef);
+//   const double A2norm_bef = x_bef->twonorm();
+//   const double A1norm_bef = x_bef->onenorm();
+//
+//   C->mult(2.0, *z_bef, 3.0, *x_bef);
+//   const double C2norm_bef = z_bef->twonorm();
+//   const double C1norm_bef = z_bef->onenorm();
+//
+//   OoqpVector* x_bef2 = g->clone();
+//   x_bef2->setToConstant(2.0);
+//   Q->transMult(2.0, *x_bef2, 3.0, *x_bef);
+//
+//   const double Q2norm_bef = x_bef2->twonorm();
+//   const double Q1norm_bef = x_bef2->onenorm();
+
+   if( stochNode->isHierarchicalInnerLeaf() )
+   {
+      dynamic_cast<StochSymMatrix&>(*dynamic_cast<StochSymMatrix&>(*Q).diag).splitMatrix(map_block_subtree, child_comms);
+      dynamic_cast<StochGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*A).Bmat).splitMatrix(linkStartBlockLengthsA, map_block_subtree, stochNode->myl(), child_comms);
+      dynamic_cast<StochGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*C).Bmat).splitMatrix(linkStartBlockLengthsC, map_block_subtree, stochNode->mzl(), child_comms);
+
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*g).vec).split(map_block_subtree, child_comms);
+
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bux).vec).split(map_block_subtree, child_comms);
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*ixupp).vec).split(map_block_subtree, child_comms);
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*blx).vec).split(map_block_subtree, child_comms);
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*ixlow).vec).split(map_block_subtree, child_comms);
+
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bA).vec).split(map_block_subtree, child_comms, linkStartBlockLengthsA, stochNode->myl());
+
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bu).vec).split(map_block_subtree, child_comms, linkStartBlockLengthsC, stochNode->mzl());
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*icupp).vec).split(map_block_subtree, child_comms, linkStartBlockLengthsC, stochNode->mzl());
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bl).vec).split(map_block_subtree, child_comms, linkStartBlockLengthsC, stochNode->mzl());
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*iclow).vec).split(map_block_subtree, child_comms, linkStartBlockLengthsC, stochNode->mzl());
+   }
+   else
+   {
+      dynamic_cast<StochSymMatrix&>(*Q).splitMatrix(map_block_subtree, child_comms);
+      dynamic_cast<StochGenMatrix&>(*A).splitMatrix(linkStartBlockLengthsA, map_block_subtree, stochNode->myl(), child_comms);
+      dynamic_cast<StochGenMatrix&>(*C).splitMatrix(linkStartBlockLengthsC, map_block_subtree, stochNode->mzl(), child_comms);
+
+      dynamic_cast<StochVector&>(*g).split(map_block_subtree, child_comms);
+
+      dynamic_cast<StochVector&>(*bux).split(map_block_subtree, child_comms);
+      dynamic_cast<StochVector&>(*ixupp).split(map_block_subtree, child_comms);
+      dynamic_cast<StochVector&>(*blx).split(map_block_subtree, child_comms);
+      dynamic_cast<StochVector&>(*ixlow).split(map_block_subtree, child_comms);
+
+      dynamic_cast<StochVector&>(*bA).split(map_block_subtree, child_comms, linkStartBlockLengthsA, stochNode->myl());
+
+      dynamic_cast<StochVector&>(*bu).split(map_block_subtree, child_comms, linkStartBlockLengthsC, stochNode->mzl());
+      dynamic_cast<StochVector&>(*icupp).split(map_block_subtree, child_comms, linkStartBlockLengthsC, stochNode->mzl());
+      dynamic_cast<StochVector&>(*bl).split(map_block_subtree, child_comms, linkStartBlockLengthsC, stochNode->mzl());
+      dynamic_cast<StochVector&>(*iclow).split(map_block_subtree, child_comms, linkStartBlockLengthsC, stochNode->mzl());
+   }
+// TODO : DELETEME
+//   OoqpVector* x_after = g;
+//   OoqpVector* y_after = bA;
+//   OoqpVector* z_after = bl;
+//   x_after->setToConstant(2.0);
+//   y_after->setToConstant(2.0);
+//   z_after->setToConstant(2.0);
+//
+//   const double norm2_after = g->twonorm();
+//   const double norm1_after = g->onenorm();
+//
+//   A->transMult(2.0, *x_after, 3.0, *y_after);
+//   const double A2norm_after = x_after->twonorm();
+//   const double A1norm_after = x_after->onenorm();
+//   C->mult(2.0, *z_after, 3.0, *x_after);
+//   const double C2norm_after = z_after->twonorm();
+//   const double C1norm_after = z_after->onenorm();
+//
+//   OoqpVector* x_after2 = g->clone();
+//   x_after2->setToConstant(2.0);
+//   Q->transMult(2.0, *x_after2, 3.0, *x_after);
+//
+//   const double Q2norm_after = x_after2->twonorm();
+//   const double Q1norm_after = x_after2->onenorm();
+//
+//   std::cout << "normg1 before : " << norm1_bef << " vs normg1 after : " << norm1_after << " difference " << norm1_bef - norm1_after << "\n";
+//   std::cout << "normg2 before : " << norm2_bef << " vs normg2 after : " << norm2_after << " difference " << norm2_bef - norm2_after << "\n";
+//
+//   std::cout << "A2norm before : " << A2norm_bef << " vs A2norm after : " << A2norm_after << " difference " << A2norm_bef - A2norm_after << "\n";
+//   std::cout << "C2norm before : " << C2norm_bef << " vs C2norm after : " << C2norm_after << " difference " << C2norm_bef - C2norm_after << "\n";
+//   std::cout << "Q2norm before : " << Q2norm_bef << " vs Q2norm after : " << Q2norm_after << " difference " << Q2norm_bef - Q2norm_after << "\n";
+//   std::cout << "\n";
+//   std::cout << "A1norm before : " << A1norm_bef << " vs A1norm after : " << A1norm_after << " difference " << A1norm_bef - A1norm_after << "\n";
+//   std::cout << "C1norm before : " << C1norm_bef << " vs C1norm after : " << C1norm_after << " difference " << C1norm_bef - C1norm_after << "\n";
+//   std::cout << "Q1norm before : " << Q1norm_bef << " vs Q1norm after : " << Q1norm_after << " difference " << Q1norm_bef - Q1norm_after << "\n";
+
+   // TODO : when Q is used we also need this here..
+   //StochVector* sc_hier = dynamic_cast<StochVector&>(*sc).shaveBorder(-1);
+}
+
+void sData::recomputeSize()
+{
+   dynamic_cast<StochSymMatrix&>(*Q).recomputeSize();
+   dynamic_cast<StochGenMatrix&>(*A).recomputeSize();
+   dynamic_cast<StochGenMatrix&>(*C).recomputeSize();
+
+   dynamic_cast<StochVector&>(*g).recomputeSize();
+
+   dynamic_cast<StochVector&>(*bux).recomputeSize();
+   dynamic_cast<StochVector&>(*ixupp).recomputeSize();
+   dynamic_cast<StochVector&>(*blx).recomputeSize();
+   dynamic_cast<StochVector&>(*ixlow).recomputeSize();
+
+   dynamic_cast<StochVector&>(*bA).recomputeSize();
+
+   dynamic_cast<StochVector&>(*bu).recomputeSize();
+   dynamic_cast<StochVector&>(*icupp).recomputeSize();
+   dynamic_cast<StochVector&>(*bl).recomputeSize();
+   dynamic_cast<StochVector&>(*iclow).recomputeSize();
+}
+
+void sData::splitStringMatricesAccordingToSubtreeStructure()
+{
+   assert( dynamic_cast<StochGenMatrix&>(*A).Blmat->isKindOf(kStringGenMatrix) );
+   assert( dynamic_cast<StochGenMatrix&>(*C).Blmat->isKindOf(kStringGenMatrix) );
+   StringGenMatrix& Blmat = dynamic_cast<StringGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*A).Blmat);
+   StringGenMatrix& Dlmat = dynamic_cast<StringGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*C).Blmat);
+
+   if( stochNode->getCommWorkers() == MPI_COMM_NULL )
+   {
+      assert( Blmat.isKindOf(kStringGenDummyMatrix) );
+      assert( Dlmat.isKindOf(kStringGenDummyMatrix) );
+      return;
+   }
+
+   Blmat.splitAlongTree( dynamic_cast<const sTreeCallbacks&>(*stochNode) );
+   Dlmat.splitAlongTree( dynamic_cast<const sTreeCallbacks&>(*stochNode) );
+
+   assert( children.size() == Blmat.children.size() ) ;
+   assert( children.size() == Dlmat.children.size() ) ;
+}
+
+
+void sData::splitDataAndAddAsChildLayer()
+{
+   splitData();
+   addChildrenForSplit();
+}
+
+void sData::splitDataAccordingToTree()
+{
+   /* we came to a leaf and stop here */
+   if( !stochNode->isHierarchicalInnerRoot() && !stochNode->isHierarchicalInnerLeaf() )
+      return;
+
+   reorderLinkingConstraintsAccordingToSplit();
+   splitDataAndAddAsChildLayer();
+}
+
+void sData::permuteLinkStructureDetection( const PERMUTATION& perm_A, const PERMUTATION& perm_C )
+{
+   assert( isSCrowLocal.empty() );
+   assert( isSCrowMyLocal.empty() );
+
+   permuteVector(perm_A, linkStartBlockIdA);
+   permuteVector(perm_A, n_blocks_per_link_row_A);
+
+   permuteVector(perm_C, linkStartBlockIdC);
+   permuteVector(perm_C, n_blocks_per_link_row_C);
+
+   permuteVector(perm_A, linkConsPermutationA);
+   permuteVector(perm_C, linkConsPermutationC);
+}
+
+void sData::permuteLinkingCons(const PERMUTATION& permA, const PERMUTATION& permC)
+{
+   assert( permutationIsValid(permA) );
+   assert( permutationIsValid(permC) );
+   assert( !is_hierarchy_root );
+
+   if( stochNode->isHierarchicalInnerLeaf() )
+   {
+      dynamic_cast<StochGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*A).Bmat).permuteLinkingCons(permA);
+      dynamic_cast<StochGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*C).Bmat).permuteLinkingCons(permC);
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bA).vec).permuteLinkingEntries(permA);
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bl).vec).permuteLinkingEntries(permC);
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*bu).vec).permuteLinkingEntries(permC);
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*iclow).vec).permuteLinkingEntries(permC);
+      dynamic_cast<StochVector&>(*dynamic_cast<StochVector&>(*icupp).vec).permuteLinkingEntries(permC);
+   }
+   else
+   {
+      dynamic_cast<StochGenMatrix&>(*A).permuteLinkingCons(permA);
+      dynamic_cast<StochGenMatrix&>(*C).permuteLinkingCons(permC);
+      dynamic_cast<StochVector&>(*bA).permuteLinkingEntries(permA);
+      dynamic_cast<StochVector&>(*bl).permuteLinkingEntries(permC);
+      dynamic_cast<StochVector&>(*bu).permuteLinkingEntries(permC);
+      dynamic_cast<StochVector&>(*iclow).permuteLinkingEntries(permC);
+      dynamic_cast<StochVector&>(*icupp).permuteLinkingEntries(permC);
+   }
+}
+
+void sData::permuteLinkingVars(const PERMUTATION& perm)
+{
+   assert( permutationIsValid(linkVarsPermutation) );
+   assert( !is_hierarchy_root );
+
+   dynamic_cast<StochGenMatrix&>(*A).permuteLinkingVars(perm);
+   dynamic_cast<StochGenMatrix&>(*C).permuteLinkingVars(perm);
+   dynamic_cast<StochVector&>(*g).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*bux).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*blx).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*ixupp).permuteVec0Entries(perm);
+   dynamic_cast<StochVector&>(*ixlow).permuteVec0Entries(perm);
+}
 
 sVars* sData::getVarsUnperm(const sVars& vars, const sData& unpermData) const
 {
-   const std::vector<unsigned int> perm_inv_link_vars = this->getLinkVarsPermInv();   
-   const std::vector<unsigned int> perm_inv_link_cons_eq = this->getLinkConsEqPermInv();   
-   const std::vector<unsigned int> perm_inv_link_cons_ineq = this->getLinkConsIneqPermInv();   
+   sVars* unperm_vars = new sVars(vars);
 
-   sVars* unperm_vars = new sVars(vars, unpermData.ixlow, unpermData.ixupp, unpermData.iclow, unpermData.icupp);
+   if( is_hierarchy_root )
+      unperm_vars->collapseHierarchicalStructure( *this, unpermData.stochNode, unpermData.ixlow, unpermData.ixupp, unpermData.iclow, unpermData.icupp );
+
+   assert( unperm_vars->children.size() == unpermData.children.size() );
+
+   const PERMUTATION perm_inv_link_vars = getLinkVarsPermInv();
+   const PERMUTATION perm_inv_link_cons_eq = getLinkConsEqPermInv();
+   const PERMUTATION perm_inv_link_cons_ineq = getLinkConsIneqPermInv();
 
    if( perm_inv_link_vars.size() != 0 )
-   {
-      dynamic_cast<StochVector&>(*unperm_vars->x).permuteVec0Entries(perm_inv_link_vars);   
-      dynamic_cast<StochVector&>(*unperm_vars->v).permuteVec0Entries(perm_inv_link_vars);   
-      dynamic_cast<StochVector&>(*unperm_vars->w).permuteVec0Entries(perm_inv_link_vars);   
-      dynamic_cast<StochVector&>(*unperm_vars->phi).permuteVec0Entries(perm_inv_link_vars);   
-      dynamic_cast<StochVector&>(*unperm_vars->gamma).permuteVec0Entries(perm_inv_link_vars);   
-   }
+      unperm_vars->permuteVec0Entries( perm_inv_link_vars, true );
 
    if( perm_inv_link_cons_eq.size() != 0 )
-   {
-      dynamic_cast<StochVector&>(*unperm_vars->y).permuteLinkingEntries(perm_inv_link_cons_eq);
-   }
+      unperm_vars->permuteEqLinkingEntries( perm_inv_link_cons_eq );
 
    if( perm_inv_link_cons_ineq.size() != 0 )
-   {
-      dynamic_cast<StochVector&>(*unperm_vars->s).permuteLinkingEntries(perm_inv_link_cons_ineq); 
-      dynamic_cast<StochVector&>(*unperm_vars->z).permuteLinkingEntries(perm_inv_link_cons_ineq); 
-      dynamic_cast<StochVector&>(*unperm_vars->t).permuteLinkingEntries(perm_inv_link_cons_ineq); 
-      dynamic_cast<StochVector&>(*unperm_vars->u).permuteLinkingEntries(perm_inv_link_cons_ineq); 
-      dynamic_cast<StochVector&>(*unperm_vars->pi).permuteLinkingEntries(perm_inv_link_cons_ineq); 
-      dynamic_cast<StochVector&>(*unperm_vars->lambda).permuteLinkingEntries(perm_inv_link_cons_ineq); 
-   }
+      unperm_vars->permuteIneqLinkingEntries( perm_inv_link_cons_ineq, true );
 
    return unperm_vars;
 }
 
 sResiduals* sData::getResidsUnperm(const sResiduals& resids, const sData& unpermData) const
 {
-   const std::vector<unsigned int> perm_inv_link_vars = this->getLinkVarsPermInv();   
-   const std::vector<unsigned int> perm_inv_link_cons_eq = this->getLinkConsEqPermInv();   
-   const std::vector<unsigned int> perm_inv_link_cons_ineq = this->getLinkConsIneqPermInv();   
+   sResiduals* unperm_resids = new sResiduals(resids);
 
-   sResiduals* unperm_resids = new sResiduals(resids, unpermData.ixlow, unpermData.ixupp, unpermData.iclow, unpermData.icupp );
+   if( is_hierarchy_root )
+      unperm_resids->collapseHierarchicalStructure( *this, stochNode, unpermData.ixlow, unpermData.ixupp, unpermData.iclow, unpermData.icupp );
+
+   assert( unperm_resids->children.size() == unpermData.children.size() );
+
+   const PERMUTATION perm_inv_link_vars = this->getLinkVarsPermInv();
+   const PERMUTATION perm_inv_link_cons_eq = this->getLinkConsEqPermInv();
+   const PERMUTATION perm_inv_link_cons_ineq = this->getLinkConsIneqPermInv();
+
+   /* when using the hierarchical approach the unpermute is done in collapsHierarchicalStructure already */
+   const bool do_not_permut_bounds = is_hierarchy_root ? true : false;
 
    if( perm_inv_link_vars.size() != 0 )
-   {
-      dynamic_cast<StochVector&>(*unperm_resids->rQ).permuteVec0Entries(perm_inv_link_vars);   
-      dynamic_cast<StochVector&>(*unperm_resids->rv).permuteVec0Entries(perm_inv_link_vars);   
-      dynamic_cast<StochVector&>(*unperm_resids->rw).permuteVec0Entries(perm_inv_link_vars);   
-      dynamic_cast<StochVector&>(*unperm_resids->rgamma).permuteVec0Entries(perm_inv_link_vars);   
-      dynamic_cast<StochVector&>(*unperm_resids->rphi).permuteVec0Entries(perm_inv_link_vars);   
-   }
+      unperm_resids->permuteVec0Entries( perm_inv_link_vars, do_not_permut_bounds );
 
    if( perm_inv_link_cons_eq.size() != 0 )
-   {
-      dynamic_cast<StochVector&>(*unperm_resids->rA).permuteLinkingEntries(perm_inv_link_cons_eq);
-   }
+      unperm_resids->permuteEqLinkingEntries( perm_inv_link_cons_eq );
 
    if( perm_inv_link_cons_ineq.size() != 0 )
-   {
-      dynamic_cast<StochVector&>(*unperm_resids->rC).permuteLinkingEntries(perm_inv_link_cons_ineq); 
-      dynamic_cast<StochVector&>(*unperm_resids->rt).permuteLinkingEntries(perm_inv_link_cons_ineq);   
-      dynamic_cast<StochVector&>(*unperm_resids->ru).permuteLinkingEntries(perm_inv_link_cons_ineq);   
-      dynamic_cast<StochVector&>(*unperm_resids->rz).permuteLinkingEntries(perm_inv_link_cons_ineq);
-      dynamic_cast<StochVector&>(*unperm_resids->rlambda).permuteLinkingEntries(perm_inv_link_cons_ineq);   
-      dynamic_cast<StochVector&>(*unperm_resids->rpi).permuteLinkingEntries(perm_inv_link_cons_ineq);   
-   }
+      unperm_resids->permuteIneqLinkingEntries( perm_inv_link_cons_ineq, do_not_permut_bounds );
 
    return unperm_resids;
 }
 
+void sData::removeN0LinkVarsIn2Links( std::vector<int>& n_blocks_per_link_var, const StochGenMatrix& Astoch,
+      const StochGenMatrix& Cstoch, const std::vector<int>& linkStartBlockIdA,
+      const std::vector<int>& linkStartBlockIdC )
+{
+   for( size_t i = 0; i < n_blocks_per_link_var.size(); ++i )
+   {
+      /* variable is n0LinkVar */
+      if( n_blocks_per_link_var[i] == 0 )
+      {
+         /// Blmat
+         {
+            const SparseGenMatrix& Blmat = dynamic_cast<SparseGenMatrix&>(*Astoch.Blmat).getTranspose();
+            const int col_start_A = Blmat.krowM()[i];
+            const int col_end_A = Blmat.krowM()[i + 1];
+
+            for( int k = col_start_A; k < col_end_A; ++k )
+            {
+               const int row_for_col = Blmat.jcolM()[k];
+
+               /* variable appears in a 2link */
+               if( linkStartBlockIdA[row_for_col] >= 0 )
+               {
+                  n_blocks_per_link_var[i] = -1;
+                  continue;
+               }
+            }
+         }
+
+         /// Dlmat
+         {
+            const SparseGenMatrix& Dlmat = dynamic_cast<SparseGenMatrix&>(*Cstoch.Blmat).getTranspose();
+            const int col_start_C = Dlmat.krowM()[i];
+            const int col_end_C = Dlmat.krowM()[i + 1];
+
+            for( int k = col_start_C; k < col_end_C; ++k )
+            {
+               const int row_for_col = Dlmat.jcolM()[k];
+
+               /* variable appears in a 2link */
+               if( linkStartBlockIdC[row_for_col] >= 0 )
+               {
+                  n_blocks_per_link_var[i] = -1;
+                  continue;
+               }
+            }
+         }
+      }
+   }
+}
+
+
 void sData::activateLinkStructureExploitation()
 {
+   assert( !stochNode->isHierarchicalRoot() );
+
    if( useLinkStructure )
       return;
    useLinkStructure = true;
@@ -1611,9 +2260,16 @@ void sData::activateLinkStructureExploitation()
    /* don't attempt to use linking structure when there actually is no linking constraints */
    if( stochNode->myl() == 0 && stochNode->mzl() == 0 )
    {
+      if( pips_options::getBoolParameter( "HIERARCHICAL" ) )
+      {
+         if( myrank == 0 )
+            std::cout << "No linking constraints found - hierarchical approach cannot be used\n";
+         MPI_Abort(MPI_COMM_WORLD, -1);
+      }
+
       useLinkStructure = false;
       if( myrank == 0 )
-         std::cout << "no linking constraints so no linking structure found" << std::endl;
+         std::cout << "no linking constraints so no linking structure found\n";
       return;
    }
 
@@ -1622,57 +2278,108 @@ void sData::activateLinkStructureExploitation()
    const StochGenMatrix& Astoch = dynamic_cast<const StochGenMatrix&>(*A);
    const StochGenMatrix& Cstoch = dynamic_cast<const StochGenMatrix&>(*C);
 
-   linkVarsNnz = std::vector<int>(nx0, 0);
+   n_blocks_per_link_var = std::vector<int>(nx0, 0);
+   Astoch.updateKLinkVarsCount( n_blocks_per_link_var );
 
-   int n2LinksEq = 0;
-   int n2LinksIneq = 0;
+   std::vector<int> tmp = std::vector<int>(nx0, 0); // to avoid doubling through second Allreduce inside the count functions
+   Cstoch.updateKLinkVarsCount( tmp );
 
-   Astoch.getLinkVarsNnz(linkVarsNnz);
-   Cstoch.getLinkVarsNnz(linkVarsNnz);
+   std::transform( n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), tmp.begin(), n_blocks_per_link_var.begin(), std::plus<int>() );
 
-   linkStartBlockIdA = Astoch.get2LinkStartBlocks();
-   linkStartBlockIdC = Cstoch.get2LinkStartBlocks();
+   Astoch.get2LinkStartBlocksAndCountsNew(linkStartBlockIdA, n_blocks_per_link_row_A);
+   Cstoch.get2LinkStartBlocksAndCountsNew(linkStartBlockIdC, n_blocks_per_link_row_C);
 
-   linkStartBlockLengthsA = get2LinkLengthsVec(linkStartBlockIdA, stochNode->children.size());
-   linkStartBlockLengthsC = get2LinkLengthsVec(linkStartBlockIdC, stochNode->children.size());
+   /* since 2 links can get permuted out of the linking part we cannot rely on n0Linkvars the appear in 2links */
+   if( pips_options::getBoolParameter( "HIERARCHICAL" ) )
+      removeN0LinkVarsIn2Links( n_blocks_per_link_var, Astoch, Cstoch, linkStartBlockIdA, linkStartBlockIdC );
+
+#ifndef NDEBUG
+   std::vector<int> linkStart_A2 = Astoch.get2LinkStartBlocks();
+   assert( linkStartBlockIdA.size() == linkStart_A2.size() );
+   for( size_t i = 0; i < linkStart_A2.size(); ++i )
+   {
+      assert( linkStart_A2[i] == linkStartBlockIdA[i] );
+      if( linkStart_A2[i] != linkStartBlockIdA[i] && myrank == 0)
+         std::cout << "New : " << linkStart_A2[i] << " != " << linkStartBlockIdA[i] << " old\n";
+   }
+
+   std::vector<int> linkStart_C2 = Cstoch.get2LinkStartBlocks();
+   assert( linkStartBlockIdC.size() == linkStart_C2.size() );
+   for( size_t i = 0; i < linkStart_C2.size(); ++i )
+   {
+      assert( linkStart_C2[i] == linkStartBlockIdC[i] );
+      if( linkStart_C2[i] != linkStartBlockIdC[i] && myrank == 0)
+         std::cout << "New : " << linkStart_C2[i] << " != " << linkStartBlockIdC[i] << " old\n";
+   }
+#endif
+
+   linkStartBlockLengthsA = get2LinkLengthsVec(linkStartBlockIdA, stochNode->nChildren());
+   linkStartBlockLengthsC = get2LinkLengthsVec(linkStartBlockIdC, stochNode->nChildren());
 
    printLinkConsStats();
    printLinkVarsStats();
 
-   for( size_t i = 0; i < linkVarsNnz.size(); ++i )
-      if( linkVarsNnz[i] == 0 )
-         n0LinkVars++;
+   int n2LinksEq = 0;
+   int n2LinksIneq = 0;
 
+   n0LinkVars = std::count_if(n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), [](int blocks){
+      return (blocks == 0);
+   } );
+
+   n2LinksEq = std::count_if(linkStartBlockIdA.begin(), linkStartBlockIdA.end(), [](int blocks){
+      return (blocks >= 0);
+   } );
+
+   n2LinksIneq = std::count_if(linkStartBlockIdC.begin(), linkStartBlockIdC.end(), [](int blocks){
+      return (blocks >= 0);
+   } );
+
+#ifndef NDEBUG
+   int n0LinkVars_cpy = 0;
+   for( size_t i = 0; i < n_blocks_per_link_var.size(); ++i )
+      if( n_blocks_per_link_var[i] == 0 )
+         n0LinkVars_cpy++;
+
+   int n2LinksEq_cpy = 0;
    for( size_t i = 0; i < linkStartBlockIdA.size(); ++i )
       if( linkStartBlockIdA[i] >= 0 )
-         n2LinksEq++;
+         n2LinksEq_cpy++;
 
+   int n2LinksIneq_cpy = 0;
    for( size_t i = 0; i < linkStartBlockIdC.size(); ++i )
       if( linkStartBlockIdC[i] >= 0 )
-         n2LinksIneq++;
+         n2LinksIneq_cpy++;
 
+   assert( n0LinkVars_cpy == n0LinkVars );
+   assert( n2LinksEq_cpy == n2LinksEq );
+   assert( n2LinksIneq_cpy == n2LinksIneq );
    assert(n2LinksEq == n2linkRowsEq());
    assert(n2LinksIneq == n2linkRowsIneq());
+#endif
 
+   const double ratio = (n2LinksEq + n2LinksIneq + n0LinkVars) / double(linkStartBlockIdA.size() + linkStartBlockIdC.size() + n_blocks_per_link_var.size());
    if( myrank == 0 )
    {
       std::cout << "number of 0-link variables: " << n0LinkVars << " (out of "
-            << nx0 << " link variables) " << std::endl;
+            << nx0 << " link variables)\n";
       std::cout << "number of equality 2-links: " << n2LinksEq << " (out of "
-            << linkStartBlockIdA.size() << " equalities) " << std::endl;
+            << linkStartBlockIdA.size() << " equalities)\n";
       std::cout << "number of inequality 2-links: " << n2LinksIneq << " (out of "
-            << linkStartBlockIdC.size() << " equalities) " << std::endl;
+            << linkStartBlockIdC.size() << " equalities)\n";
 
-      std::cout << "ratio: "
-            << (n2LinksEq + n2LinksIneq) / ((double) linkStartBlockIdA.size() + linkStartBlockIdC.size()) << std::endl;
+      std::cout << "ratio: " << ratio << "\n";
    }
 
-   if( (n2LinksEq + n2LinksIneq + n0LinkVars) / double(linkStartBlockIdA.size() + linkStartBlockIdC.size() + linkVarsNnz.size()) < minStructuredLinksRatio )
-   //{
-      if( myrank == 0 )
-         std::cout << "not enough linking structure found - still not using lapack" << std::endl;
-   //   useLinkStructure = false;
-   //}
+   if( !pips_options::getBoolParameter( "HIERARCHICAL" ) )
+   {
+
+      if( (n2LinksEq + n2LinksIneq + n0LinkVars) / double(linkStartBlockIdA.size() + linkStartBlockIdC.size() + n_blocks_per_link_var.size()) < minStructuredLinksRatio )
+      {
+         if( myrank == 0 )
+            std::cout << "not enough linking structure found ( required ratio : " << minStructuredLinksRatio << ") - still forcing sparse Schur Complement\n";
+         useLinkStructure = true;
+      }
+   }
 
    if( useLinkStructure )
    {
@@ -1685,8 +2392,19 @@ void sData::activateLinkStructureExploitation()
       assert(myl >= 0 && mzl >= 0 && (mzl + myl > 0));
    #endif
 
-      permuteLinkingCons();
-      permuteLinkingVars();
+      assert( linkConsPermutationA.size() == 0 );
+      assert( linkConsPermutationC.size() == 0 );
+
+      const size_t nBlocks = dynamic_cast<StochVector&>(*g).children.size();
+
+      // compute permutation vectors
+      linkConsPermutationA = getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdA, n_blocks_per_link_row_A, nBlocks, n_global_eq_linking_conss);
+      linkConsPermutationC = getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdC, n_blocks_per_link_row_C, nBlocks, n_global_ineq_linking_conss);
+      permuteLinkingCons(linkConsPermutationA, linkConsPermutationC);
+
+      assert(linkVarsPermutation.size() == 0);
+      linkVarsPermutation = get0VarsLastGlobalsFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
+      permuteLinkingVars(linkVarsPermutation);
    }
 }
 
@@ -1695,10 +2413,9 @@ void sData::AddChild(sData* child)
    children.push_back(child);
 }
 
-double
-sData::objectiveValue(QpGenVars * vars)
+double sData::objectiveValue(const QpGenVars * vars) const
 {
-   StochVector& x = dynamic_cast<StochVector&>(*vars->x);
+   const StochVector& x = dynamic_cast<const StochVector&>(*vars->x);
    OoqpVectorHandle temp(x.clone());
 
    this->getg(*temp);
@@ -1732,6 +2449,7 @@ sData::createScaleFromQ()
 
 void sData::printLinkVarsStats()
 {
+   assert( !is_hierarchy_inner_leaf && !is_hierarchy_inner_root && !is_hierarchy_root );
    int n = getLocalnx();
 
    std::vector<int> linkCountA(n, 0);
@@ -1745,24 +2463,24 @@ void sData::printLinkVarsStats()
    Astoch.updateKLinkVarsCount(linkCountA);
    Cstoch.updateKLinkVarsCount(linkCountC);
 
-   Astoch.Bmat->getTranspose().updateNonEmptyRowsCount(linkCount0);
-   Astoch.Bmat->deleteTransposed();
-   Cstoch.Bmat->getTranspose().updateNonEmptyRowsCount(linkCount0);
-   Cstoch.Bmat->deleteTransposed();
+   dynamic_cast<SparseGenMatrix*>(Astoch.Bmat)->getTranspose().updateNonEmptyRowsCount(linkCount0);
+   dynamic_cast<SparseGenMatrix*>(Astoch.Bmat)->deleteTransposed();
+   dynamic_cast<SparseGenMatrix*>(Cstoch.Bmat)->getTranspose().updateNonEmptyRowsCount(linkCount0);
+   dynamic_cast<SparseGenMatrix*>(Cstoch.Bmat)->deleteTransposed();
 
    if( Astoch.Blmat )
    {
-      Astoch.Blmat->getTranspose().updateNonEmptyRowsCount(linkCountLC);
-      Astoch.Blmat->deleteTransposed();
+      dynamic_cast<SparseGenMatrix*>(Astoch.Blmat)->getTranspose().updateNonEmptyRowsCount(linkCountLC);
+      dynamic_cast<SparseGenMatrix*>(Astoch.Blmat)->deleteTransposed();
    }
 
    if( Cstoch.Blmat )
    {
-      Cstoch.Blmat->getTranspose().updateNonEmptyRowsCount(linkCountLC);
-      Cstoch.Blmat->deleteTransposed();
+      dynamic_cast<SparseGenMatrix*>(Cstoch.Blmat)->getTranspose().updateNonEmptyRowsCount(linkCountLC);
+      dynamic_cast<SparseGenMatrix*>(Cstoch.Blmat)->deleteTransposed();
    }
 
-   int rank; MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+   const int rank = PIPS_MPIgetRank();
 
    if( rank == 0 )
    {
@@ -1797,15 +2515,15 @@ void sData::printLinkVarsStats()
          if( linkSizes[i] != 0 )
          {
             nlocal += linkSizes[i];
-            std::cout << i << "-link vars: " << linkSizes[i] << std::endl;
+            std::cout << i << "-link vars: " << linkSizes[i] << "\n";
          }
 
       assert(n - nlocal >= 0);
-      std::cout << "---total linking variables: " << n << " (global: " << n - nlocal << ")" <<   std::endl;
+      std::cout << "---total linking variables: " << n << " (global: " << n - nlocal << ")\n";
 
-      std::cout << "   Block0 exclusive vars " << count0 << std::endl;
-      std::cout << "   LC exclusive vars " << countLC << std::endl;
-      std::cout << "   Block0 or LC vars " << count0LC  << std::endl;
+      std::cout << "   Block0 exclusive vars " << count0 << "\n";
+      std::cout << "   LC exclusive vars " << countLC << "\n";
+      std::cout << "   Block0 or LC vars " << count0LC  << "\n";
    }
 }
 
@@ -1838,9 +2556,9 @@ void sData::printLinkConsStats()
             if( linkSizes[i] != 0 )
             {
                nlocal += linkSizes[i];
-               std::cout << "equality " <<  i << "-link cons: " << linkSizes[i] << std::endl;
+               std::cout << "equality " <<  i << "-link cons: " << linkSizes[i] << "\n";
             }
-         std::cout << "---total equality linking constraints: " << myl << " (global: " << myl - nlocal << ")" <<   std::endl;
+         std::cout << "---total equality linking constraints: " << myl << " (global: " << myl - nlocal << ")\n";
 
       }
    }
@@ -1867,9 +2585,9 @@ void sData::printLinkConsStats()
             if( linkSizes[i] != 0 )
             {
                nlocal += linkSizes[i];
-               std::cout << "inequality " <<  i << "-link cons: " << linkSizes[i] << std::endl;
+               std::cout << "inequality " <<  i << "-link cons: " << linkSizes[i] << "\n";
             }
-         std::cout << "---total inequality linking constraints: " << mzl << " (global: " << mzl - nlocal << ")" <<   std::endl;
+         std::cout << "---total inequality linking constraints: " << mzl << " (global: " << mzl - nlocal << ")\n";
       }
    }
 }
@@ -1880,120 +2598,306 @@ sData::~sData()
       delete children[it];
 }
 
-std::vector<unsigned int> sData::getLinkVarsPerm() const
+PERMUTATION sData::getLinkVarsPermInv() const
 {
-   std::vector<unsigned int> copy = linkVarsPermutation;
-   return copy;
-}
-std::vector<unsigned int> sData::getLinkVarsPermInv() const
-{
-   return getInversePermutation(linkVarsPermutation);
-}
-std::vector<unsigned int> sData::getLinkConsEqPermInv() const
-{
-   return getInversePermutation(linkConsPermutationA);
-}
-std::vector<unsigned int> sData::getLinkConsIneqPermInv() const
-{
-   return getInversePermutation(linkConsPermutationC);
+   if( is_hierarchy_root )
+      return this->children[0]->getLinkVarsPermInv();
+   else
+      return getInversePermutation(linkVarsPermutation);
 }
 
-int sData::getLocalnx()
+PERMUTATION sData::getLinkConsEqPermInv() const
 {
-   long long my, nx;
-   StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   Ast.Bmat->getSize(my, nx);
+   if( is_hierarchy_root )
+      return this->children[0]->getLinkConsEqPermInv();
+   else
+      return getInversePermutation(linkConsPermutationA);
+}
+
+PERMUTATION sData::getLinkConsIneqPermInv() const
+{
+   if( is_hierarchy_root )
+      return this->children[0]->getLinkConsIneqPermInv();
+   else
+      return getInversePermutation(linkConsPermutationC);
+}
+
+int sData::getLocalnx() const
+{
+   assert( !is_hierarchy_root );
+
+   long long my{0};
+   long long nx{0};
+   const StochGenMatrix& Ast = dynamic_cast<const StochGenMatrix&>(*A);
+
+   if( is_hierarchy_inner_leaf )
+      assert( Ast.Bmat->isKindOf(kStochGenMatrix) );
+   else
+      Ast.Bmat->getSize(my, nx);
+
    return nx;
 }
 
-int
-sData::getLocalmy()
+int sData::getLocalmy() const
 {
-   long long my, nx;
-   StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   Ast.Bmat->getSize(my, nx);
+   assert( !is_hierarchy_root );
+
+   long long my{0};
+   long long nx{0};
+   const StochGenMatrix& Ast = dynamic_cast<const StochGenMatrix&>(*A);
+
+   if( is_hierarchy_inner_leaf )
+      assert( Ast.Bmat->isKindOf(kStochGenMatrix) );
+   else
+      Ast.Bmat->getSize(my, nx);
+
    return my;
 }
 
-int
-sData::getLocalmyl()
+int sData::getLocalmyl() const
 {
-   long long myl, nxl;
-   StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   Ast.Blmat->getSize(myl, nxl);
+   long long myl{0};
+   long long nxl{0};
+   const StochGenMatrix& Ast = dynamic_cast<const StochGenMatrix&>(*A);
+
+   if( is_hierarchy_root )
+   {
+      assert( 0 && "TODO : implement");
+//      const BorderedGenMatrix& Abd = dynamic_cast<const BorderedGenMatrix&>(*A);
+//      Abd.Blmat->getSize(myl, nxl);
+   }
+   else if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Ast.Bmat->isKindOf(kStochGenMatrix) );
+      dynamic_cast<StochGenMatrix&>(*Ast.Bmat).Blmat->getSize(myl, nxl);
+   }
+   else
+      Ast.Blmat->getSize(myl, nxl);
+
    return myl;
 }
 
-int sData::getLocalmz()
+int sData::getLocalmz() const
 {
-   long long mz, nx;
-   StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
-   Cst.Bmat->getSize(mz, nx);
+   long long mz{0};
+   long long nx{0};
+   const StochGenMatrix& Cst = dynamic_cast<const StochGenMatrix&>(*C);
+
+   if( is_hierarchy_root )
+      assert( 0 && "TODO : implement");
+   else if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+      assert( Cst.Bmat->isKindOf(kStochGenMatrix) );
+   else
+      Cst.Bmat->getSize(mz, nx);
+
    return mz;
 }
 
-int
-sData::getLocalmzl()
+int sData::getLocalmzl() const
 {
-   long long mzl, nxl;
-   StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
-   Cst.Blmat->getSize(mzl, nxl);
+   const StochGenMatrix& Cst = dynamic_cast<const StochGenMatrix&>(*C);
+   long long mzl{0};
+   long long nxl{0};
+
+   if( is_hierarchy_root )
+   {
+      assert( 0 && "TODO : implement");
+   }
+   else if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Cst.Bmat->isKindOf(kStochGenMatrix) );
+      dynamic_cast<StochGenMatrix&>(*Cst.Bmat).Blmat->getSize(mzl, nxl);
+   }
+   else
+      Cst.Blmat->getSize(mzl, nxl);
+
    return mzl;
 }
 
-int
-sData::getLocalSizes(int& nx, int& my, int& mz, int& myl, int& mzl)
+int sData::getLocalSizes(int& nx, int& my, int& mz, int& myl, int& mzl) const
 {
-   long long nxloc, myloc, mzloc, mylloc, mzlloc;
+   long long nx_loc{0};
+   long long my_loc{0};
+   long long mz_loc{0};
+   long long myl_loc{0};
+   long long mzl_loc{0};
 
-   StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   Ast.Blmat->getSize(mylloc, nxloc);
-   Ast.Bmat->getSize(myloc, nxloc);
+   if( is_hierarchy_root )
+   {
+      const BorderedGenMatrix& Abd = dynamic_cast<const BorderedGenMatrix&>(*A);
+      assert(Abd.border_left->mat);
+      assert(Abd.border_left->mat_link);
+      Abd.border_left->mat->getSize(my_loc, nx_loc);
+      Abd.bottom_left_block->getSize(myl_loc, nx_loc);
 
-   StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
-   Cst.Blmat->getSize(mzlloc, nxloc);
-   Cst.Bmat->getSize(mzloc, nxloc);
+      const BorderedGenMatrix& Cbd = dynamic_cast<const BorderedGenMatrix&>(*C);
+      assert(Cbd.border_left->mat);
+      assert(Cbd.border_left->mat_link);
+      Cbd.border_left->mat->getSize(mz_loc, nx_loc);
+      Cbd.bottom_left_block->getSize(mzl_loc, nx_loc);
+   }
+   else if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      const StochGenMatrix& Ast = dynamic_cast<const StochGenMatrix&>(*A);
+      const StochGenMatrix& Cst = dynamic_cast<const StochGenMatrix&>(*C);
 
-   nx = nxloc;
-   my = myloc;
-   mz = mzloc;
-   myl = mylloc;
-   mzl = mzlloc;
+      assert( Ast.Bmat->isKindOf(kStochGenMatrix) );
+      assert( Cst.Bmat->isKindOf(kStochGenMatrix) );
+
+      dynamic_cast<const StochGenMatrix&>(*Ast.Bmat).Blmat->getSize(myl_loc, nx_loc);
+      dynamic_cast<const StochGenMatrix&>(*Cst.Bmat).Blmat->getSize(mzl_loc, nx_loc);
+      nx_loc = 0;
+   }
+   else
+   {
+      const StochGenMatrix& Ast = dynamic_cast<const StochGenMatrix&>(*A);
+      Ast.Blmat->getSize(myl_loc, nx_loc);
+      Ast.Bmat->getSize(my_loc, nx_loc);
+
+      const StochGenMatrix& Cst = dynamic_cast<const StochGenMatrix&>(*C);
+      Cst.Blmat->getSize(mzl_loc, nx_loc);
+      Cst.Bmat->getSize(mz_loc, nx_loc);
+   }
+
+   nx = nx_loc;
+   my = my_loc;
+   mz = mz_loc;
+   myl = myl_loc;
+   mzl = mzl_loc;
    return 0;
 }
 
-int
-sData::getLocalSizes(int& nx, int& my, int& mz)
+int sData::getLocalSizes(int& nx, int& my, int& mz) const
 {
-   long long nxll, myll, mzll;
+   long long nx_loc, my_loc, mz_loc;
+   if( is_hierarchy_root )
+   {
+      const BorderedGenMatrix& Abd = dynamic_cast<const BorderedGenMatrix&>(*A);
+      assert(Abd.border_left->mat);
+      Abd.border_left->mat->getSize(my_loc, nx_loc);
 
-   StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   Ast.Bmat->getSize(myll, nxll);
+      const BorderedGenMatrix& Cbd = dynamic_cast<const BorderedGenMatrix&>(*C);
+      assert(Cbd.border_left->mat);
+      Cbd.border_left->mat->getSize(mz_loc, nx_loc);
+   }
+   else if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      const StochGenMatrix& Ast = dynamic_cast<const StochGenMatrix&>(*A);
+      const StochGenMatrix& Cst = dynamic_cast<const StochGenMatrix&>(*C);
 
-   StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
-   Cst.Bmat->getSize(mzll, nxll);
+      assert( Ast.Bmat->isKindOf(kStochGenMatrix) );
+      assert( Cst.Bmat->isKindOf(kStochGenMatrix) );
 
-   nx = nxll;
-   my = myll;
-   mz = mzll;
+      dynamic_cast<const StochGenMatrix&>(*Ast.Bmat).Bmat->getSize(my_loc, nx_loc);
+      dynamic_cast<const StochGenMatrix&>(*Cst.Bmat).Bmat->getSize(mz_loc, nx_loc);
+   }
+   else
+   {
+      const StochGenMatrix& Ast = dynamic_cast<const StochGenMatrix&>(*A);
+      Ast.Bmat->getSize(my_loc, nx_loc);
+
+      const StochGenMatrix& Cst = dynamic_cast<const StochGenMatrix&>(*C);
+      Cst.Bmat->getSize(mz_loc, nx_loc);
+   }
+
+   nx = nx_loc;
+   my = my_loc;
+   mz = mz_loc;
+
    return 0;
 }
 
-int
-sData::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD)
+int sData::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD)
 {
-   StochSymMatrix& Qst = dynamic_cast<StochSymMatrix&>(*Q);
-   StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
+   if( is_hierarchy_root || is_hierarchy_inner_root || is_hierarchy_inner_leaf )
+      assert( 0 && "TODO : implement");
+   const StochSymMatrix& Qst = dynamic_cast<const StochSymMatrix&>(*Q);
+   const StochGenMatrix& Ast = dynamic_cast<const StochGenMatrix&>(*A);
+   const StochGenMatrix& Cst = dynamic_cast<const StochGenMatrix&>(*C);
 
-   nnzQ = Qst.diag->getStorageRef().len + Qst.border->getStorageRef().len;
-   nnzB = Ast.Bmat->getStorageRef().len;
-   nnzD = Cst.Bmat->getStorageRef().len;
+   nnzQ = dynamic_cast<const SparseSymMatrix*>(Qst.diag)->getStorageRef().len + Qst.border->getStorageRef().len;
+   nnzB = dynamic_cast<const SparseGenMatrix*>(Ast.Bmat)->getStorageRef().len;
+   nnzD = dynamic_cast<const SparseGenMatrix*>(Cst.Bmat)->getStorageRef().len;
    return 0;
 }
 
+
+/*
+ * At this stage we expect the Schur Complement to be of the form
+ *                                                                                             nx  my0  mz0  myl  mzl
+ *         [  Xsymi   0     0    X1iT FiT      X1iT GiT  ]     [ Q0  A0T  C0T  F0T  G0T  ]   [  x   x    x    x    x ]
+ *         [   0      0     0       0             0      ]     [ A0   0    0    0    0   ]   [  x   0    0    0    0 ]
+ * - SUM_i [   0      0     0       0             0      ]  +  [ C0   0   Om0   0    0   ] = [  x   0    x    0    0 ] =: global Schur complement (symmetric)
+ *         [ Fi X1i   0     0   Fi K11i FiT  Fi K11i GiT ]     [ F0   0    0    0    0   ]   [  x   0    0    x    x ]
+ *         [ Gi X1i   0     0   Gi K11i FiT  Gi K11i GiT ]     [ G0   0    0    0  OmN+1 ]   [  x   0    0    x    x ]
+ *
+ * since we know, that x_3 = Om0^-1 ( b_3 - C0 x1 ) we can substitute x_3 in this system and arrive at the smaller
+ *
+ *         [  Xsymi   0      X1iT FiT      X1iT GiT  ]     [ Q0  A0T  F0T  G0T  ]   [  x   x    x    x ]
+ *         [   0      0         0             0      ]  +  [ A0   0    0    0   ] = [  x   0    0    0 ] =: global Schur complement (symmetric)
+ * - SUM_i [ Fi X1i   0     Fi K11i FiT  Fi K11i GiT ]     [ F0   0    0    0   ]   [  x   0    x    x ]
+ *         [ Gi X1i   0     Gi K11i FiT  Gi K11i GiT ]     [ G0   0    0  OmN+1 ]   [  x   0    x    x ]
+ *
+ * additionally we detect n0linkVars - Varaibles only appearing in one linking constraint block (dual to the A0/B0 block).
+ * These will not get dense since no one adds to them - we add them separately with their correct number of non-zeros:
+ *
+ *                                                                                                   nx  my0  myl-myl00 mzl-mzl00 myl00 mzl00
+ *         [  Xsymi   0   X1iT FiT      X1iT GiT  0  0 ]     [ Q0  A0T  F0T  G0T F00T   G00T  ]   [   x   x      x         x        x     x  ]
+ *         [   0      0      0             0      0  0 ]     [ A0   0    0    0    0     0    ]   [   x   0      0         0        0     0  ]
+ * - SUM_i [ Fi X1i   0  Fi K11i FiT  Fi K11i GiT 0  0 ]  +  [ F0   0    0    0    0     0    ] = [   x   0      x         x        0     0  ]
+ *         [ Gi X1i   0  Gi K11i FiT  Gi K11i GiT 0  0 ]     [ G0   0    0  OmN+1  0     0    ]   [   x   0      x         x        0     0  ]
+ *         [    0     0      0             0      0  0 ]     [ F00  0    0    0    0     0    ]   [   x   0      0         0        0     0  ]
+ *         [    0     0      0             0      0  0 ]     [ G00  0    0    0    0  OmN+100 ]   [   x   0      0         0        0     x  ]
+ *
+ *
+ *                       [ Qi BiT DiT ]^-1     [ K11 K12 K13 ]
+ * Where Ki = (Ki)_lk =  [ Bi  0   0  ]      = [ K21 K22 K23 ]
+ *                       [ Di  0   0  ]        [ K31 K32 K33 ] symmetric, and Om0 OmN+1 are diagonal and Xsym symmetric too.
+ *
+ *
+ * Structure:
+ * SUM_i Fi K11i FiT = SUM_i Fi K11i GiT = SUM_i Gi K11i FiT = SUM_i Gi K11i GiT
+ *
+ *      [ x  x  x  x  .  .  x  x  x ]
+ *      [ x  x  x                   ]
+ *      [ x  x  x  x                ]
+ *    = [ .     x  .  .             ]
+ *      [ .        .  .  .          ]
+ *      [ .           .  .  .       ]
+ *      [ .              .  .  x    ]
+ *      [ .                 x  x  x ]
+ *      [ x                    x  x ]
+ *
+ *      sizes depending on the blocks involved.
+ *
+ * For the (distributed) computation of the Schur Complement we only need to communicate
+ *
+ *       [  Xsymi   X1iT FiT      X1iT GiT  ]     [ Q0  F0T  G0T  ]   [  x   x   x ]
+ * SUM_i [ Fi X1i  Fi K11i FiT  Fi K11i GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
+ *       [ Gi X1i  Gi K11i FiT  Gi K11i GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
+ *
+ *       and even more structure can be exploited : define n0LinkVars variables that do only appear in the A_0(B_0) / C_0(D_0) block and in non of
+ *       the other A_i, C_i
+ *
+ *       X1i = K11iRi + K12i Ai + K13i Ci
+
+ *       Since Fi X1i := Fi (K11i Ri + K12i Ai + K12i Ci) = Fi (K11i [0, Ri] + K12i [0, Ai] + K13i [0, Ci] )
+ *           =  [     0        Fi (K11i Ri + K12i Ai + K13i Ci] myl
+ *                 n0LinkVars             n - n0LinkVars
+ *
+ *       So we need not to store the n0LinkVars (same for sym?) part either (neither for F, not for G), thus:
+ *
+ *                                                                      nx  myl mzl
+ *       [  Xsymi   X1iT FiT      X1iT GiT  ]     [ Q0  F0T  G0T  ]   [  x   x   x ]
+ * SUM_i [ Fi X1i  Fi K11i FiT  Fi K11i GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
+ *       [ Gi X1i  Gi K11i FiT  Gi K11i GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
+ *
+ *
+ */
 int sData::getSchurCompMaxNnz()
 {
+   if( is_hierarchy_root )
+      assert( 0 && "not available in hierarchy root");
    assert(children.size() > 0);
 
    const int n0 = getLocalnx();
@@ -2002,10 +2906,16 @@ int sData::getSchurCompMaxNnz()
    const int mzl = getLocalmzl();
 
 #ifndef NDEBUG
+   if( !is_hierarchy_inner_leaf )
    {
       int mB, nB;
       getLocalB().getSize(mB, nB);
-      assert(mB == my  && nB == n0);
+      assert(mB == my && nB == n0);
+   }
+   else
+   {
+      assert( my == 0 );
+      assert( n0 == 0 );
    }
 #endif
 
@@ -2013,14 +2923,16 @@ int sData::getSchurCompMaxNnz()
 
    assert(n0 >= n0LinkVars);
 
-   // sum up half of dense square
+   /* Xsym */
    nnz += nnzTriangular(n0);
 
    // add B_0 (or A_0, depending on notation)
    nnz += getLocalB().numberOfNonZeros();
 
    // add borders
+   /* X1iT FiT */
    nnz += myl * (n0 - n0LinkVars);
+   /* X1iT GiT */
    nnz += mzl * (n0 - n0LinkVars);
 
    // (empty) diagonal
@@ -2049,7 +2961,6 @@ int sData::getSchurCompMaxNnz()
       const int* startRowGtrans = Gt.krowM();
       nnz += startRowGtrans[n0] - startRowGtrans[n0 - n0LinkVars];
    }
-
    return nnz;
 }
 
@@ -2122,13 +3033,26 @@ int sData::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd)
 SparseSymMatrix& sData::getLocalQ()
 {
    StochSymMatrix& Qst = dynamic_cast<StochSymMatrix&>(*Q);
-   return *Qst.diag;
+   assert( !is_hierarchy_root );
+
+   if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Qst.diag->isKindOf(kStochSymMatrix) );
+      return dynamic_cast<SparseSymMatrix&>(*dynamic_cast<StochSymMatrix&>(*Qst.diag).diag);
+   }
+   else
+   {
+      assert( Qst.diag->isKindOf(kSparseSymMatrix) );
+      return dynamic_cast<SparseSymMatrix&>(*Qst.diag);
+   }
 }
 
 SparseGenMatrix&
 sData::getLocalCrossHessian()
 {
    StochSymMatrix& Qst = dynamic_cast<StochSymMatrix&>(*Q);
+   assert( !is_hierarchy_inner_root && !is_hierarchy_root && !is_hierarchy_inner_leaf);
+
    return *Qst.border;
 }
 
@@ -2138,25 +3062,77 @@ sData::getLocalCrossHessian()
 SparseGenMatrix&
 sData::getLocalA()
 {
+   assert( !is_hierarchy_root );
    StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   return *Ast.Amat;
+
+   if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Ast.Amat->isKindOf(kStochGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*Ast.Amat).Amat);
+   }
+   else
+   {
+      assert( Ast.Amat->isKindOf(kSparseGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*Ast.Amat);
+   }
 }
 
 // This is W_i:
 SparseGenMatrix&
 sData::getLocalB()
 {
+   assert( !is_hierarchy_root );
    StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   return *Ast.Bmat;
 
+   if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Ast.Bmat->isKindOf(kStochGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*Ast.Bmat).Bmat);
+   }
+   else
+   {
+      assert( Ast.Bmat->isKindOf(kSparseGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*Ast.Bmat);
+   }
 }
 
 // This is F_i (linking equality matrix):
 SparseGenMatrix&
 sData::getLocalF()
 {
+   assert( !is_hierarchy_root );
    StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
-   return *Ast.Blmat;
+
+   if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Ast.Bmat->isKindOf(kStochGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*Ast.Bmat).Blmat);
+   }
+   else
+   {
+      assert( Ast.Blmat->isKindOf(kSparseGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*Ast.Blmat);
+   }
+}
+
+StringGenMatrix&
+sData::getLocalFBorder()
+{
+   assert( is_hierarchy_inner_leaf );
+   StochGenMatrix& Ast = dynamic_cast<StochGenMatrix&>(*A);
+
+   assert( Ast.Blmat->isKindOf(kStringGenMatrix) );
+   return dynamic_cast<StringGenMatrix&>(*Ast.Blmat);
+}
+
+StringGenMatrix&
+sData::getLocalGBorder()
+{
+   assert( is_hierarchy_inner_leaf );
+   StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
+
+   assert( Cst.Blmat->isKindOf(kStringGenMatrix) );
+   return dynamic_cast<StringGenMatrix&>(*Cst.Blmat);
 }
 
 // low_i <= C_i x_0 + D_i x_i <= upp_i
@@ -2165,32 +3141,65 @@ sData::getLocalF()
 SparseGenMatrix&
 sData::getLocalC()
 {
+   assert( !is_hierarchy_root );
    StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
-   return *Cst.Amat;
+
+   if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Cst.Amat->isKindOf(kStochGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*Cst.Amat).Amat);
+   }
+   else
+   {
+      assert( Cst.Amat->isKindOf(kSparseGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*Cst.Amat);
+   }
 }
 
 // This is D_i
 SparseGenMatrix&
 sData::getLocalD()
 {
+   assert( !is_hierarchy_root );
    StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
-   return *Cst.Bmat;
+
+   if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Cst.Bmat->isKindOf(kStochGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*Cst.Bmat).Bmat);
+   }
+   else
+   {
+      assert( Cst.Bmat->isKindOf(kSparseGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*Cst.Bmat);
+   }
+
 }
 
 // This is G_i (linking inequality matrix):
 SparseGenMatrix&
 sData::getLocalG()
 {
+   assert( !is_hierarchy_root );
    StochGenMatrix& Cst = dynamic_cast<StochGenMatrix&>(*C);
-   return *Cst.Blmat;
+
+   if( is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL )
+   {
+      assert( Cst.Bmat->isKindOf(kStochGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*dynamic_cast<StochGenMatrix&>(*Cst.Bmat).Blmat);
+   }
+   else
+   {
+      assert( Cst.Blmat->isKindOf(kSparseGenMatrix) );
+      return dynamic_cast<SparseGenMatrix&>(*Cst.Blmat);
+   }
 }
 
 void sData::cleanUpPresolvedData(const StochVectorBase<int>& rowNnzVecA, const StochVectorBase<int>& rowNnzVecC,
       const StochVectorBase<int>& colNnzVec)
 {
    StochSymMatrix& Q_stoch = dynamic_cast<StochSymMatrix&>(*Q);
-
-   // todo only works if Q is empty - not existent?
+   // todo only works if Q is empty - not existent
    Q_stoch.deleteEmptyRowsCols(colNnzVec);
 
    // clean up equality system
@@ -2199,6 +3208,7 @@ void sData::cleanUpPresolvedData(const StochVectorBase<int>& rowNnzVecA, const S
 
    A_stoch.initStaticStorageFromDynamic(rowNnzVecA, colNnzVec);
    A_stoch.freeDynamicStorage();
+   A_stoch.recomputeSize();
 
    b_Astoch.removeEntries(rowNnzVecA);
 
@@ -2218,6 +3228,7 @@ void sData::cleanUpPresolvedData(const StochVectorBase<int>& rowNnzVecA, const S
 
    C_stoch.initStaticStorageFromDynamic(rowNnzVecC, colNnzVec);
    C_stoch.freeDynamicStorage();
+   C_stoch.recomputeSize();
 
    g_stoch.removeEntries(colNnzVec);
 
@@ -2231,14 +3242,6 @@ void sData::cleanUpPresolvedData(const StochVectorBase<int>& rowNnzVecA, const S
    bu_stoch.removeEntries(rowNnzVecC);
    icupp_stoch.removeEntries(rowNnzVecC);
 
-   assert(stochNode != nullptr);
-
-   // adapt sizes and tree
-   sTreeCallbacks& callbackTree = dynamic_cast<sTreeCallbacks&>(*stochNode);
-
-   callbackTree.initPresolvedData(Q_stoch, A_stoch, C_stoch, g_stoch, b_Astoch, iclow_stoch);
-   callbackTree.switchToPresolvedData();
-
    long long dummy;
    nx = g_stoch.length();
    A_stoch.getSize( my, dummy );
@@ -2249,41 +3252,6 @@ void sData::cleanUpPresolvedData(const StochVectorBase<int>& rowNnzVecA, const S
    mclow = iclow_stoch.numberOfNonzeros();
    mcupp = icupp_stoch.numberOfNonzeros();
 }
-
-void
-sData::sync()
-{
-
-   destroyChildren();
-
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*g));
-
-//   int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-//   printf("vec -----------------------------------------------------\n");sleep(myRank+1);  
-//   stochNode->displayVectorVsTreeStructure(dynamic_cast<StochVector&>(*g), myRank);
-//   printf("vec done ----------------------\n"); usleep(10000);
-
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*blx));
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*ixlow));
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*bux));
-   stochNode->syncPrimalVector(dynamic_cast<StochVector&>(*ixupp));
-   stochNode->syncDualYVector(dynamic_cast<StochVector&>(*bA));
-   stochNode->syncDualZVector(dynamic_cast<StochVector&>(*bl));
-   stochNode->syncDualZVector(dynamic_cast<StochVector&>(*bu));
-   stochNode->syncDualZVector(dynamic_cast<StochVector&>(*iclow));
-   stochNode->syncDualZVector(dynamic_cast<StochVector&>(*icupp));
-
-   stochNode->syncStochSymMatrix(dynamic_cast<StochSymMatrix&>(*Q));
-   stochNode->syncStochGenMatrix(dynamic_cast<StochGenMatrix&>(*A));
-
-   //sleep(myRank);printf("A mat------------------------------------------------\n");
-   //stochNode->displayMatVsTreeStructure(dynamic_cast<StochGenMatrix&>(*A), myRank);
-
-   stochNode->syncStochGenMatrix(dynamic_cast<StochGenMatrix&>(*C));
-
-   createChildren();
-}
-
 
 void sData::initDistMarker(int blocksStart, int blocksEnd)
 {
@@ -2370,89 +3338,143 @@ bool sData::isRootNodeInSync() const
    /* matrix A */
    if(!dynamic_cast<const StochGenMatrix&>(*A).isRootNodeInSync())
    {
-      std::cout << "ERROR: matrix A corrupted!" << std::endl;
+      std::cout << "ERROR: matrix A corrupted!\n";
       in_sync = false;
    }
 
    /* matrix C */
    if( !dynamic_cast<const StochGenMatrix&>(*C).isRootNodeInSync() )
    {
-      std::cout << "ERROR: matrix C corrupted!" << std::endl;
+      std::cout << "ERROR: matrix C corrupted!\n";
       in_sync = false;
    }
 
    /* objective g */
    if( !dynamic_cast<const StochVector&>(*g).isRootNodeInSync() )
    {
-      std::cout << "ERROR: objective vector corrupted!" << std::endl;
+      std::cout << "ERROR: objective vector corrupted!\n";
       in_sync = false;
    }
 
    /* rhs equality bA */
    if( !dynamic_cast<const StochVector&>(*bA).isRootNodeInSync() )
    {
-      std::cout << "ERROR: rhs of A corrupted!" << std::endl;
+      std::cout << "ERROR: rhs of A corrupted!\n";
       in_sync = false;
    }
 
    /* upper bounds x bux */
    if( !dynamic_cast<const StochVector&>(*bux).isRootNodeInSync() )
    {
-      std::cout << "ERROR: upper bounds x corrupted!" << std::endl;
+      std::cout << "ERROR: upper bounds x corrupted!\n";
       in_sync = false;
    }
 
    /* index for upper bounds x ixupp */
    if( !dynamic_cast<const StochVector&>(*ixupp).isRootNodeInSync() )
    {
-      std::cout << "ERROR: index upper bounds x corrupted!" << std::endl;
+      std::cout << "ERROR: index upper bounds x corrupted!\n";
       in_sync = false;
    }
 
    /* lower bounds x blx */
    if( !dynamic_cast<const StochVector&>(*blx).isRootNodeInSync() )
    {
-      std::cout << "ERROR: lower bounds x corrupted!" << std::endl;
+      std::cout << "ERROR: lower bounds x corrupted!\n";
       in_sync = false;
    }
 
    /* index for lower bounds x ixlow */
    if( !dynamic_cast<const StochVector&>(*ixlow).isRootNodeInSync() )
    {
-      std::cout << "ERROR: index lower bounds x corrupted!" << std::endl;
+      std::cout << "ERROR: index lower bounds x corrupted!\n";
       in_sync = false;
    }
 
    /* upper bounds C bu */
    if( !dynamic_cast<const StochVector&>(*bu).isRootNodeInSync() )
    {
-      std::cout << "ERROR: rhs C corrupted!" << std::endl;
+      std::cout << "ERROR: rhs C corrupted!\n";
       in_sync = false;
    }
 
    /* index upper bounds C icupp */
    if( !dynamic_cast<const StochVector&>(*icupp).isRootNodeInSync() )
    {
-      std::cout << "ERROR: index rhs C corrupted!" << std::endl;
+      std::cout << "ERROR: index rhs C corrupted!\n";
       in_sync = false;
    }
 
    /* lower bounds C bl */
    if( !dynamic_cast<const StochVector&>(*bl).isRootNodeInSync() )
    {
-      std::cout << "ERROR: lower bounds C corrupted!" << std::endl;
+      std::cout << "ERROR: lower bounds C corrupted!\n";
       in_sync = false;
    }
 
    /* index for lower bounds C iclow */
    if( !dynamic_cast<const StochVector&>(*iclow).isRootNodeInSync() )
    {
-      std::cout << "ERROR: index lower bounds C corrupted!" << std::endl;
+      std::cout << "ERROR: index lower bounds C corrupted!\n";
       in_sync = false;
    }
 
-   /* sacle sc */
+   /* scale sc */
    // todo
 
    return in_sync;
+}
+
+void sData::printRanges() const
+{
+   /* objective */
+   double absmin_objective; g->absminNonZero( absmin_objective, 0.0 );
+   assert( absmin_objective >= 0 );
+   const double absmax_objective = g->infnorm();
+   assert( absmax_objective >= 0 );
+
+   /* matrix range */
+   const double absmax_A = A->abmaxnorm();
+   const double absmax_C = C->abmaxnorm();
+
+   const double absmin_A = A->abminnormNonZero();
+   const double absmin_C = C->abminnormNonZero();
+
+   const double mat_min = std::min( absmin_A, absmin_C );
+   const double mat_max = std::max( absmax_A, absmax_C );
+
+   /* rhs range */
+   double absmin_bA; bA->absminNonZero( absmin_bA, 0.0 );
+   double absmin_bl; bl->absminNonZero( absmin_bl, 0.0 );
+   double absmin_bu; bu->absminNonZero( absmin_bu, 0.0 );
+
+   const double absmax_bA = bA->infnorm();
+   const double absmax_bl = bl->infnorm();
+   const double absmax_bu = bu->infnorm();
+
+   const double rhs_min = std::min( absmin_bA, std::min( absmin_bl, absmin_bu ) );
+   const double rhs_max = std::max( absmax_bA, std::max( absmax_bl, absmax_bu ) );
+
+   /* bounds range */
+   double absmin_blx; blx->absminNonZero( absmin_blx, 0.0 );
+   double absmin_bux; bux->absminNonZero( absmin_bux, 0.0 );
+
+   const double absmax_blx = blx->infnorm();
+   const double absmax_bux = bux->infnorm();
+
+   const double bounds_min = std::min( absmin_blx, absmin_bux );
+   const double bounds_max = std::max( absmax_blx, absmax_bux );
+
+   if( PIPS_MPIgetRank() == 0 )
+   {
+      const double inf = std::numeric_limits<double>::infinity();
+
+      const std::streamsize pre_old = std::cout.precision();
+      std::cout << std::setprecision(0) << std::scientific;
+      std::cout << "Matrix range    [" << mat_min << ", " << mat_max << "]\n";
+      std::cout << "Objective range [" << ( absmin_objective == inf ? 0.0 : absmin_objective ) << ", " << absmax_objective << "]\n";
+      std::cout << "Bounds range    [" << ( bounds_min == inf ? 0.0 : bounds_min ) << ", " << bounds_max << "]\n";
+      std::cout << "RhsLhs range    [" << ( rhs_min == inf ? 0.0 : rhs_min ) << ", " << rhs_max << "]\n";
+      std::cout << std::setprecision(pre_old) << std::defaultfloat;
+   }
 }

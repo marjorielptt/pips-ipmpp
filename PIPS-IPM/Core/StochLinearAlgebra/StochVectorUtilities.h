@@ -13,7 +13,7 @@
 #include <string>
 #include <iostream>
 #include <limits>
-
+// TODO : Hierarchical approach cannot use any of these...
 
 /* Utility functions to return for a given StochVectorBase<T> a certain SimpleVectorBase<T> 
  *	either from one of the children (node = 0, ..., nChildren - 1 )
@@ -67,7 +67,7 @@ inline SimpleVectorBase<T>& getSimpleVecFromColStochVec(const OoqpVectorBase<T>&
    { return getSimpleVecFromStochVec(dynamic_cast<const StochVectorBase<T>&>(ooqpvec), node, false); }
 
 template <typename T>
-inline T& getSimpleVecFromRowStochVec(const OoqpVectorBaseHandle<T>& ooqpvec_handle, const INDEX& row)
+inline T& getSimpleVecFromRowStochVec(const SmartPointer<OoqpVectorBase<T> >& ooqpvec_handle, const INDEX& row)
 {
    assert(row.isRow());
    const OoqpVectorBase<T>& ooqp_vec = *ooqpvec_handle;
@@ -80,13 +80,13 @@ inline T& getSimpleVecFromRowStochVec(const OoqpVectorBase<T>& ooqpvec, const IN
    assert(row.isRow());
    SimpleVectorBase<T>& vec = getSimpleVecFromStochVec(dynamic_cast<const StochVectorBase<T>&>(ooqpvec), row.getNode(), row.getLinking());
    const int index = row.getIndex();
-   assert(0 <= index && index < vec.n);
+   assert( 0 <= index && index < vec.length() );
 
    return vec[index];
 }
 
 template <typename T>
-inline T& getSimpleVecFromColStochVec(const OoqpVectorBaseHandle<T>& ooqpvec_handle, const INDEX& col)
+inline T& getSimpleVecFromColStochVec(const SmartPointer<OoqpVectorBase<T> >& ooqpvec_handle, const INDEX& col)
 {
    assert(col.isCol());
    const OoqpVectorBase<T>& ooqp_vec = *ooqpvec_handle;
@@ -99,7 +99,7 @@ inline T& getSimpleVecFromColStochVec(const OoqpVectorBase<T>& ooqpvec, const IN
    assert(col.isCol());
    SimpleVectorBase<T>& vec = getSimpleVecFromStochVec(dynamic_cast<const StochVectorBase<T>&>(ooqpvec), col.getNode(), false);
    const int index = col.getIndex();
-   assert(0 <= index && index < vec.n);
+   assert(0 <= index && index < vec.length() );
 
    return vec[index];
 }
@@ -114,7 +114,7 @@ inline StochVectorBase<U>* cloneStochVector(const StochVectorBase<T>& svec)
     return new StochDummyVectorBase<U>();
 
   if( svec.vecl )
-    clone = new StochVectorBase<U>( svec.vec->length(), svec.vecl->length(), svec.mpiComm, -1);
+    clone = new StochVectorBase<U>( svec.vec->length(), svec.vecl->length(), svec.mpiComm);
   else
     clone = new StochVectorBase<U>( svec.vec->length(), svec.mpiComm);
 
@@ -125,7 +125,7 @@ inline StochVectorBase<U>* cloneStochVector(const StochVectorBase<T>& svec)
 }
 
 template<typename T, typename U>
-inline StochDummyVectorBase<U>* cloneStochVector(const StochDummyVectorBase<T>& dummyvec)
+inline StochDummyVectorBase<U>* cloneStochVector(const StochDummyVectorBase<T>& )
 {
   return new StochDummyVectorBase<U>();
 }

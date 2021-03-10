@@ -21,8 +21,7 @@ QpGenResiduals::QpGenResiduals( LinearAlgebraPackage * la,
 				OoqpVector * ixlow_in, OoqpVector * ixupp_in,
 				OoqpVector * iclow_in, OoqpVector * icupp_in )
 {
-  /* constructor not in use in PIPS-IPM */
-  assert(false); 
+  assert(false && "Cannot be used with StochLinearAlgebra");
   nx = nx_;
   my = my_;
   mz = mz_;
@@ -80,212 +79,222 @@ QpGenResiduals::QpGenResiduals( const QpGenResiduals& res) : Residuals(res)
   icupp = OoqpVectorHandle( res.icupp->cloneFull() );
   mcupp = res.mcupp;
 
-  rQ = OoqpVectorHandle(res.rQ->cloneFull());
-  rA = OoqpVectorHandle(res.rA->cloneFull());
-  rC = OoqpVectorHandle(res.rC->cloneFull());
+  rQ = OoqpVectorHandle( res.rQ->cloneFull() );
+  rA = OoqpVectorHandle( res.rA->cloneFull() );
+  rC = OoqpVectorHandle( res.rC->cloneFull() );
 
-  rz = OoqpVectorHandle(res.rz->cloneFull());
+  rz = OoqpVectorHandle( res.rz->cloneFull() );
 
-  rt = OoqpVectorHandle(res.rt->cloneFull());
-  rlambda = OoqpVectorHandle(res.rlambda->cloneFull());
+  rt = OoqpVectorHandle( res.rt->cloneFull() );
+  rlambda = OoqpVectorHandle( res.rlambda->cloneFull() );
 
-  ru = OoqpVectorHandle(res.ru->cloneFull());
-  rpi = OoqpVectorHandle(res.rpi->cloneFull());
+  ru = OoqpVectorHandle( res.ru->cloneFull() );
+  rpi = OoqpVectorHandle( res.rpi->cloneFull() );
 
-  rv = OoqpVectorHandle(res.rv->cloneFull());
-  rgamma = OoqpVectorHandle(res.rgamma->cloneFull());
+  rv = OoqpVectorHandle( res.rv->cloneFull() );
+  rgamma = OoqpVectorHandle( res.rgamma->cloneFull() );
   
-  rw = OoqpVectorHandle(res.rw->cloneFull());
-  rphi = OoqpVectorHandle(res.rphi->cloneFull());
+  rw = OoqpVectorHandle( res.rw->cloneFull() );
+  rphi = OoqpVectorHandle( res.rphi->cloneFull() );
 }
 
+double updateNormAndPrint( double norm, const OoqpVector& vec, bool print, std::string&& name )
+{
+   const double infnorm = vec.infnorm();
+
+   if( print )
+   {
+      const double twonorm = vec.twonorm();
+
+      if( 0 == PIPS_MPIgetRank() )
+         std::cout << name << " infnorm = " << infnorm << " | twonorm = " << twonorm << "\n";
+   }
+
+   return std::max( norm, infnorm );
+}
 
 void QpGenResiduals::calcresids(Data *prob_in, Variables *vars_in, bool print_resids)
 {
 #ifdef TIMING
   print_resids = true;
 #endif
-  const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
+  const int myRank = PIPS_MPIgetRank();
   QpGenVars * vars = (QpGenVars *) vars_in;
   QpGenData * prob = (QpGenData *) prob_in;
 
-  double componentNorm, norm = 0.0, gap = 0.0;
+  double norm = 0.0, gap = 0.0;
+  primal_objective = 0.0;
+  dual_objective = 0.0;
  
+  /*** rQ = Qx + g - A^T y - C^T z - gamma + phi ***/
   prob->getg( *rQ );
   prob->Qmult( 1.0, *rQ,  1.0, *vars->x );
 
-  // calculate x^T (g+Qx) - contribution to the duality gap
+  // contribution calculate x^T (g + Qx) to duality gap */
   gap += rQ->dotProductWith(*vars->x); 
+  primal_objective += gap;
 
   prob->ATransmult( 1.0, *rQ, -1.0, *vars->y );
   prob->CTransmult( 1.0, *rQ, -1.0, *vars->z );
 
-  vars->gamma->selectNonZeros(*ixlow);
+  vars->gamma->selectNonZeros( *ixlow );
   vars->phi->selectNonZeros( *ixupp );
   if( nxlow > 0 ) rQ->axpy( -1.0, *vars->gamma );
   if( nxupp > 0 ) rQ->axpy(  1.0, *vars->phi );
 
-  componentNorm = rQ->infnorm();
+  norm = updateNormAndPrint( norm, *rQ, print_resids, "rQ");
 
-  if( print_resids )
-  {
-     const double rQtwonorm=rQ->twonorm();
-     if( 0 == myRank )
-     {
-//        std::cout << gap << std::endl;
-        std::cout << " rQ infnorm = " << componentNorm << " | twonorm = " << rQtwonorm << std::endl;
-     }
-  }
-
-  if( componentNorm > norm ) norm = componentNorm;
-
+  /*** rA = Ax - b ***/
   prob->getbA( *rA );
   prob->Amult( -1.0, *rA, 1.0, *vars->x );
 
-  //printf("gap2=%20.16f\n", gap);
+  norm = updateNormAndPrint( norm, *rA, print_resids, "rA");
   
   // contribution -d^T y to duality gap
-  gap -= prob->bA->dotProductWith(*vars->y);
+  const double ba_y = prob->bA->dotProductWith(*vars->y);
+  gap -= ba_y;
+  dual_objective += ba_y;
 
-  componentNorm = rA->infnorm();
-  if( print_resids )
-  {
-     if( 0 == myRank )
-     {
-//        std::cout << gap << std::endl;
-        std::cout << " rA norm = " << componentNorm << std::endl;
-     }
-  }
-  if( componentNorm > norm ) norm = componentNorm;
-
+  /*** rC = Cx - s ***/
   rC->copyFrom( *vars->s );
   prob->Cmult( -1.0, *rC, 1.0, *vars->x );
 
-  componentNorm = rC->infnorm();
-  if( print_resids )
-  {
-     if( 0 == myRank )
-        std::cout << " rC norm = " << componentNorm << std::endl;
-  }
-  if( componentNorm > norm ) norm = componentNorm;
+  norm = updateNormAndPrint( norm, *rC, print_resids, "rC");
 
+  /*** rz = z - lambda + pi ***/
   rz->copyFrom( *vars->z );
 
-  if( mclow > 0 ) {
+  if( mclow > 0 )
     rz->axpy( -1.0, *vars->lambda );
+  if( mcupp > 0 )
+    rz->axpy(  1.0, *vars->pi );
 
-#ifdef TIMING
-    componentNorm =  (vars->lambda)->infnorm();
-    if( 0 == myRank )
-       std::cout << "lambda norm " << componentNorm << std::endl;
-#endif
+  norm = updateNormAndPrint( norm, *rz, print_resids, "rz");
 
-
+  if( mclow > 0 )
+  {
+    /*** rt = s - d - t ***/
     rt->copyFrom( *vars->s );
     rt->axpy( -1.0, prob->slowerBound() );
     rt->selectNonZeros( *iclow );
     rt->axpy( -1.0, *vars->t );
-    gap -= prob->bl->dotProductWith(*vars->lambda);
 
-    componentNorm = rt->infnorm();
-    if( print_resids )
-    {
-       if( 0 == myRank )
-       {
-//          std::cout << gap << std::endl;
-          std::cout << " rt norm = " << componentNorm << std::endl;
-       }
-    }
-    if( componentNorm > norm ) norm = componentNorm;
+    // contribution - d^T lambda to duality gap
+    const double bl_lambda = prob->bl->dotProductWith(*vars->lambda);
+    gap -= bl_lambda;
+    dual_objective += bl_lambda;
+
+    norm = updateNormAndPrint( norm, *rt, print_resids, "rt");
   }
+
   if( mcupp > 0 )
   {
-    rz->axpy(  1.0, *vars->pi );
-#ifdef TIMING
-    componentNorm = (vars->pi)->infnorm();
-    if( 0 == myRank )
-       std::cout << "pi norm " << componentNorm << std::endl;
-#endif
-
+    /*** ru = s - f + u ***/
     ru->copyFrom( *vars->s );
     ru->axpy( -1.0, prob->supperBound() );
     ru->selectNonZeros( *icupp );
     ru->axpy( 1.0, *vars->u );
 
-    gap += prob->bu->dotProductWith(*vars->pi);
+    // contribution - f^T pi to duality gap
+    const double bu_pi = prob->bu->dotProductWith(*vars->pi);
+    gap += bu_pi;
+    dual_objective -= bu_pi;
 
-    componentNorm = ru->infnorm();
-    if( print_resids )
-    {
-       if( 0 == myRank )
-       {
-//          std::cout << gap << std::endl;
-          std::cout << " ru norm = " << componentNorm << std::endl;
-       }
-    }
-    if( componentNorm > norm ) norm = componentNorm;
+    norm = updateNormAndPrint( norm, *ru, print_resids, "ru");
   }
-  componentNorm = rz->infnorm();
-  if( print_resids )
-  {
-     if( 0 == myRank )
-        std::cout << " rz norm = " << componentNorm << std::endl;
-
-  }
-  if( componentNorm > norm ) norm = componentNorm;
 
   if( nxlow > 0 )
   {
+    /*** rv = x - lx - v ***/
     rv->copyFrom( *vars->x );
     rv->axpy( -1.0, prob->xlowerBound() );
     rv->selectNonZeros( *ixlow );
     rv->axpy( -1.0, *vars->v );
 
-    gap -= prob->blx->dotProductWith(*vars->gamma);
+    norm = updateNormAndPrint( norm, *rv, print_resids, "rv");
+    // contribution - lx^T gamma to duality gap
+    const double blx_gamma = prob->blx->dotProductWith(*vars->gamma);
+    gap -= blx_gamma;
+    dual_objective += blx_gamma;
 
-    componentNorm = rv->infnorm();
-    if( print_resids )
-    {
-       if( 0 == myRank )
-       {
-//          std::cout << gap << std::endl;
-          std::cout << " rv norm = " << componentNorm << std::endl;
-       }
-    }
-    if( componentNorm > norm ) norm = componentNorm;
   }
+
   if( nxupp > 0 )
   {
+    /*** rw = x - ux + w ***/
     rw->copyFrom( *vars->x );
     rw->axpy( -1.0, prob->xupperBound() );
     rw->selectNonZeros( *ixupp );
     rw->axpy(  1.0, *vars->w );
 
-    gap += prob->bux->dotProductWith(*vars->phi);
+    norm = updateNormAndPrint( norm, *rw, print_resids, "rw");
 
-    componentNorm = rw->infnorm();
-    if( print_resids )
-    {
-       if( 0 == myRank )
-       {
-//          std::cout << gap << std::endl;
-          std::cout << " rw norm = " << componentNorm << std::endl;
-       }
-    }
-    if( componentNorm > norm ) norm = componentNorm;
+    // contribution + bu^T phi to duality gap
+    const double bux_phi = prob->bux->dotProductWith(*vars->phi);
+    gap += bux_phi;
+    dual_objective -= bux_phi;
   }
-   
+
   mDualityGap = gap;
   mResidualNorm = norm;
 
-  if( print_resids && myRank == 0)
-  {
-     std::cout << "Norm residuals: " << mResidualNorm << "\tduality gap: " << mDualityGap << std::endl;
-  }
+  if( print_resids && myRank == 0 )
+    std::cout << "Norm residuals: " << mResidualNorm << "\tduality gap: " << mDualityGap << "\n";
 }
-  
 
-void QpGenResiduals::add_r3_xz_alpha(Variables *vars_in, double alpha)
+double QpGenResiduals::recomputeResidualNorm()
+{
+   mResidualNorm = 0.0;
+
+   double componentNorm = 0.0;
+   componentNorm = rQ->infnorm();
+
+   if( componentNorm > mResidualNorm )
+      mResidualNorm = componentNorm;
+
+   componentNorm = rA->infnorm();
+   if( componentNorm > mResidualNorm )
+      mResidualNorm = componentNorm;
+
+   componentNorm = rC->infnorm();
+   if( componentNorm > mResidualNorm )
+      mResidualNorm= componentNorm;
+
+   if( mclow > 0 )
+   {
+     componentNorm = rt->infnorm();
+     if( componentNorm > mResidualNorm )
+        mResidualNorm = componentNorm;
+   }
+
+   if( mcupp > 0 )
+   {
+     componentNorm = ru->infnorm();
+     if( componentNorm > mResidualNorm )
+        mResidualNorm = componentNorm;
+   }
+
+   componentNorm = rz->infnorm();
+   if( componentNorm > mResidualNorm )
+      mResidualNorm = componentNorm;
+
+   if( nxlow > 0 )
+   {
+     componentNorm = rv->infnorm();
+     if( componentNorm > mResidualNorm )
+        mResidualNorm = componentNorm;
+   }
+
+   if( nxupp > 0 )
+   {
+     componentNorm = rw->infnorm();
+     if( componentNorm > mResidualNorm )
+        mResidualNorm = componentNorm;
+   }
+   return mResidualNorm;
+}
+
+void QpGenResiduals::add_r3_xz_alpha(const Variables *vars_in, double alpha)
 {
   QpGenVars * vars = (QpGenVars *) vars_in;
 
@@ -294,7 +303,8 @@ void QpGenResiduals::add_r3_xz_alpha(Variables *vars_in, double alpha)
   if( nxlow > 0 ) rgamma ->axzpy( 1.0, *vars->v, *vars->gamma );
   if( nxupp > 0 ) rphi   ->axzpy( 1.0, *vars->w, *vars->phi );
 
-  if( alpha != 0.0 ) {
+  if( alpha != 0.0 )
+  {
     if( mclow > 0 ) rlambda->addSomeConstants( alpha, *iclow );
     if( mcupp > 0 ) rpi    ->addSomeConstants( alpha, *icupp );
     if( nxlow > 0 ) rgamma ->addSomeConstants( alpha, *ixlow );
@@ -302,7 +312,7 @@ void QpGenResiduals::add_r3_xz_alpha(Variables *vars_in, double alpha)
   }
 }
 
-void QpGenResiduals::set_r3_xz_alpha(Variables *vars, double alpha)
+void QpGenResiduals::set_r3_xz_alpha(const Variables *vars, double alpha)
 {
   this->clear_r3();
   this->add_r3_xz_alpha( vars, alpha );
@@ -378,8 +388,41 @@ int QpGenResiduals::validNonZeroPattern()
   return 1;
 }
 
-QpGenResiduals::~QpGenResiduals()
+void QpGenResiduals::copyFrom( const Residuals& other_in )
 {
+   const QpGenResiduals& other = dynamic_cast<const QpGenResiduals&>(other_in);
+
+   mResidualNorm = other.mResidualNorm;
+   mDualityGap = other.mDualityGap;
+   m = other.m; n = other.n;
+
+   nx = other.nx; my = other.my; mz = other.mz;
+
+   nxupp = other.nxupp;
+   ixupp->copyFrom(*other.ixupp);
+
+   nxlow = other.nxlow;
+   ixlow->copyFrom( *other.ixlow );
+
+   mcupp = other.mcupp;
+   icupp->copyFrom( *other.icupp );
+
+   mclow = other.mclow;
+   iclow->copyFrom( *other.iclow );
+
+   rQ->copyFrom( *other.rQ );
+   rA->copyFrom( *other.rA );
+   rC->copyFrom( *other.rC );
+
+   rz->copyFrom( *other.rz );
+   rv->copyFrom( *other.rv );
+   rw->copyFrom( *other.rw );
+   rt->copyFrom( *other.rt );
+   ru->copyFrom( *other.ru );
+   rgamma->copyFrom( *other.rgamma );
+   rphi->copyFrom( *other.rphi );
+   rlambda->copyFrom( *other.rlambda );
+   rpi->copyFrom( *other.rpi );
 }
 
 void QpGenResiduals::writeToStream(std::ostream& out)

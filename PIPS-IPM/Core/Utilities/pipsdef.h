@@ -8,16 +8,31 @@
 #ifndef PIPS_IPM_CORE_UTILITIES_PIPSDEF_H_
 #define PIPS_IPM_CORE_UTILITIES_PIPSDEF_H_
 
+// save diagnostic state
+#pragma GCC diagnostic push 
+#pragma GCC diagnostic ignored "-Wsuggest-override"
+#include "mpi.h"
+// turn the warnings back on
+#pragma GCC diagnostic pop
+
 #include <stdlib.h>
 #include <sstream>
 #include <iostream>
 #include <cmath>
 #include <string>
 #include <vector>
+#include <set>
 #include <mpi.h>
 #include <limits>
 #include <assert.h>
+
+#include "omp.h"
 #include "pipsport.h"
+#include <algorithm>
+
+//#define PIPS_DEBUG
+
+using PERMUTATION = std::vector<unsigned int>;
 
 const double pips_eps = 1e-13;
 const double pips_eps0 = 1e-40;
@@ -115,23 +130,99 @@ inline bool PIPSisZeroFeas(double val)
    return (std::fabs(val) < feastol);
 }
 
-inline int PIPSgetnOMPthreads()
+template<typename T>
+inline bool isInVector( const T& elem, const std::vector<T>& vec )
 {
-   int num_procs;
-
-   /* Numbers of processors, value of OMP_NUM_THREADS */
-   char* var = getenv("OMP_NUM_THREADS");
-   if( var != nullptr )
-      sscanf(var, "%d", &num_procs);
-   else
-   {
-      printf("Set environment OMP_NUM_THREADS to 1");
-      exit(1);
-   }
-
-   return num_procs;
+   return std::find(vec.begin(), vec.end(), elem) != vec.end();
 }
 
+template<typename T>
+inline bool containsSorted( const std::vector<T>& subset, const std::vector<T>& vec )
+{
+   assert( std::is_sorted(subset.begin(), subset.end() ) );
+   assert( std::is_sorted(vec.begin(), vec.end() ) );
+
+   return std::includes( vec.begin(), vec.end(), subset.begin(), subset.end() );
+}
+
+template<typename T>
+inline bool contains( const std::vector<T>& subset, const std::vector<T>& vec )
+{
+   std::vector<T> subset_cpy(subset);
+   std::vector<T> vec_cpy(vec);
+
+   std::sort(subset_cpy.begin(), subset_cpy.end());
+   std::sort(vec_cpy.begin(), vec_cpy.end());
+
+   return containsSorted( subset_cpy, vec_cpy );
+}
+
+template<typename T>
+inline void permuteVector(const PERMUTATION& perm, std::vector<T>& vec)
+{
+   assert( perm.size() == vec.size() );
+
+   std::vector<T> tmp(vec.size());
+
+   for( size_t i = 0; i < vec.size(); ++i )
+      tmp[i] = vec[perm[i]];
+   vec = tmp;
+}
+
+inline PERMUTATION getInversePermutation(const PERMUTATION& perm)
+{
+   size_t size = perm.size();
+   PERMUTATION perm_inv(size, 0);
+
+   for( size_t i = 0; i < size; i++ )
+      perm_inv[perm[i]] = i;
+
+   return perm_inv;
+}
+
+template <typename T>
+inline unsigned int getNDistinctValues( const std::vector<T>& values )
+{
+   return std::set<T>(values.begin(), values.end()).size();
+}
+
+inline int PIPSgetnOMPthreads()
+{
+   return omp_get_max_threads();
+//   int num_procs;
+//
+//   /* Numbers of processors, value of OMP_NUM_THREADS */
+//   char* var = getenv("OMP_NUM_THREADS");
+//   if( var != nullptr )
+//      sscanf(var, "%d", &num_procs);
+//   else
+//   {
+//      printf("Set environment OMP_NUM_THREADS to 1");
+//      exit(1);
+//   }
+//
+//   return num_procs;
+}
+
+inline MPI_Comm PIPS_MPIcreateGroupFromRanks( const int* chosen_ranks, unsigned int n_chosen_ranks, MPI_Comm mpi_comm_all = MPI_COMM_WORLD )
+{
+   MPI_Group all_group;
+   MPI_Comm_group(MPI_COMM_WORLD, &all_group);
+
+   MPI_Group sub_group;
+   MPI_Group_incl( all_group, n_chosen_ranks, chosen_ranks, &sub_group );
+
+   MPI_Comm sub_comm;
+   MPI_Comm_create( mpi_comm_all, sub_group, &sub_comm);
+
+   MPI_Group_free( &sub_group );
+   return sub_comm;
+}
+
+inline MPI_Comm PIPS_MPIcreateGroupFromRanks( const std::vector<int> chosen_ranks, MPI_Comm mpi_comm_all = MPI_COMM_WORLD )
+{
+   return PIPS_MPIcreateGroupFromRanks( chosen_ranks.data(), chosen_ranks.size(), mpi_comm_all );
+}
 
 inline bool PIPS_MPIiAmSpecial(int iAmDistrib, MPI_Comm mpiComm = MPI_COMM_WORLD)
 {
@@ -154,15 +245,18 @@ inline bool iAmSpecial(int iAmDistrib, MPI_Comm mpiComm = MPI_COMM_WORLD)
    return PIPS_MPIiAmSpecial(iAmDistrib, mpiComm);
 }
 
+inline int PIPS_MPIgetSize(MPI_Comm comm = MPI_COMM_WORLD)
+{
+   if( comm == MPI_COMM_NULL )
+      return -1;
+   int mysize;
+   MPI_Comm_size(comm, &mysize);
+   return mysize;
+}
+
 inline bool PIPS_MPIgetDistributed(MPI_Comm comm = MPI_COMM_WORLD)
 {
-   int world_size;
-   MPI_Comm_size(comm, &world_size);
-
-   if( world_size > 1)
-      return true;
-   else
-      return false;
+   return PIPS_MPIgetSize(comm) > 1;
 }
 
 void inline PIPS_MPIabortFatal(MPI_Comm comm, std::string message, std::string file, std::string function)
@@ -180,6 +274,16 @@ void inline PIPS_MPIabortInfeasible(std::string message, std::string file, std::
    std::cerr << "Aborting now." << std::endl;
    MPI_Abort(comm, 1);
 }
+
+void inline _PIPS_MPIabortIf( bool cond, const std::string& message, const char* file, int line )
+{
+   if( cond )
+   {
+      std::cerr << "Called MPI_Abort in " << file << " at " << line << " saying " << message << "\n";
+      MPI_Abort(MPI_COMM_WORLD, 1);
+   }
+}
+#define PIPS_MPIabortIf(cond, message) _PIPS_MPIabortIf( cond, message, __FILE__, __LINE__ )
 
 inline std::vector<int> PIPSallgathervInt(const std::vector<int>& vecLocal, MPI_Comm mpiComm)
 {
@@ -271,133 +375,147 @@ inline std::vector<int> PIPSallgathervInt(const std::vector<int>& vecLocal, MPI_
 }
 
 template <typename T>
-struct get_mpi_datatype_t;
+struct get_mpi_datatype_t
+{
+   static inline MPI_Datatype get();
+};
 
 // specialization for particular types:
 template <>
-struct get_mpi_datatype_t<int> {
-   static constexpr MPI_Datatype value = MPI_INT;
-};
-
-template <>
-struct get_mpi_datatype_t<long> {
-   static constexpr MPI_Datatype value = MPI_LONG;
-};
-
-template <>
-struct get_mpi_datatype_t<long long> {
-   static constexpr MPI_Datatype value = MPI_LONG_LONG;
-};
-
-template <>
-struct get_mpi_datatype_t<double> {
-   static constexpr MPI_Datatype value = MPI_DOUBLE;
-};
-
-template <>
-struct get_mpi_datatype_t<char> {
-   static constexpr MPI_Datatype value = MPI_CHAR;
-};
-
-template <>
-struct get_mpi_datatype_t<bool> {
-   static constexpr MPI_Datatype value = MPI_CXX_BOOL;
-};
-
-template <>
-struct get_mpi_datatype_t<unsigned int> {
-   static constexpr MPI_Datatype value = MPI_UNSIGNED;
-};
-
-template <typename T>
-MPI_Datatype get_mpi_datatype(const T& arg) {
-   return get_mpi_datatype_t<T>::value;
-}
-
-template <typename T>
-MPI_Datatype get_mpi_datatype(T* arg) {
-   return get_mpi_datatype_t<T>::value;
-}
-
-template <typename T>
-MPI_Datatype get_mpi_datatype(const T* const arg) {
-   return get_mpi_datatype_t<T>::value;
-}
-
-template <typename T>
-struct get_mpi_locdatatype_t;
-
-template <>
-struct get_mpi_locdatatype_t<float> {
-      static constexpr MPI_Datatype value = MPI_FLOAT_INT;
-};
-
-template <>
-struct get_mpi_locdatatype_t<double> {
-      static constexpr MPI_Datatype value = MPI_DOUBLE_INT;
-};
-
-template <>
-struct get_mpi_locdatatype_t<long> {
-      static constexpr MPI_Datatype value = MPI_LONG_INT;
-};
-
-template <>
-struct get_mpi_locdatatype_t<int> {
-      static constexpr MPI_Datatype value = MPI_2INT;
-};
-
-template <>
-struct get_mpi_locdatatype_t<short> {
-      static constexpr MPI_Datatype value = MPI_SHORT_INT;
-};
-
-template <>
-struct get_mpi_locdatatype_t<long double> {
-      static constexpr MPI_Datatype value = MPI_LONG_DOUBLE_INT;
-};
-
-template <typename T>
-MPI_Datatype get_mpi_locdatatype(const T& arg)
+inline MPI_Datatype get_mpi_datatype_t<int>::get()
 {
-   return get_mpi_locdatatype_t<T>::value;
-}
+   return MPI_INT;
+};
+
+template <>
+inline MPI_Datatype get_mpi_datatype_t<long>::get()
+{
+   return MPI_LONG;
+};
+
+template <>
+inline MPI_Datatype get_mpi_datatype_t<long long>::get()
+{
+   return MPI_LONG_LONG;
+};
+
+template <>
+inline MPI_Datatype get_mpi_datatype_t<double>::get()
+{
+   return MPI_DOUBLE;
+};
+
+template <>
+inline MPI_Datatype get_mpi_datatype_t<char>::get()
+{
+   return MPI_CHAR;
+};
+
+template <>
+inline MPI_Datatype get_mpi_datatype_t<bool>::get()
+{
+   return MPI_CXX_BOOL;
+};
+
+template <>
+inline MPI_Datatype get_mpi_datatype_t<unsigned int>::get()
+{
+   return MPI_UNSIGNED;
+};
 
 template <typename T>
-MPI_Datatype get_mpi_locdatatype(const T* const arg)
-{
-   return get_mpi_locdatatype_t<T>::value;
-}
+inline MPI_Datatype get_mpi_datatype(const T&) {
+   return get_mpi_datatype_t<T>::get();
+};
 
 template <typename T>
-MPI_Datatype get_mpi_locdatatype(T* arg)
+inline MPI_Datatype get_mpi_datatype(T*) {
+   return get_mpi_datatype_t<T>::get();
+};
+
+template <typename T>
+inline MPI_Datatype get_mpi_datatype(const T* const) {
+   return get_mpi_datatype_t<T>::get();
+};
+
+template <typename T>
+struct get_mpi_locdatatype_t
 {
-   return get_mpi_locdatatype_t<T>::value;
-}
+   static inline MPI_Datatype get();
+};
+
+template <>
+inline MPI_Datatype get_mpi_locdatatype_t<float>::get()
+{
+      return MPI_FLOAT_INT;
+};
+
+template <>
+inline MPI_Datatype get_mpi_locdatatype_t<double>::get()
+{
+      return MPI_DOUBLE_INT;
+};
+
+template <>
+inline MPI_Datatype get_mpi_locdatatype_t<long>::get()
+{
+      return MPI_LONG_INT;
+};
+
+template <>
+inline MPI_Datatype get_mpi_locdatatype_t<int>::get()
+{
+      return MPI_2INT;
+};
+
+template <>
+inline MPI_Datatype get_mpi_locdatatype_t<short>::get()
+{
+      return MPI_SHORT_INT;
+};
+
+template <>
+inline MPI_Datatype get_mpi_locdatatype_t<long double>::get()
+{
+      return MPI_LONG_DOUBLE_INT;
+};
+
+template <typename T>
+inline MPI_Datatype get_mpi_locdatatype(const T&)
+{
+   return get_mpi_locdatatype_t<T>::get();
+};
+
+template <typename T>
+inline MPI_Datatype get_mpi_locdatatype(const T* const)
+{
+   return get_mpi_locdatatype_t<T>::get();
+};
+
+template <typename T>
+inline MPI_Datatype get_mpi_locdatatype(T*)
+{
+   return get_mpi_locdatatype_t<T>::get();
+};
 
 
 inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD)
 {
+   if( mpiComm == MPI_COMM_NULL )
+      return 0;
    int myrank;
    MPI_Comm_rank(mpiComm, &myrank);
    return myrank;
 }
 
-inline int PIPS_MPIgetSize(MPI_Comm mpiComm = MPI_COMM_WORLD)
-{
-   int mysize;
-   MPI_Comm_size(mpiComm, &mysize);
-   return mysize;
-}
-
 template <typename T>
-inline std::vector<std::pair<T, int>> PIPS_MPIminlocArray(const T* localmin, int length, MPI_Comm mpiComm = MPI_COMM_WORLD)
+inline std::vector<std::pair<T, int> > PIPS_MPIminlocArray(const T* localmin, int length, MPI_Comm mpiComm = MPI_COMM_WORLD)
 {
    if( length <= 0 )
-      return std::vector<std::pair<T, int>>();
+      return std::vector<std::pair<T, int> >();
 
    const int my_rank = PIPS_MPIgetRank(mpiComm);
-   std::vector<std::pair<T,int>> pairs(length);
+   std::vector<std::pair<T,int> > pairs(length);
 
    for(unsigned int i = 0; i < pairs.size(); ++i)
    {
@@ -411,13 +529,13 @@ inline std::vector<std::pair<T, int>> PIPS_MPIminlocArray(const T* localmin, int
 }
 
 template <typename T>
-inline std::vector<std::pair<T, int>> PIPS_MPIminlocArray(const std::vector<T>& localmin, MPI_Comm mpiComm = MPI_COMM_WORLD)
+inline std::vector<std::pair<T, int> > PIPS_MPIminlocArray(const std::vector<T>& localmin, MPI_Comm mpiComm = MPI_COMM_WORLD)
 {
    if( localmin.size() == 0 )
-      return std::vector<std::pair<T, int>>();
+      return std::vector<std::pair<T, int> >();
 
    const int my_rank = PIPS_MPIgetRank(mpiComm);
-   std::vector<std::pair<T,int>> pairs(localmin.size());
+   std::vector<std::pair<T,int> > pairs(localmin.size());
 
    for(unsigned int i = 0; i < pairs.size(); ++i)
    {
@@ -431,13 +549,13 @@ inline std::vector<std::pair<T, int>> PIPS_MPIminlocArray(const std::vector<T>& 
 }
 
 template <typename T>
-inline std::vector<std::pair<T, int>> PIPS_MPImaxlocArray(const T* localmax, int length, MPI_Comm mpiComm = MPI_COMM_WORLD)
+inline std::vector<std::pair<T, int> > PIPS_MPImaxlocArray(const T* localmax, int length, MPI_Comm mpiComm = MPI_COMM_WORLD)
 {
    if( length <= 0 )
-      return std::vector<std::pair<T, int>>();
+      return std::vector<std::pair<T, int> >();
 
    const int my_rank = PIPS_MPIgetRank(mpiComm);
-   std::vector<std::pair<T,int>> pairs(length);
+   std::vector<std::pair<T,int> > pairs(length);
 
    for(unsigned int i = 0; i < pairs.size(); ++i)
    {
@@ -451,13 +569,13 @@ inline std::vector<std::pair<T, int>> PIPS_MPImaxlocArray(const T* localmax, int
 }
 
 template <typename T>
-inline std::vector<std::pair<T, int>> PIPS_MPImaxlocArray(const std::vector<T>& localmax, MPI_Comm mpiComm = MPI_COMM_WORLD)
+inline std::vector<std::pair<T, int> > PIPS_MPImaxlocArray(const std::vector<T>& localmax, MPI_Comm mpiComm = MPI_COMM_WORLD)
 {
    if( localmax.size() == 0 )
-      return std::vector<std::pair<T, int>>();
+      return std::vector<std::pair<T, int> >();
 
    const int my_rank = PIPS_MPIgetRank(mpiComm);
-   std::vector<std::pair<T,int>> pairs(localmax.size());
+   std::vector<std::pair<T,int> > pairs(localmax.size());
 
    for(unsigned int i = 0; i < pairs.size(); ++i)
    {
@@ -503,10 +621,10 @@ void PIPS_MPIgetMinInPlace(T& min, MPI_Comm mpiComm = MPI_COMM_WORLD)
 template <typename T>
 inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD)
 {
-   // todo make one vec and + - val
-   const int max = PIPS_MPIgetMax(val, MPI_COMM_WORLD);;
-   const int min = PIPS_MPIgetMin(val, MPI_COMM_WORLD);
-   return (max == min);
+   std::vector<T> minmax{val, -val};
+   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
+
+   return (minmax[0] == -minmax[1]);
 }
 
 template <typename T>
@@ -670,6 +788,48 @@ inline void PIPS_MPIminArray(const std::vector<T>& source, std::vector<T>& dest,
       return;
 
    MPI_Allreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MIN, mpiComm = MPI_COMM_WORLD);
+}
+
+template <typename T>
+inline void PIPS_MPIallgather( const T* vec, int n_vec, int& n_res, T*& res, MPI_Comm mpiComm = MPI_COMM_WORLD )
+{
+   const int size = PIPS_MPIgetSize(mpiComm);
+   if( size > 1 )
+   {
+      std::vector<int> recieve_sizes( size );
+      std::vector<int> recieve_offsets( size );
+
+      MPI_Allgather( &n_vec, 1, MPI_INT, recieve_sizes.data(), 1, MPI_INT, mpiComm );
+
+      recieve_offsets[0] = 0;
+      for( int i = 1; i < size; ++i )
+         recieve_offsets[i] = recieve_offsets[i - 1] + recieve_sizes[i - 1];
+
+      n_res = recieve_offsets.back() + recieve_sizes.back();
+
+      res = new T[n_res];
+
+      MPI_Allgatherv(vec, n_vec, get_mpi_datatype(vec), res, recieve_sizes.data(), recieve_offsets.data(), get_mpi_datatype(res), mpiComm );
+   }
+   else
+   {
+      n_res = n_vec;
+      res = new T[n_res];
+      std::uninitialized_copy( vec, vec + n_vec, res );
+   }
+}
+
+inline std::string PIPS_MPIallgatherString( const std::string& str, MPI_Comm mpiComm = MPI_COMM_WORLD )
+{
+   const char* send = str.c_str();
+   char* res{};
+   int n_res{0};
+
+   PIPS_MPIallgather( send, str.size(), n_res, res, mpiComm );
+
+   std::string str_gathered( res, n_res );
+   delete[] res;
+   return str_gathered;
 }
 
 template <typename T>

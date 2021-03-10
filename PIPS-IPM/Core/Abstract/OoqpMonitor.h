@@ -5,7 +5,7 @@
 #ifndef OOQPMONITOR
 #define OOQPMONITOR
 #include <cassert>
-
+#include "pipsport.h"
 class Solver;
 class Data;
 class Variables;
@@ -17,25 +17,21 @@ class Residuals;
  */
 class OoqpMonitor {
 public:
-  OoqpMonitor * nextMonitor;
+  OoqpMonitor* nextMonitor{};
 
-  OoqpMonitor() { nextMonitor = 0; };
+  OoqpMonitor() = default;
+  virtual ~OoqpMonitor() = default;
 
-  virtual void doIt( Solver * solver, Data * data, Variables * vars,
-					 Residuals * resids,
+  virtual void doIt( const Solver * solver, const Data * data, const Variables * vars,
+					 const Residuals * resids,
 					 double alpha, double sigma,
 					 int i, double mu, 
                      int status_code,
 					 int level ) = 0;
 
-  virtual void doItPd( Solver * solver, Data * data, Variables * vars,
-                Residuals * resids,
-                double alpha_primal, double alpha_dual, double sigma,
-                int i, double mu,
-                     int status_code,
-                int level ) { assert(0 && "not implemented here"); };
-
-  virtual ~OoqpMonitor() {};
+  virtual void doItPd( const Solver* /*solver*/, const Data* /*data*/, const Variables* /*vars*/, const Residuals* /*resids*/,
+        double /*alpha_primal*/, double /*alpha_dual*/, double /*sigma*/, int /*i*/, double /*mu*/, int /*status_code*/,
+                int /*level*/ ) { assert(0 && "not implemented here"); };
 };  
 
 
@@ -48,12 +44,12 @@ public:
  */
 class OoqpSelfMonitor : public OoqpMonitor {
 public:
-  virtual void doIt( Solver * solver, Data * data, Variables * vars,
-					 Residuals * resids,
+  void doIt( const Solver * solver, const Data * data, const Variables * vars,
+					 const Residuals * resids,
 					 double alpha, double sigma,
 					 int i, double mu,
                      int status_code,
-					 int level );
+					 int level ) override;
 };
 
 #include "OoqpMonitorData.h"
@@ -69,12 +65,12 @@ protected:
   void * ctx;
 public:
   COoqpMonitor( DoItCFunc doItC_, void * ctx_ );
-  virtual void doIt( Solver * solver, Data * data, Variables * vars,
-					 Residuals * resids,
+  void doIt( const Solver * solver, const Data * data, const Variables * vars,
+					 const Residuals * resids,
 					 double alpha, double sigma,
 					 int i, double mu,
                      int status_code,
-					 int level );
+					 int level ) override;
 };
 
 

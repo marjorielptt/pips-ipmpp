@@ -3,6 +3,7 @@
 
 #include "QpGenResiduals.h"
 #include "StochVector_fwd.h"
+#include "StochVector.h"
 #include <vector>
 
 class sTree;
@@ -20,7 +21,7 @@ public:
   /**
    * Constructor
    */
-  sResiduals( sTree* tree,OoqpVector * rQ, 
+  sResiduals( OoqpVector * rQ,
 	      OoqpVector * rA, OoqpVector * rC, 
 	      OoqpVector * rz, 
 	      OoqpVector * rt, OoqpVector * rlambda, 
@@ -32,26 +33,24 @@ public:
 	      OoqpVector * iclow, double mclowGlobal, 
 	      OoqpVector * icupp, double mcuppGlobal );
   
-  sResiduals( sTree* tree,
-	      OoqpVector * ixlow_, OoqpVector * ixupp_,
-	      OoqpVector * iclow_, OoqpVector * icupp_ );
+  sResiduals( const sTree* tree, OoqpVector * ixlow_, OoqpVector * ixupp_, OoqpVector * iclow_, OoqpVector * icupp_ );
   
   sResiduals( const sResiduals& res );
 
-  sResiduals( const sResiduals& res,
-        OoqpVectorHandle ixlow_, OoqpVectorHandle ixupp_,
-        OoqpVectorHandle iclow_, OoqpVectorHandle icupp_ );
+  ~sResiduals() override;
 
-  virtual void sync();
- private:
+  void permuteVec0Entries( const std::vector<unsigned int>& perm, bool resids_only = false );
+  void permuteEqLinkingEntries( const std::vector<unsigned int>& perm );
+  void permuteIneqLinkingEntries( const std::vector<unsigned int>& perm, bool resids_only = false );
+
+  bool isRootNodeInSync() const;
+
+  void collapseHierarchicalStructure( const sData& data, const sTree* tree_hier, OoqpVectorHandle ixlow_, OoqpVectorHandle ixupp_, OoqpVectorHandle iclow_, OoqpVectorHandle icupp_);
+
   std::vector<sResiduals*> children;
+protected:
   void createChildren();
-  void destroyChildren();
   void AddChild(sResiduals* child);
-
-  
- protected:
-  sTree* stochNode;
 };
 
 #endif

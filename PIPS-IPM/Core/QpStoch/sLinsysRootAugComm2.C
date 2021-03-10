@@ -17,28 +17,36 @@
 #ifdef STOCH_TESTING
 extern double g_iterNumber;
 #endif
-extern int gInnerSCsolve;
-extern int gOuterSolve;
 
 sLinsysRootAugComm2::sLinsysRootAugComm2(sFactory * factory_, sData * prob_)
   : sLinsysRootComm2(factory_, prob_), CtDC(nullptr)
 { 
   prob_->getLocalSizes(locnx, locmy, locmz);
-  kkt = createKKT(prob_);
-  solver = createSolver(prob_, kkt);
+
+  problems_blocked[0].reset( createKKT(prob_) );
+  kkt = problems_blocked[0].get();
+
+  solvers_blocked[0].reset( createSolver(prob_, kkt) );
+  solver = solvers_blocked[0].get();
+
   redRhs = new SimpleVector(locnx+locmy+locmz);
 };
 
 sLinsysRootAugComm2::sLinsysRootAugComm2(sFactory* factory_,
+                sTree* tree_,
 			       sData* prob_,
 			       OoqpVector* dd_, 
 			       OoqpVector* dq_,
 			       OoqpVector* nomegaInv_,
 			       OoqpVector* rhs_)
-  : sLinsysRootComm2(factory_, prob_, dd_, dq_, nomegaInv_, rhs_), CtDC(nullptr)
+  : sLinsysRootComm2(factory_, tree_, prob_, dd_, dq_, nomegaInv_, rhs_), CtDC(nullptr)
 { 
-  kkt = createKKT(prob_);
-  solver = createSolver(prob_, kkt);
+  problems_blocked[0].reset( createKKT(prob_) );
+  kkt = problems_blocked[0].get();
+
+  solvers_blocked[0].reset( createSolver(prob_, kkt) );
+  solver = solvers_blocked[0].get();
+
   redRhs = new SimpleVector(locnx+locmy+locmz);
 };
 
@@ -123,14 +131,14 @@ void sLinsysRootAugComm2::solveReduced( sData *prob, SimpleVector& b)
   // r contains all the stuff -> solve for it
   ///////////////////////////////////////////////////////////////////////
 
-  if(gInnerSCsolve==0) {
+  if( innerSCSolve == 0 ) {
     // Option 1. - solve with the factors
     solver->Dsolve(r);
-  } else if(gInnerSCsolve==1) {
+  } else if( innerSCSolve == 1 ) {
     // Option 2 - solve with the factors and perform iter. ref.
     solveWithIterRef(prob, r);
   } else {
-    assert(gInnerSCsolve==2);
+    assert( innerSCSolve == 2 );
     // Option 3 - use the factors as preconditioner and apply BiCGStab
     solveWithBiCGStab(prob, r);
   }
@@ -150,7 +158,7 @@ void sLinsysRootAugComm2::solveReduced( sData *prob, SimpleVector& b)
     b3.componentDiv(*zDiag);
   }
 #ifdef TIMING
-  if(myRank==0 && gInnerSCsolve>=1)
+  if( myRank == 0 &&  innerSCSolve >= 1 )
     cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
 	 << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << endl;
 #endif
@@ -691,7 +699,7 @@ void sLinsysRootAugComm2::finalizeKKT(sData* prob, Variables* vars)
   stochNode->resMon.recFactTmLocal_start();
   stochNode->resMon.recSchurMultLocal_start();
 
-  DenseSymMatrix * kktd = (DenseSymMatrix*) kkt;
+  DenseSymMatrix * kktd = dynamic_cast<DenseSymMatrix*>(kkt);
   //alias for internal buffer of kkt
   double** dKkt = kktd->Mat();
  

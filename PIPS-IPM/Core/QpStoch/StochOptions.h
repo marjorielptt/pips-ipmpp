@@ -8,64 +8,77 @@
 #ifndef PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_
 #define PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_
 
-#include "Options.h"
+#include "QpGenOptions.h"
 #include "pipsport.h"
 
 #include <cassert>
-
+#include <vector>
+#include <ostream>
 /**
- * The getInstanceMethod must be specified in this BaseClasse.
+ * The getInstanceMethod must be specified in this BaseClass.
  * Defines default options for StochPIPS.
  */
 
-namespace pips_options
+
+enum SolverType
 {
-   void setOptions(std::string opt_file);
-   int getIntParameter(std::string identifier);
-   double getDoubleParameter(std::string identifier);
-   bool getBoolParameter(std::string identifier);
-
-class StochOptions : public Options
-{
-
-private:
-   friend void pips_options::setOptions(std::string opt_file);
-   friend int pips_options::getIntParameter(std::string identifier);
-   friend double pips_options::getDoubleParameter(std::string identifier);
-   friend bool pips_options::getBoolParameter(std::string identifier);
-
-   static StochOptions& getInstance()
-   {
-      static StochOptions opt;
-      return opt;
-   }
-
-   void setDefaults() override;
-   void setPresolveDefaults();
-   StochOptions();
-
-   virtual ~StochOptions() {};
+   SOLVER_NONE = 0, SOLVER_MA27 = 1, SOLVER_MA57 = 2, SOLVER_PARDISO = 3, SOLVER_MKL_PARDISO = 4, SOLVER_MUMPS = 5
 };
 
-   inline void setOptions(std::string opt_file)
-   {
-      return StochOptions::getInstance().fillOptionsFromFile(opt_file);
-   }
+enum SolverTypeDense
+{
+   SOLVER_DENSE_SYM_INDEF = 0, SOLVER_DENSE_SYM_INDEF_SADDLE_POINT = 1, SOLVER_DENSE_SYM_PSD = 2
+};
 
-   inline int getIntParameter(std::string identifier)
-   {
-      return StochOptions::getInstance().getIntParam(identifier);
-   }
+std::ostream& operator<<(std::ostream& os, const SolverType solver);
+std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver);
 
-   inline bool getBoolParameter(std::string identifier)
-   {
-      return StochOptions::getInstance().getBoolParam(identifier);
-   }
 
-   inline double getDoubleParameter(std::string identifier)
+namespace pips_options
+{
+   bool isSolverAvailable(SolverType solver);
+   SolverType getSolverRoot();
+   SolverType getSolverSubRoot();
+   SolverType getSolverLeaf();
+   SolverTypeDense getSolverDense();
+
+   void activateHierarchialApproach();
+
+   void setOptions(const std::string& opt_file);
+   void setIntParameter(const std::string& identifier, int value);
+   void setDoubleParameter(const std::string& identifier, double value);
+   void setBoolParameter(const std::string& identifier, bool value);
+
+   int getIntParameter(const std::string& identifier);
+   double getDoubleParameter(const std::string& identifier);
+   bool getBoolParameter(const std::string& identifier);
+
+   class StochOptions : public qpgen_options::QpGenOptions
    {
-      return StochOptions::getInstance().getDoubleParam(identifier);
-   }
+
+   private:
+      friend void setIntParameter(const std::string& identifier, int value);
+      friend void setDoubleParameter(const std::string& identifier, double value);
+      friend void setBoolParameter(const std::string& identifier, bool value);
+      friend void setOptions(const std::string& opt_file);
+      friend void activateHierarchialApproach();
+      friend int getIntParameter(const std::string& identifier);
+      friend double getDoubleParameter(const std::string& identifier);
+      friend bool getBoolParameter(const std::string& identifier);
+
+      static StochOptions& getInstance()
+      {
+         static StochOptions opt;
+         return opt;
+      }
+
+      void setHierarchical();
+      void setDefaults() override;
+      void setPresolveDefaults();
+      StochOptions();
+
+      ~StochOptions() override = default;
+   };
 }
 
 #endif /* PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_ */

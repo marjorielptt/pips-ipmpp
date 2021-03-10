@@ -3,6 +3,7 @@
 
 #include "QpGenVars.h"
 #include "OoqpVectorHandle.h"
+#include "StochVector.h"
 #include <vector>
 
 class QpGen;
@@ -12,13 +13,13 @@ class sTree;
 
 class sVars : public QpGenVars {
 public:
-  sVars( sTree* tree,
+  sVars( const sTree* tree,
 	 OoqpVector * ixlow_in, OoqpVector * ixupp_in,
 	 OoqpVector * iclow_in, OoqpVector * icupp_in);
 
   /** constructor in which the data and variable pointers are set to
       point to the given arguments */
-  sVars( sTree* tree,
+  sVars( const sTree* tree,
 	 OoqpVector * x_in, OoqpVector * s_in,
 	 OoqpVector * y_in, OoqpVector * z_in,
 	 OoqpVector * v_in, OoqpVector * gamma_in,
@@ -32,19 +33,26 @@ public:
 
   sVars(const sVars& vars);
 
-  sVars(const sVars& vars, OoqpVectorHandle ixlow_, OoqpVectorHandle ixupp_,
-        OoqpVectorHandle iclow_, OoqpVectorHandle icupp_);
-
   virtual ~sVars();
   
   bool isRootNodeInSync() const;
-  virtual void sync();
+
+  std::vector<sVars*> children;
+
+  void collapseHierarchicalStructure(const sData& hier_data, const sTree* stochNode, OoqpVectorHandle ixlow_, OoqpVectorHandle ixupp_,
+        OoqpVectorHandle iclow_, OoqpVectorHandle icupp_);
+
+  void permuteVec0Entries( const std::vector<unsigned int>& perm, bool vars_only = false );
+  void permuteEqLinkingEntries( const std::vector<unsigned int>& perm );
+  void permuteIneqLinkingEntries( const std::vector<unsigned int>& perm, bool vars_only = false );
+
+  void sync();
+
 protected:
   void createChildren();
-  std::vector<sVars*> children;
   void AddChild(sVars* child);
 
-  sTree* stochNode;
+  const sTree* stochNode;
 };
 #endif
 

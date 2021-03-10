@@ -11,25 +11,42 @@
 #include "DoubleMatrixTypes.h"
 #include "pipsport.h"
 
+#include <numeric>
 #include <algorithm>
 #include <cmath>
 
 StochIterateResourcesMonitor sTree::iterMon;
-
 int sTree::rankMe    =-1;
 int sTree::rankZeroW = 0;
 int sTree::rankPrcnd =-1;
 int sTree::numProcs  =-1;
 
-sTree::sTree()
-: commP2ZeroW(MPI_COMM_NULL), np(-1), IPMIterExecTIME(-1)
-{}
-
+sTree::sTree(const sTree& other) : commWrkrs{ other.commWrkrs },
+      myProcs( other.myProcs.begin(), other.myProcs.end() ),
+      myOldProcs( other.myOldProcs.begin(), other.myOldProcs.end() ),
+      commP2ZeroW{ other.commP2ZeroW },
+      N{ other.N },
+      MY{ other.MY },
+      MZ{ other.MZ },
+      MYL{ other.MYL },
+      MZL{ other.MZL },
+      np{ other.np },
+      IPMIterExecTIME{ other.IPMIterExecTIME },
+      is_hierarchical_root{ other.is_hierarchical_root },
+      is_hierarchical_inner_root{ other.is_hierarchical_inner_root },
+      is_hierarchical_inner_leaf{ other.is_hierarchical_inner_leaf }
+{
+   if( other.sub_root )
+      sub_root = other.sub_root->clone();
+   for( auto& child : other.children )
+      children.push_back( child->clone() );
+}
 
 sTree::~sTree() 
 {
-  for(size_t it=0; it<children.size(); it++)
+  for(size_t it = 0; it < children.size(); it++)
     delete children[it];
+  delete sub_root;
 }
 
 int sTree::myl() const
@@ -42,598 +59,230 @@ int sTree::mzl() const
    return -1;
 }
 
-void sTree::assignProcesses(MPI_Comm comm)
+bool sTree::distributedPreconditionerActive() const
 {
-  int size;
-  MPI_Comm_size(comm, &size);
-
-  vector<int> processes(size);
-  for(int p=0; p<size; p++)
-    processes[p]=p;
-
-  assignProcesses(comm, processes);
+   return ( rankZeroW != 0 ) && ( rankPrcnd != -1 ) &&
+         ( commP2ZeroW != MPI_COMM_NULL ) && ( rankMe != -1 );
 }
 
-#ifndef MIN
-#define MIN(a,b) ( (a>b) ? b : a )
-#endif
-
-void sTree::assignProcesses(MPI_Comm world, vector<int>& processes)
+void sTree::assignProcesses(MPI_Comm comm)
 {
-   int ierr;
-   commWrkrs = world;
+   assert( comm != MPI_COMM_NULL );
+   assert( !is_hierarchical_root );
+
+   const int world_size = PIPS_MPIgetSize(comm);
+   /* assign root node */
+   commWrkrs = MPI_COMM_WORLD;
+
+   std::vector<int> processes(world_size);
+   for( int p = 0; p < world_size; p++)
+      processes[p] = p;
    myProcs = processes;
 
-   const int n_procs = processes.size();
-
-   /* if we are at a leaf only one proc should be left */
-   if( children.size() == 0 )
-   {
-      assert( n_procs == 1 );
-      return;
-   }
-
-   /* if only one process is left anyway we just assign it to all children */
-   if( 1 == n_procs )
-   {
-      for( size_t c = 0; c < children.size(); c++)
-         children[c]->assignProcesses(world, processes);
-      return;
-   }
-
 #if 0
-   /* inactive but used to claculate loads that children would generate and then assign the processes */
+   /* inactive but used to calculate loads that children would generate and then assign the processes */
    vector<double> child_nodes_load( children.size() );
    for(size_t i = 0; i < children.size(); i++)
       child_nodes_load[i] = children[i]->processLoad();
 #endif
-
+   
+   const unsigned int n_procs = processes.size();
    //**** solve the assignment problem ****
-   vector<vector<int> > map_child_nodes_to_procs(children.size());
-   //  map_child_nodes_to_procs.resize(children.size());
-
-   const int n_children_per_process = children.size() / n_procs;
-   const int n_unassigned = children.size() % n_procs;
-
    /* too many MPI processes? */
-   if( n_children_per_process == 0 )
-   {
-      std::cout << "too many MPI processes! (max: " << children.size() << ")" << std::endl;
-      MPI_Abort(world, 1);
-   }
+   std::stringstream ss;
+   ss << "too many MPI processes! (max: " << children.size() << ")\n";
+   PIPS_MPIabortIf( n_procs > children.size(), ss.str() );
 
-   for( size_t i = 0; i < children.size(); i++)
-   {
-      map_child_nodes_to_procs[i].resize(1);
-      map_child_nodes_to_procs[i][0] = -1;
-   }
-
-
-   /* assign n_children_per_process + one left out node to the first n_unassigned processes */
-   size_t pos = 0;
-   for( int i = 0; i < n_procs; ++i )
-   {
-      const int n_assign_to_proc = ( i < n_unassigned ) ? n_children_per_process + 1 : n_children_per_process;
-
-      for( int j = 0; j < n_assign_to_proc; ++j )
-      {
-         assert( pos < children.size() );
-         map_child_nodes_to_procs[pos++][0] = i;
-      }
-   }
-
-   assert( pos == children.size() );
+   std::vector<unsigned int> map_child_nodes_to_procs;
+   mapChildrenToNSubTrees(map_child_nodes_to_procs, children.size(), n_procs);
 
 #ifndef NDEBUG
    for( size_t i = 0; i < children.size(); i++ )
-   {
-      assert( map_child_nodes_to_procs[i][0] != -1 );
-      assert( map_child_nodes_to_procs[i][0] < n_procs );
-   }
+      assert( map_child_nodes_to_procs[i] < n_procs );
 
    for( size_t i = 1; i < children.size(); i++ )
-      assert( map_child_nodes_to_procs[i - 1][0] <= map_child_nodes_to_procs[i][0] );
+      assert( map_child_nodes_to_procs[i - 1] <= map_child_nodes_to_procs[i] );
 
    std::vector<size_t> load_per_proc(n_procs, 0);
    for( size_t i = 0; i < children.size(); ++i )
-      load_per_proc[ map_child_nodes_to_procs[i][0] ]++;
+      load_per_proc[ map_child_nodes_to_procs[i] ]++;
 
    const size_t max_load = *std::max_element(load_per_proc.begin(), load_per_proc.end());
    const size_t min_load = *std::min_element(load_per_proc.begin(), load_per_proc.end());
    assert( max_load == min_load || max_load == min_load + 1 );
 #endif
 
-   MPI_Group mpiWorldGroup;
-   ierr = MPI_Comm_group(commWrkrs, &mpiWorldGroup);
-   assert(ierr == MPI_SUCCESS);
    for( size_t i = 0; i < children.size(); i++ )
    {
-     const int n_ranks_4_this_child = map_child_nodes_to_procs[i].size();
-     int* ranksToKeep = new int[n_ranks_4_this_child];
-
-     bool isChildInThisProcess = false;
-
-     for( int proc = 0; proc < n_ranks_4_this_child; proc++ )
-     {
-        ranksToKeep[proc] = map_child_nodes_to_procs[i][proc];
-        if( rankMe == ranksToKeep[proc] )
-           isChildInThisProcess = true;
-     }
-
-     vector<int> childRanks(n_ranks_4_this_child);
-     for( int c = 0; c < n_ranks_4_this_child; c++ )
-        childRanks[c] = ranksToKeep[c];
-
-     if( isChildInThisProcess )
-     {
-        if( n_ranks_4_this_child == 1 )
-        {
-           children[i]->assignProcesses(MPI_COMM_SELF, childRanks);
-        }
-        else
-        {
-           //create the communicator this child should use
-           MPI_Comm childComm;
-           MPI_Group childGroup;
-           ierr = MPI_Group_incl(mpiWorldGroup, n_ranks_4_this_child, ranksToKeep,
-                 &childGroup);
-           assert( ierr == MPI_SUCCESS );
-
-           ierr = MPI_Comm_create(commWrkrs, childGroup, &childComm);
-           assert( ierr == MPI_SUCCESS );
-           MPI_Group_free(&childGroup);
-
-           //!log printf("----Node [%d] is on proc [%d]\n", i, rankMe);fflush(stdout);
-           children[i]->assignProcesses(childComm, childRanks);
-        }
-     }
-     else
-     {  //this Child was not assigned to this MPI process
-        //!log printf("---Node [%d] not on  proc [%d] \n", i, rankMe);fflush(stdout);
-        // continue solving the assignment problem so that
-        // each node knows the CPUs the other nodes are on.
-
-        children[i]->assignProcesses(MPI_COMM_NULL, childRanks);
-     }
-
-     delete[] ranksToKeep;
-  }
-
-  MPI_Group_free(&mpiWorldGroup);
+      children[i]->myProcs.clear();
+      children[i]->myProcs.push_back( map_child_nodes_to_procs[i] );
+      assert( rankMe >= 0 );
+      if( static_cast<unsigned int>(rankMe) == map_child_nodes_to_procs[i] )
+         children[i]->commWrkrs = MPI_COMM_SELF;
+      else
+         children[i]->commWrkrs = MPI_COMM_NULL;
+   }
 }
-
 
 double sTree::processLoad() const
 {
+   assert( !is_hierarchical_root );
   //! need a recursive and also a collective call
-  if (IPMIterExecTIME<0.0)
-    //return (NNZQ+NNZA+NNZB+NNZC+NNZD + N+MY+MZ)/1000.0;
-    return (N+MY+MZ)/1000;
+  if( IPMIterExecTIME < 0.0 )
+     //return (NNZQ+NNZA+NNZB+NNZC+NNZD + N+MY+MZ)/1000.0;
+     return (N + MY + MZ) / 1000.0;
   return IPMIterExecTIME;
 }
 
-void sTree::GetGlobalSizes(long long& NOut, long long& MYOut, long long& MZOut)
+void sTree::getGlobalSizes(long long& n, long long& my, long long& mz) const
 {
-  NOut=N; MYOut=MY; MZOut=MZ;
+   n = N; my = MY; mz = MZ;
 }
 
-/*void sTree::GetLocalSizes(int& nOut, int& myOut, int& mzOut)
+void sTree::getGlobalSizes(long long& n, long long& my, long long& myl, long long& mz, long long& mzl) const
 {
-  nOut=nx(); myOut=my(); mzOut=mz();
+   n = N; my = MY; mz = MZ; myl = MYL, mzl = MZL;
 }
-*/
-int sTree::innerSize(int which)
+
+int sTree::innerSize(int which) const
 {
+   assert( false );
   if(which==0) return nx();
   if(which==1) return my();
   assert(which==2);
   return mz();
 }
 
-void sTree::syncPrimalVector(StochVector& stVec)
+StochVector* sTree::newPrimalVector(bool empty) const
 {
-  //syncStochVector(stVec,0);
-  syncStochVector(stVec);
-}
+   if( commWrkrs == MPI_COMM_NULL )
+      return new StochDummyVector();
 
-void sTree::syncDualYVector(StochVector& stVec)
-{
-  //syncStochVector(stVec,1);
-  syncStochVector(stVec);
-}
+   StochVector* x{};
+   if( !sub_root )
+   {
+      x = new StochVector( empty ? 0 : nx(), commWrkrs);
 
-void sTree::syncDualZVector(StochVector& stVec)
-{
-  syncStochVector(stVec);//,2);
-}
-
-void sTree::syncStochSymMatrix(StochSymMatrix& mat) 
-{
-  int syncChildren=0;
-  char* marked4Del = new char[children.size()];
-
-  assert(false && "Code needs update to Sync also the Hessian bordering blocks");
-
-  for(size_t it=0; it<children.size(); it++) {
-    marked4Del[it]=0;
-    
-    int syncNeeded; int sending; int partner; 
-    children[it]->getSyncInfo(rankMe, syncNeeded, sending, partner);
-    if(syncNeeded) {
-      syncChildren = 1;
-      if(sending) {
-
-	marked4Del[it]=1;
-
-	int dims[3];
-	dims[0] = mat.children[it]->diag->size();
-	dims[1] = mat.children[it]->diag->getStorageRef().numberOfNonZeros();
-	dims[2] = mat.children[it]->n;
-
-	MPI_Send(dims, 3, MPI_INT, partner, children[it]->id(), MPI_COMM_WORLD);
-	
-	MPI_Send(mat.children[it]->diag->krowM(), dims[0]+1, MPI_INT, partner, 
-		 2*children[it]->id(), MPI_COMM_WORLD);
-	MPI_Send(mat.children[it]->diag->jcolM(), dims[1], MPI_INT, partner, 
-		 3*children[it]->id(), MPI_COMM_WORLD);
-	MPI_Send(mat.children[it]->diag->M(), dims[1], MPI_DOUBLE, partner,
-		 4*children[it]->id(), MPI_COMM_WORLD);
-	
-      } else {
-	//receiving
-	int dims[3]; MPI_Status status;
-
-#ifndef NDEBUG
-	const int ierr = MPI_Recv(dims, 3, MPI_INT, partner, children[it]->id(), MPI_COMM_WORLD, &status);
-	assert(ierr == MPI_SUCCESS);
-#else
-	(void) MPI_Recv(dims, 3, MPI_INT, partner, children[it]->id(), MPI_COMM_WORLD, &status);
-#endif
-
-	if(mat.children.size() == children.size()) {
-	  delete mat.children[it];
-	  mat.children[it] = new StochSymMatrix(children[it]->id(), dims[2], dims[0], dims[1],
-						children[it]->commWrkrs);
-	} else {
-	  assert(mat.children.size()==it);
-	  mat.AddChild( new StochSymMatrix(children[it]->id(), dims[2], dims[0], dims[1],
-					   children[it]->commWrkrs) );
-	}
-
-	MPI_Recv(mat.children[it]->diag->krowM(), dims[0]+1, MPI_INT, partner, 
-		 2*children[it]->id(), MPI_COMM_WORLD, &status);
-	MPI_Recv(mat.children[it]->diag->jcolM(), dims[1], MPI_INT, partner,
-		 3*children[it]->id(), MPI_COMM_WORLD, &status);
-	MPI_Recv(mat.children[it]->diag->M(), dims[1], MPI_DOUBLE, partner,
-		 4*children[it]->id(), MPI_COMM_WORLD, &status);
+      for(size_t it = 0; it < children.size(); it++)
+      {
+         StochVector* child = children[it]->newPrimalVector(empty);
+         x->AddChild(child);
       }
-    }
-  }
-  if(syncChildren)
-    for(size_t it=0; it<children.size(); it++) {
-      assert(mat.children.size()==children.size());
-      children[it]->syncStochSymMatrix(*mat.children[it]);
-    }
-
-  //delete the children marked for deletion
-  for(size_t it=0; it<children.size(); it++) {
-    if( marked4Del[it]==1) {
-      delete mat.children[it];
-      mat.children[it] = new StochSymDummyMatrix(children[it]->id());
-      //printf(">>>>>>>>>> id %d deleted -> dummy\n", children[it]->id());
-    }
-  }
-  delete[] marked4Del;
-}
-
-
-void sTree::syncStochGenMatrix(StochGenMatrix& mat) 
-{
-  int syncChildren=0;
-  char* marked4Del = new char[children.size()];
-
-  for(size_t it=0; it<children.size(); it++) {
-    marked4Del[it]=0;
-    
-    int syncNeeded; int sending; int partner; 
-    children[it]->getSyncInfo(rankMe, syncNeeded, sending, partner);
-    if(syncNeeded) {
-      syncChildren = 1;
-      if(sending) {
-
-	marked4Del[it]=1;
-
-	int dims[8];
-	mat.children[it]->Amat->getSize(*dims, *(dims+1));
-	dims[2] = mat.children[it]->Amat->getStorageRef().numberOfNonZeros();
-	mat.children[it]->Bmat->getSize(*(dims+3), *(dims+4));
-	dims[5] = mat.children[it]->Bmat->getStorageRef().numberOfNonZeros();
-	dims[6] = mat.children[it]->n; dims[7] = mat.children[it]->m;
-
-	assert(dims[0]==dims[3]);
-	MPI_Send(dims, 6, MPI_INT, partner, children[it]->id(), MPI_COMM_WORLD);
-	
-	MPI_Send(mat.children[it]->Amat->krowM(), dims[0]+1, MPI_INT, partner, 
-		 2*children[it]->id(), MPI_COMM_WORLD);
-	MPI_Send(mat.children[it]->Amat->jcolM(), dims[2], MPI_INT, partner, 
-		 3*children[it]->id(), MPI_COMM_WORLD);
-	MPI_Send(mat.children[it]->Amat->M(), dims[2], MPI_DOUBLE, partner,
-		 4*children[it]->id(), MPI_COMM_WORLD);
-
-	MPI_Send(mat.children[it]->Bmat->krowM(), dims[3]+1, MPI_INT, partner, 
-		 5*children[it]->id(), MPI_COMM_WORLD);
-	MPI_Send(mat.children[it]->Bmat->jcolM(), dims[5], MPI_INT, partner,
-		 6*children[it]->id(), MPI_COMM_WORLD);
-	MPI_Send(mat.children[it]->Bmat->M(), dims[5], MPI_DOUBLE, partner,
-		 7*children[it]->id(), MPI_COMM_WORLD);
-      } else {
-	//receiving
-	int dims[8]; MPI_Status status;
-
-#ifndef NDEBUG
-	const int ierr = MPI_Recv(dims, 8, MPI_INT, partner, children[it]->id(), MPI_COMM_WORLD, &status);
-   assert(ierr == MPI_SUCCESS);
-#else
-   (void) MPI_Recv(dims, 8, MPI_INT, partner, children[it]->id(), MPI_COMM_WORLD, &status);
-#endif
-
-	assert(dims[0]==dims[3]);
-
-	if(mat.children.size() == children.size()) {
-	  delete mat.children[it];
-	  mat.children[it] = new StochGenMatrix(children[it]->id(), dims[6], dims[7], 
-						dims[0], dims[1], dims[2],
-						dims[3], dims[4], dims[5],
-						children[it]->commWrkrs);
-	} else {
-	  assert(mat.children.size()==it);
-	  mat.AddChild( new StochGenMatrix(children[it]->id(), dims[6], dims[7], 
-					   dims[0], dims[1], dims[2],
-					   dims[3], dims[4], dims[5],
-					   children[it]->commWrkrs) );
-	}
-
-	MPI_Recv(mat.children[it]->Amat->krowM(), dims[0]+1, MPI_INT, partner, 
-		 2*children[it]->id(), MPI_COMM_WORLD, &status);
-	MPI_Recv(mat.children[it]->Amat->jcolM(), dims[2], MPI_INT, partner,
-		 3*children[it]->id(), MPI_COMM_WORLD, &status);
-	MPI_Recv(mat.children[it]->Amat->M(), dims[2], MPI_DOUBLE, partner,
-		 4*children[it]->id(), MPI_COMM_WORLD, &status);
-
-	MPI_Recv(mat.children[it]->Bmat->krowM(), dims[3]+1, MPI_INT, partner, 
-		 5*children[it]->id(), MPI_COMM_WORLD, &status);
-	MPI_Recv(mat.children[it]->Bmat->jcolM(), dims[5], MPI_INT, partner,
-		 6*children[it]->id(), MPI_COMM_WORLD, &status);
-	MPI_Recv(mat.children[it]->Bmat->M(), dims[5], MPI_DOUBLE, partner,
-		 7*children[it]->id(), MPI_COMM_WORLD, &status);
+   }
+   else
+   {
+      assert( children.size() == 0 );
+      if( sub_root->commWrkrs == MPI_COMM_NULL )
+         x = new StochDummyVector();
+      else
+      {
+         StochVector* x_vec = sub_root->newPrimalVector(empty);
+         x = new StochVector( x_vec, nullptr, commWrkrs );
+         x_vec->parent = x;
       }
-    }
-  }
-  if(syncChildren)
-    for(size_t it=0; it<children.size(); it++) {
-      assert(mat.children.size()==children.size());
-      children[it]->syncStochGenMatrix(*mat.children[it]);
-    }
+   }
 
-  //delete the children marked for deletion
-  for(size_t it=0; it<children.size(); it++) {
-    if( marked4Del[it]==1) {
-      delete mat.children[it];
-      mat.children[it] = new StochGenDummyMatrix(children[it]->id());
-    }
-  }
-  delete[] marked4Del;
+   return x;
 }
 
-void sTree::syncStochVector(StochVector& stVec)
+StochVector* sTree::newDualYVector(bool empty) const
 {
-  int syncChildren=0;
+   if( commWrkrs == MPI_COMM_NULL )
+      return new StochDummyVector();
 
-  char* marked4Del = new char[children.size()];
-  for(size_t it=0; it<children.size(); it++) {
-    marked4Del[it] = 0;
+   StochVector* y{};
+   const int yl = (np == -1) ? myl() : -1;
 
-    int syncNeeded; int sending; int partner; 
-    children[it]->getSyncInfo(rankMe, syncNeeded, sending, partner);
-    if(syncNeeded) {
-      syncChildren = 1;
-      if(sending) {
-	// this child needs to be deleted
-	marked4Del[it] = 1;
-	
-	SimpleVector* vec = (SimpleVector*)stVec.children[it]->vec;
-	int        dim = vec->length();
-	double* buffer = vec->elements();
+   if( !sub_root )
+   {
+      y = new StochVector(empty ? std::min(0, my()) : my(),
+            empty ? std::min(yl, 0) : yl, commWrkrs);
 
-	//send the dimension
-	MPI_Send(&dim, 1, MPI_INT, partner, children[it]->id(), MPI_COMM_WORLD);
-	//printf("send %d\n", dim);
-	if(dim>0) {
-	  //send
-
-#ifndef NDEBUG
-	  const int ierr = MPI_Send(buffer, dim, MPI_DOUBLE, partner, children[it]->id(), MPI_COMM_WORLD);
-	  assert(ierr == MPI_SUCCESS);
-#else
-	  (void) MPI_Send(buffer, dim, MPI_DOUBLE, partner, children[it]->id(), MPI_COMM_WORLD);
-#endif
-	} else { /*printf("zero length vector, NO actual SYNC\n");*/ }
-	
-	
-      } else {
-	//receive
-	int dim; MPI_Status status;
-	MPI_Recv(&dim, 1, MPI_INT, partner, children[it]->id(), MPI_COMM_WORLD, &status);
-	//printf("children size: old=%d new=%d\n",
-	//stVec.children.size(), children.size());
-	//printf("recv %d\n", dim);
-	double* buffer;
-	if(stVec.children.size() == children.size()) {
-	  assert(stVec.children[it]->isKindOf(kStochDummy));
-	  delete stVec.children[it];
-	  
-	  stVec.children[it] = new StochVector(dim, children[it]->commWrkrs);
-	  stVec.children[it]->parent = &stVec;
-	  buffer = ((SimpleVector*)stVec.children[it]->vec)->elements();
-	} else { //children will be added one by one to stVec (it has
-		 //no children)
-	  assert(stVec.children.size()==it);
-
-	  stVec.AddChild(new StochVector(dim, children[it]->commWrkrs));
-	  buffer = ((SimpleVector*)stVec.children[stVec.children.size()-1]->vec)->elements();
-	}
-	//do nothing for the stoch empty vectors
-	if( dim > 0 ) {
-#ifndef NDEBUG
-	  const int ierr = MPI_Recv(buffer, dim, MPI_DOUBLE, partner, children[it]->id(), MPI_COMM_WORLD, &status);
-	  assert(ierr == MPI_SUCCESS);
-#else
-	  (void) MPI_Recv(buffer, dim, MPI_DOUBLE, partner, children[it]->id(), MPI_COMM_WORLD, &status);
-#endif
-
-	} else { /*printf("zero length vector, NO SYNC\n");*/ }
+      for(size_t it = 0; it < children.size(); it++)
+      {
+         StochVector* child = children[it]->newDualYVector(empty);
+         y->AddChild(child);
       }
-    } else {
-      //printf("CPU[%d] Nod[%d] sync NOT NEEDED\n", rankMe, children[it]->id());
-    }  
-  }
+   }
+   else
+   {
+      assert( children.size() == 0 );
 
+      if( sub_root->commWrkrs == MPI_COMM_NULL )
+         y = new StochDummyVector();
+      else
+      {
+         StochVector* y_vec = sub_root->newDualYVector( empty );
+         assert( yl == -1 );
 
-  if(syncChildren)
-    for(size_t it=0; it<children.size(); it++) {
-      assert(stVec.children.size()==children.size());
-      children[it]->syncStochVector(*stVec.children[it]);
-    }
-
-  //delete the children marked for deletion
-  for(size_t it=0; it<children.size(); it++) {
-    if( marked4Del[it]==1) {
-      delete stVec.children[it];
-      stVec.children[it] = new StochDummyVector();
-    }
-  }
-
-  delete[] marked4Del;
+         y = new StochVector( y_vec, nullptr, commWrkrs );
+         y_vec->parent = y;
+      }
+   }
+   return y;
 }
 
-StochVector* sTree::newPrimalVector() const
+StochVector* sTree::newDualZVector(bool empty) const
 {
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
+   if( commWrkrs == MPI_COMM_NULL )
+      return new StochDummyVector();
 
-  StochVector* x = new StochVector(nx(), commWrkrs);
-  assert(x!=nullptr);
+   StochVector* z{};
+   const int zl = (np == -1) ? mzl() : -1;
 
-  for(size_t it=0; it<children.size(); it++) {
-    StochVector* child = children[it]->newPrimalVector();
-    x->AddChild(child);
-  }
-  return x;
+   if( !sub_root )
+   {
+
+      z = new StochVector( empty ? std::min(mz(), 0) : mz(), empty ? std::min(zl, 0) : zl, commWrkrs);
+      for( size_t it = 0; it < children.size(); it++)
+      {
+         StochVector* child = children[it]->newDualZVector(empty);
+         z->AddChild(child);
+      }
+   }
+   else
+   {
+      assert( children.size() == 0 );
+      if( sub_root->commWrkrs == MPI_COMM_NULL )
+         z = new StochDummyVector();
+      else
+      {
+         StochVector* z_vec = sub_root->newDualZVector(empty);
+         assert( zl == -1 );
+
+         z = new StochVector( z_vec, nullptr, commWrkrs );
+         z_vec->parent = z;
+      }
+   }
+
+   return z;
 }
 
-StochVector* sTree::newDualYVector() const
+StochVector* sTree::newRhs() const
 {
   //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
+  if( commWrkrs == MPI_COMM_NULL )
     return new StochDummyVector();
 
-  //length of linking part
-  int yl = (np == -1) ? myl() : -1;
+  StochVector* rhs{};
+  if( !sub_root )
+  {
+     int locmyl = (np == -1) ? myl() : 0;
+     int locmzl = (np == -1) ? mzl() : 0;
 
-  StochVector* y = new StochVector(my(), yl, commWrkrs, -1);
+     locmyl = std::max(locmyl, 0);
+     locmzl = std::max(locmzl, 0);
 
-  for(size_t it=0; it<children.size(); it++) {
-    StochVector* child = children[it]->newDualYVector();
-    y->AddChild(child);
+     rhs = new StochVector(nx() + std::max(my(), 0) + std::max(mz(), 0) + locmyl + locmzl, commWrkrs);
+
+     for(size_t it = 0; it < children.size(); it++)
+     {
+        StochVector* child = children[it]->newRhs();
+        rhs->AddChild(child);
+     }
   }
-  return y;
-}
-
-StochVector* sTree::newDualZVector() const
-{
-  //is this node a dead-end for this process?
-  if(commWrkrs == MPI_COMM_NULL)
-    return new StochDummyVector();
-
-  //length of linking part
-
-  int zl = (np == -1) ? mzl() : -1;
-
-  StochVector* z = new StochVector(mz(), zl, commWrkrs, -1);
-
-  for(size_t it=0; it<children.size(); it++) {
-    StochVector* child = children[it]->newDualZVector();
-    z->AddChild(child);
-  }
-  return z;
-}
-
-
-StochVector* sTree::newPrimalVectorEmpty() const
-{
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
-
-  StochVector* x = new StochVector(0, commWrkrs);
-
-  for(size_t it=0; it<children.size(); it++) {
-    StochVector* child = children[it]->newPrimalVector();
-    x->AddChild(child);
-  }
-  return x;
-}
-
-StochVector* sTree::newDualYVectorEmpty() const
-{
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
-
-  StochVector* y = new StochVector(0, commWrkrs);
-
-  for(size_t it = 0; it < children.size(); it++) {
-    StochVector* child = children[it]->newDualYVector();
-    y->AddChild(child);
-  }
-  return y;
-}
-
-StochVector* sTree::newDualZVectorEmpty() const
-{
-  //is this node a dead-end for this process?
-  if(commWrkrs == MPI_COMM_NULL)
-    return new StochDummyVector();
-
-  StochVector* z = new StochVector(0, commWrkrs);
-
-  for(size_t it = 0; it < children.size(); it++) {
-    StochVector* child = children[it]->newDualZVector();
-    z->AddChild(child);
-  }
-  return z;
-}
-
-
-StochVector* sTree::newRhs()
-{
-  //is this node a dead-end for this process?
-  if(commWrkrs==MPI_COMM_NULL)
-    return new StochDummyVector();
-
-  int locmyl = (np == -1) ? myl() : 0;
-  int locmzl = (np == -1) ? mzl() : 0;
-
-  locmyl = max(locmyl, 0);
-  locmzl = max(locmzl, 0);
-
-  StochVector* rhs = new StochVector(nx() + my() + mz() + locmyl + locmzl, commWrkrs);
-
-  for(size_t it=0; it<children.size(); it++) {
-    StochVector* child = children[it]->newRhs();
-    rhs->AddChild(child);
-  }
+  else
+     rhs = sub_root->newRhs();
 
   return rhs;
 }
@@ -665,7 +314,7 @@ void sTree::stopNodeMonitors()
   resMon.computeTotal();
 }
 
-void sTree::toMonitorsList(list<NodeExecEntry>& lstExecTm)
+void sTree::toMonitorsList(std::list<NodeExecEntry>& lstExecTm)
 {
   lstExecTm.push_back(resMon.eTotal);
 
@@ -673,7 +322,7 @@ void sTree::toMonitorsList(list<NodeExecEntry>& lstExecTm)
     children[i]->toMonitorsList(lstExecTm);
 }
 
-void sTree::fromMonitorsList(list<NodeExecEntry>& lstExecTm)
+void sTree::fromMonitorsList(std::list<NodeExecEntry>& lstExecTm)
 {
   resMon.eTotal = lstExecTm.front();
   lstExecTm.pop_front();
@@ -682,10 +331,10 @@ void sTree::fromMonitorsList(list<NodeExecEntry>& lstExecTm)
     children[i]->fromMonitorsList(lstExecTm);
 }
 
-void sTree::syncMonitoringData(vector<double>& vCPUTotal)
+void sTree::syncMonitoringData(std::vector<double>& vCPUTotal)
 {
 
-  list<NodeExecEntry> lstExecTm;
+  std::list<NodeExecEntry> lstExecTm;
   this->toMonitorsList(lstExecTm);
 
   int noNodes = lstExecTm.size(); 
@@ -694,7 +343,7 @@ void sTree::syncMonitoringData(vector<double>& vCPUTotal)
   double* recvBuf = new double[noNodes+nCPUs];
   double* sendBuf = new double[noNodes+nCPUs];
   
-  list<NodeExecEntry>::iterator iter = lstExecTm.begin();
+  std::list<NodeExecEntry>::iterator iter = lstExecTm.begin();
   for(int it=0; it<noNodes; it++) { sendBuf[it] = iter->tmChildren; iter++; }
   for(int it=noNodes; it<noNodes+nCPUs; it++) sendBuf[it] = vCPUTotal[it-noNodes];
 
@@ -733,7 +382,7 @@ bool sTree::balanceLoad()
   computeNodeTotal();
 
   int nCPUs; MPI_Comm_size(commWrkrs, &nCPUs);
-  vector<double> cpuExecTm(nCPUs, 0.0);
+  std::vector<double> cpuExecTm(nCPUs, 0.0);
   cpuExecTm[rankMe] = this->IPMIterExecTIME;
 
   //if(sleepFlag && rankMe==1) {cpuExecTm[1] += 4.0;}
@@ -760,7 +409,7 @@ bool sTree::balanceLoad()
 
   if(maxLoad<1.0) return 0;
 
-  double balance = max(maxLoad/total*nCPUs, total/nCPUs/minLoad);
+  double balance = std::max(maxLoad/total*nCPUs, total/nCPUs/minLoad);
   if(balance<1.3) { //it is OK, no balancing
 
     //decide if balancing is needed due to the 'fat' nodes
@@ -790,7 +439,7 @@ bool sTree::balanceLoad()
 
   cpuExecTm.clear();
 
-  vector<int> ranks(nCPUs);
+  std::vector<int> ranks(nCPUs);
   for(int i=0; i<nCPUs; i++) ranks[i]=i; 
   assignProcesses(MPI_COMM_WORLD, ranks);
   return 1;
@@ -802,9 +451,9 @@ bool sTree::balanceLoad()
 void sTree::getSyncInfo(int rank, int& syncNeeded, int& sendOrRecv, int& toFromCPU )
 {
   // was this node previously assigned to cpu 'rank'?
-  int  wasAssigned=isInVector(rank, myOldProcs);
+  int wasAssigned = isInVector(rank, myOldProcs);
   // is currently assigned to cpu 'rank'?
-  int  isAssigned=isInVector(rank, myProcs);
+  int isAssigned = isInVector(rank, myProcs);
 
   //if(0==wasAssigned && 0==isAssigned) return;
   //if(1==wasAssigned && 1==isAssigned) return;
@@ -825,13 +474,6 @@ void sTree::getSyncInfo(int rank, int& syncNeeded, int& sendOrRecv, int& toFromC
   }
 }
 
-int sTree::isInVector(int elem, const vector<int>& vec)
-{
-  for(size_t i=0; i<vec.size(); i++)
-    if(elem==vec[i]) return 1;
-  return 0;
-}
-
 void sTree::computeNodeTotal()
 {
   if(0==children.size())
@@ -849,178 +491,93 @@ void sTree::computeNodeTotal()
 
 void sTree::saveCurrentCPUState()
 {
-  myOldMpiComm = commWrkrs;
   myOldProcs = myProcs;
 
   for(size_t i=0; i<children.size(); i++)
     children[i]->saveCurrentCPUState();
 }
 
-#ifdef DEADCODE // STOCH_TESTING
-void sTree::displayProcessInfo(int rank)
+
+void sTree::printProcessTree() const
 {
-  char szTab[5000];
-  for(int i=0; i<5000; i++) szTab[i]='\0';
-  if(rankMe==rank)
-    displayProcessInfo(szTab);
+   if( rankMe != 0 )
+      return;
+
+   std::cout << "Process Tree:\n\n";
+
+   std::cout << "[ " << myProcs.front() << "-" << myProcs.back() << " ]\n\n";
+
+   std::vector<sTree*> queue;
+   queue.insert(queue.end(), children.begin(), children.end() );
+
+   int curr_size = children.size();
+   int count = 0;
+   while( !queue.empty() )
+   {
+      const auto& child = queue.front();
+      if( child->myProcs.size() > 1 )
+         std::cout << "[ " << child->myProcs.front() << "-" << child->myProcs.back() << " ]\t";
+      else if( child->sub_root && child->sub_root->myProcs.size() > 1 )
+         std::cout << "[ " << child->sub_root->myProcs.front() << "-" << child->sub_root->myProcs.back() << " ]\t";
+
+      if( child->sub_root )
+         queue.insert(queue.end(), child->sub_root->children.begin(), child->sub_root->children.end() );
+      else
+         queue.insert(queue.end(), child->children.begin(), child->children.end() );
+
+      queue.erase(queue.begin());
+      ++count;
+      if( count == curr_size )
+      {
+         curr_size = queue.size();
+         count = 0;
+         std::cout << "\n\n";
+      }
+   }
 }
 
-void sTree::displayProcessInfo(char* tab)
+void sTree::mapChildrenToNSubTrees( std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children, unsigned int n_subtrees )
 {
-  printf("%sNode[%d] -> Procs", tab, id());
-  for(size_t i=0; i<myProcs.size(); i++) {
-    printf("%4d ", myProcs[i]);
-  }
-  printf("\n");
+   assert( n_subtrees <= n_children );
+   map_child_to_sub_tree.clear();
+   map_child_to_sub_tree.reserve(n_children);
 
-  int len=strlen(tab);
-  tab[len] = tab[len+1] = tab[len+2] = tab[len+3] = ' ';
+   if( n_subtrees == 0 )
+      return;
 
-  for(size_t i=0; i<children.size(); i++)
-    children[i]->displayProcessInfo(tab);
+   const unsigned int everyone_gets = std::floor(n_children / n_subtrees);
+   const unsigned int n_leftovers = n_children % n_subtrees;
 
-  tab[len]= '\0';
+   std::vector<unsigned int> children_per_tree( n_subtrees, everyone_gets );
+
+   if( n_leftovers > 0 )
+   {
+      const unsigned int free_in_leftover_row = n_subtrees - n_leftovers;
+
+      const unsigned int free_after_each_leftover = std::floor(free_in_leftover_row / n_leftovers);
+      const unsigned int additional_frees = free_in_leftover_row % n_leftovers;
+
+      unsigned int additional_frees_assigned = 0;
+      for( unsigned int i = 0; i < n_subtrees; i += free_after_each_leftover )
+      {
+         ++children_per_tree[i];
+         ++i;
+
+         if( additional_frees != additional_frees_assigned )
+         {
+            ++i;
+            ++additional_frees_assigned;
+         }
+      }
+      assert( additional_frees_assigned == additional_frees );
+   }
+
+   assert( std::accumulate( children_per_tree.begin(), children_per_tree.end(),
+         decltype(children_per_tree)::value_type(0) ) == n_children );
+
+   for( unsigned int i = 0; i < children_per_tree.size(); ++i )
+   {
+      for( unsigned int j = 0; j < children_per_tree[i]; ++j )
+         map_child_to_sub_tree.push_back( i );
+   }
 }
-
-void sTree::displayVectorVsTreeStructure(StochVector& stVec, int rank)
-{
-  char szTab[5000];
-  for(int i=0; i<5000; i++) szTab[i]='\0';
- 
-  if(rankMe==rank)
-    displayVectorVsTreeStructure(stVec, rankMe, szTab);
-}
-
-void sTree::displayVectorVsTreeStructure(StochVector& stVec, int myRank, char* tab)
-{
-  char szType[50];
-  if(stVec.isKindOf(kStochVector)) sprintf(szType, "stoch sz%d", stVec.vec->length());
-  else if(stVec.isKindOf(kStochDummy)) strcpy(szType, "dummy");
-  else strcpy(szType, "unkn");
-
-  char szShouldBe[50];
-  if(isInVector(myRank, myProcs))
-    strcpy(szShouldBe, "stoch");
-  else 
-    strcpy(szShouldBe, "dummy");
-
-  printf("%sNode[%d] on %d should be %s  |  Vec %s    childs %d\n", 
-	 tab, id(), myRank, szShouldBe, szType, stVec.children.size());
-
-  if(stVec.isKindOf(kStochDummy)) return;
-
-  int len=strlen(tab);
-  tab[len] = tab[len+1] = tab[len+2] = tab[len+3] = ' ';
-
-  for(size_t i=0; i<children.size(); i++)
-    children[i]->displayVectorVsTreeStructure(*stVec.children[i], myRank, tab);
-
-  tab[len]= '\0';
-}
-
-void sTree::displayMatVsTreeStructure(StochGenMatrix& mat, int rank)
-{
-  char szTab[5000];
-  for(int i=0; i<5000; i++) szTab[i]='\0';
- 
-  if(rankMe==rank)
-    displayMatVsTreeStructure(mat, rankMe, szTab);
-}
-
-void sTree::displayMatVsTreeStructure(StochGenMatrix& mat, int myRank, char* tab)
-{
-
-  char szType[50];
-  if(mat.isKindOf(kStochGenMatrix)) strcpy(szType, "stoch");
-  else if(mat.isKindOf(kStochGenDummyMatrix)) strcpy(szType, "dummy");
-  else strcpy(szType, "unkn");
-
-  char szShouldBe[50];
-  if(isInVector(myRank, myProcs))
-    strcpy(szShouldBe, "stoch");
-  else 
-    strcpy(szShouldBe, "dummy");
-
-  printf("%sNode[%d] on %d should be %s  |  Mat %s    childs %d \n", 
-	 tab, id(), myRank, szShouldBe, szType, mat.children.size());
-
-  if(mat.isKindOf(kStochGenDummyMatrix)) return;
-
-  int len=strlen(tab);
-  tab[len] = tab[len+1] = tab[len+2] = tab[len+3] = ' ';
-
-  for(size_t i=0; i<children.size(); i++)
-    children[i]->displayMatVsTreeStructure(*mat.children[i], myRank, tab);
-
-  tab[len]= '\0';
-}
-
-void sTree::displayMatVsTreeStructure(StochSymMatrix& mat, int rank)
-{
-  char szTab[5000];
-  for(int i=0; i<5000; i++) szTab[i]='\0';
- 
-  if(rankMe==rank)
-    displayMatVsTreeStructure(mat, rankMe, szTab);
-}
-
-void sTree::displayMatVsTreeStructure(StochSymMatrix& mat, int myRank, char* tab)
-{
-  char szType[50];
-  if(mat.isKindOf(kStochSymMatrix)) strcpy(szType, "stoch");
-  else if(mat.isKindOf(kStochSymDummyMatrix)) strcpy(szType, "dummy");
-  else strcpy(szType, "unkn");
-
-  char szShouldBe[50];
-  if(isInVector(myRank, myProcs))
-    strcpy(szShouldBe, "stoch");
-  else 
-    strcpy(szShouldBe, "dummy");
-
-  printf("%sNode[%d] on %d should be %s  |  id[%d] Mat %s   size %d    childs %d\n", 
-	 tab, id(), myRank, szShouldBe, mat.id, szType, mat.mat->size(), mat.children.size());
-
-  if(mat.isKindOf(kStochSymDummyMatrix)) return;
-
-  int len=strlen(tab);
-  tab[len] = tab[len+1] = tab[len+2] = tab[len+3] = ' ';
-
-  for(size_t i=0; i<children.size(); i++)
-    children[i]->displayMatVsTreeStructure(*mat.children[i], myRank, tab);
-
-  tab[len]= '\0';
-}
-
-
-void sTree::displayExecTimes(int rank)
-{
-  char szTab[5000];
-  for(int i=0; i<5000; i++) szTab[i]='\0';
-
-  if(rankMe==rank) displayExecTimes(szTab);
-}
-
-void sTree::displayExecTimes(char* tab)
-{
-  resMon.computeTotal();
-  printf("%sNod[%4d]-server=%8.6fsec  child=%8.6fsec  total=%8.6f  schurMult=%8.6f\n", 
-	 tab, id(),
-	 resMon.eTotal.tmLocal, resMon.eTotal.tmChildren,
-	 IPMIterExecTIME, 
-	 np==-1?resMon.eMult.tmLocal:resMon.eMult.tmChildren);
-
-	 //	 resMon.eFact.tmLocal,  resMon.eLsolve.tmLocal);
-	 //	 resMon.eDsolve.tmLocal, resMon.eLtsolve.tmLocal,
-	 //resMon.eFact.tmChildren,  resMon.eLsolve.tmChildren, 
-	 //resMon.eDsolve.tmChildren, resMon.eLtsolve.tmChildren);
-	 
-  int len=strlen(tab);
-  tab[len] = tab[len+1] = tab[len+2] = tab[len+3] = ' ';
-  
-  for(size_t i=0; i<children.size(); i++)
-    children[i]->displayExecTimes(tab);
-  
-  tab[len]= 0;
-}
-#endif
-

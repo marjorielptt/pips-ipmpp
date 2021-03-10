@@ -171,7 +171,7 @@ public:
   }
   //@{
   /**
-   * Send a message to, or access a data memeber of, the object
+   * Send a message to, or access a data member of, the object
    * to which this is a reference. */
   T * operator->() {
     return obj;
@@ -188,6 +188,11 @@ public:
   {
     return obj;
   }
+  operator T*() const
+  {
+     return obj;
+  }
+
   /** Converts a traditional
    *  pointer to a smart pointer, destroying the original pointer. */
   static void bind( SmartPointer<T>& sp, T ** obj )

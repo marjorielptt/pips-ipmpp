@@ -33,8 +33,8 @@ bool StochPresolverColumnFixation::applyPresolving()
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1)
    {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << std::endl;
-      std::cout << "--- Before column fixation presolving:" << std::endl;
+      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
+      std::cout << "--- Before column fixation presolving:" << "\n";
    }
    countRowsCols();
 #endif
@@ -47,7 +47,7 @@ bool StochPresolverColumnFixation::applyPresolving()
    updatePointersForCurrentNode(-1, EQUALITY_SYSTEM);
 
    /* linking variables */
-   for( int col = 0; col < currgParent->n; ++col )
+   for( int col = 0; col < currgParent->length(); ++col )
    {
       const INDEX col_index = INDEX(COL, -1, col);
 
@@ -94,7 +94,7 @@ bool StochPresolverColumnFixation::applyPresolving()
       updatePointersForCurrentNode(node, EQUALITY_SYSTEM);
 
       /* linking variables */
-      for( int col = 0; col < currgChild->n; ++col )
+      for( int col = 0; col < currgChild->length(); ++col )
       {
          // TODO : make criterion numerically more stable
          // if the column is fixed to a value I want abs(xlow - xupp) to be low enough such that
@@ -136,15 +136,15 @@ bool StochPresolverColumnFixation::applyPresolving()
 
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1)
-      std::cout << "\tFixed columns during column fixation: " << fixed_columns << std::endl;
+      std::cout << "\tFixed columns during column fixation: " << fixed_columns << "\n";
    else if( my_rank == 0 && verbosity == 1)
-      std::cout << "Colfix:\t removed " << fixed_columns << " columns" << std::endl;
+      std::cout << "Colfix:\t removed " << fixed_columns << " columns" << "\n";
 
    if( my_rank == 0 && verbosity > 1)
-      std::cout << "--- After column fixation presolving:" << std::endl;
+      std::cout << "--- After column fixation presolving:" << "\n";
    countRowsCols();
    if( my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << std::endl;
+      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
 #endif
 
    assert(presData.reductionsEmpty());

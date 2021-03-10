@@ -11,52 +11,54 @@ class sDummyLinsys : public sLinsys
 {
  public:
   sDummyLinsys(sFactory* factory, sData* prob)
-    : sLinsys(factory, prob, nullptr, nullptr, nullptr, nullptr) 
-    {
-      mpiComm = MPI_COMM_NULL;
-    };
+    : sLinsys(factory, prob, nullptr, nullptr, nullptr, nullptr, false)
+ {
+     mpiComm = MPI_COMM_NULL;
+ };
+
+  ~sDummyLinsys() override = default;
 
 
-  virtual ~sDummyLinsys(){};
+  void factor2( sData*, Variables*) override {};
+  void allreduceAndFactorKKT(sData*, Variables*) override {};
+  void assembleKKT(sData*, Variables*) override {}
 
-  virtual void factor2( sData *prob, Variables *vars){};
-  virtual void Lsolve ( sData *prob, OoqpVector& x ){};
-  virtual void Dsolve ( sData *prob, OoqpVector& x ){};
-  virtual void Ltsolve( sData *prob, OoqpVector& x ){};
+  void Lsolve( sData*, OoqpVector& ) override {};
+  void Dsolve( sData*, OoqpVector& ) override {};
+  void Ltsolve( sData*, OoqpVector& ) override {};
+  void Ltsolve2( sData*, StochVector&, SimpleVector&, bool ) override {};
 
-  virtual void Ltsolve2( sData *prob, StochVector& x, SimpleVector& xp){};
+  void putZDiagonal( OoqpVector& ) override {};
+  void solveCompressed( OoqpVector& ) override {};
+  void putXDiagonal( OoqpVector& ) override {};
 
-  virtual void putZDiagonal( OoqpVector& zdiag ){};
-  virtual void solveCompressed( OoqpVector& rhs ){};
-  virtual void putXDiagonal( OoqpVector& xdiag_ ){};
+  void joinRHS( OoqpVector&, const OoqpVector&, const OoqpVector&, const OoqpVector& ) const override {};
 
-  void joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
-		OoqpVector& rhs2_in, OoqpVector& rhs3_in ){};
+  void separateVars( OoqpVector&, OoqpVector&, OoqpVector&, const OoqpVector& ) const override {};
 
-  void separateVars( OoqpVector& x_in, OoqpVector& y_in,
-		     OoqpVector& z_in, OoqpVector& vars_in ){};
-  
-
-  virtual void addLnizi(sData *prob, OoqpVector& z0, OoqpVector& zi){};
-  virtual void addLniziLinkCons(sData *prob, OoqpVector& z0, OoqpVector& zi, int parentmy, int parentmz){};
+  void addLnizi(sData*, OoqpVector&, OoqpVector& ) override {};
+  void addLniziLinkCons(sData*, OoqpVector&, OoqpVector&, bool ) override {};
 
   /** y += alpha * Lni^T * x */
-  void LniTransMult(sData *prob, 
-		    SimpleVector& y, 
-		    double alpha, SimpleVector& x){};
+  //  void LniTransMult(sData *prob, SimpleVector& y, double alpha, SimpleVector& x) override {};
 
-  void addTermToSchurResidual(sData* prob, 
-			      SimpleVector& res, 
-			      SimpleVector& x) {};
+  void addTermToSchurResidual( sData*, SimpleVector&, SimpleVector& ) override {};
 
+  void LsolveHierarchyBorder( DenseGenMatrix&, BorderLinsys&, std::vector<BorderMod>& ) override {};
+  void LsolveHierarchyBorder( DenseGenMatrix&, BorderLinsys&, std::vector<BorderMod>&, bool ) override {};
+  void addInnerBorderKiInvBrToRes( DenseGenMatrix&, BorderLinsys&, std::vector<BorderMod>&, bool ) override {};
+  void LniTransMultHierarchyBorder( DoubleMatrix&, const DenseGenMatrix&, BorderLinsys&, BorderLinsys&, std::vector<BorderMod>&, bool, bool, bool ) override {};
 
-  virtual void allocU(DenseGenMatrix ** Ut, int np){};
-  virtual void allocV (DenseGenMatrix ** V, int np){};
-  virtual void computeU_V(sData *prob, DenseGenMatrix* U, DenseGenMatrix* V){};
-  void sync(){};
-  virtual void deleteChildren(){};
+  void allocU( DenseGenMatrix**, int ) override {};
+  void allocV( DenseGenMatrix**, int ) override {};
+  void computeU_V( sData*, DenseGenMatrix*, DenseGenMatrix* ) override {};
+  void deleteChildren() override {};
 
   bool isDummy() const override { return true; };
-}; 
+
+  void addBorderTimesRhsToB0( StochVector&, SimpleVector&, BorderLinsys& ) override {};
+  void addBorderX0ToRhs( StochVector&, const SimpleVector&, BorderLinsys& ) override {};
+  void computeInnerSystemRightHandSide( StochVector&, const SimpleVector&, bool ) override {};
+};
 
 #endif

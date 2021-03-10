@@ -1,5 +1,5 @@
 /*
- * StochOptions.h
+ * StochOptions.C
  *
  *  Created on: 03.04.2020
  *      Author: bzfkempk
@@ -8,31 +8,321 @@
 #include "StochOptions.h"
 
 #include <limits>
+#include <vector>
+#include <algorithm>
+
 #include "pipsdef.h"
+
+std::ostream& operator<<(std::ostream& os, const SolverType solver)
+{
+  switch(solver)
+  {
+    case SolverType::SOLVER_NONE:
+      os << "SOLVER_NONE";
+    break;
+    case SolverType::SOLVER_MA27:
+      os << "SOLVER_MA27";
+    break;
+    case SolverType::SOLVER_MA57:
+      os << "SOLVER_MA57";
+    break;
+    case SolverType::SOLVER_PARDISO:
+      os << "SOLVER_PARDISO";
+    break;
+    case SolverType::SOLVER_MKL_PARDISO:
+      os << "SOLVER_MKL_PARDISO";
+    break;
+    case SolverType::SOLVER_MUMPS:
+      os << "SOLVER_MUMPS";
+    break;
+  }
+  return os;
+}
+
+std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver)
+{
+  switch(solver)
+  {
+    case SolverTypeDense::SOLVER_DENSE_SYM_INDEF:
+      os << "SOLVER_DENSE_SYM_INDEF";
+    break;
+    case SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT:
+      os << "SOLVER_DENSE_SYM_INDEF_SADDLE_POINT";
+    break;
+    case SolverTypeDense::SOLVER_DENSE_SYM_PSD:
+      os << "SOLVER_DENSE_SYM_PSD";
+    break;
+  }
+  return os;
+}
 
 namespace pips_options
 {
+   const std::vector<SolverType> solvers_available{
+   #ifdef WITH_PARDISO
+      SolverType::SOLVER_PARDISO,
+   #endif
+   #ifdef WITH_MKL_PARDISO
+      SolverType::SOLVER_MKL_PARDISO,
+   #endif
+   #ifdef WITH_MA57
+      SolverType::SOLVER_MA57,
+   #endif
+   #ifdef WITH_MA27
+      SolverType::SOLVER_MA27,
+   #endif
+   #ifdef WITH_MUMPS
+      SolverType::SOLVER_MUMPS,
+   #endif
+      SolverType::SOLVER_NONE
+   };
+
+   bool isSolverAvailable(SolverType solver)
+   {
+      return std::find( solvers_available.begin(), solvers_available.end(), solver ) != solvers_available.end();
+   }
+
+   void printAvailableSolvers()
+   {
+      std::cout << "Available solvers are ";
+      for( SolverType s : solvers_available )
+      {
+         if( s != SolverType::SOLVER_NONE )
+            std::cout << s << " = " << static_cast<int>(s) << "\t";
+      }
+      std::cout << "\n";
+   }
+
+   SolverType getSolverRoot()
+   {
+      const int solver_int = getIntParameter("LINEAR_ROOT_SOLVER");
+      if( solver_int < 1 || solver_int > 5 )
+      {
+         if( PIPS_MPIgetRank() == 0 )
+            std::cout << "Error: unknown solver type LINEAR_ROOT_SOLVER: " << solver_int << "\n";
+         printAvailableSolvers();
+         MPI_Barrier(MPI_COMM_WORLD);
+         MPI_Abort( MPI_COMM_WORLD, -1 );
+      }
+
+      SolverType solver_root = static_cast<SolverType>(solver_int);
+      if( !isSolverAvailable(solver_root) )
+      {
+         if( PIPS_MPIgetRank() == 0 )
+         {
+            std::cout << "Error: sprecified root solver \"" << solver_root << "\" is not available\n";
+            printAvailableSolvers();
+         }
+         MPI_Barrier(MPI_COMM_WORLD);
+         MPI_Abort( MPI_COMM_WORLD, -1 );
+      }
+
+      return solver_root;
+   }
+
+   SolverType getSolverSubRoot()
+   {
+      const int solver_int = getIntParameter("LINEAR_SUB_ROOT_SOLVER");
+      if( solver_int < 1 || solver_int > 5 )
+      {
+         if( PIPS_MPIgetRank() == 0 )
+            std::cout << "Error: unknown solver type LINEAR_SUB_ROOT_SOLVER: " << solver_int << "\n";
+         printAvailableSolvers();
+         MPI_Barrier(MPI_COMM_WORLD);
+         MPI_Abort( MPI_COMM_WORLD, -1 );
+      }
+
+      SolverType solver_sub_root = static_cast<SolverType>(solver_int);
+      if( !isSolverAvailable(solver_sub_root) )
+      {
+         if( PIPS_MPIgetRank() == 0 )
+         {
+            std::cout << "Error: sprecified sub-root solver \"" << solver_sub_root << "\" is not available\n";
+            printAvailableSolvers();
+         }
+         MPI_Barrier(MPI_COMM_WORLD);
+         MPI_Abort( MPI_COMM_WORLD, -1 );
+      }
+
+      return solver_sub_root;
+   }
+
+   SolverTypeDense getSolverDense()
+   {
+      const int solver_int = getIntParameter("LINEAR_DENSE_SOLVER");
+      if( solver_int < 0 || solver_int > 2 )
+      {
+         if( PIPS_MPIgetRank() == 0 )
+            std::cout << "Error: unknown solver type LINEAR_DENSE_SOLVER: " << solver_int << "\n";
+         MPI_Barrier(MPI_COMM_WORLD);
+         MPI_Abort( MPI_COMM_WORLD, -1 );
+      }
+
+      SolverTypeDense solver_dense = static_cast<SolverTypeDense>(solver_int);
+      return solver_dense;
+   }
+
+   SolverType getSolverLeaf()
+   {
+      const int solver_int = getIntParameter("LINEAR_LEAF_SOLVER");
+      if( solver_int < 1 || solver_int > 5 )
+      {
+         if( PIPS_MPIgetRank() == 0 )
+            std::cout << "Error: unknown solver type LINEAR_LEAF_SOLVER: " << solver_int << "\n";
+         printAvailableSolvers();
+         MPI_Barrier(MPI_COMM_WORLD);
+         MPI_Abort( MPI_COMM_WORLD, -1 );
+      }
+
+      SolverType solver_leaf = static_cast<SolverType>(solver_int);
+      if( !isSolverAvailable(solver_leaf) )
+      {
+         if( PIPS_MPIgetRank() == 0 )
+         {
+            std::cout << "Error: sprecified leaf solver \"" << solver_leaf << "\" is not available\n";
+            printAvailableSolvers();
+         }
+         MPI_Barrier(MPI_COMM_WORLD);
+         MPI_Abort( MPI_COMM_WORLD, -1 );
+      }
+
+      return solver_leaf;
+   }
+
+   void StochOptions::setHierarchical()
+   {
+      bool_options["HIERARCHICAL"] = true;
+
+      bool_options["SC_COMPUTE_BLOCKWISE"] = true;
+      bool_options["ALLREDUCE_SCHUR_COMPLEMENT"] = true;
+      bool_options["PRECONDITION_DISTRIBUTED"] = false;
+
+      int_options["GONDZIO_MAX_CORRECTORS"] = 5;
+      int_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX"] = 3;
+   }
+
    StochOptions::StochOptions()
    {
+      /* initialize base class options first (QpGenOptions) */
+      QpGenOptions::getInstance();
+
+      /* now override with own set of options */
       setDefaults();
    }
 
    void StochOptions::setDefaults()
    {
-      // TODO
-      /* default bool values */
-      bool_options["dummy"] = false;
-      bool_options["POSTSOLVE"] = true;
+      /// GENERAL
+      bool_options["PRINT_TREESIZES_ON_READ"] = false;
+      /* surpresses some of the output */
+      bool_options["SILENT"] = false;
 
-      /* default int values */
-      int_options["dummy"] = 1;
+      /// SCALER
+      bool_options["SCALER_OUTPUT"] = true;
 
-      int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 64;
+      /// LINEAR SOLVERS
+      assert( solvers_available.size() > 1 );
 
-      /* default double values */
-      double_options["dummy"] = 1.0;
+      const SolverType default_solver = solvers_available[0];
+
+      int_options["LINEAR_LEAF_SOLVER"] = default_solver;
+      int_options["LINEAR_ROOT_SOLVER"] = default_solver;
+      int_options["LINEAR_SUB_ROOT_SOLVER"] = default_solver;
+
+      int_options["LINEAR_DENSE_SOLVER"] = SolverTypeDense::SOLVER_DENSE_SYM_INDEF;
+
+      bool_options["PARDISO_FOR_GLOBAL_SC"] = true;
+      bool_options["PARDISO_SPARSE_RHS_LEAF"] = false;
+      /** -1 is choose default */
+      int_options["PARDISO_SYMB_INTERVAL"] = -1;
+      int_options["PARDISO_PIVOT_PERTURBATION"] = -1;
+      int_options["PARDISO_NITERATIVE_REFINS"] = -1;
+      int_options["PARDISO_PIVOT_PERTURBATION_ROOT"] = -1;
+      int_options["PARDISO_NITERATIVE_REFINS_ROOT"] = -1;
+
+      /// Schur Complement Computation
+      /// PRECONDITIONERS
+
+      if( default_solver != SolverType::SOLVER_PARDISO && default_solver != SolverType::SOLVER_MUMPS )
+      {
+         bool_options["SC_COMPUTE_BLOCKWISE"] = true;
+         bool_options["PRECONDITION_DISTRIBUTED"] = false;
+      }
+      else
+      {
+         bool_options["SC_COMPUTE_BLOCKWISE"] = false;
+         bool_options["PRECONDITION_DISTRIBUTED"] = true;
+      }
+      bool_options["PRECONDITION_SPARSE"] = true;
+
+      int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 20;
+
+      /// HIERARCHICAL APPROACH
+      bool_options["HIERARCHICAL"] = false;
+      bool_options["HIERARCHICAL_APPLY_SPLIT"] = true;
+      bool_options["HIERARCHICAL_TESTING"] = false;
+      bool_options["HIERARCHICAL_PRINT_HIER_DATA"] = false;
+
+      /** 1 -> only dense border, 2 -> dense border + 1 additional layer ... */
+      int_options["HIERARCHICAL_APPROACH_N_LAYERS"] = 2;
+
+      /// SCHUR COMPLEMENT
+      /** should the schur complement be allreduced to all processes or to a single one */
+      bool_options["ALLREDUCE_SCHUR_COMPLEMENT"] = false;
+      /// GONDZIO SOLVERS
+      /** should adaptive linesearch be applied in the GondzioStoch solvers - overwritten in gmspips.cpp */
+      bool_options["GONDZIO_STOCH_ADAPTIVE_LINESEARCH"] = false;
+      /** if GONDZIO adaptive linesearch is true determines number of linesearch points */
+      int_options["GONDZIO_STOCH_N_LINESEARCH"] = 10;
+      /** should additional corrector steps for small complementarity pairs be applied */
+      bool_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS"] = true;
+      /** how many additional steps should be applied at most (in addition to the still existing gondzio corrector limit) */
+      int_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX"] = 1;
+      /** first iteration at which to look for small corrector steps */
+      int_options["GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS"] = 10;
+      /** alpha must be lower equal to this value for the IPM to try and apply small corrector steps */
+      double_options["GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS"] = 0.95;
+      /** should the amount of gondzio correctors be scheduled dynamically - invalidates the max correctors setting */
+      bool_options["GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE"] = false;
+
+      /** should relatively early converged variables be pushed away artificially from their bounds */
+      bool_options["GONDZIO_STOCH_PUSH_CONVERGED_VARS_FROM_BOUND"] = false;
+      /** at which frequency should converged variables be pushed away from their bounds */
+      int_options["GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS"] = 4;
+      /** starting with which mu should the pushing be done */
+      double_options["GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS"] = 1e-3;
+
+      /// SOLVER CONTROLS
+
+      /// ERROR ABSORBTION / ITERATIVE REFINEMENT
+      // controls the type of error absorbtion at the outer level of the linear system
+      // - 0:no error absortion (OOQP works just fine)
+      // - 1:iterative refinement (used when error absortion is
+      // also done at a lower level, for example in the solve with
+      // the dense Schur complement
+      // - 2:BiCGStab with the factorization as preconditioner
+      int_options["OUTER_SOLVE"] = 2;
+      // controls the type of error absortion/correction at the inner level when solving
+      //with the dense Schur complement
+      // - 0: no error correction
+      // - 1: iter. refin.
+      // - 2: BiCGStab
+      int_options["INNER_SC_SOLVE"] = 0;
+
+      /// OUTER BIGCSTAB
+      double_options["OUTER_BICG_TOL"] = 1e-10;
+      double_options["OUTER_BICG_EPSILON"] = 1e-15;
+
+      bool_options["OUTER_BICG_PRINT_STATISTICS"] = false;
+
+      int_options["OUTER_BICG_MAX_ITER"] = 75;
+      int_options["OUTER_BICG_MAX_NORMR_DIVERGENCES"] = 4;
+      int_options["OUTER_BICG_MAX_STAGNATIONS"] = 4;
+
+      bool_options["XYZS_SOLVE_PRINT_RESISDUAL"] = false;
 
       setPresolveDefaults();
+
    }
 
    void StochOptions::setPresolveDefaults()
@@ -58,7 +348,7 @@ namespace pips_options
       bool_options["PRESOLVE_PARALLEL_ROWS"] = true;
       bool_options["PRESOLVE_COLUMN_FIXATION"] = true;
       bool_options["PRESOLVE_SINGLETON_ROWS"] = true;
-      bool_options["PRESOLVE_SINGLETON_COLUMNS"] = false;
+      bool_options["PRESOLVE_SINGLETON_COLUMNS"] = true;
 
       /// BOUND STRENGTHENING
       /** limit for rounds of bound strengthening per call of presolver */
@@ -89,6 +379,7 @@ namespace pips_options
       /// PRESOLVE DATA
       /** absolute maximum for newly found bounds accepted by presolve */
       double_options["PRESOLVE_MAX_BOUND_ACCEPTED"] = 1e10;
+
       /** track row/column through presolve */
       bool_options["PRESOLVE_TRACK_ROW"] = false;
       bool_options["PRESOLVE_TRACK_COL"] = false;
@@ -102,8 +393,55 @@ namespace pips_options
       int_options["PRESOLVE_TRACK_COL_NODE"] = -1;
 
       /// POSTSOLVE
+      /** should postsolve be applied */
+      bool_options["POSTSOLVE"] = true;
+
       /** tolerance used for checking residuals after postsolve */
       double_options["POSTSOLVE_TOLERANCE"] = feastol * 1e2;
+
+      /** should the residuals before unscaling, after unscaling before postsolve, after postsolve be printed */
+      bool_options["POSTSOLVE_PRINT_RESIDS"] = true;
+   }
+
+
+   void activateHierarchialApproach()
+   {
+      StochOptions::getInstance().setHierarchical();
+   }
+
+   void setOptions(const std::string& opt_file)
+   {
+      return StochOptions::getInstance().fillOptionsFromFile(opt_file);
+   }
+
+   void setIntParameter(const std::string& identifier, int value)
+   {
+      StochOptions::getInstance().setIntParam(identifier, value);
+   }
+
+   void setDoubleParameter(const std::string& identifier, double value)
+   {
+      StochOptions::getInstance().setDoubleParam(identifier, value);
+   }
+
+   void setBoolParameter(const std::string& identifier, bool value)
+   {
+      StochOptions::getInstance().setBoolParam(identifier, value);
+   }
+
+   int getIntParameter(const std::string& identifier)
+   {
+      return StochOptions::getInstance().getIntParam(identifier);
+   }
+
+   bool getBoolParameter(const std::string& identifier)
+   {
+      return StochOptions::getInstance().getBoolParam(identifier);
+   }
+
+   double getDoubleParameter(const std::string& identifier)
+   {
+      return StochOptions::getInstance().getDoubleParam(identifier);
    }
 
 }

@@ -10,6 +10,7 @@
 #include "DenseGenMatrixHandle.h"
 
 class DoubleLinearSolver;
+class SparseGenMatrix;
 
 /** A class of dense, non-symmetric, possibly non-square, matrices.
  *  @ingroup DenseLinearAlgebra
@@ -22,13 +23,13 @@ public:
   DenseGenMatrix( int m, int n );
   DenseGenMatrix( double A[], int m, int n );
 
-  virtual int isKindOf( int matType ) const;
+  int isKindOf( int matType ) const override;
 
   void getSize( long long& m, long long& n ) const override;
   void getSize( int& m, int& n ) const override;
 
-  virtual void atPutDense( int row, int col, double * A, int lda,
-			   int rowExtent, int colExtent );
+  void atPutDense( int row, int col, double * A, int lda,
+			   int rowExtent, int colExtent ) override;
 
   /** Fill a region of this matrix with zeros.
    *
@@ -38,19 +39,18 @@ public:
   virtual void atPutZeros( int row, int col,
 			   int rowExtent, int colExtent );
 
+  void getDiagonal( OoqpVector& vec ) override;
+  void setToDiagonal( const OoqpVector& vec ) override;
 
-  virtual void getDiagonal( OoqpVector& vec );
-  virtual void setToDiagonal( OoqpVector& vec );
-
-  virtual void atPutSubmatrix( int destRow, int destCol,
+  void atPutSubmatrix( int destRow, int destCol,
 			       DoubleMatrix& M,
 			       int srcRow, int srcCol,
-			       int rowExtent, int colExtent );
-  virtual void atPutSpRow( int row, double A[], int lenA, int jcolA[],
-			   int& info );
+			       int rowExtent, int colExtent ) override;
+  void atPutSpRow( int row, double A[], int lenA, int jcolA[],
+			   int& info ) override;
 
-  virtual void putSparseTriple( int irow[], int len, int jcol[], double A[],
-				int& info );
+  void putSparseTriple( int irow[], int len, int jcol[], double A[],
+				int& info ) override;
 
   void mult ( double beta,  OoqpVector& y,
 		      double alpha, const OoqpVector& x ) const override;
@@ -62,28 +62,30 @@ public:
   virtual void transMult ( double beta,  double y[], int incy,
 			   double alpha, const double x[], int incx ) const;
 
-  virtual void matTransDMultMat(OoqpVector& d, SymMatrix** res);
-  virtual void matTransDinvMultMat(OoqpVector& d, SymMatrix** res);
+  void matTransDMultMat( OoqpVector&, SymMatrix** ) override { assert(false && "not implemented"); };
+  void matTransDinvMultMat(OoqpVector&, SymMatrix** ) override { assert(false && "not implemented"); };
 
-  virtual void fromGetDense( int row, int col, double * A, int lda,
-			     int rowExtent, int colExtent );
+  void fromGetDense( int row, int col, double * A, int lda,
+			     int rowExtent, int colExtent ) override;
 
-  virtual void fromGetSpRow( int row, int col,
+  void fromGetSpRow( int row, int col,
 			     double A[], int lenA, int jcolA[], int& nnz,
-			     int rowExtent, int& info );
+			     int rowExtent, int& info ) override;
 
-  virtual void ColumnScale( OoqpVector& vec );
-  virtual void RowScale( OoqpVector& vec );
-  virtual void SymmetricScale( OoqpVector &vec);
-  virtual void scalarMult( double num);
+  void columnScale( const OoqpVector& vec ) override;
+  void rowScale( const OoqpVector& vec ) override;
+  void symmetricScale( const OoqpVector &vec ) override;
+  void scalarMult( double num ) override;
 
-  virtual double abmaxnorm();
+  double abmaxnorm() const override;
+  double abminnormNonZero( double tol = 1e-30 ) const override;
+
   void writeToStream( std::ostream& out ) const override;
   void writeToStreamDense( std::ostream& out ) const override;
-  virtual void randomize( double alpha, double beta, double * seed );
+  void randomize( double alpha, double beta, double * seed ) override;
 
-  virtual void atPutDiagonal( int idiag, OoqpVector& v );
-  virtual void fromGetDiagonal( int idiag, OoqpVector& v );
+  void atPutDiagonal( int idiag, OoqpVector& v ) override;
+  void fromGetDiagonal( int idiag, OoqpVector& v ) override;
   /** Get a row of this matrix. */
   virtual void getRow ( int rowIndex, OoqpVector& v_in);
 
@@ -112,6 +114,10 @@ public:
 		       DenseGenMatrix& A, int transA,
 		       DenseGenMatrix& B, int transB,
 		       double beta);
+
+  /* compute beta * res += alpha * this * mat where mat gets multiplied to the submatrix
+   * starting at mul_start and the results gets added starting at res_start */
+  void multMatAt( int mul_start, double beta, int res_start, DenseGenMatrix& res, double alpha, /* const */ SparseGenMatrix& mat ) const;
 
 };
 

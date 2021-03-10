@@ -6,11 +6,11 @@
  */
 
 //#define PIPS_DEBUG
-#define PIPS_OUTPUT_SCALER
 #include "GeoStochScaler.h"
 #include "pipsdef.h"
 #include "pipsport.h"
 
+#include <memory>
 #include <cmath>
 
 static const double maxobjscale = 100.0;
@@ -19,10 +19,8 @@ static const double maxobjscale = 100.0;
 GeoStochScaler::GeoStochScaler(Data* prob, bool equiScaling, bool bitshifting)
   : StochScaler(prob, bitshifting)
 {
-   int myRank = 0;
-   MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-
-   if( myRank == 0) std::cout<<"Creating GeoStochScaler... bitshifting="<< bitshifting <<endl;
+   if( PIPS_MPIgetRank() == 0 && scaling_output )
+      std::cout << "Creating GeoStochScaler... bitshifting=" << bitshifting << " equiscaling=" << equiScaling << "\n";
    equilibrate = equiScaling;
 
    // todo: adjust parameters
@@ -52,7 +50,7 @@ void GeoStochScaler::doObjScaling()
       MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
 
       if( myRank == 0 )
-         std::cout << "Almost zero objective after geometric scaling!" << std::endl;
+         std::cout << "Almost zero objective after geometric scaling!" << "\n";
    }
    else
    {
@@ -74,25 +72,28 @@ void GeoStochScaler::doObjScaling()
 
 void GeoStochScaler::scale()
 {
+   assert( !vec_rowscaleA && !vec_rowscaleC && !vec_colscale );
+
    /* We want to do the direction with lower maximal ratio first,
     * since the absolute smallest value in the scaled matrix is bounded from below by
     * the inverse of the maximum ratio of the direction that is done first */
+   vec_rowscaleA.reset( dynamic_cast<StochVector*>(bA->clone()) );
+   std::unique_ptr<StochVector> rowminA{ dynamic_cast<StochVector*>(bA->clone()) };
+   vec_rowscaleC.reset( dynamic_cast<StochVector*>(rhsC->clone()) );
+   std::unique_ptr<StochVector> rowminC{ dynamic_cast<StochVector*>(rhsC->clone()) };
+   vec_colscale.reset( dynamic_cast<StochVector*>(bux->clone()) );
+   std::unique_ptr<StochVector> colmin{ dynamic_cast<StochVector*>(bux->clone()) };
 
-   StochVector* rowmaxA = dynamic_cast<StochVector*>(bA->clone());
-   StochVector* rowminA = dynamic_cast<StochVector*>(bA->clone());
-   StochVector* rowmaxC = dynamic_cast<StochVector*>(rhsC->clone());
-   StochVector* rowminC = dynamic_cast<StochVector*>(rhsC->clone());
-   StochVector* colmax = dynamic_cast<StochVector*>(bux->clone());
-   StochVector* colmin = dynamic_cast<StochVector*>(bux->clone());
+   const double rowratio = maxRowRatio(*vec_rowscaleA, *vec_rowscaleC, *rowminA, *rowminC, nullptr);
+   const double colratio = maxColRatio(*vec_colscale, *colmin, nullptr, nullptr);
 
-   const double rowratio = maxRowRatio(*rowmaxA, *rowmaxC, *rowminA, *rowminC, nullptr);
-   const double colratio = maxColRatio(*colmax, *colmin, nullptr, nullptr);
+   const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
-   int myRank = 0;
-   MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-
-   if( myRank == 0 ) printf("rowratio before scaling %f \n", rowratio);
-   if( myRank == 0 ) printf("colratio before scaling %f \n", colratio);
+   if( myRank == 0 && scaling_output )
+   {
+      printf("rowratio before scaling %f \n", rowratio);
+      printf("colratio before scaling %f \n", colratio);
+   }
 
    double p0start, p1start;
    if( colratio < rowratio && !with_sides )
@@ -106,21 +107,18 @@ void GeoStochScaler::scale()
       p1start = colratio;
    }
 
-   assert(vec_rowscaleA == nullptr && vec_rowscaleC == nullptr && vec_colscale == nullptr);
-
-   vec_rowscaleA = rowmaxA;
-   vec_rowscaleC = rowmaxC;
-   vec_colscale = colmax;
    setScalingVecsToOne();
 
    bool geoscale = p1start > goodEnough;
 
    if( !geoscale )
    {
-      if( myRank == 0 ) printf("No geometric scaling done, ratio already good enough.\n");
+      if( myRank == 0 && scaling_output )
+         std::cout << "No geometric scaling done, ratio already good enough.\n";
       if( !equilibrate )
          return;
-      PIPSdebugMessage("But will still perform equilibrium scaling.\n");
+      if( myRank == 0 && scaling_output )
+         std::cout << "But will still perform equilibrium scaling.\n";
    }
 
    double p0 = 0.0;
@@ -136,37 +134,33 @@ void GeoStochScaler::scale()
          // column scaling first?
          if(colratio < rowratio && !with_sides)
          {
-            p0 = maxColRatio(*colmax, *colmin, vec_rowscaleA, vec_rowscaleC);
-            applyGeoMean(*colmax, *colmin);
-            vec_colscale = colmax;
-
+            p0 = maxColRatio(*vec_colscale, *colmin, vec_rowscaleA.get(), vec_rowscaleC.get());
+            applyGeoMean(*vec_colscale, *colmin);
             invertAndRound(do_bitshifting, *vec_colscale);
 
-            p1 = maxRowRatio(*rowmaxA, *rowmaxC, *rowminA, *rowminC, vec_colscale);
-            applyGeoMean(*rowmaxA, *rowminA);
-            applyGeoMean(*rowmaxC, *rowminC);
-            vec_rowscaleA = rowmaxA;
-            vec_rowscaleC = rowmaxC;
+            p1 = maxRowRatio(*vec_rowscaleA, *vec_rowscaleC, *rowminA, *rowminC, vec_colscale.get());
+            applyGeoMean(*vec_rowscaleA, *rowminA);
+            applyGeoMean(*vec_rowscaleC, *rowminC);
 
             invertAndRound(do_bitshifting, *vec_rowscaleA);
             invertAndRound(do_bitshifting, *vec_rowscaleC);
+
             PIPSdebugMessage("Geometric Scaling round %d. colratio=%f, rowratio=%f \n", i, p0, p1);
          }
          else // row first
          {
-            p0 = maxRowRatio(*rowmaxA, *rowmaxC, *rowminA, *rowminC, vec_colscale);
-            applyGeoMean(*rowmaxA, *rowminA);
-            applyGeoMean(*rowmaxC, *rowminC);
-            vec_rowscaleA = rowmaxA;
-            vec_rowscaleC = rowmaxC;
+
+            p0 = maxRowRatio(*vec_rowscaleA, *vec_rowscaleC, *rowminA, *rowminC, vec_colscale.get());
+            applyGeoMean(*vec_rowscaleA, *rowminA);
+            applyGeoMean(*vec_rowscaleC, *rowminC);
             invertAndRound(do_bitshifting, *vec_rowscaleA);
             invertAndRound(do_bitshifting, *vec_rowscaleC);
 
-            p1 = maxColRatio(*colmax, *colmin, vec_rowscaleA, vec_rowscaleC);
-            applyGeoMean(*colmax, *colmin);
-            vec_colscale = colmax;
+            p1 = maxColRatio(*vec_colscale, *colmin, vec_rowscaleA.get(), vec_rowscaleC.get());
+            applyGeoMean(*vec_colscale, *colmin);
 
             invertAndRound(do_bitshifting, *vec_colscale);
+
             PIPSdebugMessage("Geometric Scaling round %d. colratio=%f, rowratio=%f \n", i, p1, p0);
          }
          // if ratio improvement is not good enough, then break:
@@ -184,7 +178,7 @@ void GeoStochScaler::scale()
    if( !geoscale && !equilibrate )
    {
       if( myRank == 0 )
-         std::cout<< "No geometric scaling done, improvement was not good enough..." << std::endl;
+         std::cout<< "No geometric scaling done, improvement was not good enough..." << "\n";
    }
    else
    {
@@ -195,14 +189,7 @@ void GeoStochScaler::scale()
 
          // equiScaling using the scaling vectors from GeoScaling:
          postEquiScale();
-         delete rowmaxA;
-         delete rowmaxC;
-         delete colmax;
       }
-
-      PIPSdebugMessage("before scaling: \n "
-            "objnorm: %f \n Anorm:  %f \n Cnorm  %f \n bAnorm %f \n rhsCnorm %f \n lhsCnorm %f \n buxnorm %f \n blxnorm %f \n  ",
-           obj->infnorm(), A->abmaxnorm(), C->abmaxnorm(), bA->infnorm(), rhsC->infnorm(), lhsC->infnorm(), bux->infnorm(), blx->infnorm());
 
       applyScaling();
 
@@ -213,7 +200,7 @@ void GeoStochScaler::scale()
       absmaxAll = std::max(absmaxAll, rhsC->infnorm());
       absmaxAll = std::max(absmaxAll, lhsC->infnorm());
 
-      std::cout << "absmax: " << absmaxAll <<  "\n\n\n\n\n" <<std::endl;
+      std::cout << "absmax: " << absmaxAll <<  "\n\n\n\n\n" <<"\n";
 
       bA->scalarMult(1.0 / absmaxAll);
       bux->scalarMult(1.0 / absmaxAll);
@@ -222,24 +209,7 @@ void GeoStochScaler::scale()
       lhsC->scalarMult(1.0 / absmaxAll);
 #endif
 
-      PIPSdebugMessage("after scaling: \n "
-            "objnorm: %f \n Anorm:  %f \n Cnorm  %f \n bAnorm %f \n rhsCnorm %f \n lhsCnorm %f \n buxnorm %f \n blxnorm %f \n  ",
-            obj->infnorm(), A->abmaxnorm(), C->abmaxnorm(), bA->infnorm(), rhsC->infnorm(), lhsC->infnorm(), bux->infnorm(), blx->infnorm());
-
-#ifdef PIPS_OUTPUT_SCALER
-      StochVectorHandle xrowmaxA(dynamic_cast<StochVector*>(bA->clone()));
-      StochVectorHandle xrowminA(dynamic_cast<StochVector*>(bA->clone()));
-      StochVectorHandle xrowmaxC(dynamic_cast<StochVector*>(rhsC->clone()));
-      StochVectorHandle xrowminC(dynamic_cast<StochVector*>(rhsC->clone()));
-      StochVectorHandle xcolmax(dynamic_cast<StochVector*>(bux->clone()));
-      StochVectorHandle xcolmin(dynamic_cast<StochVector*>(bux->clone()));
-
-      const double xrowratio = maxRowRatio(*xrowmaxA, *xrowmaxC, *xrowminA, *xrowminC, nullptr);
-      const double xcolratio = maxColRatio(*xcolmax, *xcolmin, nullptr, nullptr);
-
-      if( myRank == 0 ) printf("rowratio after scaling %f \n", xrowratio);
-      if( myRank == 0 ) printf("colratio after scaling %f \n", xcolratio);
-#endif
+      printRowColRatio();
 
       if( equilibrate )
          assert(A->abmaxnorm() <= 2.0 && C->abmaxnorm() <= 2.0);
@@ -254,28 +224,15 @@ void GeoStochScaler::scale()
       vec_colscale->setToConstant(NAN);
 #endif
    }
-
-   delete rowminA;
-   delete rowminC;
-   delete colmin;
-}
-
-void GeoStochScaler::setScalingVecsToOne()
-{
-   assert( vec_rowscaleA && vec_rowscaleC && vec_colscale );
-
-   vec_rowscaleA->setToConstant(1.0);
-   vec_rowscaleC->setToConstant(1.0);
-   vec_colscale->setToConstant(1.0);
 }
 
 /** apply an approximation to the geometric mean to Vector maxvec:
  * Multiply maxvec and minvec componentwise and take the square root of the result.
  * Return result in maxvec.
  * */
-void GeoStochScaler::applyGeoMean(StochVector& maxvec, StochVector& minvec)
+void GeoStochScaler::applyGeoMean(OoqpVector& maxvec, const OoqpVector& minvec)
 {
-   assert( maxvec.n == minvec.n );
+   assert( maxvec.length() == minvec.length() );
 
    maxvec.componentMult(minvec);
    maxvec.applySqrt();
@@ -290,34 +247,29 @@ void GeoStochScaler::postEquiScale()
    assert(vec_rowscaleA != nullptr && vec_rowscaleC != nullptr && vec_colscale != nullptr);
 
    StochVector* rowmaxA = dynamic_cast<StochVector*>(bA->clone());
-   StochVector* rowminA = dynamic_cast<StochVector*>(bA->clone());
+   std::unique_ptr<StochVector> rowminA{ dynamic_cast<StochVector*>(bA->clone()) };
    StochVector* rowmaxC = dynamic_cast<StochVector*>(rhsC->clone());
-   StochVector* rowminC = dynamic_cast<StochVector*>(rhsC->clone());
+   std::unique_ptr<StochVector> rowminC{ dynamic_cast<StochVector*>(rhsC->clone()) };
    StochVector* colmax = dynamic_cast<StochVector*>(bux->clone());
-   StochVector* colmin = dynamic_cast<StochVector*>(bux->clone());
+   std::unique_ptr<StochVector> colmin{ dynamic_cast<StochVector*>(bux->clone()) };
 
-   const double rowratio = maxRowRatio(*rowmaxA, *rowmaxC, *rowminA, *rowminC, vec_colscale);
-   const double colratio = maxColRatio(*colmax, *colmin, vec_rowscaleA, vec_rowscaleC);
+   const double rowratio = maxRowRatio(*rowmaxA, *rowmaxC, *rowminA, *rowminC, vec_colscale.get());
+   const double colratio = maxColRatio(*colmax, *colmin, vec_rowscaleA.get(), vec_rowscaleC.get());
 
    PIPSdebugMessage("rowratio before Post-EquiScale %f \n", rowratio);
    PIPSdebugMessage("colratio before Post-EquiScale %f \n", colratio);
 
-   // minimum vectors are not needed here
-   delete rowminA;
-   delete rowminC;
-   delete colmin;
-
-   vec_colscale = colmax;
-   vec_rowscaleA = rowmaxA;
-   vec_rowscaleC = rowmaxC;
+   vec_colscale.reset(colmax);
+   vec_rowscaleA.reset(rowmaxA);
+   vec_rowscaleC.reset(rowmaxC);
 
    // column scaling first?
    if( colratio < rowratio && !with_sides )
    {
       invertAndRound(do_bitshifting, *vec_colscale);
 
-      A->getRowMinMaxVec(false, true, vec_colscale, *vec_rowscaleA);
-      C->getRowMinMaxVec(false, true, vec_colscale, *vec_rowscaleC);
+      A->getRowMinMaxVec(false, true, vec_colscale.get(), *vec_rowscaleA);
+      C->getRowMinMaxVec(false, true, vec_colscale.get(), *vec_rowscaleC);
 
       invertAndRound(do_bitshifting, *vec_rowscaleA);
       invertAndRound(do_bitshifting, *vec_rowscaleC);
@@ -327,18 +279,12 @@ void GeoStochScaler::postEquiScale()
       invertAndRound(do_bitshifting, *vec_rowscaleA);
       invertAndRound(do_bitshifting, *vec_rowscaleC);
 
-      A->getColMinMaxVec(false, true, vec_rowscaleA, *vec_colscale);
-      C->getColMinMaxVec(false, false, vec_rowscaleC, *vec_colscale);
+      A->getColMinMaxVec(false, true, vec_rowscaleA.get(), *vec_colscale);
+      C->getColMinMaxVec(false, false, vec_rowscaleC.get(), *vec_colscale);
 
       invertAndRound(do_bitshifting, *vec_colscale);
    }
 
 }
-
-GeoStochScaler::~GeoStochScaler()
-{
-}
-
-
 
 

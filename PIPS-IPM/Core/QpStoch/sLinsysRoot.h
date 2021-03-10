@@ -27,61 +27,64 @@ class sLinsysRoot : public sLinsys {
     int col;
  };
 
-
  protected:
-  sLinsysRoot() {};
+  void createChildren(sData* prob);
+  void deleteChildren() override;
 
-  virtual void         createChildren(sData* prob);
-  virtual void         deleteChildren();
-
-  virtual SymMatrix*   createKKT     (sData* prob) = 0;
-  virtual DoubleLinearSolver* 
-                       createSolver  (sData* prob, 
-				      SymMatrix* kktmat) = 0;
+ private:
+  void init();
 
  public:
   std::vector<sLinsys*> children;
-  int iAmDistrib;
 
- public:
+  sLinsysRoot(sFactory * factory_, sData * prob_, bool is_hierarchy_root = false);
+  sLinsysRoot(sFactory* factory, sData* prob_, OoqpVector* dd_, OoqpVector* dq_,
+        OoqpVector* nomegaInv_, OoqpVector* rhs_);
 
-  sLinsysRoot(sFactory * factory_, sData * prob_);
-  sLinsysRoot(sFactory* factory,
-	      sData* prob_,				    
-	      OoqpVector* dd_, OoqpVector* dq_, OoqpVector* nomegaInv_,
-	      OoqpVector* rhs_);
+  void factor2(sData *prob, Variables *vars) override;
+  void assembleKKT(sData *prob, Variables *vars) override;
+  void allreduceAndFactorKKT(sData *prob, Variables *vars) override;
 
-  virtual void factor2(sData *prob, Variables *vars);
   /* Atoms methods of FACTOR2 for a non-leaf linear system */
   virtual void initializeKKT(sData* prob, Variables* vars);
-  virtual void reduceKKT();
+  virtual void assembleLocalKKT( sData* prob ) = 0;
+  void addTermToSchurCompl(sData* prob, size_t childindex, bool use_local_RAC );
   virtual void reduceKKT(sData *prob);
   virtual void factorizeKKT(); 
-  virtual void factorizeKKT(sData *prob);
-  virtual void finalizeKKT(sData* prob, Variables* vars)=0;
-  virtual void finalizeKKTdist(sData* prob) {assert("not implemented here \n" && 0);};
+  virtual void factorizeKKT( sData* prob );
+  virtual void finalizeKKT( sData* prob, Variables* vars ) = 0;
+  virtual void finalizeKKTdist( sData* /*prob*/ ) {assert("not implemented here \n" && 0);};
 
-  virtual void Lsolve ( sData *prob, OoqpVector& x );
-  virtual void Dsolve ( sData *prob, OoqpVector& x );
-  virtual void Ltsolve( sData *prob, OoqpVector& x );
+  void Ltsolve2( sData *prob, StochVector& x, SimpleVector& xp, bool) override;
 
-  virtual void Ltsolve2( sData *prob, StochVector& x, SimpleVector& xp);
+  /* compute (Br0 - sum_j Br_mod_border) - buffer */
+  virtual void finalizeZ0Hierarchical( DenseGenMatrix& buffer, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border );
+  /* compute SC += B0_{outer}^T X0 */
+  virtual void finalizeInnerSchurComplementContribution( DoubleMatrix& SC, DenseGenMatrix& X0, BorderLinsys& Br, bool is_sym, bool is_sparse );
 
-  virtual void solveReduced( sData *prob, SimpleVector& b)=0;
-  virtual void solveReducedLinkCons( sData *prob, SimpleVector& b) {assert("not implemented here \n" && 0);};
+  /* compute -SUM_i Bi_{inner} Ki^-1 Bi_{outer} */
+  using sLinsys::LsolveHierarchyBorder;
+  void LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool use_local_RAC ) override;
 
-  virtual void putXDiagonal( OoqpVector& xdiag_ );
-  virtual void putZDiagonal( OoqpVector& zdiag );
+  /* compute SUM_i Bli^T X_i = Bli^T Ki^-1 ( ( Bri - sum_j Bmodij Xij ) - Bi_{inner} X0) */
+  using sLinsys::LtsolveHierarchyBorder;
+  void LtsolveHierarchyBorder( DoubleMatrix& res, const DenseGenMatrix& X0, BorderLinsys& Bl, BorderLinsys& Br,
+        std::vector<BorderMod>& br_mod_border, bool sym_res, bool sparse_res, bool use_local_RAC ) override;
+
+  void addBorderTimesRhsToB0( StochVector& rhs, SimpleVector& b0, BorderLinsys& border ) override;
+
+  void addBorderX0ToRhs( StochVector& rhs, const SimpleVector& x0, BorderLinsys& border ) override;
+
+  void putXDiagonal( OoqpVector& xdiag ) override;
+  void putZDiagonal( OoqpVector& zdiag ) override;
  
   virtual void AddChild(sLinsys* child);
 
-  virtual bool usingSparseKkt() {return hasSparseKkt;};
+  virtual bool usingSparseKkt() { return hasSparseKkt; };
 
-  void sync();
- public:
-  virtual ~sLinsysRoot();
+  ~sLinsysRoot() override;
 
- public: //utilities
+  //utilities
   void myAtPutZeros(DenseSymMatrix* mat);
   void myAtPutZeros(DenseSymMatrix* mat, 
 		    int row, int col, 
@@ -92,45 +95,59 @@ class sLinsysRoot : public sLinsys {
 			  int startRow, int startCol, int nRows, int nCols,
 			  MPI_Comm comm);
 
+  void allreduceMatrix( DoubleMatrix& mat, bool is_sparse, bool is_sym, MPI_Comm comm );
+
+  void submatrixAllReduceFull(DenseSymMatrix* A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
+  void submatrixAllReduceFull(DenseGenMatrix* A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
+
   // all_reduces specified submatrix as a while
-  void submatrixAllReduceFull(DenseSymMatrix* A,
-           int startRow, int startCol, int nRows, int nCols,
-           MPI_Comm comm);
+  void submatrixAllReduceFull(double** A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
 
   // all_reducees lower half (including diagonal) of specified submatrix
   void submatrixAllReduceDiagLower(DenseSymMatrix* A,
             int substart, int subsize,
             MPI_Comm comm);
 
+  SCsparsifier precondSC;
+
  protected: //buffers
 
-  SparseSymMatrix* kktDist;
+  SparseSymMatrix* kktDist{};
 
-  OoqpVector* zDiag;
-  OoqpVector* zDiagLinkCons;
-  OoqpVector* xDiag;
+  OoqpVector* zDiag{};
+  OoqpVector* zDiagLinkCons{};
+  OoqpVector* xDiag{};
 
-  double* sparseKktBuffer;
+  double* sparseKktBuffer{};
 
-  SCsparsifier precondSC;
+  std::unique_ptr<StochVector> sol_inner{};
 
   int childrenProperStart; // first non-dummy child
   int childrenProperEnd;   // end of non-dummy children range (not included)
   bool hasSparseKkt;
   bool usePrecondDist;
+  bool allreduce_kkt;
 
  private:
   void initProperChildrenRange();
   void registerMatrixEntryTripletMPI();
-  void addTermToSchurCompl(sData* prob, size_t childindex);
   void reduceKKTdist(sData* prob);
   void reduceKKTdense();
   void reduceKKTsparse();
   void reduceToProc0(int size, double* values);
+  void reduceToAllProcs(int size, double* values);
   void syncKKTdistLocalEntries(sData* prob);
   void sendKKTdistLocalEntries(const std::vector<MatrixEntryTriplet>& prevEntries) const;
   std::vector<MatrixEntryTriplet> receiveKKTdistLocalEntries() const;
   std::vector<MatrixEntryTriplet> packKKTdistOutOfRangeEntries(sData* prob, int childStart, int childEnd) const;
+
+  void finalizeInnerSchurComplementContributionDense( DoubleMatrix& SC_, DenseGenMatrix& X0, SparseGenMatrix* A0_border,
+        SparseGenMatrix* C0_border, SparseGenMatrix* F0vec_border, SparseGenMatrix* G0vec_border, SparseGenMatrix* F0cons_border,
+        SparseGenMatrix* G0cons_border, bool is_sym );
+
+  void finalizeInnerSchurComplementContributionSparse( DoubleMatrix& SC_, DenseGenMatrix& X0, SparseGenMatrix* A0_border,
+        SparseGenMatrix* C0_border, SparseGenMatrix* F0vec_border, SparseGenMatrix* G0vec_border, SparseGenMatrix* F0cons_border,
+        SparseGenMatrix* G0cons_border );
 
   MPI_Datatype MatrixEntryTriplet_mpi;
 

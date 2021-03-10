@@ -6,14 +6,22 @@
 #define SPSTOCHFACTORY
 
 #include "QpGen.h"
+
+// save diagnostic state
+#pragma GCC diagnostic push 
+#pragma GCC diagnostic ignored "-Wsuggest-override"
 #include "mpi.h"
+// turn the warnings back 
+#pragma GCC diagnostic pop
+
+#include <cassert>
+#include <memory>
 
 class QpGenData;
 class sData;
 
 class QpGenVars;
 class StochInputTree;
-class stochasticInput;
 class sTree;
 class StochSymMatrix;
 class sResiduals;
@@ -21,68 +29,71 @@ class sVars;
 class sLinsys;
 class sLinsysRoot;
 class sLinsysLeaf;
+
 #include "StochResourcesMonitor.h"
 
-class sFactory : public QpGen {
- protected:
-  int m_blocks;
+class sFactory : public QpGen
+{
+   public:
 
-  long long nnzQ, nnzA, nnzC;
- public:
-  sFactory( stochasticInput&, MPI_Comm comm=MPI_COMM_WORLD );
+      sFactory( StochInputTree*, MPI_Comm comm = MPI_COMM_WORLD );
 
-  /** This is a obsolete constructor since it uses sTreeCallbacks to create
-   *   data objects
-   */
-  sFactory( StochInputTree*, MPI_Comm comm=MPI_COMM_WORLD );
-
- protected:
-  sFactory( int nx_, int my_, int mz_, int nnzQ_, int nnzA_, int nnzC_ );
-  sFactory();
+   protected:
+      sFactory() = default;
+      ~sFactory() override;
 
  public:
 
-  virtual ~sFactory();
+  virtual Data* makeData();
+  Residuals * makeResiduals( Data * prob_in ) override;
+  Variables * makeVariables( Data * prob_in ) override;
+  LinearSystem* makeLinsys( Data * prob_in ) override;
 
-  virtual Data  * makeData();
+  /** create x shaped vector using tree */
+  OoqpVector* makePrimalVector() const override;
+  /** create dual A shaped vector using tree */
+  OoqpVector* makeDualYVector() const override;
+  /** create dual C shaped vector using tree */
+  OoqpVector* makeDualZVector() const override;
+  /** create rhs for augmented system using tree */
+  OoqpVector* makeRhs() const override;
 
-  virtual Residuals     * makeResiduals( Data * prob_in );
-  virtual Variables     * makeVariables( Data * prob_in );
 
-  virtual LinearSystem* makeLinsys( Data * prob_in );
+  virtual sLinsysRoot* newLinsysRootHierarchical() { assert( 0 && "not implemented here" ); return nullptr; }
+  virtual Data* switchToHierarchicalData( Data* /*prob_in*/ ) { assert( 0 && "not implemented here" ); return nullptr; }
 
+  virtual void switchToOriginalTree() { assert( 0 && "not implemented here" ); }
 
-  virtual void joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
-			OoqpVector& rhs2_in, OoqpVector& rhs3_in );
+  void joinRHS( OoqpVector&, const OoqpVector&, const OoqpVector&, const OoqpVector&) const override
+  { assert(0 && "not implemented here"); };
 
-  virtual void separateVars( OoqpVector& x_in, OoqpVector& y_in,
-			     OoqpVector& z_in, OoqpVector& vars_in );
+  void separateVars( OoqpVector&, OoqpVector&, OoqpVector&, const OoqpVector& ) const override
+  { assert(0 && "not implemented here"); };
 
   virtual sLinsysRoot* newLinsysRoot() = 0;
-  virtual sLinsysRoot* newLinsysRoot(sData* prob,
-				     OoqpVector* dd,OoqpVector* dq,
+  virtual sLinsysRoot* newLinsysRoot(sData* prob, OoqpVector* dd,OoqpVector* dq,
 				     OoqpVector* nomegaInv, OoqpVector* rhs) = 0;
-
-  virtual sLinsysLeaf* newLinsysLeaf(sData* prob,
-				     OoqpVector* dd,OoqpVector* dq,
+  virtual sLinsysLeaf* newLinsysLeaf(sData* prob, OoqpVector* dd,OoqpVector* dq,
 				     OoqpVector* nomegaInv, OoqpVector* rhs);
 
 
-  sTree * tree;
-  sData * data;
-  //  Variables
+
+  sTree * tree{};
+  sData * data{};
 
   virtual void iterateStarted();
   virtual void iterateEnded();
-  void writeProblemToStream(ostream& out, bool printRhs) const;
 
-  sResiduals *resid;
-  vector<sVars*> registeredVars;
+  sResiduals *resid{};
+  std::vector<sVars*> registeredVars;
 
-  sLinsysRoot* linsys;
+  sLinsysRoot* linsys{};
 
   StochIterateResourcesMonitor iterTmMonitor;
-  double m_tmTotal;
+  double m_tmTotal{0.0};
+
+ protected:
+  std::unique_ptr<sTree> hier_tree_swap{};
 };
 
 #endif

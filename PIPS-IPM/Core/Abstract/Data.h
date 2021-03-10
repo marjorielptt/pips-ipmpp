@@ -16,12 +16,10 @@ class Variables;
 class Data
 {
 public:
-  
-  Data();    
-  virtual ~Data();
+  virtual ~Data() = default;
   
   /** compute the norm of the problem data */
-  virtual double datanorm() = 0;
+  virtual double datanorm() const = 0;
 
   /** print the problem data */
   virtual void print() = 0;

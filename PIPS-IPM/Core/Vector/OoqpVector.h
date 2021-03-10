@@ -11,6 +11,7 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
+#include <functional>
 
 #include "OoqpVector_fwd.h"
 
@@ -28,13 +29,19 @@
  */
 template<typename T>
 class OoqpVectorBase : public IotrRefCount {
+protected:
+      int n{0};
 public:
-  int n;
   /** Return the length of this vector. */
   int length() const { return n; }
 
-  OoqpVectorBase( int n_ = 0 );
-  virtual ~OoqpVectorBase();
+  OoqpVectorBase( int n_ );
+
+  OoqpVectorBase() = default;
+  ~OoqpVectorBase() override = default;
+
+  virtual void pushAwayFromZero( double /*tol*/, double /*amount*/, const OoqpVectorBase<T>* /*select */ )
+     { assert( 0 && "Not implemented here" ); };
 
   /** Set all elements of this OoqpVector to zero. */
   virtual void setToZero() = 0;
@@ -73,15 +80,16 @@ public:
   /** Multiply the components of this OoqpVector by num. */
   virtual void scalarMult( T num ) = 0;
 
+  /** sets entries for which in[i] = zero to val */
+  virtual void setNotIndicatedEntriesToVal( const T val, const OoqpVectorBase<T>& ind ) = 0;
+
   /** Write the components of this OoqpVector, one element per line, to
    *  the stream out.
+   *
+   *  Offsets are used to visualize the StochVector structure (if any)
    */
-  virtual void writeToStreamAll( std::ostream& out ) const {assert(0 && "not implemented here");};
-  virtual void writeToStreamAllStringStream( std::stringstream& sout ) const {assert(0 && "not implemented here");};
-  virtual void writeToStreamAllChild( std::stringstream& sout ) const {assert(0 && "not implemented here");};
+  virtual void writeToStream( std::ostream& out, int offset = 0) const = 0;
 
-
-  virtual void writeToStream( std::ostream& out) const = 0;
   /** Write the components of this OoqpVector to a stream, subject to
    *  a format.
    *  @param out a C++-style output stream
@@ -92,10 +100,10 @@ public:
    */
   virtual void writefToStream( std::ostream& out, const char format[] ) const = 0;
 
-  virtual void writeMPSformatOnlyRhs(std::ostream& out, const std::string rowName, const OoqpVectorBase<T>* irhs) const {assert(0 && "not implemented here");};
-  virtual void writeMPSformatRhs(std::ostream& out, int rowType, const OoqpVectorBase<T>* irhs) const {assert(0 && "not implemented here");};
-  virtual void writeMPSformatBounds(std::ostream& out, const OoqpVectorBase<T>* ix, bool upperBound) const {assert(0 && "not implemented here");};
-  virtual void writeMPSformatBoundsWithVar(std::ostream& out, const std::string varStub, const OoqpVectorBase<T>* ix, bool upperBound) const {assert(0 && "not implemented here");};
+  virtual void writeMPSformatOnlyRhs( std::ostream&, const std::string, const OoqpVectorBase<T>* ) const { assert(0 && "not implemented here"); };
+  virtual void writeMPSformatRhs( std::ostream&, int, const OoqpVectorBase<T>* ) const { assert(0 && "not implemented here"); };
+  virtual void writeMPSformatBounds( std::ostream&, const OoqpVectorBase<T>*, bool ) const { assert(0 && "not implemented here"); };
+  virtual void writeMPSformatBoundsWithVar( std::ostream&, const std::string, const OoqpVectorBase<T>*, bool ) const { assert(0 && "not implemented here"); };
   void writefToStreamStats( std::ostream& out, const std::string prestring);
 
   /** Scale each element of this OoqpVector by the constant alpha */
@@ -163,6 +171,8 @@ public:
 
   /** True if all elements of this OoqpVector are positive. */
   virtual bool allPositive() const = 0;
+
+  virtual bool allOf( const std::function<bool(const T&)>& pred ) const = 0;
 
   /** Return the number of non-zero elements in this OoqpVector. */
   virtual long long numberOfNonzeros() const = 0;
@@ -279,10 +289,18 @@ public:
   virtual void copyFromArray( const char v[] ) = 0;
 
   /** remove entries i for which select[i] == 0 */
-  virtual void removeEntries( const OoqpVectorBase<int>& select ) { assert(0 && "not implemented here"); };
+  virtual void removeEntries( const OoqpVectorBase<int>& ) { assert(0 && "not implemented here"); };
 
   /** Copy the absolute values of elements of v_in into this OoqpVector object. */
-  virtual void copyFromAbs(const OoqpVectorBase<T>& v) = 0;
+  virtual void copyFromAbs(const OoqpVectorBase<T> &v) = 0;
+
+  /** compute the sum of all entries smaller considered zero with tol and count how many*/
+  virtual void getSumCountIfSmall( double, double&, int&, const OoqpVectorBase<T>*) const
+  { assert( 0 && "not implemented here" ); };
+
+  virtual void pushSmallComplementarityPairs( OoqpVectorBase<T>& /*other_vec*/, const OoqpVectorBase<T>& /*select_in*/,
+        double /*tol_this*/, double /*tol_other*/, double /*tol_pairs*/ )
+  { assert( 0 && "not implemented here" ); };
 
   virtual OoqpVectorBase<T>* clone() const { assert(0 && "not implemented here"); return nullptr; };
   virtual OoqpVectorBase<T>* cloneFull() const { assert(0 && "not implemented here"); return nullptr; };

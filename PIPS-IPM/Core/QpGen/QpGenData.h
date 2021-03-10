@@ -40,25 +40,33 @@ private:
 				       double percentUpperOnly,
 				       double percentBound );
 protected:
-  LinearAlgebraPackage * la;
-  QpGenData();
+
+  QpGenData() = default;
+  LinearAlgebraPackage * la{};
 public:
   SymMatrixHandle Q;
   GenMatrixHandle A;
   GenMatrixHandle C;
-  OoqpVectorHandle    g; // objective
-  OoqpVectorHandle    bA; // rhs equality
-  OoqpVectorHandle    bux; // upper bounds x
-  OoqpVectorHandle    ixupp; // index for upper bounds
-  OoqpVectorHandle    blx; // lower bounds x
-  OoqpVectorHandle    ixlow; // index for lower bounds
-  OoqpVectorHandle    bu; // upper bounds C
-  OoqpVectorHandle    icupp; // index upper bounds
-  OoqpVectorHandle    bl; // lower bounds C
-  OoqpVectorHandle    iclow; // index lower bounds
-  OoqpVectorHandle    sc; // scale
+  OoqpVectorHandle g; // objective
+  OoqpVectorHandle bA; // rhs equality
+  OoqpVectorHandle bux; // upper bounds x
+  OoqpVectorHandle ixupp; // index for upper bounds
+  OoqpVectorHandle blx; // lower bounds x
+  OoqpVectorHandle ixlow; // index for lower bounds
+  OoqpVectorHandle bu; // upper bounds C
+  OoqpVectorHandle icupp; // index upper bounds
+  OoqpVectorHandle bl; // lower bounds C
+  OoqpVectorHandle iclow; // index lower bounds
+  OoqpVectorHandle sc; // scale (and diag of Q) -> not maintained currently
 
-  long long nx, my, mz;
+  long long nx{0};
+  long long my{0};
+  long long mz{0};
+
+  long long nxlow{0};
+  long long nxupp{0};
+  long long mclow{0};
+  long long mcupp{0};
 
   /** constructor that makes data objects of the specified dimensions */
   QpGenData(LinearAlgebraPackage * la,
@@ -102,55 +110,55 @@ public:
 
   /** y = beta * y + alpha * Q * x */
   virtual void Qmult( double beta,  OoqpVector& y,
-		      double alpha, OoqpVector& x );
+		      double alpha, const OoqpVector& x ) const;
 
   /** y = beta * y + alpha * A * x */
   virtual void Amult( double beta,  OoqpVector& y,
-		      double alpha, OoqpVector& x);
+		      double alpha, const OoqpVector& x) const;
 
   /** y = beta * y + alpha * C * x   */
   virtual void Cmult( double beta,  OoqpVector& y,
-		      double alpha, OoqpVector& x );
+		      double alpha, const OoqpVector& x ) const;
 
   /** y = beta * y + alpha * A\T * x */
   virtual void ATransmult( double beta,  OoqpVector& y,
-			   double alpha, OoqpVector& x );
+			   double alpha, const OoqpVector& x ) const;
 
   /** y = beta * y + alpha * C\T * x */
   virtual void CTransmult( double beta,  OoqpVector& y,
-			   double alpha, OoqpVector& x );
+			   double alpha, const OoqpVector& x ) const;
 
-  //  virtual void addSymProdCRowToAt(double alpha, int i,
-  //				  SymMatrix& M, int rowcol );
-
-  virtual void getg(  OoqpVector& cout );
-  virtual void getbA( OoqpVector& bout );
+  void getg(  OoqpVector& cout ) const;
+  void getbA( OoqpVector& bout ) const;
 
   /** extract the diagonal of Q and put it in the OoqpVector dQ */
-  virtual void getDiagonalOfQ( OoqpVector& dQ );
+  void getDiagonalOfQ( OoqpVector& dQ );
 
-  virtual OoqpVector&  xupperBound() { return *bux; };
-  virtual OoqpVector& ixupperBound() { return *ixupp; };
-  virtual OoqpVector&  xlowerBound() { return *blx; };
-  virtual OoqpVector& ixlowerBound() { return *ixlow; };
-  virtual OoqpVector&  supperBound() { return *bu; };
-  virtual OoqpVector& isupperBound() { return *icupp; };
-  virtual OoqpVector&  slowerBound() { return *bl; };
-  virtual OoqpVector& islowerBound() { return *iclow; };
-  virtual OoqpVector& scale(){ return *sc; };
+  OoqpVector& xupperBound() { return *bux; };
+  const OoqpVector& xupperBound() const { return *bux; };
+  OoqpVector& ixupperBound() { return *ixupp; };
+  OoqpVector& xlowerBound() { return *blx; };
+  const OoqpVector& xlowerBound() const { return *blx; };
+  OoqpVector& ixlowerBound() { return *ixlow; };
+  OoqpVector&  supperBound() { return *bu; };
+  OoqpVector& isupperBound() { return *icupp; };
+  OoqpVector&  slowerBound() { return *bl; };
+  OoqpVector& islowerBound() { return *iclow; };
+  OoqpVector& scale() { return *sc; };
 
-  virtual void createScaleFromQ();
-  virtual void scaleQ();
-  virtual void scaleA();
-  virtual void scaleC();
-  virtual void scaleg();
-  virtual void scalexupp();
-  virtual void scalexlow();
+  void createScaleFromQ();
+  void scaleQ();
+  void scaleA();
+  void scaleC();
+  void scaleg();
+  void scalexupp();
+  void scalexlow();
 
-  virtual void flipg();
-  virtual void flipQ();
+  void flipg();
+  void flipQ();
 
-  virtual double datanorm();
+  double datanorm() const override;
+
   virtual void datainput() {};
   virtual void datainput( MpsReader * reader, int& iErr );
   /** Create a random problem
@@ -158,11 +166,11 @@ public:
    */
   virtual void datarandom( OoqpVector  & x, OoqpVector  & y,
 			    OoqpVector & z, OoqpVector & s );
-  virtual void print();
+  void print() override;
 
-  virtual double objectiveValue( QpGenVars * vars );
+  virtual double objectiveValue( const QpGenVars * vars ) const;
 
-  virtual ~QpGenData();
+  ~QpGenData() override = default;
 };
 
 #endif

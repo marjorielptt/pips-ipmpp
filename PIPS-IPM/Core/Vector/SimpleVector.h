@@ -9,6 +9,7 @@
 #include "SimpleVector_fwd.h"
 #include "SimpleVectorHandle.h"
 #include "pipsdef.h"
+#include "StochOptions.h"
 
 #include <vector>
 
@@ -27,6 +28,7 @@ protected:
 public:
   SimpleVectorBase( int nx = 0 );
   SimpleVectorBase( T * v, int nx );
+  SimpleVectorBase( const SimpleVectorBase<T>& other );
   //@{
   /**
    * Access the individual elements of this vector.
@@ -58,7 +60,7 @@ public:
   bool isZero() const override;
   void setToZero() override;
   void setToConstant( T c ) override;
-  void randomize( T alpha, T beta, T *ix ) override;
+  void randomize( T , T , T* ) override { assert( 0 && "not implemented here" ); };
   void copyFrom( const OoqpVectorBase<T>& v ) override;
   void copyFromAbs(const OoqpVectorBase<T>& v) override;
   double twonorm() const override;
@@ -73,15 +75,16 @@ public:
   int getNnzs() const override;
 
   void componentMult( const OoqpVectorBase<T>& v ) override;
-  void scalarMult( T num) override;
-  virtual void printSolutionToStdErr( OoqpVectorBase<T>& v );
+  void scalarMult( T num ) override;
+  void printSolutionToStdErr() const ;
   void componentDiv( const OoqpVectorBase<T>& v ) override;
   bool componentEqual( const OoqpVectorBase<T>& vec, T tol) const override;
   bool componentNotEqual( const T val, const T tol ) const override;
-  void writeToStream( std::ostream& out ) const override;
-  void writeToStreamAll( std::ostream& out ) const override;
-  void writeToStreamAllStringStream( std::stringstream& sout ) const override;
+  void setNotIndicatedEntriesToVal( const T val, const OoqpVectorBase<T>& ind ) override;
+
+  void writeToStream( std::ostream& out, int offset = 0 ) const override;
   void writefToStream( std::ostream& out, const char format[] ) const override;
+
   void writeMPSformatOnlyRhs(std::ostream& out, const std::string rowName, const OoqpVectorBase<T>* irhs) const override;
   void writeMPSformatBoundsWithVar(std::ostream& out, const std::string varStub, const OoqpVectorBase<T>* ix, bool upperBound) const override;
 
@@ -111,6 +114,8 @@ public:
    void applySqrt() override;
    void roundToPow2() override;
    bool allPositive() const override;
+   bool allOf( const std::function<bool(const T&)>& pred ) const override;
+
    long long numberOfNonzeros() const override;
 
   bool matchesNonZeroPattern( const OoqpVectorBase<T>& select ) const override;
@@ -150,8 +155,22 @@ public:
 
   void permuteEntries(const std::vector<unsigned int>& permvec);
 
+  void getSumCountIfSmall( double tol, double& sum_small, int& n_close, const OoqpVectorBase<T>* select ) const override;
+
+  void pushAwayFromZero( double tol, double amount, const OoqpVectorBase<T>* select ) override;
+
+  void pushSmallComplementarityPairs( OoqpVectorBase<T>& other_vec, const OoqpVectorBase<T>& select_in, double tol_this, double tol_other, double tol_pairs ) override;
+
   /** Returns a pointer to the elements of this vector. */
   T * elements() const { return v; };
+
+  void appendToFront( unsigned int n_to_add, const T& value );
+  void appendToFront( const SimpleVectorBase<T>& other );
+
+  void appendToBack( unsigned int n_to_add, const T& value );
+  void appendToBack( const SimpleVectorBase<T>& other );
+
+  virtual SimpleVectorBase<T>* shaveBorder( int n_shave, bool shave_top );
 };
 
 #endif

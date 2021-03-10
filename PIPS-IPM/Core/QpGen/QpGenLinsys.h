@@ -8,6 +8,9 @@
 #include "LinearSystem.h"
 #include "DoubleMatrixHandle.h"
 #include "OoqpVector.h"
+#include "Observer.h"
+
+#include <functional>
 
 class Data;
 class QpGenData;
@@ -15,8 +18,6 @@ class QpGen;
 class Variables;
 class Residuals;
 class DoubleLinearSolver;
-class LinearAlgebraPackage;
-
 
 /** 
  * Linear System solvers for the general QP formulation. This class
@@ -31,46 +32,88 @@ class LinearAlgebraPackage;
  * @ingroup QpGen 
  */
 
-class QpGenLinsys : public LinearSystem {
+class QpGenLinsys : public LinearSystem, public Subject {
 protected:
+  /** observer pattern for convergence status of BiCGStab when calling solve */
+  int bicg_conv_flag{-2};
+  int bicg_niterations{-1};
+
+  double bicg_resnorm{0.0};
+  double bicg_relresnorm{0.0};
+
+  int getIntValue(const std::string& s) const override;
+  double getDoubleValue(const std::string& s) const override;
+  bool getBoolValue(const std::string& s) const override;
 
   /** stores a critical diagonal matrix as a vector */
-  OoqpVector* nomegaInv;
+  OoqpVector* nomegaInv{};
 
-  QpGen * factory;
+  QpGen* factory{};
 
   /** right-hand side of the system */
-  OoqpVector* rhs;
+  OoqpVector* rhs{};
 
-  QpGenLinsys();
+  QpGenLinsys( QpGen* factory_, QpGenData* prob, bool create_iter_ref_vecs );
 
   /** dimensions of the vectors in the general QP formulation */
-  long long nx, my, mz;
+  long long nx{0};
+  long long my{0};
+  long long mz{0};
 
   /** temporary storage vectors */
-  OoqpVector* dd, *dq;
+  OoqpVector* dd{};
+  OoqpVector* dq{};
 
   /** index matrices for the upper and lower bounds on x and Cx */
-  OoqpVector* ixupp, *icupp, *ixlow, *iclow;
+  OoqpVector* ixupp{};
+  OoqpVector* icupp{};
+  OoqpVector* ixlow{};
+  OoqpVector* iclow{};
 
   /** dimensions of the upper and lower bound vectors */
-  long long nxupp, nxlow, mcupp, mclow;
-  int useRefs;
+  long long nxupp{0};
+  long long nxlow{0};
+  long long mcupp{0};
+  long long mclow{0};
+
+  int useRefs{0};
 
   /** Work vectors for iterative refinement of the XYZ linear system */
-  OoqpVector *sol, *res, *resx, *resy, *resz;
-  /** Work vectors for BiCGStab */
-  OoqpVector *sol2, *res2, *res3, *res4, *res5;
+  OoqpVector* sol{};
+  OoqpVector* res{};
+  OoqpVector* resx{};
+  OoqpVector* resy{};
+  OoqpVector* resz{};
 
-  bool printStatistics;
-  int ipIterations;
+  /** Work vectors for BiCGStab */
+  OoqpVector* sol2{};
+  OoqpVector* sol3{};
+  OoqpVector* res2{};
+  OoqpVector* res3{};
+  OoqpVector* res4{};
+  OoqpVector* res5{};
+
+  /// error absorbtion in linear system outer level
+  const int outerSolve;
+  const int innerSCSolve;
+
+  /// parameters for the bicg solve
+  const bool outer_bicg_print_statistics;
+
+  const double outer_bicg_eps;
+
+  const int outer_bicg_max_iter;
+  const int outer_bicg_max_normr_divergences;
+  const int outer_bicg_max_stagnations;
+
+  const bool xyzs_solve_print_residuals;
 
 public:
-  QpGenLinsys(  QpGen * factory,
-		QpGenData * data,
-		LinearAlgebraPackage * la );
+  QpGenLinsys( QpGen* factory, QpGenData* data );
+  QpGenLinsys( QpGen* factory_, QpGenData* prob, OoqpVector* dd_, OoqpVector* dq_,
+        OoqpVector* nomegaInv_, OoqpVector* rhs_, bool create_iter_ref_vecs );
 
-  virtual ~QpGenLinsys();
+  ~QpGenLinsys() override;
 
 
   /** sets up the matrix for the main linear system in "augmented
@@ -80,7 +123,7 @@ public:
    * @see QpGenSparseLinsys::factor
    * @see QpGenDenseLinsys::factor
    */
-  virtual void factor(Data *prob, Variables *vars);
+  void factor(Data *prob, Variables *vars) override;
 
   /** solves the system for a given set of residuals. Assembles the
    * right-hand side appropriate to the matrix factored in factor,
@@ -92,8 +135,8 @@ public:
    * @see QpGenSparseLinsys::solveCompressed
    * @see QpGenDenseLinsys::solveCompressed
 */
-  virtual void solve(Data *prob, Variables *vars, Residuals *res,
-		     Variables *step);
+  void solve(Data *prob, Variables *vars, Residuals *res,
+		     Variables *step) override;
 
   /** assembles a single vector object from three given vectors
    *
@@ -102,8 +145,8 @@ public:
    * @param rhs2 (input) middle part of rhs
    * @param rhs3 (input) last part of rhs
    */
-  virtual void joinRHS( OoqpVector& rhs,  OoqpVector& rhs1,
-			OoqpVector& rhs2, OoqpVector& rhs3 );
+  virtual void joinRHS( OoqpVector& rhs, const OoqpVector& rhs1,
+			const OoqpVector& rhs2, const OoqpVector& rhs3 ) const;
 
   /** extracts three component vectors from a given aggregated vector.
    *
@@ -113,7 +156,7 @@ public:
    * @param vars3 (output) last part of vars
    */
   virtual void separateVars( OoqpVector& vars1, OoqpVector& vars2,
-			     OoqpVector& vars3, OoqpVector& vars );
+			     OoqpVector& vars3, const OoqpVector& vars ) const;
 
   /** assemble right-hand side of augmented system and call
       solveCompressed to solve it */
@@ -147,34 +190,28 @@ public:
 				 OoqpVector& u,  OoqpVector& pi,
 				 OoqpVector& v,  OoqpVector& gamma,
 				 OoqpVector& w,  OoqpVector& phi );
- protected:
-  virtual void computeResidualXYZ(OoqpVector& sol, 
-				  OoqpVector& res, 
-				  OoqpVector& solx, 
-				  OoqpVector& soly, 
-				  OoqpVector& solz,
-				  QpGenData* data);
-  virtual void matXYZMult( double beta,  OoqpVector& res, 
-			   double alpha, OoqpVector& sol, 
-			   QpGenData* data,
-			   OoqpVector& solx, 
-			   OoqpVector& soly, 
-			   OoqpVector& solz);
+   protected:
+      void computeResidualXYZ(const OoqpVector& sol, OoqpVector& res, OoqpVector& solx,
+            OoqpVector& soly, OoqpVector& solz, const QpGenData& data);
+      void computeResidualsReducedSlacks( const QpGenData& data );
+      void computeResidualsFull( const QpGenData& data );
 
-  virtual double matXYZinfnorm(
-               QpGenData* data,
-               OoqpVector& solx,
-               OoqpVector& soly,
-               OoqpVector& solz);
+      void matXYZMult(double beta, OoqpVector& res, double alpha, const OoqpVector& sol,
+            const QpGenData& data, OoqpVector& solx, OoqpVector& soly,
+            OoqpVector& solz);
+      void matReducedSlacksMult( const QpGenData& data );
+      void matFullMult( const QpGenData& data );
 
-  virtual void solveCompressedBiCGStab(OoqpVector& stepx,
-				       OoqpVector& stepy,
-				       OoqpVector& stepz,
-				       QpGenData* data);
-  virtual void solveCompressedIterRefin(OoqpVector& stepx,
-					OoqpVector& stepy,
-					OoqpVector& stepz,
-					QpGenData* data);
+      double matXYZinfnorm(const QpGenData& data, OoqpVector &solx, OoqpVector &soly,
+            OoqpVector &solz);
+      void matReducedInfnorm( const QpGenData& data );
+      void matFullInfnorm( const QpGenData& data );
+
+
+  // TODO : move to LinearSystem level
+  void solveCompressedBiCGStab( const std::function<void(double, OoqpVector&, double, OoqpVector&)>& matMult, const std::function<double()>& matInfnorm );
+
+  void solveCompressedIterRefin( const std::function<void(OoqpVector& sol, OoqpVector& res)>& computeResidual );
 
 };
 

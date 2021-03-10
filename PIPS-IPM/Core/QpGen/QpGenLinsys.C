@@ -16,19 +16,69 @@
 #include "QpGen.h"
 #include "mpi.h"
 #include "pipsport.h"
+#include "QpGenOptions.h"
+
 #include <limits>
 #include <vector>
 #include <algorithm>
-
+#include <functional>
 #include <fstream>
-using namespace std;
 
-extern int gOuterSolve;
 extern int gOuterBiCGIter;
+extern double gOuterBiCGIterAvg;
+extern double g_iterNumber;
 extern int gOuterBiCGFails;
 
+static std::vector<int> bicgIters;
 
-// todo provide statistics vector, print if TIMING
+
+int QpGenLinsys::getIntValue(const std::string& s) const
+{
+   if( s.compare("BICG_NITERATIONS") == 0 )
+      return bicg_niterations;
+   else if( s.compare("BICG_CONV_FLAG") )
+      return bicg_conv_flag;
+   else
+   {
+      std::cout << "Unknown observer int request in QpGenLinsys.C: " << s << "\n";
+      return -1;
+   }
+}
+
+bool QpGenLinsys::getBoolValue(const std::string& s) const
+{
+   if( s.compare("BICG_CONVERGED") == 0 )
+      return bicg_conv_flag == 0;
+   else if( s.compare("BICG_SKIPPED") == 0 )
+      return bicg_conv_flag == 1;
+   else if( s.compare("BICG_DIVERGED") == 0 )
+      return bicg_conv_flag == 5;
+   else if( s.compare("BICG_BREAKDOWN") == 0 )
+      return bicg_conv_flag == 4;
+   else if( s.compare("BICG_STAGNATION") == 0 )
+      return bicg_conv_flag == 3;
+   else if( s.compare("BICG_EXCEED_MAX_ITER") == 0 )
+      return bicg_conv_flag == -1;
+   else
+   {
+      std::cout << "Unknown observer bool request in QpGenLinsys.C: " << s << "\n";
+      return false;
+   }
+}
+
+double QpGenLinsys::getDoubleValue(const std::string& s) const
+{
+   if( s.compare("BICG_RESNORM") == 0 )
+      return bicg_resnorm;
+   else if( s.compare("BICG_RELRESNORM") == 0 )
+      return bicg_relresnorm;
+   else
+   {
+      std::cout << "Unknown observer double request in QpGenLinsys.C: " << s << "\n";
+      return 0.0;
+   }
+}
+
 static void biCGStabPrintStatus(int flag, int it, double resnorm, double rnorm)
 {
    int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
@@ -36,49 +86,51 @@ static void biCGStabPrintStatus(int flag, int it, double resnorm, double rnorm)
    if( myRank != 0 )
       return;
 
-   std::cout << "BiCGStab (it=" << it << ", rel.res.norm=" << resnorm << ", rel.r.norm=" << rnorm  << ")";
+   std::cout << "BiCGStab (it=" << it << ", rel.res.norm=" << resnorm << ", rel.r.norm=" << rnorm  << ", avg.iter=" << gOuterBiCGIterAvg << ")";
 
    if( flag == 5 )
-      std::cout << " diverged" << std::endl;
+      std::cout << " diverged\n";
    else if( flag == 4 )
-      std::cout << " break-down occurred" << std::endl;
+      std::cout << " break-down occurred\n";
    else if( flag == 3 )
-      std::cout << " stagnation occurred" << std::endl;
+      std::cout << " stagnation occurred\n";
    else if( flag == -1 )
-      std::cout << " not converged in max iterations" << std::endl;
+      std::cout << " not converged in max iterations\n";
+   else if( flag == 1 )
+      std::cout << " skipped\n";
    else if( flag == 0 )
-      std::cout << " converged" << std::endl;
+      std::cout << " converged\n";
    else
-      std::cout << std::endl;
+      std::cout << "\n";
 
-}
-
-static double biCGStabGetTolerance(int ipIterations)
-{
-   double tolerance;
-   assert(ipIterations >= -1);
-
-   if( ipIterations == -1 )
-      tolerance = 1e-10;
-   else if( ipIterations <= 4 )
-      tolerance = 1e-8;
-   else if( ipIterations <= 8 )
-      tolerance = 1e-9;
-   else
-      tolerance = 1e-10;
-
-   return tolerance;
 }
 
 static void biCGStabCommunicateStatus(int flag, int it)
 {
+   double iterAvg = 0.0;
+
+	/* IP algorithm started? */
+   if( g_iterNumber >= 0.5 )
+   {
+	   bicgIters.push_back(it);
+
+	   for( size_t i = 0; i < bicgIters.size(); i++ )
+	     iterAvg += double(bicgIters[i]);
+
+	   iterAvg /= bicgIters.size();
+   }
+   else
+   {
+	   iterAvg = it;
+   }
+
+   gOuterBiCGIterAvg = iterAvg;
    gOuterBiCGIter = it;
 
-   if( flag != 0 )
+   if( flag != 0 && flag != 1 )
       gOuterBiCGFails++;
 
 }
-
 
 static bool isZero(double val, int& flag)
 {
@@ -91,106 +143,98 @@ static bool isZero(double val, int& flag)
    return false;
 }
 
-QpGenLinsys::QpGenLinsys( QpGen * factory_,
-			  QpGenData * prob,
-			  LinearAlgebraPackage * la ) 
-: factory( factory_), rhs(nullptr), dd(nullptr), dq(nullptr), useRefs(0)
+QpGenLinsys::QpGenLinsys( QpGen* factory_, QpGenData* prob, bool create_iter_ref_vecs ) :
+  factory( factory_ ),
+  outerSolve(qpgen_options::getIntParameter("OUTER_SOLVE")),
+  innerSCSolve(qpgen_options::getIntParameter("INNER_SC_SOLVE")),
+  outer_bicg_print_statistics(qpgen_options::getBoolParameter("OUTER_BICG_PRINT_STATISTICS")),
+  outer_bicg_eps(qpgen_options::getDoubleParameter("OUTER_BICG_EPSILON")),
+  outer_bicg_max_iter(qpgen_options::getIntParameter("OUTER_BICG_MAX_ITER")),
+  outer_bicg_max_normr_divergences(qpgen_options::getIntParameter("OUTER_BICG_MAX_NORMR_DIVERGENCES")),
+  outer_bicg_max_stagnations(qpgen_options::getIntParameter("OUTER_BICG_MAX_STAGNATIONS")),
+  xyzs_solve_print_residuals(qpgen_options::getBoolParameter("XYZS_SOLVE_PRINT_RESISDUAL") )
 {
+   assert( factory_ );
+   assert( prob );
 
-  nx = prob->nx; my = prob->my; mz = prob->mz;
-  ixlow = prob->ixlow;
-  ixupp = prob->ixupp;
-  iclow = prob->iclow;
-  icupp = prob->icupp;
+   nx = prob->nx; my = prob->my; mz = prob->mz;
+   ixlow = prob->ixlow;
+   ixupp = prob->ixupp;
+   iclow = prob->iclow;
+   icupp = prob->icupp;
 
-  nxlow = ixlow->numberOfNonzeros();
-  nxupp = ixupp->numberOfNonzeros();
-  mclow = iclow->numberOfNonzeros();
-  mcupp = icupp->numberOfNonzeros();
+   nxlow = prob->nxlow;
+   nxupp = prob->nxupp;
+   mclow = prob->mclow;
+   mcupp = prob->mcupp;
 
-  if( nxupp + nxlow > 0 ) {
-    dd      = la->newVector( nx );
-    dq      = la->newVector( nx );
-    prob->getDiagonalOfQ( *dq );
-  }
-  nomegaInv   = la->newVector( mz );
-  rhs         = la->newVector( nx + my + mz );
+   if( create_iter_ref_vecs )
+   {
+      if( outerSolve || xyzs_solve_print_residuals )
+      {
+        //for iterative refinement or BICGStab
+        sol = factory->makeRhs();
+        res = factory->makeRhs();
+        resx = factory->makePrimalVector();
+        resy = factory->makeDualYVector();
+        resz = factory->makeDualZVector();
 
-  if(gOuterSolve) {
-    //for iterative refinement or BICGStab
-    sol  = la->newVector( nx + my + mz );
-    res  = la->newVector( nx + my + mz );
-    resx = la->newVector( nx );
-    resy = la->newVector( my );
-    resz = la->newVector( mz );
-    if(gOuterSolve==2) {
-      //BiCGStab; additional vectors needed
-      sol2 = la->newVector( nx + my + mz );
-      res2 = la->newVector( nx + my + mz );
-      res3  = la->newVector( nx + my + mz );
-      res4  = la->newVector( nx + my + mz );
-      res5  = la->newVector( nx + my + mz );
-    } else {
-      sol2 = res2 = res3 = res4 = res5 = nullptr;
-    }
-  } else {
-    sol = res = resx = resy = resz = nullptr;
-    sol2 = res2 = res3 = res4 = res5 = nullptr;
-  }
+        if( outerSolve == 2 )
+        {
+          //BiCGStab; additional vectors needed
+          sol2 = factory->makeRhs();
+          sol3 = factory->makeRhs();
+          res2 = factory->makeRhs();
+          res3 = factory->makeRhs();
+          res4 = factory->makeRhs();
+          res5 = factory->makeRhs();
+        }
+      }
+   }
+};
 
-  printStatistics = false;
-
-  // todo user parameter!
-  char* var = getenv("PIPS_PRINT_STATISTICS");
-  if( var != nullptr )
-  {
-     int print = -1;
-     sscanf(var, "%d", &print);
-     if( print == 0 )
-        printStatistics = false;
-     else if( print == 1 )
-        printStatistics = true;
-  }
-  ipIterations = -2;
+QpGenLinsys::QpGenLinsys( QpGen* factory_, QpGenData* prob, OoqpVector* dd_, OoqpVector* dq_,
+      OoqpVector* nomegaInv_, OoqpVector* rhs_, bool create_iter_ref_vecs ) : QpGenLinsys( factory_, prob, create_iter_ref_vecs )
+{
+   dd = dd_;
+   dq = dq_;
+   nomegaInv = nomegaInv_;
+   rhs = rhs_;
 }
 
-QpGenLinsys::QpGenLinsys()
- : factory( nullptr), rhs(nullptr), dd(nullptr), dq(nullptr), useRefs(0),
-   sol(nullptr), res(nullptr), resx(nullptr), resy(nullptr), resz(nullptr),
-   sol2(nullptr), res2(nullptr), res3(nullptr), res4(nullptr), res5(nullptr), printStatistics(false), ipIterations(-2)
+QpGenLinsys::QpGenLinsys( QpGen* factory_, QpGenData* prob ) : QpGenLinsys( factory_, prob, true )
 {
-   // todo user parameter!
-   char* var = getenv("PIPS_PRINT_STATISTICS");
-   if( var != nullptr )
-   {
-      int print = -1;
-      sscanf(var, "%d", &print);
-      if( print == 0 )
-         printStatistics = false;
-      else if( print == 1 )
-         printStatistics = true;
-   }
+  if( nxupp + nxlow > 0 )
+  {
+     dd = factory->makePrimalVector();
+     dq = factory->makePrimalVector();
+     prob->getDiagonalOfQ( *dq );
+  }
+
+  nomegaInv = factory->makeDualZVector();
+  rhs = factory->makeRhs();
 }
 
 QpGenLinsys::~QpGenLinsys()
 {
-  if(!useRefs) {
+  if(!useRefs)
+  {
     delete dd; delete dq;
     delete rhs;
     delete nomegaInv;
   }
 
-  if(sol)  delete sol;
-  if(res)  delete res;
-  if(resx) delete resx;
-  if(resy) delete resy;
-  if(resz) delete resz;
-  if(sol2) delete sol2;
-  if(res2) delete res2;
-  if(res3) delete res3;
-  if(res4) delete res4;
-  if(res5) delete res5;
-  
+  delete sol;
+  delete res;
+  delete resx;
+  delete resy;
+  delete resz;
+  delete sol2;
+  delete sol3;
+  delete res2;
+  delete res3;
+  delete res4;
+  delete res5;
 }
 void QpGenLinsys::factor(Data * /* prob_in */, Variables *vars_in)
 {
@@ -199,20 +243,47 @@ void QpGenLinsys::factor(Data * /* prob_in */, Variables *vars_in)
   assert( vars->validNonZeroPattern() );
 
   if( nxlow + nxupp > 0 ) dd->copyFrom(*dq);
-  this->computeDiagonals( *dd, *nomegaInv,
-			  *vars->t, *vars->lambda,
-			  *vars->u, *vars->pi,
-			  *vars->v, *vars->gamma,
-			  *vars->w, *vars->phi );
-  if( nxlow + nxupp > 0 ) this->putXDiagonal( *dd );
+  computeDiagonals( *dd, *nomegaInv,
+        *vars->t, *vars->lambda,
+        *vars->u, *vars->pi,
+        *vars->v, *vars->gamma,
+        *vars->w, *vars->phi );
+
+  if( pips_options::getBoolParameter("HIERARCHICAL_TESTING") )
+  {
+     std::cout << "Setting diags to 1.0 for Hierarchical debugging\n";
+     dd->setToConstant(1.0);
+  }
+//  dd->addConstant( 1e-8 );
+
+  if( nxlow + nxupp > 0 )
+     putXDiagonal( *dd );
+
+  const double infnormdd = dd->infnorm();
+  double mindd; int dummy;
+  dd->min(mindd, dummy);
+
+  if( PIPS_MPIgetRank() == 0 )
+     std::cout << "Diagonal dd : inf " << infnormdd << ", min " << mindd << "\n";
 
   nomegaInv->invert();
   nomegaInv->negate();
 
-  if( mclow + mcupp > 0 ) this->putZDiagonal( *nomegaInv );
- 
-}
+  if( pips_options::getBoolParameter("HIERARCHICAL_TESTING") )
+     nomegaInv->setToConstant(1.0);
+//  nomegaInv->addConstant( -1e-8 );
 
+
+  if( mclow + mcupp > 0 )
+     putZDiagonal( *nomegaInv );
+
+  const double infnormomegainv = nomegaInv->infnorm();
+  double minomegainv;
+  dd->min(minomegainv, dummy);
+
+  if( PIPS_MPIgetRank() == 0 )
+     std::cout << "Diagonal omegaInv: inf " << infnormomegainv << ", min " << minomegainv << "\n";
+}
 
 void QpGenLinsys::computeDiagonals( OoqpVector& dd_, OoqpVector& omega,
 				    OoqpVector& t,  OoqpVector& lambda,
@@ -220,14 +291,25 @@ void QpGenLinsys::computeDiagonals( OoqpVector& dd_, OoqpVector& omega,
 				    OoqpVector& v,  OoqpVector& gamma,
 				    OoqpVector& w,  OoqpVector& phi )
 {
+  /*** dd = dQ + Gamma/V + Phi/W ***/
   if( nxupp + nxlow > 0 ) {
-    if( nxlow > 0 ) dd_.axdzpy( 1.0, gamma, v, *ixlow );
-    if( nxupp > 0 ) dd_.axdzpy( 1.0, phi  , w, *ixupp );
+    if( nxlow > 0 )
+       dd_.axdzpy( 1.0, gamma, v, *ixlow );
+    if( nxupp > 0 )
+       dd_.axdzpy( 1.0, phi  , w, *ixupp );
   }
+  assert( dd_.allOf( [](const double& d ) {
+     return d >= 0; } ) );
+
   omega.setToZero();
-  if ( mclow > 0 ) omega.axdzpy( 1.0, lambda, t, *iclow );
-  if ( mcupp > 0 ) omega.axdzpy( 1.0, pi,     u, *icupp );
-  // assert( omega.allPositive() );
+  /*** omega = Lambda/T + Pi/U ***/
+  if ( mclow > 0 )
+     omega.axdzpy( 1.0, lambda, t, *iclow );
+  if ( mcupp > 0 )
+     omega.axdzpy( 1.0, pi,     u, *icupp );
+
+  assert( omega.allOf( [](const double& d ) {
+     return d >= 0; } ) );
 }
 
 void QpGenLinsys::solve(Data * prob_in, Variables *vars_in,
@@ -242,50 +324,65 @@ void QpGenLinsys::solve(Data * prob_in, Variables *vars_in,
   assert( vars->validNonZeroPattern() );
   assert( res ->validNonZeroPattern() );
   
+  /*** compute rX ***/
+  /* rx = rQ */
   step->x->copyFrom( *res->rQ );
-  if( nxlow > 0 ) {
-    OoqpVector & vInvGamma = *step->v;
-    vInvGamma.copyFrom( *vars->gamma );
-    vInvGamma.divideSome( *vars->v, *ixlow );
+  if( nxlow > 0 )
+  {
+    OoqpVector& gamma_by_v = *step->v;
+    gamma_by_v.copyFrom( *vars->gamma );
+    gamma_by_v.divideSome( *vars->v, *ixlow );
 	
-    step->x->axzpy ( 1.0, vInvGamma, *res->rv );
+    /* rx = rQ + Gamma/V rv */
+    step->x->axzpy ( 1.0, gamma_by_v, *res->rv );
+    /* rx = rQ + Gamma/V rv + rGamma/V */
     step->x->axdzpy( 1.0, *res->rgamma, *vars->v, *ixlow );
   }
+
   if( nxupp > 0 ) {
-    OoqpVector & wInvPhi   = *step->w;
-    wInvPhi.copyFrom( *vars->phi );
-    wInvPhi.divideSome( *vars->w, *ixupp );
+    OoqpVector& phi_by_w = *step->w;
+    phi_by_w.copyFrom( *vars->phi );
+    phi_by_w.divideSome( *vars->w, *ixupp );
 	  
-    step->x->axzpy (  1.0, wInvPhi,   *res->rw );
+    /* rx = rQ + Gamma/V * rv + rGamma/V + Phi/W * rw */
+    step->x->axzpy ( 1.0, phi_by_w, *res->rw );
+    /* rx = rQ + Gamma/V * rv + rGamma/V + Phi/W * rw - rphi/W */
     step->x->axdzpy( -1.0, *res->rphi, *vars->w, *ixupp );
   }
+
   // start by partially computing step->s
+  /*** compute rs ***/
+  /* step->s = rz */
   step->s->copyFrom( *res->rz );
   if( mclow > 0 ) {
-    OoqpVector & tInvLambda = *step->t;
-	
-    tInvLambda.copyFrom( *vars->lambda );
-    tInvLambda.divideSome( *vars->t, *iclow );
+    OoqpVector & lambda_by_t = *step->t;
+    lambda_by_t.copyFrom( *vars->lambda );
+    lambda_by_t.divideSome( *vars->t, *iclow );
 
-    step->s->axzpy( 1.0, tInvLambda, *res->rt );
+    /* step->s = rz + Lambda/T * rt */
+    step->s->axzpy( 1.0, lambda_by_t, *res->rt );
+    /* step->s = rz + Lambda/T * rt + rlambda/T */
     step->s->axdzpy( 1.0, *res->rlambda, *vars->t, *iclow );
   }
 
   if( mcupp > 0 ) {
-    OoqpVector & uInvPi = *step->u;
-	
-    uInvPi.copyFrom( *vars->pi );
-    uInvPi.divideSome( *vars->u, *icupp );
+    OoqpVector & pi_by_u = *step->u;
+    pi_by_u.copyFrom( *vars->pi );
+    pi_by_u.divideSome( *vars->u, *icupp );
 
-    step->s-> axzpy(  1.0, uInvPi, *res->ru );
+    /* step->s = rz + Lambda/T * rt + rlambda/T + Pi/U *ru */
+    step->s->axzpy(  1.0, pi_by_u, *res->ru );
+    /* step->s = rz + Lambda/T * rt + rlambda/T + Pi/U *ru - rpi/U */
     step->s->axdzpy( -1.0, *res->rpi, *vars->u, *icupp );
   }
 
+  /*** ry = rA ***/
   step->y->copyFrom( *res->rA );
+  /*** rz = rC ***/
   step->z->copyFrom( *res->rC );
 
   {
-    // Unfortunately, we need a temporary  OoqpVector for the solve,
+    // Unfortunately, we need a temporary OoqpVector for the solve,
     // Use step->lambda or step->pi
     OoqpVectorHandle ztemp;
     if( mclow > 0 ) {
@@ -294,48 +391,59 @@ void QpGenLinsys::solve(Data * prob_in, Variables *vars_in,
       ztemp = step->pi;
     }
 
-    this->solveXYZS( *step->x, *step->y, *step->z, *step->s,
+    solveXYZS( *step->x, *step->y, *step->z, *step->s,
 		     *ztemp, prob );
   }
 
   if( mclow > 0 ) {
+    /* Dt = Ds - rt */
     step->t->copyFrom( *step->s );
     step->t->axpy( -1.0, *res->rt );
     step->t->selectNonZeros( *iclow );
 
+    /* Dlambda = T^-1 (rlambda - Lambda * Dt ) */
     step->lambda->copyFrom( *res->rlambda );
     step->lambda->axzpy( -1.0, *vars->lambda, *step->t );
     step->lambda->divideSome( *vars->t, *iclow );
     //!
     step->lambda->selectNonZeros( *iclow );
   }
+
   if( mcupp > 0 ) {
+    /* Du = ru - Ds */
     step->u->copyFrom( *res->ru );
     step->u->axpy( -1.0, *step->s );
     step->u->selectNonZeros( *icupp );
 
+    /* Dpi = U^-1 ( rpi - Pi * Du ) */
     step->pi->copyFrom( *res->rpi );
     step->pi->axzpy( -1.0, *vars->pi, *step->u );
     step->pi->divideSome( *vars->u, *icupp );
     //!
     step->pi->selectNonZeros( *icupp );
   }
+
   if( nxlow > 0 ) {
+    /* Dv = Dx - rv */
     step->v->copyFrom( *step->x );
     step->v->axpy( -1.0, *res->rv );
     step->v->selectNonZeros( *ixlow );
 	
+    /* Dgamma = V^-1 ( rgamma - Gamma * Dv ) */
     step->gamma->copyFrom( *res->rgamma );
     step->gamma->axzpy( -1.0, *vars->gamma, *step->v );
     step->gamma->divideSome( *vars->v, *ixlow );
     //!
     step->gamma->selectNonZeros( *ixlow );
   }
+
   if( nxupp > 0 ) {
+    /* Dw = rw - Dx */
     step->w->copyFrom( *res->rw );
     step->w->axpy( -1.0, *step->x );
     step->w->selectNonZeros( *ixupp );
 	
+    /* Dphi = W^-1 ( rphi - Phi * Dw ) */
     step->phi->copyFrom( *res->rphi );
     step->phi->axzpy( -1.0, *vars->phi, *step->w );
     step->phi->divideSome( *vars->w, *ixupp );
@@ -346,68 +454,125 @@ void QpGenLinsys::solve(Data * prob_in, Variables *vars_in,
 
 }
 
-
 void QpGenLinsys::solveXYZS( OoqpVector& stepx, OoqpVector& stepy,
 			       OoqpVector& stepz, OoqpVector& steps,
 			       OoqpVector& /* ztemp */,
 			       QpGenData* prob )
 {
+  /* step->z = rC */
+  /* step->s = rz + Lambda/T * rt + rlambda/T + Pi/U *ru - rpi/U */
+
+  /* rx = rQ + Gamma/V * rv + rGamma/V + Phi/W * rw - rphi/W */
+  /* ry = rA */
+  /* rz = rC + Omega^-1 ( rz + Lambda/T * rt + rlambda/T + Pi/U *ru - rpi/U ) */
   stepz.axzpy( -1.0, *nomegaInv, steps );
- 
-  if(gOuterSolve==1) {
+
+  OoqpVector * residual = nullptr;
+  if( xyzs_solve_print_residuals )
+  {
+     residual = rhs->cloneFull();
+     this->joinRHS(*residual, stepx, stepy, stepz);
+
+     const double xinf = stepx.infnorm();
+     const double yinf = stepy.infnorm();
+     const double zinf = stepz.infnorm();
+
+     if( PIPS_MPIgetRank() == 0 )
+        std::cout << "rhsx norm : " << xinf << ",\trhsy norm : " << yinf << ",\trhsz norm : " << zinf << "\n";
+  }
+
+  assert( rhs );
+  this->joinRHS( *rhs, stepx, stepy, stepz );
+
+  if( outerSolve == 1 )
+  {
     ///////////////////////////////////////////////////////////////
     // Iterative refinement
     ///////////////////////////////////////////////////////////////
-    solveCompressedIterRefin(stepx,stepy,stepz,prob);
+     auto computeResiduals = std::bind( &QpGenLinsys::computeResidualXYZ, this, std::placeholders::_1,
+           std::placeholders::_2, std::ref(stepx), std::ref(stepy), std::ref(stepz), std::ref(*prob) );
 
-  } else if(gOuterSolve==0) {
+    solveCompressedIterRefin( computeResiduals );
+
+    this->separateVars(stepx, stepy, stepz, *sol);
+
+  } else if( outerSolve == 0 ) {
     ///////////////////////////////////////////////////////////////
     // Default solve - Schur complement based decomposition
     ///////////////////////////////////////////////////////////////
-    this->joinRHS( *rhs, stepx, stepy, stepz );
-    this->solveCompressed( *rhs );
-    this->separateVars( stepx, stepy, stepz, *rhs );
+    solveCompressed( *rhs );
+    separateVars( stepx, stepy, stepz, *rhs );
 
-  } else {
-    assert(gOuterSolve==2);
+  }
+  else
+  {
+    assert( outerSolve == 2 );
     ///////////////////////////////////////////////////////////////
     // BiCGStab
     ///////////////////////////////////////////////////////////////
-    solveCompressedBiCGStab(stepx,stepy,stepz,prob);
+
+    auto matMult = std::bind( &QpGenLinsys::matXYZMult, this, std::placeholders::_1, std::placeholders::_2,
+          std::placeholders::_3, std::placeholders::_4, std::ref(*prob), std::ref(stepx), std::ref(stepy), std::ref(stepz) );
+
+    auto matInfnorm = std::bind( &QpGenLinsys::matXYZinfnorm, this, std::ref(*prob), std::ref(stepx), std::ref(stepy), std::ref(stepz) );
+
+    solveCompressedBiCGStab( matMult, matInfnorm );
+
+    this->separateVars( stepx, stepy, stepz, *sol );
+
+    /* notify observers about result of BiCGStab */
+
+    notifyObservers();
+
   }
+
+  if( xyzs_solve_print_residuals )
+  {
+     assert( sol );
+     const double bnorm = residual->infnorm();
+     this->joinRHS(*sol, stepx, stepy, stepz);
+     this->matXYZMult(1.0, *residual, -1.0, *sol, *prob, stepx, stepy, stepz);
+
+     this->separateVars( *resx, *resy, *resz, *residual );
+     const double resxnorm = resx->infnorm();
+     const double resynorm = resy->infnorm();
+     const double resznorm = resz->infnorm();
+
+     if( PIPS_MPIgetRank() == 0 )
+     {
+        std::cout << "bnorm " << bnorm << "\n";
+        std::cout << "resx norm: " << resxnorm << "\tnorm/bnorm " << resxnorm/bnorm << "\n";
+        std::cout << "resy norm: " << resynorm << "\tnorm/bnorm " << resynorm/bnorm << "\n";
+        std::cout << "resz norm: " << resznorm << "\tnorm/bnorm " << resznorm/bnorm << "\n";
+     }
+     delete residual;
+  }
+
   stepy.negate();
   stepz.negate();
 	
+  /* Ds = Omega^-1 (rz + Lambda/T * rt + rlambda/T + Pi/U *ru - rpi/U - Dz ) */
   steps.axpy( -1.0, stepz );
   steps.componentMult( *nomegaInv );
   steps.negate();
 }
 
-#if 1
-void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
-                 OoqpVector& stepy,
-                 OoqpVector& stepz,
-                 QpGenData* data)
+void QpGenLinsys::solveCompressedBiCGStab( const std::function<void(double, OoqpVector&, double, OoqpVector&)>& matMult, const std::function<double()>& matInfnorm )
 {
-   this->joinRHS(*rhs, stepx, stepy, stepz);
-
    //aliases
-   OoqpVector &r0 = *res2, &dx = *sol2, &v = *res3, &t = *res4, &p = *res5;
+   OoqpVector &r0 = *res2, &dx = *sol2, &best_x = *sol3, &v = *res3, &t = *res4, &p = *res5;
    OoqpVector &x = *sol, &r = *res, &b = *rhs;
 
-   const double tol = biCGStabGetTolerance(ipIterations);
-   const double eps = 1e-15;
+   const double tol = qpgen_options::getDoubleParameter("OUTER_BICG_TOL");
    const double n2b = b.twonorm();
-   const double tolb = max(n2b * tol, eps);
-   const int maxit = 75;
-   const int normrDivLimit = 4; // todo user parameter
-   const int stagsLimit = 4;
+   const double tolb = std::max(n2b * tol, outer_bicg_eps);
 
    gOuterBiCGIter = 0;
+   bicg_niterations = 0;
 
    assert(n2b >= 0);
 
-   int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
+   const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
    //starting guess/point
    x.copyFrom(b);
@@ -415,53 +580,37 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
    //solution to the approx. system
    solveCompressed(x);
 
-   //initial residual: res=res-A*x
+   //initial residual: res = b - Ax
    r.copyFrom(b);
-   matXYZMult(1.0, r, -1.0, x, data, stepx, stepy, stepz);
+   matMult( 1.0, r, -1.0, x );
 
-   double normr = r.twonorm(), normr_min = normr, normr_act = normr;
+   double normr = r.twonorm(), normr_min = normr;
+   best_x.copyFrom(x);
 
-#ifdef TIMING
-#ifndef NDEBUG
-   double nmin;
-   double tolmin;
-
-   MPI_Allreduce(&normr, &nmin, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
-   MPI_Allreduce(&tolb, &tolmin, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
-
-   if( normr != nmin )
-   {
-      cout << "rtwonorm not consistent " << normr << " " << nmin << "\n";
-      MPI_Abort(MPI_COMM_WORLD, 1);
-
-   }
-   if( tolb != tolmin )
-   {
-      cout << "tolb not consistent " << tolb << " " << tolmin << "\n";
-      MPI_Abort(MPI_COMM_WORLD, 1);
-   }
-#endif
-#endif
+   bicg_resnorm = normr;
+   bicg_relresnorm = bicg_resnorm / n2b;
 
    //quick return if solve is accurate enough
    if( normr <= tolb )
    {
-      this->separateVars(stepx, stepy, stepz, x);
-      if( myRank == 0 )
-         std::cout << "outer BiCGStab skipped: " << normr << " <= " << tolb <<  std::endl;
+
+      bicg_conv_flag = 1;
+      biCGStabCommunicateStatus(bicg_conv_flag, bicg_niterations);
+      biCGStabPrintStatus(bicg_conv_flag, bicg_niterations, bicg_relresnorm, normr / n2b);
+
       return;
    }
 
-   if( printStatistics )
+   if( outer_bicg_print_statistics )
    {
       const double infb = b.infnorm();
-      const double glbinfnorm = matXYZinfnorm(data, stepx, stepy, stepz);
+      const double glbinfnorm = matInfnorm();
       const double xonenorm = x.onenorm();
 
       if( myRank == 0 )
       {
-          std::cout << "global system infnorm=" << glbinfnorm << " x 1norm=" <<  xonenorm << " tolb/tolnew: "<< tolb << " " <<  (tol * xonenorm * glbinfnorm )  <<  std::endl;
-          std::cout << "outer BiCGStab starts: " << normr << " > " << tolb <<  " normb2=" << n2b << " normbinf=" << infb << " (tolerance=" << tol << ")" <<  std::endl;
+          std::cout << "global system infnorm=" << glbinfnorm << " x 1norm=" <<  xonenorm << " tolb/tolnew: "<< tolb << " " <<  (tol * xonenorm * glbinfnorm )  <<  "\n";
+          std::cout << "outer BiCGStab starts: " << normr << " > " << tolb <<  " normb2=" << n2b << " normbinf=" << infb << " (tolerance=" << tol << ")" <<  "\n";
       }
    }
 
@@ -470,35 +619,31 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
    //normalize
    r0.scale(1 / normr);
 
-   int flag = -1;
+   bicg_conv_flag = -1;
    int normrNDiv = 0;
    int nstags = 0;
    double rho = 1., omega = 1., alpha = 1.;
 
-
-   // todo save x_best and use it to check for stagnation and rollback!
-
    //main loop
-   int it;
-   for( it = 0; it < maxit; it++ )
+   for( bicg_niterations = 0; bicg_niterations  < outer_bicg_max_iter; bicg_niterations ++ )
    {
-      assert(flag == -1);
+      assert(bicg_conv_flag == -1);
       const double rho1 = rho;
 
       rho = r0.dotProductWith(r);
 
-      if( isZero(rho, flag) )
+      if( isZero(rho, bicg_conv_flag) )
          break;
 
       //first half of the iterate
       {
-         if( it == 0 )
+         if( bicg_niterations == 0 )
             p.copyFrom(r);
          else
          {
             const double beta = (rho / rho1) * (alpha / omega);
 
-            if( isZero(beta, flag) )
+            if( isZero(beta, bicg_conv_flag) )
                break;
 
             //-------- p = r + beta*(p - omega*v) --------
@@ -512,40 +657,40 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
          solveCompressed(dx);
 
          //mat-vec: v = K*ph
-         matXYZMult(0.0, v, 1.0, dx, data, stepx, stepy, stepz);
+         matMult(0.0, v, 1.0, dx);
 
          const double rtv = r0.dotProductWith(v);
 
-         if( isZero(rtv, flag) )
+         if( isZero(rtv, bicg_conv_flag) )
             break;
 
          alpha = rho / rtv;
 
-         if( (std::fabs(alpha) * dx.twonorm()) <= eps * x.twonorm() )
+         if( (std::fabs(alpha) * dx.twonorm()) <= outer_bicg_eps * x.twonorm() )
             nstags++;
          else
             nstags = 0;
 
-         // x = x + alpha*dx (x=x+alpha*ph)
+         // x = x + alpha * dx ( x = x + alpha * ph)
          x.axpy(alpha, dx);
-         // r = r-alpha*v (s=r-alpha*v)
+         // r = r - alpha * v ( s = r - alpha * v)
          r.axpy(-alpha, v);
 
          //check for convergence
          normr = r.twonorm();
 
-         if( normr <= tolb || nstags >= stagsLimit )
+         if( normr <= tolb || nstags >= outer_bicg_max_stagnations )
          {
             //compute the actual residual
             OoqpVector& res = dx; //use dx
             res.copyFrom(b);
-            matXYZMult(1.0, res, -1.0, x, data, stepx, stepy, stepz);
+            matMult(1.0, res, -1.0, x);
 
-            normr_act = res.twonorm();
-            if( normr_act <= tolb )
+            bicg_resnorm = res.twonorm();
+            if( bicg_resnorm <= tolb )
             {
                //converged
-               flag = 0;
+               bicg_conv_flag = 0;
                break;
             }
          } //~end of convergence test
@@ -558,16 +703,16 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
          solveCompressed(dx);
 
          //mat-vec
-         matXYZMult(0.0, t, 1.0, dx, data, stepx, stepy, stepz);
+         matMult(0.0, t, 1.0, dx);
 
          const double tt = t.dotProductSelf(1.0);
 
-         if( isZero(tt, flag) )
+         if( isZero(tt, bicg_conv_flag) )
             break;
 
          omega = t.dotProductWith(r) / tt;
 
-         if( (std::fabs(omega) * dx.twonorm()) <= eps * x.twonorm() )
+         if( (std::fabs(omega) * dx.twonorm()) <= outer_bicg_eps * x.twonorm() )
             nstags++;
          else
             nstags = 0;
@@ -579,19 +724,19 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
          //check for convergence
          normr = r.twonorm();
 
-         if( normr <= tolb || nstags >= stagsLimit )
+         if( normr <= tolb || nstags >= outer_bicg_max_stagnations )
          {
             //compute the actual residual
             OoqpVector& res = dx; //use dx
             res.copyFrom(b);
-            matXYZMult(1.0, res, -1.0, x, data, stepx, stepy, stepz);
+            matMult(1.0, res, -1.0, x);
 
-            normr_act = res.twonorm();
+            bicg_resnorm = res.twonorm();
 
-            if( normr_act <= tolb )
+            if( bicg_resnorm <= tolb )
             {
                //converged
-               flag = 0;
+               bicg_conv_flag = 0;
                break;
             }
          }
@@ -600,475 +745,175 @@ void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
             if( normr >= normr_min )
                normrNDiv++;
             else
-            {
                normrNDiv = 0;
-               normr_min = normr;
-            }
 
-            // todo rollback to normr_min iterate!
-            if( normrNDiv > normrDivLimit )
+            if( normrNDiv > outer_bicg_max_normr_divergences )
             {
-               flag = 5;
+               // rollback to best iterate
+               x.copyFrom(best_x);
+               normr = normr_min;
+
+               bicg_conv_flag = 5;
                break;
             }
          } //~end of convergence test
 
-#if 0
          if( normr < normr_min )
          {
             // update best for rollback
-
+            normr_min = normr;
+            best_x.copyFrom(x);
          }
-#endif
       } //~end of scoping
 
-      if( nstags >= stagsLimit )
+      if( nstags >= outer_bicg_max_stagnations )
       {
-         flag = 3;
+         // rollback to best iterate
+         if( normr_min < normr )
+         {
+            normr = normr_min;
+            x.copyFrom(best_x);
+         }
+
+         bicg_conv_flag = 3;
          break;
       }
 
-      if( isZero(omega, flag) )
+      if( isZero(omega, bicg_conv_flag) )
          break;
 
    } //~ end of BiCGStab loop
 
-   biCGStabPrintStatus(flag, it, normr_act/n2b, normr/n2b);
-   biCGStabCommunicateStatus(flag, it);
-
-   this->separateVars(stepx, stepy, stepz, x);
+   bicg_relresnorm = bicg_resnorm / n2b;
+   biCGStabCommunicateStatus(bicg_conv_flag, std::max(bicg_niterations, 1));
+   biCGStabPrintStatus(bicg_conv_flag, std::max(bicg_niterations, 1), bicg_relresnorm, normr / n2b);
 }
-
-
-
-#else
-void QpGenLinsys::solveCompressedBiCGStab(OoqpVector& stepx,
-					  OoqpVector& stepy,
-					  OoqpVector& stepz,
-					  QpGenData* data)
-{
-#ifdef TIMING
-   vector<double> histRelResid;
-   double tTot=MPI_Wtime(), tSlv=0., tResid=0., tTmp;
-#endif
-
-   this->joinRHS(*rhs, stepx, stepy, stepz);
-
-   //aliases
-   OoqpVector &r0 = *res2, &dx = *sol2, &v = *res3, &t = *res4, &p = *res5;
-   OoqpVector &x = *sol, &r = *res, &b = *rhs;
-
-   const double tol = 1e-10;
-   const double eps = 1e-40;
-   const double n2b = b.twonorm();
-   const double tolb = max(n2b * tol, eps);    // todo this should be done properly
-   const int maxit = 500;
-
-   assert(n2b >= 0);
-
-   int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-#ifdef TIMING
-   double iter=0.0;
-   gOuterBiCGIter=0;
-   tTmp=MPI_Wtime();
-
-   if( myRank == 0 )
-      std::cout << "Outer BiCGStab - tolb: " << tolb << std::endl;
-#endif
-   //starting guess/point
-   x.copyFrom(b);
-
-   //solution to the approx. system
-   solveCompressed(x);
-#ifdef TIMING
-   tSlv += (MPI_Wtime()-tTmp);
-   tTmp=MPI_Wtime();
-   gOuterBiCGIter++;
-#endif
-   //initial residual: res=res-A*x
-   r.copyFrom(b);
-   matXYZMult(1.0, r, -1.0, x, data, stepx, stepy, stepz);
-#ifdef TIMING
-   tResid += (MPI_Wtime()-tTmp);
-#endif  
-   double normr = r.twonorm(), normr_min = normr, normr_act = normr;
-#ifdef TIMING
-   histRelResid.push_back(normr/n2b);
-#endif
-
-#ifdef TIMING
-#ifndef NDEBUG
-   double nmin;
-   double tolmin;
-
-   MPI_Allreduce(&normr, &nmin, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
-   MPI_Allreduce(&tolb, &tolmin, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
-
-   if( normr != nmin )
-   {
-      cout << "rtwonorm not consistent " << normr << " " << nmin << "\n";
-      MPI_Abort(MPI_COMM_WORLD, 1);
-
-   }
-   if( tolb != tolmin )
-   {
-      cout << "tolb not consistent " << tolb << " " << tolmin << "\n";
-      MPI_Abort(MPI_COMM_WORLD, 1);
-   }
-#endif
-#endif
-
-
-   //quick return if solve is accurate enough
-   if( normr <= tolb )
-   {
-      this->separateVars(stepx, stepy, stepz, x);
-#ifdef TIMING
-      tTot = MPI_Wtime() - tTot;
-      if(0==myRank)
-      {
-         cout << "Outer BiCGStab 0 iterations. Rel.res.nrm:" << normr/n2b << endl;
-         cout << "solveXYZS w/ BiCGStab times: solve " << tSlv
-         << "  matvec " << tResid
-         << "  total " << tTot << endl;
-      }
-#endif
-      return;
-   }
-
-   //arbitrary vector
-   r0.copyFrom(b);
-
-   int flag;
-   double rho = 1., omega = 1., alpha;
-
-   //main loop
-   for( int it = 0; it < maxit; it++ )
-   {
-      flag = -1; //reset flag
-      const double rho1 = rho;
-
-      rho = r0.dotProductWith(r);
-      if( 0.0 == rho )
-      {
-         flag = 4;
-         break;
-      }
-
-      //first half of the iterate
-      {
-         if( it == 0 )
-            p.copyFrom(r);
-         else
-         {
-            const double beta = (rho / rho1) * (alpha / omega);
-            if( beta == 0.0 )
-            {
-               flag = 4;
-               break;
-            }
-
-            //-------- p = r + beta*(p - omega*v) --------
-            p.axpy(-omega, v);
-            p.scale(beta);
-            p.axpy(1.0, r);
-         }
-#ifdef TIMING
-         tTmp = MPI_Wtime();
-#endif
-         //precond: ph = \tilde{K}^{-1} p
-         dx.copyFrom(p);
-         solveCompressed(dx);
-#ifdef TIMING
-         tSlv += (MPI_Wtime()-tTmp);
-         tTmp = MPI_Wtime();
-         gOuterBiCGIter++;
-#endif
-         //mat-vec: v = K*ph
-         matXYZMult(0.0, v, 1.0, dx, data, stepx, stepy, stepz);
-#ifdef TIMING
-         tResid += (MPI_Wtime()-tTmp);
-#endif
-
-         const double rtv = r0.dotProductWith(v);
-         if( rtv == 0.0 )
-         {
-            flag = 4;
-            break;
-         }
-
-         alpha = rho / rtv;
-         // x = x + alpha*dx (x=x+alpha*ph)
-         x.axpy(alpha, dx);
-         // r = r-alpha*v (s=r-alpha*v)
-         r.axpy(-alpha, v);
-
-         //check for convergence
-         normr = r.twonorm();
-
-#ifdef TIMING
-         histRelResid.push_back(normr/n2b);
-         if( myRank == 0 )
-              std::cout << "Outer BiCGStab - iteration: " << it << " normr: " << normr << std::endl;
-#endif
-         if( normr <= tolb )
-         {
-#ifdef TIMING
-            tTmp=MPI_Wtime();
-#endif
-            //compute the actual residual
-            OoqpVector& res = dx; //use dx
-            res.copyFrom(b);
-            matXYZMult(1.0, res, -1.0, x, data, stepx, stepy, stepz);
-#ifdef TIMING
-            tResid += (MPI_Wtime()-tTmp);
-#endif
-
-            normr_act = res.twonorm();
-            if( normr_act <= tolb )
-            {
-               //converged
-#ifdef TIMING
-               histRelResid[histRelResid.size()-1]=normr_act/n2b;
-               iter=it+0.5;
-#endif
-               flag = 0;
-               break;
-            }
-         } //~end of convergence test
-      }
-
-      //second half of the iterate now
-      {
-#ifdef TIMING
-         tTmp=MPI_Wtime();
-#endif
-         //preconditioner
-         dx.copyFrom(r);
-         solveCompressed(dx);
-#ifdef TIMING
-         tSlv += (MPI_Wtime()-tTmp);
-         tTmp=MPI_Wtime();
-         gOuterBiCGIter++;
-#endif
-         //mat-vec
-         matXYZMult(0.0, t, 1.0, dx, data, stepx, stepy, stepz);
-#ifdef TIMING
-         tResid += (MPI_Wtime()-tTmp);
-#endif
-         const double tt = t.dotProductWith(t);
-         if( tt == 0.0 )
-         {
-            flag = 4;
-            break;
-         }
-
-         omega = t.dotProductWith(r);
-
-         assert(omega != 0);
-
-         omega /= tt;
-
-         // x=x+omega*dx  (x=x+omega*sh)
-         x.axpy(omega, dx);
-         // r = r-omega*t (r=s-omega*sh)
-         r.axpy(-omega, t);
-         //check for convergence
-         normr = r.twonorm();
-#ifdef TIMING
-         histRelResid.push_back(normr/n2b);
-#endif
-
-         if( normr <= tolb )
-         {
-#ifdef TIMING
-            tTmp=MPI_Wtime();
-#endif
-            //compute the actual residual
-            OoqpVector& res = dx; //use dx
-            res.copyFrom(b);
-            matXYZMult(1.0, res, -1.0, x, data, stepx, stepy, stepz);
-#ifdef TIMING
-            tResid += (MPI_Wtime()-tTmp);
-#endif
-
-            normr_act = res.twonorm();
-            //cout << "Outer BiCG - actual rel.res.nrm: " << normr_act/n2b << endl;
-            if( normr_act <= tolb )
-            {
-               //converged
-#ifdef TIMING 
-               histRelResid[histRelResid.size()-1]=normr_act/n2b;
-               iter=it+1.;
-#endif
-               flag = 0;
-               break;
-            } // else continue - To Do: detect stagnation (flag==3)
-         }
-         else
-         {
-            //To Do: detect stagnation/divergence and rollback to min.norm. iterate
-            //for now we print a warning and exit in case residual increases.
-            if( normr > normr_min )
-            {
-#ifdef TIMING
-               if(0==myRank)
-               cout << "Outer BiCG - Increase in BiCGStab residual. Old=" << normr_min
-               << "  New=" << normr << endl;
-               iter=it+1.;
-#endif
-
-               flag = 5;
-               break;
-            }
-            else
-               normr_min = normr;
-         } //~end of convergence test
-      } //~end of scoping
-   } //~ end of BiCGStab loop
-
-   //warning/error messaging
-   if( flag != 0 )
-   {
-      if( myRank == 0 )
-         cout << "BiCGStab FAIL " << flag << "\n";
-#ifdef TIMING
-      if(0==myRank)
-      cout << "Outer BiCG - convergence issues: flag=" << flag << ". "
-      << iter << " iterations"
-      << " rel.res.norm=" << normr_act/n2b << endl;
-#endif
-   }
-   this->separateVars(stepx, stepy, stepz, x);
-
-#ifdef TIMING
-   tTot = MPI_Wtime()-tTot;
-   if(0==myRank)
-   {
-      cout << "Outer BiCGStab " << iter << " iterations. Rel.res.nrm:";
-      for(size_t it=0; it<histRelResid.size(); it++)
-      cout << histRelResid[it] << " | ";
-      cout << endl;
-      cout << "solveXYZS w/ BiCGStab times: solve=" << tSlv
-      << "  matvec=" << tResid
-      << "  total=" << tTot << endl;
-   }
-#endif  
-
-}
-#endif
 
 /**
- * res = beta*res - alpha*mat*sol
+ * res = beta * res + alpha * mat * sol
+ *       [ Q + dq + gamma/ v + phi/w     AT           CT          ]
+ * mat = [            A                  0            0           ]
+ *       [            C                  0  -(lambda/V + pi/u)^-1 ]
  * stepx, stepy, stepz are used as temporary buffers
  */
 void QpGenLinsys::matXYZMult(double beta,  OoqpVector& res, 
-			     double alpha, OoqpVector& sol, 
-			     QpGenData* data,
+			     double alpha, const OoqpVector& sol,
+			     const QpGenData& data,
 			     OoqpVector& solx, 
 			     OoqpVector& soly, 
 			     OoqpVector& solz)
 {
-  this->separateVars( solx, soly, solz, sol );
-  this->separateVars( *resx, *resy, *resz, res);
+  assert( resx );
+  assert( resy );
+  assert( resz );
+  assert( nomegaInv );
+  assert( dd );
 
-  data->Qmult(beta, *resx, alpha, solx);
+  separateVars( solx, soly, solz, sol );
+  separateVars( *resx, *resy, *resz, res);
+
+  /* resx = beta resx + alpha Q solx + alpha dd solx */
+  data.Qmult(beta, *resx, alpha, solx);
   resx->axzpy(alpha, *dd, solx);
-  data->ATransmult(1.0, *resx, alpha, soly);
-  data->CTransmult(1.0, *resx, alpha, solz);
 
-  data->Amult(beta, *resy, alpha, solx);
-  //cout << "resy norm: " << resy->twonorm() << endl;
-  data->Cmult(beta, *resz, alpha, solx);
+  /* resx = beta resx + alpha Q solx + alpha dd solx + alpha AT soly + alpha CT solz */
+  data.ATransmult(1.0, *resx, alpha, soly);
+  data.CTransmult(1.0, *resx, alpha, solz);
+
+  /* resy = beta resy + alpha A solx */
+  data.Amult(beta, *resy, alpha, solx);
+
+  /* resz = beta resz + alpha C solx + alpha nomegaInv solz */
+  data.Cmult(beta, *resz, alpha, solx);
   resz->axzpy(alpha, *nomegaInv, solz);
-  //cout << "resz norm: " << resz->twonorm() << endl;
+
   this->joinRHS( res, *resx, *resy, *resz );
 }
 
 /* computes infinity norm of entire system; solx, soly, solz are used as temporary buffers */
 double QpGenLinsys::matXYZinfnorm(
-             QpGenData* data,
+             const QpGenData& data,
              OoqpVector& solx,
              OoqpVector& soly,
              OoqpVector& solz)
 {
-   double infnorm;
-
-   assert(data);
-
    solx.copyFromAbs(*dd);
 
-   //std::cout << "infnorm dd=" << dd->infnorm() << std::endl;
-   //std::cout << "infnorm nomegaInv=" << nomegaInv->infnorm() << std::endl;
-
-   data->A->addColSums(solx);
-   data->C->addColSums(solx);
-   infnorm = solx.infnorm();
+   data.A->addColSums(solx);
+   data.C->addColSums(solx);
+   double infnorm = solx.infnorm();
 
    soly.setToZero();
-   data->A->addRowSums(soly);
+   data.A->addRowSums(soly);
    infnorm = std::max(infnorm, soly.infnorm());
 
    solz.copyFromAbs(*nomegaInv);
-   data->C->addRowSums(solz);
+   data.C->addRowSums(solz);
    infnorm = std::max(infnorm, solz.infnorm());
 
    return infnorm;
 }
 
-void QpGenLinsys::solveCompressedIterRefin(OoqpVector& stepx,
-					   OoqpVector& stepy,
-					   OoqpVector& stepz,
-					   QpGenData* prob)
+void QpGenLinsys::solveCompressedIterRefin( const std::function<void(OoqpVector& sol, OoqpVector& res)>& computeResidual )
 {
-  this->joinRHS( *rhs, stepx, stepy, stepz );
 #ifdef TIMING
     int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
     vector<double> histRelResid;
 
     double tTot=MPI_Wtime(), tSlv=0., tResid=0., tTmp;
 #endif
-    res->copyFrom(*rhs);
-    sol->setToZero();
-    double bnorm=rhs->twonorm();
-    int refinSteps=-1;  double resNorm;
+   assert( res );
+   assert( sol );
 
-    do{
+   res->copyFrom(*rhs);
+   sol->setToZero();
+
+   const double bnorm = rhs->twonorm();
+   const double tol_iter_ref = 1e-9;
+   const int max_iter_ref_steps = 20;
+
+   int n_refin_steps = -1;
+
+   do
+   {
 #ifdef TIMING
       tTmp=MPI_Wtime();
 #endif
-      this->solveCompressed( *res );
+
+      this->solveCompressed(*res);
+
 #ifdef TIMING
       tSlv += (MPI_Wtime()-tTmp);
 #endif
 
-      //x = x+dx
+      //x = x + dx
       sol->axpy(1.0, *res);
-      refinSteps++;
-      
+      n_refin_steps++;
 
 #ifdef TIMING
       tTmp=MPI_Wtime();
 #endif
-      res->copyFrom(*rhs);    
+      res->copyFrom(*rhs);
+
       //  stepx, stepy, stepz are used as temporary buffers
-      computeResidualXYZ( *sol, *res, stepx, stepy, stepz, prob );
+      computeResidual(*sol, *res );
 #ifdef TIMING
       tResid += (MPI_Wtime()-tTmp);
 #endif 
 
-      resNorm=res->twonorm(); 
+      const double rel_res_norm = res->twonorm() / bnorm;
 #ifdef TIMING
       histRelResid.push_back(resNorm/bnorm);
       //histRelResidInf.push_back(res->infnorm()/bnorm);
       //if(0==myRank) cout << "resid.nrm xyz: " << resNorm << "   "
       //		 << "rhs.nrm xyz: " << bnorm << endl;
 #endif      
-      
-      if(resNorm/bnorm<1e-9)
-	break;
 
-    } while(true);
+      if( rel_res_norm < tol_iter_ref || n_refin_steps < max_iter_ref_steps )
+         break;
+   }
+   while( true );
+
 #ifdef TIMING
     tTot = MPI_Wtime() - tTot;
     if(0==myRank) {// && refinSteps>0)  {
@@ -1082,40 +927,46 @@ void QpGenLinsys::solveCompressedIterRefin(OoqpVector& stepx,
 	   << "  total=" << tTot << endl; 
     }
 #endif
-    this->separateVars( stepx, stepy, stepz, *sol );
 }
 
 /**
- * res = res - mat*sol
+ * res = res - mat * sol
+ *
+ * [ resx ]   [ resx ]   [ Q + dd  AT      CT     ] [ solx ]
+ * [ resy ] = [ resy ] - [   A     0       0      ] [ soly ]
+ * [ resz ]   [ resz ]   [   C     0   nOmegaInv  ] [ solz ]
+ *
  * stepx, stepy, stepz are used as temporary buffers
  */
-void QpGenLinsys::computeResidualXYZ(OoqpVector& sol, 
+void QpGenLinsys::computeResidualXYZ(const OoqpVector& sol,
 				     OoqpVector& res, 
 				     OoqpVector& solx, 
 				     OoqpVector& soly, 
 				     OoqpVector& solz, 
-				     QpGenData* data)
+				     const QpGenData& data)
 {
   this->separateVars( solx, soly, solz, sol );
   this->separateVars( *resx, *resy, *resz, res);
 
-  data->Qmult(1.0, *resx, -1.0, solx);
+  /* resx += - Q solx - ddT solx - AT soly - CT solz */
+  data.Qmult(1.0, *resx, -1.0, solx);
   resx->axzpy(-1.0, *dd, solx);
-  data->ATransmult(1.0, *resx, -1.0, soly);
-  data->CTransmult(1.0, *resx, -1.0, solz);
-  //cout << "resx norm: " << resx->twonorm() << endl;
-  
-  data->Amult(1.0, *resy, -1.0, solx);
-  //cout << "resy norm: " << resy->twonorm() << endl;
-  data->Cmult(1.0, *resz, -1.0, solx);
+  data.ATransmult(1.0, *resx, -1.0, soly);
+  data.CTransmult(1.0, *resx, -1.0, solz);
+
+  /* resy += - A soly */
+  data.Amult(1.0, *resy, -1.0, solx);
+
+  /* resz += - C solx - nOmegaInvT solz */
+  data.Cmult(1.0, *resz, -1.0, solx);
   resz->axzpy(-1.0, *nomegaInv, solz);
-  //cout << "resz norm: " << resz->twonorm() << endl;
+
   this->joinRHS( res, *resx, *resy, *resz );
 }
 
 
-void QpGenLinsys::joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
-			     OoqpVector& rhs2_in, OoqpVector& rhs3_in )
+void QpGenLinsys::joinRHS( OoqpVector& rhs_in, const OoqpVector& rhs1_in,
+			     const OoqpVector& rhs2_in, const OoqpVector& rhs3_in ) const
 {
   // joinRHS has to be delegated to the factory. This is true because
   // the rhs may be distributed across processors, so the factory is the
@@ -1124,7 +975,7 @@ void QpGenLinsys::joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
 }
 
 void QpGenLinsys::separateVars( OoqpVector& x_in, OoqpVector& y_in,
-				  OoqpVector& z_in, OoqpVector& vars_in )
+				  OoqpVector& z_in, const OoqpVector& vars_in ) const
 {
   // separateVars has to be delegated to the factory. This is true because
   // the rhs may be distributed across processors, so the factory is the

@@ -33,30 +33,36 @@ class LinearAlgebraPackage;
 */
 class QpGen : public ProblemFormulation {
 protected:
-  LinearAlgebraPackage * la;
+  LinearAlgebraPackage * la{};
   /** number of elements in x */
-  long long nx;
+  long long nx{0};
 
-  /** number of rows in A and b */
-  long long my;
+  /** number of rows in A and b including linking rows (sFactory..) */
+  long long my{0};
 
-  /** number of rows in C */
-  long long mz;
+  /** number of rows in C including linking rows */
+  long long mz{0};
 
+  QpGen() = default;
   QpGen( int nx_, int my_, int mz_ );
 public:
-  virtual Residuals     * makeResiduals( Data * prob_in );
-  virtual Variables     * makeVariables( Data * prob_in );
 
-  virtual void joinRHS( OoqpVector& rhs_in,  OoqpVector& rhs1_in,
-			OoqpVector& rhs2_in, OoqpVector& rhs3_in ) = 0;
+  virtual void joinRHS( OoqpVector& rhs_in, const OoqpVector& rhs1_in,
+        const OoqpVector& rhs2_in, const OoqpVector& rhs3_in ) const = 0;
 
   virtual void separateVars( OoqpVector& x_in, OoqpVector& y_in,
-			     OoqpVector& z_in, OoqpVector& vars_in ) = 0;
+        OoqpVector& z_in, const OoqpVector& vars_in ) const = 0;
 
-  void writeProblemToStream(std::ostream& out) const;
+  /** create x shaped vector using LinearAlgebraPackage */
+  virtual OoqpVector* makePrimalVector() const;
+  /** create dual A shaped vector using LinearAlgebraPackage */
+  virtual OoqpVector* makeDualYVector() const;
+  /** create dual C shaped vector using LinearAlgebraPackage */
+  virtual OoqpVector* makeDualZVector() const;
+  /** create a rhs vector for the augmented system */
+  virtual OoqpVector* makeRhs() const;
 
-  virtual ~QpGen() {};
+  ~QpGen() override = default;
 };
 
 #endif

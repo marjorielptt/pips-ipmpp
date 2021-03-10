@@ -37,8 +37,8 @@ bool StochPresolverModelCleanup::applyPresolving()
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1 )
    {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << std::endl;
-      std::cout << "--- Before model cleanup:" << std::endl;
+      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
+      std::cout << "--- Before model cleanup:" << "\n";
    }
    countRowsCols();
 #endif
@@ -57,6 +57,11 @@ bool StochPresolverModelCleanup::applyPresolving()
    int n_removed_entries_eq = removeTinyEntriesFromSystem(EQUALITY_SYSTEM);
    int n_removed_entries_ineq = removeTinyEntriesFromSystem(INEQUALITY_SYSTEM);
    n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
+
+   int local_count_empty_brows = presData.countEmptyRowsBDmat();
+   PIPS_MPIgetSumInPlace(local_count_empty_brows);
+   if( my_rank == 0 )
+      std::cout << "empty brows " << local_count_empty_brows << std::endl;
 
    presData.allreduceAndApplyNnzChanges();
 
@@ -77,17 +82,17 @@ bool StochPresolverModelCleanup::applyPresolving()
 #ifndef NDEBUG
    if( my_rank == 0 && verbosity > 1 )
    {
-      std::cout << "\tRemoved redundant rows in model cleanup: " << removed_rows_total << std::endl;
-      std::cout << "\tRemoved tiny entries in model cleanup: " << removed_entries_total << std::endl;
-      std::cout << "\tFixed empty columns in model cleanup: " << fixed_empty_cols_total << std::endl;
-      std::cout << "--- After model cleanup:" << std::endl;
+      std::cout << "\tRemoved redundant rows in model cleanup: " << removed_rows_total << "\n";
+      std::cout << "\tRemoved tiny entries in model cleanup: " << removed_entries_total << "\n";
+      std::cout << "\tFixed empty columns in model cleanup: " << fixed_empty_cols_total << "\n";
+      std::cout << "--- After model cleanup:" << "\n";
    }
    else if( my_rank == 0 && verbosity == 1)
-      std::cout << "Clean:\t removed " << removed_rows_total << " rows, " << fixed_empty_cols_total << " cols" << std::endl;
+      std::cout << "Clean:\t removed " << removed_rows_total << " rows, " << fixed_empty_cols_total << " cols" << "\n";
 
    countRowsCols();
    if( my_rank == 0 && verbosity > 1 )
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << std::endl;
+      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
 #endif
 
    assert(presData.reductionsEmpty());
@@ -153,7 +158,7 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
    const SimpleVector& iclow = (linking == false) ? *currIclow : *currIclowLink;
    const SimpleVector& icupp = (linking == false) ? *currIcupp : *currIcuppLink;
 
-   for( int row_index = 0; row_index < nnzs.n; ++row_index)
+   for( int row_index = 0; row_index < nnzs.length(); ++row_index)
    {
       const INDEX row(ROW, node, row_index, linking, system_type);
       if( presData.wasRowRemoved( row ) )
@@ -409,7 +414,7 @@ int StochPresolverModelCleanup::fixEmptyColumns()
       const SimpleVector& xlow = (node == -1) ? *currxlowParent : *currxlowChild;
       const SimpleVectorBase<int>& nnzs_col = (node == -1) ? *currNnzColParent : *currNnzColChild;
 
-      for(int col_index = 0; col_index < nnzs_col.n; ++col_index)
+      for(int col_index = 0; col_index < nnzs_col.length(); ++col_index)
       {
          const INDEX col(COL, node, col_index);
 

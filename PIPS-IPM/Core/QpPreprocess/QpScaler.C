@@ -17,14 +17,9 @@
 #include "pipsport.h"
 
 QpScaler::QpScaler(Data * prob, bool bitshifting)
-: Scaler(prob, bitshifting), scaling_applied(false)
+: Scaler(prob, bitshifting), scaling_output{ pips_options::getBoolParameter("SCALER_OUTPUT") }
 {
    QpGenData* qpprob = dynamic_cast<QpGenData*>(prob);
-
-   vec_rowscaleQ = nullptr;
-   vec_rowscaleA = nullptr;
-   vec_rowscaleC = nullptr;
-   vec_colscale = nullptr;
 
    Q = qpprob->Q;
    A = qpprob->A;
@@ -53,7 +48,7 @@ double QpScaler::getObjUnscaled(double objval) const
 Variables* QpScaler::getVariablesUnscaled(const Variables& vars) const
 {
    QpGenVars* qp_vars = new QpGenVars(dynamic_cast<const QpGenVars&>(vars)); 
-   unscaleVars(*qp_vars);
+   unscaleVariables(*qp_vars);
 
    return qp_vars;
 };
@@ -61,12 +56,12 @@ Variables* QpScaler::getVariablesUnscaled(const Variables& vars) const
 Residuals* QpScaler::getResidualsUnscaled(const Residuals& resids) const
 {
    QpGenResiduals* qp_resids = new QpGenResiduals(dynamic_cast<const QpGenResiduals&>(resids));
-   unscaleResids(*qp_resids);
+   unscaleResiduals(*qp_resids);
 
    return qp_resids;
 };
 
-void QpScaler::unscaleVars( Variables& vars ) const
+void QpScaler::unscaleVariables( Variables& vars ) const
 {
    if( !scaling_applied )
       return;
@@ -94,7 +89,7 @@ void QpScaler::unscaleVars( Variables& vars ) const
    qp_vars.pi->componentMult(*vec_rowscaleC);
 }
 
-void QpScaler::unscaleResids( Residuals& resids ) const
+void QpScaler::unscaleResiduals( Residuals& resids ) const
 {
    if( !scaling_applied )
       return;
@@ -123,6 +118,10 @@ void QpScaler::unscaleResids( Residuals& resids ) const
    if( qp_resids.getMcupp() > 0)
       qp_resids.ru->componentDiv(*vec_rowscaleC);
    // nothing to to for rgamma, rphi, rlambda, rpi;
+
+   // gap is scaling resistant
+
+   qp_resids.recomputeResidualNorm();
 }
 
 OoqpVector* QpScaler::getPrimalUnscaled(const OoqpVector& solprimal) const
@@ -188,18 +187,21 @@ OoqpVector* QpScaler::getDualVarBoundsLowUnscaled(const OoqpVector& soldual) con
 
 void QpScaler::applyScaling()
 {
-   // todo scale Q
+   PIPSdebugMessage("before scaling: \n "
+         "objnorm: %f \n Anorm:  %f \n Cnorm  %f \n bAnorm %f \n rhsCnorm %f \n lhsCnorm %f \n buxnorm %f \n blxnorm %f \n  ",
+        obj->infnorm(), A->abmaxnorm(), C->abmaxnorm(), bA->infnorm(), rhsC->infnorm(), lhsC->infnorm(), bux->infnorm(), blx->infnorm());
 
+   // todo scale Q
    doObjScaling();
 
    // scale A and rhs
-   A->ColumnScale(*vec_colscale);
-   A->RowScale(*vec_rowscaleA);
+   A->columnScale(*vec_colscale);
+   A->rowScale(*vec_rowscaleA);
    bA->componentMult(*vec_rowscaleA);
 
    // scale C and lhs, rhs
-   C->ColumnScale(*vec_colscale);
-   C->RowScale(*vec_rowscaleC);
+   C->columnScale(*vec_colscale);
+   C->rowScale(*vec_rowscaleC);
    rhsC->componentMult(*vec_rowscaleC);
    lhsC->componentMult(*vec_rowscaleC);
 
@@ -208,6 +210,10 @@ void QpScaler::applyScaling()
    blx->componentDiv(*vec_colscale);
 
    scaling_applied = true;
+
+   PIPSdebugMessage("after scaling: \n "
+         "objnorm: %f \n Anorm:  %f \n Cnorm  %f \n bAnorm %f \n rhsCnorm %f \n lhsCnorm %f \n buxnorm %f \n blxnorm %f \n  ",
+         obj->infnorm(), A->abmaxnorm(), C->abmaxnorm(), bA->infnorm(), rhsC->infnorm(), lhsC->infnorm(), bux->infnorm(), blx->infnorm());
 }
 
 double QpScaler::maxRowRatio(OoqpVector& maxvecA, OoqpVector& maxvecC, OoqpVector& minvecA, OoqpVector& minvecC, const OoqpVector* colScalevec)
@@ -221,12 +227,14 @@ double QpScaler::maxRowRatio(OoqpVector& maxvecA, OoqpVector& maxvecC, OoqpVecto
 
    if( !colScalevec )
    {
-      int j;
-      double max;
+      int j = -1;
+      double max = -std::numeric_limits<double>::max();
 
       maxvecA.max(max, j);
       assert(max < 0 || max == A->abmaxnorm());
 
+      j = -1;
+      max = -std::numeric_limits<double>::max();
       maxvecC.max(max, j);
       assert(max < 0 || max == C->abmaxnorm());
    }
@@ -252,13 +260,13 @@ double QpScaler::maxRowRatio(OoqpVector& maxvecA, OoqpVector& maxvecC, OoqpVecto
    ratiovecA->divideSome(minvecA, minvecA);
    ratiovecC->divideSome(minvecC, minvecC);
 
-   int i;
-   double maxratio;
+   int i = -1;
+   double maxratio = -std::numeric_limits<double>::infinity();
    ratiovecA->max(maxratio, i);
 
    PIPSdebugMessage("max row ratio A: %f \n", maxratio);
 
-   double maxvalC;
+   double maxvalC = -std::numeric_limits<double>::infinity();
    ratiovecC->max(maxvalC, i);
 
    PIPSdebugMessage("max row ratio C: %f \n", maxvalC);
@@ -336,11 +344,32 @@ void QpScaler::scaleObjVector(double scaling_factor)
    scaling_applied = true;
 }
 
-QpScaler::~QpScaler()
+void QpScaler::printRowColRatio()
 {
-   delete vec_rowscaleQ;
-   delete vec_rowscaleA;
-   delete vec_rowscaleC;
-   delete vec_colscale;
+   if( scaling_output )
+   {
+      std::unique_ptr<StochVector> xrowmaxA(dynamic_cast<StochVector*>(bA->clone()));
+      std::unique_ptr<StochVector> xrowminA(dynamic_cast<StochVector*>(bA->clone()));
+      std::unique_ptr<StochVector> xrowmaxC(dynamic_cast<StochVector*>(rhsC->clone()));
+      std::unique_ptr<StochVector> xrowminC(dynamic_cast<StochVector*>(rhsC->clone()));
+      std::unique_ptr<StochVector> xcolmax(dynamic_cast<StochVector*>(bux->clone()));
+      std::unique_ptr<StochVector> xcolmin(dynamic_cast<StochVector*>(bux->clone()));
 
+      const double rowratio = maxRowRatio(*xrowmaxA, *xrowmaxC, *xrowminA, *xrowminC, nullptr);
+      const double colratio = maxColRatio(*xcolmax, *xcolmin, nullptr, nullptr);
+
+      if( PIPS_MPIgetRank() == 0 )
+      {
+         printf("rowratio after scaling %f \n", rowratio);
+         printf("colratio after scaling %f \n", colratio);
+      }
+   }
+}
+
+void QpScaler::setScalingVecsToOne()
+{
+   assert( vec_rowscaleA && vec_rowscaleC && vec_colscale );
+   vec_rowscaleA->setToConstant(1.0);
+   vec_rowscaleC->setToConstant(1.0);
+   vec_colscale->setToConstant(1.0);
 }

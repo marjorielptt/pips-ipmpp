@@ -20,26 +20,25 @@ extern double g_iterNumber;
 extern double g_scenNum;
 #endif
 
-extern int gOuterSolve;
-
 sLinsysRootComm2::sLinsysRootComm2(sFactory * factory_, sData * prob_)
   : sLinsysRoot(factory_, prob_)
 {}
 
 sLinsysRootComm2::sLinsysRootComm2(sFactory* factory_,
+			 sTree* tree_,
 			 sData* prob_,
 			 OoqpVector* dd_, 
 			 OoqpVector* dq_,
 			 OoqpVector* nomegaInv_,
 			 OoqpVector* rhs_)
-  : sLinsysRoot(factory_, prob_, dd_, dq_, nomegaInv_, rhs_)
+  : sLinsysRoot(factory_, tree_, prob_, dd_, dq_, nomegaInv_, rhs_)
 {}
 
 sLinsysRootComm2::~sLinsysRootComm2()
 { }
 
 //this variable is just reset in this file; children will default to the "safe" linear solver
-extern int gLackOfAccuracy;
+//extern int gLackOfAccuracy; unused
 
 void sLinsysRootComm2::factor2(sData *prob, Variables *vars)
 {
@@ -252,7 +251,7 @@ void sLinsysRootComm2::Ltsolve( sData *prob, OoqpVector& x )
 
 void sLinsysRootComm2::reduceKKT()
 {
-  DenseSymMatrix* kktd = dynamic_cast<DenseSymMatrix*>(kkt); 
+  DenseSymMatrix* kktd = dynamic_cast<DenseSymMatrix*>(kkt);
 
   //parallel communication
   if(iAmDistrib) submatrixReduce(kktd, 0, 0, locnx, locnx, mpiComm);
@@ -323,4 +322,21 @@ void sLinsysRootComm2::submatrixReduce(DenseSymMatrix* A,
   delete[] chunk;
 }
 
+void sLinsysRootComm2::assembleLocalKKT( sData* prob )
+{
+   for(size_t c = 0; c < children.size(); c++)
+   {
+#ifdef STOCH_TESTING
+      g_scenNum = c;
+#endif
 
+      if( children[c]->mpiComm == MPI_COMM_NULL )
+         continue;
+
+      children[c]->stochNode->resMon.recFactTmChildren_start();
+      //---------------------------------------------
+      addTermToSchurCompl(prob, c);
+      //---------------------------------------------
+      children[c]->stochNode->resMon.recFactTmChildren_stop();
+   }
+}
