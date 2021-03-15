@@ -117,9 +117,10 @@ protected:
   int getNGlobalEQConss() const { return n_global_eq_linking_conss; };
   int getNGlobalINEQConss() const { return n_global_ineq_linking_conss; };
 
-  virtual void writeToStreamDense( std::ostream& out) const;
-  void writeMPSformat( std::ostream& out);
-  void writeMPSColumns( std::ostream& out);
+  virtual void writeToStreamDense( std::ostream& out ) const;
+  void writeMPSformat( std::ostream& out );
+  void writeMPSColumns( std::ostream& out );
+
   virtual sData* cloneFull(bool switchToDynamicStorage = false) const;
 
   double objectiveValue( const QpGenVars * vars ) const override;
@@ -149,6 +150,8 @@ protected:
   void getSCrangeMarkersMy(int blocksStart, int blocksEnd, int& local2linksStartEq, int& local2linksEndEq,
         int& local2linksStartIneq, int& local2linksEndIneq);
 
+  bool isHierarchySparseTopLayerOnlyTwolinks() const { return pips_options::getBoolParameter("HIERARCHICAL") && threshold_global_cons <= 1 && threshold_global_vars == 0; };
+
   bool isHierarchyRoot() const { return is_hierarchy_root; };
   bool isHierarchyInnerRoot() const { return is_hierarchy_inner_root; };
   bool isHierarchyInnerLeaf() const { return is_hierarchy_inner_leaf; };
@@ -163,8 +166,9 @@ protected:
  private:
   int n0LinkVars{0};
 
-  constexpr static int threshold_global_cons{2};
-  constexpr static int threshold_global_vars{4}; // TODO: adapt properly
+  /* trimming everything that is not a 2 link and everything that is not a 0vec at the moment - makes border computations sparser */
+  constexpr static int threshold_global_cons{1};
+  constexpr static int threshold_global_vars{0}; // TODO: adapt properly
   constexpr static int nLinkStats{6};
   constexpr static double minStructuredLinksRatio{0.5};
   static PERMUTATION get0VarsLastGlobalsFirstPermutation(std::vector<int>& linkVarsNnzCount, int& n_globals);

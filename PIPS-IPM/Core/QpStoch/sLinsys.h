@@ -123,7 +123,7 @@ class sLinsys : public QpGenLinsys
 		   bool create_iter_ref_vecs
   );
 
-  ~sLinsys() override;
+  ~sLinsys() override = default;
 
   void factor (Data *prob, Variables *vars) override;
 
@@ -157,21 +157,17 @@ class sLinsys : public QpGenLinsys
   /* members for blockwise schur complement computation */
   bool computeBlockwiseSC{false};
 
+  /* batches right hand sides are being processed int */
   int blocksizemax{0};
-  double* colsBlockDense{};
-  int* colId{};
-  int* colSparsity{};
+  std::vector<double> colsBlockDense;
+  std::vector<int> colId;
+  std::vector<int> colSparsity;
 
   /* is this linsys the overall root */
   const bool is_hierarchy_root{false};
 
-  int n_solvers{-1};
-  int n_threads_solvers{-1};
-  std::vector<std::unique_ptr<DoubleLinearSolver>> solvers_blocked{1};
-  std::vector<std::unique_ptr<SymMatrix>> problems_blocked{1};
-
-  SymMatrix* kkt{};
-  DoubleLinearSolver* solver{};
+  std::unique_ptr<SymMatrix> kkt{};
+  std::unique_ptr<DoubleLinearSolver> solver{};
 
  public:
   MPI_Comm mpiComm{MPI_COMM_NULL};
@@ -246,10 +242,10 @@ class sLinsys : public QpGenLinsys
   { assert( false && "not implemented here"); }
 
   /* compute Bi_{inner}^T Ki^{-1} ( Bri - sum_j Bmodij Xij ) and add it up in result */
-  virtual void LsolveHierarchyBorder( DenseGenMatrix& /*result*/, BorderLinsys& /*Br*/, std::vector<BorderMod>& /*Br_mod_border*/ )
+  virtual void LsolveHierarchyBorder( DenseGenMatrix& /*result*/, BorderLinsys& /*Br*/, std::vector<BorderMod>& /*Br_mod_border*/, bool /*two_link_border*/ )
   { assert( false && "not implemented here" ); };
 
-  virtual void LsolveHierarchyBorder( DenseGenMatrix& /*result*/, BorderLinsys& /*Br*/, std::vector<BorderMod>& /*Br_mod_border*/, bool /*use_local_RAC*/ )
+  virtual void LsolveHierarchyBorder( DenseGenMatrix& /*result*/, BorderLinsys& /*Br*/, std::vector<BorderMod>& /*Br_mod_border*/, bool /*use_local_RAC*/, bool /*two_link_border*/)
   { assert( false && "not implemented here" ); };
 
   /* solve with SC and comput X_0 = SC^-1 B_0 */
@@ -258,11 +254,11 @@ class sLinsys : public QpGenLinsys
 
   /* compute RES += SUM_i Bli_^T X_i = Bli^T Ki^-1 ( ( Bri - sum_j Bmodij Xij ) - Bi_{inner} X0) */
   virtual void LtsolveHierarchyBorder( DoubleMatrix& /*res*/, const DenseGenMatrix& /*X0*/,
-        BorderLinsys& /*Bl*/, BorderLinsys& /*Br*/, std::vector<BorderMod>& /*Br_mod_border*/, bool /*sym_res*/, bool /*sparse_res*/)
+        BorderLinsys& /*Bl*/, BorderLinsys& /*Br*/, std::vector<BorderMod>& /*Br_mod_border*/, bool /*sym_res*/, bool /*sparse_res*/, bool /*two_link_border*/)
   { assert( false && "not implemented here" ); };
 
   virtual void LtsolveHierarchyBorder( DoubleMatrix& /*res*/, const DenseGenMatrix& /*X0*/,
-        BorderLinsys& /*Bl*/, BorderLinsys& /*Br*/, std::vector<BorderMod>& /*Br_mod_border*/, bool /*sym_res*/, bool /*sparse_res*/, bool /*use_local_RAC*/)
+        BorderLinsys& /*Bl*/, BorderLinsys& /*Br*/, std::vector<BorderMod>& /*Br_mod_border*/, bool /*sym_res*/, bool /*sparse_res*/, bool /*use_local_RAC*/, bool /*two_link_border*/)
   { assert( false && "not implemented here" ); };
 
   /* compute Bi_{inner}^T Ki^{-1} ( Bri - sum_j Brmod_ij Xj )and add it to result */

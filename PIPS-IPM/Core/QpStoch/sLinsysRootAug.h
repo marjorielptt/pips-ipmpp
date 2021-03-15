@@ -27,7 +27,7 @@
 
 #include "sLinsysRoot.h"
 #include "pipsport.h"
-
+#include <memory>
 
 class sData;
 /** 
@@ -52,16 +52,14 @@ class sLinsysRootAug : public sLinsysRoot {
   void Ltsolve(sData *prob, OoqpVector& x) override;
 
   using sLinsys::LsolveHierarchyBorder;
-  void LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border ) override;
+  void LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool two_link_border ) override;
 
   using sLinsys::LtsolveHierarchyBorder;
   void LtsolveHierarchyBorder( DoubleMatrix& res, const DenseGenMatrix& X0, BorderLinsys& Bl, BorderLinsys& Br,
-        std::vector<BorderMod>& br_mod_border, bool sym_res, bool sparse_res ) override;
+        std::vector<BorderMod>& br_mod_border, bool sym_res, bool sparse_res, bool two_link_border ) override;
 
  protected:
   SymMatrix* createKKT (sData* prob) const;
-  void createReducedRhss();
-  void setNSolversNThreads( SolverType solver );
   void createSolversSparse( SolverType solver );
   void createSolversDense();
 
@@ -89,8 +87,8 @@ class sLinsysRootAug : public sLinsysRoot {
 
   SymMatrix* CtDC{};
 
-  std::vector<std::unique_ptr<SimpleVector>> reduced_rhss_blocked;
-  SimpleVector* redRhs;
+  std::vector<double> reduced_rhss_blocked;
+  std::unique_ptr<SimpleVector> redRhs;
 };
 
 #endif

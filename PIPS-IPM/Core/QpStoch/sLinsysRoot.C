@@ -100,8 +100,16 @@ void sLinsysRoot::allreduceAndFactorKKT(sData* prob, Variables* vars)
 
 void sLinsysRoot::factor2(sData *prob, Variables *vars)
 {
-   if( is_hierarchy_root )
-      assert( children.size() == 1 );
+   if( PIPS_MPIgetRank(mpiComm) == 0 )
+   {
+      if( is_hierarchy_root )
+      {
+         assert( children.size() == 1 );
+         std::cout << "\n Building dense outer Schur Complement...\n\n";
+      }
+      else if( data->isHierarchyInnerRoot() )
+         std::cout << " Building sparse top level Schur Complement...\n\n";
+   }
 
    /* set kkt to zero */
    initializeKKT(prob, vars);
@@ -126,7 +134,22 @@ void sLinsysRoot::factor2(sData *prob, Variables *vars)
 
    finalizeKKT(prob, vars);
 
+   if( PIPS_MPIgetRank(mpiComm) == 0 )
+   {
+      if( is_hierarchy_root )
+         std::cout << " Dense Schur Complement factorization is starting... ";
+      else if( data->isHierarchyInnerRoot() )
+         std::cout << " Sparse top level Schur Complement factorization is starting... ";
+   }
+
    factorizeKKT(prob);
+
+   if( PIPS_MPIgetRank(mpiComm) == 0 )
+   {
+      if( is_hierarchy_root || data->isHierarchyInnerRoot() )
+         std::cout << "done\n\n";
+   }
+
 #ifdef TIMING
    afterFactor();
 #endif
@@ -591,13 +614,17 @@ void sLinsysRoot::finalizeInnerSchurComplementContributionDense( DoubleMatrix& S
 }
 
 /* compute -SUM_i Bi_{inner}^T Ki^{-1} Bri */
-void sLinsysRoot::LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool use_local_RAC )
+void sLinsysRoot::LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool use_local_RAC, bool two_link_border )
 {
    assert( children.size() == Br.F.children.size() );
 
    /* get contribution to schur_complement from each child */
+   /* for a pure 2-link border this has only be done for the last and first process in a communicator - the rest is zero */
    for( size_t it = 0; it < children.size(); it++ )
    {
+      if( two_link_border && ( it != 0 && it != children.size() - 1 ) )
+         continue;
+
       std::vector<BorderMod> Br_mod_border_child;
 
       for( auto& br_mod : Br_mod_border )
@@ -615,7 +642,7 @@ void sLinsysRoot::LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& B
 
 /* compute SUM_i Bli^T X_i = SUM_i Bli^T Ki^-1 (( Bri - sum_j Bmodij Xij ) - Bi_{inner} X0) */
 void sLinsysRoot::LtsolveHierarchyBorder( DoubleMatrix& res, const DenseGenMatrix& X0, BorderLinsys& Bl, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border,
-      bool sym_res, bool sparse_res, bool use_local_RAC )
+      bool sym_res, bool sparse_res, bool use_local_RAC, bool two_link_border )
 {
    assert( !is_hierarchy_root );
 
@@ -628,6 +655,9 @@ void sLinsysRoot::LtsolveHierarchyBorder( DoubleMatrix& res, const DenseGenMatri
    /* for every child - add Bi_{outer}^T Ki^-1 (Bi_{outer} - Bi_{inner} X0) */
    for( size_t it = 0; it < children.size(); it++ )
    {
+      if( two_link_border && ( it != 0 && it != children.size() - 1 ) )
+         continue;
+
       BorderLinsys bl_child = getChild( Bl, it );
       BorderLinsys br_child = getChild( Br, it );
 
@@ -932,10 +962,10 @@ void sLinsysRoot::AddChild(sLinsys* child)
 void sLinsysRoot::initializeKKT(sData*, Variables*)
 {
    if( hasSparseKkt )
-      dynamic_cast<SparseSymMatrix*>(kkt)->symPutZeroes();
+      dynamic_cast<SparseSymMatrix*>(kkt.get())->symPutZeroes();
    else
    {
-      DenseSymMatrix* kktd = dynamic_cast<DenseSymMatrix*>(kkt);
+      DenseSymMatrix* kktd = dynamic_cast<DenseSymMatrix*>(kkt.get());
       myAtPutZeros(kktd);
    }
 }
@@ -954,7 +984,7 @@ void sLinsysRoot::reduceKKT(sData* prob)
 // collects (reduces) dense global Schur complement
 void sLinsysRoot::reduceKKTdense()
 {
-   DenseSymMatrix* const kktd = dynamic_cast<DenseSymMatrix*>(kkt);
+   DenseSymMatrix* const kktd = dynamic_cast<DenseSymMatrix*>(kkt.get());
 
    // parallel communication
    if( iAmDistrib )
@@ -1584,7 +1614,6 @@ void sLinsysRoot::factorizeKKT(sData* prob)
 
   if( usePrecondDist )
   {
-     assert( n_solvers == 1 );
      const int myRank = PIPS_MPIgetRank(mpiComm);
 
      assert(kktDist);
@@ -1624,22 +1653,7 @@ void sLinsysRoot::factorizeKKT(sData* prob)
   }
   else
   {
-     if( hasSparseKkt )
-     {
-       #pragma omp parallel num_threads(n_solvers)
-       {
-         omp_set_num_threads(n_threads_solvers);
-
-         const SparseStorage& kkt_mod = dynamic_cast<SparseSymMatrix&>(*kkt).getStorageRef();
-         const int id = omp_get_thread_num();
-
-         SparseSymMatrix& my_kkt = dynamic_cast<SparseSymMatrix&>(*problems_blocked[id].get());
-         kkt_mod.copyFrom( my_kkt.krowM(), my_kkt.jcolM(), my_kkt.M() );
-         solvers_blocked[id]->matrixChanged();
-       }
-     }
-     else
-        solver->matrixChanged();
+     solver->matrixChanged();
   }
 
   //stochNode->resMon.recFactTmLocal_stop(); 
