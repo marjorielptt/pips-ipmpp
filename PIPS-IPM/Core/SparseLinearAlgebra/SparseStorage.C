@@ -21,9 +21,9 @@ SparseStorage::SparseStorage( int m_, int n_, int len_ ) :
       m{m_}, n{n_}, len{len_}
 {
    assert( m_ >= 0 );
-//   assert( n_ >= 0 );
    assert( len_ >= 0 );
-
+   if( n_ <= 0 )
+      assert( len_ == 0 );
    neverDeleteElts = 0;
 
    jcolM = new int[len];
@@ -861,25 +861,66 @@ void SparseStorage::mult( double beta,  double y[], int incy,
    }
 }
 
+void SparseStorage::multSym( double beta, double y[], int incy, double alpha, const double x[], int incx ) const
+{
+   for ( int i = 0; i < m; i++ )
+      y[i * incy] *= beta;
+
+   for ( int i = 0; i < n; i++ )
+   {
+      for( int k = krowM[i]; k < krowM[i+1]; k++ )
+      {
+         const int j = jcolM[k];
+
+         y[i * incy] += alpha * M[k] * x[j * incx];
+         // todo fixme won't work with Q or any other "really" symmetric matrix!
+         // Necessary because CtDC from sLinsysRootAug is stored as a general matrix
+         if ( i != j )//&& 0 )
+            y[j * incy] += alpha * M[k] * x[i * incx];
+      }
+   }
+}
+
 void SparseStorage::transMult( double beta,  double y[], int incy,
 			       double alpha, const double x[], int incx ) const
 {
-  int i, j, k;
-  if(beta!=1.0) {
-    for( j = 0; j < n; j++ ) {
-      y[j * incy] *= beta;
-    }
-  }
-  for( i = 0; i < m; i++ ) {
-    for( k = krowM[i]; k < krowM[i+1]; k++ ) {
-      j = jcolM[k];
-#ifndef NDEBUG
-      assert(j < n);
-#endif
-      y[j * incy] += alpha * M[k] * x[i * incx];
-    }
-  }
+   if( beta != 1.0 )
+      for(int j = 0; j < n; j++ )
+         y[j * incy] *= beta;
+
+   for(int i = 0; i < m; i++ )
+   {
+      for(int  k = krowM[i]; k < krowM[i+1]; k++ )
+      {
+         const int j = jcolM[k];
+
+         assert(j < n);
+
+         y[j * incy] += alpha * M[k] * x[i * incx];
+      }
+   }
 }
+
+void SparseStorage::transMultD( double beta, double y[], int incy, double alpha, const double x[], const double d[], int incxd ) const
+{
+   if( beta != 1.0 )
+      for(int j = 0; j < n; j++ )
+         y[j * incy] *= beta;
+
+   for(int i = 0; i < m; i++ )
+   {
+      for(int  k = krowM[i]; k < krowM[i+1]; k++ )
+      {
+         const int j = jcolM[k];
+
+         assert(j < n);
+         assert( !PIPSisZero(d[i * incxd]) );
+
+         y[j * incy] += alpha * M[k] * x[i * incxd] / d[i * incxd];
+      }
+   }
+}
+
 
 /* Y <- alpha* M^T X + beta*Y
  * Computes only the elements in Y that are lower triangular
@@ -1216,16 +1257,15 @@ void SparseStorage::randomize( double alpha, double beta, double * seed )
 
 double SparseStorage::abmaxnorm() const
 {
-  double norm = 0.0;
-  int nnz = this->numberOfNonZeros();
+   double norm = 0.0;
+   const int nnz = numberOfNonZeros();
   
-  int i;
-  double fabsMi;
-  for( i = 0; i < nnz; i++ ) {
-    fabsMi = fabs( M[i] );
-    if ( fabsMi > norm ) norm = fabsMi;
-  }
-  return norm;
+   for( int i = 0; i < nnz; i++ )
+   {
+      const double absM = std::fabs( M[i] );
+      if ( absM > norm ) norm = absM;
+   }
+   return norm;
 }
 
 double SparseStorage::abminnormNonZero( double tol ) const
@@ -1961,6 +2001,9 @@ void SparseStorage::addRowSums(double* vec) const
 
 void SparseStorage::getRowMinVec(const double* colScaleVec, double* vec) const
 {
+   if( n <= 0 )
+      return;
+
    const bool coscale = (colScaleVec != nullptr);
 
    if( coscale )
@@ -2001,6 +2044,9 @@ void SparseStorage::getRowMinVec(const double* colScaleVec, double* vec) const
 
 void SparseStorage::getRowMaxVec(const double* colScaleVec, double* vec) const
 {
+   if( n <= 0 )
+      return;
+
    const bool coscale = (colScaleVec != nullptr);
 
    if( coscale )

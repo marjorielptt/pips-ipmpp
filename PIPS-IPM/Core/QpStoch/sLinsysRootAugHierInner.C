@@ -18,7 +18,6 @@ sLinsysRootAugHierInner::sLinsysRootAugHierInner(sFactory *factory,
    assert( locmz == 0 );
 
    createSolversAndKKts(prob_);
-   createReducedRhss();
 }
 
 void sLinsysRootAugHierInner::createSolversAndKKts(sData* prob)
@@ -26,25 +25,16 @@ void sLinsysRootAugHierInner::createSolversAndKKts(sData* prob)
    assert( hasSparseKkt );
 
    const SolverType solver_sub_root = pips_options::getSolverSubRoot();
-   setNSolversNThreads(solver_sub_root);
 
    static bool printed = false;
    if( !printed && PIPS_MPIgetRank() == 0 )
-   {
-      std::cout << "sLinsysRootAugHierInner: using " << n_solvers << " solvers in parallel (with "
-            << n_threads_solvers << " threads each) for sub-root SC computations\n";
       std::cout << "sLinsysRootAugHierInner: using " << solver_sub_root << "\n";
-   }
 
-   kkt = createKKT(prob);
+   kkt.reset(createKKT(prob));
 
    if( !printed && PIPS_MPIgetRank() == 0 )
       std::cout << "sLinsysRootAugHierInner: getSchurCompMaxNnz " << prob->getSchurCompMaxNnz() << "\n";
    printed = true;
-
-
-   solvers_blocked.resize(n_solvers);
-   problems_blocked.resize(n_solvers);
 
    createSolversSparse(solver_sub_root);
 }
@@ -89,15 +79,15 @@ void sLinsysRootAugHierInner::Ltsolve2(sData*, StochVector& x, SimpleVector& x0,
    solveCompressed( x );
 }
 
-void sLinsysRootAugHierInner::LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border )
+void sLinsysRootAugHierInner::LsolveHierarchyBorder( DenseGenMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool two_link_border )
 {
-   LsolveHierarchyBorder( result, Br, Br_mod_border, false );
+   LsolveHierarchyBorder( result, Br, Br_mod_border, false, two_link_border );
 }
 
 void sLinsysRootAugHierInner::LtsolveHierarchyBorder( DoubleMatrix& res, const DenseGenMatrix& X0, BorderLinsys& Bl, BorderLinsys& Br,
-      std::vector<BorderMod>& br_mod_border, bool sym_res, bool sparse_res )
+      std::vector<BorderMod>& br_mod_border, bool sym_res, bool sparse_res, bool two_link_border )
 {
-   LtsolveHierarchyBorder( res, X0, Bl, Br, br_mod_border, sym_res, sparse_res, false );
+   LtsolveHierarchyBorder( res, X0, Bl, Br, br_mod_border, sym_res, sparse_res, false, two_link_border );
 }
 
 void sLinsysRootAugHierInner::computeInnerSystemRightHandSide( StochVector& rhs_inner, const SimpleVector& b0, bool use_local_RAC )

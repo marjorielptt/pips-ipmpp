@@ -4,28 +4,78 @@
 
 #include "sLinsysLeaf.h"
 
+
+sLinsysLeaf::sLinsysLeaf(sFactory *factory_, sData* prob,
+          OoqpVector* dd_,
+          OoqpVector* dq_,
+          OoqpVector* nomegaInv_,
+          OoqpVector* rhs_
+       )
+  : sLinsys(factory_, prob, dd_, dq_, nomegaInv_, rhs_, false)
+{
+#ifdef TIMING
+  const int myRank = PIPS_MPIgetRank(mpiComm);
+  const double t0 = MPI_Wtime();
+#endif
+
+  prob->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
+  const int n = locnx + locmy + locmz;
+
+  int nnzQ, nnzB, nnzD;
+  prob->getLocalNnz(nnzQ, nnzB, nnzD);
+
+#ifdef TIMING
+  if( myRank == 0 )
+     std::cout << "Rank 0: building local Schur matrix ..." << std::endl;
+#endif
+
+  /* allocate and copy lower triangular:
+   *
+   * [ Qq BiT DiT ]
+   * [ Bi  0   0  ]
+   * [ Di  0   0  ]
+   *
+   * where  Qq = Q + V^-1 Gamma + W^-1 Phi (so we estimate its nnzs as n_1 + nnzQ)
+   */
+
+  SparseSymMatrix* kkt_sp = new SparseSymMatrix(n, n + nnzQ + nnzB + nnzD);
+
+  SimpleVectorHandle v( new SimpleVector(n) );
+  v->setToZero();
+  kkt_sp->setToDiagonal(*v);
+
+  kkt_sp->symAtPutSubmatrix( 0, 0, prob->getLocalQ(), 0, 0, locnx, locnx);
+
+  if( locmz > 0 )
+  {
+     kkt_sp->symAtPutSubmatrix( locnx, 0, prob->getLocalB(), 0, 0, locmy, locnx);
+     kkt_sp->symAtPutSubmatrix( locnx + locmy, 0, prob->getLocalD(), 0, 0, locmz, locnx);
+  }
+  else
+    mySymAtPutSubmatrix(*kkt_sp, prob->getLocalB(), prob->getLocalD(), locnx, locmy, locmz);
+
+#ifdef TIMING
+  if( myRank == 0 ) std::cout << "Rank 0: finished " << std::endl;
+#endif
+
+  kkt.reset(kkt_sp);
+  solver.reset( factory_->newLeafSolver( kkt_sp ) );
+
+#ifdef TIMING
+  const double t1 = MPI_Wtime() - t0;
+  if (myRank == 0) printf("Rank 0: new sLinsysLeaf took %f sec\n",t1);
+#endif
+
+  mpiComm = (dynamic_cast<StochVector*>(dd_))->mpiComm;
+}
+
 void sLinsysLeaf::factor2(sData*, Variables*)
 {
    // Diagonals were already updated, so
    // just trigger a local refactorization (if needed, depends on the type of lin solver).
    stochNode->resMon.recFactTmLocal_start();
 
-   if( computeBlockwiseSC )
-   {
-      #pragma omp parallel num_threads(n_solvers)
-      {
-         omp_set_num_threads(n_threads_solvers);
-
-         const SparseStorage& kkt_mod = dynamic_cast<SparseSymMatrix&>(*kkt).getStorageRef();
-         const int id = omp_get_thread_num();
-
-         SparseSymMatrix& my_kkt = dynamic_cast<SparseSymMatrix&>(*problems_blocked[id].get());
-         kkt_mod.copyFrom( my_kkt.krowM(), my_kkt.jcolM(), my_kkt.M() );
-         solvers_blocked[id]->matrixChanged();
-      }
-   }
-   else
-      solver->matrixChanged();
+   solver->matrixChanged();
 
    stochNode->resMon.recFactTmLocal_stop();
 }
