@@ -700,8 +700,8 @@ int main(int argc, char ** argv)
 
    if ( (argc < 3) || (argc > 7) )
    {
-      std::cout << "Usage: " << argv[0] << " num_blocks file_name [scale] [stepLp] [presolve] [printsol]" << std::endl;
-      std::cout << "Expecting files to be of the form file_name_i, where i specifies a block from 0 to num_blocks!" << std::endl;
+      std::cout << "Usage: " << argv[0] << " num_blocks file_name [scale] [stepLp] [presolve] [printsol]\n";
+      std::cout << "Expecting files to be of the form file_name_i, where i specifies a block from 0 to num_blocks!\n";
       exit(1);
    }
 
@@ -847,7 +847,7 @@ int main(int argc, char ** argv)
 
    MPI_Barrier(MPI_COMM_WORLD);
    if( my_rank == 0 )
-      std::cout << "Using a total of " << mpi_size << " MPI processes." << std::endl;
+      std::cout << "Using a total of " << mpi_size << " MPI processes.\n";
 
    /* use BiCGStab for outer solve */
    gOuterSolve = 2;
@@ -856,7 +856,7 @@ int main(int argc, char ** argv)
    if( stepDiffLp )
    {
       if( my_rank == 0 )
-         std::cout << "Creating PIPSIpmInterface ..." << std::endl;
+         std::cout << "Creating PIPSIpmInterface ...\n";
 #if defined(WITH_MUMPS_LEAF)
       PIPSIpmInterface<sFactoryAugMumpsLeaf, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE));
 #elif defined(WITH_PARDISO) && !defined(PARDISO_BLOCKSC)
@@ -866,12 +866,12 @@ int main(int argc, char ** argv)
 #endif
 
       if( my_rank == 0 )
-         std::cout << "PIPSIpmInterface created" << std::endl;
+         std::cout << "PIPSIpmInterface created\n";
       if( my_rank == 0 )
          logfile.close();
 
       if( my_rank == 0 )
-         std::cout << "solving..." << std::endl;
+         std::cout << "solving...\n";
 
       pipsIpm.go();
 
@@ -880,11 +880,11 @@ int main(int argc, char ** argv)
 
       if( my_rank == 0 )
       {
-         std::cout << "solving finished ... objective value: " << objective << std::endl;
-         std::cout << "solving took " << tn-t0 << " seconds " << std::endl;
+         std::cout << "solving finished ... objective value: " << objective << "\n";
+         std::cout << "solving took " << tn - t0 << " seconds\n";
       }
 
-      if( printsol)
+      if( printsol )
          writeSolutionXML(pipsIpm);
    }
    else
@@ -899,13 +899,13 @@ int main(int argc, char ** argv)
 
       if( my_rank == 0 )
       {
-         std::cout << "PIPSIpmInterface created" << std::endl;
+         std::cout << "PIPSIpmInterface created\n";
          logfile.close();
       }
 
 
       if( my_rank == 0 )
-         std::cout << "solving..." << std::endl;
+         std::cout << "solving...\n";
 
       pipsIpm.go();
 
@@ -914,11 +914,11 @@ int main(int argc, char ** argv)
 
       if( my_rank == 0 )
       {
-         std::cout << "solving finished ... objective value: " << objective << std::endl;
-         std::cout << "solving took " << tn-t0 << " seconds " << std::endl;
+         std::cout << "solving finished ... objective value: " << objective << "\n";
+         std::cout << "solving took " << tn - t0 << " seconds\n";
       }
 
-      if( printsol)
+      if( printsol )
          writeSolutionXML(pipsIpm);
    }
 
