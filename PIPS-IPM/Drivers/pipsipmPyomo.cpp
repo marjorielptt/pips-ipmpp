@@ -866,8 +866,7 @@ int main(int argc, char ** argv)
       if( my_rank == 0 )
          std::cout << "Creating PIPSIpmInterface ...\n";
 
-      PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD,
-	      scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+      PIPSIpmInterface<sFactoryAug, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
       
       if( my_rank == 0 )
          std::cout << "PIPSIpmInterface created\n";
@@ -885,16 +884,15 @@ int main(int argc, char ** argv)
       if( my_rank == 0 )
       {
          std::cout << "solving finished ... objective value: " << objective << "\n";
-         std::cout << "solving took " << tn-t0 << " seconds \n";
+         std::cout << "solving took " << tn - t0 << " seconds\n";
       }
 
-      if( printsol)
+      if( printsol )
          writeSolutionXML(pipsIpm);
    }
    else
    {
-      PIPSIpmInterface<sFactoryAug, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD,
-	         scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
+      PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD, scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
 
       if( my_rank == 0 )
       {
@@ -913,10 +911,10 @@ int main(int argc, char ** argv)
       if( my_rank == 0 )
       {
          std::cout << "solving finished ... objective value: " << objective << "\n";
-         std::cout << "solving took " << tn-t0 << " seconds \n";
+         std::cout << "solving took " << tn - t0 << " seconds\n";
       }
 
-      if( printsol)
+      if( printsol )
          writeSolutionXML(pipsIpm);
    }
 
