@@ -4,6 +4,7 @@
 #include <sstream>
 #include <fstream>
 #include <iostream>
+#include <algorithm>
 
 PyomoReader::PyomoReader(int n_scenarios, const std::string& file_ending) :
    n_scenarios(n_scenarios), file_ending(file_ending)
@@ -229,23 +230,26 @@ bool PyomoReader::readMatrices(PyomoBlock& block, std::ifstream& file) const
 {
    const std::string type = "matrix";
    const int block_id = block.block_id;
+   const int nA = block.n_col0;
+   const int nB = block.n_coli;
 
    bool success = true;
 
    const std::string separator = " ";
 
-   success = success && checkSuccessRead( readMatrix(block.rmA, block.ciA, block.valA, block.mA, block.nnzA, file, "A", separator), type, "A", block_id );
+
+   success = success && checkSuccessRead( readMatrix(block.rmA, block.ciA, block.valA, block.mA, nA, block.nnzA, file, "A", separator), type, "A", block_id );
 
    if( block.block_id != 0)
-      success = success && checkSuccessRead( readMatrix(block.rmB, block.ciB, block.valB, block.mA, block.nnzB, file, "B", separator), type, "B", block_id );
+      success = success && checkSuccessRead( readMatrix(block.rmB, block.ciB, block.valB, block.mA, nB, block.nnzB, file, "B", separator), type, "B", block_id );
 
-   success = success && checkSuccessRead( readMatrix(block.rmC, block.ciC, block.valC, block.mC, block.nnzC, file, "C", separator), type, "C", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmC, block.ciC, block.valC, block.mC, nA, block.nnzC, file, "C", separator), type, "C", block_id );
 
    if( block.block_id != 0 )
-      success = success && checkSuccessRead( readMatrix(block.rmD, block.ciD, block.valD, block.mC, block.nnzD, file, "D", separator), type, "D", block_id );
+      success = success && checkSuccessRead( readMatrix(block.rmD, block.ciD, block.valD, block.mC, nB, block.nnzD, file, "D", separator), type, "D", block_id );
 
-   success = success && checkSuccessRead( readMatrix(block.rmBL, block.ciBL, block.valBL, block.mBL, block.nnzBL, file, "BL", separator), type, "BL", block_id );
-   success = success && checkSuccessRead( readMatrix(block.rmDL, block.ciDL, block.valDL, block.mDL, block.nnzDL, file, "DL", separator), type, "DL", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmBL, block.ciBL, block.valBL, block.mBL, nB, block.nnzBL, file, "BL", separator), type, "BL", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmDL, block.ciDL, block.valDL, block.mDL, nB, block.nnzDL, file, "DL", separator), type, "DL", block_id );
 
    return success;
 }
@@ -254,20 +258,22 @@ bool PyomoReader::readMatricesInOrder(PyomoBlock& block, std::ifstream& file) co
 {
    const std::string type = "matrix";
    const int block_id = block.block_id;
+   const int nA = block.n_col0;
+   const int nB = block.n_coli;
 
    bool success = true;
 
    const std::string separator = " ";
 
-   success = success && checkSuccessRead( readMatrix(block.rmA, block.ciA, block.valA, block.mA, block.nnzA, file, "A", separator, false), type, "A", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmA, block.ciA, block.valA, block.mA, nA, block.nnzA, file, "A", separator, false), type, "A", block_id );
    if( block.block_id != 0)
-      success = success && checkSuccessRead( readMatrix(block.rmB, block.ciB, block.valB, block.mA, block.nnzB, file, "B", separator, false), type, "B", block_id );
-   success = success && checkSuccessRead( readMatrix(block.rmBL, block.ciBL, block.valBL, block.mBL, block.nnzBL, file, "BL", separator, false), type, "BL", block_id );
+      success = success && checkSuccessRead( readMatrix(block.rmB, block.ciB, block.valB, block.mA, nB, block.nnzB, file, "B", separator, false), type, "B", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmBL, block.ciBL, block.valBL, block.mBL, nB, block.nnzBL, file, "BL", separator, false), type, "BL", block_id );
 
-   success = success && checkSuccessRead( readMatrix(block.rmC, block.ciC, block.valC, block.mC, block.nnzC, file, "C", separator, false), type, "C", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmC, block.ciC, block.valC, block.mC, nA, block.nnzC, file, "C", separator, false), type, "C", block_id );
    if( block.block_id != 0 )
-      success = success && checkSuccessRead( readMatrix(block.rmD, block.ciD, block.valD, block.mC, block.nnzD, file, "D", separator, false), type, "D", block_id );
-   success = success && checkSuccessRead( readMatrix(block.rmDL, block.ciDL, block.valDL, block.mDL, block.nnzDL, file, "DL", separator, false), type, "DL", block_id );
+      success = success && checkSuccessRead( readMatrix(block.rmD, block.ciD, block.valD, block.mC, nB, block.nnzD, file, "D", separator, false), type, "D", block_id );
+   success = success && checkSuccessRead( readMatrix(block.rmDL, block.ciDL, block.valDL, block.mDL, nB, block.nnzDL, file, "DL", separator, false), type, "DL", block_id );
 
    return success;
 }
@@ -359,6 +365,66 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
    return false;
 }
 
+bool isValidCSR( std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int cols, unsigned int nnzs )
+{
+   bool is_valid = true;
+
+   /// sizes of arrays
+   if( krowM.size() != rows + 1 )
+   {
+      std::cerr << "CSR invalid - rowPrt.size() = " << krowM.size() << " != n_rows + 1 = " << rows + 1 << std::endl;
+      is_valid = false;
+   }
+
+   if( jcolM.size() != nnzs )
+   {
+      std::cerr << "CSR invalid - cols.size() = " << jcolM.size() << " != #nonzeros = " << nnzs << std::endl;
+      is_valid = false;
+   }
+
+   if( M.size() != nnzs )
+   {
+      std::cerr << "CSR invalid - vals.size() = " << M.size() << " != #nonzeros = " << nnzs << std::endl;
+      is_valid = false;
+   }
+
+   /// row-pointers begin and end + ascending
+   if( krowM[0] != 0 )
+   {
+      std::cerr << "CSR invalid - rowPrt[0] != 0" << std::endl;
+      is_valid = false;
+   }
+
+   if( krowM[rows] != nnzs )
+   {
+      std::cerr << "CSR invalid - rowPrt[rows] = " << krowM[rows] << " != #nonzeros = " << nnzs << std::endl;
+      is_valid = false;
+   }
+
+   if( !std::is_sorted(krowM.begin(), krowM.end()) )
+   {
+      std::cerr << "CSR invalid - rowPrt is not ascending!" << std::endl;
+      is_valid = false;
+   }
+
+   for( int i = 0; i < nnzs; i++ )
+   {
+      if( jcolM[i] < 0 )
+      {
+         std::cerr << "CSR invalid - cols[" << i << "] = " << jcolM[i] << " < 0!" << std::endl;
+         is_valid = false;
+      }
+
+      if( jcolM[i] >= cols )
+      {
+         std::cerr << "CSR invalid - cols[" << i << "] = " << jcolM[i] << " >= n_cols = " << cols << std::endl;
+         is_valid = false;
+      }
+   }
+
+   return is_valid;
+}
+
 template <>
 void PyomoReader::convertStringToValue<int>(int& value, const std::string& string) const
 {
@@ -371,7 +437,7 @@ void PyomoReader::convertStringToValue<double>(double& value, const std::string&
    value = std::atof(string.c_str());
 }
 
-bool PyomoReader::readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int nnzs,
+bool PyomoReader::readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int cols, unsigned int nnzs,
       std::ifstream& file, const std::string&& identifier, const std::string& separator, bool reset_inputstream) const
 {
    const std::string type = "matrix array";
@@ -380,6 +446,8 @@ bool PyomoReader::readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, s
    success = success && checkSuccessRead( readVector<double>(M, nnzs, file, "val" + identifier, separator,  reset_inputstream), type, "val" + identifier, -1);
    success = success && checkSuccessRead( readVector<int>(krowM, rows + 1, file, "rm" + identifier, separator, reset_inputstream), type, "rm" + identifier, -1);
    success = success && checkSuccessRead( readVector<int>(jcolM, nnzs, file, "ci" + identifier, separator,  reset_inputstream), type, "ci" + identifier, -1);
+
+   success = success && checkSuccessRead( isValidCSR(krowM, jcolM, M, rows, cols, nnzs), type, "CSR_format_" + identifier, -1);
 
    return success;
 }
