@@ -143,7 +143,7 @@ protected:
   // start and end positions for local 2-links in Schur complement that are non-zero if only
   // blocks greater equal blocksStart and smaller blocksEnd are considered
   void getSCrangeMarkers(int blocksStart, int blocksEnd, int& local2linksStartEq, int& local2linksEndEq,
-        int& local2linksStartIneq, int& local2linksEndIneq);
+        int& local2linksStartIneq, int& local2linksEndIneq) const;
 
   // start and end positions for local 2-links in Schur complement that are owned by
   // blocks greater equal blocksStart and smaller blocksEnd are considered
@@ -214,7 +214,7 @@ protected:
   const bool is_hierarchy_root{false};
   bool is_hierarchy_inner_root{false};
   bool is_hierarchy_inner_leaf{false};
-  /* only for leafs: indicate wether A_mat stroed in this child belongs to the child (true) or is part of the border (false) */
+  /* only for leafs: indicate whether A_mat belongs to the child (true) or is part of the border (false) */
   bool has_RAC{true};
 
   bool useLinkStructure{false};
