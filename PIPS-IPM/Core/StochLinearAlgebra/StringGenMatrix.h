@@ -34,10 +34,12 @@ class StringGenMatrix : public GenMatrix
       const int rank{-1};
       long long nonzeros{0};
 
+      // will not delete its data when deleted
+      const bool is_view{false};
    public:
       StringGenMatrix() = default;
 
-      StringGenMatrix(bool is_vertical, GenMatrix* mat, GenMatrix* mat_link, MPI_Comm mpi_comm_);
+      StringGenMatrix(bool is_vertical, GenMatrix* mat, GenMatrix* mat_link, MPI_Comm mpi_comm_, bool is_view = false);
 
       ~StringGenMatrix() override;
 

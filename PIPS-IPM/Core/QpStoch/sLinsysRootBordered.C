@@ -101,7 +101,6 @@ void sLinsysRootBordered::finalizeKKT(/* const */sData* prob, Variables*)
       }
    }
 
-
    /////////////////////////////////////////////////////////////
    // update the KKT with G and put z diagonal
    /////////////////////////////////////////////////////////////
@@ -147,6 +146,7 @@ void sLinsysRootBordered::computeSchurCompRightHandSide( const StochVector& rhs_
    BorderLinsys border( *dynamic_cast<BorderedSymMatrix&>(*data->Q).border_vertical,
          *dynamic_cast<BorderedGenMatrix&>(*data->A).border_left,
          *dynamic_cast<BorderedGenMatrix&>(*data->C).border_left,
+         0,
          *dynamic_cast<BorderedGenMatrix&>(*data->A).border_bottom,
          *dynamic_cast<BorderedGenMatrix&>(*data->C).border_bottom);
 
@@ -160,6 +160,7 @@ void sLinsysRootBordered::computeInnerSystemRightHandSide( StochVector& rhs_inne
    BorderLinsys border( *dynamic_cast<BorderedSymMatrix&>(*data->Q).border_vertical,
          *dynamic_cast<BorderedGenMatrix&>(*data->A).border_left,
          *dynamic_cast<BorderedGenMatrix&>(*data->C).border_left,
+         0,
          *dynamic_cast<BorderedGenMatrix&>(*data->A).border_bottom,
          *dynamic_cast<BorderedGenMatrix&>(*data->C).border_bottom);
 
@@ -182,9 +183,9 @@ void sLinsysRootBordered::Lsolve(sData* , OoqpVector& x)
    assert( data->children.size() == 1 );
    StochVector& b = *dynamic_cast<StochVector&>(x).children[0];
 
-   assert( xs.vec );
-   assert( !xs.vecl );
-   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*xs.vec);
+   assert( xs.first );
+   assert( !xs.last );
+   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*xs.first);
 
    computeSchurCompRightHandSide( b, b0 );
 }
@@ -198,8 +199,8 @@ void sLinsysRootBordered::Dsolve(sData*, OoqpVector& x)
    StochVector& xs = dynamic_cast<StochVector&>(x);
    assert( xs.children.size() == 1 );
    assert( data->children.size() == 1 );
-   assert( xs.vec );
-   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*xs.vec);
+   assert( xs.first );
+   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*xs.first);
 
    solver->solve( b0 );
 }
@@ -215,8 +216,8 @@ void sLinsysRootBordered::Ltsolve(sData*, OoqpVector& x)
    assert( data->children.size() == 1 );
    StochVector& b = *dynamic_cast<StochVector&>(x).children[0];
 
-   assert( xs.vec );
-   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*xs.vec);
+   assert( xs.first );
+   SimpleVector& b0 = dynamic_cast<SimpleVector&>(*xs.first);
 
    computeInnerSystemRightHandSide( b, b0, false );
 
@@ -249,11 +250,12 @@ void sLinsysRootBordered::assembleLocalKKT(sData* prob)
    BorderLinsys B( *dynamic_cast<BorderedSymMatrix&>(*prob->Q).border_vertical,
          *dynamic_cast<BorderedGenMatrix&>(*prob->A).border_left,
          *dynamic_cast<BorderedGenMatrix&>(*prob->C).border_left,
+         0,
          *dynamic_cast<BorderedGenMatrix&>(*prob->A).border_bottom,
          *dynamic_cast<BorderedGenMatrix&>(*prob->C).border_bottom);
    std::vector<BorderMod> border_mod;
 
-   children[0]->addBTKiInvBToSC(SC, B, B, border_mod, true, false);
+   children[0]->addBlTKiInvBrToRes(SC, B, B, border_mod, true, false);
 }
 
 /* since we have only one child we will not allreduce anything */
