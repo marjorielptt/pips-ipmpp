@@ -50,7 +50,7 @@ class BorderedGenMatrix : public GenMatrix
    public:
       BorderedGenMatrix(StochGenMatrix* inner_matrix, StringGenMatrix* border_left,
             StringGenMatrix* border_bottom, SparseGenMatrix* bottom_left_block, MPI_Comm mpi_comm_);
-      virtual ~BorderedGenMatrix();
+      ~BorderedGenMatrix() override;
 
       int isKindOf( int matrixType ) const override;
 

@@ -684,18 +684,18 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::allgatherBlocksizes(std::vector<u
    const StochVector& col_vec = presolver ? dynamic_cast<const StochVector&>(*origData->g) : dynamic_cast<const StochVector&>(*data->g);
 
    assert( block_lengths_col.size() == col_vec.children.size() + 1);
-   assert( !col_vec.vecl );
+   assert( !col_vec.last );
 
    if( my_rank == 0 )
-      block_lengths_col[0] = col_vec.vec->length();
+      block_lengths_col[0] = col_vec.first->length();
 
    for( unsigned int i = 0; i < col_vec.children.size(); ++i )
    {
       if( !col_vec.children[i]->isKindOf(kStochDummy) )
       {
-         assert( col_vec.children[i]->vec );
-         assert( !col_vec.children[i]->vecl );
-         block_lengths_col[i + 1] = col_vec.children[i]->vec->length();
+         assert( col_vec.children[i]->first );
+         assert( !col_vec.children[i]->last );
+         block_lengths_col[i + 1] = col_vec.children[i]->first->length();
       }
    }
 
@@ -711,15 +711,15 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::allgatherBlocksizes(std::vector<u
 
    if( my_rank == 0 )
    {
-      assert( row_A_vec.vecl );
-      assert( row_C_vec.vecl );
-      assert( row_A_vec.vec );
-      assert( row_C_vec.vec );
+      assert( row_A_vec.last );
+      assert( row_C_vec.last );
+      assert( row_A_vec.first );
+      assert( row_C_vec.first );
 
-      block_lengths_A[0] = row_A_vec.vec->length();
-      block_lengths_C[0] = row_C_vec.vec->length();
-      block_lengths_A[ row_A_vec.children.size() + 1] = row_A_vec.vecl->length();
-      block_lengths_C[ row_C_vec.children.size() + 1] = row_C_vec.vecl->length();
+      block_lengths_A[0] = row_A_vec.first->length();
+      block_lengths_C[0] = row_C_vec.first->length();
+      block_lengths_A[ row_A_vec.children.size() + 1] = row_A_vec.last->length();
+      block_lengths_C[ row_C_vec.children.size() + 1] = row_C_vec.last->length();
    }
 
 
@@ -727,13 +727,13 @@ void PIPSIpmInterface<FORMULATION, IPMSOLVER>::allgatherBlocksizes(std::vector<u
    {
       if( !row_A_vec.children[i]->isKindOf(kStochDummy) )
       {
-         assert( row_A_vec.children[i]->vec );
-         assert( row_C_vec.children[i]->vec );
-         assert( !row_A_vec.children[i]->vecl );
-         assert( !row_C_vec.children[i]->vecl );
+         assert( row_A_vec.children[i]->first );
+         assert( row_C_vec.children[i]->first );
+         assert( !row_A_vec.children[i]->last );
+         assert( !row_C_vec.children[i]->last );
 
-         block_lengths_A[i + 1] = row_A_vec.children[i]->vec->length();
-         block_lengths_C[i + 1] = row_C_vec.children[i]->vec->length();
+         block_lengths_A[i + 1] = row_A_vec.children[i]->first->length();
+         block_lengths_C[i + 1] = row_C_vec.children[i]->first->length();
       }
    }
 
