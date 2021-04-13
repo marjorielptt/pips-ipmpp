@@ -118,7 +118,7 @@ private:
    template<class T>
    void convertStringToValue(T& value, const std::string& string) const;
 
-   bool readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int nnzs, std::ifstream& file, const std::string&& identifier,
+   bool readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int cols, unsigned int nnzs, std::ifstream& file, const std::string&& identifier,
          const std::string& separator, bool reset_inputstream = true) const;
 };
 
