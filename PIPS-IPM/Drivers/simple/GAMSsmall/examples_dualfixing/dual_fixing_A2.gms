@@ -12,7 +12,7 @@ parameter g(j) obj coefficients / j1 0, j2 1, j3 1, j4 1, j5 1, j6 1, j7 1, j8 1
 
 * in this example dual fixing should fix j12 to 1 and j2 to -20
 Table A(i,j)
-     j1    j2    j3    j4    j5    j6    j7    j8    j9   j10   j11   j12   j13   j14
+     j1    j2    j3    j4    j5    j6    j7    j8    j9   j10   j11   j12   j13   j14   j15
 i1                3     2    -1
 i2                2    -2     4
 i3               -1   0.5    -1

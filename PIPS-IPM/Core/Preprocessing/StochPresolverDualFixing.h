@@ -10,12 +10,15 @@
 
 #include "StochPresolverBase.h"
 
+enum class FIXING_DIRECTION{ DUAL_FIXING_NOT_SET = -1, CANNOT_DUAL_FIX = 0, DUAL_FIX_DOWN = 1, DUAL_FIX_UP = 2 };
+
+
 class StochPresolverDualFixing : public StochPresolverBase
 {
    public:
       StochPresolverDualFixing(PresolveData& presolve_data, const DistributedProblem& origProb);
 
-      virtual ~StochPresolverDualFixing() = default;
+      ~StochPresolverDualFixing() override = default;
 
       // check for dual fixing in all columns
       bool applyPresolving() override;
@@ -28,9 +31,14 @@ class StochPresolverDualFixing : public StochPresolverBase
       int applyDualFixingRoot();
       int applyDualFixingChild(int child);
 
-      void checkEqualitiesEmpty( int node, BlockType block_type, std::vector<int>& fixing_candidates );
-      void checkInequalitiesSatisfyDualFixing( int node, BlockType block_type, std::vector<int>& fixing_candidates, std::vector<int>& zero_obj_all_pos );
-      int dualFixColumns( int node, const std::vector<int>& fixing_candidates, const std::vector<int>& fixing_direction_pos );
+   void checkEqualitiesEmpty(int node, BlockType block_type, std::vector<int>& lower_blocking,
+      std::vector<int>& upper_blocking, std::vector<bool>& equalities_empty);
+   void checkInequalitiesUpperLowerBlocking(int node, BlockType block_type, std::vector<int>& lower_blocking,
+      std::vector<int>& upper_blocking );
+   void checkDualBoundTightening(int node, BlockType block_type, std::vector<double>& dual_lower_bounds,
+      std::vector<double>& dual_upper_bounds, const std::vector<bool>& equalities_empty);
+
+   int dualFixColumns(int node, const std::vector<int>& lower_blocking, const std::vector<int>& upper_blocking);
 };
 
 

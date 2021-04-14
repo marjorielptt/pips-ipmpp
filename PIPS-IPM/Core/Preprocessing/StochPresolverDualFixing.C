@@ -7,7 +7,6 @@
 
 #include "StochPresolverDualFixing.h"
 #include <vector>
-#include <numeric>
 
 StochPresolverDualFixing::StochPresolverDualFixing(PresolveData& presolve_data, const DistributedProblem& orig_prob) :
    StochPresolverBase(presolve_data, orig_prob), fixed_columns(0)
@@ -22,8 +21,7 @@ bool StochPresolverDualFixing::applyPresolving()
    int n_fixed_cols_run = 0;\
 
 #ifndef NDEBUG
-   if( my_rank == 0 && verbosity > 1 )
-   {
+   if (my_rank == 0 && verbosity > 1) {
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
       std::cout << "--- Before dual fixing:\n";
    }
@@ -33,26 +31,24 @@ bool StochPresolverDualFixing::applyPresolving()
    presolve_data.startColumnFixation();
 
    n_fixed_cols_run += applyDualFixingNode(-1);
-   if( my_rank != 0 )
+   if (my_rank != 0)
       n_fixed_cols_run = 0;
 
-   for( int i = 0; i < nChildren; ++i )
+   for (int i = 0; i < nChildren; ++i)
       n_fixed_cols_run += applyDualFixingNode(i);
 
    PIPS_MPIgetSumInPlace(n_fixed_cols_run);
 
    fixed_columns += n_fixed_cols_run;
 #ifndef NDEBUG
-   if( my_rank == 0 && verbosity > 1 )
-   {
+   if (my_rank == 0 && verbosity > 1) {
       std::cout << "\tFixed columns in dual fixing: " << fixed_columns << "\n";
       std::cout << "--- After dual fixing:\n";
-   }
-   else if( my_rank == 0 && verbosity == 1)
+   } else if (my_rank == 0 && verbosity == 1)
       std::cout << "DuFix:\t removed " << fixed_columns << " cols\n";
 
    countRowsCols();
-   if( my_rank == 0 && verbosity > 1 )
+   if (my_rank == 0 && verbosity > 1)
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
 #endif
 
@@ -72,264 +68,330 @@ int StochPresolverDualFixing::applyDualFixingNode(int node)
 {
    if( presolve_data.nodeIsDummy(node) )
       return 0;
-   else if( node == -1 )
+   else if (node == -1)
       return applyDualFixingRoot();
    else
       return applyDualFixingChild(node);
 }
 
-void checkSameDualFixingDirectionForZeroObjectiveCandidates( const DenseVector<double>& objective, std::vector<int>& fixing_candidates, std::vector<int>& all_pos )
-{
-   assert( fixing_candidates.size() == static_cast<size_t>(objective.length()) );
-   // TODO : optimize only for obj != 0 ..
-
-   std::vector<int> min( all_pos );
-   std::vector<int> max( all_pos );
-
-   // hide own entry if all_pos == -1 (so the row was empty on our process)
-   std::transform( min.begin(), min.end(), min.begin(), []( int a ) { return a == 0 ? 0 : 1; } );
-   std::transform( max.begin(), max.end(), max.begin(), []( int a ) { return a == 1 ? 1 : 0; } );
-
-   PIPS_MPIminArrayInPlace( min );
-   PIPS_MPImaxArrayInPlace( max );
-
-   for( size_t i = 0; i < fixing_candidates.size(); ++i )
-   {
-      if( PIPSisZero(objective[i]) )
-      {
-         if( fixing_candidates[i] && ( min[i] != max[i] ) )
-            fixing_candidates[i] = 0;
-         else
-            all_pos[i] = min[i];
-      }
-   }
-
-#ifndef NDEBUG
-   auto equal = PIPS_MPIisVectorEqual(fixing_candidates);
-   assert( std::all_of(equal.begin(), equal.end(), [](bool eq){ return eq; } ) );
-#endif
+void syncLowerUpperBlocking(const DenseVector<double>& objective, std::vector<int>& lower_blocking,
+   std::vector<int>& upper_blocking) {
+   PIPS_MPImaxArrayInPlace(lower_blocking);
+   PIPS_MPImaxArrayInPlace(upper_blocking);
 }
 
-int StochPresolverDualFixing::applyDualFixingRoot()
-{
-   updatePointersForCurrentNode(-1, EQUALITY_SYSTEM);
-   assert( currBmatTrans );
+int StochPresolverDualFixing::applyDualFixingRoot() {
+   const int n_vars_block = getCurrentStorage(EQUALITY_SYSTEM, -1, B_MAT).n_columns();
 
-   const int n_link = currBmat->n_columns();
-   assert( n_link == currBmatTrans->n_rows() );
+   std::vector<bool> equalities_empty(n_vars_block, true);
+   std::vector<int> upper_blocking(n_vars_block, false);
+   std::vector<int> lower_blocking(n_vars_block, false);
 
-   std::vector<int> candidates(n_link, 1);
+   checkEqualitiesEmpty(-1, B_MAT, lower_blocking, upper_blocking, equalities_empty);
+   checkEqualitiesEmpty(-1, BL_MAT, lower_blocking, upper_blocking, equalities_empty);
 
-   for( size_t i = 0; i < candidates.size(); ++i )
-   {
-      const INDEX col(COL, -1, i);
-      if( presolve_data.wasColumnRemoved(col) || presolve_data.getNnzsCol( col ) == 0 )
-         candidates[i] = 0;
-   }
+   for (int i = 0; i < nChildren; ++i)
+      checkEqualitiesEmpty(i, A_MAT, lower_blocking, upper_blocking, equalities_empty);
 
-   checkEqualitiesEmpty(-1, B_MAT, candidates);
-   checkEqualitiesEmpty(-1, BL_MAT, candidates);
+   checkInequalitiesUpperLowerBlocking(-1, B_MAT, lower_blocking, upper_blocking);
+   checkInequalitiesUpperLowerBlocking(-1, BL_MAT, lower_blocking, upper_blocking);
 
-   for( int i = 0; i < nChildren; ++i )
-      checkEqualitiesEmpty( i, A_MAT, candidates );
+   for (int i = 0; i < nChildren; ++i)
+      checkInequalitiesUpperLowerBlocking(i, A_MAT, lower_blocking, upper_blocking);
 
-   /* to indicate whether a line with obj == 0 was >= zero or <= zero */
-   std::vector<int> all_pos(candidates.size(), -1);
+   syncLowerUpperBlocking(getObjective(-1, B_MAT), lower_blocking, upper_blocking);
 
-   checkInequalitiesSatisfyDualFixing(-1, B_MAT, candidates, all_pos);
-   checkInequalitiesSatisfyDualFixing(-1, BL_MAT, candidates, all_pos);
-
-   for( int i = 0; i < nChildren; ++i )
-      checkInequalitiesSatisfyDualFixing(i, A_MAT, candidates, all_pos);
-
-   PIPS_MPIminArrayInPlace(candidates);
-
-   checkSameDualFixingDirectionForZeroObjectiveCandidates( getObjective(-1, B_MAT) ,candidates, all_pos );
-
-   return dualFixColumns(-1, candidates, all_pos);
+   return dualFixColumns(-1, lower_blocking, upper_blocking);
 }
 
-int StochPresolverDualFixing::applyDualFixingChild(int child)
-{
-   assert( child != -1 );
+int StochPresolverDualFixing::applyDualFixingChild(int child) {
+   assert(child != -1);
+   const int n_vars_block = getCurrentStorage(EQUALITY_SYSTEM, child, B_MAT).n_columns();
 
-   updatePointersForCurrentNode(child, EQUALITY_SYSTEM);
-   assert( currBmatTrans );
+   std::vector<bool> equalities_empty(n_vars_block, true);
+   std::vector<int> upper_blocking(n_vars_block, false);
+   std::vector<int> lower_blocking(n_vars_block, false);
 
-   std::vector<int> candidates(currBmat->n_columns(), 1);
+   checkEqualitiesEmpty(child, B_MAT, lower_blocking, upper_blocking, equalities_empty);
+   checkEqualitiesEmpty(child, BL_MAT, lower_blocking, upper_blocking, equalities_empty);
 
-   for( size_t i = 0; i < candidates.size(); ++i )
+   checkInequalitiesUpperLowerBlocking(child, B_MAT, lower_blocking, upper_blocking);
+   checkInequalitiesUpperLowerBlocking(child, BL_MAT, lower_blocking, upper_blocking);
+
+   const int fixations = dualFixColumns(child, lower_blocking, upper_blocking);
+
+   /* now check whether we can do dual bound reduction - setting a lower bound to INF_NEG / a upper bound to INF_POS
+    * will indicate that the respective bound cannot be improved - the initial values indicate that the bound has not
+    * yet been set */
+   std::vector<double> dual_lower_bounds(n_vars_block, INF_POS);
+   std::vector<double> dual_upper_bounds(n_vars_block, INF_NEG);
+
+   checkDualBoundTightening(child, B_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
+   checkDualBoundTightening(child, BL_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
+
+   for( auto& i : dual_lower_bounds )
    {
-      const INDEX col(COL, child, i);
-      if( presolve_data.wasColumnRemoved(col) || presolve_data.getNnzsCol( col ) == 0 )
-         candidates[i] = 0;
+      if( i != INF_NEG && i != INF_POS )
+         std::cout << "found something" << std::endl;
    }
 
-   checkEqualitiesEmpty(child, B_MAT, candidates);
-   checkEqualitiesEmpty(child, BL_MAT, candidates);
+   for( auto& i : dual_upper_bounds )
+   {
+      if( i != INF_NEG && i != INF_POS )
+         std::cout << "found something" << std::endl;
+   }
+//   const int bounds_tightened = dualTightenBounds(child, dual_lower_bounds, dual_upper_bounds);
 
-   /* to indicate whether a line with obj == 0 was >= zero or <= zero */
-   std::vector<int> all_pos(candidates.size(), -1);
-
-   checkInequalitiesSatisfyDualFixing(child, B_MAT, candidates, all_pos);
-   checkInequalitiesSatisfyDualFixing(child, BL_MAT, candidates, all_pos);
-
-   return dualFixColumns( child, candidates, all_pos );
+   return fixations;
 }
 
-void StochPresolverDualFixing::checkEqualitiesEmpty(int node, BlockType block_type, std::vector<int>& fixing_candidates )
-{
-   if( presolve_data.nodeIsDummy(node) || (block_type == BL_MAT && !presolve_data.hasLinking(EQUALITY_SYSTEM)) )
+void StochPresolverDualFixing::checkEqualitiesEmpty(int node, BlockType block_type,
+   std::vector<int>& lower_blocking, std::vector<int>& upper_blocking, std::vector<bool>& equalities_empty) {
+   if (presolve_data.nodeIsDummy(node) || (block_type == BL_MAT && !presolve_data.hasLinking(EQUALITY_SYSTEM)))
       return;
 
    const SparseStorageDynamic& mat = getCurrentTransposedStorage(EQUALITY_SYSTEM, node, block_type);
+   assert(static_cast<unsigned int>(mat.n_rows()) == lower_blocking.size());
+   assert(static_cast<unsigned int>(mat.n_rows()) == upper_blocking.size());
+   assert(static_cast<unsigned int>(mat.n_rows()) == equalities_empty.size());
 
-   assert( static_cast<unsigned int>(mat.n_rows()) == fixing_candidates.size() );
-
-   for( int i = 0; i < mat.n_rows(); ++i )
-   {
-      if( mat.getRowPtr(i).start != mat.getRowPtr(i).end )
-         fixing_candidates[i] = 0;
+   const int n_vars_block = mat.n_rows();
+   for (int column = 0; column < n_vars_block; ++column) {
+      const INDEX colum_INDEX(COL, node, column);
+      if (presolve_data.wasColumnRemoved(colum_INDEX) || presolve_data.getNnzsCol(colum_INDEX) == 0 || !mat.is_row_empty(column)) {
+         upper_blocking[column] = 1;
+         lower_blocking[column] = 1;
+         equalities_empty[column] = false;
+      }
    }
-//   std::transform( mat.getRowPtr(), mat.getRowPtr() + mat.getM(), fixing_candidates.begin(), fixing_candidates.begin(), [](const auto& row, int& cand){
-//      return ( row.start != row.end ) ? 0 : cand;
-//   } );
 }
 
-/* For a row for each coeff a_i we define:
- *      i is pos if     cupp && clow && a_i == 0
- *                   || clow && a_i <= 0
- *                   || cupp && a_i >= 0
- *      i is neg if     cupp && clow && a_i == 0
- *                   || clow && a_i >= 0
- *                   || cupp && a_i <= 0
- */
-std::pair<bool,bool> checkRowAllCoeffsPositiveOrNegative( const SparseStorageDynamic& mat, int row, const DenseVector<double>& iclow, const DenseVector<double>& icupp )
-{
-   assert( mat.n_columns() == iclow.length() );
-   assert( mat.n_columns() == icupp.length() );
+/** check for bounds blocking dual fixing in up or down direction */
+void checkRowUpperLowerBlocking(const SparseStorageDynamic& mat, int row, const DenseVector<double>& iclow,
+   const DenseVector<double>& icupp, int& lower_blocking, int& upper_blocking) {
+   assert(mat.n_columns() == iclow.length());
+   assert(mat.n_columns() == icupp.length());
 
-   const int row_beg = mat.getRowPtr(row).start;
+   const int row_begin = mat.getRowPtr(row).start;
    const int row_end = mat.getRowPtr(row).end;
-   const double* M = mat.getMat();
 
-   bool all_pos_test = true;
-   for( int i = row_beg; i < row_end; ++i )
-   {
+   for (int i = row_begin; i < row_end; ++i) {
+      if (lower_blocking && upper_blocking)
+         return;
+
       const int col = mat.getJcolM(i);
       const double val = mat.getMat(i);
+      assert(val != 0);
 
-      if( iclow[col] != 0 && icupp[col] != 0 )
-         all_pos_test = all_pos_test && PIPSisZero(val);
-      else if( iclow[col] != 0 )
-         all_pos_test = all_pos_test && val <= 0.0;
-      else if( icupp[col] != 0 )
-         all_pos_test = all_pos_test && val >= 0.0;
-   }
-
-   const bool all_pos = std::all_of( M + row_beg, M + row_end, [&iclow, &icupp, col_it = mat.getJcolM() + row_beg]( const double a ) mutable {
-      const int col = *col_it;
-      bool res = false;
-      if( iclow[col] && icupp[col] )
-         res = PIPSisZero( a );
-      else if( iclow[col] )
-         res = ( a <= 0.0 );
-      else if( icupp[col] )
-         res = ( a >= 0 );
-      ++col_it;
-      return res;
-   });
-
-   if( all_pos != all_pos_test )
-   {
-      for( int i = row_beg; i < row_end; ++i )
+      if (val < 0) {
+         if (iclow[col] != 0) {
+            upper_blocking = 1;
+         }
+         if (icupp[col] != 0) {
+            lower_blocking = 1;
+         }
+      } else /* val > 0 since val != 0 */
       {
-         const double val = mat.getMat(i);
-         const double col = mat.getJcolM(i);
-         const double clow = iclow[col];
-         const double cupp = icupp[col];
-
-         std::cout << clow << " val_" << col << " " << val << " " << cupp << std::endl;
+         if (iclow[col] != 0) {
+            lower_blocking = true;
+         }
+         if (icupp[col] != 0) {
+            upper_blocking = true;
+         }
       }
-      assert(false);
    }
-   assert( all_pos == all_pos_test );
-
-   const bool all_neg = std::all_of( M + row_beg, M + row_end, [&iclow, &icupp, col_it = mat.getJcolM() + row_beg]( const double a ) mutable {
-      const int col = *col_it;
-      bool res = false;
-      if( iclow[col] && icupp[col] )
-         res = PIPSisZero( a );
-      else if( iclow[col] )
-         res = ( a >= 0.0 );
-      else if( icupp[col] )
-         res = ( a <= 0.0 );
-      ++col_it;
-      return res;
-   });
-
-   return { all_pos, all_neg };
 }
 
-void StochPresolverDualFixing::checkInequalitiesSatisfyDualFixing(int node, BlockType block_type, std::vector<int>& fixing_candidates, std::vector<int>& zero_obj_all_pos)
-{
-   if( presolve_data.nodeIsDummy(node) || (block_type == BL_MAT && !presolve_data.hasLinking(INEQUALITY_SYSTEM)) )
+void StochPresolverDualFixing::checkInequalitiesUpperLowerBlocking(int node, BlockType block_type,
+   std::vector<int>& lower_blocking, std::vector<int>& upper_blocking) {
+
+   if (presolve_data.nodeIsDummy(node) || (block_type == BL_MAT && !presolve_data.hasLinking(INEQUALITY_SYSTEM)))
       return;
 
    const SparseStorageDynamic& mat = getCurrentTransposedStorage(INEQUALITY_SYSTEM, node, block_type);
-   assert( static_cast<unsigned int>( mat.n_rows() ) == fixing_candidates.size() );
-
-   const DenseVector<double>& objective = getObjective(node, block_type);
-   assert( objective.length() == mat.n_rows() );
+   assert(static_cast<unsigned int>(mat.n_rows()) == lower_blocking.size());
 
    const DenseVector<double>& iclow = getIclow(block_type, node);
    const DenseVector<double>& icupp = getIcupp(block_type, node);
+   const DenseVector<double>& objective = getObjective(node, block_type);
+   assert(objective.length() == mat.n_rows());
 
    /* go through all rows of transposed == cols of matrix */
-   for( int row = 0; row < mat.n_rows(); ++row )
-   {
-      if( fixing_candidates[row] == 0 || mat.is_row_empty(row) )
+   for (int column = 0; column < mat.n_rows(); ++column) {
+      if ((lower_blocking[column] && upper_blocking[column]) || mat.is_row_empty(column)) {
          continue;
-
-      bool all_pos, all_neg;
-      std::tie(all_pos, all_neg) = checkRowAllCoeffsPositiveOrNegative( mat, row, iclow, icupp );
-      assert( !(all_pos && all_neg) );
-      const double obj_coeff = objective[row];
-
-      if( PIPSisZero( obj_coeff ) )
-      {
-         int& all_pos_last_blocks = zero_obj_all_pos[row];
-         assert( all_pos_last_blocks == 0 || all_pos_last_blocks == 1 || all_pos_last_blocks == -1 );
-
-         /* if neither dual fixing condition holds we cannot fix */
-         if( (!all_pos && !all_neg) )
-            fixing_candidates[row] = 0;
-         /* if we earlier determined a direction for this column the dual fixing directions must coincide */
-         else if( all_pos_last_blocks != -1 )
-         {
-            if( all_pos && all_pos_last_blocks != 1 )
-               fixing_candidates[row] = 0;
-            else if( all_neg && all_pos_last_blocks != 0 )
-               fixing_candidates[row] = 0;
-            else
-               assert( (all_pos && all_pos_last_blocks == 1) || (all_neg && all_pos_last_blocks == 0 ) );
-         }
-         /* the needed direction of this row has not yet been set so we are the first to do so */
-         else if( all_pos )
-            all_pos_last_blocks = 1;
-         else if( all_neg )
-            all_pos_last_blocks = 0;
       }
-      else if( obj_coeff > 0 && !all_pos )
-         fixing_candidates[row] = 0;
-      else if( obj_coeff < 0 && !all_neg )
-         fixing_candidates[row] = 0;
+
+      /* only check the objective for the first block in each column */
+      if (block_type == B_MAT) {
+         const double obj_coeff = objective[column];
+         if (obj_coeff < 0) {
+            lower_blocking[column] = 1;
+         } else if (obj_coeff > 0) {
+            upper_blocking[column] = 1;
+         }
+      }
+
+      checkRowUpperLowerBlocking(mat, column, iclow, icupp, lower_blocking[column], upper_blocking[column]);
+      /* since the column is non-empty it must have a non-zero entry and at least one bound - either upper or lower
+       * thus, it is blocking in at least one direction */
+      assert(lower_blocking[column] || upper_blocking[column]);
    }
 }
 
-int StochPresolverDualFixing::dualFixColumns(int node, const std::vector<int>& fixing_candidates, const std::vector<int>& fixing_direction_pos )
-{
-   updatePointersForCurrentNode(node, INEQUALITY_SYSTEM);
+/** for all rows that have not been removed we can try and find bounds on the variables using dual arguments */
+void StochPresolverDualFixing::checkDualBoundTightening(int node, BlockType block_type,
+   std::vector<double>& dual_lower_bounds, std::vector<double>& dual_upper_bounds, const std::vector<bool>& equalities_empty) {
+   const SparseStorageDynamic& mat = getCurrentTransposedStorage(INEQUALITY_SYSTEM, node, block_type);
+
+   const bool linking_rows = (block_type == BL_MAT);
+   const DenseVector<double>& objective = getObjective(node, block_type);
+   const DenseVector<double>& clow = getClow(block_type, node);
+   const DenseVector<double>& cupp = getCupp(block_type, node);
+   const DenseVector<double>& xlow = getXlow(node, block_type);
+   const DenseVector<double>& xupp = getXupp(node, block_type);
+
+   assert(dual_upper_bounds.size() == static_cast<size_t>(mat.n_rows()));
+   assert(dual_lower_bounds.size() == static_cast<size_t>(mat.n_rows()));
+
+   /* calculate best bounds from all rows a column appears in */
+   for (int column = 0; column < mat.n_rows(); ++column) {
+      if ( !equalities_empty[column] ) {
+         continue;
+      }
+
+      // Function checks if considered row allows dual bound strengthening
+      // and calculates tightest bound for this row.
+      auto check_row_best_bound = [](int n_unbounded_entries, double activity, const double& bound_row,
+         const double& column_coeff, const double& bound, bool bound_inf, bool& skip, double& best_bound) {
+         switch (n_unbounded_entries) {
+            case 0:
+               assert(bound_inf);
+               // calculate residual activity
+               activity -= bound * column_coeff;
+               break;
+            case 1:
+               if (bound_inf)
+                  break;
+            default:
+               // If one of the other variables with non-zero entry is
+               // unbounded, dual bound strengthening is not possible for this
+               // column; skip column.
+               skip = true;
+               return;
+         }
+
+         // calculate candidate for new bound
+         best_bound = (bound_row - activity) / column_coeff;
+      };
+
+      const int column_begin = mat.getRowPtr(column).start;
+      const int column_end = mat.getRowPtr(column).end;
+
+      const bool skip_upper_bound = (dual_upper_bounds[column] == INF_POS);
+      if (objective[column] >= 0 && !skip_upper_bound) {
+         bool skip = false;
+
+         for (int row_index = column_begin; row_index < column_end; ++row_index) {
+            const double val = mat.getMat(row_index);
+            const int row = mat.getJcolM(row_index);
+            assert(0 <= row && row < cupp.length());
+            double candidate_bound;
+
+            if (val < 0.0) {
+               if (cupp[row] != INF_POS) {
+                  const INDEX row_INDEX(ROW, linking_rows ? -1 : node, row, linking_rows, INEQUALITY_SYSTEM);
+                  auto [min_act, max_act, min_unbounded, max_unbounded] = presolve_data.getRowActivities(row_INDEX);
+
+                  check_row_best_bound(max_unbounded, max_act, cupp[row], val, xlow[column], xlow[column] != INF_NEG,
+                     skip, candidate_bound);
+               } else {
+                  continue;
+               }
+            } else {
+               if (clow[row] != INF_NEG) {
+                  const INDEX row_INDEX(ROW, linking_rows ? -1 : node, row, linking_rows, INEQUALITY_SYSTEM);
+                  auto [min_act, max_act, min_unbounded, max_unbounded] = presolve_data.getRowActivities(row_INDEX);
+
+                  check_row_best_bound(min_unbounded, min_act, clow[row], val, xlow[column], xlow[column] != INF_NEG,
+                     skip, candidate_bound);
+               } else {
+                  continue;
+               }
+            }
+
+            if (skip) {
+               dual_upper_bounds[column] = INF_POS;
+               break;
+            }
+
+            if (candidate_bound > dual_upper_bounds[column]) {
+               /* if the computed bound is already worse than the rows original bound we skip it from now on */
+               if (candidate_bound > xupp[column]) {
+                  dual_upper_bounds[column] = INF_POS;
+                  break;
+               }
+
+               dual_upper_bounds[column] = candidate_bound;
+            }
+         }
+      }
+
+      const bool skip_lower_bound = (dual_lower_bounds[column] == INF_NEG);
+      if (objective[column] <= 0 && !skip_lower_bound) {
+         bool skip = false;
+
+         for (int row_index = column_begin; row_index < column_end; ++row_index) {
+            const double val = mat.getMat(row_index);
+            const int row = mat.getJcolM(row_index);
+            assert(0 <= row && row < cupp.length());
+
+            double candidate_bound;
+
+            if (val > 0.0) {
+               if (cupp[row] != INF_POS) {
+                  const INDEX row_INDEX(ROW, linking_rows ? -1 : node, row, linking_rows, INEQUALITY_SYSTEM);
+                  auto [min_act, max_act, min_unbounded, max_unbounded] = presolve_data.getRowActivities(row_INDEX);
+
+                  check_row_best_bound(max_unbounded, max_act, cupp[row], val, xupp[column], xupp[column] != INF_POS,
+                     skip, candidate_bound);
+               } else {
+                  continue;
+               }
+            } else {
+               if (clow[row] != INF_NEG) {
+                  const INDEX row_INDEX(ROW, linking_rows ? -1 : node, row, linking_rows, INEQUALITY_SYSTEM);
+                  auto [min_act, max_act, min_unbounded, max_unbounded] = presolve_data.getRowActivities(row_INDEX);
+
+                  check_row_best_bound(min_unbounded, min_act, clow[row], val, xupp[column], xupp[column] != INF_POS,
+                     skip, candidate_bound);
+               } else {
+                  continue;
+               }
+            }
+
+            if (skip) {
+               dual_lower_bounds[column] = INF_NEG;
+               break;
+            }
+
+            if (candidate_bound < dual_lower_bounds[column]) {
+               /* if the computed bound is already worse than the rows original bound we skip it from now on */
+               if (candidate_bound < xlow[column]) {
+                  dual_lower_bounds[column] = INF_NEG;
+                  break;
+               }
+
+               dual_lower_bounds[column] = candidate_bound;
+            }
+         }
+      }
+   }
+}
+
+int StochPresolverDualFixing::dualFixColumns(int node, const std::vector<int>& lower_blocking,
+   const std::vector<int>& upper_blocking) {
+   assert(lower_blocking.size() == upper_blocking.size());
 
    const DenseVector<double>& objective = getObjective(node);
    const DenseVector<double>& ixlow = getIxlow(node);
@@ -337,43 +399,34 @@ int StochPresolverDualFixing::dualFixColumns(int node, const std::vector<int>& f
 
    int n_fixed = 0;
 
-   for( size_t col = 0; col < fixing_candidates.size(); ++col )
-   {
-      if( fixing_candidates[col] == 0 || presolve_data.getNnzsCol( INDEX(COL, node, col ) ) == 0 )
+   for (size_t column = 0; column < lower_blocking.size(); ++column) {
+      if ((lower_blocking[column] && upper_blocking[column]) || presolve_data.getNnzsCol(INDEX(COL, node, column)) == 0)
          continue;
 
-      const double obj_coeff = objective[col];
+      const double obj_coeff = objective[column];
+      assert(upper_blocking[column] || lower_blocking[column]);
 
-      if( PIPSisZero( obj_coeff ) )
-      {
-         const int all_pos = fixing_direction_pos[col];
-         assert( all_pos == 1 || all_pos == 0 );
-
-         if( all_pos && ixlow[col] )
-            presolve_data.dualFixColumnLowerBound( INDEX(COL, node, col) );
-         else if( !all_pos && ixupp[col] )
-            presolve_data.dualFixColumnUpperBound( INDEX(COL, node, col) );
-         else
-            presolve_data.dualFixColumnFree( INDEX(COL, node, col) );
-      }
-      else if( 0.0 <= obj_coeff )
-      {
-         if( PIPSisZero( ixlow[col] ) )
+      if (!lower_blocking[column]) {
+         if (ixlow[column]) {
+            presolve_data.dualFixColumnLowerBound(INDEX(COL, node, column));
+         } else if (obj_coeff != 0.0) {
             PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",
                "StochPresolverDualFixing.C", "applyDualFixingNonRoot");
-         else
-            presolve_data.dualFixColumnLowerBound( INDEX(COL, node, col) );
-      }
-      else
-      {
-         assert( obj_coeff <= 0.0 );
-         if( PIPSisZero( ixupp[col] ) )
+         } else {
+            presolve_data.dualFixColumnFree(INDEX(COL, node, column));
+         }
+         ++n_fixed;
+      } else if (!upper_blocking[column]) {
+         if (ixupp[column]) {
+            presolve_data.dualFixColumnUpperBound(INDEX(COL, node, column));
+         } else if (obj_coeff != 0.0) {
             PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",
                "StochPresolverDualFixing.C", "applyDualFixingNonRoot");
-         else
-            presolve_data.dualFixColumnUpperBound( INDEX(COL, node, col) );
+         } else {
+            presolve_data.dualFixColumnFree(INDEX(COL, node, column));
+         }
+         ++n_fixed;
       }
-      ++n_fixed;
    }
 
    return n_fixed;
