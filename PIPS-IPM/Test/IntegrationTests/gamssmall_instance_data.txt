@@ -1,5 +1,8 @@
 ### if you want to add a (gams read) test put is as [path from root directory] [blocks] [expected objective] ###
 ################################################################################################################
+### Tests dual fixing
+/PIPS-IPM/Drivers/simple/GAMSsmall/examples_dualfixing/run_dual_fixing_A0/dual_fixing_A0 4 -12
+/PIPS-IPM/Drivers/simple/GAMSsmall/examples_dualfixing/run_dual_fixing_A2/dual_fixing_A2 4 -12
 ## Bound strengthening
 /PIPS-IPM/Drivers/gams/simple/GAMSsmall/examples_boundTightening/run_exampleAC_boundStrength/exampleAC_boundStrength 3 17.0 8
 # TODO: /PIPS-IPM/Drivers/gams/simple/GAMSsmall/examples_dualfixing/run_dual_fixing_A2/exampleAC_boundStrength 3 0.0

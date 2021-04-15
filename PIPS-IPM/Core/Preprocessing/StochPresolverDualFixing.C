@@ -101,7 +101,33 @@ int StochPresolverDualFixing::applyDualFixingRoot() {
 
    syncLowerUpperBlocking(getObjective(-1, B_MAT), lower_blocking, upper_blocking);
 
-   return dualFixColumns(-1, lower_blocking, upper_blocking);
+   const int fixations = dualFixColumns(-1, lower_blocking, upper_blocking);
+
+   std::vector<double> dual_lower_bounds(n_vars_block, INF_POS);
+   std::vector<double> dual_upper_bounds(n_vars_block, INF_NEG);
+
+
+   checkDualBoundTightening(-1, B_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
+   checkDualBoundTightening(-1, BL_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
+
+   for ( int i = 0; i < nChildren; ++i)
+   {
+      checkDualBoundTightening(i, A_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
+   }
+
+   for( auto& i : dual_lower_bounds )
+   {
+      if( i != INF_NEG && i != INF_POS )
+         std::cout<< "found something" << std::endl;
+   }
+
+   for( auto& i : dual_upper_bounds )
+   {
+      if( i != INF_NEG && i != INF_POS )
+         std::cout<< "found something" << std::endl;
+   }
+
+   return fixations;
 }
 
 int StochPresolverDualFixing::applyDualFixingChild(int child) {
@@ -156,8 +182,9 @@ void StochPresolverDualFixing::checkEqualitiesEmpty(int node, BlockType block_ty
    assert(static_cast<unsigned int>(mat.n_rows()) == equalities_empty.size());
 
    const int n_vars_block = mat.n_rows();
+   const int node_column = block_type == A_MAT ? -1 : node;
    for (int column = 0; column < n_vars_block; ++column) {
-      const INDEX colum_INDEX(COL, node, column);
+      const INDEX colum_INDEX(COL, node_column, column);
       if (presolve_data.wasColumnRemoved(colum_INDEX) || presolve_data.getNnzsCol(colum_INDEX) == 0 || !mat.is_row_empty(column)) {
          upper_blocking[column] = 1;
          lower_blocking[column] = 1;
@@ -242,6 +269,10 @@ void StochPresolverDualFixing::checkInequalitiesUpperLowerBlocking(int node, Blo
 /** for all rows that have not been removed we can try and find bounds on the variables using dual arguments */
 void StochPresolverDualFixing::checkDualBoundTightening(int node, BlockType block_type,
    std::vector<double>& dual_lower_bounds, std::vector<double>& dual_upper_bounds, const std::vector<bool>& equalities_empty) {
+   if (presolve_data.nodeIsDummy(node)) {
+      return;
+   }
+
    const SparseStorageDynamic& mat = getCurrentTransposedStorage(INEQUALITY_SYSTEM, node, block_type);
 
    const bool linking_rows = (block_type == BL_MAT);
@@ -407,7 +438,7 @@ int StochPresolverDualFixing::dualFixColumns(int node, const std::vector<int>& l
       assert(upper_blocking[column] || lower_blocking[column]);
 
       if (!lower_blocking[column]) {
-         if (ixlow[column]) {
+         if (ixlow[column] != 0) {
             presolve_data.dualFixColumnLowerBound(INDEX(COL, node, column));
          } else if (obj_coeff != 0.0) {
             PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",
@@ -417,7 +448,7 @@ int StochPresolverDualFixing::dualFixColumns(int node, const std::vector<int>& l
          }
          ++n_fixed;
       } else if (!upper_blocking[column]) {
-         if (ixupp[column]) {
+         if (ixupp[column] != 0) {
             presolve_data.dualFixColumnUpperBound(INDEX(COL, node, column));
          } else if (obj_coeff != 0.0) {
             PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",

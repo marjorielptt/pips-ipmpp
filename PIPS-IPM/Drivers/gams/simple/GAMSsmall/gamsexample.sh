@@ -72,9 +72,10 @@ if [ -f $file_path/PIPSIPMpp.opt ]; then
 fi
 
 cd run_$gams_file
-gams ../$gams_file --METHOD=PIPS > /dev/null
+gams ../$gams_file --METHOD=PIPS #> /dev/null
 
-$DIR/../../../../../build_pips/gmschk -g $GAMSSYSDIR -T -X $nblocks $gams_file.gdx > /dev/null
+echo "Splitting gdx file"
+$DIR/../../../../../build_pips/gmschk -g $GAMSSYSDIR -T -X $nblocks $gams_file.gdx #> /dev/null
 
 if [ "${stepLp,,}" = "true" ]; then
   stepLp="stepLp"
@@ -105,6 +106,8 @@ if [ "${memcheck,,}" = "true" ]; then
 else
   memcheck=""
 fi
+
+echo "calling mpirun -np $np $memcheck $debug $DIR/../../../../../build_pips/gmspips $nblocks $gams_file $GAMSSYSDIR $scale $stepLp $presolve"
 mpirun -np $np $memcheck $debug $DIR/../../../../../build_pips/gmspips $nblocks $gams_file $GAMSSYSDIR $scale $stepLp $presolve 2>&1 | tee pips.out
 
 
