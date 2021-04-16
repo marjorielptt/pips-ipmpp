@@ -548,7 +548,7 @@ StochPostsolver::notifyFixedEmptyColumn(const INDEX& col, double value, double o
 }
 
 void StochPostsolver::notifyDualFixedColumn( const INDEX& col, double xlow, double xupp, bool fixed_to_upper_bound, double objective, const std::vector<INDEX>& removed_rows,
-   const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat )
+   const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat, const DenseVector<double>& clow, const DenseVector<double>& cupp )
 {
    assert( col.isCol() );
    assert( !wasColumnRemoved(col) );
@@ -586,6 +586,8 @@ void StochPostsolver::notifyDualFixedColumn( const INDEX& col, double xlow, doub
 
       indices.push_back(row);
       int_values.push_back(index_stored_row);
+      float_values.push_back(getSimpleVecFromRowStochVec(clow, row));
+      float_values.push_back(getSimpleVecFromRowStochVec(cupp, row));
    }
 
    finishNotify();
@@ -2372,7 +2374,7 @@ bool StochPostsolver::postsolveDualFixedColumn(DistributedVariables& original_va
    const unsigned int next_first_index = start_idx_indices.at(reduction_idx + 1);
 
    assert(first_index + 1 + n_rows == next_first_index);
-   assert(first_float_val + 3 == next_first_float_val);
+   assert(first_float_val + 3 + n_rows * 2 == next_first_float_val);
    assert(first_int_val + 3 + n_rows == next_first_int_val);
 #endif
 

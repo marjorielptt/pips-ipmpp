@@ -438,23 +438,19 @@ int StochPresolverDualFixing::dualFixColumns(int node, const std::vector<int>& l
       assert(upper_blocking[column] || lower_blocking[column]);
 
       if (!lower_blocking[column]) {
-         if (ixlow[column] != 0) {
-            presolve_data.dualFixColumnLowerBound(INDEX(COL, node, column));
-         } else if (obj_coeff != 0.0) {
+         if (ixlow[column] == 0.0 && obj_coeff != 0.0) {
             PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",
                "StochPresolverDualFixing.C", "applyDualFixingNonRoot");
          } else {
-            presolve_data.dualFixColumnFree(INDEX(COL, node, column));
+            presolve_data.dualFixColumn(INDEX(COL, node, column), false);
          }
          ++n_fixed;
       } else if (!upper_blocking[column]) {
-         if (ixupp[column] != 0) {
-            presolve_data.dualFixColumnUpperBound(INDEX(COL, node, column));
-         } else if (obj_coeff != 0.0) {
+         if (ixupp[column] == 0.0 && obj_coeff != 0.0) {
             PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",
                "StochPresolverDualFixing.C", "applyDualFixingNonRoot");
          } else {
-            presolve_data.dualFixColumnFree(INDEX(COL, node, column));
+            presolve_data.dualFixColumn(INDEX(COL, node, column), true);
          }
          ++n_fixed;
       }

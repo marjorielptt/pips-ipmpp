@@ -223,9 +223,7 @@ public :
 
    void tightenRowBoundsParallelRow(const INDEX& row_tightened, const INDEX& row_tightening, double clow_new, double cupp_new, double factor);
 
-   void dualFixColumnUpperBound( const INDEX& col );
-   void dualFixColumnLowerBound( const INDEX& col );
-   void dualFixColumnFree( const INDEX& col );
+   void dualFixColumn(const INDEX& col, bool fix_to_upper_bound);
 
    void transfrom_ineqalities_to_equalities();
 
@@ -321,8 +319,11 @@ private:
    void first_time_compute_row_activities(const INDEX& row, bool upper);
    void computeRowMinOrMaxActivity(const INDEX& row, bool upper);
 
+   void collectColumnRows(const INDEX& col, std::vector<INDEX>& rows) const;
+   void collectColumnRowsInBlock(const INDEX& col, const INDEX& dummy_row, std::vector<INDEX>& rows) const;
+
    void removeColumn(const INDEX& col, double fixation);
-   void removeColumnFromMatrix(const INDEX& row, const INDEX& col, double fixation);
+   void removeColumnFromMatrix(const INDEX& dummy_row, const INDEX& col, double fixation);
    void removeRow(const INDEX& row);
    void removeRowFromMatrix(const INDEX& row, const INDEX& col);
 

@@ -58,7 +58,7 @@ public:
      const DistributedMatrix& matrix_row);
    void notifyFixedColumn(const INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
    void notifyDualFixedColumn( const INDEX& col, double xlow, double xupp, bool fixed_to_upper_bound, double objective, const std::vector<INDEX>& removed_rows,
-         const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat );
+      const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat, const DenseVector<double>& clow, const DenseVector<double>& cupp );
    void notifyFixedEmptyColumn(const INDEX& col, double value, double obj_coeff, double xlow, double xupp);
    void notifySetRowDualZero(const INDEX& row);
 

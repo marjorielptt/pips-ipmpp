@@ -1129,6 +1129,8 @@ void PresolveData::fixEmptyColumn(const INDEX& col, double val) {
    assert(col.isCol());
    assert(col.hasValidNode(nChildren));
    assert(!wasColumnRemoved(col));
+   assert(getNnzsCol(col) == 0);
+
    if (postsolver) {
       const double obj_value = getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
       const auto [xlow, xupp] = getColBounds(col);
@@ -1141,8 +1143,6 @@ void PresolveData::fixEmptyColumn(const INDEX& col, double val) {
    }
 
    removeColumn(col, val);
-
-   assert(getNnzsCol(col) == 0);
 }
 
 void PresolveData::startColumnFixation() {
@@ -1476,50 +1476,51 @@ void PresolveData::tightenRowBoundsParallelRow(const INDEX& row1, const INDEX& r
    }
 }
 
-void PresolveData::dualFixColumnUpperBound( const INDEX& col )
-{
-   const auto [lb, ub] = getColBounds(col);
-
-   assert( ub != INF_POS );
-
-   const double objective = getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
-   const bool fixed_to_upper_bound = true;
-   const std::vector<INDEX> removed_rows;
-
-   if( track_col && tracked_col == col )
-      std::cout << "TRACKING_COL: dual fixing of " << col << " to is upper bound " << ub << ", obj: " << objective << "\n";
-
-   if( postsolver )
-      postsolver->notifyDualFixedColumn( col, lb, ub, fixed_to_upper_bound, objective, removed_rows, getSystemMatrix(EQUALITY_SYSTEM), getSystemMatrix(INEQUALITY_SYSTEM) );
-
-   std::cout << "actual removal upper " << col << " to " << ub << ", obj " << objective << std::endl;
-   removeColumn(col, ub);
-}
-
-void PresolveData::dualFixColumnLowerBound( const INDEX& col )
-{
-   const auto [lb, ub] = getColBounds(col);
-
-   assert( lb != INF_NEG );
+void PresolveData::dualFixColumn(const INDEX& col, bool fix_to_upper_bound) {
+   assert(col.isCol());
+   
+   auto [xlow, xupp] = getColBounds(col);
 
    const double objective = getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
-   const bool fixed_to_upper_bound = false;
-   const std::vector<INDEX> removed_rows;
+   const bool remove_associated_rows = fix_to_upper_bound ? xupp == INF_POS : xlow == INF_NEG;
+   if( remove_associated_rows )
+      assert( objective == 0.0 );
 
-   if( track_col && tracked_col == col )
-      std::cout << "TRACKING_COL: dual fixing of " << col << " to is lower bound " << lb << ", obj: " << objective << "\n";
+   std::vector<INDEX> removed_rows;
+   if (remove_associated_rows) {
+      collectColumnRows(col, removed_rows);
+   }
 
-   if( postsolver )
-      postsolver->notifyDualFixedColumn( col, lb, ub, fixed_to_upper_bound, objective, removed_rows, getSystemMatrix(EQUALITY_SYSTEM), getSystemMatrix(INEQUALITY_SYSTEM) );
+   if (track_col && tracked_col == col) {
+      std::cout << "TRACKING_COL: dual fixing of " << col << " to its " << (fix_to_upper_bound ? "upper" : "lower")
+                << " bound " << xupp << ", obj: " << objective
+                << "\n";
+      if (xupp == INF_POS) {
+         std::cout << " removing all rows it appears in\n";
+      }
+   }
 
-   std::cout << "actual removal lower " << col << " to " << lb << ", obj " << objective << std::endl;
-   removeColumn(col, lb);
+   if (postsolver){
+      postsolver->notifyDualFixedColumn(col, xlow, xupp, fix_to_upper_bound, objective, removed_rows,
+         getSystemMatrix(EQUALITY_SYSTEM), getSystemMatrix(INEQUALITY_SYSTEM),
+         dynamic_cast<const DenseVector<double>&>(*presProb->inequality_lower_bounds), dynamic_cast<const DenseVector<double>&>(*presProb->inequality_upper_bounds));
+   }
+
+   std::cout << "actual removal upper " << col << " to " << (fix_to_upper_bound ? xupp : xlow) << ", obj " << objective << std::endl;
+
+   for (const auto& index : removed_rows) {
+      assert( index.inInEqSys());
+      assert(index.isRow());
+
+      if (track_row && tracked_row == index){
+         std::cout << "TRACKING_ROW: row " << index << " got removed as a result of dual fixing variable " << col << "\n";
+      }
+      removeRow(index);
+   }
+
+   removeColumn(col, fix_to_upper_bound ? xupp : xlow);
 }
 
-void PresolveData::dualFixColumnFree( const INDEX& col )
-{
-   std::cout << "here" << std::endl;
-}
 
 /** this methods does not call any postsolve procedures but simply changes the bounds (lhs, rhs) of either A or B by value */
 void PresolveData::adjustMatrixRhsLhsBy(const INDEX& row, double value, bool at_root) {
@@ -1639,6 +1640,71 @@ void PresolveData::changeNnzCounterColumn(const INDEX& col, int amount, bool at_
    }
 }
 
+void PresolveData::collectColumnRows(const INDEX& col, std::vector<INDEX>& rows) const {
+   assert(col.isCol());
+   if (col.isLinkingCol()) {
+      assert(PIPS_MPIisValueEqual(col.getIndex()));
+   }
+
+   const int dummy_index = std::numeric_limits<int>::infinity();
+
+   if (col.isLinkingCol()) {
+      /* B0 */
+      collectColumnRowsInBlock(col, INDEX(ROW, -1, dummy_index, false, EQUALITY_SYSTEM), rows);
+
+      /* D0 */
+      collectColumnRowsInBlock(col, INDEX(ROW, -1, dummy_index, false, INEQUALITY_SYSTEM), rows);
+
+      /* Bl0 */
+      if (hasLinking(EQUALITY_SYSTEM))
+         collectColumnRowsInBlock(col, INDEX(ROW, -1, dummy_index, true, EQUALITY_SYSTEM), rows);
+
+      /* Dl0 */
+      if (hasLinking(INEQUALITY_SYSTEM))
+         collectColumnRowsInBlock(col, INDEX(ROW, -1, dummy_index, true, INEQUALITY_SYSTEM), rows);
+
+      for (int i = 0; i < nChildren; ++i) {
+         /* Ai, Ci */
+         if (!nodeIsDummy(i)) {
+            collectColumnRowsInBlock(col, INDEX(ROW, i, dummy_index, false, EQUALITY_SYSTEM), rows);
+            collectColumnRowsInBlock(col, INDEX(ROW, i, dummy_index, false, INEQUALITY_SYSTEM), rows);
+         }
+      }
+   } else {
+      collectColumnRowsInBlock(col, INDEX(ROW, col.getNode(), dummy_index, false, EQUALITY_SYSTEM), rows);
+      collectColumnRowsInBlock(col, INDEX(ROW, col.getNode(), dummy_index, false, INEQUALITY_SYSTEM), rows);
+
+      if (hasLinking(EQUALITY_SYSTEM))
+         collectColumnRowsInBlock(col, INDEX(ROW, -1, dummy_index, true, EQUALITY_SYSTEM), rows);
+      if (hasLinking(INEQUALITY_SYSTEM))
+         collectColumnRowsInBlock(col, INDEX(ROW, -1, dummy_index, true, INEQUALITY_SYSTEM), rows);
+   }
+}
+
+void PresolveData::collectColumnRowsInBlock(const INDEX& col, const INDEX& dummy_row, std::vector<INDEX>& rows) const {
+   assert(dummy_row.isRow());
+   assert(dummy_row.getIndex() == std::numeric_limits<int>::infinity());
+   assert(dummy_row.hasValidNode(nChildren));
+   assert(col.isCol());
+   assert(col.hasValidNode(nChildren));
+   const bool at_root = (dummy_row.getNode() == -1 && col.isLinkingCol());
+
+   if (at_root)
+      assert(PIPS_MPIisValueEqual(col.getIndex()));
+
+   const SparseMatrix* mat = getSparseGenMatrix(dummy_row, col);
+   const SparseStorageDynamic& matrix_transp = mat->getStorageDynamicTransposed();
+   assert(col.getIndex() < matrix_transp.n_rows());
+
+   const int row_start = matrix_transp.getRowPtr(col.getIndex()).start;
+   const int row_end = matrix_transp.getRowPtr(col.getIndex()).end;
+   const std::vector<int> row_indices(matrix_transp.getJcolM() + row_start, matrix_transp.getJcolM() + row_end );
+
+   for (const auto& i : row_indices) {
+      rows.push_back(INDEX(ROW, dummy_row.getNode(), i, dummy_row.isLinkingRow(), dummy_row.getSystemType()));
+   }
+}
+
 /** removes a column from the whole system A, C by fixing x to fixation
  * updates non-zero counters, rhs, lhs, objective offset and activities
  * does not call postsolve routines
@@ -1693,6 +1759,8 @@ void PresolveData::removeColumn(const INDEX& col, double fixation) {
 
    /* mark column as removed */
    markColumnRemoved(col);
+   if (!col.isLinkingCol())
+      assert(getNnzsCol(col) == 0);
 }
 
 /** remove column - adjust lhs, rhs and activity as well as nnz_counters */
