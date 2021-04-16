@@ -294,6 +294,19 @@ private:
    static double& get_constraint_dual(DistributedVariables& vars, const INDEX& row);
    static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_slacks(DistributedVariables& vars, const INDEX& row);
    static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_duals(DistributedVariables& vars, const INDEX& row);
+
+   /** adds column to problem
+    * adjusts gamma and phi, the bound duals, to satisfy reduced costs
+    * calculates column slacks
+    *
+    * does not check the complementary slackness condition */
+   void reintroduceColumn(DistributedVariables& original_vars, const INDEX& col, int index_stored_col, double value, double xlow, double xupp, double objective);
+   
+   /** add an inequality to the problem
+    * set duals for row bounds to zero
+    */
+   void reintroduceInequality(DistributedVariables& original_vars, const INDEX& row, int index_stored_row, double clow, double cupp);
+
 };
 
 

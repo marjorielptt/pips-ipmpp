@@ -741,11 +741,12 @@ void PresolveData::allreduceAndApplyObjVecChanges() {
 }
 
 void PresolveData::allreduceObjOffset() {
-   if (distributed)
+   if (distributed) {
       PIPS_MPIgetSumInPlace(obj_offset_chgs);
+   }
 
    objOffset += obj_offset_chgs;
-   obj_offset_chgs = 0;
+   obj_offset_chgs = 0.0;
 }
 
 void PresolveData::initNnzCounter(DistributedVector<int>& nnzs_row_A, DistributedVector<int>& nnzs_row_C, DistributedVector<int>& nnzs_col) const {
@@ -1519,6 +1520,13 @@ void PresolveData::dualFixColumn(const INDEX& col, bool fix_to_upper_bound) {
    }
 
    removeColumn(col, fix_to_upper_bound ? xupp : xlow);
+   
+   if (remove_associated_rows) {
+      removeColumn(col, 0.0);
+   } else {
+      assert(fix_to_upper_bound ? xupp != INF_POS : xlow != INF_NEG);
+      removeColumn(col, fix_to_upper_bound ? xupp : xlow);
+   }
 }
 
 

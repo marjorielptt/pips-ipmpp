@@ -40,17 +40,22 @@ bool StochPresolverDualFixing::applyPresolving()
    PIPS_MPIgetSumInPlace(n_fixed_cols_run);
 
    fixed_columns += n_fixed_cols_run;
+   std::cout << "byenba" << std::endl;
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "\tFixed columns in dual fixing: " << fixed_columns << "\n";
       std::cout << "--- After dual fixing:\n";
-   } else if (my_rank == 0 && verbosity == 1)
+   } else if (my_rank == 0 && verbosity == 1) {
       std::cout << "DuFix:\t removed " << fixed_columns << " cols\n";
+   }
 
    countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
+   if (my_rank == 0 && verbosity > 1) {
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
+   }
 #endif
+   std::cout << "byenb" << std::endl;
+   MPI_Barrier(MPI_COMM_WORLD);
 
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
@@ -58,9 +63,16 @@ bool StochPresolverDualFixing::applyPresolving()
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceLinkingVarBounds();
 
-   assert(presolve_data.reductionsEmpty());
+   std::cout << "checking reductions" << std::endl;
+   MPI_Barrier(MPI_COMM_WORLD);
+//   assert(presolve_data.reductionsEmpty());
+   std::cout << "after reductions" << std::endl;
+   MPI_Barrier(MPI_COMM_WORLD);
    assert(presolve_data.presolve_dataInSync());
+   std::cout << "sync reductions" << std::endl;
+   MPI_Barrier(MPI_COMM_WORLD);
 
+   std::cout << "bye" << std::endl;
    return n_fixed_cols_run != 0;
 }
 
@@ -105,7 +117,6 @@ int StochPresolverDualFixing::applyDualFixingRoot() {
 
    std::vector<double> dual_lower_bounds(n_vars_block, INF_POS);
    std::vector<double> dual_upper_bounds(n_vars_block, INF_NEG);
-
 
    checkDualBoundTightening(-1, B_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
    checkDualBoundTightening(-1, BL_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
