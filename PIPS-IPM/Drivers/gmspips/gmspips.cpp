@@ -1,10 +1,9 @@
 #if defined(GMS_PIPS)
-#include "StochInputTree.h"
+#include "DistributedInputTree.h"
 #include "PreprocessFactory.h"
 #include "PIPSIpmInterface.h"
 #include "GondzioStochSolver.h"
 #include "GondzioStochLpSolver.h"
-#include "sFactoryAug.h"
 #endif
 #if defined(GMS_MPI)
 #include "mpi.h"
@@ -290,7 +289,7 @@ int main(int argc, char ** argv)
 
 #if defined(GMS_PIPS)
    //build the problem tree
-   StochInputTree::StochInputNode data(blocks, 0,
+   DistributedInputTree::DistributedInputNode data(blocks, 0,
 #if defined(LINKCONSTR)
       fsni, fsmA, fsmBL, fsmC, fsmDL,
 #else
@@ -316,13 +315,13 @@ int main(int argc, char ** argv)
       fdlow, fidlow, fdupp, fidupp,
 #endif
       fxlow, fixlow, fxupp, fixupp, false );
-   StochInputTree* root = new StochInputTree(data);
+   DistributedInputTree* root = new DistributedInputTree(data);
 #endif
    for( int blk = 1; blk < numBlocks; blk++ )
    {
 
 #if defined(GMS_PIPS)
-      StochInputTree::StochInputNode data(blocks, blk,
+      DistributedInputTree::DistributedInputNode data(blocks, blk,
 #if defined(LINKCONSTR)
          fsni, fsmA, fsmBL, fsmC, fsmDL,
 #else
@@ -349,7 +348,7 @@ int main(int argc, char ** argv)
 #endif
          fxlow, fixlow, fxupp, fixupp, false );
 
-       root->AddChild(new StochInputTree(data));
+       root->AddChild(new DistributedInputTree(data));
 #endif
    }
 
@@ -381,14 +380,14 @@ int main(int argc, char ** argv)
    {
       if( gmsRank == 0 )
          std::cout << "Using Hierarchical approach\n";
-      pips_options::activateHierarchialApproach();
+      pips_options::activate_hierarchial_approach();
    }
 
-   pips_options::setIntParameter("OUTER_SOLVE", 2);
+   pips_options::set_int_parameter("OUTER_SOLVE", 2);
    if( gmsRank == 0 )
       std::cout << "Using outer BICGSTAB\n";
 
-   if( gmsRank == 0 && pips_options::getIntParameter("INNER_SC_SOLVE") == 2 )
+   if( gmsRank == 0 && pips_options::get_int_parameter("INNER_SC_SOLVE") == 2 )
       std::cout << "Using inner BICGSTAB\n";
 
    std::vector<double> primalSolVec;
@@ -407,12 +406,12 @@ int main(int argc, char ** argv)
 
 	if( stepDiffLp )
 	{
-	   pips_options::setBoolParameter("GONDZIO_ADAPTIVE_LINESEARCH", false);
+	   pips_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", false);
 
 	   if( gmsRank == 0 )
 	      std::cout << "Different steplengths in primal and dual direction are used.\n";
 
-	   PIPSIpmInterface<sFactoryAug, GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD,
+	   PIPSIpmInterface<GondzioStochLpSolver> pipsIpm(root, MPI_COMM_WORLD,
 	         scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE);
 
 		if( gmsRank == 0 )
@@ -421,7 +420,7 @@ int main(int argc, char ** argv)
 		if( gmsRank == 0 )
 		   std::cout << "solving...\n";
 
-		pipsIpm.go();
+		pipsIpm.run();
       objective = pipsIpm.getObjective();
       if(presolve)
          pipsIpm.postsolveComputedSolution();
@@ -442,8 +441,8 @@ int main(int argc, char ** argv)
 	}
 	else
 	{
-      pips_options::setBoolParameter("GONDZIO_ADAPTIVE_LINESEARCH", true);
-      PIPSIpmInterface<sFactoryAug, GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD,
+      pips_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", true);
+      PIPSIpmInterface<GondzioStochSolver> pipsIpm(root, MPI_COMM_WORLD,
             scaler_type, presolve ? PRESOLVER_STOCH : PRESOLVER_NONE );
 
 		if( gmsRank == 0 )
@@ -452,7 +451,7 @@ int main(int argc, char ** argv)
 		if( gmsRank == 0 )
 		   std::cout << "solving...\n";
 
-		pipsIpm.go();
+		pipsIpm.run();
       objective = pipsIpm.getObjective();
       if(presolve)
          pipsIpm.postsolveComputedSolution();

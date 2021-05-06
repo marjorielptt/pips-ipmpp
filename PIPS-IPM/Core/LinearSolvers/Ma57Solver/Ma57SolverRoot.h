@@ -10,36 +10,32 @@
 
 #include "Ma57Solver.h"
 #include "DoubleLinearSolver.h"
-#include "SparseSymMatrixHandle.h"
-#include "OoqpVectorHandle.h"
+#include "Vector.hpp"
+#include "SmartPointer.h"
 #include "pipsport.h"
-
 #include "mpi.h"
 
 
 /** implements linear solver class for root nodes that uses the MA57 solver
  */
 
-class Ma57SolverRoot : public Ma57Solver
-{
+class Ma57SolverRoot : public Ma57Solver {
 
- public:
-  Ma57SolverRoot( SparseSymMatrix * sgm, bool solve_in_parallel, MPI_Comm mpiComm = MPI_COMM_WORLD, const std::string& name = "root" );
+public:
+   Ma57SolverRoot(SparseSymmetricMatrix* sgm, bool solve_in_parallel, MPI_Comm mpiComm = MPI_COMM_WORLD, std::string name = "root");
 
-  ~Ma57SolverRoot() = default;
+   ~Ma57SolverRoot() override = default;
 
-  void matrixRebuild( DoubleMatrix& matrixNew ) override;
-  void matrixChanged() override;
+   void matrixRebuild(AbstractMatrix& matrixNew) override;
+   void matrixChanged() override;
 
-  using Ma57Solver::solve;
+   using Ma57Solver::solve;
 
-  void solve( OoqpVector& rhs ) override;
+   void solve(Vector<double>& rhs) override;
 
- private:
-  const bool solve_in_parallel;
-  const MPI_Comm comm;
-
-  void factorize();
+private:
+   const bool solve_in_parallel;
+   const MPI_Comm comm;
 };
 
 
