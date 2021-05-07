@@ -140,7 +140,7 @@ void StripMatrix::recomputeNonzeros() {
       if (PIPS_MPIgetRank(child->mpi_comm) == 0)
          nonzeros += child->numberOfNonZeros();
       else
-         child->numberOfNonZeros();
+         static_cast<void>(child->numberOfNonZeros());
    }
 
    if (dynamic_cast<const StripMatrix*>(first)) {
@@ -149,7 +149,7 @@ void StripMatrix::recomputeNonzeros() {
       if (PIPS_MPIgetRank(matstr.mpi_comm) == 0)
          nonzeros += matstr.numberOfNonZeros();
       else
-         matstr.numberOfNonZeros();
+         static_cast<void>(matstr.numberOfNonZeros());
    }
    else if (PIPS_MPIiAmSpecial(distributed, mpi_comm)) {
       if (first)
