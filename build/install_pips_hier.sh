@@ -13,10 +13,8 @@ elif [ $1 == "ips" ]
 then
     echo "installation mode:" $1
     module purge
-    #ml use $PROJECT_chbu25/software/modules
-    #ml GAMS MA27/1.0.0-intel MA57/3.10.0-ips MC30/1.0.0-intel METIS/4.0.3-intel
     ml Intel ParaStationMPI Boost imkl CMake
-    ml GAMS/34.2.0-cluster MA27/1.0.0-cluster MC30/1.0.0-cluster MA57/3.10.0-cluster METIS/4.0.3-cluster
+    ml GAMS/35.1.0 MA27/1.0.0 MC30/1.0.0 MA57/3.10.0 METIS/4.0.3
 
     ml 2>&1 | tee module_list.out
 
@@ -37,10 +35,9 @@ elif [ $1 == "gps" ]
 then
     echo "installation mode:" $1
     module purge
-    #ml use $PROJECT_chbu25/software/modules
-    #ml GAMS MA27/1.0.0-gcc MA57/3.10.0-gps MC30/1.0.0-gcc METIS/4.0.3-gcc
     ml GCC ParaStationMPI Boost imkl CMake
-    ml GAMS/34.2.0-cluster MA27/1.0.0-cluster MC30/1.0.0-cluster MA57/3.10.0-cluster METIS/4.0.3-cluster
+    ml GAMS/35.1.0 MA27/1.0.0 MC30/1.0.0 MA57/3.10.0 METIS/4.0.3
+    ml imkl/2020.4.304
 
     ml 2>&1 | tee module_list.out
 
