@@ -12,12 +12,9 @@
 #include <fstream>
 #include <sstream>
 #include <functional>
-
 #include "Vector.hpp"
-
 #include "IotrRefCount.h"
 #include "Vector.hpp"
-#include "SmartPointer.h"
 #include "pipsdef.h"
 #include "pipsport.h"
 
@@ -53,11 +50,11 @@ public:
    virtual void copyFrom(const Vector<T>& v) = 0;
 
    /** Return the infinity norm of this Vector<double> object. */
-   virtual double twonorm() const = 0;
+   virtual double two_norm() const = 0;
    /** Return the infinity norm of this Vector<double> object. */
-   virtual T infnorm() const = 0;
+   virtual T inf_norm() const = 0;
    /** Return the one norm of this Vector<double> object. */
-   virtual T onenorm() const = 0;
+   virtual T one_norm() const = 0;
 
    /** Return number of elements in this vector not considered zero */
    virtual int getNnzs() const = 0;
@@ -180,11 +177,11 @@ public:
 
    /** Add the constant c to some of the elements of this Vector<double>
     *  @param c The constant to be added
-    *  @param select a mask Vector<double>. The constant c is added to an element
-    *         of this Vector<double> only if the corresponding element of select is
+    *  @param mask a mask Vector<double>. The constant c is added to an element
+    *         of this Vector<double> only if the corresponding element of mask is
     *         non-zero.
     */
-   virtual void addSomeConstants(T c, const Vector<T>& select) = 0;
+   virtual void add_constant(T c, const Vector<T>& mask) = 0;
 
    /** Write some elements of this Vector<double> to a stream, subject to a format.
     *  @param out a C++-style output stream
@@ -281,9 +278,9 @@ public:
 
 };
 
-
+// TODO : should be a proper enum class..
 enum {
-   kSimpleVector = 0, kPetscVector, kStochVector, kStochDummy, kScaVector, kEmtlVector
+   kSimpleVector = 0, kStochVector, kStochDummy,
 };
 
 #endif

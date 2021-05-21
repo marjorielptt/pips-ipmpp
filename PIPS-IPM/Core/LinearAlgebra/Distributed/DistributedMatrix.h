@@ -89,8 +89,9 @@ private:
 public:
    virtual void updateTransposed() const;
 
-   void getSize(long long& m, long long& n) const override;
-   void getSize(int& m, int& n) const override;
+   [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override;
+   [[nodiscard]] long long n_rows() const override;
+   [[nodiscard]] long long n_columns() const override;
 
    /** The actual number of structural non-zero elements in this sparse
     *  matrix. This includes so-called "accidental" zeros, elements that
@@ -208,8 +209,6 @@ protected:
    virtual void writeToStreamDenseChild(std::ostream& out, int offset) const;
    virtual void writeToStreamDenseBorderedChild(const StripMatrix& border_left, std::ostream& out, int offset) const;
 
-   virtual void writeToStreamDenseRowLink(std::ostream& out, int rowidx) const;
-
    /* internal methods for linking cons and hierarchical structure */
    virtual void getRowMinMaxVecChild(bool getMin, bool initializeVec, const Vector<double>* colScaleVec_, Vector<double>& minmaxVec_,
          Vector<double>* minmax_link_parent) const;
@@ -240,14 +239,9 @@ public:
 public:
    void updateTransposed() const override {};
 
-   void getSize(int& m, int& n) const override {
-      m = 0;
-      n = 0;
-   }
-   void getSize(long long& m, long long& n) const override {
-      m = 0;
-      n = 0;
-   }
+   [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override { return {0,0}; };
+   [[nodiscard]] long long n_rows() const override { return 0; };
+   [[nodiscard]] long long n_columns() const override { return 0; };
 
    using GeneralMatrix::cloneFull;
    using GeneralMatrix::cloneEmptyRows;
@@ -295,8 +289,6 @@ public:
 protected:
    void writeToStreamDenseChild(std::ostream&, int) const override {};
    void writeToStreamDenseBorderedChild(const StripMatrix&, std::ostream&, int) const override {};
-
-   void writeToStreamDenseRowLink(std::ostream&, int) const override {};
 
 public:
    void initTransposedChild(bool) const override {};

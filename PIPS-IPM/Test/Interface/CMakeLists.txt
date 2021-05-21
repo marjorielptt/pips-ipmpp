@@ -1,0 +1,12 @@
+include_directories(../../Core/Options)
+include_directories(../../Core/Problems)
+include_directories(../../Core/LinearSystems)
+include_directories(../../Core/Interface)
+include_directories(../../Core/LinearAlgebra/Distributed)
+include_directories(../../Core/LinearAlgebra/Sparse)
+include_directories(../../Core/Vector)
+include_directories(../../Core/Base)
+include_directories(../../Core/Utilities)
+
+package_add_test(DistributedTreeCallbacksTest t_DistributedTreeCallbacks.cpp)
+package_add_test(sDataTest t_sData.cpp)

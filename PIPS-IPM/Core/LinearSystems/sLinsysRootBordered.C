@@ -10,7 +10,7 @@
 #include "DeSymIndefSolver.h"
 #include "DeSymIndefSolver2.h"
 #include "DeSymPSDSolver.h"
-#include "DistributedOptions.h"
+#include "PIPSIPMppOptions.h"
 #include "DistributedFactory.h"
 
 sLinsysRootBordered::sLinsysRootBordered(DistributedFactory* factory_, DistributedQP* prob_) : DistributedRootLinearSystem(factory_, prob_, true) {
@@ -51,20 +51,18 @@ void sLinsysRootBordered::add_regularization_local_kkt(double primal_regularizat
 
 void sLinsysRootBordered::finalizeKKT(/* const */DistributedQP* prob, Variables*) {
    /* Add corner block
-    * [ Q0   F0T   G0T  ]
-    * [ F0  xReg    0   ]
-    * [ G0    0   OmN+1 ]
+    * [ Q0   A0^T  F0T   G0T  ]
+    * [ A0   xReg   0     0   ]
+    * [ F0    0   xReg_l  0   ]
+    * [ G0    0     0   OmN+1 ]
     */
    assert(prob->isHierarchyRoot());
 
-   const SparseMatrix& F0 = *dynamic_cast<const BorderedMatrix&>(*prob->A).bottom_left_block;
-   const SparseMatrix& G0 = *dynamic_cast<const BorderedMatrix&>(*prob->C).bottom_left_block;
-   const SparseSymmetricMatrix& Q0 = dynamic_cast<const SparseSymmetricMatrix&>(*dynamic_cast<const BorderedSymmetricMatrix&>(*prob->Q).top_left_block);
+   const auto& F0 = *dynamic_cast<const BorderedMatrix&>(*prob->A).bottom_left_block;
+   const auto& G0 = *dynamic_cast<const BorderedMatrix&>(*prob->C).bottom_left_block;
+   const auto& Q0 = dynamic_cast<const SparseSymmetricMatrix&>(*dynamic_cast<const BorderedSymmetricMatrix&>(*prob->Q).top_left_block);
 
-   DenseSymmetricMatrix& SC = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
-   int mSC, nSC;
-   SC.getSize(mSC, nSC);
-   assert(mSC == nSC);
+   auto& SC = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
 
    /////////////////////////////////////////////////////////////
    // update the KKT with Q (DO NOT PUT DIAG)
@@ -99,20 +97,7 @@ void sLinsysRootBordered::finalizeKKT(/* const */DistributedQP* prob, Variables*
    // update the KKT with F
    /////////////////////////////////////////////////////////////
    if (locmyl > 0) {
-      const double* MF0 = F0.M();
-      const int* krowF0 = F0.krowM();
-      const int* jcolF0 = F0.jcolM();
-
-      for (int rowF0 = 0; rowF0 < locmyl; ++rowF0) {
-         for (int k = krowF0[rowF0]; k < krowF0[rowF0 + 1]; ++k) {
-            const int colF0 = jcolF0[k];
-            assert(colF0 < locnx);
-
-            const double valF0 = MF0[k];
-            SC[locnx + rowF0][colF0] += valF0;
-            SC[colF0][locnx + rowF0] += valF0;
-         }
-      }
+      SC.add_matrix_at(F0, locnx, 0);
    }
 
    /////////////////////////////////////////////////////////////
@@ -120,24 +105,9 @@ void sLinsysRootBordered::finalizeKKT(/* const */DistributedQP* prob, Variables*
    /////////////////////////////////////////////////////////////
    if (locmzl > 0) {
       assert(zDiagLinkCons);
-      const auto& szDiagLinkCons = dynamic_cast<const SimpleVector<double>&>(*zDiagLinkCons);
 
-      const double* MG0 = G0.M();
-      const int* krowG0 = G0.krowM();
-      const int* jcolG0 = G0.jcolM();
-
-      for (int rowG0 = 0; rowG0 < locmzl; ++rowG0) {
-         SC[locnx + locmyl + rowG0][locnx + locmyl + rowG0] += szDiagLinkCons[rowG0];
-
-         for (int k = krowG0[rowG0]; k < krowG0[rowG0 + 1]; ++k) {
-            const int colG0 = jcolG0[k];
-            assert(colG0 < locnx);
-
-            const double valG0 = MG0[k];
-            SC[locnx + locmyl + rowG0][colG0] += valG0;
-            SC[colG0][locnx + locmyl + rowG0] += valG0;
-         }
-      }
+      SC.add_matrix_at(G0, locnx + locmyl, 0);
+      SC.atAddDiagonal(locnx + locmyl, *zDiagLinkCons);
    }
 }
 
@@ -180,14 +150,14 @@ void sLinsysRootBordered::Lsolve(DistributedQP*, Vector<double>& x) {
    assert(is_hierarchy_root);
    assert(children.size() == 1);
 
-   DistributedVector<double>& xs = dynamic_cast<DistributedVector<double>&>(x);
+   auto& xs = dynamic_cast<DistributedVector<double>&>(x);
    assert(xs.children.size() == 1);
    assert(data->children.size() == 1);
    DistributedVector<double>& b = *dynamic_cast<DistributedVector<double>&>(x).children[0];
 
    assert(xs.first);
    assert(!xs.last);
-   SimpleVector<double>& b0 = dynamic_cast<SimpleVector<double>&>(*xs.first);
+   auto& b0 = dynamic_cast<SimpleVector<double>&>(*xs.first);
 
    computeSchurCompRightHandSide(b, b0);
 }
@@ -197,11 +167,11 @@ void sLinsysRootBordered::Dsolve(DistributedQP*, Vector<double>& x) {
    assert(is_hierarchy_root);
    assert(children.size() == 1);
 
-   DistributedVector<double>& xs = dynamic_cast<DistributedVector<double>&>(x);
+   auto& xs = dynamic_cast<DistributedVector<double>&>(x);
    assert(xs.children.size() == 1);
    assert(data->children.size() == 1);
    assert(xs.first);
-   SimpleVector<double>& b0 = dynamic_cast<SimpleVector<double>&>(*xs.first);
+   auto& b0 = dynamic_cast<SimpleVector<double>&>(*xs.first);
 
    solver->solve(b0);
 }
@@ -211,13 +181,13 @@ void sLinsysRootBordered::Ltsolve(DistributedQP*, Vector<double>& x) {
    assert(is_hierarchy_root);
    assert(children.size() == 1);
 
-   DistributedVector<double>& xs = dynamic_cast<DistributedVector<double>&>(x);
+   auto& xs = dynamic_cast<DistributedVector<double>&>(x);
    assert(xs.children.size() == 1);
    assert(data->children.size() == 1);
    DistributedVector<double>& b = *dynamic_cast<DistributedVector<double>&>(x).children[0];
 
    assert(xs.first);
-   SimpleVector<double>& b0 = dynamic_cast<SimpleVector<double>&>(*xs.first);
+   auto& b0 = dynamic_cast<SimpleVector<double>&>(*xs.first);
 
    computeInnerSystemRightHandSide(b, b0, false);
 
@@ -226,6 +196,8 @@ void sLinsysRootBordered::Ltsolve(DistributedQP*, Vector<double>& x) {
 
 /* create kkt used to store Schur Complement of border layer */
 SymmetricMatrix* sLinsysRootBordered::createKKT(DistributedQP*) {
+   assert(stochNode->mz() == -1);
+   //assert(locmy >= 0);
    const int n = locnx + locmyl + locmzl;
 
    if (PIPS_MPIgetRank(mpiComm) == 0)
@@ -241,7 +213,7 @@ void sLinsysRootBordered::assembleLocalKKT(DistributedQP* prob) {
    assert(children.size() == 1);
 
    // assemble complete inner KKT from children
-   DenseSymmetricMatrix& SC = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
+   auto& SC = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
 
    assert(prob->children.size() == 1);
 
@@ -260,8 +232,8 @@ void sLinsysRootBordered::reduceKKT(DistributedQP*) {
 }
 
 DoubleLinearSolver* sLinsysRootBordered::createSolver(DistributedQP*, const SymmetricMatrix* kktmat_) {
-   const SolverTypeDense solver = pips_options::get_solver_dense();
-   const DenseSymmetricMatrix* kktmat = dynamic_cast<const DenseSymmetricMatrix*>(kktmat_);
+   const SolverTypeDense solver = pipsipmpp_options::get_solver_dense();
+   const auto* kktmat = dynamic_cast<const DenseSymmetricMatrix*>(kktmat_);
 
    static bool printed = false;
    if (!printed && 0 == PIPS_MPIgetRank(mpiComm))

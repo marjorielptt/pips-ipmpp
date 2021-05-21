@@ -6,8 +6,8 @@
  */
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
-#include "GondzioStochLpSolver.h"
-#include "PIPSIpmInterface.h"
+#include "InteriorPointMethod.hpp"
+#include "PIPSIPMppInterface.hpp"
 #include "gmspips_reader.hpp"
 
 #include "utilities.hpp"
@@ -65,31 +65,18 @@ ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, 
    gmspips_reader reader(path_instance, gams_path, n_blocks);
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
 
-   pips_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", false);
+   pipsipmpp_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", false);
 
    double result = std::numeric_limits<double>::infinity();
 
-   if (primal_dual_step) {
-      PIPSIpmInterface<GondzioStochLpSolver> pipsIpm(tree.get(), MPI_COMM_WORLD, scaler, presolver);
-      try {
-         pipsIpm.run();
-         result = pipsIpm.getObjective();
-      }
-      catch (...) {
-         EXPECT_TRUE(false) << " PIPS threw while solving " << path_instance;
-      }
+   PIPSIPMppInterface pipsIpm(tree.get(), primal_dual_step ? PRIMAL_DUAL : PRIMAL, MPI_COMM_WORLD, scaler, presolver);
+   try {
+      pipsIpm.run();
+      result = pipsIpm.getObjective();
    }
-   else {
-      PIPSIpmInterface<GondzioStochSolver> pipsIpm(tree.get(), MPI_COMM_WORLD, scaler, presolver);
-      try {
-         pipsIpm.run();
-         result = pipsIpm.getObjective();
-      }
-      catch (...) {
-         EXPECT_TRUE(false) << " PIPS threw while solving " << path_instance;
-      }
+   catch (...) {
+      EXPECT_TRUE(false) << " PIPS threw while solving " << path_instance;
    }
-
    testing::internal::GetCapturedStdout();
    return result;
 };

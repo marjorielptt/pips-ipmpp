@@ -22,7 +22,7 @@ sLinsysRootAugHierInner::sLinsysRootAugHierInner(DistributedFactory* factory, Di
 void sLinsysRootAugHierInner::createSolversAndKKts(DistributedQP* prob) {
    assert(hasSparseKkt);
 
-   const SolverType solver_sub_root = pips_options::get_solver_sub_root();
+   const SolverType solver_sub_root = pipsipmpp_options::get_solver_sub_root();
 
    static bool printed = false;
    if (!printed && PIPS_MPIgetRank() == 0)
@@ -54,8 +54,8 @@ void sLinsysRootAugHierInner::assembleLocalKKT(DistributedQP* prob) {
 }
 
 void sLinsysRootAugHierInner::Ltsolve(DistributedQP* prob, Vector<double>& x) {
-   DistributedVector<double>& b = dynamic_cast<DistributedVector<double>&>(x);
-   SimpleVector<double>& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
+   auto& b = dynamic_cast<DistributedVector<double>&>(x);
+   auto& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
 
    //dumpRhs(0, "sol",  b0);
    SimpleVector<double>& z0 = b0; //just another name, for clarity
@@ -65,9 +65,9 @@ void sLinsysRootAugHierInner::Ltsolve(DistributedQP* prob, Vector<double>& x) {
 }
 
 void sLinsysRootAugHierInner::Ltsolve2(DistributedQP*, DistributedVector<double>& x, SimpleVector<double>& x0, bool use_local_RAC) {
-   assert(pips_options::get_bool_parameter("HIERARCHICAL"));
+   assert(pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
 
-   DistributedVector<double>& b = dynamic_cast<DistributedVector<double>&>(x);
+   auto& b = dynamic_cast<DistributedVector<double>&>(x);
 
    computeInnerSystemRightHandSide(b, x0, use_local_RAC);
    solveCompressed(x);
@@ -102,10 +102,10 @@ sLinsysRootAugHierInner::computeInnerSystemRightHandSide(DistributedVector<doubl
 void sLinsysRootAugHierInner::Lsolve(DistributedQP* prob, Vector<double>& x) {
    assert(!is_hierarchy_root);
 
-   DistributedVector<double>& b = dynamic_cast<DistributedVector<double>&>(x);
+   auto& b = dynamic_cast<DistributedVector<double>&>(x);
    assert(children.size() == b.children.size());
 
-   SimpleVector<double>& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
+   auto& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
    assert(!b.last);
 
    if (iAmDistrib && PIPS_MPIgetRank(mpiComm) > 0)
@@ -121,7 +121,7 @@ void sLinsysRootAugHierInner::Lsolve(DistributedQP* prob, Vector<double>& x) {
 
 void sLinsysRootAugHierInner::addLniziLinkCons(DistributedQP*, Vector<double>& z0_, Vector<double>& zi, bool use_local_RAC) {
    assert(zi.isKindOf(kStochVector));
-   SimpleVector<double>& z0 = dynamic_cast<SimpleVector<double>&>(z0_);
+   auto& z0 = dynamic_cast<SimpleVector<double>&>(z0_);
 
    if (!sol_inner)
       sol_inner.reset(dynamic_cast<DistributedVector<double>*>(zi.cloneFull()));
@@ -160,18 +160,16 @@ void sLinsysRootAugHierInner::addBorderTimesRhsToB0(DistributedVector<double>& r
       SparseMatrix& G_border = border.has_RAC ? dynamic_cast<SparseMatrix&>(*border.C.last).getTranspose()
                                                  : data->getLocalG().getTranspose();
 
-      int mFb, nFb;
-      F_border.getSize(mFb, nFb);
-      int mGb, nGb;
-      G_border.getSize(mGb, nGb);
+      const auto [mFb, nFb] = F_border.n_rows_columns();
+      int nGb = G_border.n_columns();
 
-      assert(mFb == mGb);
+      assert(mFb == G_border.n_rows());
       assert(rhs.first);
       assert(rhs.first->length() == nFb + nGb);
 
       assert(b0.length() >= mFb);
 
-      SimpleVector<double>& zi = dynamic_cast<SimpleVector<double>&>(*rhs.first);
+      auto& zi = dynamic_cast<SimpleVector<double>&>(*rhs.first);
 
       SimpleVector<double> zi1(&zi[0], nFb);
       SimpleVector<double> zi2(&zi[nFb], nGb);
@@ -203,17 +201,15 @@ void sLinsysRootAugHierInner::addBorderX0ToRhs(DistributedVector<double>& rhs, c
    if (border.has_RAC || border.use_local_RAC) {
       SparseMatrix& F_border = border.has_RAC ? dynamic_cast<SparseMatrix&>(*border.A.last) : data->getLocalF();
       SparseMatrix& G_border = border.has_RAC ? dynamic_cast<SparseMatrix&>(*border.C.last) : data->getLocalG();
-      int mFb, nFb;
-      F_border.getSize(mFb, nFb);
-      int mGb, nGb;
-      G_border.getSize(mGb, nGb);
+      const auto [mFb, nFb] = F_border.n_rows_columns();
+      const auto mGb = G_border.n_rows();
 
       assert(rhs.first);
       assert(rhs.first->length() == mFb + mGb);
-      assert(nFb == nGb);
+      assert(nFb == G_border.n_columns());
       assert(x0.length() >= nFb);
 
-      SimpleVector<double>& rhs0 = dynamic_cast<SimpleVector<double>&>(*rhs.first);
+      auto& rhs0 = dynamic_cast<SimpleVector<double>&>(*rhs.first);
 
       SimpleVector<double> rhs01(&rhs0[0], mFb);
       SimpleVector<double> rhs02(&rhs0[mFb], mGb);
@@ -229,8 +225,7 @@ void sLinsysRootAugHierInner::addBorderX0ToRhs(DistributedVector<double>& rhs, c
 void
 sLinsysRootAugHierInner::addInnerBorderKiInvBrToRes(AbstractMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool use_local_RAC,
       bool sparse_res, bool sym_res, int begin_cols, int end_cols, int n_empty_rows_inner_border) {
-   int mres, dummy;
-   result.getSize(mres, dummy);
+   const auto mres = result.n_rows();
    assert(dynamic_cast<DistributedMatrix&>(*data->A).Blmat->is_a(kStripMatrix));
    assert(dynamic_cast<DistributedMatrix&>(*data->C).Blmat->is_a(kStripMatrix));
 
@@ -254,12 +249,7 @@ sLinsysRootAugHierInner::addInnerBorderKiInvBrToRes(AbstractMatrix& result, Bord
 void sLinsysRootAugHierInner::addTermToSchurComplBlocked(DistributedQP* prob, bool sparseSC, SymmetricMatrix& SC, bool use_local_RAC,
       int n_empty_rows_inner_border) {
    assert(data == prob);
-
-   int mG, nG, mF, nF;
-   data->getLocalFBorder().getSize(mF, nF);
-   data->getLocalGBorder().getSize(mG, nG);
-
-   assert(nF == nG);
+   assert(data->getLocalFBorder().n_columns() == data->getLocalGBorder().n_columns());
    assert(dynamic_cast<DistributedMatrix&>(*data->A).Blmat->is_a(kStripMatrix));
    assert(dynamic_cast<DistributedMatrix&>(*data->C).Blmat->is_a(kStripMatrix));
 
@@ -291,45 +281,39 @@ void sLinsysRootAugHierInner::LniTransMultHierarchyBorder(AbstractMatrix& res, c
    }
 
    const int n_buffer = locnx + locmy + locmz + locmyl + locmzl;
-   int dummy, m_result;
-   res.getSize(m_result, dummy);
 
    // buffer b0 for blockwise computation of Br0 - SUM_i  Bi_{inner}^T Ki^{-1} ( Bri - sum_j Bmodij Xij ), stored in transposed form (for quick access of cols in solve)
    // dense since we have no clue about any structure in the system and Xij are dense
-#ifndef NDEBUG
-   const int m_buffer = allocateAndZeroBlockedComputationsBuffer(m_result, n_buffer);
+   const int m_buffer = allocateAndZeroBlockedComputationsBuffer(res.n_rows(), n_buffer);
+   (void)m_buffer;
    assert(end_cols - begin_cols <= m_buffer);
-#else
-   allocateAndZeroBlockedComputationsBuffer(m_result, n_buffer);
-#endif
 
    addBlTKiInvBrToResBlockwise(res, Bl, Br, border_mod, sym_res, sparse_res, *buffer_blocked_hierarchical, begin_cols, end_cols);
 }
 
 void sLinsysRootAugHierInner::put_primal_diagonal() {
    assert(primal_diagonal);
-   assert(dynamic_cast<const DistributedVector<double>&>(*primal_diagonal).first->isKindOf(kStochVector));
+   assert(primal_diagonal->isKindOf(kStochVector));
 
-   const auto& primal_diag_loc = dynamic_cast<const DistributedVector<double>&>(*dynamic_cast<const DistributedVector<double>&>(*primal_diagonal).first);
-   assert(children.size() == primal_diag_loc.children.size());
+   auto& primal_diagonal_loc = dynamic_cast<DistributedVector<double>&>(*primal_diagonal);
+   xDiag = primal_diagonal_loc.first;
 
-   xDiag = primal_diag_loc.first;
-
-   for (size_t it = 0; it < children.size(); it++)
-      children[it]->put_primal_diagonal();
+   assert(children.size() == primal_diagonal_loc.children.size());
+   for (auto & it : children)
+      it->put_primal_diagonal();
 }
 
 
 void sLinsysRootAugHierInner::put_dual_inequalites_diagonal() {
    assert(nomegaInv);
-   assert(dynamic_cast<const DistributedVector<double>&>(*nomegaInv).first->isKindOf(kStochVector));
+   assert(nomegaInv->isKindOf(kStochVector));
 
-   const DistributedVector<double>& zdiag = dynamic_cast<const DistributedVector<double>&>(*dynamic_cast<const DistributedVector<double>&>(*nomegaInv).first);
-   assert(children.size() == zdiag.children.size());
+   auto& dual_inequality_diagonal_loc = dynamic_cast<DistributedVector<double>&>(*nomegaInv);
 
-   zDiag = zdiag.first;
-   zDiagLinkCons = zdiag.last;
+   zDiag = dual_inequality_diagonal_loc.first;
+   zDiagLinkCons = dual_inequality_diagonal_loc.last;
 
-   for (size_t it = 0; it < children.size(); it++)
-      children[it]->put_dual_inequalites_diagonal();
+   assert(children.size() == dual_inequality_diagonal_loc.children.size());
+   for (auto & it : children)
+      it->put_dual_inequalites_diagonal();
 }

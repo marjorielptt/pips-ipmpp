@@ -1,28 +1,33 @@
 add_subdirectory(LinearSolvers)
 
 add_library(pips-ipmpp STATIC
-        Abstract/Options.C Abstract/Observer.C Abstract/Variables.C Problems/Problem.C Abstract/Residuals.cpp Abstract/Status.C Abstract/Scaler.C
-        #Filter.cpp FilterStrategy.cpp FilterLineSearch.cpp
-        InteriorPointMethod/Solver.C InteriorPointMethod/GondzioStochSolver.C InteriorPointMethod/GondzioStochLpSolver.C InteriorPointMethod/InteriorPointMethod.cpp
-        QpStoch/Monitor.C Abstract/IotrRefCount.C Abstract/DoubleLinearSolver.C Vector/Vector.cpp Vector/SimpleVector.C Utilities/drand.C Utilities/sort.C
-        Utilities/pipschecks.C Abstract/QpGenOptions.C QpStoch/DistributedOptions.C
-        Abstract/Variables.C Problems/QP.cpp LinearSystems/LinearSystem.C #QpGen
+        Base/Variables.C Problems/Problem.C Base/Residuals.cpp Base/Scaler.C
+        
+        Globalization/Filter.cpp Globalization/FilterStrategy.cpp Globalization/FilterLineSearch.cpp
+
+        InteriorPointMethod/Solver.cpp InteriorPointMethod/InteriorPointMethod.cpp InteriorPointMethod/MehrotraStrategy.cpp InteriorPointMethod/Statistics.cpp
+
+        Options/AbstractOptions.C Options/Options.C Options/PIPSIPMppOptions.C
+
+        Base/IotrRefCount.C Base/DoubleLinearSolver.C Vector/Vector.cpp Vector/SimpleVector.C Utilities/drand.C Utilities/sort.C
+        Utilities/pipschecks.C 
+        Base/Variables.C Problems/QP.cpp LinearSystems/LinearSystem.C #QpGen
         Readers/MpsReader.C Readers/hash.C #Readers
         LinearSolvers/Preconditioners/SCsparsifier.C
         Problems/DistributedQP.cpp
-        Problems/DistributedFactory.C 
-        InteriorPointMethod/Solver.C
+        Problems/DistributedFactory.C
+        InteriorPointMethod/Solver.cpp
         LinearSystems/DistributedLinearSystem.C
         LinearSystems/DistributedRootLinearSystem.C
         LinearSystems/sLinsysRootAug.C
         LinearSystems/sLinsysRootAugHierInner.C
         LinearSystems/DistributedLeafLinearSystem.C
         LinearSystems/sLinsysLeafSchurSlv.C
-        QpStoch/DistributedVariables.C
-        QpStoch/DistributedResiduals.cpp
-        QpStoch/DistributedTree.C
+        LinearAlgebra/Distributed/DistributedVariables.C
+        LinearAlgebra/Distributed/DistributedResiduals.cpp
+        LinearAlgebra/Distributed/DistributedTree.C
         LinearSystems/sLinsysRootBordered.C
-        QpStoch/DistributedTreeCallbacks.C
+        LinearAlgebra/Distributed/DistributedTreeCallbacks.C
         LinearAlgebra/Distributed/StripMatrix.C
         LinearSystems/RegularizationStrategy.h LinearSystems/RegularizationStrategy.cpp
         
@@ -41,6 +46,8 @@ add_library(pips-ipmpp STATIC
         Preprocessing/StochRowStorage.C Preprocessing/StochColumnStorage.C Preprocessing/QpPostsolver.C Preprocessing/StochPostsolver.C Preprocessing/StochPresolver.C Preprocessing/QpPresolver.C Preprocessing/StochPresolverBase.C
         Preprocessing/StochPresolverModelCleanup.C Preprocessing/PresolveData.C Preprocessing/StochPresolverBoundStrengthening.C Preprocessing/StochPresolverColumnFixation.C Preprocessing/StochPresolverParallelRows.C
         Preprocessing/StochPresolverSingletonRows.C Preprocessing/StochPresolverSingletonColumns.C Preprocessing/QpPresolver.C Preprocessing/QpPostsolver.C
+        
+        Interface/PIPSIPMppInterface.cpp
 )
 
 target_include_directories(pips-ipmpp PRIVATE ${MUMPS_INCLUDE_DIR})

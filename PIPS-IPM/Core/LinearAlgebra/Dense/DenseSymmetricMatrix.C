@@ -28,10 +28,6 @@ DenseSymmetricMatrix::DenseSymmetricMatrix(double Q[], int size) {
    mStorage = std::make_shared<DenseStorage>(Q, size, size);
 }
 
-void DenseSymmetricMatrix::symAtPutZeros(int row, int col, int rowExtent, int colExtent) {
-   mStorage->atPutZeros(row, col, rowExtent, colExtent);
-}
-
 void DenseSymmetricMatrix::putSparseTriple(const int irow[], int len, const int jcol[], const double A[], int& info) {
    mStorage->putSparseTriple(irow, len, jcol, A, info);
 }
@@ -59,18 +55,20 @@ void DenseSymmetricMatrix::fromGetSpRow(int row, int col, double A[], int lenA, 
    }
 }
 
-void DenseSymmetricMatrix::getSize(long long& m, long long& n) const {
-   m = mStorage->m;
-   n = mStorage->n;
+std::pair<long long, long long> DenseSymmetricMatrix::n_rows_columns() const {
+   return mStorage->n_rows_columns();
 }
 
-void DenseSymmetricMatrix::getSize(int& m, int& n) const {
-   m = mStorage->m;
-   n = mStorage->n;
+long long DenseSymmetricMatrix::n_rows() const {
+   return mStorage->n_rows();
+}
+
+long long DenseSymmetricMatrix::n_columns() const {
+   return mStorage->n_columns();
 }
 
 long long DenseSymmetricMatrix::size() const {
-   return mStorage->m;
+   return mStorage->n_rows();
 }
 
 void DenseSymmetricMatrix::symAtPutSubmatrix(int destRow, int destCol, const AbstractMatrix& Mat, int srcRow, int srcCol, int rowExtent, int colExtent) {
@@ -179,14 +177,14 @@ void DenseSymmetricMatrix::fromGetDiagonal(int idiag, Vector<double>& v) const {
 void DenseSymmetricMatrix::diagonal_add_constant_from(int from, int length, double value) {
    assert(0 <= from);
    assert(0 <= length);
-   assert(from + length < this->size());
+   assert(from + length <= this->size());
    mStorage->diagonal_add_constant_from(from, length, value);
 }
 
 void DenseSymmetricMatrix::diagonal_set_to_constant_from(int from, int length, double value) {
    assert(0 <= from);
    assert(0 <= length);
-   assert(from + length < this->size());
+   assert(from + length <= this->size());
    mStorage->diagonal_set_to_constant_from(from, length, value);
 }
 
@@ -201,10 +199,6 @@ void DenseSymmetricMatrix::symAtPutSpRow(int row, const double A[], int lenA, co
    else {
       info = 0;
    }
-}
-
-void DenseSymmetricMatrix::symAtPutDense(int row, int col, double* A, int lda, int rowExtent, int colExtent) {
-   mStorage->atPutDense(row, col, A, lda, rowExtent, colExtent);
 }
 
 void DenseSymmetricMatrix::symmetricScale(const Vector<double>& vec) {
@@ -235,22 +229,15 @@ void DenseSymmetricMatrix::matMult(double alpha, GeneralMatrix& A_, int transA, 
 
    DenseSymmetricMatrix& C = *this;
 
-   int m, n, k, kB;
    int ldc = mStorage->m;
 
-   if (!transA) {
-      A.getSize(m, k);
-   }
-   else {
-      A.getSize(k, m);
-   }
+   auto [m, k] = A.getStorageRef().n_rows_columns();
+   if (transA)
+      std::swap(m,k);
 
-   if (!transB) {
-      B.getSize(kB, n);
-   }
-   else {
-      B.getSize(n, kB);
-   }
+   auto [kB, n] = B.getStorageRef().n_rows_columns();
+   if (transB)
+      std::swap(kB,n);
 
    assert(k == kB);
 
@@ -263,7 +250,6 @@ void DenseSymmetricMatrix::matMult(double alpha, GeneralMatrix& A_, int transA, 
 
    dgemm_(&forTransA, &forTransB, &m, &n, &k, &alpha, &AA[0][0], &m, &BB[0][0], &n, &beta, &CC[0][0], &ldc);
 }
-
 
 void DenseSymmetricMatrix::symAtPutSubmatrix(int destRow, int destCol, const AbstractMatrix& Mat, int srcRow, int srcCol, int rowExtent, int colExtent,
       int forceSymUpdate) {
@@ -314,8 +300,8 @@ void DenseSymmetricMatrix::atRankkUpdate(double alpha, double beta, DenseMatrix&
    //trans=0 -> this += U*U' -> tell BLAS to do U'*U
    char TRANS = trans == 0 ? 'T' : 'N';
 
-   int m, k;
-   U.getSize(m, k);
+
+   auto[m, k] = U.getStorageRef().n_rows_columns();
    int ldu = k; // change leading dim so that U in row-major  in col-major
    if (trans)
       k = m;
@@ -347,3 +333,60 @@ int DenseSymmetricMatrix::getNumberOfNonZeros() const {
    }
    return nnz;
 }
+
+void DenseSymmetricMatrix::add_matrix_at(const DenseMatrix& matrix, int row_0, int col_0)
+{
+   const auto m_matrix = matrix.n_rows();
+
+#ifndef NDEBUG
+   assert(row_0 != col_0);
+   const int row_n = row_0 + m_matrix;
+   const int col_n = col_0 + matrix.n_columns();
+   assert(row_n <= this->size());
+   assert(col_n <= this->size());
+
+   /* either in upper or in lower triangular part */
+   assert((row_0 > col_0 && row_0 > col_n) || (row_0 < col_0 && row_n < col_0));
+#endif
+
+   for (int row = 0; row < m_matrix; ++row) {
+      for (int col = 0; col < m_matrix; ++col) {
+
+         (*this)[row_0 + row][col_0 + col] += matrix[row][col];
+         (*this)[col_0 + col][row_0 + row] += matrix[row][col];
+      }
+   }
+}
+
+void DenseSymmetricMatrix::add_matrix_at(const SparseMatrix& matrix, int row_0, int col_0)
+{
+   const auto m_matrix = matrix.n_rows();
+
+#ifndef NDEBUG
+   assert(row_0 != col_0);
+   const int row_n = row_0 + m_matrix;
+   const int col_n = col_0 + matrix.n_columns();
+   assert(row_n <= this->size());
+   assert(col_n <= this->size());
+
+   /* either in upper or in lower triangular part */
+   assert((row_0 > col_0 && row_0 >= col_n) || (row_0 < col_0 && row_n <= col_0));
+#endif
+
+   const double* Mat = matrix.M();
+   const int* krow = matrix.krowM();
+   const int* jcol = matrix.jcolM();
+
+   for (int row = 0; row < m_matrix; ++row) {
+      for (int k = krow[row]; k < krow[row + 1]; ++k) {
+         const int col = jcol[k];
+         assert(col_0 + col < this->size());
+         assert(row_0 + row < this->size());
+
+         const double val = Mat[k];
+         (*this)[row_0 + row][col_0 + col] += val;
+         (*this)[col_0 + col][row_0 + row] += val;
+      }
+   }
+}
+

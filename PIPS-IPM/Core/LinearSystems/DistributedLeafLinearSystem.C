@@ -2,6 +2,8 @@
    Authors: Cosmin Petra
    See license and copyright information in the documentation */
 
+#include <memory>
+
 #include "DistributedLeafLinearSystem.h"
 
 DistributedLeafLinearSystem::DistributedLeafLinearSystem(DistributedFactory* factory_, DistributedQP* prob, Vector<double>* dd_, Vector<double>* dq_, Vector<double>* nomegaInv_,
@@ -116,6 +118,7 @@ DistributedLeafLinearSystem::add_regularization_local_kkt(double primal_regulari
    assert(this->dual_equality_regularization_diagonal);
    assert(this->dual_inequality_regularization_diagonal);
 
+   std::cout << "regularizing leaf with " << primal_regularization << " " << dual_equality_regularization << " " << dual_inequality_regularization << std::endl;
    if (locnx > 0) {
       add_regularization_diagonal(0, primal_regularization, *this->primal_regularization_diagonal);
    }
@@ -130,17 +133,17 @@ DistributedLeafLinearSystem::add_regularization_local_kkt(double primal_regulari
 }
 
 void DistributedLeafLinearSystem::Dsolve(DistributedQP*, Vector<double>& x_in) {
-   DistributedVector<double>& x = dynamic_cast<DistributedVector<double>&>(x_in);
-   assert(x.children.size() == 0);
+   auto& x = dynamic_cast<DistributedVector<double>&>(x_in);
+   assert(x.children.empty());
    stochNode->resMon.recDsolveTmChildren_start();
    solver->Dsolve(*x.first);
    stochNode->resMon.recDsolveTmChildren_stop();
 }
 
 void DistributedLeafLinearSystem::Ltsolve2(DistributedQP* prob, DistributedVector<double>& x, SimpleVector<double>& xp, bool) {
-   DistributedVector<double>& b = dynamic_cast<DistributedVector<double>&>(x);
-   SimpleVector<double>& bi = dynamic_cast<SimpleVector<double>&>(*b.first);
-   assert(0 == b.children.size());
+   auto& b = dynamic_cast<DistributedVector<double>&>(x);
+   auto& bi = dynamic_cast<SimpleVector<double>&>(*b.first);
+   assert(b.children.empty());
 
 #ifdef TIMING
    stochNode->resMon.eLtsolve.clear();
@@ -159,22 +162,18 @@ void DistributedLeafLinearSystem::deleteChildren() {}
 
 /** sum up right hand side for (current) scenario i and add it to right hand side of scenario 0 */
 void DistributedLeafLinearSystem::addLniziLinkCons(DistributedQP* prob, Vector<double>& z0_, Vector<double>& zi_, bool /*use_local_RAC*/) {
-   SimpleVector<double>& z0 = dynamic_cast<SimpleVector<double>&>(z0_);
-   SimpleVector<double>& zi = dynamic_cast<SimpleVector<double>&>(*dynamic_cast<DistributedVector<double>&>(zi_).first);
+   auto& z0 = dynamic_cast<SimpleVector<double>&>(z0_);
+   auto& zi = dynamic_cast<SimpleVector<double>&>(*dynamic_cast<DistributedVector<double>&>(zi_).first);
 
    solver->solve(zi);
 
-   int dummy{0};
-   int nx0{0};
-
-   SparseMatrix& A = prob->getLocalA();
-   if (data->hasRAC())
-      A.getSize(dummy, nx0);
+   int nx0 = data->hasRAC() ? prob->getLocalA().n_columns() : 0;
 
    SimpleVector<double> z01(&z0[0], nx0);
    SimpleVector<double> zi1(&zi[0], locnx);
 
    if (data->hasRAC()) {
+      SparseMatrix& A = prob->getLocalA();
       SparseMatrix& C = prob->getLocalC();
       SparseMatrix& R = prob->getLocalCrossHessian();
 
@@ -218,21 +217,21 @@ void DistributedLeafLinearSystem::addTermToSchurComplBlocked(DistributedQP* prob
             SC.size() - prob->getLocalCrossHessian().getStorageRef().n - prob->getLocalF().getStorageRef().m - prob->getLocalG().getStorageRef().m;
 
       assert(prob->hasRAC());
-      border_right.reset(
-            new BorderBiBlock(prob->getLocalCrossHessian(), prob->getLocalA(), prob->getLocalC(), n_empty, prob->getLocalF().getTranspose(),
-                  prob->getLocalG().getTranspose()));
+      border_right = std::make_unique<BorderBiBlock>(
+            prob->getLocalCrossHessian(), prob->getLocalA(), prob->getLocalC(), n_empty, prob->getLocalF().getTranspose(),
+                  prob->getLocalG().getTranspose());
 
-      border_left_transp.reset(
-            new BorderBiBlock(prob->getLocalCrossHessian().getTranspose(), prob->getLocalA().getTranspose(), prob->getLocalC().getTranspose(),
-                  n_empty, prob->getLocalF(), prob->getLocalG()));
+      border_left_transp = std::make_unique<BorderBiBlock>(
+            prob->getLocalCrossHessian().getTranspose(), prob->getLocalA().getTranspose(), prob->getLocalC().getTranspose(),
+                  n_empty, prob->getLocalF(), prob->getLocalG());
 
    }
    else {
       assert(!prob->hasRAC());
       const int n_empty = SC.size() - prob->getLocalF().getStorageRef().m - prob->getLocalG().getStorageRef().m;
 
-      border_right.reset(new BorderBiBlock(n_empty, prob->getLocalF().getTranspose(), prob->getLocalG().getTranspose(), use_local_RAC));
-      border_left_transp.reset(new BorderBiBlock(n_empty, prob->getLocalF(), prob->getLocalG(), use_local_RAC));
+      border_right = std::make_unique<BorderBiBlock>(n_empty, prob->getLocalF().getTranspose(), prob->getLocalG().getTranspose(), use_local_RAC);
+      border_left_transp = std::make_unique<BorderBiBlock>(n_empty, prob->getLocalF(), prob->getLocalG(), use_local_RAC);
    }
 
 
@@ -243,8 +242,8 @@ void DistributedLeafLinearSystem::addTermToSchurComplBlocked(DistributedQP* prob
 }
 
 void DistributedLeafLinearSystem::mySymAtPutSubmatrix(SymmetricMatrix& kkt_, GeneralMatrix& B_, GeneralMatrix&, int locnx, int locmy, int) {
-   SparseSymmetricMatrix& kkt = dynamic_cast<SparseSymmetricMatrix&>(kkt_);
-   SparseMatrix& B = dynamic_cast<SparseMatrix&>(B_);
+   auto& kkt = dynamic_cast<SparseSymmetricMatrix&>(kkt_);
+   auto& B = dynamic_cast<SparseMatrix&>(B_);
    //SparseGenMatrix& D   = reinterpret_cast<SparseGenMatrix&>(D_);
 
    int* jcolK = kkt.jcolM();
@@ -278,7 +277,7 @@ void DistributedLeafLinearSystem::mySymAtPutSubmatrix(SymmetricMatrix& kkt_, Gen
 
 /* compute result += B_inner^T K^-1 Br */
 void DistributedLeafLinearSystem::addInnerBorderKiInvBrToRes(DenseMatrix& result, BorderLinsys& Br, int begin_cols, int end_cols) {
-   assert(Br.A.children.size() == 0);
+   assert(Br.A.children.empty());
 
    /* empty dummy */
    std::vector<BorderMod> Br_mod_border;
@@ -289,13 +288,11 @@ void DistributedLeafLinearSystem::addInnerBorderKiInvBrToRes(DenseMatrix& result
 /* compute result += [ Bl^T K^-1 ( Br - SUM_j Brmodj Xj ) ]^T = (Br^T - SUM_j Xj^T Brmodj^T) K^-1 Bl for cols begin_cols to end_cols in (Br - SUM_j Brmodj Xj) */
 void DistributedLeafLinearSystem::addLeftBorderKiInvBrToRes(AbstractMatrix& result, BorderBiBlock& Bl, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border,
       bool sparse_res, bool sym_res, int begin_cols_br, int end_cols_br, int begin_cols_res, int end_cols_res) {
-   int dummy;
 #ifndef NDEBUG
    const int n_cols = end_cols_br - begin_cols_br;
    assert(end_cols_res - begin_cols_res == n_cols);
 
-   int mres, nres;
-   result.getSize(mres, nres);
+   const auto mres = result.n_rows();
    assert(0 <= begin_cols_br && begin_cols_br <= end_cols_br);
    assert(0 <= begin_cols_res && begin_cols_res <= end_cols_res);
    assert(end_cols_res <= mres);
@@ -303,13 +300,12 @@ void DistributedLeafLinearSystem::addLeftBorderKiInvBrToRes(AbstractMatrix& resu
 
    int nx_border{0};
    if (Br.has_RAC)
-      Br.R.getSize(dummy, nx_border);
+      nx_border = Br.R.n_columns();
    else if (Br.use_local_RAC)
-      data->getLocalCrossHessian().getSize(dummy, nx_border);
+      nx_border = data->getLocalCrossHessian().n_columns();
 
-   int myl_border, mzl_border;
-   Br.F.first->getSize(myl_border, dummy);
-   Br.G.first->getSize(mzl_border, dummy);
+   const int myl_border = Br.F.first->n_rows();
+   const int mzl_border = Br.G.first->n_rows();
 
    if (sc_compute_blockwise_hierarchical)
       assert(end_cols_br <= nx_border + Br.n_empty_rows + myl_border + mzl_border);
@@ -323,16 +319,9 @@ void DistributedLeafLinearSystem::addLeftBorderKiInvBrToRes(AbstractMatrix& resu
 
    /* buffer for (Bri - (sum_j Brmodj * Xmodj)_i - Bi_{inner} X0)^T = Bri^T - X0^T Bi_{inner}^T - (sum_j Xmodj^T Brmodj^T)_i */
    /* Bi buffer and X0 are in transposed form for memory alignment reasons when solving with K_i */
-   const int n_buffer = kkt->size();
-   int m_result;
-   result.getSize(m_result, dummy);
-
-#ifndef NDEBUG
-   const int m_buffer = allocateAndZeroBlockedComputationsBuffer(m_result, n_buffer);
+   const int m_buffer = allocateAndZeroBlockedComputationsBuffer(result.n_rows(), kkt->size());
+   (void) m_buffer;
    assert(n_cols <= m_buffer);
-#else
-   allocateAndZeroBlockedComputationsBuffer(m_result, n_buffer);
-#endif
    /* put cols from begin_cols to end_cold of (Bri)^T into buffer
     *
     *                [ RiT 0 AiT CiT ]
@@ -343,15 +332,15 @@ void DistributedLeafLinearSystem::addLeftBorderKiInvBrToRes(AbstractMatrix& resu
       std::unique_ptr<BorderBiBlock> BriT{};
 
       if (Br.has_RAC)
-         BriT.reset(
-               new BorderBiBlock(dynamic_cast<SparseMatrix&>(*Br.R.first).getTranspose(), dynamic_cast<SparseMatrix&>(*Br.A.first).getTranspose(),
+         BriT = std::make_unique<BorderBiBlock>(
+               dynamic_cast<SparseMatrix&>(*Br.R.first).getTranspose(), dynamic_cast<SparseMatrix&>(*Br.A.first).getTranspose(),
                      dynamic_cast<SparseMatrix&>(*Br.C.first).getTranspose(), Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first),
-                     dynamic_cast<SparseMatrix&>(*Br.G.first)));
+                     dynamic_cast<SparseMatrix&>(*Br.G.first));
       else if (Br.use_local_RAC)
-         BriT.reset(new BorderBiBlock(data->getLocalCrossHessian().getTranspose(), data->getLocalA().getTranspose(), data->getLocalC().getTranspose(),
-               Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first), dynamic_cast<SparseMatrix&>(*Br.G.first)));
+         BriT = std::make_unique<BorderBiBlock>(data->getLocalCrossHessian().getTranspose(), data->getLocalA().getTranspose(), data->getLocalC().getTranspose(),
+               Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first), dynamic_cast<SparseMatrix&>(*Br.G.first));
       else
-         BriT.reset(new BorderBiBlock(Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first), dynamic_cast<SparseMatrix&>(*Br.G.first), false));
+         BriT = std::make_unique<BorderBiBlock>(Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first), dynamic_cast<SparseMatrix&>(*Br.G.first), false);
 
 
       // TODO : return early if all Bordermods and Br were empty
@@ -368,15 +357,15 @@ void DistributedLeafLinearSystem::addLeftBorderKiInvBrToRes(AbstractMatrix& resu
       std::unique_ptr<BorderBiBlock> BriT{};
 
       if (Br.has_RAC)
-         BriT.reset(new BorderBiBlock(dynamic_cast<SparseMatrix&>(*Br.R.first), dynamic_cast<SparseMatrix&>(*Br.A.first),
+         BriT = std::make_unique<BorderBiBlock>(dynamic_cast<SparseMatrix&>(*Br.R.first), dynamic_cast<SparseMatrix&>(*Br.A.first),
                dynamic_cast<SparseMatrix&>(*Br.C.first), Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first).getTranspose(),
-               dynamic_cast<SparseMatrix&>(*Br.G.first).getTranspose()));
+               dynamic_cast<SparseMatrix&>(*Br.G.first).getTranspose());
       else if (Br.use_local_RAC)
-         BriT.reset(new BorderBiBlock(data->getLocalCrossHessian(), data->getLocalA(), data->getLocalC(), Br.n_empty_rows,
-               dynamic_cast<SparseMatrix&>(*Br.F.first).getTranspose(), dynamic_cast<SparseMatrix&>(*Br.G.first).getTranspose()));
+         BriT = std::make_unique<BorderBiBlock>(data->getLocalCrossHessian(), data->getLocalA(), data->getLocalC(), Br.n_empty_rows,
+               dynamic_cast<SparseMatrix&>(*Br.F.first).getTranspose(), dynamic_cast<SparseMatrix&>(*Br.G.first).getTranspose());
       else
-         BriT.reset(new BorderBiBlock(Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first).getTranspose(),
-               dynamic_cast<SparseMatrix&>(*Br.G.first).getTranspose(), false));
+         BriT = std::make_unique<BorderBiBlock>(Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first).getTranspose(),
+               dynamic_cast<SparseMatrix&>(*Br.G.first).getTranspose(), false);
 
 
       if (!Br.isEmpty())
@@ -388,8 +377,7 @@ void DistributedLeafLinearSystem::addLeftBorderKiInvBrToRes(AbstractMatrix& resu
 /* compute result += [ B_{inner}^T K^-1 ( Br - SUM_j Brmodj Xj ) ]^T = (Br^T - SUM_j Xj^T Brmodj^T) K^-1 B_{inner} */
 void DistributedLeafLinearSystem::addInnerBorderKiInvBrToRes(AbstractMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool, bool sparse_res,
       bool sym_res, int begin_cols, int end_cols, int) {
-   int res_m, res_n;
-   result.getSize(res_m, res_n);
+   const auto res_n = result.n_columns();
    const int n_empty = data->hasRAC() ? res_n - data->getLocalCrossHessian().getStorageRef().n - data->getLocalF().getStorageRef().m -
                                         data->getLocalG().getStorageRef().m : res_n - data->getLocalF().getStorageRef().m -
                                                                               data->getLocalG().getStorageRef().m;
@@ -409,14 +397,14 @@ void DistributedLeafLinearSystem::LniTransMultHierarchyBorder(AbstractMatrix& re
    std::unique_ptr<BorderBiBlock> BliT{};
 
    if (Bl.has_RAC)
-      BliT.reset(new BorderBiBlock(dynamic_cast<SparseMatrix&>(*Bl.R.first).getTranspose(), dynamic_cast<SparseMatrix&>(*Bl.A.first).getTranspose(),
+      BliT = std::make_unique<BorderBiBlock>(dynamic_cast<SparseMatrix&>(*Bl.R.first).getTranspose(), dynamic_cast<SparseMatrix&>(*Bl.A.first).getTranspose(),
             dynamic_cast<SparseMatrix&>(*Bl.C.first).getTranspose(), Bl.n_empty_rows, dynamic_cast<SparseMatrix&>(*Bl.F.first),
-            dynamic_cast<SparseMatrix&>(*Bl.G.first)));
+            dynamic_cast<SparseMatrix&>(*Bl.G.first));
    else if (Bl.use_local_RAC)
-      BliT.reset(new BorderBiBlock(data->getLocalCrossHessian().getTranspose(), data->getLocalA().getTranspose(), data->getLocalC().getTranspose(),
-            Bl.n_empty_rows, dynamic_cast<SparseMatrix&>(*Bl.F.first), dynamic_cast<SparseMatrix&>(*Bl.G.first)));
+      BliT = std::make_unique<BorderBiBlock>(data->getLocalCrossHessian().getTranspose(), data->getLocalA().getTranspose(), data->getLocalC().getTranspose(),
+            Bl.n_empty_rows, dynamic_cast<SparseMatrix&>(*Bl.F.first), dynamic_cast<SparseMatrix&>(*Bl.G.first));
    else
-      BliT.reset(new BorderBiBlock(Bl.n_empty_rows, dynamic_cast<SparseMatrix&>(*Bl.F.first), dynamic_cast<SparseMatrix&>(*Bl.G.first), false));
+      BliT = std::make_unique<BorderBiBlock>(Bl.n_empty_rows, dynamic_cast<SparseMatrix&>(*Bl.F.first), dynamic_cast<SparseMatrix&>(*Bl.G.first), false);
 
    /* constructed to be able to call addLeftBorderKiInvBrToRes.. */
    std::unique_ptr<StripMatrix> localF_view(std::make_unique<StripMatrix>(true, &data->getLocalF(), nullptr, mpiComm, true));
@@ -439,8 +427,8 @@ void DistributedLeafLinearSystem::LniTransMultHierarchyBorder(AbstractMatrix& re
 }
 
 void DistributedLeafLinearSystem::addBorderTimesRhsToB0(DistributedVector<double>& rhs, SimpleVector<double>& b0, BorderLinsys& border) {
-   assert(border.F.children.size() == 0);
-   assert(rhs.children.size() == 0);
+   assert(border.F.children.empty());
+   assert(rhs.children.empty());
 
    assert(rhs.first);
    if (border.has_RAC) {
@@ -454,16 +442,16 @@ void DistributedLeafLinearSystem::addBorderTimesRhsToB0(DistributedVector<double
    std::unique_ptr<BorderBiBlock> border_block{};
 
    if (border.has_RAC)
-      border_block.reset(new BorderBiBlock(dynamic_cast<SparseMatrix&>(*border.R.first), dynamic_cast<SparseMatrix&>(*border.A.first),
+      border_block = std::make_unique<BorderBiBlock>(dynamic_cast<SparseMatrix&>(*border.R.first), dynamic_cast<SparseMatrix&>(*border.A.first),
             dynamic_cast<SparseMatrix&>(*border.C.first), border.n_empty_rows, dynamic_cast<SparseMatrix&>(*border.F.first),
-            dynamic_cast<SparseMatrix&>(*border.G.first)));
+            dynamic_cast<SparseMatrix&>(*border.G.first));
    else if (border.use_local_RAC)
-      border_block.reset(new BorderBiBlock(data->getLocalCrossHessian(), data->getLocalA(), data->getLocalC(), border.n_empty_rows,
-            dynamic_cast<SparseMatrix&>(*border.F.first), dynamic_cast<SparseMatrix&>(*border.G.first)));
+      border_block = std::make_unique<BorderBiBlock>(data->getLocalCrossHessian(), data->getLocalA(), data->getLocalC(), border.n_empty_rows,
+            dynamic_cast<SparseMatrix&>(*border.F.first), dynamic_cast<SparseMatrix&>(*border.G.first));
    else
-      border_block.reset(
-            new BorderBiBlock(border.n_empty_rows, dynamic_cast<SparseMatrix&>(*border.F.first), dynamic_cast<SparseMatrix&>(*border.G.first),
-                  false));
+      border_block = std::make_unique<BorderBiBlock>(
+            border.n_empty_rows, dynamic_cast<SparseMatrix&>(*border.F.first), dynamic_cast<SparseMatrix&>(*border.G.first),
+                  false);
 
    if (border_block->isEmpty())
       return;
@@ -475,21 +463,17 @@ void DistributedLeafLinearSystem::addBorderTimesRhsToB0(SimpleVector<double>& rh
    if (border.isEmpty())
       return;
 
-   int mFi, nFi;
-   border.F.getSize(mFi, nFi);
-   int mGi, nGi;
-   border.G.getSize(mGi, nGi);
+   const auto [mFi, nFi] = border.F.n_rows_columns();
+   const auto mGi = border.G.n_rows();
 
    int mRi{0};
    int nRi{0};
    int mAi{0};
-   int nAi{0};
    int mCi{0};
-   int nCi{0};
    if (border.has_RAC) {
-      border.R.getSize(mRi, nRi);
-      border.A.getSize(mAi, nAi);
-      border.C.getSize(mCi, nCi);
+      std::tie(mRi, nRi) = border.R.n_rows_columns();
+      mAi = border.A.n_rows();
+      mCi = border.C.n_rows();
 
       assert(nFi == mRi);
       assert(rhs.length() == mRi + mAi + mCi);
@@ -500,7 +484,7 @@ void DistributedLeafLinearSystem::addBorderTimesRhsToB0(SimpleVector<double>& rh
    assert(b0.length() >= nRi + mFi + mGi);
    const int nb0 = b0.length();
 
-   SimpleVector<double>& zi = dynamic_cast<SimpleVector<double>&>(rhs);
+   auto& zi = dynamic_cast<SimpleVector<double>&>(rhs);
    SimpleVector<double> zi1(&zi[0], nFi);
 
    if (border.has_RAC) {
@@ -522,8 +506,8 @@ void DistributedLeafLinearSystem::addBorderTimesRhsToB0(SimpleVector<double>& rh
 }
 
 void DistributedLeafLinearSystem::addBorderX0ToRhs(DistributedVector<double>& rhs, const SimpleVector<double>& x0, BorderLinsys& border) {
-   assert(border.F.children.size() == 0);
-   assert(rhs.children.size() == 0);
+   assert(border.F.children.empty());
+   assert(rhs.children.empty());
 
    assert(rhs.first);
    if (border.has_RAC) {
@@ -537,16 +521,16 @@ void DistributedLeafLinearSystem::addBorderX0ToRhs(DistributedVector<double>& rh
    std::unique_ptr<BorderBiBlock> border_block{};
 
    if (border.has_RAC)
-      border_block.reset(new BorderBiBlock(dynamic_cast<SparseMatrix&>(*border.R.first), dynamic_cast<SparseMatrix&>(*border.A.first),
+      border_block = std::make_unique<BorderBiBlock>(dynamic_cast<SparseMatrix&>(*border.R.first), dynamic_cast<SparseMatrix&>(*border.A.first),
             dynamic_cast<SparseMatrix&>(*border.C.first), border.n_empty_rows, dynamic_cast<SparseMatrix&>(*border.F.first),
-            dynamic_cast<SparseMatrix&>(*border.G.first)));
+            dynamic_cast<SparseMatrix&>(*border.G.first));
    else if (border.use_local_RAC)
-      border_block.reset(new BorderBiBlock(data->getLocalCrossHessian(), data->getLocalA(), data->getLocalC(), border.n_empty_rows,
-            dynamic_cast<SparseMatrix&>(*border.F.first), dynamic_cast<SparseMatrix&>(*border.G.first)));
+      border_block = std::make_unique<BorderBiBlock>(data->getLocalCrossHessian(), data->getLocalA(), data->getLocalC(), border.n_empty_rows,
+            dynamic_cast<SparseMatrix&>(*border.F.first), dynamic_cast<SparseMatrix&>(*border.G.first));
    else
-      border_block.reset(
-            new BorderBiBlock(border.n_empty_rows, dynamic_cast<SparseMatrix&>(*border.F.first), dynamic_cast<SparseMatrix&>(*border.G.first),
-                  false));
+      border_block = std::make_unique<BorderBiBlock>(
+            border.n_empty_rows, dynamic_cast<SparseMatrix&>(*border.F.first), dynamic_cast<SparseMatrix&>(*border.G.first),
+                  false);
 
    if (border_block->isEmpty())
       return;
@@ -555,30 +539,23 @@ void DistributedLeafLinearSystem::addBorderX0ToRhs(DistributedVector<double>& rh
 }
 
 void DistributedLeafLinearSystem::addBorderX0ToRhs(SimpleVector<double>& rhs, const SimpleVector<double>& x0, BorderBiBlock& border) {
-   int mFi, nFi;
-   border.F.getSize(mFi, nFi);
-   int mGi, nGi;
-   border.G.getSize(mGi, nGi);
-   int mRi{0};
+   const auto mFi = border.F.n_rows();
+   const auto mGi = border.G.n_rows();
+   const auto mRi = border.has_RAC ? border.R.n_rows() : 0;
+   const auto mAi = border.has_RAC ? border.A.n_rows() : 0;
+
+#ifndef NDEBUG
+   const auto mCi = border.has_RAC ? border.C.n_rows() : 0;
    int nRi{0};
-   int mAi{0};
-   int nAi{0};
-   int mCi{0};
-   int nCi{0};
-
    if (border.has_RAC) {
-      border.R.getSize(mRi, nRi);
-      border.A.getSize(mAi, nAi);
-      border.C.getSize(mCi, nCi);
-
-      assert(nFi == mRi);
+      assert(border.F.n_columns() == mRi);
       assert(rhs.length() == mRi + mAi + mCi);
    }
    else
-      assert(rhs.length() >= nFi);
+      assert(rhs.length() >= border.F.n_columns());
 
    assert(x0.length() >= nRi + mFi + mGi);
-
+#endif
    if (border.isEmpty())
       return;
 

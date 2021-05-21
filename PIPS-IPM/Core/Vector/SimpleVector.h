@@ -6,7 +6,6 @@
 #define SIMPLEVECTOR
 
 #include "Vector.hpp"
-#include "SmartPointer.h"
 #include "pipsdef.h"
 
 #include <vector>
@@ -51,7 +50,7 @@ public:
    /* copy vector entries as well */
    Vector<T>* cloneFull() const override;
 
-   virtual ~SimpleVector();
+   ~SimpleVector() override;
 
    void copyIntoArray(T v[]) const override;
    void copyFromArray(const T v[]) override;
@@ -61,9 +60,9 @@ public:
    void setToConstant(T c) override;
    void copyFrom(const Vector<T>& v) override;
    void copyFromAbs(const Vector<T>& v) override;
-   double twonorm() const override;
-   T infnorm() const override;
-   T onenorm() const override;
+   double two_norm() const override;
+   T inf_norm() const override;
+   T one_norm() const override;
    void min(T& m, int& index) const override;
    void max(T& m, int& index) const override;
    void absminVecUpdate(Vector<T>& absminvec) const override;
@@ -115,7 +114,7 @@ public:
    void selectNonZeros(const Vector<T>& select) override;
    void selectPositive() override;
    void selectNegative() override;
-   void addSomeConstants(T c, const Vector<T>& select) override;
+   void add_constant(T c, const Vector<T>& select) override;
    void writefSomeToStream(std::ostream& out, const char format[], const Vector<T>& select) const override;
    void axdzpy(T alpha, const Vector<T>& x, const Vector<T>& z, const Vector<T>& select) override;
 

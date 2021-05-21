@@ -13,7 +13,7 @@
 #include "DenseMatrix.h"
 #include <mpi.h>
 
-extern int gOoqpPrintLevel;
+extern int print_level;
 
 Ma57Solver::Ma57Solver(const SparseSymmetricMatrix* sgm, std::string name_) : mat_storage{sgm->getStorageHandle()}, n{mat_storage->n},
       nnz{mat_storage->numberOfNonZeros()}, lkeep{7 * n + nnz + 2 * std::max(n, nnz) + 42}, n_threads{PIPSgetnOMPthreads()}, name(std::move(name_)) {
@@ -136,7 +136,7 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
    else
       icntl_loc[8] = n_iterative_refinement; // Iterative refinement
 
-   const double rhsnorm = rhs.infnorm();
+   const double rhsnorm = rhs.inf_norm();
 
    bool done = false;
 
@@ -146,14 +146,14 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
 
       done = checkErrorsAndReact();
 
-      if (resid_loc.infnorm() < precision * (1 + rhsnorm))
+      if (resid_loc.inf_norm() < precision * (1 + rhsnorm) || resid_loc.inf_norm() < precision)
          done = true;
       else {
          if (thresholdPivoting() < threshold_pivoting_max) {
             // refactor with a higher Threshold Pivoting parameter
             setThresholdPivoting(std::min(thresholdPivoting() * threshold_pivoting_factor, threshold_pivoting_max));
 
-            if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+            if (print_level >= ooqp_print_level_warnings)
                std::cout << "WARNING MA57 " << name << ": Setting ThresholdPivoting parameter to " << thresholdPivoting()
                          << " for future factorizations\n";
          }
@@ -166,7 +166,7 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
             done = false;
          }
          else {
-            if (gOoqpPrintLevel >= ooqp_print_level_warnings) {
+            if (print_level >= ooqp_print_level_warnings) {
                if (thresholdPivoting() == threshold_pivoting_max)
                   std::cout << "WARNING MA57 " << name << ": Unprecise solution but ThresholdPivoting is already at its max\n";
                else
@@ -205,11 +205,8 @@ void Ma57Solver::solve(int solveType, Vector<double>& rhs_in) {
 void Ma57Solver::solve(GeneralMatrix& rhs_in) {
    auto& rhs = dynamic_cast<DenseMatrix&>(rhs_in);
 
-   int N, NRHS;
-   rhs.getSize(NRHS, N);
-
-   assert(n == N);
-   solve(NRHS, rhs.elements(), nullptr);
+   assert(n == rhs.n_rows());
+   solve(static_cast<int>(rhs.n_columns()), rhs.elements(), nullptr);
 }
 
 void Ma57Solver::solve(int nrhss, double* rhss, int*) {
@@ -235,36 +232,36 @@ bool Ma57Solver::checkErrorsAndReact() {
       case -1 : {
          std::cerr << "ERROR MA57 " << name << ": N out of range or < -1: " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -2 : {
          std::cerr << "ERROR MA57 " << name << ": NNZ out of range or < -1 : " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -3 : {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": insufficient space in fact: " << info[1] << " suggest reset to " << info[16] << "\n";
          rpessimism *= 1.1;
 
          lfact = std::max(static_cast<int>(rpessimism * lfact), static_cast<int>(rpessimism * info[16]));
          fact.resize(lfact);
 
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << " resetting to " << lfact << "\n";
 
          error = true;
-      };
+      }
          break;
       case -4 : {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": insufficient factorization space in ifact: " << info[1] << " suggest reset to " << info[17]
                       << "\n";;
          ipessimism *= 1.1;
 
          lifact = std::max(static_cast<int>(ipessimism * lifact), static_cast<int>(ipessimism * info[17]));
          ifact.resize(lifact);
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << " resetting to " << lifact << "\n";
 
          error = true;
@@ -273,39 +270,39 @@ bool Ma57Solver::checkErrorsAndReact() {
       case -5: {
          std::cerr << "WARNING MA57 " << name << ": Small pivot found when pivoting disabled\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -6: {
          std::cerr << "ERROR M527 " << name << ": change of sign of pivots detected at stage even though matrix supposedly definiet" << error_info
                    << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -7: {
          std::cerr << "ERROR MA57 " << name << ": value new int/real array not bigger than old value in MA57ED " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -8: {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": iterative refinement failed to converge\n";
          error = true;
-      };
+      }
          break;
       case -9: {
          std::cerr << "ERROR MA57 " << name << ": error in permutation array pos " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -10: {
          std::cerr << "ERROR MA57 " << name << ": icntl[6] " << error_info << " is out of range\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -11: {
          std::cerr << "ERROR MA57 " << name << ": LRHS " << error_info << " smaller than n " << n << " on solve call\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -12: {
          std::cerr << "ERROR MA57 " << name << ": invalid value " << error_info << " for job\n";
@@ -320,89 +317,89 @@ bool Ma57Solver::checkErrorsAndReact() {
       case -14: {
          std::cerr << "ERROR MA57 " << name << ": MC71AD (icntl > 10) failed inside of MA57DD\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -15: {
          std::cerr << "ERROR MA57 " << name << ": lkeep " << error_info << " less than required" << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -16: {
          std::cerr << "ERROR MA57 " << name << ": NRHS " << error_info << " less than one" << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -17: {
          std::cerr << "ERROR MA57 " << name << ": lwork too small: " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case -18: {
          std::cerr << "ERROR MA57 " << name << ": METIS ordering requested but METIS was not linked\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
-      };
+      }
          break;
       case 1 : {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": detected " << info[2] << " entries out of range in irowM and jcolM; ignored\n";
-      };
+      }
          break;
       case 2 : {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING M57 " << name << ": detected " << info[3]
                       << " duplicate entries in user supplied matrix detected - summing them up\n";
       }
          break;
       case 3: {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": out of range etries and duplicates detected .. ignoring/summing them up\n";
-      };
+      }
          break;
       case 4: {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": rank deficient matrix detected; apparent rank is " << info[24] << "\n";
-      };
+      }
          break;
       case 5: {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": pivots have different sign when factorizing supposedly definite matrix; " << info[25]
                       << " sign changes detected\n";
-      };
+      }
          break;
       case 8: {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": inf norm of computed solution was zero\n";
-      };
+      }
          break;
       case 10: {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": insufficient space in fact: " << lfact << "\n";
          rpessimism *= 2;
 
          lfact = static_cast<int>(rpessimism * lfact);
          fact.resize(lfact);
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << " resetting to " << lfact << "\n";
 
          error = true;
-      };
+      }
          break;
       case 11: {
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << "WARNING MA57 " << name << ": insufficient factorization space in ifact: " << lifact << "\n";
          ipessimism *= 2;
 
          lifact = static_cast<int>(ipessimism * lifact);
          ifact.resize(lifact);
-         if (gOoqpPrintLevel >= ooqp_print_level_warnings)
+         if (print_level >= ooqp_print_level_warnings)
             std::cout << " resetting to " << lifact << "\n";
 
          error = true;
-      };
+      }
          break;
       default : {
          assert(error_flag == 0);
-      };
+      }
          break;
    }
 

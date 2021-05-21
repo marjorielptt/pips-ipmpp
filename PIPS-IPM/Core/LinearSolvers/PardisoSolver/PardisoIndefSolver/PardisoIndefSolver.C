@@ -5,7 +5,6 @@
  *      Author: Daniel Rehfeldt
  */
 
-
 #include "PardisoIndefSolver.h"
 #include "pipschecks.h"
 #include "SimpleVector.h"
@@ -13,11 +12,11 @@
 #include <algorithm>
 #include <cassert>
 #include "pipsdef.h"
-#include "DistributedOptions.h"
+#include "PIPSIPMppOptions.h"
 
-PardisoIndefSolver::PardisoIndefSolver(DenseSymmetricMatrix* dm, bool solve_in_parallel, MPI_Comm mpi_comm) : mpi_comm{mpi_comm},
+PardisoIndefSolver::PardisoIndefSolver(DenseSymmetricMatrix* matrix, bool solve_in_parallel, MPI_Comm mpi_comm) : mpi_comm{mpi_comm},
       solve_in_parallel{solve_in_parallel} {
-   mStorage = dm->getStorageHandle();
+   mStorage = matrix->getStorageHandle();
    mStorageSparse = nullptr;
 
    assert(mStorage);
@@ -27,10 +26,10 @@ PardisoIndefSolver::PardisoIndefSolver(DenseSymmetricMatrix* dm, bool solve_in_p
    initPardiso();
 }
 
-PardisoIndefSolver::PardisoIndefSolver(SparseSymmetricMatrix* sm, bool solve_in_parallel, MPI_Comm mpi_comm) : mpi_comm{mpi_comm},
+PardisoIndefSolver::PardisoIndefSolver(SparseSymmetricMatrix* matrix, bool solve_in_parallel, MPI_Comm mpi_comm) : mpi_comm{mpi_comm},
       solve_in_parallel{solve_in_parallel} {
    mStorage = nullptr;
-   mStorageSparse = sm->getStorageHandle();
+   mStorageSparse = matrix->getStorageHandle();
 
    assert(mStorageSparse);
 
@@ -70,11 +69,11 @@ void PardisoIndefSolver::initPardiso() {
 
    iparm[0] = 0;
 
-   pivotPerturbationExp = pips_options::get_int_parameter("PARDISO_PIVOT_PERTURBATION_ROOT");
+   pivotPerturbationExp = pipsipmpp_options::get_int_parameter("PARDISO_PIVOT_PERTURBATION_ROOT");
    if (pivotPerturbationExp < 0)
       pivotPerturbationExp = pivotPerturbationExpDefault;
 
-   nIterativeRefins = pips_options::get_int_parameter("PARDISO_NITERATIVE_REFINS_ROOT");
+   nIterativeRefins = pipsipmpp_options::get_int_parameter("PARDISO_NITERATIVE_REFINS_ROOT");
    if (nIterativeRefins < 0)
       nIterativeRefins = nIterativeRefinsDefault;
 
@@ -118,7 +117,7 @@ void PardisoIndefSolver::matrixChanged() {
    const int my_rank = PIPS_MPIgetRank(mpi_comm);
 
    if (solve_in_parallel || my_rank == 0) {
-      if (!pips_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
+      if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
          printf("\n PardisoIndefSolver: Schur complement factorization is starting ...\n ");
 
       if (mStorageSparse)
@@ -126,25 +125,24 @@ void PardisoIndefSolver::matrixChanged() {
       else
          factorizeFromDense();
 
-      if (!pips_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
+      if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
          printf("\n PardisoIndefSolver: Schur complement factorization completed \n");
    }
 }
 
-
 void PardisoIndefSolver::matrixRebuild(AbstractMatrix& matrixNew) {
    const int my_rank = PIPS_MPIgetRank(mpi_comm);
    if (solve_in_parallel || my_rank == 0) {
-      SparseSymmetricMatrix& matrixNewSym = dynamic_cast<SparseSymmetricMatrix&>(matrixNew);
+      auto& matrixNewSym = dynamic_cast<SparseSymmetricMatrix&>(matrixNew);
 
       assert(matrixNewSym.getStorageRef().fortranIndexed());
 
-      if (!pips_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
+      if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
          printf("\n Schur complement factorization is starting ...\n ");
 
       factorizeFromSparse(matrixNewSym);
 
-      if (!pips_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
+      if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
          printf("\n Schur complement factorization completed \n");
    }
 }
@@ -173,7 +171,7 @@ void PardisoIndefSolver::factorizeFromSparse() {
    const int* const iaStorage = mStorageSparse->krowM;
    const int* const jaStorage = mStorageSparse->jcolM;
    const double* const aStorage = mStorageSparse->M;
-   const bool usePrecondSparse = pips_options::get_bool_parameter("PRECONDITION_SPARSE");
+   const bool usePrecondSparse = pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSE");
 
    // first call?
    if (ia == nullptr) {
@@ -225,7 +223,7 @@ void PardisoIndefSolver::factorizeFromSparse() {
       ia[r + 1] = nnznew + 1;
    }
 
-   if (!pips_options::get_bool_parameter("HIERARCHICAL") && PIPS_MPIgetRank(mpi_comm) == 0)
+   if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL") && PIPS_MPIgetRank(mpi_comm) == 0)
       std::cout << "real nnz in KKT: " << nnznew << " (ratio: " << double(nnznew) / double(iaStorage[n]) << ")" << std::endl;
 
 #if 0
@@ -271,11 +269,7 @@ void PardisoIndefSolver::factorizeFromDense() {
 #endif
 
    assert(mStorage->n == mStorage->m);
-   int nnz = 0;
-   for (int i = 0; i < n; i++)
-      for (int j = 0; j <= i; j++)
-         if (mStorage->M[i][j] != 0.0)
-            nnz++;
+   const int nnz = mStorage->non_zeros();
 
    if (deleteCSRpointers) {
       delete[] ia;
@@ -289,21 +283,21 @@ void PardisoIndefSolver::factorizeFromDense() {
 
    deleteCSRpointers = true;
 
-   nnz = 0;
+   int pos = 0;
    for (int j = 0; j < n; j++) {
-      ia[j] = nnz;
+      ia[j] = pos;
       for (int i = j; i < n; i++)
          if (mStorage->M[i][j] != 0.0) {
-            ja[nnz] = i;
-            a[nnz++] = mStorage->M[i][j];
+            ja[pos] = i;
+            a[pos++] = mStorage->M[i][j];
          }
    }
 
-   ia[n] = nnz;
+   ia[n] = pos;
 
    for (int i = 0; i < n + 1; i++)
       ia[i] += 1;
-   for (int i = 0; i < nnz; i++)
+   for (int i = 0; i < pos; i++)
       ja[i] += 1;
 
    factorize();
@@ -348,7 +342,7 @@ else
       exit(1);
    }
 
-   if (!pips_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0) {
+   if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0) {
       printf("\nReordering completed: ");
       printf("\nNumber of nonzeros in factors  = %d", iparm[17]);
    }
@@ -381,7 +375,7 @@ void PardisoIndefSolver::solve(Vector<double>& v) {
    const int my_rank = PIPS_MPIgetRank(mpi_comm);
 
    phase = 33;
-   SimpleVector<double>& sv = dynamic_cast<SimpleVector<double>&>(v);
+   auto& sv = dynamic_cast<SimpleVector<double>&>(v);
 
    double* b = sv.elements();
 
@@ -567,10 +561,15 @@ PardisoIndefSolver::~PardisoIndefSolver() {
 }
 
 std::tuple<unsigned int, unsigned int, unsigned int> PardisoIndefSolver::get_inertia() const {
-   const int positive_eigenvalues = iparm[21];
-   const int negative_eigenvalues = iparm[22];
-   const int number_pivot_perturbations = iparm[13]; // indicate zero pivots and thus rank deficiency
+   if (solve_in_parallel || PIPS_MPIgetRank(mpi_comm) == 0)
+   {
+      const int positive_eigenvalues = iparm[21];
+      const int negative_eigenvalues = iparm[22];
+      const int number_pivot_perturbations = iparm[13]; // indicate zero pivots and thus rank deficiency
 
-   const int zero_eigenvalues = n - positive_eigenvalues - negative_eigenvalues + number_pivot_perturbations;
-   return {positive_eigenvalues - number_pivot_perturbations, negative_eigenvalues, zero_eigenvalues};
+      return {positive_eigenvalues, negative_eigenvalues, number_pivot_perturbations};
+   } else {
+      return {0, 0, n};
+   }
+
 }

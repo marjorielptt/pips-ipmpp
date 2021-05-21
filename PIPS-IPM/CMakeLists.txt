@@ -1,6 +1,7 @@
 #add_definitions(-DTIMING -DSTOCH_TESTING) # timing output
 include_directories(
-        Core/Abstract
+        Core/Base
+        Core/Globalization
         Core/InteriorPointMethod
         Core/LinearAlgebra/Sparse
         Core/LinearAlgebra/Dense
@@ -14,9 +15,10 @@ include_directories(
         Core/LinearSolvers/PardisoSolver/PardisoSchurSolver
         Core/LinearSolvers/BiCGStabSolver
         Core/LinearSystems
+        Core/Options
         Core/Problems
         Core/Preprocessing
-        Core/QpStoch
+        Core/Interface
         Core/Readers
         Core/Utilities
         Core/Vector

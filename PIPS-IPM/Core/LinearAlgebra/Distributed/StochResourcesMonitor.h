@@ -8,21 +8,21 @@
 
 enum stCommType { ctAllreduce = 0, ctReduce, ctOther };
 
-class NodeExecEntry {
+class NodeTimer {
 public:
-   NodeExecEntry(double localTime, double childrenTime);
+   NodeTimer(double localTime, double childrenTime);
    void clear();
 
-   double tmLocal, tmChildren;
+   double local_time, children_time;
 
-   void recLocal_start();
-   void recLocal_stop();
+   void start_local();
+   void stop_local();
 
-   void recChildren_start();
-   void recChildren_stop();
+   void start_children();
+   void stop_children();
 
 protected:
-   double tmOpStartLocal, tmOpStartChildren;
+   double local_start_time, children_start_time;
 };
 
 class NodeCommEntry {
@@ -45,8 +45,6 @@ public:
    virtual void recFactTmChildren_start();
    virtual void recFactTmChildren_stop();
 
-   virtual void recLsolveTmLocal_start();
-   virtual void recLsolveTmLocal_stop();
    virtual void recLsolveTmChildren_start();
    virtual void recLsolveTmChildren_stop();
 
@@ -63,15 +61,10 @@ public:
    virtual void recSchurCom_start(double size, stCommType type);
    virtual void recSchurCom_stop(double, stCommType);
 
-   virtual void recLsolveCom_start(double size, stCommType type);
-   virtual void recLsolveCom_stop(double, stCommType);
-
    //record the dense matrix multiplication within Schur complement computation
    //the recorded time is part of the recFactTmChildren kept in eFact.tmChildren
    virtual void recSchurMultLocal_start();
    virtual void recSchurMultLocal_stop();
-   virtual void recSchurMultChildren_start();
-   virtual void recSchurMultChildren_stop();
 
    virtual void recReduceTmLocal_start();
    virtual void recReduceTmLocal_stop();
@@ -79,38 +72,31 @@ public:
    virtual void recReduceScatterTmLocal_start();
    virtual void recReduceScatterTmLocal_stop();
 
-   virtual void recBcastTmLocal_start();
-   virtual void recBcastTmLocal_stop();
-
 
 public:
 
-   NodeExecEntry eFact, eLsolve, eDsolve, eLtsolve;
-   NodeExecEntry eTotal;
-   NodeExecEntry eMult;
-   NodeExecEntry eReduce, eReduceScatter, eBcast;
+   NodeTimer eFact, eLsolve, eDsolve, eLtsolve;
+   NodeTimer eTotal;
+   NodeTimer eMult;
+   NodeTimer eReduce, eReduceScatter, eBcast;
    std::vector<NodeCommEntry> vcSchur, vcLsolve;
 
 private:
    double tmOpStart;
 };
 
-class StochIterateResourcesMonitor {
+class Timer {
 public:
-   StochIterateResourcesMonitor();
-   virtual ~StochIterateResourcesMonitor();
+   Timer() = default;
+   virtual ~Timer() = default;
 
-   virtual void recIterateTm_start();
-   virtual void recIterateTm_stop();
-   static unsigned long getMaxMemUsage();
+   virtual void start();
+   virtual void stop();
 
 public:
-   double tmIterate;
+   double end_time;
 protected:
-   double tmIterateStart;
-
-   std::vector<double> tmHistory;
-
+   double start_time;
 };
 
 #endif

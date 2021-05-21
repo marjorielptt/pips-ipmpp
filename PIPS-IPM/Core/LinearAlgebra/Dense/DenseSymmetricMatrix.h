@@ -34,8 +34,9 @@ public:
    virtual void transMult(double beta, double y[], int incy, double alpha, const double x[], int incx) const;
    void transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
 
-   void getSize(long long& m, long long& n) const override;
-   void getSize(int& m, int& n) const override;
+   [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override;
+   [[nodiscard]] long long n_rows() const override;
+   [[nodiscard]] long long n_columns() const override;
 
    [[nodiscard]] double inf_norm() const override;
    [[nodiscard]] double abminnormNonZero(double tol) const override;
@@ -52,14 +53,6 @@ public:
    void scalarMult(double num) override;
 
    void symAtPutSpRow(int col, const double A[], int lenA, const int irowA[], int& info) override;
-
-   /** Insert the dense array symmetrically (the part that winds up
-    *  in the lower triangle of this matrix is significant.)
-    */
-   virtual void symAtPutDense(int row, int col, double* A, int lda, int rowExtent, int colExtent);
-   /** Put a block of zeros into this matrix symmetrically (the part that
-    *  winds up in the lower triangle of this matrix is significant.) */
-   virtual void symAtPutZeros(int row, int col, int rowExtent, int colExtent);
 
    void putSparseTriple(const int irow[], int len, const int jcol[], const double A[], int& info) override;
 
@@ -78,7 +71,6 @@ public:
    void diagonal_set_to_constant_from(int from, int length, double value) override;
 
    double* operator[](int index) { return mStorage->M[index]; }
-
    const double* operator[](int index) const { return mStorage->M[index]; }
 
    /** Return a pointer to the first element in the matrix */
@@ -104,6 +96,11 @@ public:
    void atRankkUpdate(double alpha, double beta, DenseMatrix& U, int trans);
 
    [[nodiscard]] int getNumberOfNonZeros() const;
+
+   /** adds matrix to this starting at row_0 col_0 - matrix must lie completely either in lower or upper triangular part */
+   void add_matrix_at(const DenseMatrix& matrix, int row_0, int col_0);
+   void add_matrix_at(const SparseMatrix& matrix, int row_0, int col_0);
+
 };
 
 

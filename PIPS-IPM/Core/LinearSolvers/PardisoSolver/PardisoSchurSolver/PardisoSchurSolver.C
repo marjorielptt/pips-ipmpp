@@ -6,7 +6,7 @@
 #include "PardisoSchurSolver.h"
 #include "SparseSymmetricMatrix.h"
 #include "DenseMatrix.h"
-#include "DistributedOptions.h"
+#include "PIPSIPMppOptions.h"
 #include "pipsdef.h"
 #include <algorithm>
 
@@ -43,17 +43,17 @@ extern "C" {
 PardisoSchurSolver::PardisoSchurSolver(const SparseSymmetricMatrix* sgm) : Msys{sgm} {
    const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
-   useSparseRhs = pips_options::get_bool_parameter("PARDISO_SPARSE_RHS_LEAF");
+   useSparseRhs = pipsipmpp_options::get_bool_parameter("PARDISO_SPARSE_RHS_LEAF");
 
-   symbFactorInterval = pips_options::get_int_parameter("PARDISO_SYMB_INTERVAL");
+   symbFactorInterval = pipsipmpp_options::get_int_parameter("PARDISO_SYMB_INTERVAL");
    if (symbFactorInterval < 0)
       symbFactorInterval = symbFactorIntervalDefault;
 
-   pivotPerturbationExp = pips_options::get_int_parameter("PARDISO_PIVOT_PERTURBATION");
+   pivotPerturbationExp = pipsipmpp_options::get_int_parameter("PARDISO_PIVOT_PERTURBATION");
    if (pivotPerturbationExp < 0)
       pivotPerturbationExp = pivotPerturbationExpDefault;
 
-   nIterativeRefins = pips_options::get_int_parameter("PARDISO_NITERATIVE_REFINS");
+   nIterativeRefins = pipsipmpp_options::get_int_parameter("PARDISO_NITERATIVE_REFINS");
    if (nIterativeRefins < 0)
       nIterativeRefins = nIterativeRefinsDefault;
 
@@ -86,18 +86,17 @@ void PardisoSchurSolver::firstCall() {
 // this function is called only once and creates the augmented system
 void
 PardisoSchurSolver::firstSolveCall( const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F, const SparseMatrix& G, int nSC0) {
-   int nR, nA, nC, nF, nG, nx;
    nnz = 0;
 
-   F.getSize(nF, nx);
+   const auto nF = F.n_rows();
    nnz += F.numberOfNonZeros();
-   G.getSize(nG, nx);
+   const auto nG = G.n_rows();
    nnz += G.numberOfNonZeros();
-   R.getSize(nR, nx);
+   const auto [nR, nx] = R.n_rows_columns();
    nnz += R.numberOfNonZeros();
-   A.getSize(nA, nx);
+   const auto nA = A.n_rows();
    nnz += A.numberOfNonZeros();
-   C.getSize(nC, nx);
+   const auto nC = C.n_rows();
    nnz += C.numberOfNonZeros();
    const int Msize = static_cast<int>(Msys->size());
 
