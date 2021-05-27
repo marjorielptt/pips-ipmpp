@@ -3,14 +3,23 @@
 //
 
 #include "PIPSIPMppInterface.hpp"
-#include <algorithm>
-#include <functional>
-#include <stdexcept>
-#include "DistributedTree.h"
+#include "PreprocessType.h"
+#include "DistributedFactory.h"
+#include "DistributedQP.hpp"
+#include "DistributedResiduals.hpp"
+#include "DistributedVariables.h"
+#include "PreprocessFactory.h"
+#include "Scaler.hpp"
+#include "PIPSIPMppOptions.h"
+#include "InteriorPointMethod.hpp"
 #include "DistributedTreeCallbacks.h"
 
-PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MehrotraHeuristic mehrotra_heuristic, MPI_Comm comm, ScalerType
-scaler_type, PresolverType presolver_type, std::string settings) : factory(tree, comm), comm(comm), my_rank(PIPS_MPIgetRank()) {
+#include <functional>
+#include <memory>
+
+PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MehrotraStrategyType mehrotra_heuristic, MPI_Comm comm, ScalerType
+scaler_type, PresolverType presolver_type, const std::string& settings) : comm(comm), my_rank(PIPS_MPIgetRank()) {
+   factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
    const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
 
@@ -21,28 +30,24 @@ scaler_type, PresolverType presolver_type, std::string settings) : factory(tree,
    if( my_rank == 0 ) printf("factory created\n");
 #endif
 
-   preprocess_factory.reset(new PreprocessFactory());
+   preprocess_factory = std::make_unique<PreprocessFactory>();
 #ifdef TIMING
    if( my_rank == 0 ) printf("prefactory created\n");
 #endif
 
    // presolving activated?
-   if (presolver_type != PRESOLVER_NONE) {
-      original_problem.reset(dynamic_cast<DistributedQP*>(factory.make_problem()));
+   if (presolver_type != PresolverType::PRESOLVER_NONE) {
+      original_problem.reset(dynamic_cast<DistributedQP*>(factory->make_problem()));
 
       MPI_Barrier(comm);
       const double t0_presolve = MPI_Wtime();
 
       if (postsolve)
-         postsolver.reset(preprocess_factory->makePostsolver(original_problem.get()));
+         postsolver.reset(preprocess_factory->make_postsolver(original_problem.get()));
 
-      presolver.reset(
-            preprocess_factory->makePresolver(dynamic_cast<DistributedFactory*>(&factory)->tree, original_problem.get(), presolver_type,
-                  postsolver.get()));
+      presolver.reset(preprocess_factory->make_presolver(factory->tree, original_problem.get(), presolver_type, postsolver.get()));
 
       presolved_problem.reset(dynamic_cast<DistributedQP*>(presolver->presolve()));
-
-      factory.problem = presolved_problem.get(); // todo update also sTree* of factory
 
       MPI_Barrier(comm);
       const double t_presolve = MPI_Wtime();
@@ -50,9 +55,9 @@ scaler_type, PresolverType presolver_type, std::string settings) : factory(tree,
          std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
    }
    else {
-      presolved_problem.reset(dynamic_cast<DistributedQP*>(factory.make_problem()));
-      assert(presolved_problem);
+      presolved_problem.reset(dynamic_cast<DistributedQP*>(factory->make_problem()));
    }
+   assert(presolved_problem);
 
 #if 0
    ofstream myfile;
@@ -76,23 +81,23 @@ scaler_type, PresolverType presolver_type, std::string settings) : factory(tree,
       if (my_rank == 0)
          std::cout << "Using hierarchical approach!\n";
 
-      presolved_problem.reset(dynamic_cast<DistributedQP*>(factory.switchToHierarchicalData(presolved_problem.release())));
+      presolved_problem.reset(dynamic_cast<DistributedQP*>(factory->switchToHierarchicalData(presolved_problem.release())));
 
       if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL_PRINT_HIER_DATA"))
          presolved_problem->writeToStreamDense(std::cout);
    }
 
-   variables.reset(dynamic_cast<DistributedVariables*>( factory.make_variables(*presolved_problem)));
+   variables.reset(dynamic_cast<DistributedVariables*>(factory->make_variables(*presolved_problem)));
 #ifdef TIMING
    if( my_rank == 0 ) printf("variables created\n");
 #endif
 
-   residuals.reset(dynamic_cast<DistributedResiduals*>( factory.make_residuals(*presolved_problem)));
+   residuals.reset(dynamic_cast<DistributedResiduals*>(factory->make_residuals(*presolved_problem)));
 #ifdef TIMING
    if( my_rank == 0 ) printf("resids created\n");
 #endif
 
-   scaler.reset(preprocess_factory->makeScaler(presolved_problem.get(), scaler_type));
+   scaler.reset(preprocess_factory->make_scaler(*presolved_problem, scaler_type));
 
 #ifdef TIMING
    if( my_rank == 0 ) printf("scaler created\n");
@@ -110,7 +115,7 @@ scaler_type, PresolverType presolver_type, std::string settings) : factory(tree,
          std::cout << "---scaling time (in sec.): " << t_scaling - t0_scaling << "\n";
    }
 
-   solver.reset(new InteriorPointMethod(factory, *presolved_problem, mehrotra_heuristic, scaler.get()));
+   solver = std::make_unique<InteriorPointMethod>(*factory, *presolved_problem, mehrotra_heuristic, scaler.get());
 #ifdef TIMING
    if( my_rank == 0 ) printf("solver created\n");
 #endif
@@ -120,6 +125,8 @@ scaler_type, PresolverType presolver_type, std::string settings) : factory(tree,
    if (my_rank == 0)
       std::cout << "---reading time (in sec.): " << t1 - t0 << "\n";
 }
+
+PIPSIPMppInterface::~PIPSIPMppInterface() = default;;
 
 void PIPSIPMppInterface::run() {
    if (my_rank == 0)
@@ -203,9 +210,9 @@ double PIPSIPMppInterface::getObjective() {
 
    double obj;
    if (postsolved_variables != nullptr)
-      obj = original_problem->objective_value(*postsolved_variables.get());
+      obj = original_problem->objective_value(*postsolved_variables);
    else {
-      obj = presolved_problem->objective_value(*variables.get());
+      obj = presolved_problem->objective_value(*variables);
       if (scaler)
          obj = scaler->get_unscaled_objective(obj);
    }
@@ -214,7 +221,7 @@ double PIPSIPMppInterface::getObjective() {
 }
 
 double PIPSIPMppInterface::getFirstStageObjective() const {
-   Vector<double>& x = *(dynamic_cast<DistributedVector<double>&>(*variables->x).first);
+   Vector<double>& x = *(dynamic_cast<DistributedVector<double>&>(*variables->primals).first);
    Vector<double>& c = *(dynamic_cast<DistributedVector<double>&>(*presolved_problem->g).first);
    return c.dotProductWith(x);
 }
@@ -248,7 +255,7 @@ void PIPSIPMppInterface::getResidsUnscaledUnperm() {
       unscaleUnpermNotHierResids.reset(presolved_problem->getResidsUnperm(*residuals, *dataUnpermNotHier));
 }
 
-std::vector<double> PIPSIPMppInterface::gatherFromSolution(SmartPointer<Vector<double> > DistributedVariables::* member_to_gather) {
+std::vector<double> PIPSIPMppInterface::gatherFromSolution(std::unique_ptr<Vector<double>> DistributedVariables::* member_to_gather) {
    if (unscaleUnpermNotHierVars == nullptr)
       this->getVarsUnscaledUnperm();
 
@@ -266,27 +273,27 @@ std::vector<double> PIPSIPMppInterface::gatherFromSolution(SmartPointer<Vector<d
 
 
 std::vector<double> PIPSIPMppInterface::gatherPrimalSolution() {
-   return gatherFromSolution(&DistributedVariables::x);
+   return gatherFromSolution(&DistributedVariables::primals);
 }
 
 
 std::vector<double> PIPSIPMppInterface::gatherDualSolutionEq() {
-   return gatherFromSolution(&DistributedVariables::y);
+   return gatherFromSolution(&DistributedVariables::equality_duals);
 }
 
 
 std::vector<double> PIPSIPMppInterface::gatherDualSolutionIneq() {
-   return gatherFromSolution(&DistributedVariables::z);
+   return gatherFromSolution(&DistributedVariables::inequality_duals);
 }
 
 
 std::vector<double> PIPSIPMppInterface::gatherDualSolutionIneqUpp() {
-   return gatherFromSolution(&DistributedVariables::pi);
+   return gatherFromSolution(&DistributedVariables::slack_upper_bound_gap_dual);
 }
 
 
 std::vector<double> PIPSIPMppInterface::gatherDualSolutionIneqLow() {
-   return gatherFromSolution(&DistributedVariables::lambda);
+   return gatherFromSolution(&DistributedVariables::slack_lower_bound_gap_dual);
 }
 
 
@@ -300,19 +307,19 @@ std::vector<double> PIPSIPMppInterface::gatherDualSolutionVarBounds() {
    duals_varbounds.reserve(duals_varbounds_low.size());
 
    std::transform(duals_varbounds_low.begin(), duals_varbounds_low.end(), duals_varbounds_upp.begin(), std::back_inserter(duals_varbounds),
-         std::minus<double>());
+         std::minus<>());
 
    return duals_varbounds;
 }
 
 
 std::vector<double> PIPSIPMppInterface::gatherDualSolutionVarBoundsUpp() {
-   return gatherFromSolution(&DistributedVariables::phi);
+   return gatherFromSolution(&DistributedVariables::primal_upper_bound_gap_dual);
 }
 
 
 std::vector<double> PIPSIPMppInterface::gatherDualSolutionVarBoundsLow() {
-   return gatherFromSolution(&DistributedVariables::gamma);
+   return gatherFromSolution(&DistributedVariables::primal_lower_bound_gap_dual);
 }
 
 
@@ -356,9 +363,9 @@ std::vector<double> PIPSIPMppInterface::gatherInequalityConsValues() {
                                           : dynamic_cast<DistributedVector<double>*>(postsolvedResids->rC->cloneFull());
 
    if (postsolved_variables == nullptr)
-      ineq_vals->axpy(1.0, *unscaleUnpermNotHierVars->s);
+      ineq_vals->axpy(1.0, *unscaleUnpermNotHierVars->slacks);
    else
-      ineq_vals->axpy(1.0, *postsolved_variables->s);
+      ineq_vals->axpy(1.0, *postsolved_variables->slacks);
 
    std::vector<double> ineq_vals_vec = ineq_vals->gatherStochVector();
 
@@ -369,13 +376,13 @@ std::vector<double> PIPSIPMppInterface::gatherInequalityConsValues() {
 
 
 std::vector<double> PIPSIPMppInterface::getFirstStagePrimalColSolution() const {
-   auto const& v = *dynamic_cast<SimpleVector<double> const*>(dynamic_cast<DistributedVector<double> const&>(*variables->x).first);
+   auto const& v = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<DistributedVector<double> const&>(*variables->primals).first);
    return std::vector<double>(&v[0], &v[0] + v.length());
 }
 
 
 std::vector<double> PIPSIPMppInterface::getSecondStagePrimalColSolution(int scen) const {
-   auto const& v = *dynamic_cast<SimpleVector<double> const*>(dynamic_cast<DistributedVector<double> const&>(*variables->x).children[scen]->first);
+   auto const& v = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<DistributedVector<double> const&>(*variables->primals).children[scen]->first);
    if (!v.length())
       return std::vector<double>(); //this vector is not on this processor
    else
@@ -383,25 +390,25 @@ std::vector<double> PIPSIPMppInterface::getSecondStagePrimalColSolution(int scen
 }
 
 
-void PIPSIPMppInterface::printComplementarityResiduals(const DistributedVariables& svars) const {
+void PIPSIPMppInterface::printComplementarityResiduals(const DistributedVariables& svars) {
    const int my_rank = PIPS_MPIgetRank();
 
    /* complementarity residuals before postsolve */
-   std::unique_ptr<Vector<double>> t_clone{svars.t->cloneFull()};
-   std::unique_ptr<Vector<double>> u_clone{svars.u->cloneFull()};
-   std::unique_ptr<Vector<double>> v_clone{svars.v->cloneFull()};
-   std::unique_ptr<Vector<double>> w_clone{svars.w->cloneFull()};
+   std::unique_ptr<Vector<double>> t_clone{svars.slack_lower_bound_gap->cloneFull()};
+   std::unique_ptr<Vector<double>> u_clone{svars.slack_upper_bound_gap->cloneFull()};
+   std::unique_ptr<Vector<double>> v_clone{svars.primal_lower_bound_gap->cloneFull()};
+   std::unique_ptr<Vector<double>> w_clone{svars.primal_upper_bound_gap->cloneFull()};
 
-   t_clone->componentMult(*svars.lambda);
+   t_clone->componentMult(*svars.slack_lower_bound_gap_dual);
    t_clone->selectNonZeros(*svars.iclow);
 
-   u_clone->componentMult(*svars.pi);
+   u_clone->componentMult(*svars.slack_upper_bound_gap_dual);
    u_clone->selectNonZeros(*svars.icupp);
 
-   v_clone->componentMult(*svars.gamma);
+   v_clone->componentMult(*svars.primal_lower_bound_gap_dual);
    v_clone->selectNonZeros(*svars.ixlow);
 
-   w_clone->componentMult(*svars.phi);
+   w_clone->componentMult(*svars.primal_upper_bound_gap_dual);
    w_clone->selectNonZeros(*svars.ixupp);
 
    const double rlambda_infnorm = t_clone->inf_norm();
@@ -449,13 +456,13 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    if (print_residuals) {
       if (my_rank == 0)
          std::cout << "\n" << "Residuals before postsolve:" << "\n";
-      residuals->evaluate(*presolved_problem.get(), *variables.get(), print_residuals);
+      residuals->evaluate(*presolved_problem, *variables, print_residuals);
       printComplementarityResiduals(*variables);
 
       MPI_Barrier(comm);
       if (my_rank == 0)
          std::cout << "Residuals after unscaling/permuting:" << "\n";
-      unscaleUnpermNotHierResids->evaluate(*dataUnpermNotHier.get(), *unscaleUnpermNotHierVars.get(), print_residuals);
+      unscaleUnpermNotHierResids->evaluate(*dataUnpermNotHier, *unscaleUnpermNotHierVars, print_residuals);
       printComplementarityResiduals(*unscaleUnpermNotHierVars);
    }
 
@@ -464,17 +471,16 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
 
 
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      factory.switchToOriginalTree();
+      factory->switchToOriginalTree();
 
-   dynamic_cast<DistributedTreeCallbacks*>(factory.tree)->switchToOriginalData();
-   factory.problem = original_problem.get();
+   dynamic_cast<DistributedTreeCallbacks*>(factory->tree)->switchToOriginalData();
 
-   postsolved_variables.reset(dynamic_cast<DistributedVariables*>( factory.make_variables(*original_problem)));
+   postsolved_variables.reset(dynamic_cast<DistributedVariables*>(factory->make_variables(*original_problem)));
 
-   postsolvedResids.reset(dynamic_cast<DistributedResiduals*>(factory.make_residuals(*original_problem)));
+   postsolvedResids.reset(dynamic_cast<DistributedResiduals*>(factory->make_residuals(*original_problem)));
    postsolver->postsolve(*unscaleUnpermNotHierVars, *postsolved_variables, result);
 
-   double obj_postsolved = original_problem->objective_value(*postsolved_variables.get());
+   double obj_postsolved = original_problem->objective_value(*postsolved_variables);
 
    MPI_Barrier(comm);
    const double t_postsolve = MPI_Wtime();
@@ -488,7 +494,7 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    if (print_residuals) {
       if (my_rank == 0)
          std::cout << "\n" << "Residuals after postsolve:" << "\n";
-      postsolvedResids->evaluate(*original_problem.get(), *postsolved_variables.get(), print_residuals);
+      postsolvedResids->evaluate(*original_problem, *postsolved_variables, print_residuals);
 
       printComplementarityResiduals(*postsolved_variables);
    }

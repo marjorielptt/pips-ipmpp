@@ -20,7 +20,8 @@ const unsigned int max_linesearch_points = 50;
 MehrotraStrategy::MehrotraStrategy(DistributedFactory& factory, Problem& problem, const Scaler* scaler) : scaler(scaler),
       corrector_step(factory.make_variables(problem)), corrector_residuals(factory.make_residuals(problem)),
       n_linesearch_points(pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_N_LINESEARCH")), temp_step(factory.make_variables(problem)),
-      statistics(factory, scaler), bicgstab_skipped(false), bicgstab_converged(true), bigcstab_norm_res_rel(0.), bicg_iterations(0),
+      statistics(factory, scaler), filter_line_search(), bicgstab_skipped(false), bicgstab_converged(true), bigcstab_norm_res_rel(0.),
+      bicg_iterations(0),
       dynamic_corrector_schedule(pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE")),
       additional_correctors_small_comp_pairs(pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS")),
       max_additional_correctors(pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX")),
@@ -28,7 +29,9 @@ MehrotraStrategy::MehrotraStrategy(DistributedFactory& factory, Problem& problem
       max_alpha_small_correctors(pipsipmpp_options::get_double_parameter("GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS")), number_small_correctors(0),
       maximum_correctors(options::getIntParameter("GONDZIO_MAX_CORRECTORS")), number_gondzio_corrections(0), step_factor0(0.3), step_factor1(1.5),
       acceptance_tolerance(0.01), beta_min(0.1), beta_max(10), dynamic_bicg_tol(pipsipmpp_options::get_bool_parameter("OUTER_BICG_DYNAMIC_TOL")),
-      tsig(3.), max_iterations(300) {
+      tsig(3.), max_iterations(300),
+      pure_centering_step(false), numerical_troubles(false), precond_decreased(true)
+{
    assert(max_additional_correctors > 0);
    assert(first_iter_small_correctors >= 0);
    assert(0 < max_alpha_small_correctors && max_alpha_small_correctors < 1);
@@ -62,24 +65,29 @@ MehrotraStrategy::MehrotraStrategy(DistributedFactory& factory, Problem& problem
    residual_norm_history = new double[max_iterations];
    phi_history = new double[max_iterations];
    phi_min_history = new double[max_iterations];
+   g_iterNumber = 0.;
+   this->sigma = 1.;
 }
 
 PrimalMehrotraStrategy::PrimalMehrotraStrategy(DistributedFactory& factory, Problem& problem, const Scaler* scaler) : MehrotraStrategy(factory,
       problem, scaler), primal_step_length(1.) {
+   this->set_problem_norm(problem);
+   this->set_BiCGStab_tolerance(-1);
 }
 
 PrimalDualMehrotraStrategy::PrimalDualMehrotraStrategy(DistributedFactory& factory, Problem& problem, const Scaler* scaler) : MehrotraStrategy(
       factory, problem, scaler), primal_step_length(1.), dual_step_length(1.) {
+   this->set_problem_norm(problem);
+   this->set_BiCGStab_tolerance(-1);
 }
 
 void PrimalMehrotraStrategy::fraction_to_boundary_rule(Variables& iterate, Variables& step) {
-   this->primal_step_length = iterate.stepbound(&step);
-   return;
+   this->primal_step_length = iterate.stepbound(step);
 }
 
 double PrimalMehrotraStrategy::compute_centering_parameter(Variables& iterate, Variables& step) {
    double mu = iterate.mu();
-   double mu_affine = iterate.mustep_pd(&step, this->primal_step_length, this->primal_step_length);
+   double mu_affine = iterate.mustep_pd(step, this->primal_step_length, this->primal_step_length);
 
    assert(!PIPSisZero(mu));
    double sigma = pow(mu_affine / mu, tsig);
@@ -87,119 +95,100 @@ double PrimalMehrotraStrategy::compute_centering_parameter(Variables& iterate, V
 }
 
 void PrimalMehrotraStrategy::take_step(Variables& iterate, Variables& step) {
-   iterate.saxpy(&step, this->primal_step_length);
-   return;
+   iterate.saxpy(step, this->primal_step_length);
 }
 
 TerminationStatus
 PrimalMehrotraStrategy::corrector_predictor(DistributedFactory& factory, Problem& problem, Variables& iterate, Residuals& residuals, Variables& step,
-      AbstractLinearSystem& linear_system) {
-   this->set_problem_norm(problem);
-   this->set_BiCGStab_tolerance(-1);
+      AbstractLinearSystem& linear_system, int iteration) {
 
-   int iteration = 0;
-   double sigma = 1.;
+   set_BiCGStab_tolerance(iteration);
+   bool small_corr = false;
 
-   TerminationStatus status_code;
+   factory.iterate_started();
 
-   g_iterNumber = 0.;
+   // evaluate residuals and update algorithm status:
+   residuals.evaluate(problem, iterate);
 
-   bool pure_centering_step = false;
-   bool numerical_troubles = false;
-   bool precond_decreased = true;
-   bool termination = false;
-   while (!termination) {
-      iteration++;
-      set_BiCGStab_tolerance(iteration);
-      bool small_corr = false;
+   double mu = iterate.mu();
+   assert(!PIPSisZero(mu));
 
-      factory.iterate_started();
+   //  termination test
+   TerminationStatus status_code = this->compute_status(residuals, iteration, mu);
+   if (status_code == NOT_FINISHED) {
+      if (print_level >= 10) {
+         this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 0);
+      }
 
-      // evaluate residuals and update algorithm status:
-      residuals.evaluate(problem, iterate);
-
-      double mu = iterate.mu();
-      assert(!PIPSisZero(mu));
-
-      //  termination test
-      status_code = this->compute_status(&problem, &iterate, &residuals, iteration, mu);
-      if (status_code == NOT_FINISHED) {
-         if (print_level >= 10) {
-            this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 0);
-         }
-
-         // predictor step
-         if (!pure_centering_step) {
-            compute_predictor_step(problem, iterate, residuals, linear_system, step);
-            check_numerical_troubles(&residuals, numerical_troubles, small_corr);
-         }
-         else {
-            step.set_to_zero();
-         }
-
-         this->fraction_to_boundary_rule(iterate, step);
-
-         // calculate centering parameter
-         sigma = this->compute_centering_parameter(iterate, step);
-
-         if (print_level >= 10) {
-            this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 2);
-         }
-         g_iterNumber += 1.;
-
-         compute_corrector_step(problem, iterate, linear_system, step, sigma, mu);
+      // predictor step
+      if (!pure_centering_step) {
+         compute_predictor_step(iterate, residuals, linear_system, step);
          check_numerical_troubles(&residuals, numerical_troubles, small_corr);
-
-         // calculate weighted predictor-corrector step
-         std::tie(alpha_candidate, weight_candidate) = calculate_alpha_weight_candidate(&iterate, &step, corrector_step, this->primal_step_length);
-         assert(weight_candidate >= 0. && weight_candidate <= 1.);
-
-         step.saxpy(corrector_step, weight_candidate);
-
-         // prepare for Gondzio corrector loop: zero out the corrector_residuals structure:
-         corrector_residuals->clear_linear_residuals();
-
-         // Gondzio correction loop:
-         this->gondzio_correction_loop(problem, iterate, residuals, step, linear_system, iteration, sigma, mu, small_corr, numerical_troubles);
-
-         // We've finally decided on a step direction, now calculate the length using Mehrotra's heuristic
-         this->mehrotra_step_length(iterate, step);
-
-         // if we encountered numerical troubles while computing the step, enter a probing round
-         if (numerical_troubles) {
-            if (precond_decreased)
-               precond_decreased = decrease_preconditioner_impact(&linear_system);
-            do_probing(problem, iterate, residuals, step);
-            if (is_poor_step(pure_centering_step, precond_decreased))
-               continue;
-         }
-         pure_centering_step = false;
-         numerical_troubles = false;
-
-         // take the step (at last!)
-         this->take_step(iterate, step);
-         factory.iterate_ended();
       }
       else {
-         termination = true;
+         step.set_to_zero();
       }
+
+      this->fraction_to_boundary_rule(iterate, step);
+
+      // calculate centering parameter
+      sigma = this->compute_centering_parameter(iterate, step);
+
+      if (print_level >= 10) {
+         this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 2);
+      }
+      g_iterNumber += 1.;
+
+      compute_corrector_step(iterate, linear_system, step, sigma, mu);
+      check_numerical_troubles(&residuals, numerical_troubles, small_corr);
+
+      // calculate weighted predictor-corrector step
+      std::tie(alpha_candidate, weight_candidate) = calculate_alpha_weight_candidate(iterate, step, *corrector_step, this->primal_step_length);
+      assert(weight_candidate >= 0. && weight_candidate <= 1.);
+
+      step.saxpy(*corrector_step, weight_candidate);
+
+      // prepare for Gondzio corrector loop: zero out the corrector_residuals structure:
+      corrector_residuals->clear_linear_residuals();
+
+      // Gondzio correction loop:
+      this->gondzio_correction_loop(problem, iterate, residuals, step, linear_system, iteration, sigma, mu, small_corr, numerical_troubles);
+
+      // We've finally decided on a step direction, now calculate the length using Mehrotra's heuristic
+      this->mehrotra_step_length(iterate, step);
+
+      // if we encountered numerical troubles while computing the step, enter a probing round
+      if (numerical_troubles) {
+         if (precond_decreased)
+            precond_decreased = decrease_preconditioner_impact(&linear_system);
+         do_probing(problem, iterate, residuals, step);
+         if (is_poor_step(pure_centering_step, precond_decreased))
+            return status_code;
+      }
+      pure_centering_step = false;
+      numerical_troubles = false;
+
+      // take the step (at last!)
+      this->take_step(iterate, step);
+      factory.iterate_ended();
    }
-   residuals.evaluate(problem, iterate);
-   double mu = iterate.mu();
-   if (print_level >= 10) {
-      this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 1);
+   else { // termination
+      residuals.evaluate(problem, iterate);
+      if (print_level >= 10) {
+         double mu = iterate.mu();
+         this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 1);
+      }
    }
    return status_code;
 }
 
 void PrimalDualMehrotraStrategy::fraction_to_boundary_rule(Variables& iterate, Variables& step) {
-   std::tie(this->primal_step_length, this->dual_step_length) = iterate.stepbound_pd(&step);
-   return;
+   std::tie(this->primal_step_length, this->dual_step_length) = iterate.stepbound_pd(step);
 }
 
 double PrimalDualMehrotraStrategy::compute_centering_parameter(Variables& iterate, Variables& step) {
    double mu = iterate.mu();
-   double mu_affine = iterate.mustep_pd(&step, this->primal_step_length, this->dual_step_length);
+   double mu_affine = iterate.mustep_pd(step, this->primal_step_length, this->dual_step_length);
 
    assert(!PIPSisZero(mu));
    double sigma = pow(mu_affine / mu, tsig);
@@ -207,113 +196,93 @@ double PrimalDualMehrotraStrategy::compute_centering_parameter(Variables& iterat
 }
 
 void PrimalDualMehrotraStrategy::take_step(Variables& iterate, Variables& step) {
-   iterate.saxpy_pd(&step, this->primal_step_length, this->dual_step_length);
-   return;
+   iterate.saxpy_pd(step, this->primal_step_length, this->dual_step_length);
 }
 
 TerminationStatus
 PrimalDualMehrotraStrategy::corrector_predictor(DistributedFactory& factory, Problem& problem, Variables& iterate, Residuals& residuals,
-      Variables& step, AbstractLinearSystem& linear_system) {
-   this->set_problem_norm(problem);
-   this->set_BiCGStab_tolerance(-1);
+      Variables& step, AbstractLinearSystem& linear_system, int iteration) {
+   set_BiCGStab_tolerance(iteration);
+   bool small_corr = false;
 
-   int iteration = 0;
+   factory.iterate_started();
+
+   // evaluate residuals and update algorithm status:
+   residuals.evaluate(problem, iterate);
+
+   //  termination test:
    double mu = iterate.mu();
-   double sigma = 1.;
-   TerminationStatus status_code;
+   TerminationStatus status_code = this->compute_status(residuals, iteration, mu);
 
-   g_iterNumber = 0.;
-
-   bool pure_centering_step = false;
-   bool numerical_troubles = false;
-   bool precond_decreased = true;
-
-   bool termination = false;
-   while (!termination) {
-      iteration++;
-
-      set_BiCGStab_tolerance(iteration);
-      bool small_corr = false;
-
-      factory.iterate_started();
-
-      // evaluate residuals and update algorithm status:
-      residuals.evaluate(problem, iterate);
-
-      //  termination test:
-      status_code = this->compute_status(&problem, &iterate, &residuals, iteration, mu);
-
-      if (status_code == NOT_FINISHED) {
-         if (print_level >= 10) {
-            this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 0);
-         }
+   if (status_code == NOT_FINISHED) {
+      if (print_level >= 10) {
+         this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 0);
+      }
 
          // *** Predictor step ***
          if (!pure_centering_step) {
-            compute_predictor_step(problem, iterate, residuals, linear_system, step);
+            compute_predictor_step(iterate, residuals, linear_system, step);
             check_numerical_troubles(&residuals, numerical_troubles, small_corr);
          }
          else
             step.set_to_zero();
 
-         this->fraction_to_boundary_rule(iterate, step);
+      this->fraction_to_boundary_rule(iterate, step);
 
-         // calculate centering parameter
-         sigma = this->compute_centering_parameter(iterate, step);
+      // calculate centering parameter
+      sigma = this->compute_centering_parameter(iterate, step);
 
-         if (print_level >= 10) {
-            this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 2);
-         }
+      if (print_level >= 10) {
+         this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 2);
+      }
 
-         g_iterNumber += 1.;
+      g_iterNumber += 1.;
 
          // *** Corrector step ***
-         compute_corrector_step(problem, iterate, linear_system, step, sigma, mu);
+         compute_corrector_step(iterate, linear_system, step, sigma, mu);
          check_numerical_troubles(&residuals, numerical_troubles, small_corr);
 
          // calculate weighted predictor-corrector step
          std::tie(alpha_primal_candidate, alpha_dual_candidate, weight_primal_candidate, weight_dual_candidate) =
-               calculate_alpha_pd_weight_candidate(&iterate, &step, corrector_step, this->primal_step_length, this->dual_step_length);
+               calculate_alpha_pd_weight_candidate(iterate, step, *corrector_step, this->primal_step_length, this->dual_step_length);
 
-         assert(weight_primal_candidate >= 0. && weight_primal_candidate <= 1.);
-         assert(weight_dual_candidate >= 0. && weight_dual_candidate <= 1.);
+      assert(weight_primal_candidate >= 0. && weight_primal_candidate <= 1.);
+      assert(weight_dual_candidate >= 0. && weight_dual_candidate <= 1.);
 
-         step.saxpy_pd(corrector_step, weight_primal_candidate, weight_dual_candidate);
+         step.saxpy_pd(*corrector_step, weight_primal_candidate, weight_dual_candidate);
 
-         // prepare for Gondzio corrector loop: zero out the corrector_residuals structure:
-         corrector_residuals->clear_linear_residuals();
+      // prepare for Gondzio corrector loop: zero out the corrector_residuals structure:
+      corrector_residuals->clear_linear_residuals();
 
-         this->gondzio_correction_loop(problem, iterate, residuals, step, linear_system, iteration, sigma, mu, small_corr, numerical_troubles);
+      this->gondzio_correction_loop(problem, iterate, residuals, step, linear_system, iteration, sigma, mu, small_corr, numerical_troubles);
 
-         // We've finally decided on a step direction, now calculate the length using Mehrotra's heuristic
-         this->mehrotra_step_length(iterate, step);
+      // We've finally decided on a step direction, now calculate the length using Mehrotra's heuristic
+      this->mehrotra_step_length(iterate, step);
 
-         // if we encountered numerical troubles while computing the step check enter a probing round
-         if (numerical_troubles) {
-            if (precond_decreased)
-               precond_decreased = decrease_preconditioner_impact(&linear_system);
+      // if we encountered numerical troubles while computing the step check enter a probing round
+      if (numerical_troubles) {
+         if (precond_decreased)
+            precond_decreased = decrease_preconditioner_impact(&linear_system);
 
-            do_probing(problem, iterate, residuals, step);
-            if (is_poor_step(pure_centering_step, precond_decreased))
-               continue;
-         }
-
-         // actually take the step and calculate the new mu
-         this->take_step(iterate, step);
-         mu = iterate.mu();
-
-         pure_centering_step = false;
-         numerical_troubles = false;
-
-         factory.iterate_ended();
+         do_probing(problem, iterate, residuals, step);
+         if (is_poor_step(pure_centering_step, precond_decreased))
+            return status_code;
       }
-      else {
-         termination = true;
-      }
+
+      // actually take the step and calculate the new mu
+      this->take_step(iterate, step);
+
+      pure_centering_step = false;
+      numerical_troubles = false;
+
+      factory.iterate_ended();
    }
-   residuals.evaluate(problem, iterate);
-   if (print_level >= 10) {
-      this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 1);
+   else {
+      residuals.evaluate(problem, iterate);
+      if (print_level >= 10) {
+         double mu = iterate.mu();
+         this->print_statistics(&problem, &iterate, &residuals, dnorm, sigma, iteration, mu, status_code, 1);
+      }
    }
    return status_code;
 }
@@ -333,7 +302,7 @@ void PrimalDualMehrotraStrategy::gondzio_correction_loop(Problem& problem, Varia
           (PIPSisLT(this->alpha_primal_candidate, 1.) || PIPSisLT(this->alpha_dual_candidate, 1.))) {
       if (dynamic_corrector_schedule)
          adjust_limit_gondzio_correctors();
-      corrector_step->copy(&iterate);
+      corrector_step->copy(iterate);
 
       const double alpha_p_target = std::min(1., step_factor1 * this->alpha_primal_candidate + step_factor0);
       const double alpha_dual_target = std::min(1., step_factor1 * this->alpha_dual_candidate + step_factor0);
@@ -342,11 +311,11 @@ void PrimalDualMehrotraStrategy::gondzio_correction_loop(Problem& problem, Varia
             this->alpha_dual_candidate);
 
       // add a step of this length to corrector_step
-      corrector_step->saxpy_pd(&step, alpha_p_target, alpha_dual_target);
+      corrector_step->saxpy_pd(step, alpha_p_target, alpha_dual_target);
       // corrector_step is now x_k + alpha_target * delta_p (a trial point)
 
       /* compute corrector step */
-      compute_gondzio_corrector(problem, iterate, linear_system, rmin, rmax, small_corr);
+      compute_gondzio_corrector(iterate, linear_system, rmin, rmax, small_corr);
       const bool was_small_corr = small_corr;
       check_numerical_troubles(&residuals, numerical_troubles, small_corr);
 
@@ -360,14 +329,14 @@ void PrimalDualMehrotraStrategy::gondzio_correction_loop(Problem& problem, Varia
 
       // calculate weighted predictor-corrector step
       std::tie(alpha_primal_enhanced, alpha_dual_enhanced, weight_primal_candidate, weight_dual_candidate) = calculate_alpha_pd_weight_candidate(
-            &iterate, &step, corrector_step, alpha_p_target, alpha_dual_target);
+            iterate, step, *corrector_step, alpha_p_target, alpha_dual_target);
 
       // if the enhanced step length is actually 1, make it official
       // and stop correcting
       if (PIPSisEQ(alpha_primal_enhanced, 1.) && PIPSisEQ(alpha_dual_enhanced, 1.)) {
          PIPSdebugMessage("both 1. \n");
 
-         step.saxpy_pd(corrector_step, weight_primal_candidate, weight_dual_candidate);
+         step.saxpy_pd(*corrector_step, weight_primal_candidate, weight_dual_candidate);
 
          this->alpha_primal_candidate = alpha_primal_enhanced;
          this->alpha_dual_candidate = alpha_dual_enhanced;
@@ -387,7 +356,7 @@ void PrimalDualMehrotraStrategy::gondzio_correction_loop(Problem& problem, Varia
          // if enhanced step length is significantly better than the
          // current alpha, make the enhanced step official, but maybe
          // keep correcting
-         step.saxpy_pd(corrector_step, weight_primal_candidate, weight_dual_candidate);
+         step.saxpy_pd(*corrector_step, weight_primal_candidate, weight_dual_candidate);
 
          this->alpha_primal_candidate = alpha_primal_enhanced;
          this->alpha_dual_candidate = alpha_dual_enhanced;
@@ -400,7 +369,7 @@ void PrimalDualMehrotraStrategy::gondzio_correction_loop(Problem& problem, Varia
       else if (alpha_primal_enhanced >= (1. + acceptance_tolerance) * this->alpha_primal_candidate) {
          PIPSdebugMessage("primal better \n");
 
-         step.saxpy_pd(corrector_step, weight_primal_candidate, 0.);
+         step.saxpy_pd(*corrector_step, weight_primal_candidate, 0.);
 
          this->alpha_primal_candidate = alpha_primal_enhanced;
 
@@ -412,7 +381,7 @@ void PrimalDualMehrotraStrategy::gondzio_correction_loop(Problem& problem, Varia
       else if (alpha_dual_enhanced >= (1. + acceptance_tolerance) * this->alpha_dual_candidate) {
          PIPSdebugMessage("dual better \n");
 
-         step.saxpy_pd(corrector_step, 0., weight_dual_candidate);
+         step.saxpy_pd(*corrector_step, 0., weight_dual_candidate);
 
          this->alpha_dual_candidate = alpha_dual_enhanced;
 
@@ -454,17 +423,17 @@ void PrimalMehrotraStrategy::gondzio_correction_loop(Problem& problem, Variables
    while (number_gondzio_corrections < maximum_correctors && number_small_correctors < max_additional_correctors && PIPSisLT(this->alpha_candidate, 1.)) {
       if (dynamic_corrector_schedule)
          adjust_limit_gondzio_correctors();
-      corrector_step->copy(&iterate);
+      corrector_step->copy(iterate);
 
       // calculate target step length
       double alpha_target = std::min(step_factor1 * this->alpha_candidate + step_factor0, 1.);
 
       // add a step of this length to corrector_step
-      corrector_step->saxpy(&step, alpha_target);
+      corrector_step->saxpy(step, alpha_target);
       // corrector_step (a trial point) is now x_k + alpha_target * delta_p
 
       /* compute corrector step */
-      compute_gondzio_corrector(problem, iterate, linear_system, rmin, rmax, small_corr);
+      compute_gondzio_corrector(iterate, linear_system, rmin, rmax, small_corr);
       const bool was_small_corr = small_corr;
       check_numerical_troubles(&residuals, numerical_troubles, small_corr);
 
@@ -478,12 +447,12 @@ void PrimalMehrotraStrategy::gondzio_correction_loop(Problem& problem, Variables
       }
 
       // calculate weighted predictor-corrector step
-      auto[alpha_enhanced, weight_candidate] = calculate_alpha_weight_candidate(&iterate, &step, corrector_step, alpha_target);
+      auto[alpha_enhanced, weight_candidate] = calculate_alpha_weight_candidate(iterate, step, *corrector_step, alpha_target);
 
       // if the enhanced step length is actually 1, make it official
       // and stop correcting
       if (PIPSisEQ(alpha_enhanced, 1.)) {
-         step.saxpy(corrector_step, weight_candidate);
+         step.saxpy(*corrector_step, weight_candidate);
          this->alpha_candidate = alpha_enhanced;
 
          if (small_corr)
@@ -498,7 +467,7 @@ void PrimalMehrotraStrategy::gondzio_correction_loop(Problem& problem, Variables
          // if enhanced step length is significantly better than the
          // current alpha, make the enhanced step official, but maybe
          // keep correcting
-         step.saxpy(corrector_step, weight_candidate);
+         step.saxpy(*corrector_step, weight_candidate);
          this->alpha_candidate = alpha_enhanced;
 
          if (small_corr)
@@ -527,27 +496,27 @@ void PrimalMehrotraStrategy::gondzio_correction_loop(Problem& problem, Variables
    }
 }
 
-void MehrotraStrategy::compute_predictor_step(Problem& problem, Variables& iterate, Residuals& residuals, AbstractLinearSystem& linear_system,
+void MehrotraStrategy::compute_predictor_step(Variables& iterate, Residuals& residuals, AbstractLinearSystem& linear_system,
       Variables& step) {
    residuals.set_complementarity_residual(iterate, 0.);
-   linear_system.factorize(&problem, &iterate);
+   linear_system.factorize(iterate);
 
-   linear_system.solve(&problem, &iterate, &residuals, &step);
+   linear_system.solve(iterate, residuals, step);
    step.negate();
 }
 
 void
-MehrotraStrategy::compute_corrector_step(Problem& problem, Variables& iterate, AbstractLinearSystem& linear_system, Variables& step, double sigma,
+MehrotraStrategy::compute_corrector_step(Variables& iterate, AbstractLinearSystem& linear_system, Variables& step, double sigma,
       double mu) {
    corrector_residuals->clear_linear_residuals();
    // form right hand side of linear system:
    corrector_residuals->set_complementarity_residual(step, -sigma * mu);
 
-   linear_system.solve(&problem, &iterate, corrector_residuals, corrector_step);
+   linear_system.solve(iterate, *corrector_residuals, *corrector_step);
    corrector_step->negate();
 }
 
-void MehrotraStrategy::compute_gondzio_corrector(Problem& problem, Variables& iterate, AbstractLinearSystem& linear_system, double rmin, double rmax,
+void MehrotraStrategy::compute_gondzio_corrector(Variables& iterate, AbstractLinearSystem& linear_system, double rmin, double rmax,
       bool small_corr) {
    // place XZ into the r3 component of corrector_residuals
    corrector_residuals->set_complementarity_residual(*corrector_step, 0.);
@@ -557,15 +526,12 @@ void MehrotraStrategy::compute_gondzio_corrector(Problem& problem, Variables& it
    corrector_residuals->project_r3(rmin, small_corr ? std::numeric_limits<double>::infinity() : rmax);
 
    // solve for corrector direction
-   linear_system.solve(&problem, &iterate, corrector_residuals, corrector_step); // corrector_step is now delta_m
+   linear_system.solve(iterate, *corrector_residuals, *corrector_step); // corrector_step is now delta_m
 }
 
 std::pair<double, double>
-MehrotraStrategy::calculate_alpha_weight_candidate(Variables* iterate, Variables* predictor_step, Variables* corrector_step, double alpha_predictor) {
-   assert(corrector_step);
-   assert(predictor_step);
+MehrotraStrategy::calculate_alpha_weight_candidate(Variables& iterate, Variables& predictor_step, Variables& corrector_step, double alpha_predictor) {
    assert(temp_step);
-
    assert(alpha_predictor > 0. && alpha_predictor <= 1.);
 
    double alpha_candidate = -1.;
@@ -581,7 +547,7 @@ MehrotraStrategy::calculate_alpha_weight_candidate(Variables* iterate, Variables
       temp_step->copy(predictor_step);
       temp_step->saxpy(corrector_step, weight_curr);
 
-      const double alpha_curr = iterate->stepbound(temp_step);
+      const double alpha_curr = iterate.stepbound(*temp_step);
       assert(alpha_curr > 0. && alpha_curr <= 1.);
 
       if (alpha_curr > alpha_candidate) {
@@ -594,7 +560,7 @@ MehrotraStrategy::calculate_alpha_weight_candidate(Variables* iterate, Variables
 }
 
 std::tuple<double, double, double, double>
-MehrotraStrategy::calculate_alpha_pd_weight_candidate(Variables* iterate, Variables* predictor_step, Variables* corrector_step, double alpha_primal,
+MehrotraStrategy::calculate_alpha_pd_weight_candidate(Variables& iterate, Variables& predictor_step, Variables& corrector_step, double alpha_primal,
       double alpha_dual) {
    assert(alpha_primal > 0. && alpha_primal <= 1.);
    assert(alpha_dual > 0. && alpha_dual <= 1.);
@@ -612,7 +578,7 @@ MehrotraStrategy::calculate_alpha_pd_weight_candidate(Variables* iterate, Variab
       temp_step->copy(predictor_step);
       temp_step->saxpy(corrector_step, weight_curr);
 
-      auto[alpha_primal_curr, alpha_dual_curr] = iterate->stepbound_pd(temp_step);
+      auto[alpha_primal_curr, alpha_dual_curr] = iterate.stepbound_pd(*temp_step);
       assert(alpha_primal_curr > 0. && alpha_primal_curr <= 1.);
       assert(alpha_dual_curr > 0. && alpha_dual_curr <= 1.);
 
@@ -646,14 +612,12 @@ double MehrotraStrategy::compute_probing_factor(Problem& problem, Variables& ite
 void PrimalMehrotraStrategy::do_probing(Problem& problem, Variables& iterate, Residuals& residuals, Variables& step) {
    const double factor = MehrotraStrategy::compute_probing_factor(problem, iterate, residuals, step);
    this->primal_step_length = factor * this->primal_step_length;
-   return;
 }
 
 void PrimalDualMehrotraStrategy::do_probing(Problem& problem, Variables& iterate, Residuals& residuals, Variables& step) {
    const double factor = MehrotraStrategy::compute_probing_factor(problem, iterate, residuals, step);
    this->primal_step_length = factor * this->primal_step_length;
    this->dual_step_length = factor * this->dual_step_length;
-   return;
 }
 
 bool MehrotraStrategy::is_poor_step(bool& pure_centering_step, bool precond_decreased, double alpha_max) const {
@@ -686,17 +650,17 @@ bool PrimalDualMehrotraStrategy::is_poor_step(bool& pure_centering_step, bool pr
 }
 
 void PrimalMehrotraStrategy::compute_probing_step(Variables& probing_step, const Variables& iterate, const Variables& step) const {
-   probing_step.copy(&iterate);
-   probing_step.saxpy(&step, this->primal_step_length);
+   probing_step.copy(iterate);
+   probing_step.saxpy(step, this->primal_step_length);
 }
 
 void PrimalDualMehrotraStrategy::compute_probing_step(Variables& probing_step, const Variables& iterate, const Variables& step) const {
-   probing_step.copy(&iterate);
-   probing_step.saxpy_pd(&step, this->primal_step_length, this->dual_step_length);
+   probing_step.copy(iterate);
+   probing_step.saxpy_pd(step, this->primal_step_length, this->dual_step_length);
 }
 
 /* when numerical troubles occurred we only allow controlled steps that worsen the residuals and mu by at most a factor of 10 */
-double MehrotraStrategy::compute_step_factor_probing(double resids_norm_last, double resids_norm_probing, double mu_last, double mu_probing) const {
+double MehrotraStrategy::compute_step_factor_probing(double resids_norm_last, double resids_norm_probing, double mu_last, double mu_probing) {
    assert(resids_norm_last > 0.);
    assert(resids_norm_probing > 0.);
 
@@ -736,7 +700,7 @@ double MehrotraStrategy::compute_step_factor_probing(double resids_norm_last, do
    return factor;
 }
 
-bool MehrotraStrategy::decrease_preconditioner_impact(AbstractLinearSystem* sys) const {
+bool MehrotraStrategy::decrease_preconditioner_impact(AbstractLinearSystem* sys) {
    bool success = false;
    dynamic_cast<DistributedRootLinearSystem*>(sys)->precondSC.decreaseDiagDomBound(success);
    if (!success) {
@@ -770,9 +734,9 @@ void MehrotraStrategy::set_BiCGStab_tolerance(int iteration) const {
 
    if (iteration == -1)
       pipsipmpp_options::set_double_parameter("OUTER_BICG_TOL", 1e-10);
-   else if (iteration <= 4)
+   else if (iteration <= 3)
       pipsipmpp_options::set_double_parameter("OUTER_BICG_TOL", 1e-8);
-   else if (iteration <= 8)
+   else if (iteration <= 7)
       pipsipmpp_options::set_double_parameter("OUTER_BICG_TOL", 1e-9);
    else
       pipsipmpp_options::set_double_parameter("OUTER_BICG_TOL", 1e-10);
@@ -810,15 +774,15 @@ MehrotraStrategy::print_statistics(const Problem* problem, const Variables* iter
 }
 
 TerminationStatus
-MehrotraStrategy::compute_status(const Problem* data, const Variables* iterate /* iterate */, const Residuals* residuals, int iteration, double mu) {
+MehrotraStrategy::compute_status(const Residuals& residuals, int iteration, double mu) {
    const int myrank = PIPS_MPIgetRank();
    TerminationStatus status = NOT_FINISHED;
 
-   const std::pair<double, double> gap_norm = compute_unscaled_gap_and_residual_norm(*residuals);
+   const std::pair<double, double> gap_norm = compute_unscaled_gap_and_residual_norm(residuals);
    const double gap = gap_norm.first;
    const double rnorm = gap_norm.second;
 
-   int index = std::min(std::max(0, iteration - 1), max_iterations - 1);
+   int index = std::min(std::max(0, iteration), max_iterations - 1);
 
    // store the historical record
    mu_history[index] = mu;
@@ -834,7 +798,7 @@ MehrotraStrategy::compute_status(const Problem* data, const Variables* iterate /
    else
       phi_min_history[index] = phi;
 
-   if (iteration >= max_iterations)
+   if (iteration >= max_iterations - 1)
       status = MAX_ITS_EXCEEDED;
    else if (mu <= mutol && rnorm <= artol * dnorm_orig)
       status = SUCCESSFUL_TERMINATION;
@@ -897,8 +861,8 @@ void PrimalMehrotraStrategy::mehrotra_step_length(Variables& iterate, Variables&
 #endif
 
    int firstOrSecond = -1;
-   const double maximum_step_length = iterate.find_blocking(&step, primalValue, primalStep, dualValue, dualStep, firstOrSecond);
-   const double mu_full = iterate.mustep_pd(&step, maximum_step_length, maximum_step_length) / gamma_a;
+   const double maximum_step_length = iterate.find_blocking(step, primalValue, primalStep, dualValue, dualStep, firstOrSecond);
+   const double mu_full = iterate.mustep_pd(step, maximum_step_length, maximum_step_length) / gamma_a;
 
    this->primal_step_length = 1.;
    switch (firstOrSecond) {
@@ -950,10 +914,10 @@ void PrimalDualMehrotraStrategy::mehrotra_step_length(Variables& iterate, Variab
 
    bool primalBlocking, dualBlocking;
 
-   iterate.find_blocking(&step, primalValue_p, primalStep_p, dualValue_p, dualStep_p, primalValue_d, primalStep_d, dualValue_d, dualStep_d,
+   iterate.find_blocking(step, primalValue_p, primalStep_p, dualValue_p, dualStep_p, primalValue_d, primalStep_d, dualValue_d, dualStep_d,
          maxAlpha_p, maxAlpha_d, primalBlocking, dualBlocking);
 
-   const double mufull = iterate.mustep_pd(&step, maxAlpha_p, maxAlpha_d) / gamma_a;
+   const double mufull = iterate.mustep_pd(step, maxAlpha_p, maxAlpha_d) / gamma_a;
 
    this->primal_step_length = 1.;
    this->dual_step_length = 1.;
@@ -1025,7 +989,7 @@ std::pair<double, double> MehrotraStrategy::compute_unscaled_gap_and_residual_no
          residuals_unscaled.reset(scaler->get_unscaled_residuals(residuals));
       else {
          residuals_unscaled->copy(residuals);
-         scaler->unscaleResiduals(*residuals_unscaled);
+         scaler->unscale_residuals(*residuals_unscaled);
       }
 
       return std::make_pair(std::fabs(residuals_unscaled->duality_gap()), residuals_unscaled->residual_norm());
@@ -1076,17 +1040,37 @@ void MehrotraStrategy::default_monitor(const Problem* problem /* problem */, con
    }
 }
 
+void MehrotraStrategy::notify_from_subject() {
+   const Subject& subject = *getSubject();
+
+   bicgstab_skipped = subject.getBoolValue("BICG_SKIPPED");
+   if (!bicgstab_skipped)
+      bicgstab_converged = subject.getBoolValue("BICG_CONVERGED");
+   else
+      bicgstab_converged = true;
+   bigcstab_norm_res_rel = subject.getDoubleValue("BICG_RELRESNORM");
+   bicg_iterations = subject.getIntValue("BICG_NITERATIONS");
+   if (!bicgstab_converged)
+      PIPSdebugMessage("BiGCStab had troubles converging\n");
+}
+
+void MehrotraStrategy::register_observer(AbstractLinearSystem* linear_system) {
+   /* every linsys handed to the GondzioStoch should be observable */
+   assert(dynamic_cast<Subject*>(linear_system));
+   set_subject(dynamic_cast<Subject*>(linear_system));
+}
+
+
 MehrotraStrategy::~MehrotraStrategy() {
    delete[] mu_history;
    delete[] residual_norm_history;
    delete[] phi_history;
    delete[] phi_min_history;
-   delete temp_step;
 }
 
 std::unique_ptr<MehrotraStrategy>
-MehrotraFactory::create(DistributedFactory& factory, Problem& problem, MehrotraHeuristic mehrotra_heuristic, const Scaler* scaler) {
-   if (mehrotra_heuristic == PRIMAL) {
+MehrotraFactory::create(DistributedFactory& factory, Problem& problem, MehrotraStrategyType mehrotra_heuristic, const Scaler* scaler) {
+   if (mehrotra_heuristic == MehrotraStrategyType::PRIMAL) {
       return std::make_unique<PrimalMehrotraStrategy>(factory, problem, scaler);
    }
    else {
