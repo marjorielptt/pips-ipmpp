@@ -157,6 +157,7 @@ public :
    std::queue<INDEX>& getSingletonRows() { return singleton_rows; };
    std::queue<INDEX>& getSingletonCols() { return singleton_cols; };
 
+   void delete_transposed();
    DistributedQP* finalize();
 
    /* reset originally free variables' bounds to +- inf iff their current bounds are still implied by the problem */
@@ -214,6 +215,8 @@ public :
    void removeFreeColumnSingletonInequalityRowSynced(const INDEX& row, const INDEX& col, double coeff);
 
    void tightenRowBoundsParallelRow(const INDEX& row_tightened, const INDEX& row_tightening, double clow_new, double cupp_new, double factor);
+
+   void transfrom_ineqalities_to_equalities();
 
    /* call whenever a single entry has been deleted from the matrix */
    void deleteEntryAtIndex(const INDEX& row, const INDEX& col, int col_index);
@@ -324,6 +327,19 @@ private:
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const INDEX& row, const INDEX& col) const;
 
    void checkBoundsInfeasible(const INDEX& col, double xlow_new, double xupp_new) const;
+
+   void transform_inequalities_into_equalities(int node);
+   void transform_inequalities_into_equalities(int node, bool linking);
+
+   void append_bounds_inequalities_to_equalities_transformation(int node, bool linking, int n_slack_variables);
+   void append_new_slacks_to_objective_vector(int node, int n_new_slack_variables);
+   void extend_q_matrix_by_new_variables(int node, int n_variables);
+   void adjust_nonzeros_after_inequalities_to_equalities_transformation(int node, bool linking, const SimpleVector<int>& nonzero_pattern_slacks);
+   void transform_matrices_inequalities_into_equalities(int node, int n_new_slack_variables, const std::vector<int>& diagonal_for_identity);
+   void transform_linking_matrices_inequalities_into_equalities(int n_new_slack_variables, const std::vector<int>& diagonal_for_identity);
+   void extend_linking_variable_child_matrices_by(int n_new_slack_variables);
+   std::vector<int> get_slack_diagonal_for_inequality_equality_tranformation(int node, bool linking);
+
 public:
    void writeRowLocalToStreamDense(std::ostream& out, const INDEX& row) const;
    void printRowColStats() const;

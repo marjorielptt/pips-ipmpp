@@ -109,9 +109,9 @@ public:
    [[nodiscard]] double inf_norm() const override;
    [[nodiscard]] double abminnormNonZero(double tol) const override;
 
-   void writeToStream(std::ostream& out) const override;
-   void writeToStreamDense(std::ostream& out) const override;
-   void writeToStreamDenseRow(std::ostream& out, int rowidx) const override;
+   void write_to_stream(std::ostream& out) const override;
+   void write_to_streamDense(std::ostream& out) const override;
+   void write_to_streamDenseRow(std::ostream& out, int rowidx) const override;
    void writeDashedLineToStream(std::ostream& out) const override;
 
    /** Make the elements in this matrix symmetric. The elements of interest
@@ -235,6 +235,12 @@ public:
    bool hasTransposed() const;
 
    void freeDynamicStorage();
+
+   void clear_matrix();
+   void append_matrix_rows(const SparseMatrix& other);
+   void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
+   void append_empty_columns(int n_columns);
+   void append_empty_rows(int n_columns);
 
    int appendRow(const SparseMatrix& matrix_row, int row);
    int appendCol(const SparseMatrix& matrix_col, int col);

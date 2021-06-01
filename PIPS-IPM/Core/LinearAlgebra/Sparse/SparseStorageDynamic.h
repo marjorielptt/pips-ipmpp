@@ -44,9 +44,11 @@ private:
 
    /* doubles the size of rowptr */
    void extendStorageRows();
+   void extend_at_end_by_n_rows(int n_rows);
 
    /* compresses storage and doubles size of the col entry storage */
    void extendStorageValues();
+   void extend_at_end_by_n_values(int n_values);
 
    /* shifts all rows such that every row is again row + spareRatio length */
    void rebuildSpareStructure(int guaranteed_spare = 0);
@@ -101,6 +103,11 @@ public:
    void clearRow(int row);
    void clearCol(int col);
 
+   void clear_matrix();
+   void append_matrix_rows(const SparseStorageDynamic& other);
+   void append_empty_columns(int n_columns);
+   void append_empty_rows(int n_rows);
+   void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
    void appendRow(const SparseStorageDynamic& storage, int row);
 
    double rowTimesVec(const double* vec, int length, int row) const;
@@ -112,8 +119,8 @@ public:
    void addNnzPerRow(int* vec) const { addNnzPerRow(vec, 0, m); };
    void addNnzPerRow(int* vec, int begin_rows, int end_rows) const;
 
-   void writeToStreamDense(std::ostream& out) const;
-   void writeToStreamDenseRow(std::ostream& out, int rowidx) const;
+   void write_to_streamDense(std::ostream& out) const;
+   void write_to_streamDenseRow(std::ostream& out, int rowidx) const;
 
    void restoreOrder();
 

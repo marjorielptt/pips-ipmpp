@@ -108,29 +108,29 @@ void SparseMatrix::putSparseTriple(const int irow[], int len, const int jcol[], 
 }
 
 
-void SparseMatrix::writeToStream(std::ostream& out) const {
-   mStorage->writeToStream(out);
+void SparseMatrix::write_to_stream(std::ostream& out) const {
+   mStorage->write_to_stream(out);
 }
 
-void SparseMatrix::writeToStreamDense(std::ostream& out) const {
+void SparseMatrix::write_to_streamDense(std::ostream& out) const {
    assert(mStorage);
    if (mStorageDynamic != nullptr)
-      mStorageDynamic->writeToStreamDense(out);
+      mStorageDynamic->write_to_streamDense(out);
    else
-      mStorage->writeToStreamDense(out);
+      mStorage->write_to_streamDense(out);
 
 }
 
-void SparseMatrix::writeToStreamDenseRow(std::ostream& out, int rowidx) const {
+void SparseMatrix::write_to_streamDenseRow(std::ostream& out, int rowidx) const {
    if (mStorageDynamic != nullptr) {
       if (mStorageDynamic->n_columns() > 0) {
          assert(rowidx < mStorageDynamic->n_rows());
-         mStorageDynamic->writeToStreamDenseRow(out, rowidx);
+         mStorageDynamic->write_to_streamDenseRow(out, rowidx);
       }
    } else {
       if (mStorage->n > 0) {
          assert(rowidx < mStorage->m);
-         mStorage->writeToStreamDenseRow(out, rowidx);
+         mStorage->write_to_streamDenseRow(out, rowidx);
       }
    }
 }
@@ -608,10 +608,14 @@ void SparseMatrix::getColMinMaxVec(bool getMin, bool initializeVec, const Vector
 }
 
 void SparseMatrix::initStaticStorageFromDynamic(const Vector<int>& rowNnzVec, const Vector<int>* colNnzVec) {
-   assert(mStorageDynamic != nullptr);
+   assert(mStorageDynamic);
 
    const auto& rowNnzVecSimple = dynamic_cast<const SimpleVector<int>&>(rowNnzVec);
    const auto* colNnzVecSimple = dynamic_cast<const SimpleVector<int>*>(colNnzVec);
+
+   assert(mStorageDynamic->n_rows() == rowNnzVec.length());
+   if(colNnzVec)
+      assert(mStorageDynamic->n_columns() == colNnzVec->length());
 
    mStorageDynamic->restoreOrder();
    mStorage = mStorageDynamic->getStaticStorage(rowNnzVecSimple.elements(),
@@ -766,6 +770,59 @@ void SparseMatrix::permuteCols(const std::vector<unsigned int>& permvec) {
 
    if (m_Mt)
       m_Mt->mStorage->permuteRows(permvec);
+}
+
+void SparseMatrix::clear_matrix() {
+   assert(hasDynamicStorage());
+   assert(!hasTransposed());
+
+   mStorageDynamic->clear_matrix();
+}
+
+void SparseMatrix::append_matrix_rows(const SparseMatrix& other) {
+   assert(hasDynamicStorage());
+   assert(other.hasDynamicStorage());
+   assert(!hasTransposed());
+   assert(!other.hasTransposed());
+
+   mStorageDynamic->append_matrix_rows(other.getStorageDynamic());
+}
+
+void SparseMatrix::append_empty_rows(int n_rows) {
+   assert(!hasTransposed());
+
+   if (hasDynamicStorage()) {
+      mStorageDynamic->append_empty_rows(n_rows);
+   } else {
+      const int old_m = mStorage->m;
+
+      // TODO : move to storage + split into add rows add cols
+      mStorage->m += n_rows;
+
+      int* new_krowM = new int[mStorage->m + 1];
+      std::copy(mStorage->krowM, mStorage->krowM + old_m + 1, new_krowM);
+      std::fill(new_krowM + old_m, new_krowM + mStorage->m + 1, mStorage->krowM[old_m]);
+      std::swap(new_krowM, mStorage->krowM);
+      delete[] new_krowM;
+   }
+}
+
+void SparseMatrix::append_empty_columns(int n_columns) {
+   assert(!hasTransposed());
+
+   if (hasDynamicStorage()) {
+      mStorageDynamic->append_empty_columns(n_columns);
+   } else {
+      mStorage->n += n_columns;
+   }
+}
+
+void SparseMatrix::append_diagonal_matrix_columns(const std::vector<int>& diagonal) {
+   assert(hasDynamicStorage());
+   assert(!hasTransposed());
+
+   assert(static_cast<size_t>(this->n_rows()) == diagonal.size());
+   mStorageDynamic->append_diagonal_matrix_columns(diagonal);
 }
 
 int SparseMatrix::appendRow(const SparseMatrix& matrix_row, int row) {

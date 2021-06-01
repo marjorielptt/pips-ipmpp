@@ -168,11 +168,16 @@ void PresolveData::initAbsminAbsmaxInCols(DistributedVector<double>& absmin, Dis
    getSystemMatrix(INEQUALITY_SYSTEM).getColMinMaxVec(false, false, nullptr, absmax);
 }
 
+void PresolveData::delete_transposed() {
+   getSystemMatrix(EQUALITY_SYSTEM).deleteTransposed();
+   getSystemMatrix(INEQUALITY_SYSTEM).deleteTransposed();
+}
 DistributedQP* PresolveData::finalize() {
-
+   delete_transposed();
 #ifndef NDEBUG
-   if (distributed)
+   if (distributed) {
       PIPS_MPIlogicOrArrayInPlace(array_outdated_indicators, length_array_outdated_indicators);
+   }
    assert(!outdated_activities && !outdated_lhsrhs && !outdated_nnzs && !outdated_linking_var_bounds && !outdated_obj_vector &&
           !postsolve_linking_row_propagation_needed);
 #endif
@@ -184,8 +189,6 @@ DistributedQP* PresolveData::finalize() {
    // this removes all columns and rows that are now empty from the problem
    presProb->cleanUpPresolvedData(*nnzs_row_A, *nnzs_row_C, *nnzs_col);
 
-   getSystemMatrix(EQUALITY_SYSTEM).deleteTransposed();
-   getSystemMatrix(INEQUALITY_SYSTEM).deleteTransposed();
 
    return presProb;
 }
@@ -1453,6 +1456,21 @@ void PresolveData::syncPostsolveOfBoundsPropagatedByLinkingRows() {
    PIPS_MPIsumArrayInPlace(store_linking_row_boundTightening_C);
 
    postsolve_linking_row_propagation_needed = false;
+}
+
+void PresolveData::transfrom_ineqalities_to_equalities()
+{
+   assert(reductionsEmpty());
+   delete_transposed();
+
+   // TODO : check if there is inequalities..
+   if (postsolver) {
+      postsolver->notifyTransformedInequalitiesIntoEqualties();
+   }
+
+   for (int node = -1; node < nChildren; ++node) {
+      transform_inequalities_into_equalities(node);
+   }
 }
 
 /** tightening row1 bounds with row2 where row1 = factor * row2 */
@@ -3782,3 +3800,160 @@ int PresolveData::countEmptyRowsBDmat() const {
    return count;
 }
 
+void PresolveData::transform_inequalities_into_equalities(int node)
+{
+   if (node == -1) {
+      if (hasLinking(INEQUALITY_SYSTEM) ) {
+         transform_inequalities_into_equalities(node, true);
+      }
+      transform_inequalities_into_equalities(node, false);
+   } else {
+      transform_inequalities_into_equalities(node, false);
+   }
+}
+
+void PresolveData::transform_inequalities_into_equalities(int node, bool linking) {
+   assert(-1 <= node && node < nChildren);
+   if(nodeIsDummy(node)) {
+      return;
+   }
+
+   std::vector<int> diagonal_for_identity = get_slack_diagonal_for_inequality_equality_tranformation(node, linking);
+   const int n_new_slacks = static_cast<int>(diagonal_for_identity.size());
+
+   if (linking) {
+      transform_linking_matrices_inequalities_into_equalities(n_new_slacks, diagonal_for_identity);
+   } else {
+      transform_matrices_inequalities_into_equalities(node, n_new_slacks, diagonal_for_identity);
+   }
+
+   std::transform(diagonal_for_identity.begin(), diagonal_for_identity.end(), diagonal_for_identity.begin(), static_cast<double (*)(double)>(&std::abs));
+   SimpleVector<int> nonzero_pattern_slacks(diagonal_for_identity.data(), diagonal_for_identity.size());
+
+   adjust_nonzeros_after_inequalities_to_equalities_transformation(node, linking, nonzero_pattern_slacks);
+
+   append_bounds_inequalities_to_equalities_transformation(node, linking, n_new_slacks);
+
+   append_new_slacks_to_objective_vector(node, n_new_slacks);
+
+   extend_q_matrix_by_new_variables(node, n_new_slacks);
+}
+
+void PresolveData::append_bounds_inequalities_to_equalities_transformation(int node, bool linking, int n_slack_variables) {
+   /* extend variable bounds and row bounds */
+   SimpleVector<double>& bA = getSimpleVecFromRowStochVec(*presProb->bA, node, linking);
+   bA.appendToBack(n_slack_variables, 0.0);
+
+   SimpleVector<double>& ixlow = getSimpleVecFromColStochVec(*presProb->ixlow, node);
+   SimpleVector<double>& ixupp = getSimpleVecFromColStochVec(*presProb->ixupp, node);
+   SimpleVector<double>& xlow = getSimpleVecFromColStochVec(*presProb->blx, node);
+   SimpleVector<double>& xupp = getSimpleVecFromColStochVec(*presProb->bux, node);
+
+   SimpleVector<double>& iclow = getSimpleVecFromRowStochVec(*presProb->iclow, node, linking);
+   SimpleVector<double>& icupp = getSimpleVecFromRowStochVec(*presProb->icupp, node, linking);
+   SimpleVector<double>& clow = getSimpleVecFromRowStochVec(*presProb->bl, node, linking);
+   SimpleVector<double>& cupp = getSimpleVecFromRowStochVec(*presProb->bu, node, linking);
+
+   ixlow.appendToBack(iclow);
+   xlow.appendToBack(clow);
+   ixupp.appendToBack(icupp);
+   xupp.appendToBack(cupp);
+}
+
+void PresolveData::append_new_slacks_to_objective_vector(int node, int n_slack_variables) {
+   SimpleVector<double>& obj = getSimpleVecFromColStochVec(*presProb->g, node);
+   obj.appendToBack(n_slack_variables, 0.0);
+}
+
+void PresolveData::extend_q_matrix_by_new_variables(int node, int n_variables) {
+   SparseSymmetricMatrix& Q_diag = getSparseSymmetricDiagFromStochMat(dynamic_cast<DistributedSymmetricMatrix&>(*presProb->Q), node);
+   Q_diag.append_empty_diagonal(n_variables);
+
+   if (node == -1) {
+      for (int i = 0; i < nChildren; ++i ) {
+         SparseMatrix& border = getSparseBorderFromStochMat(dynamic_cast<DistributedSymmetricMatrix&>(*presProb->Q), i);
+         border.append_empty_columns(n_variables);
+      }
+   } else {
+      SparseMatrix& Q_border = getSparseBorderFromStochMat(dynamic_cast<DistributedSymmetricMatrix&>(*presProb->Q), node);
+      Q_border.append_empty_rows(n_variables);
+   }
+}
+
+
+void PresolveData::adjust_nonzeros_after_inequalities_to_equalities_transformation(int node, bool linking, const SimpleVector<int>& nonzero_pattern_slacks) {
+   /* extend the non_zeros vectors and recompute non_zeros in the equality matrix - set inequalities to zero */
+   SimpleVector<int>& nnzs_row_A = getSimpleVecFromRowStochVec(getNnzsRow(EQUALITY_SYSTEM), node, linking);
+   SimpleVector<int>& nnzs_row_C = getSimpleVecFromRowStochVec(getNnzsRow(INEQUALITY_SYSTEM), node, linking);
+   SimpleVector<int>& nnzs_col = getSimpleVecFromColStochVec(getNnzsCol(), node);
+
+   nnzs_row_C.add_constant(1, nonzero_pattern_slacks);
+   nnzs_row_A.appendToBack(nnzs_row_C);
+   nnzs_row_C.setToZero();
+
+   nnzs_col.appendToBack(nonzero_pattern_slacks);
+}
+
+void PresolveData::transform_linking_matrices_inequalities_into_equalities(int n_new_slack_variables, const std::vector<int>& diagonal_for_identity){
+   extend_linking_variable_child_matrices_by(n_new_slack_variables);
+
+   getSparseGenMatrixFromStochMat(getSystemMatrix(EQUALITY_SYSTEM), -1, B_MAT)->append_empty_columns(n_new_slack_variables);
+   getSparseGenMatrixFromStochMat(getSystemMatrix(INEQUALITY_SYSTEM), -1, B_MAT)->append_empty_columns(n_new_slack_variables);
+
+   getSparseGenMatrixFromStochMat(getSystemMatrix(INEQUALITY_SYSTEM), -1, BL_MAT)->append_diagonal_matrix_columns(diagonal_for_identity);
+
+   for (int node = -1; node < nChildren; ++node) {
+      if (!nodeIsDummy(node)) {
+         SparseMatrix& eq_mat = *getSparseGenMatrixFromStochMat(getSystemMatrix(EQUALITY_SYSTEM), node, BL_MAT);
+         SparseMatrix& ineq_mat = *getSparseGenMatrixFromStochMat(getSystemMatrix(INEQUALITY_SYSTEM), node, BL_MAT);
+         eq_mat.append_matrix_rows(ineq_mat);
+         ineq_mat.clear_matrix();
+      }
+   }
+}
+
+void PresolveData::transform_matrices_inequalities_into_equalities(int node, int n_new_slack_variables, const std::vector<int>& diagonal_for_identity) {
+   if (node == -1) {
+      extend_linking_variable_child_matrices_by(n_new_slack_variables);
+      dynamic_cast<SparseMatrix&>(*getSystemMatrix(EQUALITY_SYSTEM).Amat).append_empty_rows(n_new_slack_variables);
+   } else {
+      /* take c_mat and d_mat and append them to a_mat and b_mat + add slack variables to the system with bounds = bounds of inequalities */
+      SparseMatrix& a_mat = *getSparseGenMatrixFromStochMat(getSystemMatrix(EQUALITY_SYSTEM), node, A_MAT);
+      SparseMatrix& c_mat = *getSparseGenMatrixFromStochMat(getSystemMatrix(INEQUALITY_SYSTEM), node, A_MAT);
+
+      assert(a_mat.n_columns() == c_mat.n_columns());
+      a_mat.append_matrix_rows(c_mat);
+
+      c_mat.clear_matrix();
+   }
+
+   getSparseGenMatrixFromStochMat(getSystemMatrix(EQUALITY_SYSTEM), node, BL_MAT)->append_empty_columns(n_new_slack_variables);
+   getSparseGenMatrixFromStochMat(getSystemMatrix(INEQUALITY_SYSTEM), node, BL_MAT)->append_empty_columns(n_new_slack_variables);
+
+   SparseMatrix& d_mat = *getSparseGenMatrixFromStochMat(getSystemMatrix(INEQUALITY_SYSTEM), node, B_MAT);
+   d_mat.append_diagonal_matrix_columns(diagonal_for_identity);
+   getSparseGenMatrixFromStochMat(getSystemMatrix(EQUALITY_SYSTEM), node, B_MAT)->append_matrix_rows(d_mat);
+   d_mat.clear_matrix();
+}
+
+void PresolveData::extend_linking_variable_child_matrices_by(int n_new_slack_variables){
+   for (int child_node = 0; child_node < nChildren; ++child_node) {
+      if (!nodeIsDummy(child_node)) {
+         getSparseGenMatrixFromStochMat(getSystemMatrix(EQUALITY_SYSTEM), child_node, A_MAT)->append_empty_columns(n_new_slack_variables);
+         getSparseGenMatrixFromStochMat(getSystemMatrix(INEQUALITY_SYSTEM), child_node, A_MAT)->append_empty_columns(n_new_slack_variables);
+      }
+   }
+}
+
+std::vector<int> PresolveData::get_slack_diagonal_for_inequality_equality_tranformation(int node, bool linking) {
+   SparseMatrix& mat = *getSparseGenMatrixFromStochMat(getSystemMatrix(INEQUALITY_SYSTEM), node, linking ? BL_MAT : B_MAT);
+   const int n_new_slack_variables = mat.n_rows();
+
+   std::vector<int> diagonal_for_identity(n_new_slack_variables, 0);
+   for (int i = 0; i < mat.n_rows(); ++i) {
+      if (!wasRowRemoved(INDEX(ROW, node, i, linking, INEQUALITY_SYSTEM))) {
+         diagonal_for_identity[i] = -1;
+      }
+   }
+   return diagonal_for_identity;
+}

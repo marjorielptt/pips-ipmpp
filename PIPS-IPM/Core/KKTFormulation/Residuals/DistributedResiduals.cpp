@@ -16,7 +16,7 @@ DistributedResiduals::DistributedResiduals(std::unique_ptr<Vector<double>> rQ_, 
    std::move(icupp_)) {}
 
 void
-DistributedResiduals::collapseHierarchicalStructure(const DistributedQP& data_hier, const DistributedTree* tree_hier,
+DistributedResiduals::collapse_hierarchical_structure(const DistributedQP& data_hier, const DistributedTree* tree_hier,
    std::shared_ptr<Vector<double>> ixlow_,
    std::shared_ptr<Vector<double>> ixupp_, std::shared_ptr<Vector<double>> iclow_,
    std::shared_ptr<Vector<double>> icupp_) {
@@ -46,10 +46,10 @@ DistributedResiduals::collapseHierarchicalStructure(const DistributedQP& data_hi
          VectorType::PRIMAL, empty_vec);
    }
 
-   dynamic_cast<DistributedVector<double>&>(*rA).collapseFromHierarchical(data_hier, *tree_hier, VectorType::DUAL_Y);
+   dynamic_cast<DistributedVector<double>&>(*equality_residuals).collapseFromHierarchical(data_hier, *tree_hier, VectorType::DUAL_Y);
 
-   dynamic_cast<DistributedVector<double>&>(*rC).collapseFromHierarchical(data_hier, *tree_hier, VectorType::DUAL_Z);
-   dynamic_cast<DistributedVector<double>&>(*rz).collapseFromHierarchical(data_hier, *tree_hier, VectorType::DUAL_Z);
+   dynamic_cast<DistributedVector<double>&>(*inequality_residuals).collapseFromHierarchical(data_hier, *tree_hier, VectorType::DUAL_Z);
+   dynamic_cast<DistributedVector<double>&>(*inequality_dual_residuals).collapseFromHierarchical(data_hier, *tree_hier, VectorType::DUAL_Z);
 
    if (mcupp > 0) {
       dynamic_cast<DistributedVector<double>&>(*ru).collapseFromHierarchical(data_hier, *tree_hier, VectorType::DUAL_Z);
@@ -80,7 +80,7 @@ DistributedResiduals::collapseHierarchicalStructure(const DistributedQP& data_hi
    icupp = std::move(icupp_);
 }
 
-void DistributedResiduals::permuteVec0Entries(const std::vector<unsigned int>& perm, bool resids_only) {
+void DistributedResiduals::permute_vec_0_entries(const std::vector<unsigned int>& perm, bool resids_only) {
    if (!resids_only) {
       dynamic_cast<DistributedVector<double>&>(*ixlow).permuteVec0Entries(perm);
       dynamic_cast<DistributedVector<double>&>(*ixupp).permuteVec0Entries(perm);
@@ -99,18 +99,18 @@ void DistributedResiduals::permuteVec0Entries(const std::vector<unsigned int>& p
    }
 }
 
-void DistributedResiduals::permuteEqLinkingEntries(const std::vector<unsigned int>& perm) {
-   dynamic_cast<DistributedVector<double>&>(*rA).permuteLinkingEntries(perm);
+void DistributedResiduals::permute_eq_linking_entries(const std::vector<unsigned int>& perm) {
+   dynamic_cast<DistributedVector<double>&>(*equality_residuals).permuteLinkingEntries(perm);
 }
 
-void DistributedResiduals::permuteIneqLinkingEntries(const std::vector<unsigned int>& perm, bool resids_only) {
+void DistributedResiduals::permute_ineq_linking_entries(const std::vector<unsigned int>& perm, bool resids_only) {
    if (!resids_only) {
       dynamic_cast<DistributedVector<double>&>(*iclow).permuteLinkingEntries(perm);
       dynamic_cast<DistributedVector<double>&>(*icupp).permuteLinkingEntries(perm);
    }
 
-   dynamic_cast<DistributedVector<double>&>(*rC).permuteLinkingEntries(perm);
-   dynamic_cast<DistributedVector<double>&>(*rz).permuteLinkingEntries(perm);
+   dynamic_cast<DistributedVector<double>&>(*inequality_residuals).permuteLinkingEntries(perm);
+   dynamic_cast<DistributedVector<double>&>(*inequality_dual_residuals).permuteLinkingEntries(perm);
 
    if (mcupp > 0) {
       dynamic_cast<DistributedVector<double>&>(*ru).permuteLinkingEntries(perm);
@@ -123,7 +123,7 @@ void DistributedResiduals::permuteIneqLinkingEntries(const std::vector<unsigned 
    }
 }
 
-bool DistributedResiduals::isRootNodeInSync() const {
+bool DistributedResiduals::is_root_node_in_sync() const {
    bool in_sync = true;
    const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
    if (!dynamic_cast<const DistributedVector<double>&>(*lagrangian_gradient).isRootNodeInSync()) {
@@ -131,17 +131,17 @@ bool DistributedResiduals::isRootNodeInSync() const {
          std::cout << "rQ not in sync" << std::endl;
       in_sync = false;
    }
-   if (!dynamic_cast<const DistributedVector<double>&>(*rC).isRootNodeInSync()) {
+   if (!dynamic_cast<const DistributedVector<double>&>(*inequality_residuals).isRootNodeInSync()) {
       if (my_rank == 0)
          std::cout << "rC not in sync" << std::endl;
       in_sync = false;
    }
-   if (!dynamic_cast<const DistributedVector<double>&>(*rA).isRootNodeInSync()) {
+   if (!dynamic_cast<const DistributedVector<double>&>(*equality_residuals).isRootNodeInSync()) {
       if (my_rank == 0)
          std::cout << "rA not in sync" << std::endl;
       in_sync = false;
    }
-   if (!dynamic_cast<const DistributedVector<double>&>(*rz).isRootNodeInSync()) {
+   if (!dynamic_cast<const DistributedVector<double>&>(*inequality_dual_residuals).isRootNodeInSync()) {
       if (my_rank == 0)
          std::cout << "rz not in sync" << std::endl;
       in_sync = false;
