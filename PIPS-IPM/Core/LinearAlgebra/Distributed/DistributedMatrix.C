@@ -3,6 +3,7 @@
 #include "DistributedVector.h"
 #include "SimpleVector.h"
 #include "pipsdef.h"
+#include "PIPSIPMppOptions.h"
 #include <limits>
 #include <algorithm>
 #include <numeric>
@@ -448,7 +449,7 @@ DistributedMatrix::write_to_streamDenseBordered(const StripMatrix& border_left, 
    const auto mlink = this->Blmat->n_rows();
    if (mlink > 0) {
       assert(border_left.last);
-      assert(border_left.n_rows() == mlink);
+      assert(border_left.last->n_rows() == mlink);
 
       // for each row r do:
       for (int r = 0; r < mlink; r++) {
@@ -896,7 +897,8 @@ void DistributedMatrix::getColMinMaxVecChild(bool getMin, bool initializeVec, co
 
 
 void DistributedMatrix::addRowSums(Vector<double>& sumVec, Vector<double>* linkParent) const {
-   assert(false && "TODO : hierarchical version");
+   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
+      assert(false && "TODO : hierarchical version");
    assert(hasSparseMatrices());
 
    auto& sumVecStoch = dynamic_cast<DistributedVector<double>&>(sumVec);
@@ -945,7 +947,8 @@ void DistributedMatrix::addRowSums(Vector<double>& sumVec, Vector<double>* linkP
 }
 
 void DistributedMatrix::addColSums(Vector<double>& sumVec, Vector<double>* linkParent) const {
-   assert(false && "TODO : hierarchical version");
+   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
+      assert(false && "TODO : hierarchical version");
    assert(hasSparseMatrices());
 
    auto& sumVecStoch = dynamic_cast<DistributedVector<double>&>(sumVec);
