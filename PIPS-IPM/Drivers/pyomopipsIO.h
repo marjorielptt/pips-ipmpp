@@ -1,7 +1,6 @@
 #ifndef PYOMOPIPS_IO
 #define PYOMOPIPS_IO
 
-#include <stdint.h>
 #include <string>
 #include <vector>
 
@@ -75,7 +74,7 @@ struct PyomoBlock
    std::vector<int> ciDL;             /**< column index of DL, length: nnzDL */
    std::vector<double> valDL;             /**< coefficient value of DL, length: nnzDL */
 
-   bool isDummyBlock()
+   [[nodiscard]] bool isDummyBlock() const
    {
       return block_id == -10;
    }
@@ -90,14 +89,14 @@ private:
    const std::string file_ending;
 
 public:
-   PyomoReader(int n_scenarios, const std::string& file_ending = ".txt");
+   explicit PyomoReader(int n_scenarios, std::string  file_ending = ".txt");
 
    /* reads in one block of id previously written to a file filename by the pyomo pips interface (on the pyomo side) */
    bool readBlock(PyomoBlock& block, const std::string& filename, int id) const;
    bool readBlockInOrder(PyomoBlock& block, const std::string& filename, int id) const;
 
 private:
-   bool checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id) const;
+   [[nodiscard]] static bool checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id) ;
 
    bool readCounts(PyomoBlock& block, std::ifstream& file) const;
    bool readCountsInOrder(PyomoBlock& block, std::ifstream& file) const;
@@ -112,11 +111,11 @@ private:
    bool findValue(T& vlaue, std::ifstream& file, const std::string&& identifier, bool reset_inputstream = true) const;
 
    template<class T>
-   bool readVector(std::vector<T>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier,
-         const std::string& separator, bool reset_inputstream = true) const;
+   void convertStringToValue(T& value, const std::string& string) const;
 
    template<class T>
-   void convertStringToValue(T& value, const std::string& string) const;
+   bool readVector(std::vector<T>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier,
+         const std::string& separator, bool reset_inputstream = true) const;
 
    bool readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int cols, unsigned int nnzs, std::ifstream& file, const std::string&& identifier,
          const std::string& separator, bool reset_inputstream = true) const;

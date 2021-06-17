@@ -5,12 +5,9 @@
 #include "PreprocessType.h"
 #include "MehrotraStrategyType.h"
 
-#include "mpi.h"
-
 #include "pipsdef.h"
 #include "pyomopipsIO.h"
 
-#include <cstdio>
 #include <cstdlib>
 #include <cassert>
 #include <cstring>
@@ -43,7 +40,6 @@ public: //methods
 };
 
 static int my_rank = 0;
-static int mpi_size = 0;
 
 static std::string file_name;
 static std::ofstream logfile;
@@ -649,7 +645,7 @@ static void writeSolutionXML(PIPSIPMppInterface& ipm_interface)
 
 /*
  * call like
- * mpirun -np 2 ~/git/PIPS_beamme/build/pipsipmPyomo 2 ~/git/PIPS_beamme/PIPS-IPM/Drivers/pyomoTest/Block presolve scaleGeo
+ * mpirun -np 2 ~/git/PIPS_beamme/build/pipsipmPyomo 2 ~/git/PIPS_beamme/PIPS-IPM/Drivers/pyomoTest/test1/Block presolve scaleGeo
  *
  * mpirun -np [NumberMPIThreads] [relative or absolute path to executable] [Number of Blocks] [Relative or Absolute Path to the Problem Files] [presolve] [scaling] [stepLP] [hierarchical]
  *
@@ -672,9 +668,7 @@ static void writeSolutionXML(PIPSIPMppInterface& ipm_interface)
 int main(int argc, char ** argv)
 {
    MPI_Init(&argc, &argv);
-
-   MPI_Comm_rank(MPI_COMM_WORLD, &my_rank);
-   MPI_Comm_size(MPI_COMM_WORLD, &mpi_size);
+   my_rank = PIPS_MPIgetRank();
 
    const double t0 = MPI_Wtime();
 
@@ -683,7 +677,7 @@ int main(int argc, char ** argv)
 
    /* initialize parameters */
    ScalerType scaler_type = ScalerType::SCALER_NONE;
-   bool stepDiffLp = false;
+   bool primal_dual_step_length = false;
    bool presolve = false;
    bool printsol = false;
    bool hierarchical = false;
@@ -699,7 +693,7 @@ int main(int argc, char ** argv)
    file_name = argv[2];
 
    for( int i = 4; i <= argc; i++ )
-      setParams(scaler_type, stepDiffLp, presolve, printsol, hierarchical, argv[i - 1]);
+      setParams(scaler_type, primal_dual_step_length, presolve, printsol, hierarchical, argv[i - 1]);
 
    reader = new PyomoReader(n_scenarios);
    ProbData probData(n_scenarios);
@@ -745,7 +739,6 @@ int main(int argc, char ** argv)
    FVEC fixupp = &vec_ixupp;
 
    /* matrices */
-
    FMAT fQ = &mat_all_zero;
    FMAT fA = &mat_eq_stage1;
    FMAT fB = &mat_eq_stage2;
@@ -774,7 +767,7 @@ int main(int argc, char ** argv)
    FMAT fDl = &mat_ineq_link;
 
    //build the problem tree
-   DistributedInputTree::DistributedInputNode dataLinkCons(&probData, 0,
+   DistributedInputTree::DistributedInputNode data_root(&probData, 0,
                    nCall, myCall, mylCall, mzCall, mzlCall,
                    fQ, fnnzQ, fc,
                    fA, fnnzA,
@@ -788,10 +781,10 @@ int main(int argc, char ** argv)
                    fdllow, fidllow, fdlupp, fidlupp,
                    fxlow, fixlow, fxupp, fixupp, false );
 
-   std::unique_ptr<DistributedInputTree> root = std::make_unique<DistributedInputTree>(dataLinkCons);
+   std::unique_ptr<DistributedInputTree> root = std::make_unique<DistributedInputTree>(data_root);
 
-   for( int id = 1; id <= n_scenarios; id++ ) {
-      DistributedInputTree::DistributedInputNode dataLinkConsChild(&probData, id,
+   for (int id = 1; id <= n_scenarios; id++) {
+      DistributedInputTree::DistributedInputNode data_child(&probData, id,
                 nCall, myCall, mylCall, mzCall, mzlCall,
                 fQ, fnnzQ, fc,
                 fA, fnnzA,
@@ -805,12 +798,12 @@ int main(int argc, char ** argv)
                 fdllow, fidllow, fdlupp, fidlupp,
                 fxlow, fixlow, fxupp, fixupp, false);
 
-      root->AddChild(new DistributedInputTree(dataLinkConsChild));
+      root->AddChild(new DistributedInputTree(data_child));
    }
 
    MPI_Barrier(MPI_COMM_WORLD);
    if( my_rank == 0 )
-      std::cout << "Using a total of " << mpi_size << " MPI processes.\n";
+      std::cout << "Using a total of " << PIPS_MPIgetSize() << " MPI processes.\n";
 
    /* use BiCGStab for outer solve */
    if( hierarchical )
@@ -827,62 +820,33 @@ int main(int argc, char ** argv)
    if( my_rank == 0 && pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE") == 2 )
       std::cout << "Using inner BICGSTAB\n";
 
-   if( stepDiffLp )
-   {
-      if( my_rank == 0 )
-         std::cout << "Creating PIPSIpmInterface ...\n";
+   if( my_rank == 0 )
+      std::cout << "Creating PIPSIpmInterface ...\n";
 
-      PIPSIPMppInterface pipsIpm(root.get(), MehrotraStrategyType::PRIMAL_DUAL, MPI_COMM_WORLD, scaler_type, presolve ? PresolverType::PRESOLVER_STOCH : PresolverType::PRESOLVER_NONE);
-      
-      if( my_rank == 0 )
-         std::cout << "PIPSIpmInterface created\n";
-      if( my_rank == 0 )
-         logfile.close();
+   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? MehrotraStrategyType::PRIMAL_DUAL : MehrotraStrategyType::PRIMAL,
+      MPI_COMM_WORLD, scaler_type, presolve ? PresolverType::PRESOLVER_STOCH : PresolverType::PRESOLVER_NONE);
 
-      if( my_rank == 0 )
-         std::cout << "solving...\n";
-
-      pipsIpm.run();
-
-      const double tn = MPI_Wtime();
-      const double objective = pipsIpm.getObjective();
-
-      if( my_rank == 0 )
-      {
-         std::cout << "solving finished ... objective value: " << objective << "\n";
-         std::cout << "solving took " << tn - t0 << " seconds\n";
-      }
-
-      if( printsol )
-         writeSolutionXML(pipsIpm);
+   if( my_rank == 0 ) {
+      std::cout << "PIPSIpmInterface created\n";
+      logfile.close();
    }
-   else
+
+   if( my_rank == 0 )
+      std::cout << "solving...\n";
+
+   pipsIpm.run();
+
+   const double tn = MPI_Wtime();
+   const double objective = pipsIpm.getObjective();
+
+   if( my_rank == 0 )
    {
-      PIPSIPMppInterface pipsIpm(root.get(), MehrotraStrategyType::PRIMAL, MPI_COMM_WORLD, scaler_type, presolve ? PresolverType::PRESOLVER_STOCH : PresolverType::PRESOLVER_NONE);
-
-      if( my_rank == 0 )
-      {
-         std::cout << "PIPSIpmInterface created\n";
-         logfile.close();
-      }
-
-      if( my_rank == 0 )
-         std::cout << "solving...\n";
-
-      pipsIpm.run();
-
-      const double tn = MPI_Wtime();
-      const double objective = pipsIpm.getObjective();
-
-      if( my_rank == 0 )
-      {
-         std::cout << "solving finished ... objective value: " << objective << "\n";
-         std::cout << "solving took " << tn - t0 << " seconds\n";
-      }
-
-      if( printsol )
-         writeSolutionXML(pipsIpm);
+      std::cout << "solving finished ... objective value: " << objective << "\n";
+      std::cout << "solving took " << tn - t0 << " seconds\n";
    }
+
+   if( printsol )
+      writeSolutionXML(pipsIpm);
 
 
    delete reader;

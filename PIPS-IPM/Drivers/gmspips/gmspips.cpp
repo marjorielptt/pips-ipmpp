@@ -360,7 +360,6 @@ int main(int argc, char** argv) {
       ineqValues = pipsIpm.gatherInequalityConsValues();
    }
 
-
    if (gms_rank == 0)
       std::cout << "solving finished. \n ---Objective value: " << objective << "\n";
 

@@ -1,16 +1,15 @@
 #include "pyomopipsIO.h"
 
-#include <assert.h>
+#include <cassert>
 #include <sstream>
 #include <fstream>
 #include <iostream>
 #include <algorithm>
+#include <utility>
 
-PyomoReader::PyomoReader(int n_scenarios, const std::string& file_ending) :
-   n_scenarios(n_scenarios), file_ending(file_ending)
-{
-
-}
+PyomoReader::PyomoReader(int n_scenarios, std::string file_ending) :
+   n_scenarios(n_scenarios), file_ending(std::move(file_ending))
+{}
 
 bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filename, int id) const
 {
@@ -287,7 +286,7 @@ bool PyomoReader::findValue(T &value, std::ifstream& file, const std::string&& i
    std::string line;
    while( std::getline(file, line) )
    {
-      if( line.compare(identifier) == 0  )
+      if( line == identifier  )
       {
          std::getline(file, line);
 
@@ -297,7 +296,7 @@ bool PyomoReader::findValue(T &value, std::ifstream& file, const std::string&& i
    }
 
    std::cerr << "Error while reading constant " << identifier << "\n";
-   std::cerr << "\tCould not find identifier in file" << "\n";
+   std::cerr << "\tCould not find identifier in file\n";
 
    return false;
 }
@@ -318,9 +317,8 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
    std::string line;
    while( std::getline(file, line) )
    {
-      if( line.compare(identifier) == 0 )
+      if( line == identifier )
       {
-
          std::getline(file, line);
 
          /* extract all elements from the separated string */
@@ -328,7 +326,7 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
          unsigned int n_found = 0;
          std::string token;
 
-         while( (pos = line.find(separator)) != std::string::npos && (line.compare("") != 0) )
+         while( (pos = line.find(separator)) != std::string::npos && (!line.empty()) )
          {
             if( n_found >= vec.size() )
             {
@@ -395,7 +393,7 @@ bool isValidCSR( std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<d
       is_valid = false;
    }
 
-   if( krowM[rows] != nnzs )
+   if( krowM[rows] != static_cast<int>(nnzs) )
    {
       std::cerr << "CSR invalid - rowPrt[rows] = " << krowM[rows] << " != #nonzeros = " << nnzs << std::endl;
       is_valid = false;
@@ -407,7 +405,7 @@ bool isValidCSR( std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<d
       is_valid = false;
    }
 
-   for( int i = 0; i < nnzs; i++ )
+   for( size_t i = 0; i < nnzs; i++ )
    {
       if( jcolM[i] < 0 )
       {
@@ -415,7 +413,7 @@ bool isValidCSR( std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<d
          is_valid = false;
       }
 
-      if( jcolM[i] >= cols )
+      if( jcolM[i] >= static_cast<int>(cols) )
       {
          std::cerr << "CSR invalid - cols[" << i << "] = " << jcolM[i] << " >= n_cols = " << cols << std::endl;
          is_valid = false;
@@ -428,13 +426,13 @@ bool isValidCSR( std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<d
 template <>
 void PyomoReader::convertStringToValue<int>(int& value, const std::string& string) const
 {
-   value = std::atoi(string.c_str());
+   value = std::stoi(string);
 }
 
 template <>
 void PyomoReader::convertStringToValue<double>(double& value, const std::string& string) const
 {
-   value = std::atof(string.c_str());
+   value = std::stof(string);
 }
 
 bool PyomoReader::readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int cols, unsigned int nnzs,
@@ -452,7 +450,7 @@ bool PyomoReader::readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, s
    return success;
 }
 
-bool PyomoReader::checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id) const
+bool PyomoReader::checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id)
 {
    if( !success )
       std::cerr << "Error while reading " << type << " " << name << " in block " << block_id << "\n";
