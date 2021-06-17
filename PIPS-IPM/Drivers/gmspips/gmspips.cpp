@@ -1,5 +1,3 @@
-#if defined(GMS_PIPS)
-
 #include "PIPSIPMppInterface.hpp"
 #include "DistributedInputTree.h"
 
@@ -7,19 +5,15 @@
 #include "PreprocessType.h"
 #include "MehrotraStrategyType.h"
 
-#endif
-#if defined(GMS_MPI)
-
 #include "mpi.h"
 
-#endif
-
+#include "pipsdef.h"
 #include "gmspipsio.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cassert>
 #include <cstring>
-
 #include <iostream>
 
 extern "C" typedef int (* FNNZ)(void* user_data, int id, int* nnz);
@@ -31,12 +25,11 @@ extern "C" typedef int (* FVEC)(void* user_data, int id, double* vec, int len);
 
 extern "C" {
 
-static int gmsRank = 0;
-static int size = 1;
+static int gms_rank = 0;
 static bool allGDX = false;
 static char fileName[256];
 static char GDXDirectory[256];
-static char* pGDXDirectory = NULL;
+static char* pGDXDirectory{};
 static int numBlocks = 0;
 FILE* fLog;
 
@@ -44,7 +37,7 @@ FILE* fLog;
 if (!blocks[blk])                                                                 \
 {                                                                                 \
    int rc;                                                                        \
-   fprintf(fLog,"Block %d read on gmsRank %d\n", blk, gmsRank);                   \
+   fprintf(fLog,"Block %d read on gms_rank %d\n", blk, gms_rank);                   \
    blocks[blk] = (GMSPIPSBlockData_t*) malloc(sizeof(GMSPIPSBlockData_t));        \
    if ( !allGDX )                                                                 \
    {                                                                              \
@@ -55,7 +48,7 @@ if (!blocks[blk])                                                               
    }                                                                              \
    else                                                                           \
       rc = readBlock(numBlocks,blk,0,1,fileName,pGDXDirectory,blocks[blk]);       \
-   if (rc) {fprintf(fLog,"Block %d read on gmsRank %d failed rc=%d\n", blk, gmsRank, rc); return rc;} \
+   if (rc) {fprintf(fLog,"Block %d read on gms_rank %d failed rc=%d\n", blk, gms_rank, rc); return rc;} \
 }
 
 #define nCB(nType)                                                   \
@@ -181,7 +174,6 @@ int fmatQ(void* user_data, int id, int* krowM, int*, double*) {
 
 }
 
-#if defined(GMS_PIPS)
 static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve, bool& printsol, bool& hierarchical, const char* paramname) {
    if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0)
       scaler_type = ScalerType::SCALER_EQUI_STOCH;
@@ -199,22 +191,17 @@ static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve,
       hierarchical = true;
 }
 
-#endif
 int main(int argc, char** argv) {
 
-#if defined(GMS_MPI)
    MPI_Init(&argc, &argv);
    MPI_Barrier(MPI_COMM_WORLD);
 
    const double t0 = MPI_Wtime();
-#endif
 
    initGMSPIPSIO();
 
    GMSPIPSBlockData_t** blocks;
-#if defined(GMS_PIPS)
    ScalerType scaler_type = ScalerType::SCALER_NONE;
-#endif
 
    bool primal_dual_step_length = false;
    bool presolve = false;
@@ -235,29 +222,23 @@ int main(int argc, char** argv) {
       pGDXDirectory = &GDXDirectory[0];
    }
 
-#if defined(GMS_PIPS)
    for (int i = 5; i <= argc; i++)
       setParams(scaler_type, primal_dual_step_length, presolve, printsol, hierarchical, argv[i - 1]);
-#endif
 
    blocks = (GMSPIPSBlockData_t**) calloc(numBlocks, sizeof(GMSPIPSBlockData_t*));
 
    FNNZ fsni = &fsizeni;
    FNNZ fsmA = &fsizemA;
    FNNZ fsmC = &fsizemC;
-#if defined(LINKCONSTR)
    FNNZ fsmBL = &fsizemBL;
    FNNZ fsmDL = &fsizemDL;
-#endif
    FNNZ fnnzQ = &fnonzeroQ;
    FNNZ fnnzA = &fnonzeroA;
    FNNZ fnnzB = &fnonzeroB;
    FNNZ fnnzC = &fnonzeroC;
    FNNZ fnnzD = &fnonzeroD;
-#if defined(LINKCONSTR)
    FNNZ fnnzBL = &fnonzeroBL;
    FNNZ fnnzDL = &fnonzeroDL;
-#endif
    FVEC fc = &fvecc;
    FVEC fxlow = &fvecxlow;
    FVEC fixlow = &fvecixlow;
@@ -268,117 +249,76 @@ int main(int argc, char** argv) {
    FVEC ficlow = &fveciclow;
    FVEC fcupp = &fveccupp;
    FVEC ficupp = &fvecicupp;
-#if defined(LINKCONSTR)
    FVEC fbL = &fvecbL;
    FVEC fdlow = &fvecdlow;
    FVEC fidlow = &fvecidlow;
    FVEC fdupp = &fvecdupp;
    FVEC fidupp = &fvecidupp;
-#endif
 
    FMAT fA = &fmatA;
    FMAT fB = &fmatB;
    FMAT fC = &fmatC;
    FMAT fD = &fmatD;
-#if defined(LINKCONSTR)
    FMAT fBL = &fmatBL;
    FMAT fDL = &fmatDL;
-#endif
    FMAT fQ = &fmatQ;
 
-#if defined(GMS_PIPS)
    //build the problem tree
-   DistributedInputTree::DistributedInputNode data(blocks, 0,
-#if defined(LINKCONSTR)
+   DistributedInputTree::DistributedInputNode root_data(blocks, 0,
          fsni, fsmA, fsmBL, fsmC, fsmDL,
-#else
-         fsni, fsmA, fsmC,
-#endif
          fQ, fnnzQ, fc, fA, fnnzA, fB, fnnzB,
-#if defined(LINKCONSTR)
          fBL, fnnzBL,
-#endif
          fb,
-#if defined(LINKCONSTR)
          fbL,
-#endif
          fC, fnnzC, fD, fnnzD,
-#if defined(LINKCONSTR)
          fDL, fnnzDL,
-#endif
          fclow, ficlow, fcupp, ficupp,
-#if defined(LINKCONSTR)
          fdlow, fidlow, fdupp, fidupp,
-#endif
          fxlow, fixlow, fxupp, fixupp, false);
-   auto* root = new DistributedInputTree(data);
-#endif
+   std::unique_ptr<DistributedInputTree> root = std::make_unique<DistributedInputTree>(root_data);
    for (int blk = 1; blk < numBlocks; blk++) {
-
-#if defined(GMS_PIPS)
       DistributedInputTree::DistributedInputNode data(blocks, blk,
-#if defined(LINKCONSTR)
             fsni, fsmA, fsmBL, fsmC, fsmDL,
-#else
-            fsni, fsmA, fsmC,
-#endif
             fQ, fnnzQ, fc, fA, fnnzA, fB, fnnzB,
-#if defined(LINKCONSTR)
             fBL, fnnzBL,
-#endif
             fb,
-#if defined(LINKCONSTR)
             fbL,
-#endif
             fC, fnnzC, fD, fnnzD,
-#if defined(LINKCONSTR)
             fDL, fnnzDL,
-#endif
             fclow, ficlow, fcupp, ficupp,
-#if defined(LINKCONSTR)
             fdlow, fidlow, fdupp, fidupp,
-#endif
             fxlow, fixlow, fxupp, fixupp, false);
 
       root->AddChild(new DistributedInputTree(data));
-#endif
    }
 
-#if defined(GMS_MPI)
-   MPI_Comm_rank(MPI_COMM_WORLD, &gmsRank);
-   MPI_Comm_size(MPI_COMM_WORLD, &size);
+   gms_rank = PIPS_MPIgetRank();
+   const int size = PIPS_MPIgetSize();
 
    char fbuf[256];
 #if defined (GMS_LOG)
-   sprintf(fbuf,"log%d.txt", gmsRank);
+   sprintf(fbuf,"log%d.txt", gms_rank);
 #else
    sprintf(fbuf, "/dev/null");
 #endif
    fLog = fopen(fbuf, "w+");
-   fprintf(fLog, "PIPS Log for gmsRank %d\n", gmsRank);
-#endif
-   if (gmsRank == 0)
-#if defined(LINKCONSTR)
-      std::cout << "Using version with linking constraint.\n";
-#else
-   std::cout << "Using version without linking constraint.\n";
-#endif
-   if (gmsRank == 0)
+   fprintf(fLog, "PIPS Log for gms_rank %d\n", gms_rank);
+
+   if (gms_rank == 0)
       std::cout << "Using a total of " << size << " MPI processes.\n";
 
 
-#if defined(GMS_PIPS)
    if (hierarchical) {
-      if (gmsRank == 0)
+      if (gms_rank == 0)
          std::cout << "Using Hierarchical approach\n";
       pipsipmpp_options::activate_hierarchial_approach();
    }
 
    pipsipmpp_options::set_int_parameter("OUTER_SOLVE", 2);
-   if (gmsRank == 0)
+   if (gms_rank == 0)
       std::cout << "Using outer BICGSTAB\n";
 
-   if (gmsRank == 0 && pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE") == 2)
+   if (gms_rank == 0 && pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE") == 2)
       std::cout << "Using inner BICGSTAB\n";
 
    std::vector<double> primalSolVec;
@@ -390,15 +330,15 @@ int main(int argc, char** argv) {
    std::vector<double> ineqValues;
 
    pipsipmpp_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", !primal_dual_step_length);
-   if (primal_dual_step_length && gmsRank == 0) {
+   if (primal_dual_step_length && gms_rank == 0) {
       std::cout << "Different steplengths in primal and dual direction are used.\n";
    }
 
    // create the PIPS-IPM++ interface
-   PIPSIPMppInterface pipsIpm(root, primal_dual_step_length ? MehrotraStrategyType::PRIMAL_DUAL : MehrotraStrategyType::PRIMAL, MPI_COMM_WORLD, scaler_type,
+   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? MehrotraStrategyType::PRIMAL_DUAL : MehrotraStrategyType::PRIMAL, MPI_COMM_WORLD, scaler_type,
          presolve ? PresolverType::PRESOLVER_STOCH : PresolverType::PRESOLVER_NONE);
 
-   if (gmsRank == 0) {
+   if (gms_rank == 0) {
       std::cout << "PIPSIPMppInterface created\n";
       std::cout << "solving...\n";
    }
@@ -410,6 +350,7 @@ int main(int argc, char** argv) {
    if (presolve) {
       pipsIpm.postsolveComputedSolution();
    }
+
    if (printsol) {
       primalSolVec = pipsIpm.gatherPrimalSolution();
       dualSolEqVec = pipsIpm.gatherDualSolutionEq();
@@ -420,13 +361,11 @@ int main(int argc, char** argv) {
    }
 
 
-   if (gmsRank == 0)
+   if (gms_rank == 0)
       std::cout << "solving finished. \n ---Objective value: " << objective << "\n";
 
-   if (printsol && gmsRank == 0) {
-      int rc;
-
-      rc = writeSolution(fileName, primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(), objective, &primalSolVec[0], &dualSolVarBounds[0],
+   if (printsol && gms_rank == 0) {
+      const int rc = writeSolution(fileName, primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(), objective, &primalSolVec[0], &dualSolVarBounds[0],
             &eqValues[0], &ineqValues[0], &dualSolEqVec[0], &dualSolIneqVec[0], pGDXDirectory);
       if (0 == rc)
          std::cout << "Solution written to " << fileName << "_sol.gdx\n";
@@ -436,11 +375,6 @@ int main(int argc, char** argv) {
          std::cout << "Other error writing solution: rc=" << rc << "\n";
    }
 
-   // free memory
-   delete root;
-
-#endif
-
 
    for (int blk = 0; blk < numBlocks; blk++) {
       freeBlock(blocks[blk]);
@@ -448,15 +382,13 @@ int main(int argc, char** argv) {
    }
    free(blocks);
 
-#if defined(GMS_MPI)
    MPI_Barrier(MPI_COMM_WORLD);
    const double t1 = MPI_Wtime();
 
-   if (gmsRank == 0)
+   if (gms_rank == 0)
       std::cout << "---total time (in sec.): " << t1 - t0 << "\n";
 
    MPI_Finalize();
-#endif
    fclose(fLog);
 
    return 0;
