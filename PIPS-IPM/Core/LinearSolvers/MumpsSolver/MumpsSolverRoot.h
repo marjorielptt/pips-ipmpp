@@ -8,12 +8,10 @@
 #ifndef PIPS_IPM_CORE_LINEARSOLVERS_MUMPSSOLVER_MUMPSSOLVERROOT_H_
 #define PIPS_IPM_CORE_LINEARSOLVERS_MUMPSSOLVER_MUMPSSOLVERROOT_H_
 
-#include "dmumps_c.h"
-
 #include "mpi.h"
 #include "MumpsSolverBase.h"
-#include "SparseSymMatrix.h"
-#include "OoqpVector.h"
+#include "SparseSymmetricMatrix.h"
+#include "Vector.hpp"
 #include "pipsport.h"
 
 
@@ -22,22 +20,22 @@
 
 class MumpsSolverRoot : public MumpsSolverBase {
 
- public:
-  MumpsSolverRoot( SparseSymMatrix * sgm, bool solve_in_parallel );
-  MumpsSolverRoot( MPI_Comm mpiComm, SparseSymMatrix * sgm, bool solve_in_parallel );
+public:
+   MumpsSolverRoot(const SparseSymmetricMatrix* sgm, bool solve_in_parallel);
+   MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix* sgm, bool solve_in_parallel);
 
-  ~MumpsSolverRoot();
+   ~MumpsSolverRoot() = default;
 
-  void matrixRebuild( DoubleMatrix& matrixNew ) override;
-  void matrixChanged() override;
+   void matrixRebuild( AbstractMatrix& matrixNew) override;
+   void matrixChanged() override;
 
-  using DoubleLinearSolver::solve;
-  void solve( OoqpVector& rhs ) override;
+   using DoubleLinearSolver::solve;
+   void solve(Vector<double>& rhs) override;
 
- private:
-  /* indicated wether every process solves or only rank 0 */
-  const bool solve_in_parallel;
-  void factorize();
+private:
+   /* indicated whether every process solves or only rank 0 */
+   const bool solve_in_parallel;
+   void factorize();
 };
 
 

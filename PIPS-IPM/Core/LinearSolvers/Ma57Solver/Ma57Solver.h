@@ -5,13 +5,10 @@
 #ifndef MA57LINSYS_H
 #define MA57LINSYS_H
 
-#include "pipsport.h"
-
-#include "DoubleLinearSolver.h"
-#include "SparseSymMatrixHandle.h"
-#include "SparseStorageHandle.h"
-#include "OoqpVectorHandle.h"
-#include "SparseStorage.h"
+#include "../DoubleLinearSolver.h"
+#include "../../LinearAlgebra/Dense/SimpleVector.hpp"
+#include "../../LinearAlgebra/Sparse/SparseSymmetricMatrix.h"
+#include "../../LinearAlgebra/Dense/DenseMatrix.h"
 
 #include <vector>
 
@@ -24,33 +21,25 @@
 #endif
 #endif
 
-extern "C"
-{
-   void FNAME(ma57id)( double cntl[],  int icntl[] );
+extern "C" {
+void FNAME(ma57id)(double cntl[], int icntl[]);
 
-   void FNAME(ma57ad)( const int* n, const int* ne, int irn[],
-      int jcn[], const int* lkeep, int keep[], int iwork[], int icntl[], int info[], double rinfo[] );
+void
+FNAME(ma57ad)(const int* n, const int* ne, int irn[], int jcn[], const int* lkeep, int keep[], int iwork[], int icntl[], int info[], double rinfo[]);
 
-   void FNAME(ma57bd)( const int* n, const int * ne, const double a[],
-      double fact[], const int* lfact, int ifact[],
-      const int* lifact, const int* lkeep, const int keep[],
-      int work[], int * icntl, double cntl[], int info[], double rinfo[] );
+void FNAME(ma57bd)(const int* n, const int* ne, const double a[], double fact[], const int* lfact, int ifact[], const int* lifact, const int* lkeep,
+      const int keep[], int work[], int* icntl, double cntl[], int info[], double rinfo[]);
 
-   void FNAME(ma57cd)( const int* job, const int* n, const double fact[],
-      const int* lfact, const int ifact[], const int * lifact,
-      const int* nrhs, double rhs[], const int* lrhs,
-      double w[], const int * lw, int iw1[], int icntl[], int info[] );
+void FNAME(ma57cd)(const int* job, const int* n, const double fact[], const int* lfact, const int ifact[], const int* lifact, const int* nrhs,
+      double rhs[], const int* lrhs, double w[], const int* lw, int iw1[], int icntl[], int info[]);
 
-   void FNAME(ma57dd)( const int* job, const int * n, const int* ne,
-      const double a[], const int irn[], const int jcn[],
-      const double fact[],  const int* lfact, const int ifact[],
-      const int* lifact, const double rhs[], double x[],
-      double resid[], double w[], int iw[], int icntl[], double cntl[], int info[], double rinfo[] );
+void
+FNAME(ma57dd)(const int* job, const int* n, const int* ne, const double a[], const int irn[], const int jcn[], const double fact[], const int* lfact,
+      const int ifact[], const int* lifact, const double rhs[], double x[], double resid[], double w[], int iw[], int icntl[], double cntl[],
+      int info[], double rinfo[]);
 
-   void FNAME(ma57ed)( const int* n, int* ic, int keep[],
-      const double fact[], const int* lfact, double* newfac,
-      const int* lnew, const int ifact[], const int* lifact,
-      int newifc[], const int* linew, int* info );
+void FNAME(ma57ed)(const int* n, int* ic, int keep[], const double fact[], const int* lfact, double* newfac, const int* lnew, const int ifact[],
+      const int* lifact, int newifc[], const int* linew, int* info);
 }
 
 /** implements the linear solver class using the HSL MA57 solver
@@ -60,7 +49,7 @@ extern "C"
 class Ma57Solver : public DoubleLinearSolver {
 
 protected:
-   SparseStorageHandle mat_storage;
+   const SparseStorage* mat_storage;
 
    /** control structures MA57 */
    std::vector<int> icntl = std::vector<int>(20);
@@ -69,12 +58,13 @@ protected:
    std::vector<double> rinfo = std::vector<double>(20);
 
    /** precision aimed for with iterative refinement */
-   const double precision = 1e-6;
+   const double precision = 1e-5;
 
    const int max_tries = 4;
-   const int n_iterative_refinement = 5;
+   const int n_iterative_refinement = 2;
 
-   const int ooqp_print_level_warnings = 10000;
+   const int ooqp_print_level_warnings = 1000;
+   bool print{false};
 
    /** the Threshold Pivoting parameter may need to be increased during
     * the algorithm if poor precision is obtained from the linear
@@ -120,9 +110,9 @@ protected:
    std::vector<int> iworkn;
    std::vector<double> dworkn;
 
-  /** amounts by which to increase allocated factorization space when
-   * inadequate space is detected. ipessimism is for array "iw",
-   * rpessimism is for the array "fact". */
+   /** amounts by which to increase allocated factorization space when
+    * inadequate space is detected. ipessimism is for array "iw",
+    * rpessimism is for the array "fact". */
    double ipessimism = 3.0;
    double rpessimism = 3.0;
 
@@ -150,40 +140,41 @@ protected:
     *  larger pivots. Smaller values preserve sparsity at the cost of
     *  using smaller pivots.
     */
-   double thresholdPivoting() const { return cntl[0]; }
-   void setThresholdPivoting( double piv  ) { cntl[0] = piv; }
+   [[nodiscard]] double thresholdPivoting() const { return cntl[0]; }
+   void setThresholdPivoting(double piv) { cntl[0] = piv; }
 
    /** the "small pivot" parameter, stored as pivtol in the common
     * block ma27td. The factorization will not accept a pivot whose
     * absolute value is less than this parameter as a 1x1 pivot or as
     * the off-diagonal in a 2x2 pivot.  */
-   double getSmallPivot() const { return cntl[1]; }
-   void setSmallPivot( double tol ) { cntl[1] = tol; }
+   [[nodiscard]] double getSmallPivot() const { return cntl[1]; }
+   void setSmallPivot(double tol) { cntl[1] = tol; }
 
-   int minimumRealWorkspace() const { return info[4]; }
-   int minimumIntWorkspace() const { return info[5]; }
+   [[nodiscard]] int minimumRealWorkspace() const { return info[4]; }
+   [[nodiscard]] int minimumIntWorkspace() const { return info[5]; }
 
    void init();
    bool checkErrorsAndReact();
 
-   void copyMatrixElements ( std::vector<double>& afact, int lfact ) const;
-   void getIndices( std::vector<int>& irowM, std::vector<int>& jcolM ) const;
+   void getIndices(std::vector<int>& irowM, std::vector<int>& jcolM) const;
 
 public:
-   Ma57Solver( const SparseSymMatrix * sgm, const std::string& name = "leaf" );
+   explicit Ma57Solver(const SparseSymmetricMatrix& sgm, std::string name = "leaf");
 
    ~Ma57Solver() override = default;
 
    using DoubleLinearSolver::solve;
-   void solve( OoqpVector& rhs ) override;
-   void solve( int nrhss, double* rhss, int* ) override;
-   void solve( GenMatrix& rhs) override;
+   void solve(Vector<double>& rhs) override;
+   void solve(int nrhss, double* rhss, int*) override;
+   void solve(GeneralMatrix& rhs) override;
 
-   void diagonalChanged( int idiag, int extent ) override;
+   void diagonalChanged(int idiag, int extent) override;
    void matrixChanged() override;
 
- protected:
-   void solve(int solveType, OoqpVector& rhs);
+   [[nodiscard]] bool reports_inertia() const override { return true; };
+   [[nodiscard]] std::tuple<unsigned int, unsigned int, unsigned int> get_inertia() const override;
+protected:
+   void solve(int solveType, Vector<double>& rhs);
 //   int* new_iworkn(int dim);
 //   double* new_dworkn(int dim);
 };

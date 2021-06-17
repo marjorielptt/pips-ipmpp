@@ -7,39 +7,27 @@
 
 
 #include "MumpsSolverRoot.h"
-#include "SimpleVector.h"
+#include "SimpleVector.hpp"
 #include <stdlib.h>
 
-
-MumpsSolverRoot::MumpsSolverRoot( MPI_Comm mpiComm, SparseSymMatrix * sgm, bool solve_in_parallel)
- : MumpsSolverBase(mpiComm, mpiComm, sgm), solve_in_parallel( solve_in_parallel )
-{
-   if( solve_in_parallel )
-   {
-      assert( false && "TODO : MUMPS NOT AVAILABLE FOR HIERARCHICAL APPROACH !! ");
+MumpsSolverRoot::MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix* sgm, bool solve_in_parallel) : MumpsSolverBase(mpiComm, mpiComm, sgm),
+      solve_in_parallel(solve_in_parallel) {
+   if (solve_in_parallel) {
+      assert(false && "TODO : MUMPS NOT AVAILABLE FOR HIERARCHICAL APPROACH !! ");
       MPI_Abort(MPI_COMM_WORLD, -1);
    }
 
    assert(rankMumps == rankPips);
 }
 
-
-MumpsSolverRoot::MumpsSolverRoot( SparseSymMatrix * sgm, bool solve_in_parallel )
- : MumpsSolverBase(sgm), solve_in_parallel(solve_in_parallel)
-{
+MumpsSolverRoot::MumpsSolverRoot(const SparseSymmetricMatrix* sgm, bool solve_in_parallel) : MumpsSolverBase(sgm), solve_in_parallel(solve_in_parallel) {
 }
 
-MumpsSolverRoot::~MumpsSolverRoot()
-{
-}
-
-void
-MumpsSolverRoot::matrixRebuild( DoubleMatrix& matrixNew )
-{
-   if( mpiCommMumps == MPI_COMM_NULL )
+void MumpsSolverRoot::matrixRebuild(AbstractMatrix& matrixNew) {
+   if (mpiCommMumps == MPI_COMM_NULL)
       return;
 
-   Msys = &dynamic_cast<SparseSymMatrix&>(matrixNew);
+   Msys = &dynamic_cast<SparseSymmetricMatrix&>(matrixNew);
    assert(n == Msys->size());
 
    delete[] tripletIrn;
@@ -49,29 +37,20 @@ MumpsSolverRoot::matrixRebuild( DoubleMatrix& matrixNew )
    tripletJcn = nullptr;
    tripletA = nullptr;
 
-   if( rankPips == 0 )
-   {
-      assert(Msys->getStorageRef().fortranIndexed());
-
-      // todo!
-#if 1
-      Msys->getStorageRef().fortran2c();
-      Msys->getSparseTriplet_c2fortran(tripletIrn, tripletJcn, tripletA);
-#else
+   if (Msys->getStorageRef().fortranIndexed()) {
       Msys->getSparseTriplet_fortran2fortran(tripletIrn, tripletJcn, tripletA);
-#endif
+   } else {
+      Msys->getSparseTriplet_c2fortran(tripletIrn, tripletJcn, tripletA);
    }
 
    this->factorize();
 }
 
 
-void
-MumpsSolverRoot::matrixChanged()
-{
+void MumpsSolverRoot::matrixChanged() {
    PIPSdebugMessage("matrix changed \n");
 
-   if( mpiCommMumps == MPI_COMM_NULL )
+   if (mpiCommMumps == MPI_COMM_NULL)
       return;
 
    assert(Msys);
@@ -97,9 +76,7 @@ MumpsSolverRoot::matrixChanged()
    this->factorize();
 }
 
-void
-MumpsSolverRoot::factorize()
-{
+void MumpsSolverRoot::factorize() {
    mumps->n = n;
    mumps->nnz = Msys->numberOfNonZeros();
    mumps->irn = tripletIrn;
@@ -143,17 +120,15 @@ MumpsSolverRoot::factorize()
    processMumpsResultFactor(starttime);
 }
 
-void
-MumpsSolverRoot::solve(OoqpVector& rhs)
-{
+void MumpsSolverRoot::solve(Vector<double>& rhs) {
    PIPSdebugMessage("MUMPS solver: solve (single rhs) \n");
 
-   SimpleVector& sv = dynamic_cast<SimpleVector &>(rhs);
+   SimpleVector<double>& sv = dynamic_cast<SimpleVector<double>&>(rhs);
 
-   if( mpiCommMumps != MPI_COMM_NULL )
-   {
+   if (mpiCommMumps != MPI_COMM_NULL) {
       assert(n == rhs.length());
-      int sizeMPI; MPI_Comm_size(mpiCommPips, &sizeMPI);
+      int sizeMPI;
+      MPI_Comm_size(mpiCommPips, &sizeMPI);
 
       mumps->nrhs = 1;
       mumps->lrhs = n;
@@ -162,7 +137,7 @@ MumpsSolverRoot::solve(OoqpVector& rhs)
       // todo try sparse also for single rhs?
       MumpsSolverBase::solve(sv.elements());
 
-      if( sizeMPI > 0 )
+      if (sizeMPI > 0)
          MPI_Bcast(sv.elements(), n, MPI_DOUBLE, 0, mpiCommPips);
    }
 }

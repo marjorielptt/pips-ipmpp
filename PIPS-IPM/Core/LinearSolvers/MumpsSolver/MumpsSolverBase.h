@@ -8,15 +8,15 @@
 #ifndef PIPS_IPM_CORE_LINEARSOLVERS_MUMPSSOLVER_MUMPSSOLVERBASE_H_
 #define PIPS_IPM_CORE_LINEARSOLVERS_MUMPSSOLVER_MUMPSSOLVERBASE_H_
 
-#include "dmumps_c.h"
 #include "mpi.h"
 
 #include "DoubleLinearSolver.h"
-#include "SparseSymMatrix.h"
-#include "OoqpVector.h"
+#include "SparseSymmetricMatrix.h"
+#include "Vector.hpp"
 #include "pipsport.h"
+#include "dmumps_c.h"
 
-enum MumpsVerbosity{verb_mute, verb_standard, verb_high};
+enum MumpsVerbosity { verb_mute, verb_standard, verb_high };
 
 #define ICNTL(I) icntl[(I)-1] // macro s.t. indices match documentation
 #define INFOG(I) infog[(I)-1]
@@ -27,50 +27,56 @@ enum MumpsVerbosity{verb_mute, verb_standard, verb_high};
 
 class MumpsSolverBase : public DoubleLinearSolver {
 
- public:
-  MumpsSolverBase( const SparseSymMatrix * sgm );
-  MumpsSolverBase( MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c, const SparseSymMatrix * sgm );
+public:
+   explicit MumpsSolverBase(const SparseSymmetricMatrix* sgm);
+   MumpsSolverBase(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c, const SparseSymmetricMatrix* sgm);
 
-  ~MumpsSolverBase();
+   ~MumpsSolverBase() override;
 
-  void diagonalChanged( int idiag, int extent ) override;
-  void matrixChanged() override = 0;
+   void diagonalChanged(int idiag, int extent) override;
+   void matrixChanged() override = 0;
 
-  using DoubleLinearSolver::solve;
-  void solve( OoqpVector& rhs ) override;
+   using DoubleLinearSolver::solve;
+   void solve(Vector<double>& rhs) override;
 
-  static constexpr MumpsVerbosity defaultVerbosity = verb_mute;
+   static constexpr MumpsVerbosity defaultVerbosity = verb_mute;
 //  static constexpr MumpsVerbosity defaultVerbosity = verb_standard;
 
-  static constexpr unsigned defaultMaxNiterRefinments = 5;
-  static constexpr int maxNreallocs = 5;
+   static constexpr unsigned defaultMaxNiterRefinments = 5;
+   static constexpr int maxNreallocs = 5;
 
- protected:
+   bool reports_inertia() const override { return false; };
+   std::tuple<unsigned int, unsigned int, unsigned int> get_inertia() const override {
+      assert(false && "TODO : implement");
+      return {0, 0, 0};
+   };
 
-  void setUpMpiData(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c);
-  void setUpMumps();
-  void processMumpsResultAnalysis(double starttime);
-  void processMumpsResultFactor(double starttime);
-  void processMumpsResultSolve(double starttime);
+protected:
 
-  void solve(double* vec);
+   void setUpMpiData(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c);
+   void setUpMumps();
+   void processMumpsResultAnalysis(double starttime);
+   void processMumpsResultFactor(double starttime);
+   void processMumpsResultSolve(double starttime);
 
-  long long n;
-  MumpsVerbosity verbosity;
-  unsigned maxNiterRefinments;
-  MPI_Comm mpiCommPips, mpiCommMumps;
+   void solve(double* vec);
 
-  int rankMumps, rankPips;
+   long long n{0};
+   MumpsVerbosity verbosity;
+   unsigned maxNiterRefinments{0};
+   MPI_Comm mpiCommPips, mpiCommMumps;
 
-  DMUMPS_STRUC_C* mumps;
-  const SparseSymMatrix* Msys;
+   int rankMumps{-1};
+   int rankPips{-1};
 
-  // matrix pointer in triplet format
-  int* tripletIrn;
-  int* tripletJcn;
-  double* tripletA;
+   DMUMPS_STRUC_C* mumps{};
+   const SparseSymmetricMatrix* Msys{};
+
+   // matrix pointer in triplet format
+   int* tripletIrn{};
+   int* tripletJcn{};
+   double* tripletA{};
 };
-
 
 
 #endif /* PIPS_IPM_CORE_LINEARSOLVERS_MUMPSSOLVER_MUMPSSOLVERBASE_H_ */
