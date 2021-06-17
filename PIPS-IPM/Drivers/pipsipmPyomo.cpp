@@ -18,425 +18,6 @@
 #include <numeric>
 #include <string>
 
-extern "C" typedef int (*FNNZ)(void* user_data, int id, int* nnz);
-/* Row-major format */
-extern "C" typedef int (*FMAT)(void* user_data, int id, int* krowM, int* jcolM, double* M);
-
-extern "C" typedef int (*FVEC)(void* user_data, int id, double* vec, int len);
-
-/** Problem parameters and data */
-class ProbData
-{
-public: //data
-  int nScenarios;
-
-public: //methods
-  explicit ProbData(int nScenarios)
-  {
-     this->nScenarios = nScenarios;
-  };
-
-//  ~ProbData();
-};
-
-static int my_rank = 0;
-
-static std::string file_name;
-static std::ofstream logfile;
-static int n_scenarios;
-static const PyomoReader* reader;
-
-static std::vector<PyomoBlock> blocks(n_scenarios + 1);
-
-extern "C" {
-
-void checkAndAlloc(int block_id)
-{
-   assert( 0 <= block_id && block_id <= n_scenarios );
-
-   if( blocks.at(block_id).isDummyBlock() )
-   {
-      if( my_rank == 0 )
-         logfile << "Start reading block " << block_id << " on rank " << my_rank << "\n";
-
-      const bool success = reader->readBlockInOrder(blocks[block_id], file_name, block_id);
-      if (!success)
-      {
-         if( my_rank == 0 )
-            logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
-         std::cerr << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
-         std::cerr << "Aborting ...\n";
-
-         PIPS_MPIabortFatal(MPI_COMM_WORLD, "Could not read problem properly", "pipsipmPyomo.cpp", "checkAndAlloc");
-      }
-      else
-         if( my_rank == 0 )
-            logfile << "Reading of block " << block_id << " on rank " << my_rank << " successful\n";
-
-      if(!success)
-         assert(false);
-   }
-};
-
-/* callbacks for problem sizes m rows and n columns */
-int n_cols(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.n_coli;
-   return 0;
-}
-
-int m_eq(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.mA;
-   return 0;
-}
-
-int m_ineq(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.mC;
-   return 0;
-}
-
-int m_eq_link(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.mBL;
-   return 0;
-}
-
-int m_ineq_link(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.mDL;
-   return 0;
-}
-
-/* callbacks for non-zeros in matrices - stage1 is linking variables stage two is non-linking vars */
-int nnz_mat_eq_stage1(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.nnzA;
-   return 0;
-}
-
-
-int nnz_mat_ineq_stage1(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.nnzC;
-   return 0;
-}
-
-int nnz_mat_eq_stage2(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.nnzB;
-   return 0;
-}
-
-
-int nnz_mat_ineq_stage2(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.nnzD;
-   return 0;
-}
-
-int nnz_mat_eq_link(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.nnzBL;
-   return 0;
-}
-
-int nnz_mat_ineq_link(void*, int id, int* nnz)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   *nnz = block.nnzDL;
-   return 0;
-}
-
-/* callbacks for vectors b, xlow, xupp, ixlow, ixupp, clow, cupp, iclow, icupp, obj */
-int vec_b(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.b.begin(), block.b.end(), vec);
-   return 0;
-}
-
-int vec_b_link(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.bL.begin(), block.bL.end(), vec);
-   return 0;
-}
-
-int vec_cupp(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.cupp.begin(), block.cupp.end(), vec);
-   return 0;
-}
-
-int vec_cupp_link(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.dupp.begin(), block.dupp.end(), vec);
-   return 0;
-}
-
-int vec_icupp(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.icupp.begin(), block.icupp.end(), vec);
-   return 0;
-}
-
-int vec_icupp_link(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.idupp.begin(), block.idupp.end(), vec);
-   return 0;
-}
-
-int vec_clow(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.clow.begin(), block.clow.end(), vec);
-   return 0;
-}
-
-int vec_clow_link(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.dlow.begin(), block.dlow.end(), vec);
-   return 0;
-}
-
-int vec_iclow(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.iclow.begin(), block.iclow.end(), vec);
-   return 0;
-}
-
-int vec_iclow_link(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.idlow.begin(), block.idlow.end(), vec);
-   return 0;
-}
-
-int vec_obj(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.c.begin(), block.c.end(), vec);
-   return 0;
-}
-
-int vec_xlow(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.xlow.begin(), block.xlow.end(), vec);
-   return 0;
-}
-
-int vec_ixlow(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios );
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.ixlow.begin(), block.ixlow.end(), vec);
-   return 0;
-}
-
-int vec_xupp(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios );
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.xupp.begin(), block.xupp.end(), vec);
-   return 0;
-}
-
-int vec_ixupp(void*, int id, double* vec, int)
-{
-   assert(0 <= id && id <= n_scenarios );
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.ixupp.begin(), block.ixupp.end(), vec);
-   return 0;
-}
-
-/* callbacks for matrices */
-int mat_eq_stage1(void*, int id, int* krowM, int* jcolM, double* M)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.ciA.begin(), block.ciA.end(), jcolM);
-   std::copy(block.valA.begin(), block.valA.end(), M);
-   std::copy(block.rmA.begin(), block.rmA.end(), krowM);
-   return 0;
-}
-
-int mat_eq_link(void*, int id, int* krowM, int* jcolM, double* M)
-{
-   assert(0 <= id && id <= n_scenarios);
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.rmBL.begin(), block.rmBL.end(), krowM);
-   std::copy(block.ciBL.begin(), block.ciBL.end(), jcolM);
-   std::copy(block.valBL.begin(), block.valBL.end(), M);
-   return 0;
-}
-
-int mat_eq_stage2(void*, int id, int* krowM, int* jcolM, double* M)
-{
-   assert( 0 <= id && id <= n_scenarios );
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.rmB.begin(), block.rmB.end(), krowM);
-   std::copy(block.ciB.begin(), block.ciB.end(), jcolM);
-   std::copy(block.valB.begin(), block.valB.end(), M);
-   return 0;
-}
-
-int mat_ineq_stage1(void*, int id, int* krowM, int* jcolM, double* M)
-{
-   assert( 0 <= id && id <= n_scenarios );
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.rmC.begin(), block.rmC.end(), krowM);
-   std::copy(block.ciC.begin(), block.ciC.end(), jcolM);
-   std::copy(block.valC.begin(), block.valC.end(), M);
-   return 0;
-}
-
-int mat_ineq_link(void*, int id, int* krowM, int* jcolM, double* M)
-{
-   assert( 0 <= id && id <= n_scenarios );
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.rmDL.begin(), block.rmDL.end(), krowM);
-   std::copy(block.ciDL.begin(), block.ciDL.end(), jcolM);
-   std::copy(block.valDL.begin(), block.valDL.end(), M);
-    return 0;
-}
-
-int mat_ineq_stage2(void*, int id, int* krowM, int* jcolM, double* M)
-{
-   assert( 0 <= id && id <= n_scenarios );
-   checkAndAlloc(id);
-   const PyomoBlock& block = blocks.at(id);
-
-   std::copy(block.rmD.begin(), block.rmD.end(), krowM);
-   std::copy(block.ciD.begin(), block.ciD.end(), jcolM);
-   std::copy(block.valD.begin(), block.valD.end(), M);
-   return 0;
-}
-
-
-/* dummy callbacks for empty vec/nnz/mat */
-int nnz_all_zero(void*, int, int* nnz)
-{
-   *nnz = 0;
-   return 0;
-}
-
-int vec_all_zero(void*, int, double* vec, int len)
-{
-   std::fill(vec, vec + len, 0.0);
-   return 0;
-}
-
-int mat_all_zero(void*, int, int*, int*, double*)
-{
-    return 0;
-}
-
-} /* extern C */
-
 static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve, bool& printsol, bool& hierarchical, const char* paramname)
 {
    if( strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0 )
@@ -455,7 +36,7 @@ static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve,
       hierarchical = true;
 }
 
-static void writeSolutionXML(PIPSIPMppInterface& ipm_interface)
+static void writeSolutionXML(PIPSIPMppInterface& ipm_interface, size_t n_blocks)
 {
     /// get objective
    const double objective = ipm_interface.getObjective();
@@ -485,13 +66,13 @@ static void writeSolutionXML(PIPSIPMppInterface& ipm_interface)
    std::vector<double> slacks_vars_up = ipm_interface.gatherSlacksVarsUp();
    std::vector<double> slacks_vars_low = ipm_interface.gatherSlacksVarsLow();
 
-   std::vector<unsigned int> col_block_lengths(n_scenarios + 1);
-   std::vector<unsigned int> rowA_block_lengths(n_scenarios + 2);
-   std::vector<unsigned int> rowC_block_lengths(n_scenarios + 2);
+   std::vector<unsigned int> col_block_lengths(n_blocks);
+   std::vector<unsigned int> rowA_block_lengths(n_blocks + 1);
+   std::vector<unsigned int> rowC_block_lengths(n_blocks + 1);
    ipm_interface.allgatherBlocksizes(col_block_lengths, rowA_block_lengths, rowC_block_lengths);
 
    /// write solution
-   if( my_rank == 0 )
+   if(PIPS_MPIgetRank() == 0 )
    {
       assert( std::accumulate(col_block_lengths.begin(), col_block_lengths.end(), decltype(col_block_lengths)::value_type(0)) == x_vals.size() );
       assert( std::accumulate(rowA_block_lengths.begin(), rowA_block_lengths.end(), decltype(rowA_block_lengths)::value_type(0)) == eq_duals.size() );
@@ -572,7 +153,7 @@ static void writeSolutionXML(PIPSIPMppInterface& ipm_interface)
       for( unsigned int block = 0; block < rowA_block_lengths.size(); ++block )
       {
          /* 0 to n block */
-         if( block != static_cast<unsigned int>(n_scenarios) + 1 )
+         if(block != n_blocks)
          {
             for( unsigned int i = 0; i < rowA_block_lengths[block]; ++i )
             {
@@ -597,7 +178,7 @@ static void writeSolutionXML(PIPSIPMppInterface& ipm_interface)
       for( unsigned int block = 0; block < rowC_block_lengths.size(); ++block )
       {
          /* 0 to n block */
-         if( block != static_cast<unsigned int>(n_scenarios) + 1 )
+         if(block != n_blocks)
          {
             for( unsigned int i = 0; i < rowC_block_lengths[block]; ++i )
             {
@@ -668,12 +249,9 @@ static void writeSolutionXML(PIPSIPMppInterface& ipm_interface)
 int main(int argc, char ** argv)
 {
    MPI_Init(&argc, &argv);
-   my_rank = PIPS_MPIgetRank();
+   const int my_rank = PIPS_MPIgetRank();
 
    const double t0 = MPI_Wtime();
-
-   if( my_rank == 0 )
-      logfile.open("pyomo_read_log.txt", std::ios_base::out);
 
    /* initialize parameters */
    ScalerType scaler_type = ScalerType::SCALER_NONE;
@@ -689,117 +267,15 @@ int main(int argc, char ** argv)
       exit(1);
    }
 
-   n_scenarios = atoi(argv[1]);
-   file_name = argv[2];
+   size_t n_blocks = atoi(argv[1]) + 1;
+   const std::string file_name{argv[2]};
 
    for( int i = 4; i <= argc; i++ )
       setParams(scaler_type, primal_dual_step_length, presolve, printsol, hierarchical, argv[i - 1]);
 
-   reader = new PyomoReader(n_scenarios);
-   ProbData probData(n_scenarios);
-   blocks.resize(n_scenarios + 1);
-   std::fill(blocks.begin(), blocks.end(), PyomoBlock() );
+   PyomoReader reader(file_name, n_blocks);
 
-   // set callbacks
-   /* problem dimensions */
-   FNNZ nCall = &n_cols;
-   FNNZ myCall = &m_eq;
-   FNNZ mzCall = &m_ineq;
-   FNNZ mylCall = &m_eq_link;
-   FNNZ mzlCall = &m_ineq_link;
-
-   /* non-zeros */
-   FNNZ fnnzQ = &nnz_all_zero;
-   FNNZ fnnzA = &nnz_mat_eq_stage1;
-   FNNZ fnnzB = &nnz_mat_eq_stage2;
-
-   FNNZ fnnzC = &nnz_mat_ineq_stage1;
-   FNNZ fnnzD = &nnz_mat_ineq_stage2;
-
-   /* vectors */
-
-   /* objective */
-   FVEC fc = &vec_obj;
-
-   /* rhs equalities */
-   FVEC fb = &vec_b;
-
-   /* upper lower bound inequalities */
-   FVEC fclow = &vec_clow;
-   FVEC ficlow = &vec_iclow;
-
-   FVEC fcupp = &vec_cupp;
-   FVEC ficupp = &vec_icupp;
-
-   /* bounds variables */
-   FVEC fxlow = &vec_xlow;
-   FVEC fixlow = &vec_ixlow;
-
-   FVEC fxupp = &vec_xupp;
-   FVEC fixupp = &vec_ixupp;
-
-   /* matrices */
-   FMAT fQ = &mat_all_zero;
-   FMAT fA = &mat_eq_stage1;
-   FMAT fB = &mat_eq_stage2;
-   FMAT fC = &mat_ineq_stage1;
-   FMAT fD = &mat_ineq_stage2;
-
-   /* linking parts of everything */
-   /* non-zeros */
-   FNNZ fnnzBl = &nnz_mat_eq_link;
-   FNNZ fnnzDl = &nnz_mat_ineq_link;
-
-   /* vectors */
-
-   /* rhs equalities */
-   FVEC fbl = &vec_b_link;
-
-   /* upper lower bound inequalities */
-   FVEC fdllow = &vec_clow_link;
-   FVEC fidllow = &vec_iclow_link;
-
-   FVEC fdlupp = &vec_cupp_link;
-   FVEC fidlupp = &vec_icupp_link;
-
-   /* matrices */
-   FMAT fBl = &mat_eq_link;
-   FMAT fDl = &mat_ineq_link;
-
-   //build the problem tree
-   std::unique_ptr<DistributedInputTree::DistributedInputNode> data_root = std::make_unique<DistributedInputTree::DistributedInputNode>(&probData, 0,
-                   nCall, myCall, mylCall, mzCall, mzlCall,
-                   fQ, fnnzQ, fc,
-                   fA, fnnzA,
-                   fB, fnnzB,
-                   fBl, fnnzBl,
-                   fb, fbl,
-                   fC, fnnzC,
-                   fD, fnnzD,
-                   fDl, fnnzDl,
-                   fclow, ficlow, fcupp, ficupp,
-                   fdllow, fidllow, fdlupp, fidlupp,
-                   fxlow, fixlow, fxupp, fixupp, false );
-
-   std::unique_ptr<DistributedInputTree> root = std::make_unique<DistributedInputTree>(std::move(data_root));
-
-   for (int id = 1; id <= n_scenarios; id++) {
-      std::unique_ptr<DistributedInputTree::DistributedInputNode> data_child = std::make_unique<DistributedInputTree::DistributedInputNode>(&probData, id,
-                nCall, myCall, mylCall, mzCall, mzlCall,
-                fQ, fnnzQ, fc,
-                fA, fnnzA,
-                fB, fnnzB,
-                fBl, fnnzBl,
-                fb, fbl,
-                fC, fnnzC,
-                fD, fnnzD,
-                fDl, fnnzDl,
-                fclow, ficlow, fcupp, ficupp,
-                fdllow, fidllow, fdlupp, fidlupp,
-                fxlow, fixlow, fxupp, fixupp, false);
-
-      root->add_child(std::make_unique<DistributedInputTree>(std::move(data_child)));
-   }
+   std::unique_ptr<DistributedInputTree> root = reader.read_problem();
 
    MPI_Barrier(MPI_COMM_WORLD);
    if( my_rank == 0 )
@@ -828,7 +304,6 @@ int main(int argc, char ** argv)
 
    if( my_rank == 0 ) {
       std::cout << "PIPSIpmInterface created\n";
-      logfile.close();
    }
 
    if( my_rank == 0 )
@@ -846,10 +321,8 @@ int main(int argc, char ** argv)
    }
 
    if( printsol )
-      writeSolutionXML(pipsIpm);
+      writeSolutionXML(pipsIpm, n_blocks);
 
-
-   delete reader;
    // todo : free all blocks in the blocks vector
    MPI_Finalize();
 

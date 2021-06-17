@@ -3,14 +3,18 @@
 
 #include <string>
 #include <vector>
+#include <limits>
+#include <fstream>
+
+#include "pips_reader.h"
 
 struct PyomoBlock
 {
    // todo default dummy costructor
 
    /* put all necessary data here */
-   int n_blocks;          /**< total number of blocks */
-   int block_id = -10;    /**< id of block */
+   size_t n_blocks;       /**< total number of blocks */
+   size_t block_id = std::numeric_limits<size_t>::max(); /**< id of block */
 
    /* Counts */
    int n_col0;            /**< number of variables in block 0 */
@@ -76,27 +80,34 @@ struct PyomoBlock
 
    [[nodiscard]] bool isDummyBlock() const
    {
-      return block_id == -10;
+      return block_id == std::numeric_limits<size_t>::max();
    }
    ;
 };
 
 // TODO: let also other methods read blocks somehow?
-class PyomoReader
+class PyomoReader : pips_reader
 {
 private:
-   const int n_scenarios;
+   std::ofstream logfile;
+
+   std::vector<PyomoBlock> blocks;
    const std::string file_ending;
 
 public:
-   explicit PyomoReader(int n_scenarios, std::string  file_ending = ".txt");
+   PyomoReader(const std::string& file_name, size_t n_blocks, std::string file_ending = ".txt");
+   ~PyomoReader() override;
+
+   std::unique_ptr<DistributedInputTree> read_problem() override;
+
+   void check_and_alloc(size_t id);
+private:
 
    /* reads in one block of id previously written to a file filename by the pyomo pips interface (on the pyomo side) */
-   bool readBlock(PyomoBlock& block, const std::string& filename, int id) const;
-   bool readBlockInOrder(PyomoBlock& block, const std::string& filename, int id) const;
+   bool readBlock(PyomoBlock& block, const std::string& filename, size_t id) const;
+   bool readBlockInOrder(PyomoBlock& block, const std::string& filename, size_t id) const;
 
-private:
-   [[nodiscard]] static bool checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id) ;
+   [[nodiscard]] static bool checkSuccessRead( bool success, const std::string& type, const std::string&& name, size_t block_id) ;
 
    bool readCounts(PyomoBlock& block, std::ifstream& file) const;
    bool readCountsInOrder(PyomoBlock& block, std::ifstream& file) const;

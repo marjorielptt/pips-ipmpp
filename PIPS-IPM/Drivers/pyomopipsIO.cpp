@@ -1,19 +1,536 @@
 #include "pyomopipsIO.h"
+#include "DistributedInputTree.h"
 
 #include <cassert>
-#include <sstream>
 #include <fstream>
 #include <iostream>
 #include <algorithm>
 #include <utility>
 
-PyomoReader::PyomoReader(int n_scenarios, std::string file_ending) :
-   n_scenarios(n_scenarios), file_ending(std::move(file_ending))
-{}
+extern "C" typedef int (*FNNZ)(void*, int id, int* nnz);
+/* Row-major format */
+extern "C" typedef int (*FMAT)(void*, int id, int* krowM, int* jcolM, double* M);
 
-bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filename, int id) const
+extern "C" typedef int (*FVEC)(void*, int id, double* vec, int len);
+
+PyomoReader* global_reader{};
+size_t global_n_blocks;
+const std::vector<PyomoBlock>* global_blocks;
+
+extern "C" {
+
+/* callbacks for problem sizes m rows and n columns */
+int n_cols(void*, int id, int* nnz)
 {
-   assert( 0 <= id && id <= n_scenarios);
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.n_coli;
+   return 0;
+}
+
+int m_eq(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.mA;
+   return 0;
+}
+
+int m_ineq(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.mC;
+   return 0;
+}
+
+int m_eq_link(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.mBL;
+   return 0;
+}
+
+int m_ineq_link(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.mDL;
+   return 0;
+}
+
+/* callbacks for non-zeros in matrices - stage1 is linking variables stage two is non-linking vars */
+int nnz_mat_eq_stage1(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.nnzA;
+   return 0;
+}
+
+
+int nnz_mat_ineq_stage1(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.nnzC;
+   return 0;
+}
+
+int nnz_mat_eq_stage2(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.nnzB;
+   return 0;
+}
+
+
+int nnz_mat_ineq_stage2(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.nnzD;
+   return 0;
+}
+
+int nnz_mat_eq_link(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.nnzBL;
+   return 0;
+}
+
+int nnz_mat_ineq_link(void*, int id, int* nnz)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   *nnz = block.nnzDL;
+   return 0;
+}
+
+/* callbacks for vectors b, xlow, xupp, ixlow, ixupp, clow, cupp, iclow, icupp, obj */
+int vec_b(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.b.begin(), block.b.end(), vec);
+   return 0;
+}
+
+int vec_b_link(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.bL.begin(), block.bL.end(), vec);
+   return 0;
+}
+
+int vec_cupp(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.cupp.begin(), block.cupp.end(), vec);
+   return 0;
+}
+
+int vec_cupp_link(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.dupp.begin(), block.dupp.end(), vec);
+   return 0;
+}
+
+int vec_icupp(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.icupp.begin(), block.icupp.end(), vec);
+   return 0;
+}
+
+int vec_icupp_link(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.idupp.begin(), block.idupp.end(), vec);
+   return 0;
+}
+
+int vec_clow(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.clow.begin(), block.clow.end(), vec);
+   return 0;
+}
+
+int vec_clow_link(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.dlow.begin(), block.dlow.end(), vec);
+   return 0;
+}
+
+int vec_iclow(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.iclow.begin(), block.iclow.end(), vec);
+   return 0;
+}
+
+int vec_iclow_link(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.idlow.begin(), block.idlow.end(), vec);
+   return 0;
+}
+
+int vec_obj(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.c.begin(), block.c.end(), vec);
+   return 0;
+}
+
+int vec_xlow(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.xlow.begin(), block.xlow.end(), vec);
+   return 0;
+}
+
+int vec_ixlow(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks) );
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.ixlow.begin(), block.ixlow.end(), vec);
+   return 0;
+}
+
+int vec_xupp(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks) );
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.xupp.begin(), block.xupp.end(), vec);
+   return 0;
+}
+
+int vec_ixupp(void*, int id, double* vec, int)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks) );
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.ixupp.begin(), block.ixupp.end(), vec);
+   return 0;
+}
+
+/* callbacks for matrices */
+int mat_eq_stage1(void*, int id, int* krowM, int* jcolM, double* M)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.ciA.begin(), block.ciA.end(), jcolM);
+   std::copy(block.valA.begin(), block.valA.end(), M);
+   std::copy(block.rmA.begin(), block.rmA.end(), krowM);
+   return 0;
+}
+
+int mat_eq_link(void*, int id, int* krowM, int* jcolM, double* M)
+{
+   assert(0 <= id && id < static_cast<int>(global_n_blocks));
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.rmBL.begin(), block.rmBL.end(), krowM);
+   std::copy(block.ciBL.begin(), block.ciBL.end(), jcolM);
+   std::copy(block.valBL.begin(), block.valBL.end(), M);
+   return 0;
+}
+
+int mat_eq_stage2(void*, int id, int* krowM, int* jcolM, double* M)
+{
+   assert( 0 <= id && id < static_cast<int>(global_n_blocks) );
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.rmB.begin(), block.rmB.end(), krowM);
+   std::copy(block.ciB.begin(), block.ciB.end(), jcolM);
+   std::copy(block.valB.begin(), block.valB.end(), M);
+   return 0;
+}
+
+int mat_ineq_stage1(void*, int id, int* krowM, int* jcolM, double* M)
+{
+   assert( 0 <= id && id < static_cast<int>(global_n_blocks) );
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.rmC.begin(), block.rmC.end(), krowM);
+   std::copy(block.ciC.begin(), block.ciC.end(), jcolM);
+   std::copy(block.valC.begin(), block.valC.end(), M);
+   return 0;
+}
+
+int mat_ineq_link(void*, int id, int* krowM, int* jcolM, double* M)
+{
+   assert( 0 <= id && id < static_cast<int>(global_n_blocks) );
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.rmDL.begin(), block.rmDL.end(), krowM);
+   std::copy(block.ciDL.begin(), block.ciDL.end(), jcolM);
+   std::copy(block.valDL.begin(), block.valDL.end(), M);
+   return 0;
+}
+
+int mat_ineq_stage2(void*, int id, int* krowM, int* jcolM, double* M)
+{
+   assert( 0 <= id && id < static_cast<int>(global_n_blocks) );
+   global_reader->check_and_alloc(id);
+   const PyomoBlock& block = global_blocks->at(id);
+
+   std::copy(block.rmD.begin(), block.rmD.end(), krowM);
+   std::copy(block.ciD.begin(), block.ciD.end(), jcolM);
+   std::copy(block.valD.begin(), block.valD.end(), M);
+   return 0;
+}
+
+/* dummy callbacks for empty vec/nnz/mat */
+int nnz_all_zero(void*, int, int* nnz)
+{
+   *nnz = 0;
+   return 0;
+}
+
+int vec_all_zero(void*, int, double* vec, int len)
+{
+   std::fill(vec, vec + len, 0.0);
+   return 0;
+}
+
+int mat_all_zero(void*, int, int*, int*, double*)
+{
+   return 0;
+}
+
+} /* extern C */
+
+
+PyomoReader::PyomoReader(const std::string& file_name, size_t n_blocks, std::string file_ending) : pips_reader(file_name, n_blocks),
+   file_ending(std::move(file_ending))
+{
+   ::global_blocks = &blocks;
+   ::global_n_blocks = n_blocks;
+   ::global_reader = this;
+   if( my_rank == 0 )
+      logfile.open("pyomo_read_log.txt", std::ios_base::out);
+}
+
+PyomoReader::~PyomoReader() {
+   logfile.close();
+}
+
+std::unique_ptr<DistributedInputTree> PyomoReader::read_problem() {
+   this->blocks.resize(n_blocks);
+   std::fill(blocks.begin(), blocks.end(), PyomoBlock());
+
+   // set callbacks
+   /* problem dimensions */
+   FNNZ nCall = &n_cols;
+   FNNZ myCall = &m_eq;
+   FNNZ mzCall = &m_ineq;
+   FNNZ mylCall = &m_eq_link;
+   FNNZ mzlCall = &m_ineq_link;
+
+   /* non-zeros */
+   FNNZ fnnzQ = &nnz_all_zero;
+   FNNZ fnnzA = &nnz_mat_eq_stage1;
+   FNNZ fnnzB = &nnz_mat_eq_stage2;
+
+   FNNZ fnnzC = &nnz_mat_ineq_stage1;
+   FNNZ fnnzD = &nnz_mat_ineq_stage2;
+
+   /* vectors */
+
+   /* objective */
+   FVEC fc = &vec_obj;
+
+   /* rhs equalities */
+   FVEC fb = &vec_b;
+
+   /* upper lower bound inequalities */
+   FVEC fclow = &vec_clow;
+   FVEC ficlow = &vec_iclow;
+
+   FVEC fcupp = &vec_cupp;
+   FVEC ficupp = &vec_icupp;
+
+   /* bounds variables */
+   FVEC fxlow = &vec_xlow;
+   FVEC fixlow = &vec_ixlow;
+
+   FVEC fxupp = &vec_xupp;
+   FVEC fixupp = &vec_ixupp;
+
+   /* matrices */
+   FMAT fQ = &mat_all_zero;
+   FMAT fA = &mat_eq_stage1;
+   FMAT fB = &mat_eq_stage2;
+   FMAT fC = &mat_ineq_stage1;
+   FMAT fD = &mat_ineq_stage2;
+
+   /* linking parts of everything */
+   /* non-zeros */
+   FNNZ fnnzBl = &nnz_mat_eq_link;
+   FNNZ fnnzDl = &nnz_mat_ineq_link;
+
+   /* vectors */
+
+   /* rhs equalities */
+   FVEC fbl = &vec_b_link;
+
+   /* upper lower bound inequalities */
+   FVEC fdllow = &vec_clow_link;
+   FVEC fidllow = &vec_iclow_link;
+
+   FVEC fdlupp = &vec_cupp_link;
+   FVEC fidlupp = &vec_icupp_link;
+
+   /* matrices */
+   FMAT fBl = &mat_eq_link;
+   FMAT fDl = &mat_ineq_link;
+
+   //build the problem tree
+   std::unique_ptr<DistributedInputTree::DistributedInputNode> data_root = std::make_unique<DistributedInputTree::DistributedInputNode>(
+      nullptr, 0,
+      nCall, myCall, mylCall, mzCall, mzlCall,
+      fQ, fnnzQ, fc,
+      fA, fnnzA,
+      fB, fnnzB,
+      fBl, fnnzBl,
+      fb, fbl,
+      fC, fnnzC,
+      fD, fnnzD,
+      fDl, fnnzDl,
+      fclow, ficlow, fcupp, ficupp,
+      fdllow, fidllow, fdlupp, fidlupp,
+      fxlow, fixlow, fxupp, fixupp, false );
+
+   std::unique_ptr<DistributedInputTree> root = std::make_unique<DistributedInputTree>(std::move(data_root));
+
+   for (size_t id = 1; id < n_blocks; id++) {
+      std::unique_ptr<DistributedInputTree::DistributedInputNode> data_child = std::make_unique<DistributedInputTree::DistributedInputNode>(
+         nullptr, id,
+         nCall, myCall, mylCall, mzCall, mzlCall,
+         fQ, fnnzQ, fc,
+         fA, fnnzA,
+         fB, fnnzB,
+         fBl, fnnzBl,
+         fb, fbl,
+         fC, fnnzC,
+         fD, fnnzD,
+         fDl, fnnzDl,
+         fclow, ficlow, fcupp, ficupp,
+         fdllow, fidllow, fdlupp, fidlupp,
+         fxlow, fixlow, fxupp, fixupp, false);
+
+      root->add_child(std::make_unique<DistributedInputTree>(std::move(data_child)));
+   }
+
+   return root;
+}
+
+void PyomoReader::check_and_alloc(size_t block_id)
+{
+   assert(block_id < n_blocks);
+
+   if( this->blocks.at(block_id).isDummyBlock() )
+   {
+      if( my_rank == 0 )
+         logfile << "Start reading block " << block_id << " on rank " << my_rank << "\n";
+
+      const bool success = readBlockInOrder(blocks[block_id], path_to_problem, block_id);
+      if (!success)
+      {
+         if( my_rank == 0 )
+            logfile << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
+         std::cerr << "Reading of block " << block_id << " on rank " << my_rank << " failed\n";
+         std::cerr << "Aborting ...\n";
+
+         PIPS_MPIabortFatal(MPI_COMM_WORLD, "Could not read problem properly", "pipsipmPyomo.cpp", "check_and_alloc");
+      } else {
+         if(my_rank == 0)
+            logfile << "Reading of block " << block_id << " on rank " << my_rank << " successful\n";
+      }
+   }
+};
+
+
+bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filename, size_t id) const
+{
+   assert(id < n_blocks);
    const std::string filename_block = filename + std::to_string(id) + file_ending;
 
    std::ifstream ifile;
@@ -25,7 +542,7 @@ bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filenam
       return false;
    }
 
-   block.n_blocks = n_scenarios + 1;
+   block.n_blocks = n_blocks;
    block.block_id = id;
 
    if( !checkSuccessRead( readCountsInOrder(block, ifile), "counts", "", id) )
@@ -45,9 +562,9 @@ bool PyomoReader::readBlockInOrder(PyomoBlock& block, const std::string& filenam
    return true;
 }
 
-bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int id) const
+bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, size_t id) const
 {
-   assert( 0 <= id && id <= n_scenarios);
+   assert(id < n_blocks);
 
    const std::string filename_block = filename + std::to_string(id) + file_ending;
 
@@ -60,7 +577,7 @@ bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int 
       return false;
    }
 
-   block.n_blocks = n_scenarios + 1; // TODO maybe n_scenarios + 1?
+   block.n_blocks = n_blocks;
    block.block_id = id;
 
    if( !checkSuccessRead( readCounts(block, ifile), "counts", "", id) )
@@ -78,7 +595,7 @@ bool PyomoReader::readBlock(PyomoBlock& block, const std::string& filename, int 
 bool PyomoReader::readCounts(PyomoBlock& block, std::ifstream& file) const
 {
    const std::string type = "constant";
-   const int block_id = block.block_id;
+   const size_t block_id = block.block_id;
 
    bool success = true;
 
@@ -116,7 +633,7 @@ bool PyomoReader::readCounts(PyomoBlock& block, std::ifstream& file) const
 bool PyomoReader::readCountsInOrder(PyomoBlock& block, std::ifstream& file) const
 {
    const std::string type = "constant";
-   const int block_id = block.block_id;
+   const size_t block_id = block.block_id;
 
    bool success = true;
 
@@ -161,7 +678,7 @@ bool PyomoReader::readVectors(PyomoBlock& block, std::ifstream& file) const
    const std::string type = "vector";
    const std::string separator = " ";
 
-   const int block_id = block.block_id;
+   const size_t block_id = block.block_id;
    const int len_col = (block.block_id == 0) ? block.n_col0 : block.n_coli;
 
    success = success && checkSuccessRead( readVector<double>(block.c, len_col, file, "obj", separator), type, "obj", block_id);
@@ -195,7 +712,7 @@ bool PyomoReader::readVectorsInOrder(PyomoBlock& block, std::ifstream& file) con
    const std::string type = "vector";
    const std::string separator = " ";
 
-   const int block_id = block.block_id;
+   const size_t block_id = block.block_id;
    const int len_col = (block.block_id == 0) ? block.n_col0 : block.n_coli;
 
    success = success && checkSuccessRead( readVector<double>(block.b, block.mA, file, "b", separator, false), type, "b", block_id);
@@ -228,7 +745,7 @@ bool PyomoReader::readVectorsInOrder(PyomoBlock& block, std::ifstream& file) con
 bool PyomoReader::readMatrices(PyomoBlock& block, std::ifstream& file) const
 {
    const std::string type = "matrix";
-   const int block_id = block.block_id;
+   const size_t block_id = block.block_id;
    const int nA = block.n_col0;
    const int nB = block.n_coli;
 
@@ -256,7 +773,7 @@ bool PyomoReader::readMatrices(PyomoBlock& block, std::ifstream& file) const
 bool PyomoReader::readMatricesInOrder(PyomoBlock& block, std::ifstream& file) const
 {
    const std::string type = "matrix";
-   const int block_id = block.block_id;
+   const size_t block_id = block.block_id;
    const int nA = block.n_col0;
    const int nB = block.n_coli;
 
@@ -450,7 +967,7 @@ bool PyomoReader::readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, s
    return success;
 }
 
-bool PyomoReader::checkSuccessRead( bool success, const std::string& type, const std::string&& name, int block_id)
+bool PyomoReader::checkSuccessRead( bool success, const std::string& type, const std::string&& name, size_t block_id)
 {
    if( !success )
       std::cerr << "Error while reading " << type << " " << name << " in block " << block_id << "\n";
