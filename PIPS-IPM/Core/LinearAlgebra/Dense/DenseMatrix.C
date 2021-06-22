@@ -6,7 +6,7 @@
 #include <cassert>
 #include "DenseMatrix.h"
 #include "OoqpBlas.h"
-#include "SimpleVector.h"
+#include "SimpleVector.hpp"
 #include "DoubleMatrixTypes.h"
 #include "SparseMatrix.h"
 
@@ -37,6 +37,12 @@ void DenseMatrix::atPutZeros(int row, int col, int rowExtent, int colExtent) {
 void DenseMatrix::putZeros() {
    mStorage->putZeros();
 }
+
+void DenseMatrix::sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const {
+   assert(result.length() == mStorage->n_rows());
+   mStorage->sum_transform_rows(result, transform);
+}
+
 
 void DenseMatrix::putSparseTriple(const int irow[], int len, const int jcol[], const double A[], int& info) {
    mStorage->putSparseTriple(irow, len, jcol, A, info);

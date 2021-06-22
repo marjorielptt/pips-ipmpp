@@ -11,11 +11,10 @@ add_library(pips-ipmpp STATIC
         Options/Options.C
         Options/PIPSIPMppOptions.C
 
-        Problems/DistributedFactory.C
-        Problems/DistributedQP.cpp
-        Problems/Problem.C
-        Problems/QP.cpp
-        Problems/StochResourcesMonitor.C
+        Problems/DistributedFactory.cpp
+        Problems/DistributedProblem.cpp
+        Problems/Problem.cpp
+        Problems/StochResourcesMonitor.cpp
 
         Readers/Distributed/DistributedInputTree.C
         Readers/Distributed/DistributedTree.C
@@ -25,7 +24,7 @@ add_library(pips-ipmpp STATIC
         Utilities/pipschecks.C
         Utilities/hash.C
         Utilities/sort.cpp
-        LinearAlgebra/Distributed/DistributedMatrixUtilities.cpp)
+        )
 
 target_include_directories(pips-ipmpp
     PRIVATE

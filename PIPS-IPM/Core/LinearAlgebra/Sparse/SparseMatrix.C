@@ -5,7 +5,7 @@
 #include "SparseMatrix.h"
 #include "SparseStorage.h"
 #include <cassert>
-#include "SimpleVector.h"
+#include "SimpleVector.hpp"
 #include "DoubleMatrixTypes.h"
 #include <limits>
 #include "SparseSymmetricMatrix.h"
@@ -487,6 +487,13 @@ void SparseMatrix::addNnzPerCol(Vector<int>& nnzVec, int begin_cols, int end_col
       assert(end_cols <= m_Mt->mStorage->m);
       m_Mt->mStorage->addNnzPerRow(vec.elements(), begin_cols, end_cols);
    }
+}
+
+void SparseMatrix::sum_transform_rows(Vector<double>& result_, const std::function<double(const double&)>& transform) const {
+   assert(!mStorageDynamic && mStorage);
+   assert(result_.length() == mStorage->n_rows());
+
+   mStorage->sum_transform_rows(result_, transform);
 }
 
 void SparseMatrix::addRowSums(Vector<double>& sumVec) const {

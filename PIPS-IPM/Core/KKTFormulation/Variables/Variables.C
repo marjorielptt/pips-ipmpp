@@ -1,9 +1,9 @@
 #include <iostream>
 #include <utility>
-#include <SimpleVector.h>
+#include <SimpleVector.hpp>
 #include "Variables.h"
 #include "Vector.hpp"
-#include "Problem.h"
+#include "Problem.hpp"
 #include "MpsReader.h"
 
 Variables::Variables(std::unique_ptr<Vector<double>> x_in, std::unique_ptr<Vector<double>> s_in, std::unique_ptr<Vector<double>> y_in, std::unique_ptr<Vector<double>> z_in, std::unique_ptr<Vector<double>> v_in,
@@ -54,6 +54,10 @@ Variables::Variables(const Variables& other)  :
    slack_upper_bound_gap{other.slack_upper_bound_gap->cloneFull()}, slack_upper_bound_gap_dual{other.slack_upper_bound_gap_dual->cloneFull()}
    {}
 
+std::unique_ptr<Variables> Variables::cloneFull() const {
+   return std::make_unique<Variables>(*this);
+}
+
 double Variables::get_average_distance_to_bound_for_converged_vars(const Problem&, double tol) const {
    assert(0 < tol);
 
@@ -81,7 +85,6 @@ void Variables::push_slacks_from_bound(double tol, double amount) {
       slack_upper_bound_gap->pushAwayFromZero(tol, amount, &*icupp);
 }
 
-
 double Variables::mu() const {
    double mu = 0.;
    if (number_complementarity_pairs == 0) {
@@ -98,12 +101,12 @@ double Variables::mu() const {
       if (nxupp > 0)
          mu += primal_upper_bound_gap->dotProductWith(*primal_upper_bound_gap_dual);
 
-      mu /= number_complementarity_pairs;
+      mu /= (double) number_complementarity_pairs;
       return mu;
    }
 }
 
-double Variables::mustep_pd(const Variables& iterate, double alpha_primal, double alpha_dual) {
+double Variables::mustep_pd(const Variables& iterate, double alpha_primal, double alpha_dual) const {
    double mu = 0.;
    if (number_complementarity_pairs == 0) {
       return 0.;
@@ -121,7 +124,7 @@ double Variables::mustep_pd(const Variables& iterate, double alpha_primal, doubl
       if (nxupp > 0) {
          mu += primal_upper_bound_gap->shiftedDotProductWith(alpha_primal, *iterate.primal_upper_bound_gap, *primal_upper_bound_gap_dual, alpha_dual, *iterate.primal_upper_bound_gap_dual);
       }
-      mu /= number_complementarity_pairs;
+      mu /= (double) number_complementarity_pairs;
       return mu;
    }
 }
@@ -372,7 +375,7 @@ void Variables::push_to_interior(double alpha, double beta) {
 }
 
 double Variables::violation() const {
-   double viol = 0.0, cmin = 0.0;
+   double viol = 0., cmin = 0.;
    int iblock;
 
    if (nxlow > 0) {
@@ -586,8 +589,8 @@ void Variables::unscale_solution(Problem* problem) {
 }
 
 void Variables::unscale_bounds(Problem* problem) {
-   auto& sxlow = (SimpleVector<double>&) problem->xlowerBound();
-   auto& sxupp = (SimpleVector<double>&) problem->xupperBound();
+   auto& sxlow = (SimpleVector<double>&) problem->x_lower_bound();
+   auto& sxupp = (SimpleVector<double>&) problem->x_upper_bound();
 
 // l = D * l'
    sxlow.componentMult(problem->scale());
@@ -600,15 +603,15 @@ void Variables::print_solution(MpsReader* reader, Problem* problem, int& iErr) {
    assert(primals->isKindOf(kSimpleVector)); // Otherwise this routine
 
    SimpleVector<double> g(nx);
-   problem->getg(g);
+   problem->get_objective_gradient(g);
    problem->hessian_multiplication(1.0, g, 0.5, *primals);
    double objective = g.dotProductWith(*primals);
 
    auto& sx = dynamic_cast<SimpleVector<double>&>(*this->primals);
-   auto& sxlow = dynamic_cast<SimpleVector<double>&>(problem->xlowerBound());
-   auto& sixlow = dynamic_cast<SimpleVector<double>&>(problem->ixlowerBound());
-   auto& sxupp = dynamic_cast<SimpleVector<double>&>(problem->xupperBound());
-   auto& sixupp = dynamic_cast<SimpleVector<double>&>(problem->ixupperBound());
+   auto& sxlow = dynamic_cast<SimpleVector<double>&>(problem->x_lower_bound());
+   auto& sixlow = dynamic_cast<SimpleVector<double>&>(problem->has_x_lower_bound());
+   auto& sxupp = dynamic_cast<SimpleVector<double>&>(problem->x_upper_bound());
+   auto& sixupp = dynamic_cast<SimpleVector<double>&>(problem->has_x_upper_bound());
    auto& sgamma = dynamic_cast<SimpleVector<double>&>(*this->primal_lower_bound_gap_dual);
    auto& sphi = dynamic_cast<SimpleVector<double>&>(*this->primal_upper_bound_gap_dual);
    auto& sy = dynamic_cast<SimpleVector<double>&>(*this->equality_duals);
@@ -616,10 +619,10 @@ void Variables::print_solution(MpsReader* reader, Problem* problem, int& iErr) {
    auto& slambda = dynamic_cast<SimpleVector<double>&>(*this->slack_lower_bound_gap_dual);
    auto& spi = dynamic_cast<SimpleVector<double>&>(*this->slack_upper_bound_gap_dual);
    auto& sz = dynamic_cast<SimpleVector<double>&>(*this->inequality_duals);
-   auto& sclow = dynamic_cast<SimpleVector<double>&>(problem->slowerBound());
-   auto& siclow = dynamic_cast<SimpleVector<double>&>(problem->islowerBound());
-   auto& scupp = dynamic_cast<SimpleVector<double>&>(problem->supperBound());
-   auto& sicupp = dynamic_cast<SimpleVector<double>&>(problem->isupperBound());
+   auto& sclow = dynamic_cast<SimpleVector<double>&>(problem->s_lower_bound());
+   auto& siclow = dynamic_cast<SimpleVector<double>&>(problem->has_s_lower_bound());
+   auto& scupp = dynamic_cast<SimpleVector<double>&>(problem->s_upper_bound());
+   auto& sicupp = dynamic_cast<SimpleVector<double>&>(problem->has_s_upper_bound());
 
    char* cxupp = new char[nx];
    char* cxlow = new char[nx];
@@ -683,4 +686,47 @@ void Variables::print_solution(MpsReader* reader, Problem* problem, int& iErr) {
 void Variables::print() const {
    std::cout << " Complementary Variables = " << number_complementarity_pairs << std::endl;
    std::cout << "(Cannot tell you more at this level)" << std::endl;
+}
+
+void Variables::print_norms(bool print_bound_gaps_and_duals) const {
+
+   const double primals_infnorm = this->primals->inf_norm();
+   const double slacks_infnorm = this->slacks->inf_norm();
+   const double equality_duals_infnorm = this->equality_duals->inf_norm();
+   const double inequality_duals_infnorm = this->inequality_duals->inf_norm();
+
+   if (PIPS_MPIgetRank() == 0) {
+      std::cout << "Inf norm of x: " << primals_infnorm << "\n";
+      std::cout << "Inf norm of s: " << slacks_infnorm << "\n";
+      std::cout << "Inf norm of eq. duals: " << equality_duals_infnorm << "\n";
+      std::cout << "Inf norm of ineq. duals: " << inequality_duals_infnorm << "\n";
+   }
+
+   if (print_bound_gaps_and_duals) {
+      const double primal_lower_bound_gap_infnorm = primal_lower_bound_gap->inf_norm();
+      const double primal_lower_bound_gap_dual_infnorm = primal_lower_bound_gap_dual->inf_norm();
+
+      const double primal_upper_bound_gap_infnorm = primal_upper_bound_gap->inf_norm();
+      const double primal_upper_bound_gap_dual_infnorm = primal_upper_bound_gap_dual->inf_norm();
+
+      const double slack_lower_bound_gap_infnorm = slack_lower_bound_gap->inf_norm();
+      const double slack_lower_bound_gap_dual_infnorm = slack_lower_bound_gap_dual->inf_norm();
+
+      const double slack_upper_bound_gap_infnorm = slack_upper_bound_gap->inf_norm();
+      const double slack_upper_bound_gap_dual_infnorm = slack_upper_bound_gap_dual->inf_norm();
+
+      if (PIPS_MPIgetRank() == 0) {
+         std::cout << "Inf norm of x lower bound: " << primal_lower_bound_gap_infnorm << "\n";
+         std::cout << "Inf norm of x lower bound dual: " << primal_lower_bound_gap_dual_infnorm << "\n";
+
+         std::cout << "Inf norm of x upper bound: " << primal_upper_bound_gap_infnorm << "\n";
+         std::cout << "Inf norm of x upper bound dual: " << primal_upper_bound_gap_dual_infnorm << "\n";
+
+         std::cout << "Inf norm of s lower bound gap: " << slack_lower_bound_gap_infnorm << "\n";
+         std::cout << "Inf norm of s lower bound gap dual: " << slack_lower_bound_gap_dual_infnorm << "\n";
+
+         std::cout << "Inf norm of s upper bound gap: " << slack_upper_bound_gap_infnorm << "\n";
+         std::cout << "Inf norm of s upper bound gap dual: " << slack_upper_bound_gap_dual_infnorm << "\n";
+      }
+   }
 }

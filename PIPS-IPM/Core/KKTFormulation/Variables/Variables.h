@@ -54,17 +54,17 @@ public:
    std::unique_ptr<Vector<double>> equality_duals;
    std::unique_ptr<Vector<double>> inequality_duals;
 
-   std::unique_ptr<Vector<double>> primal_lower_bound_gap;
-   std::unique_ptr<Vector<double>> primal_lower_bound_gap_dual;
+   std::unique_ptr<Vector<double>> primal_lower_bound_gap; // v
+   std::unique_ptr<Vector<double>> primal_lower_bound_gap_dual; // gamma
 
-   std::unique_ptr<Vector<double>> primal_upper_bound_gap;
-   std::unique_ptr<Vector<double>> primal_upper_bound_gap_dual;
+   std::unique_ptr<Vector<double>> primal_upper_bound_gap; // w
+   std::unique_ptr<Vector<double>> primal_upper_bound_gap_dual; // phi
 
-   std::unique_ptr<Vector<double>> slack_lower_bound_gap;
-   std::unique_ptr<Vector<double>> slack_lower_bound_gap_dual;
+   std::unique_ptr<Vector<double>> slack_lower_bound_gap; // t
+   std::unique_ptr<Vector<double>> slack_lower_bound_gap_dual; // lambda
 
-   std::unique_ptr<Vector<double>> slack_upper_bound_gap;
-   std::unique_ptr<Vector<double>> slack_upper_bound_gap_dual;
+   std::unique_ptr<Vector<double>> slack_upper_bound_gap; // u
+   std::unique_ptr<Vector<double>> slack_upper_bound_gap_dual; // pi
 
    /** constructor in which the data and variable pointers are set to point to the given arguments */
    Variables(std::unique_ptr<Vector<double>> x_in, std::unique_ptr<Vector<double>> s_in, std::unique_ptr<Vector<double>> y_in, std::unique_ptr<Vector<double>> z_in, std::unique_ptr<Vector<double>> v_in,
@@ -74,10 +74,11 @@ public:
 
    Variables(const Variables& vars);
 
+   [[nodiscard]] virtual std::unique_ptr<Variables> cloneFull() const;
    /** computes mu = (t'lambda +u'pi + v'gamma + w'phi)/(mclow+mcupp+nxlow+nxupp) */
    [[nodiscard]] double mu() const;
 
-   double mustep_pd(const Variables& step, double alpha_primal, double alpha_dual);
+   double mustep_pd(const Variables& step, double alpha_primal, double alpha_dual) const;
 
    void saxpy(const Variables& b, double alpha);
    void saxpy_pd(const Variables& b, double alpha_primal, double alpha_dual);
@@ -144,6 +145,7 @@ public:
 
    void print() const;
    void print_solution(MpsReader* reader, Problem* problem, int& iErr);
+   void print_norms(bool print_bound_gaps_and_duals = false) const;
 
    void unscale_solution(Problem* problem);
    void unscale_bounds(Problem* problem);

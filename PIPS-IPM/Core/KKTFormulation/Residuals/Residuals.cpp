@@ -1,6 +1,6 @@
 #include "Residuals.h"
 #include "Variables.h"
-#include "Problem.h"
+#include "Problem.hpp"
 #include "pipsdef.h"
 
 #include <iostream>
@@ -38,6 +38,10 @@ Residuals::Residuals(const Residuals& residuals) : residual_norm{residuals.resid
    rphi{residuals.rphi->cloneFull()},
    rlambda{residuals.rlambda->cloneFull()}, rpi{residuals.rpi->cloneFull()} {}
 
+std::unique_ptr<Residuals> Residuals::cloneFull() const {
+   return std::make_unique<Residuals>(*this);
+}
+
 double compute_inf_norm(const Vector<double>& vec, bool print, std::string&& name) {
    const double infnorm = vec.inf_norm();
 
@@ -59,11 +63,11 @@ void Residuals::evaluate(Problem& problem, Variables& iterate, bool print_residu
 
    this->residual_norm = 0.0;
    this->duality_gap = 0.0;
-   this->primal_objective = problem.objective_value(iterate);
+   this->primal_objective = problem.evaluate_objective(iterate);
    this->dual_objective = 0.0;
 
    /*** rQ = Qx + g - A^T y - C^T z - gamma + phi ***/
-   problem.objective_gradient(iterate, *this->lagrangian_gradient); // Qx + g
+   problem.evaluate_objective_gradient(iterate, *this->lagrangian_gradient); // Qx + g
 
    // contribution calculate x^T (g + Qx) to duality gap */
    this->duality_gap = this->lagrangian_gradient->dotProductWith(*iterate.primals);
@@ -86,7 +90,7 @@ void Residuals::evaluate(Problem& problem, Variables& iterate, bool print_residu
    this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->equality_residuals, print_residuals, "rA"));
 
    // contribution -d^T y to duality gap
-   const double ba_y = problem.bA->dotProductWith(*iterate.equality_duals);
+   const double ba_y = problem.equality_rhs->dotProductWith(*iterate.equality_duals);
    this->duality_gap -= ba_y;
    this->dual_objective += ba_y;
 
@@ -109,12 +113,12 @@ void Residuals::evaluate(Problem& problem, Variables& iterate, bool print_residu
    if (mclow > 0) {
       /*** rt = s - d - t ***/
       this->rt->copyFrom(*iterate.slacks);
-      this->rt->axpy(-1.0, problem.slowerBound());
+      this->rt->axpy(-1.0, problem.s_lower_bound());
       this->rt->selectNonZeros(*iclow);
       this->rt->axpy(-1.0, *iterate.slack_lower_bound_gap);
 
       // contribution - d^T lambda to duality gap
-      const double bl_lambda = problem.bl->dotProductWith(*iterate.slack_lower_bound_gap_dual);
+      const double bl_lambda = problem.inequality_lower_bounds->dotProductWith(*iterate.slack_lower_bound_gap_dual);
       this->duality_gap -= bl_lambda;
       this->dual_objective += bl_lambda;
       this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rt, print_residuals, "rt"));
@@ -123,12 +127,12 @@ void Residuals::evaluate(Problem& problem, Variables& iterate, bool print_residu
    if (mcupp > 0) {
       /*** ru = s - f + u ***/
       this->ru->copyFrom(*iterate.slacks);
-      this->ru->axpy(-1.0, problem.supperBound());
+      this->ru->axpy(-1.0, problem.s_upper_bound());
       this->ru->selectNonZeros(*icupp);
       this->ru->axpy(1.0, *iterate.slack_upper_bound_gap);
 
       // contribution - f^T pi to duality gap
-      const double bu_pi = problem.bu->dotProductWith(*iterate.slack_upper_bound_gap_dual);
+      const double bu_pi = problem.inequality_upper_bounds->dotProductWith(*iterate.slack_upper_bound_gap_dual);
       this->duality_gap += bu_pi;
       this->dual_objective -= bu_pi;
       this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->ru, print_residuals, "ru"));
@@ -137,13 +141,13 @@ void Residuals::evaluate(Problem& problem, Variables& iterate, bool print_residu
    if (nxlow > 0) {
       /*** rv = x - lx - v ***/
       this->rv->copyFrom(*iterate.primals);
-      this->rv->axpy(-1.0, problem.xlowerBound());
+      this->rv->axpy(-1.0, problem.x_lower_bound());
       this->rv->selectNonZeros(*ixlow);
       this->rv->axpy(-1.0, *iterate.primal_lower_bound_gap);
 
       this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rv, print_residuals, "rv"));
       // contribution - lx^T gamma to duality gap
-      const double blx_gamma = problem.blx->dotProductWith(*iterate.primal_lower_bound_gap_dual);
+      const double blx_gamma = problem.primal_lower_bounds->dotProductWith(*iterate.primal_lower_bound_gap_dual);
       this->duality_gap -= blx_gamma;
       this->dual_objective += blx_gamma;
    }
@@ -151,14 +155,14 @@ void Residuals::evaluate(Problem& problem, Variables& iterate, bool print_residu
    if (nxupp > 0) {
       /*** rw = x - ux + w ***/
       this->rw->copyFrom(*iterate.primals);
-      this->rw->axpy(-1.0, problem.xupperBound());
+      this->rw->axpy(-1.0, problem.x_upper_bound());
       this->rw->selectNonZeros(*ixupp);
       this->rw->axpy(1.0, *iterate.primal_upper_bound_gap);
 
       this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rw, print_residuals, "rw"));
 
       // contribution + bu^T phi to duality gap
-      const double bux_phi = problem.bux->dotProductWith(*iterate.primal_upper_bound_gap_dual);
+      const double bux_phi = problem.primal_upper_bounds->dotProductWith(*iterate.primal_upper_bound_gap_dual);
       this->duality_gap += bux_phi;
       this->dual_objective -= bux_phi;
    }
@@ -342,7 +346,7 @@ void Residuals::copy(const Residuals& residuals) {
    rpi->copyFrom(*residuals.rpi);
 }
 
-void Residuals::write_to_stream(std::ostream& out) {
+void Residuals::write_to_stream(std::ostream& out) const {
    /*
    printf("--------------rQ\n");
    rQ->write_to_stream(out);printf("---------------------------\n");
@@ -360,18 +364,22 @@ void Residuals::write_to_stream(std::ostream& out) {
    printf("---------------------------\n");
 }
 
-double Residuals::constraint_violation() {
+double Residuals::constraint_violation() const {
    return equality_residuals->one_norm() + inequality_residuals->one_norm();
 }
 
-double Residuals::optimality_measure(double mu) {
+double Residuals::optimality_measure(/*Problem& problem, Variables& iterate, Scaler& scaler*/) const {
    //return this->lagrangian_gradient->inf_norm();// + mu;
+   //return problem.objective_value(iterate);
    return this->primal_objective;
 }
 
-double Residuals::feasibility_measure(double mu) {
-   //double complementarity = 0.;
-   // compute componentwise products of complementary variables
+double Residuals::feasibility_measure() const {
+   return this->constraint_violation();
+}
+
+//double complementarity = 0.;
+// compute componentwise products of complementary variables
 //   if (mclow > 0) {
 //      SmartPointer<Vector<double> > rt_copy = SmartPointer<Vector<double> >(rt->cloneFull());
 //      rt_copy->componentMult(*rlambda);
@@ -396,5 +404,3 @@ double Residuals::feasibility_measure(double mu) {
 //      rw_copy->addConstant(-mu);
 //      complementarity += rw_copy->onenorm();
 //   }
-   return this->constraint_violation();
-}

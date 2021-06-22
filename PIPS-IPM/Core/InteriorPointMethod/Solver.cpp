@@ -1,10 +1,10 @@
 #include "Solver.hpp"
-#include "Problem.h"
+#include "Problem.hpp"
 #include "Variables.h"
 #include "Residuals.h"
 #include "AbstractLinearSystem.h"
 #include "AbstractOptions.h"
-#include "DistributedFactory.h"
+#include "DistributedFactory.hpp"
 #include <cmath>
 
 double g_iterNumber = 0.;
@@ -15,9 +15,6 @@ int gOuterBiCGIter = 0;
 double gOuterBiCGIterAvg = 0.;
 int gInnerBiCGFails = 0;
 int gInnerBiCGIter = 0;
-
-// gmu is needed by MA57!
-double gmu;
 
 Solver::Solver(DistributedFactory& factory, Problem& problem) : factory(factory), step(factory.make_variables(problem)) {
 }
@@ -37,8 +34,4 @@ void Solver::solve_linear_system(Variables& iterate, Problem& problem, Residuals
    iterate.saxpy(step, 1.);
    double shift = 1e3 + 2 * iterate.violation();
    iterate.shift_bound_variables(shift, shift);
-}
-
-Solver::~Solver() {
-   delete step;
 }

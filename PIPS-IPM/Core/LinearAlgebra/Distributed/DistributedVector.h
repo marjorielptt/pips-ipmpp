@@ -2,14 +2,14 @@
 #define DISTRIBUTEDVECTOR_H
 
 #include "Vector.hpp"
-#include "SimpleVector.h"
+#include "SimpleVector.hpp"
 #include "mpi.h"
 #include <vector>
 #include <memory>
 
 class DistributedTree;
 
-class DistributedQP;
+class DistributedProblem;
 
 enum class VectorType { PRIMAL, DUAL_Y, DUAL_Z };
 
@@ -144,14 +144,18 @@ public:
    virtual void split(const std::vector<unsigned int>& map_blocks_children, const std::vector<MPI_Comm>& child_comms,
          const std::vector<int>& twolinks_start_in_block = std::vector<int>(), int n_links_in_root = -1);
    virtual DistributedVector<T>* raiseBorder(int n_first_to_shave, int n_last_to_shave);
-   virtual void collapseFromHierarchical(const DistributedQP& data_hier, const DistributedTree& tree_hier, VectorType type, bool empty_vec = false);
+   virtual void collapseFromHierarchical(const DistributedProblem& data_hier, const DistributedTree& tree_hier, VectorType type, bool empty_vec = false);
    virtual void appendHierarchicalToThis(SimpleVector<T>* new_vec, SimpleVector<T>* new_vecl, std::vector<std::shared_ptr<DistributedVector<T>>>& new_children,
-         const DistributedTree& tree_hier, const DistributedQP& data_hier, VectorType type, bool empty_vec);
+         const DistributedTree& tree_hier, const DistributedProblem& data_hier, VectorType type, bool empty_vec);
 
    [[nodiscard]] virtual Vector<T>* getLinkingVecNotHierarchicalTop() const;
 
    void pushAwayFromZero(double tol, double amount, const Vector<T>* select) override;
    void getSumCountIfSmall(double tol, double& sum_small, int& n_close, const Vector<T>* select) const override;
+
+   [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, const Vector<T>& bound, const Vector<T>& bound_indicator) const override;
+   [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, double bound, const Vector<T>& bound_indicator) const override;
+
 protected:
    DistributedVector() = default;
 
@@ -269,7 +273,7 @@ public:
    };
 
    void appendHierarchicalToThis(SimpleVector<T>* new_vec, SimpleVector<T>* new_vecl, std::vector<std::shared_ptr<DistributedVector<T>>>& new_children,
-         const DistributedTree& tree_hier, const DistributedQP& data_hier, VectorType type, bool empty_vec) override;
+         const DistributedTree& tree_hier, const DistributedProblem& data_hier, VectorType type, bool empty_vec) override;
 
    Vector<T>* getLinkingVecNotHierarchicalTop() const override {
       assert(false && "Should not end up here");
@@ -280,6 +284,9 @@ public:
    void getSumCountIfSmall(double, double&, int&, const Vector<T>*) const override {};
 
    void pushSmallComplementarityPairs(Vector<T>&, const Vector<T>&, double, double, double) override {};
+
+   [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, const Vector<T>& bound, const Vector<T>& bound_indicator) const override { return 0.;};
+   [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, double bound, const Vector<T>& bound_indicator) const override { return 0.; };
 };
 
 #endif

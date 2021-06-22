@@ -1,6 +1,6 @@
 #include "DistributedVector.h"
 #include "DistributedTree.h"
-#include "DistributedQP.hpp"
+#include "DistributedProblem.hpp"
 #include <cassert>
 #include <cstring>
 #include <iostream>
@@ -2063,7 +2063,7 @@ DistributedVector<T>* DistributedVector<T>::raiseBorder(int n_first_to_shave, in
 }
 
 template<typename T>
-void DistributedVector<T>::collapseFromHierarchical(const DistributedQP& data_hier, const DistributedTree& tree_hier, VectorType type, bool empty_vec) {
+void DistributedVector<T>::collapseFromHierarchical(const DistributedProblem& data_hier, const DistributedTree& tree_hier, VectorType type, bool empty_vec) {
    auto* new_first = new SimpleVector<T>();
    SimpleVector<T>* new_last{};
 
@@ -2105,7 +2105,7 @@ void DistributedVector<T>::collapseFromHierarchical(const DistributedQP& data_hi
 template<typename T>
 void
 DistributedVector<T>::appendHierarchicalToThis(SimpleVector<T>* new_vec, SimpleVector<T>* new_vecl, std::vector<std::shared_ptr<DistributedVector<T>>>& new_children,
-      const DistributedTree& tree_hier, const DistributedQP& data_hier, VectorType type, bool empty_vec) {
+      const DistributedTree& tree_hier, const DistributedProblem& data_hier, VectorType type, bool empty_vec) {
    assert(children.size() == tree_hier.nChildren());
    assert(children.size() == data_hier.children.size());
 
@@ -2154,7 +2154,7 @@ DistributedVector<T>::appendHierarchicalToThis(SimpleVector<T>* new_vec, SimpleV
 
 template<typename T>
 void DistributedDummyVector<T>::appendHierarchicalToThis(SimpleVector<T>*, SimpleVector<T>* new_vecl, std::vector<std::shared_ptr<DistributedVector<T>>>& new_children,
-      const DistributedTree& tree_hier, const DistributedQP&, VectorType type, bool empty_vec) {
+      const DistributedTree& tree_hier, const DistributedProblem&, VectorType type, bool empty_vec) {
    assert(tree_hier.getCommWorkers() == MPI_COMM_NULL);
    const unsigned int n_dummies = tree_hier.nChildren();
    /* insert the children this dummy is representing */
@@ -2222,7 +2222,58 @@ void DistributedVector<T>::pushSmallComplementarityPairs(Vector<T>& other_vec_in
 
       children[i]->pushSmallComplementarityPairs(*other_vec.children[i], *select.children[i], tol_this, tol_other, tol_pairs);
    }
+}
 
+template<typename T>
+double DistributedVector<T>::barrier_directional_derivative(const Vector<T>& x_in, const Vector<T>& bound_in, const Vector<T>& bound_indicator_in)
+const {
+   const auto& x = dynamic_cast<const DistributedVector<T>&>(x_in);
+   const auto& bound = dynamic_cast<const DistributedVector<T>&>(bound_in);
+   const auto& bound_indicator = dynamic_cast<const DistributedVector<T>&>(bound_indicator_in);
+   assert(this->children.size() == x.children.size());
+   assert(this->children.size() == bound.children.size());
+
+   double result = 0.0;
+   for (size_t i = 0; i < children.size(); i++) {
+      result += children[i]->barrier_directional_derivative(*x.children[i], *bound.children[i], *bound_indicator.children[i]);
+   }
+
+   if (first && x.first && bound.first && bound_indicator.first && (iAmSpecial || first->isKindOf(kStochVector))) {
+      result += first->barrier_directional_derivative(*x.first, *bound.first, *bound_indicator.first);
+   }
+
+   if (iAmSpecial && last && x.last && bound.last && bound_indicator.last) {
+      result += last->barrier_directional_derivative(*x.last, *bound.last, *bound_indicator.last);
+   }
+   if (iAmDistrib && parent == nullptr) {
+      PIPS_MPIgetSumInPlace(result, mpiComm);
+   }
+   return result;
+}
+
+template<typename T>
+double DistributedVector<T>::barrier_directional_derivative(const Vector<T>& x_in, double bound, const Vector<T>& bound_indicator_in)
+const {
+   const auto& x = dynamic_cast<const DistributedVector<T>&>(x_in);
+   const auto& bound_indicator = dynamic_cast<const DistributedVector<T>&>(bound_indicator_in);
+   assert(this->children.size() == x.children.size());
+
+   double result = 0.0;
+   for (size_t i = 0; i < children.size(); i++) {
+      result += children[i]->barrier_directional_derivative(*x.children[i], bound, *bound_indicator.children[i]);
+   }
+
+   if (first && x.first && bound_indicator.first && (iAmSpecial || first->isKindOf(kStochVector))) {
+      result += first->barrier_directional_derivative(*x.first, bound, *bound_indicator.first);
+   }
+
+   if (iAmSpecial && last && x.last && bound_indicator.last) {
+      result += last->barrier_directional_derivative(*x.last, bound, *bound_indicator.last);
+   }
+   if (iAmDistrib && parent == nullptr) {
+      PIPS_MPIgetSumInPlace(result, mpiComm);
+   }
+   return result;
 }
 
 template

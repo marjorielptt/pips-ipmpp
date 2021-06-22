@@ -154,6 +154,9 @@ public:
    void jointCopyTo(Vector<T>& vx, Vector<T>& vy, Vector<T>& vz) const override;
 
    virtual SimpleVector<T>* shaveBorder(int n_shave, bool shave_top);
+
+   [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, const Vector<T>& bound, const Vector<T>& bound_indicator) const override;
+   [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, double bound, const Vector<T>& bound_indicator) const override;
 };
 
 #endif

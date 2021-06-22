@@ -13,14 +13,14 @@
 #include "DistributedVectorUtilities.h"
 #include <cassert>
 
-StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const DistributedQP& origProb) : my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)),
+StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb) : my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)),
       distributed(PIPS_MPIgetDistributed(MPI_COMM_WORLD)), verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")),
       INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")), INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
-      n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.g).first->length()), n_linking_rows_eq(
-            dynamic_cast<const DistributedVector<double>&>(*origProb.bA).last
-            ? dynamic_cast<const DistributedVector<double>&>(*origProb.bA).last->length() : 0), n_linking_rows_ineq(
-            dynamic_cast<const DistributedVector<double>&>(*origProb.iclow).last
-            ? dynamic_cast<const DistributedVector<double>&>(*origProb.iclow).last->length() : 0), presolve_data(presolve_data), origProb(origProb) {
+      n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.objective_gradient).first->length()), n_linking_rows_eq(
+            dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last
+            ? dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length() : 0), n_linking_rows_ineq(
+            dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bound_indicators).last
+            ? dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bound_indicators).last->length() : 0), presolve_data(presolve_data), origProb(origProb) {
    localNelims = 0;
    nChildren = presolve_data.getNChildren();
 
@@ -95,8 +95,8 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
       countRowsBlock(n_rows_linking_ineq, n_rows_empty_linking_ineq, n_rows_onsided_ineq, n_rows_boxed_ineq, n_rows_fixed_ineq,
             n_rows_singleton_linking_ineq, INEQUALITY_SYSTEM, BL_MAT);
 
-      const SimpleVector<double>& ixlow_orig = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.ixlow).first);
-      const SimpleVector<double>& ixupp_orig = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.ixupp).first);
+      const SimpleVector<double>& ixlow_orig = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_lower_bound_indicators).first);
+      const SimpleVector<double>& ixupp_orig = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_upper_bound_indicators).first);
 
       countBoxedColumns(n_cols, n_cols_empty, n_cols_free, n_cols_onesided, n_cols_boxed, n_cols_singleton, n_cols_orig_free,
             n_cols_orig_free_removed, ixlow_orig, ixupp_orig, true);
@@ -145,8 +145,8 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
             INEQUALITY_SYSTEM, A_MAT);
       assert(n_rows_ineq - n_rows_empty_ineq == n_rows_onsided_ineq + n_rows_boxed_ineq + n_rows_fixed_ineq);
 
-      const SimpleVector<double>& ixlow_orig = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.ixlow).children[node]->first);
-      const SimpleVector<double>& ixupp_orig = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.ixupp).children[node]->first);
+      const SimpleVector<double>& ixlow_orig = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_lower_bound_indicators).children[node]->first);
+      const SimpleVector<double>& ixupp_orig = dynamic_cast<const SimpleVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_upper_bound_indicators).children[node]->first);
 
       countBoxedColumns(n_cols, n_cols_empty, n_cols_free, n_cols_onesided, n_cols_boxed, n_cols_singleton, n_cols_orig_free,
             n_cols_orig_free_removed, ixlow_orig, ixupp_orig, false);
@@ -292,7 +292,7 @@ void StochPresolverBase::updatePointersForCurrentNode(int node, SystemType syste
    assert(-1 <= node && node < nChildren);
    assert(system_type == EQUALITY_SYSTEM || system_type == INEQUALITY_SYSTEM);
 
-   const GeneralMatrix& matrix = (system_type == EQUALITY_SYSTEM) ? *presolve_data.getPresProb().A : *presolve_data.getPresProb().C;
+   const GeneralMatrix& matrix = (system_type == EQUALITY_SYSTEM) ? *presolve_data.getPresProb().equality_jacobian : *presolve_data.getPresProb().inequality_jacobian;
 
    /* set matrix pointers for A B and Bl */
    setPointersMatrices(matrix, node);
@@ -341,29 +341,29 @@ void StochPresolverBase::setPointersMatrixBoundsActivities(SystemType system_typ
    assert(-1 <= node && node < nChildren);
 
    if (system_type == EQUALITY_SYSTEM) {
-      currEqRhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bA, node, false);
+      currEqRhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, false);
 
       currIneqLhs = currIclow = currIneqRhs = currIcupp = currIneqLhsLink = currIclowLink = currIneqRhsLink = currIcuppLink = nullptr;
 
       if (presolve_data.hasLinking(system_type))
-         currEqRhsLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bA, node, true);
+         currEqRhsLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, true);
       else
          currEqRhsLink = nullptr;
 
    }
    else {
-      currIneqLhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bl, node, false);
-      currIclow = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().iclow, node, false);
-      currIneqRhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bu, node, false);
-      currIcupp = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().icupp, node, false);
+      currIneqLhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bounds, node, false);
+      currIclow = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, node, false);
+      currIneqRhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false);
+      currIcupp = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, node, false);
 
       currIneqLhsLink = currIclowLink = currIneqRhsLink = currIcuppLink = nullptr;
 
       if (presolve_data.hasLinking(system_type)) {
-         currIneqLhsLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bl, node, true);
-         currIclowLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().iclow, node, true);
-         currIneqRhsLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bu, node, true);
-         currIcuppLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().icupp, node, true);
+         currIneqLhsLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bounds, node, true);
+         currIclowLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, node, true);
+         currIneqRhsLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, true);
+         currIcuppLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, node, true);
       }
       else
          currEqRhs = currEqRhsLink = nullptr;
@@ -373,25 +373,25 @@ void StochPresolverBase::setPointersMatrixBoundsActivities(SystemType system_typ
 void StochPresolverBase::setPointersVarBounds(int node) {
    assert(-1 <= node && node < nChildren);
 
-   currxlowParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().blx, -1);
-   currIxlowParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().ixlow, -1);
-   currxuppParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().bux, -1);
-   currIxuppParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().ixupp, -1);
+   currxlowParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bounds, -1);
+   currIxlowParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bound_indicators, -1);
+   currxuppParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bounds, -1);
+   currIxuppParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bound_indicators, -1);
 
    if (node != -1) {
-      currxlowChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().blx, node);
-      currIxlowChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().ixlow, node);
-      currxuppChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().bux, node);
-      currIxuppChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().ixupp, node);
+      currxlowChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bounds, node);
+      currIxlowChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bound_indicators, node);
+      currxuppChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bounds, node);
+      currIxuppChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bound_indicators, node);
    }
    else
       currxlowChild = currxuppChild = currIxlowChild = currIxuppChild = nullptr;
 }
 
 void StochPresolverBase::setPointersObjective(int node) {
-   currgParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().g, -1);
+   currgParent = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, -1);
    if (node != -1)
-      currgChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().g, node);
+      currgChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node);
    else
       currgChild = nullptr;
 }

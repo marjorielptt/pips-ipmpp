@@ -3,21 +3,18 @@
 #include "Variables.h"
 #include "Residuals.h"
 #include "AbstractLinearSystem.h"
-#include "Problem.h"
-#include "DistributedFactory.h"
+#include "Problem.hpp"
+#include "DistributedFactory.hpp"
 
 int gLackOfAccuracy = 0;
 extern int print_level;
 
 InteriorPointMethod::InteriorPointMethod(DistributedFactory& factory, Problem& problem, MehrotraStrategyType mehrotra_strategy_type, const Scaler* scaler)
 : Solver(factory, problem), scaler(scaler), max_iterations(300), dnorm(problem.datanorm()), dnorm_orig(scaler ? scaler->getDnormOrig() : dnorm),
-mehrotra_strategy(MehrotraFactory::create(factory, problem, dnorm, mehrotra_strategy_type, scaler)) {
-   // allocate space to track the sequence problem_formulation complementarity gaps, residual norms, and merit functions.
-   mu_history = new double[max_iterations];
-   residual_norm_history = new double[max_iterations];
-   phi_history = new double[max_iterations];
-   phi_min_history = new double[max_iterations];
-
+mehrotra_strategy(MehrotraFactory::create(factory, problem, dnorm, mehrotra_strategy_type, scaler)),
+      // allocate space to track the sequence problem_formulation complementarity gaps, residual norms, and merit functions.
+      mu_history(max_iterations), residual_norm_history(max_iterations), phi_history(max_iterations), phi_min_history(max_iterations)
+{
    if (abstract_options::get_bool_parameter("IP_PRINT_TIMESTAMP")) {
       print_timestamp = true;
       start_time = MPI_Wtime();
@@ -42,7 +39,7 @@ TerminationStatus InteriorPointMethod::solve(Problem& problem, Variables& iterat
 
    TerminationStatus status;
    bool termination = false;
-   int iteration = 0;
+   this->iteration = 0;
    while (!termination) {
       if (iteration >= max_iterations - 1) {
          status = TerminationStatus::MAX_ITS_EXCEEDED;
@@ -50,27 +47,30 @@ TerminationStatus InteriorPointMethod::solve(Problem& problem, Variables& iterat
       }
       else {
          residuals.evaluate(problem, iterate);
-         double mu = iterate.mu();
+         const double mu = iterate.mu();
          assert(!PIPSisZero(mu));
 
+         if (this->verbose) {
+            iterate.print_norms();
+         }
+
          // termination test
-         const auto [duality_gap, residual_norm] = this->compute_unscaled_gap_and_residual_norm(residuals);
-         this->update_history(duality_gap, residual_norm, iteration, mu);
-         status = this->compute_status(duality_gap, residual_norm, iteration, mu);
+         const auto [duality_gap, residual_norm] = this->compute_unscaled_gap_and_residual_norm(problem, residuals);
+         this->update_history(duality_gap, residual_norm, this->iteration, mu);
+         status = this->compute_status(duality_gap, residual_norm, this->iteration, mu);
 
          if (status == TerminationStatus::NOT_FINISHED) {
             // run Gondzio's multiple corrector scheme
             this->factory.iterate_started();
-            this->mehrotra_strategy->corrector_predictor(problem, iterate, residuals, *step, *linear_system, iteration);
+            this->mehrotra_strategy->corrector_predictor(problem, iterate, residuals, *step, *linear_system, this->iteration);
             this->factory.iterate_ended();
-            iteration++;
+            this->iteration++;
          }
          else {
             termination = true;
             residuals.evaluate(problem, iterate);
             if (print_level >= 10) {
-               double mu = iterate.mu();
-               this->mehrotra_strategy->print_statistics(&problem, &iterate, &residuals, dnorm, this->mehrotra_strategy->sigma, iteration, mu, status, 1);
+               this->mehrotra_strategy->print_statistics(&problem, &iterate, &residuals, dnorm, this->mehrotra_strategy->sigma, this->iteration, iterate.mu(), status, 1);
             }
          }
       }
@@ -78,16 +78,44 @@ TerminationStatus InteriorPointMethod::solve(Problem& problem, Variables& iterat
    return status;
 }
 
-std::pair<double, double> InteriorPointMethod::compute_unscaled_gap_and_residual_norm(const Residuals& residuals) {
+double InteriorPointMethod::barrier_directional_derivative(Problem& problem, Variables& iterate, Variables& direction) {
+   double result = 0.;
+   if (0 < problem.number_primal_lower_bounds) {
+      result -= direction.primal_lower_bound_gap->barrier_directional_derivative(*iterate.primal_lower_bound_gap, 0.,
+            *problem.primal_lower_bound_indicators);
+   }
+   if (0 < problem.number_primal_upper_bounds) {
+      result -= direction.primal_upper_bound_gap->barrier_directional_derivative(*iterate.primal_upper_bound_gap, 0.,
+            *problem.primal_upper_bound_indicators);
+   }
+   if (0 < problem.number_inequality_lower_bounds) { // t
+      result -= direction.slack_lower_bound_gap->barrier_directional_derivative(*iterate.slack_lower_bound_gap, 0.,
+            *problem.inequality_lower_bound_indicators);
+   }
+   if (0 < problem.number_inequality_upper_bounds) { // u
+      result -= direction.slack_upper_bound_gap->barrier_directional_derivative(*iterate.slack_upper_bound_gap, 0.,
+            *problem.inequality_upper_bound_indicators);
+   }
+   result *= iterate.mu();
+   result += problem.objective_gradient->dotProductWith(*direction.primals);
+   return result;
+}
+
+double InteriorPointMethod::predicted_reduction(Problem& problem, Variables& iterate, Variables& direction, double step_length) {
+   // scale it with the step length and return the (positive) predicted reduction
+   return -step_length * InteriorPointMethod::barrier_directional_derivative(problem, iterate, direction);
+}
+
+std::pair<double, double> InteriorPointMethod::compute_unscaled_gap_and_residual_norm(const Problem& problem, const Residuals& residuals) {
    if (!scaler)
       return std::make_pair(std::fabs(residuals.get_duality_gap()), residuals.get_residual_norm());
    else {
-      if (!residuals_unscaled)
-         residuals_unscaled.reset(scaler->get_unscaled_residuals(residuals));
-      else {
-         residuals_unscaled->copy(residuals);
-         scaler->unscale_residuals(*residuals_unscaled);
+      if (!residuals_unscaled) {
+         residuals_unscaled = factory.make_residuals(problem);
       }
+
+      residuals_unscaled->copy(residuals);
+      scaler->unscale_residuals(*residuals_unscaled);
 
       return std::make_pair(std::fabs(residuals_unscaled->get_duality_gap()), residuals_unscaled->get_residual_norm());
    }
@@ -106,7 +134,6 @@ void InteriorPointMethod::update_history(double duality_gap, double residual_nor
    else {
       this->phi_min_history[iteration] = phi;
    }
-   return;
 }
 
 TerminationStatus InteriorPointMethod::compute_status(double duality_gap, double residual_norm, int iteration, double mu) {
@@ -160,11 +187,4 @@ TerminationStatus InteriorPointMethod::compute_status(double duality_gap, double
       gLackOfAccuracy = 1;
    }
    return status;
-}
-
-InteriorPointMethod::~InteriorPointMethod() {
-   delete[] mu_history;
-   delete[] residual_norm_history;
-   delete[] phi_history;
-   delete[] phi_min_history;
 }
