@@ -1,6 +1,6 @@
 #!/bin/sh  
 module purge
-module load GCC OpenMPI Boost imkl CMake MUMPS
+module load GCC OpenMPI Boost imkl CMake
 
 cmake -DCMAKE_C_COMPILER=mpicc \
       -DCMAKE_CXX_COMPILER=mpicxx \
