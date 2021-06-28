@@ -81,9 +81,11 @@ public:
    void setToDiagonal(const Vector<double>& vec) override;
 
    void mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const override;
    void multMatSymUpper(double beta, SymmetricMatrix& y, double alpha, const double x[], int yrowstart, int ycolstart) const;
 
-   void transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void transpose_mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const override;
    void transmultMatSymUpper(double beta, SymmetricMatrix& y, double alpha, const double x[], int yrowstart, int ycolstart) const;
 
    /** y = beta * y + this^T diag(d)^-1 x */
@@ -190,8 +192,8 @@ public:
    /** fill vector with absolute minimum/maximum value of each column */
    void getColMinMaxVec(bool getMin, bool initializeVec, const Vector<double>* rowScaleVec, Vector<double>& minmaxVec) const override;
 
-   void
-   sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+   void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+   void sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
 
    void addRowSums(Vector<double>& sumVec) const override;
    void addColSums(Vector<double>& sumVec) const override;

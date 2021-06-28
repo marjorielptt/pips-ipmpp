@@ -23,6 +23,9 @@ class ProblemFactory;
 
 class GeneralMatrix;
 
+using PrimalDualTriplet = std::tuple<std::unique_ptr<Vector<double>>, std::unique_ptr<Vector<double>>, std::unique_ptr<Vector<double>>>;
+
+
 /**
  * Abstract base class for scalers.
  */
@@ -52,8 +55,9 @@ protected:
    static void invertAndRound(bool round, Vector<double>& vector);
 
    void create_scaling_vectors();
+   PrimalDualTriplet create_primal_dual_vector_triplet() const;
    void applyScaling() const;
-   virtual void doObjScaling() const = 0;
+   virtual void scale_objective() const = 0;
 
    /** get maximum absolute row ratio and write maximum row entries into vectors */
    double
@@ -74,9 +78,9 @@ protected:
 
    // scaling vectors
    std::unique_ptr<Vector<double>> vec_rowscaleQ{};
-   std::unique_ptr<Vector<double>> vec_rowscaleA{};
-   std::unique_ptr<Vector<double>> vec_rowscaleC{};
-   std::unique_ptr<Vector<double>> vec_colscale{};
+   std::unique_ptr<Vector<double>> scaling_factors_equalities{};
+   std::unique_ptr<Vector<double>> scaling_factors_inequalities{};
+   std::unique_ptr<Vector<double>> scaling_factors_columns{};
 
    // problem data
    std::shared_ptr<GeneralMatrix> A;

@@ -65,11 +65,11 @@ public:
    void diagonal_add_constant_from(int from, int length, double value) override;
    void diagonal_set_to_constant_from(int from, int length, double value) override;
 
-   void symAtPutSubmatrix(int destRow, int destCol, const AbstractMatrix& M, int srcRow, int srcCol, int rowExtent, int colExtent) override;
+   void symAtPutSubmatrix(int this_start_row, int this_start_col, const AbstractMatrix& matix, int matrix_start_row, int matrix_start_col, int n_rows, int n_col) override;
 
 
    void mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
-   void transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
 
    [[nodiscard]] double inf_norm() const override;
    [[nodiscard]] double abminnormNonZero(double tol) const override;
