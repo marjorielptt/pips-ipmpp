@@ -3,7 +3,7 @@
 
 #include "PIPSIPMppOptions.h"
 #include "PreprocessType.h"
-#include "MehrotraStrategyType.h"
+#include "InteriorPointMethodType.hpp"
 
 #include "pipsdef.h"
 #include "pyomopipsIO.h"
