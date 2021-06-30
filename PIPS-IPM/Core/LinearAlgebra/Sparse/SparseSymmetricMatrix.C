@@ -90,27 +90,28 @@ void SparseSymmetricMatrix::fromGetSpRow(int row, int col, double A[], int lenA,
    mStorage->fromGetSpRow(row, col, A, lenA, jcolA, nnz, colExtent, info);
 }
 
-void SparseSymmetricMatrix::symAtPutSubmatrix(int destRow, int destCol, const AbstractMatrix& M, int srcRow, int srcCol,
-   int rowExtent, int colExtent) {
+void SparseSymmetricMatrix::symAtPutSubmatrix(int this_start_row, int this_start_col, const AbstractMatrix& matrix, int matrix_start_row, int matrix_start_col, int n_rows, int n_cols) {
 
-   if (rowExtent == 0 || colExtent == 0) {
+   if (n_cols == 0 || n_rows == 0) {
       return;
    }
 
-   std::vector<int> ja(colExtent);
-   std::vector<double> a(colExtent);
+   /* storages for column indices and values of a row in matrix */
+   std::vector<int> ja(n_cols);
+   std::vector<double> a(n_cols);
 
-   for (int i = 0; i < rowExtent; i++) {
+   int info{0};
+   int nnz = 0;
+   for (int i = 0; i < n_rows; i++) {
+      const int matrix_row = matrix_start_row + i;
+      const int this_row = this_start_row + i;
 
-      int info{0};
-      int nnz{0};
-      M.fromGetSpRow(srcRow + i, srcCol, a.data(), colExtent, ja.data(), nnz, colExtent, info);
+      matrix.fromGetSpRow(matrix_row, matrix_start_col, a.data(), n_cols, ja.data(), nnz, n_cols, info);
 
-      for (int k = 0; k < nnz; k++) {
-         ja[k] += (destCol - srcCol);
-      }
+      const int column_offset = this_start_col - matrix_start_col;
+      std::for_each(ja.begin(), ja.begin() + nnz, [column_offset](int& d) { d += column_offset;});
 
-      this->symAtPutSpRow(destRow + i, a.data(), nnz, ja.data(), info);
+      this->symAtPutSpRow(this_row, a.data(), nnz, ja.data(), info);
       assert(info == 0);
    }
 }
@@ -142,7 +143,7 @@ void SparseSymmetricMatrix::mult(double beta, Vector<double>& y_in, double alpha
 }
 
 void
-SparseSymmetricMatrix::transMult(double beta, Vector<double>& y_in, double alpha, const Vector<double>& x_in) const {
+SparseSymmetricMatrix::transpose_mult(double beta, Vector<double>& y_in, double alpha, const Vector<double>& x_in) const {
    assert(x_in.length() == mStorage->n && y_in.length() == mStorage->m);
 
    const auto& x = dynamic_cast<const SimpleVector<double>&>(x_in);

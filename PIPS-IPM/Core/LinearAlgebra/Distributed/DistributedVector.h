@@ -100,6 +100,7 @@ public:
    void gondzioProjection(T rmin, T rmax) override;
    [[nodiscard]] T dotProductWith(const Vector<T>& v) const override;
    [[nodiscard]] T dotProductSelf(T scaleFactor) const override;
+   [[nodiscard]] T scaled_dot_product_self(const Vector<T>& scale) const override;
 
    /** Return the inner product <this + alpha * mystep, yvec + beta * ystep >
     */
@@ -155,6 +156,9 @@ public:
 
    [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, const Vector<T>& bound, const Vector<T>& bound_indicator) const override;
    [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, double bound, const Vector<T>& bound_indicator) const override;
+
+   [[nodiscard]] std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a,
+      const Vector<T>& b, const Vector<T>& select_ab, bool use_ab, const Vector<T>& c, const Vector<T>& d, const Vector<T>& select_cd, bool use_cd, bool find_min) const override;
 
 protected:
    DistributedVector() = default;
@@ -228,6 +232,7 @@ public:
    void gondzioProjection(T, T) override {};
    T dotProductWith(const Vector<T>&) const override { return 0.0; }
    T dotProductSelf(T) const override { return 0.0; };
+   [[nodiscard]] T scaled_dot_product_self(const Vector<T>&) const override { return 0.0; };
 
    /** Return the inner product <this + alpha * mystep, yvec + beta * ystep > */
    T shiftedDotProductWith(T, const Vector<T>&, const Vector<T>&, T, const Vector<T>&) const override { return 0.0; }
@@ -287,6 +292,15 @@ public:
 
    [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, const Vector<T>& bound, const Vector<T>& bound_indicator) const override { return 0.;};
    [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, double bound, const Vector<T>& bound_indicator) const override { return 0.; };
+
+   [[nodiscard]] std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a,
+      const Vector<T>& b, const Vector<T>& select_ab, bool use_ab, const Vector<T>& c, const Vector<T>& d, const Vector<T>& select_cd, bool use_cd, bool find_min) const override {
+      if (find_min) {
+         return {std::numeric_limits<double>::infinity(), 1.0, std::numeric_limits<double>::infinity(), 1.0};
+      } else {
+         return {0.0, 1.0, 0.0, 1.0};
+      }
+   }
 };
 
 #endif

@@ -696,10 +696,10 @@ void DistributedRootLinearSystem::addBorderTimesRhsToB0(DistributedVector<double
       SimpleVector<double> b2(&b0[nA0], mF0C);
       SimpleVector<double> b3(&b0[nA0 + mF0C], mG0C);
 
-      A0_border.transMult(1.0, b1, -1.0, zi2);
-      C0_border.transMult(1.0, b1, -1.0, zi3);
-      F0vec_border.transMult(1.0, b1, -1.0, zi4);
-      G0vec_border.transMult(1.0, b1, -1.0, zi5);
+      A0_border.transpose_mult(1.0, b1, -1.0, zi2);
+      C0_border.transpose_mult(1.0, b1, -1.0, zi3);
+      F0vec_border.transpose_mult(1.0, b1, -1.0, zi4);
+      G0vec_border.transpose_mult(1.0, b1, -1.0, zi5);
 
       F0cons_border.mult(1.0, b2, -1.0, zi1);
       G0cons_border.mult(1.0, b3, -1.0, zi1);
@@ -830,7 +830,6 @@ void DistributedRootLinearSystem::put_dual_inequalites_diagonal() {
    const auto& nomegaInv_stoch = dynamic_cast<const DistributedVector<double>&>(*nomegaInv);
    assert(children.size() == nomegaInv_stoch.children.size());
 
-   //kkt->atPutDiagonal( locnx+locmy, *zdiag.first );
    zDiag = nomegaInv_stoch.first.get();
    zDiagLinkCons = nomegaInv_stoch.last.get();
 
@@ -1449,12 +1448,6 @@ void DistributedRootLinearSystem::reduceKKTdist() {
 }
 
 void DistributedRootLinearSystem::factorizeKKT() {
-   //stochNode->resMon.recFactTmLocal_start();
-#ifdef TIMING
-   MPI_Barrier(mpiComm);
-   extern double g_iterNumber;
-   double st=MPI_Wtime();
-#endif
    if (is_hierarchy_root)
       assert(!usePrecondDist);
 
@@ -1469,29 +1462,6 @@ void DistributedRootLinearSystem::factorizeKKT() {
       // todo do that properly
       precondSC.updateStats();
 
-#if 0
-      {
-         ofstream myfile;
-         int mype; MPI_Comm_rank(mpiComm, &mype);
-
-         if( mype == 0 )
-         {
-            printf("\n\n ...WRITE OUT kktDist! \n\n");
-            myfile.open("../ADist.txt");
-            int* ia = kktDist->krowM(); int* ja = kktDist->jcolM(); double* a = kktDist->M();
-
-            for( int i = 0; i < kktDist->size(); i++ )
-               for( int k = ia[i]; k < ia[i + 1]; k++ )
-                  myfile << i << '\t' << ja[k - 1] << '\t' << a[k - 1] << endl;
-
-            myfile.close();
-         }
-
-         MPI_Barrier(mpiComm);
-         printf("...exiting (root) \n");
-         exit(1);
-      }
-#endif
       if (apply_regularization) {
          assert(false && "TODO: implement");
          solver->matrixRebuild(*kktDist);
@@ -1505,16 +1475,6 @@ void DistributedRootLinearSystem::factorizeKKT() {
          solver->matrixChanged();
       }
    }
-
-   //stochNode->resMon.recFactTmLocal_stop();
-#ifdef TIMING
-   st = MPI_Wtime()-st;
-   MPI_Barrier(mpiComm);
-   int mype; MPI_Comm_rank(mpiComm, &mype);
-   // note, this will include noop scalapack processors
-   if( (mype/512)*512==mype )
-     printf("  rank %d 1stSTAGE FACT %g SEC ITER %d\n", mype, st, (int)g_iterNumber);
-#endif
 }
 
 //faster than DenseSymmetricMatrix::atPutZeros

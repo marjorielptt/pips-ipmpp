@@ -47,14 +47,14 @@ public:
    virtual void copyFrom(const Vector<T>& v) = 0;
 
    /** Return the infinity norm of this Vector<double> object. */
-   virtual double two_norm() const = 0;
+   [[nodiscard]] virtual double two_norm() const = 0;
    /** Return the infinity norm of this Vector<double> object. */
    virtual T inf_norm() const = 0;
    /** Return the one norm of this Vector<double> object. */
    virtual T one_norm() const = 0;
 
    /** Return number of elements in this vector not considered zero */
-   virtual int getNnzs() const = 0;
+   [[nodiscard]] virtual int getNnzs() const = 0;
 
    /** Multiply the components of this Vector<double> by the components of v. */
    virtual void componentMult(const Vector<T>& v) = 0;
@@ -129,6 +129,8 @@ public:
 
    /** Return the scaled dot product of this (scaled) vector with itself  */
    virtual T dotProductSelf(T scaleFactor) const = 0;
+
+   [[nodiscard]] virtual T scaled_dot_product_self(const Vector<T>& scale) const = 0;
 
    /** Return the inner product <this + alpha * mystep, yvec + beta * ystep >
     */
@@ -275,6 +277,10 @@ public:
 
    [[nodiscard]] virtual double barrier_directional_derivative(const Vector<T>& x, const Vector<T>& bound, const Vector<T>& bound_indicator) const = 0;
    [[nodiscard]] virtual double barrier_directional_derivative(const Vector<T>& x, double bound, const Vector<T>& bound_indicator) const = 0;
+
+   /*** find and the return the set a[i] b[i] c[i] d[i] where a[i]/b[i] + c[i]/d[i] is min/max ***/
+   [[nodiscard]] virtual std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a,
+      const Vector<T>& b, const Vector<T>& select_ab, bool use_ab, const Vector<T>& c, const Vector<T>& d, const Vector<T>& select_cd, bool use_cd, bool find_min) const = 0;
 };
 
 // TODO : should be a proper enum class..
