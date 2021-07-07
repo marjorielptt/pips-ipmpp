@@ -32,7 +32,7 @@ private:
    /** limit for max rounds to apply all presolvers */
    const int limit_max_rounds{-1};
    /** should free variables' bounds be reset after presolve (given the row implying these bounds was not removed */
-   const bool reset_free_variables_after_presolve{false};
+   const bool reset_implied_variable_bounds_after_presolve{false};
    /** should the problem be written to std::cout before and after presolve */
    const bool print_problem{false};
    /** should the presolved problem be written out in MPS format */
