@@ -53,7 +53,7 @@ private:
    const bool transform_inequalities_to_equalities{false};
 
    void run_presolve_loop();
-   void resetFreeVariables();
+   void reset_implied_variable_bounds();
    void write_presolved_problem_to_file() const;
 public:
 

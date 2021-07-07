@@ -63,7 +63,7 @@ Problem* StochPresolver::presolve() {
    run_presolve_loop();
 
    if (reset_implied_variable_bounds_after_presolve) {
-      resetFreeVariables();
+      reset_implied_variable_bounds();
    }
 
    if (transform_inequalities_to_equalities) {
@@ -116,7 +116,7 @@ Problem* StochPresolver::presolve() {
    return finalPreDistributedQP;
 }
 
-void StochPresolver::resetFreeVariables() {
+void StochPresolver::reset_implied_variable_bounds() {
    if (my_rank == 0)
       std::cout << "Resetting bounds found in bound strengthening\n";
 
