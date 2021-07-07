@@ -27,7 +27,19 @@ class StochPresolverBase;
  * Derived class for QP presolvers.
  */
 class StochPresolver : public Presolver {
+
 private:
+   PresolveData presolve_data;
+
+   /* tree belonging to origData and presolve_data */
+   DistributedTree& tree;
+
+   const DistributedProblem& original_problem;
+
+   std::vector<std::unique_ptr<StochPresolverBase>> presolvers;
+
+   const int verbosity{-1};
+
    const int my_rank{-1};
    /** limit for max rounds to apply all presolvers */
    const int limit_max_rounds{-1};
@@ -39,16 +51,6 @@ private:
    const bool write_presolved_problem{false};
    /** should all inequalites be transformed into equalites + respecitve slack variables - will add on slack variable per inequality */
    const bool transform_inequalities_to_equalities{false};
-
-   const int verbosity{-1};
-
-   /* tree belonging to origData and presolve_data */
-   DistributedTree& tree;
-   const DistributedProblem& original_problem;
-
-   PresolveData presolve_data;
-
-   std::vector<std::unique_ptr<StochPresolverBase>> presolvers;
 
    void run_presolve_loop();
    void resetFreeVariables();
