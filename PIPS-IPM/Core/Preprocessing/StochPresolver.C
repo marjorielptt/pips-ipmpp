@@ -24,9 +24,7 @@
 #include "StochPresolverParallelRows.h"
 
 StochPresolver::StochPresolver(DistributedTree& tree_, const DistributedProblem& prob, Postsolver* postsolver = nullptr) : Presolver(prob, postsolver),
-   presolve_data(dynamic_cast<const DistributedProblem&>(prob), dynamic_cast<StochPostsolver*>(postsolver)),
-   tree(tree_),
-   original_problem(dynamic_cast<const DistributedProblem&>(prob)),
+   presolve_data(prob, dynamic_cast<StochPostsolver*>(postsolver)), tree(tree_), original_problem(prob),
    verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")),
    my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)),
    limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
@@ -77,7 +75,7 @@ Problem* StochPresolver::presolve() {
    }
 
    /* finalize data and switch tree to new presolved data */
-   auto* finalPreDistributedQP = dynamic_cast<DistributedProblem*>(presolve_data.finalize());
+   auto* finalPreDistributedQP = presolve_data.finalize();
 
    assert(&tree == finalPreDistributedQP->stochNode);
 
@@ -122,9 +120,7 @@ void StochPresolver::reset_implied_variable_bounds() {
    if (my_rank == 0)
       std::cout << "Resetting bounds found in bound strengthening which are still implied\n";
 
-   const auto& sorigprob = dynamic_cast<const DistributedProblem&>(original_problem);
-
-   presolve_data.reset_implied_variable_bounds(sorigprob);
+   presolve_data.reset_implied_variable_bounds(original_problem);
 }
 
 void StochPresolver::write_presolved_problem_to_file() const {
