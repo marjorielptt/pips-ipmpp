@@ -901,7 +901,7 @@ void PresolveData::deleteEntryAtIndex(const INDEX& row, const INDEX& col, int co
    reduceNnzCounterColumnBy(col, 1, at_root);
 }
 
-void PresolveData::resetOriginallyFreeVarsBounds(const DistributedProblem& orig_prob) {
+void PresolveData::reset_implied_variable_bounds(const DistributedProblem& orig_prob) {
    // todo : tell postsolver about released variables
    assert(0 && "not yet properly implemented");
 

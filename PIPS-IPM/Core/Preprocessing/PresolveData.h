@@ -161,7 +161,7 @@ public :
    DistributedProblem* finalize();
 
    /* reset originally free variables' bounds to +- inf iff their current bounds are still implied by the problem */
-   void resetOriginallyFreeVarsBounds(const DistributedProblem& orig_prob);
+   void reset_implied_variable_bounds(const DistributedProblem& orig_prob);
 
    /* whether or not there is currently changes buffered that need synchronization among all procs */
    bool reductionsEmpty();

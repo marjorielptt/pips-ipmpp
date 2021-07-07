@@ -118,11 +118,11 @@ Problem* StochPresolver::presolve() {
 
 void StochPresolver::reset_implied_variable_bounds() {
    if (my_rank == 0)
-      std::cout << "Resetting bounds found in bound strengthening\n";
+      std::cout << "Resetting bounds found in bound strengthening which are still implied\n";
 
    const auto& sorigprob = dynamic_cast<const DistributedProblem&>(original_problem);
 
-   presolve_data.resetOriginallyFreeVarsBounds(sorigprob);
+   presolve_data.reset_implied_variable_bounds(sorigprob);
 }
 
 void StochPresolver::write_presolved_problem_to_file() const {
