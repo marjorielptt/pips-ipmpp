@@ -57,7 +57,7 @@ private:
    void write_presolved_problem_to_file() const;
 public:
 
-   StochPresolver(DistributedTree& tree, const Problem& prob, Postsolver* postsolver);
+   StochPresolver(DistributedTree& tree, const DistributedProblem& prob, Postsolver* postsolver);
    ~StochPresolver() override = default;
 
    Problem* presolve() override;
