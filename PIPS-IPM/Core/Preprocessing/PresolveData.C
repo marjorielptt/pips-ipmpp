@@ -3616,19 +3616,8 @@ double PresolveData::getRowCoeff(const INDEX& row, const INDEX& col) const {
 
    const SparseStorageDynamic& mat = getSparseGenMatrix(row, col)->getStorageDynamic();
 
-   const int row_start = mat.getRowPtr(row.getIndex()).start;
-   const int row_end = mat.getRowPtr(row.getIndex()).end;
-
-   assert(row_start != row_end);
-
-   for (int i = row_start; i < row_end; ++i) {
-      if (mat.getJcolM(i) == col.getIndex())
-         return mat.getMat(i);
-   }
-   assert(false && "could not find coefficient");
-   return 0.0;
+   return mat.get_coefficient(row.getIndex(), col.getIndex());
 }
-
 
 DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) const {
    if (system_type == EQUALITY_SYSTEM)
