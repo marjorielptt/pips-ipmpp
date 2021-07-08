@@ -436,6 +436,15 @@ void StochPostsolver::notifyTransformedInequalitiesIntoEqualties() {
    transformed_inequalities_to_equalities = true;
 }
 
+void StochPostsolver::notifyColBoundRemoved(const INDEX& col, bool upper_bound, double bound) {
+   assert(col.isCol());
+
+   reductions.push_back(COLUMN_BOUND_REMOVED);
+   indices.push_back(col);
+   float_values.push_back(bound);
+
+   finishNotify();
+}
 
 /* bounds got tightened by propagating a singleton row - not necessary to store whole row */
 void
@@ -739,6 +748,10 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
 
       switch (type) {
          case DELETED: {
+            break;
+         }
+         case COLUMN_BOUND_REMOVED: {
+            assert(false && "TODO: IMPLEMENT");
             break;
          }
          case REDUNDANT_SIDE: {

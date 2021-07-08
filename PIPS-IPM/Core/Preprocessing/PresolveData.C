@@ -901,7 +901,7 @@ void PresolveData::deleteEntryAtIndex(const INDEX& row, const INDEX& col, int co
 
 void PresolveData::reset_implied_variable_bounds() {
    // todo : tell postsolver about released variables
-   assert(0 && "not yet properly implemented");
+//   assert(0 && "not yet properly implemented");
    long long n = 0;
    for (int node = -1; node < nChildren; ++node) {
       n += reset_implied_variable_bounds(node);
@@ -934,6 +934,8 @@ long PresolveData::reset_implied_variable_bounds(int node) {
       const INDEX row_lower_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, true);
       const INDEX row_upper_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, false);
 
+      const auto[old_lower_bound, old_upper_bound] = getColBounds(col_INDEX);
+
       bool lower_bound_implied = false;
       bool upper_bound_implied = false;
 
@@ -955,6 +957,12 @@ long PresolveData::reset_implied_variable_bounds(int node) {
 
       const bool reset_further_than_original_bounds = true;
       reset_bounds += reset_variable_bounds(col_INDEX, lower_bound_implied, upper_bound_implied, reset_further_than_original_bounds);
+
+      if (lower_bound_implied)
+         postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound);
+
+      if (upper_bound_implied)
+         postsolver->notifyColBoundRemoved(col_INDEX, true, old_upper_bound);
    }
 
    return reset_bounds;
@@ -3608,7 +3616,6 @@ bool PresolveData::updateColBounds(const INDEX& col, double xlow, double xupp) {
    return updated;
 }
 
-
 double PresolveData::getRowCoeff(const INDEX& row, const INDEX& col) const {
    assert(row.isRow());
    assert(col.isCol());
@@ -3633,7 +3640,6 @@ SparseMatrix* PresolveData::getSparseGenMatrix(const INDEX& row, const INDEX& co
    assert(col.isCol());
    assert(row.hasValidNode(nChildren));
    assert(col.hasValidNode(nChildren));
-
 
    const int mat_node = row.isLinkingRow() ? col.getNode() : row.getNode();
    const BlockType block_type = row.getBlockOfColInRow(col);

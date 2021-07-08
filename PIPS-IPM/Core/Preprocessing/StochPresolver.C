@@ -62,7 +62,7 @@ Problem* StochPresolver::presolve() {
 
    run_presolve_loop();
 
-   if (reset_implied_variable_bounds_after_presolve) {
+   if (true || reset_implied_variable_bounds_after_presolve) {
       reset_implied_variable_bounds();
    }
 

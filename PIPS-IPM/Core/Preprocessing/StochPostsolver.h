@@ -28,9 +28,7 @@ public:
    void notifyRowModified(const INDEX& row);
    void notifyColModified(const INDEX& col);
 
-   void notifySingletonEqualityRow(int node, int row, BlockType block_type, int col, double coeff, double rhs);
-   void notifySingletonIneqalityRow(int node, int row, BlockType block_type, int col, double coeff, double lhs, double rhs);
-
+   void notifyColBoundRemoved(const INDEX& col, bool upper_bound, double bound);
    void notifySingletonRowBoundsTightened(const INDEX& row, const INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new,
          double coeff);
    void notifyRedundantSide(const INDEX& row, bool is_upper_side, double lhs, double rhs);
@@ -125,6 +123,7 @@ private:
       LINKIN_EQ_ROW_SYNC_EVENT = 17,
       LINKING_VARS_SYNC_EVENT = 18,
       BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 19,
+      COLUMN_BOUND_REMOVED = 20,
    };
 
    const unsigned int n_rows_original;
@@ -195,7 +194,7 @@ private:
 
    void finishNotify();
 
-/// postsolve operations
+    /// postsolve operations
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
