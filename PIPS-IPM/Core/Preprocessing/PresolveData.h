@@ -25,6 +25,8 @@ private:
 
    StochPostsolver* const postsolver;
 
+   const DistributedProblem& original_problem;
+
    const double limit_max_bound_accepted;
 
    const int length_array_outdated_indicators{6};
@@ -111,12 +113,12 @@ private:
    double obj_offset_chgs{0.0};
    std::unique_ptr<SimpleVector<double>> objective_vec_chgs{};
 
-   // store free variables which bounds are only implied by bound tightening to remove bounds later again
+   // store row that was used to find bound
+   // TODO a vector of INDEX would be nicer
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_system{};
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_row{};
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_node{};
 
-   // TODO a vector of INDEX would be nicer
    std::unique_ptr<DistributedVector<int>> upper_bound_implied_by_system{};
    std::unique_ptr<DistributedVector<int>> upper_bound_implied_by_row{};
    std::unique_ptr<DistributedVector<int>> upper_bound_implied_by_node{};
@@ -139,10 +141,13 @@ public :
    [[nodiscard]] double getObjOffset() const { return objOffset; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
-   void getRowActivities(const INDEX& row, double& max_act, double& min_act, int& max_ubndd, int& min_ubndd) const;
+   /* returns min_activitiy, max_activity, min_unbounded, max_unbounded */
+   [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const INDEX& row) const;
+   [[nodiscard]] std::pair<bool, bool> is_varbound_implied_by_row(const INDEX& col, const INDEX& row) const;
+
    [[nodiscard]] std::pair<double,double> getRowBounds(const INDEX& row) const;
    [[nodiscard]] std::pair<double,double> getColBounds(const INDEX& col) const;
-
+   [[nodiscard]] std::pair<double, double> get_original_col_bounds(const INDEX& col) const;
 
    [[nodiscard]] double getRowCoeff(const INDEX& row, const INDEX& col) const;
 
@@ -161,7 +166,7 @@ public :
    DistributedProblem* finalize();
 
    /* reset originally free variables' bounds to +- inf iff their current bounds are still implied by the problem */
-   void reset_implied_variable_bounds(const DistributedProblem& orig_prob);
+   void reset_implied_variable_bounds();
 
    /* whether or not there is currently changes buffered that need synchronization among all procs */
    bool reductionsEmpty();
@@ -231,13 +236,13 @@ public :
    /* compute and update activities */
    void recomputeActivities() { recomputeActivities(false); }
 
-   bool varBoundImpliedFreeBy(bool upper, const INDEX& col, const INDEX& row);
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
 
    void setRowBounds(const INDEX& row, double clow, double cupp);
    bool updateColBounds(const INDEX& col, double xlow, double xupp);
+   size_t reset_variable_bounds(const INDEX& col, bool reset_lower, bool reset_upper, bool further_than_original_bounds);
 
    void setRowUpperBound(const INDEX& row, double rhs) {
       row.inEqSys() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
@@ -263,7 +268,7 @@ private:
 
    void markColumnRemoved(const INDEX& col);
 
-   void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const INDEX& col, const INDEX& row) const;
+   [[nodiscard]] std::pair<double,double> row_compute_implied_varbounds(const INDEX& col, const INDEX& row) const;
 
    /// methods for printing debug information
    // initialize row and column nnz counter
@@ -279,17 +284,17 @@ private:
          SimpleVector<double>& max_partact, SimpleVector<int>& unbounded_max, const SimpleVector<double>& xlow, const SimpleVector<double>& ixlow,
          const SimpleVector<double>& xupp, const SimpleVector<double>& ixupp) ;
 
-   long resetOriginallyFreeVarsBounds(const SimpleVector<double>& ixlow_orig, const SimpleVector<double>& ixupp_orig, int node);
+   long reset_implied_variable_bounds(int node);
 
    void adjustMatrixRhsLhsBy(const INDEX& row, double value, bool at_root);
    /// methods for modifying the problem
    void adjustRowActivityFromDeletion(const INDEX& row, const INDEX& col, double coeff);
    /// set bounds if new bound is better than old bound
-   void updateRowActivities(const INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
+   void updateRowActivities(const INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
 
-   void updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
+   void updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
 
-   void updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double bound, double old_bound, bool upper);
+   void updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double new_bound, double old_bound, bool upper);
 
    /* computes all row activities and number of unbounded variables per row
     * If there is more than one unbounded variable in the min/max activity of a row
@@ -305,6 +310,7 @@ private:
          DistributedVector<double>& actmin_ineq_part, DistributedVector<int>& actmax_ineq_ubndd, DistributedVector<int>& actmin_ineq_ubndd) const;
 
    [[nodiscard]] double computeLocalLinkingRowMinOrMaxActivity(const INDEX& row, bool upper) const;
+   void first_time_compute_row_activities(const INDEX& row, bool upper);
    void computeRowMinOrMaxActivity(const INDEX& row, bool upper);
 
    void removeColumn(const INDEX& col, double fixation);

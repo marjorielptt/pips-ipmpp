@@ -70,6 +70,8 @@ public:
    [[nodiscard]] const double* getMat() const { return M; };
    [[nodiscard]] double getMat(int i) const;
 
+   [[nodiscard]] double get_coefficient(int row, int col) const;
+
    void setMat(int i, double val);
    explicit SparseStorageDynamic(const SparseStorage& storage, double spareRatio = 0.2);
    SparseStorageDynamic(int m, int n, int len, double spareRatio = 0.2);

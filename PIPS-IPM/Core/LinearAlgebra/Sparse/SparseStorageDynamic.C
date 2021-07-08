@@ -160,6 +160,24 @@ void SparseStorageDynamic::setMat(int i, double val) {
    M[i] = val;
 }
 
+double SparseStorageDynamic::get_coefficient(int row, int col) const {
+   assert(0 <= row && row < m);
+   assert(0 <= col && col < n);
+
+   const ROWPTRS& row_pointer = rowptr[row];
+
+   auto res = std::find(jcolM + row_pointer.start, jcolM + row_pointer.end, col);
+
+   if (res == jcolM + row_pointer.end) {
+      return 0.0;
+   } else {
+      assert(*res == col);
+      assert(res - jcolM < len);
+      return M[res - jcolM];
+   }
+}
+
+
 std::unique_ptr<SparseStorage> SparseStorageDynamic::getStaticStorage(const int* rowNnz, const int* colNnz) const {
    int m_static = 0;
 

@@ -120,7 +120,7 @@ void StochPresolver::reset_implied_variable_bounds() {
    if (my_rank == 0)
       std::cout << "Resetting bounds found in bound strengthening which are still implied\n";
 
-   presolve_data.reset_implied_variable_bounds(original_problem);
+   presolve_data.reset_implied_variable_bounds();
 }
 
 void StochPresolver::write_presolved_problem_to_file() const {

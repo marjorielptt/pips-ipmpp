@@ -145,9 +145,7 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
          continue;
       }
 
-      double actmin_part, actmax_part;
-      int actmin_ubndd, actmax_ubndd;
-      presolve_data.getRowActivities(row, actmax_part, actmin_part, actmax_ubndd, actmin_ubndd);
+      const auto [actmin_part, actmax_part, actmin_ubndd, actmax_ubndd] = presolve_data.getRowActivities(row);
       const auto [clow, cupp] = presolve_data.getRowBounds(row);
 
       const bool has_clow = clow != INF_NEG;

@@ -420,25 +420,18 @@ void StochPresolverSingletonColumns::checkColImpliedFree(const INDEX& col, const
    assert(col.isCol());
    assert(row.isRow());
 
-   ub_implied_free = lb_implied_free = false;
-
-   if (row.isLinkingRow())
-      updatePointersForCurrentNode(col.getNode(), row.getSystemType());
-   else
-      updatePointersForCurrentNode(row.getNode(), row.getSystemType());
+   std::tie(lb_implied_free, ub_implied_free) = presolve_data.is_varbound_implied_by_row(col, row);
 
    /* check whether free */
-   const double ixupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bound_indicators, col);
-   const double ixlow = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bound_indicators, col);
+   const auto [x_lower_bound, x_upper_bound] = presolve_data.getColBounds(col);
 
-   if (PIPSisZero(ixupp))
-      ub_implied_free = true;
-   if (PIPSisZero(ixlow))
+   if (x_lower_bound == INF_NEG) {
       lb_implied_free = true;
+   }
 
-   /* check whether bound tightening found bounds from the variables row that make it implied free */
-   ub_implied_free = ub_implied_free || presolve_data.varBoundImpliedFreeBy(true, col, row);
-   lb_implied_free = lb_implied_free || presolve_data.varBoundImpliedFreeBy(false, col, row);
+   if (x_upper_bound == INF_POS) {
+      ub_implied_free = true;
+   }
 }
 
 void StochPresolverSingletonColumns::resetArrays() {
