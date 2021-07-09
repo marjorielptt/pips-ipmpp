@@ -441,9 +441,13 @@ void StochPostsolver::notifyColBoundRemoved(const INDEX& col, bool upper_bound, 
    assert(col.isCol());
 
    reductions.push_back(COLUMN_BOUND_REMOVED);
+
    indices.push_back(col);
+
    float_values.push_back(bound_old);
    float_values.push_back(bound_new);
+
+   int_values.push_back(upper_bound);
 
    finishNotify();
 }
@@ -871,9 +875,21 @@ bool StochPostsolver::postsolveResetColumnBound(DistributedVariables& original_v
 
    const auto [old_bound, new_bound] = get_double_values<2>(reduction_idx);
    const auto [col] = get_index_values<1>(reduction_idx);
-   (void) get_int_values<0>(reduction_idx);
+   const auto [upper_bound] = get_int_values<1>(reduction_idx);
 
-   assert(false && "TODO : implement");
+   auto& primal = get_primal(original_vars, col);
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+
+   if (upper_bound) {
+      assert(PIPSisLTFeas(primal, old_bound));
+      slack_lower.get() = old_bound - primal;
+   } else {
+      std::cout << col << " " << old_bound << " " << new_bound << " " << primal << std::endl;
+      assert(PIPSisLTFeas(old_bound, primal));
+      slack_lower.get() = primal - old_bound;
+   }
+
+   return true;
 }
 
 bool StochPostsolver::postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const {
@@ -2468,11 +2484,11 @@ void StochPostsolver::addIneqRowDual(double& z, double& lambda, double& pi, doub
    assert(PIPSisEQ(z, lambda - pi, postsolve_tol));
 }
 
-bool StochPostsolver::sameNonZeroPatternDistributed(const DistributedVector<double>& vec) const {
-   assert(vec.first);
-
-   if (!sameNonZeroPatternDistributed(dynamic_cast<const SimpleVector<double>&>(*vec.first)))
-      return false;
+bool StochPostsolver::sameNonZeroPatternDistributed(const DistributedVector<double>& vec) {
+   if (vec.first) {
+      if (!sameNonZeroPatternDistributed(dynamic_cast<const SimpleVector<double>&>(*vec.first)))
+         return false;
+   }
 
    if (vec.last) {
       if (!sameNonZeroPatternDistributed(dynamic_cast<const SimpleVector<double>&>(*vec.last)))
@@ -3068,4 +3084,40 @@ tuple_of<I, INDEX> StochPostsolver::get_index_values(size_t reduction_index) con
    std::advance(it, first_index_val);
 
    return create_tuple<INDEX, I>(it);
+}
+
+double& StochPostsolver::get_primal(DistributedVariables& vars, const INDEX& col) {
+   assert(col.isCol());
+   return getSimpleVecFromColStochVec(*vars.primals, col);
+}
+
+std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_primal_slacks(DistributedVariables& vars, const INDEX& col) {
+   assert(col.isCol());
+   return {getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap, col), getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, col)};
+}
+
+std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_varbound_duals(DistributedVariables& vars, const INDEX& col) {
+   assert(col.isCol());
+   return {getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap_dual, col), getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap_dual, col)};
+}
+
+double& StochPostsolver::get_constraint_dual(DistributedVariables& vars, const INDEX& row) {
+   assert(row.isRow());
+   if (row.inEqSys())
+      return getSimpleVecFromRowStochVec(*vars.equality_duals, row);
+   else
+      return getSimpleVecFromRowStochVec(*vars.inequality_duals, row);
+}
+
+std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_inequality_slacks(DistributedVariables& vars, const INDEX& row) {
+   assert(row.isRow());
+   assert(row.inInEqSys());
+   return {getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row),
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, row), getSimpleVecFromRowStochVec(*vars.slacks, row)};
+}
+
+std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_inequality_duals(DistributedVariables& vars, const INDEX& row) {
+   assert(row.isRow());
+   assert(row.inInEqSys());
+   return {getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row), getSimpleVecFromColStochVec(*vars.slack_upper_bound_gap_dual, row)};
 }

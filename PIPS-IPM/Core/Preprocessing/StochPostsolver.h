@@ -244,7 +244,7 @@ private:
    [[nodiscard]] bool complementarySlackVariablesMet(const DistributedVariables& vars, const INDEX& col, double tol) const;
    [[nodiscard]] bool complementarySlackRowMet(const DistributedVariables& vars, const INDEX& row, double tol) const;
 
-   [[nodiscard]] bool sameNonZeroPatternDistributed(const DistributedVector<double>& svec) const; // TODO: move
+   [[nodiscard]] static bool sameNonZeroPatternDistributed(const DistributedVector<double>& svec) ; // TODO: move
    static bool sameNonZeroPatternDistributed(const SimpleVector<double>& vec) ; // TODO: move
 
    template<typename T>
@@ -276,6 +276,13 @@ private:
    template<size_t I>
    [[nodiscard]] tuple_of<I, INDEX> get_index_values(size_t reduction_index) const;
 
+   static double& get_primal(DistributedVariables& vars, const INDEX& col);
+   static std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> get_primal_slacks(DistributedVariables& vars, const INDEX& col);
+   static std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> get_varbound_duals(DistributedVariables& vars, const INDEX& col);
+
+   static double& get_constraint_dual(DistributedVariables& vars, const INDEX& row);
+   static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_slacks(DistributedVariables& vars, const INDEX& row);
+   static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_duals(DistributedVariables& vars, const INDEX& row);
 };
 
 
