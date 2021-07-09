@@ -958,11 +958,14 @@ long PresolveData::reset_implied_variable_bounds(int node) {
       const bool reset_further_than_original_bounds = true;
       reset_bounds += reset_variable_bounds(col_INDEX, lower_bound_implied, upper_bound_implied, reset_further_than_original_bounds);
 
-      if (lower_bound_implied)
-         postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound);
+      if (postsolver) {
+         const auto [new_lower_bound, new_upper_bound] = getColBounds(col_INDEX);
+         if (lower_bound_implied)
+            postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound, new_lower_bound);
 
-      if (upper_bound_implied)
-         postsolver->notifyColBoundRemoved(col_INDEX, true, old_upper_bound);
+         if (upper_bound_implied)
+            postsolver->notifyColBoundRemoved(col_INDEX, true, old_upper_bound, new_upper_bound);
+      }
    }
 
    return reset_bounds;

@@ -14,6 +14,7 @@
 #include <memory>
 #include <stdexcept>
 #include <iostream>
+#include <iterator>
 
 StochPostsolver::StochPostsolver(const DistributedProblem& original_problem) : Postsolver(original_problem),
    postsolve_tol(pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE")),
@@ -189,7 +190,7 @@ void StochPostsolver::notifyFixedSingletonFromInequalityColumn(const INDEX& col,
    assert(col.isCol());
    assert(!wasColumnRemoved(col));
 
-   reductions.push_back(FIXED_COLUMN_SINGLETON_FROM_INEQUALITY);
+   reductions.emplace_back(FIXED_COLUMN_SINGLETON_FROM_INEQUALITY);
 
    indices.push_back(col);
    indices.push_back(row);
@@ -436,12 +437,13 @@ void StochPostsolver::notifyTransformedInequalitiesIntoEqualties() {
    transformed_inequalities_to_equalities = true;
 }
 
-void StochPostsolver::notifyColBoundRemoved(const INDEX& col, bool upper_bound, double bound) {
+void StochPostsolver::notifyColBoundRemoved(const INDEX& col, bool upper_bound, double bound_old, double bound_new) {
    assert(col.isCol());
 
    reductions.push_back(COLUMN_BOUND_REMOVED);
    indices.push_back(col);
-   float_values.push_back(bound);
+   float_values.push_back(bound_old);
+   float_values.push_back(bound_new);
 
    finishNotify();
 }
@@ -751,7 +753,8 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
             break;
          }
          case COLUMN_BOUND_REMOVED: {
-            assert(false && "TODO: IMPLEMENT");
+            const bool success = postsolveResetColumnBound(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
             break;
          }
          case REDUNDANT_SIDE: {
@@ -863,6 +866,16 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
       return PRESOLVE_FAIL;
 }
 
+bool StochPostsolver::postsolveResetColumnBound(DistributedVariables& original_vars, int reduction_idx) const {
+   assert(reductions.at(reduction_idx) == COLUMN_BOUND_REMOVED);
+
+   auto [old_bound, new_bound] = get_double_values<2>(reduction_idx);
+   auto [col] = get_index_values<1>(reduction_idx);
+   (void) get_int_values<0>(reduction_idx);
+
+   assert(false && "TODO : implement");
+}
+
 bool StochPostsolver::postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const {
    assert(reductions.at(reduction_idx) == REDUNDANT_SIDE);
 
@@ -914,32 +927,35 @@ bool StochPostsolver::postsolveRedundantSide(DistributedVariables& original_vars
 bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == REDUNDANT_ROW);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int first_index = start_idx_indices.at(reduction_idx);
+//   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
+//   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
+//   const unsigned int first_index = start_idx_indices.at(reduction_idx);
+//
+//#ifndef NDEBUG
+//   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
+//   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
+//   const unsigned int next_first_index = start_idx_indices.at(reduction_idx + 1);
+//
+//   assert(first_index + 1 == next_first_index);
+//   assert(first_float_val + 2 == next_first_float_val);
+//   assert(first_int_val + 3 == next_first_int_val);
+//#endif
 
-#ifndef NDEBUG
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_index = start_idx_indices.at(reduction_idx + 1);
-
-   assert(first_index + 1 == next_first_index);
-   assert(first_float_val + 2 == next_first_float_val);
-   assert(first_int_val + 3 == next_first_int_val);
-#endif
-
+   const auto [row] = get_index_values<1>(reduction_idx);
    /* get stored data for postsolve */
-   const INDEX& row = indices.at(first_index);
+//   const INDEX& row = indices.at(first_index);
    assert(row.isRow());
    if (row.isLinkingRow())
       assert(PIPS_MPIisValueEqual(row.getIndex()));
 
-   const double lhs = float_values.at(first_float_val);
-   const double rhs = float_values.at(first_float_val + 1);
+   const auto [lhs, rhs] = get_double_values<2>(reduction_idx);
+//   const double lhs = float_values.at(first_float_val);
+//   const double rhs = float_values.at(first_float_val + 1);
 
-   const int index_stored_row = int_values.at(first_int_val);
-   const int iclow = int_values.at(first_int_val + 1);
-   const int icupp = int_values.at(first_int_val + 2);
+   const auto [index_stored_row, iclow, icupp] = get_int_values<3>(reduction_idx);
+//   const int index_stored_row = int_values.at(first_int_val);
+//   const int iclow = int_values.at(first_int_val + 1);
+//   const int icupp = int_values.at(first_int_val + 2);
    assert(iclow + icupp >= 1);
 
    const INDEX stored_row(ROW, row.getNode(), index_stored_row, row.getLinking(), EQUALITY_SYSTEM);
@@ -3282,4 +3298,43 @@ void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(Simple
 
    /* assert all entries are set */
    assert(col_reduced == reduced.length());
+}
+
+template<size_t I>
+tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) const {
+   assert(reduction_index + 1 < start_idx_float_values.size());
+
+   const size_t first_float_val = start_idx_float_values[reduction_index];
+   assert(start_idx_float_values[reduction_index + 1] == I + first_float_val);
+
+   auto it = float_values.cbegin();
+   std::advance(it, first_float_val);
+
+   return create_tuple<double, I>(it);
+}
+
+template<size_t I>
+tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
+   assert(reduction_index + 1 < start_idx_int_values.size());
+
+   const size_t first_int_val = start_idx_int_values[reduction_index];
+   assert(start_idx_int_values[reduction_index + 1] == I + first_int_val);
+
+   auto it = int_values.begin();
+   std::advance(it, first_int_val);
+
+   return create_tuple<int, I>(it);
+}
+
+template<size_t I>
+tuple_of<I, INDEX> StochPostsolver::get_index_values(size_t reduction_index) const {
+   assert(reduction_index + 1 < start_idx_int_values.size());
+
+   const size_t first_index_val = start_idx_indices[reduction_index];
+   assert(start_idx_indices[reduction_index + 1] == I + first_index_val);
+
+   auto it = indices.begin();
+   std::advance(it, first_index_val);
+
+   return create_tuple<INDEX, I>(it);
 }

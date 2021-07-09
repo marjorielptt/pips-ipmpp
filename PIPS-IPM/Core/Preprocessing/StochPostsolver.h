@@ -19,6 +19,27 @@
 #include "StochRowStorage.h"
 #include "StochColumnStorage.h"
 
+template <size_t I,typename T>
+struct tuple_n{
+   template< typename...Args> using type = typename tuple_n<I-1, T>::template type<T, Args...>;
+};
+
+template <typename T>
+struct tuple_n<0, T> {
+   template<typename...Args> using type = std::tuple<Args...>;
+};
+template <size_t I,typename T>  using tuple_of = typename tuple_n<I,T>::template type<>;
+
+template <typename T, std::size_t... Is>
+auto create_tuple_impl(std::index_sequence<Is...>, const typename std::vector<T>::const_iterator arguments) {
+   return std::make_tuple(*(arguments + Is)...);
+}
+
+template <typename T, std::size_t I>
+auto create_tuple(const typename std::vector<T>::const_iterator arguments) {
+   return create_tuple_impl<T>(std::make_index_sequence<I>{}, arguments);
+}
+
 class StochPostsolver : public Postsolver {
 
 public:
@@ -28,7 +49,7 @@ public:
    void notifyRowModified(const INDEX& row);
    void notifyColModified(const INDEX& col);
 
-   void notifyColBoundRemoved(const INDEX& col, bool upper_bound, double bound);
+   void notifyColBoundRemoved(const INDEX& col, bool upper_bound, double bound_old, double bound_new);
    void notifySingletonRowBoundsTightened(const INDEX& row, const INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new,
          double coeff);
    void notifyRedundantSide(const INDEX& row, bool is_upper_side, double lhs, double rhs);
@@ -145,13 +166,13 @@ private:
    /// vectors for storing ints and doubles containting information needed by postsolve
    std::vector<ReductionType> reductions;
    std::vector<INDEX> indices;
-   std::vector<unsigned int> start_idx_indices;
+   std::vector<size_t> start_idx_indices;
 
    std::vector<double> float_values;
    std::vector<int> int_values;
 
-   std::vector<unsigned int> start_idx_float_values;
-   std::vector<unsigned int> start_idx_int_values;
+   std::vector<size_t> start_idx_float_values;
+   std::vector<size_t> start_idx_int_values;
 
    StochRowStorage row_storage;
 
@@ -194,7 +215,8 @@ private:
 
    void finishNotify();
 
-    /// postsolve operations
+   /// postsolve operations
+   bool postsolveResetColumnBound(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
@@ -244,6 +266,15 @@ private:
    template<typename T>
    void set_original_ineq_eq_tranformed_values_from_reduced(SimpleVector<T>& original_first, SimpleVector<T>& original_second, SimpleVector<T>& original_third,
       const SimpleVector<T>& reduced, const SimpleVector<int>& padding_original_first, const SimpleVector<int>& padding_original_second, const SimpleVector<int>& padding_original_third) const;
+
+   template<size_t I>
+   [[nodiscard]] tuple_of<I, double> get_double_values(size_t reduction_index) const;
+
+   template<size_t I>
+   [[nodiscard]] tuple_of<I, int> get_int_values(size_t reduction_index) const;
+
+   template<size_t I>
+   [[nodiscard]] tuple_of<I, INDEX> get_index_values(size_t reduction_index) const;
 
 };
 
