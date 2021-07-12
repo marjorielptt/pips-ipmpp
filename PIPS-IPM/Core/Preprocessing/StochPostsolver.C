@@ -874,18 +874,28 @@ bool StochPostsolver::postsolveResetColumnBound(DistributedVariables& original_v
    assert(reductions.at(reduction_idx) == COLUMN_BOUND_REMOVED);
 
    const auto [old_bound, new_bound] = get_double_values<2>(reduction_idx);
+   (void) old_bound; (void) (new_bound);
    const auto [col] = get_index_values<1>(reduction_idx);
    const auto [upper_bound] = get_int_values<1>(reduction_idx);
 
    auto& primal = get_primal(original_vars, col);
    auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+   auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
 
    if (upper_bound) {
       assert(PIPSisLTFeas(primal, old_bound));
+      const double complementarity_gap_before = dual_lower * slack_lower;
       slack_lower.get() = old_bound - primal;
+
+      assert(slack_lower != 0.0);
+      dual_lower.get() = complementarity_gap_before / slack_lower;
    } else {
       assert(PIPSisLTFeas(old_bound, primal));
+      const double complementarity_gap_before = dual_upper * slack_upper;
       slack_upper.get() = primal - old_bound;
+
+      assert(slack_upper != 0.0);
+      dual_upper.get() = complementarity_gap_before / slack_upper;
    }
 
    return true;
@@ -1266,6 +1276,7 @@ bool StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVar
    const auto [col, row] = get_index_values<2>(reduction_idx);
    const auto [value, coeff, xlow_old, xupp_old] = get_double_values<4>(reduction_idx);
    (void) get_int_values<0>(reduction_idx);
+   // TODO : remove coeff?
 
    assert(row.isRow());
    assert(row.inInEqSys());
@@ -1310,6 +1321,7 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
    const auto [row, col] = get_index_values<2>(reduction_idx);
    const auto [xlow_old, xupp_old, dead1, dead2, coeff] = get_double_values<5>(reduction_idx);
    (void) get_int_values<0>(reduction_idx);
+   // TODO remove dead
 
    if (row.isRow()) {
       assert(row.getSystemType() == EQUALITY_SYSTEM);
@@ -1570,6 +1582,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
 
    const auto [col1, col2, row1, row2] = get_index_values<4>(reduction_idx);
    const auto [scalar, translation, obj_col1, obj_col2, xlow_col2, xupp_col2, coeff_col1, coeff_col2, parallel_factor] = get_double_values<9>(reduction_idx);
+   (void) (coeff_col1);
    (void) get_int_values<0>(reduction_idx);
 
    assert(row1.isRow());

@@ -3214,8 +3214,8 @@ void PresolveData::updateRowActivitiesBlock(const INDEX& row, const INDEX& col, 
       if (PIPSisLT(entry, 0.0))
          switch_upperlower = !upper;
 
-      double double_nan = NAN;
-      int int_nan = NAN;
+      double double_nan = std::numeric_limits<double>::infinity();
+      int int_nan = std::numeric_limits<int>::infinity();
 
       double& act_part = (switch_upperlower) ? actmax_part[row_index] : actmin_part[row_index];
       double& act_part_chgs = is_linking_row ? ((switch_upperlower) ? actmax_part_chgs[row_index] : actmin_part_chgs[row_index]) : double_nan;
