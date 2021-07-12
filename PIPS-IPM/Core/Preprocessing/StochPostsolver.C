@@ -885,7 +885,7 @@ bool StochPostsolver::postsolveResetColumnBound(DistributedVariables& original_v
       slack_lower.get() = old_bound - primal;
    } else {
       assert(PIPSisLTFeas(old_bound, primal));
-      slack_lower.get() = primal - old_bound;
+      slack_upper.get() = primal - old_bound;
    }
 
    return true;
