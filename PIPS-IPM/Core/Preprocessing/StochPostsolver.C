@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <iostream>
 #include <iterator>
+#include <numeric>
 
 StochPostsolver::StochPostsolver(const DistributedProblem& original_problem) : Postsolver(original_problem),
    postsolve_tol(pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE")),
@@ -1018,6 +1019,7 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
 
    const auto [row, col] = get_index_values<2>(reduction_idx);
    const auto [old_bound, new_bound] = get_double_values<2>(reduction_idx);
+   (void) new_bound;
    const auto [is_upper_bound, index_stored_row] = get_int_values<2>(reduction_idx);
 
    const bool at_root_node = row.isEmpty() ? false : row.getNode() == -1 && col.isLinkingCol();
@@ -1274,9 +1276,9 @@ bool StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVar
    assert(reductions.at(reduction_idx) == FIXED_COLUMN_SINGLETON_FROM_INEQUALITY);
 
    const auto [col, row] = get_index_values<2>(reduction_idx);
-   const auto [value, coeff, xlow_old, xupp_old] = get_double_values<4>(reduction_idx);
+   const auto [value, dead, xlow_old, xupp_old] = get_double_values<4>(reduction_idx);
    (void) get_int_values<0>(reduction_idx);
-   // TODO : remove coeff?
+   // TODO : remove dead
 
    assert(row.isRow());
    assert(row.inInEqSys());
@@ -2510,25 +2512,18 @@ bool StochPostsolver::sameNonZeroPatternDistributed(const DistributedVector<doub
 }
 
 bool StochPostsolver::sameNonZeroPatternDistributed(const SimpleVector<double>& vec) {
+   auto non_zero_to_one = [](const auto& val) {
+      return val != 0.0 ? 1. : val;
+   };
+
    std::vector<double> v(vec.elements(), vec.elements() + vec.length());
-
-   bool result = true;
-
-   for (double& i : v) {
-      if (!PIPSisZero(i))
-         i = 1.0;
-   }
-
    const std::vector<double> ref_vec(v.begin(), v.end());
+
+   std::transform(v.begin(), v.end(), v.begin(), non_zero_to_one);
 
    PIPS_MPIminArrayInPlace(v);
 
-   for (unsigned i = 0; i < v.size(); ++i) {
-      if (v[i] != ref_vec[i]) {
-         result = false;
-      }
-   }
-
+   const bool result = std::equal(v.begin(), v.end(), ref_vec.begin());
    return PIPS_MPIgetLogicAnd(result);
 }
 
