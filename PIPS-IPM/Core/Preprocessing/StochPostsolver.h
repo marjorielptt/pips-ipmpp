@@ -249,7 +249,7 @@ private:
 
    template<typename T>
    void setOriginalValuesFromReduced(DistributedVector<T>& original_vector, const DistributedVector<T>& reduced_vector,
-         const DistributedVector<int>& padding_original) const;
+         const DistributedVector<int>& padding_original, double initial_value) const;
 
    template<typename T>
    void setOriginalValuesFromReduced(SimpleVector<T>& original_vector, const SimpleVector<T>& reduced_vector,

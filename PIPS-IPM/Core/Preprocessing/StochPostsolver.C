@@ -2513,7 +2513,7 @@ bool StochPostsolver::sameNonZeroPatternDistributed(const DistributedVector<doub
 
 bool StochPostsolver::sameNonZeroPatternDistributed(const SimpleVector<double>& vec) {
    auto non_zero_to_one = [](const auto& val) {
-      return val != 0.0 ? 1. : val;
+      return val != 0.0 ? 1.0 : val;
    };
 
    std::vector<double> v(vec.elements(), vec.elements() + vec.length());
@@ -2609,73 +2609,73 @@ void StochPostsolver::setOriginalVarsFromReduced(const DistributedVariables& red
       const auto& x_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primals);
       auto& x_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
       x_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(x_orig, x_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(x_orig, x_reduced, *padding_origcol, initial_const);
 
       /* s */
       const auto& s_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slacks);
       auto& s_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slacks);
       s_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(s_orig, s_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(s_orig, s_reduced, *padding_origrow_inequality, initial_const);
 
       /* y */
       const auto& y_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.equality_duals);
       auto& y_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.equality_duals);
       y_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(y_orig, y_reduced, *padding_origrow_equality);
+      setOriginalValuesFromReduced(y_orig, y_reduced, *padding_origrow_equality, initial_const);
 
       /* z */
       const auto& z_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.inequality_duals);
       auto& z_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.inequality_duals);
       z_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(z_orig, z_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(z_orig, z_reduced, *padding_origrow_inequality, initial_const);
 
       /* v */
       const auto& v_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap);
       auto& v_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap);
       v_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(v_orig, v_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(v_orig, v_reduced, *padding_origcol, initial_const);
 
       /* gamma */
       const auto& gamma_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap_dual);
       auto& gamma_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
       gamma_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(gamma_orig, gamma_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(gamma_orig, gamma_reduced, *padding_origcol, initial_const);
 
       /* w */
       const auto& w_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap);
       auto& w_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap);
       w_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(w_orig, w_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(w_orig, w_reduced, *padding_origcol, initial_const);
 
       /* phi */
       const auto& phi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap_dual);
       auto& phi_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
       phi_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(phi_orig, phi_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(phi_orig, phi_reduced, *padding_origcol, initial_const);
 
       /* t */
       const auto& t_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_lower_bound_gap);
       auto& t_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_lower_bound_gap);
       t_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(t_orig, t_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(t_orig, t_reduced, *padding_origrow_inequality, initial_const);
 
       /* lambda */
       const auto& lambda_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_lower_bound_gap_dual);
       auto& lambda_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_lower_bound_gap_dual);
       lambda_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(lambda_orig, lambda_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(lambda_orig, lambda_reduced, *padding_origrow_inequality, initial_const);
 
       /* u */
       const auto& u_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_upper_bound_gap);
       auto& u_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap);
       u_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(u_orig, u_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(u_orig, u_reduced, *padding_origrow_inequality, initial_const);
 
       /* pi */
       const auto& pi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_upper_bound_gap_dual);
       auto& pi_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap_dual);
       pi_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(pi_orig, pi_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(pi_orig, pi_reduced, *padding_origrow_inequality, initial_const);
    }
 }
 
@@ -2957,7 +2957,8 @@ void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(Simple
 template<typename T>
 void StochPostsolver::setOriginalValuesFromReduced(DistributedVector<T>& original_vector,
    const DistributedVector<T>& reduced_vector,
-   const DistributedVector<int>& padding_original) const {
+   const DistributedVector<int>& padding_original, double initial_value) const {
+
    assert(reduced_vector.children.size() == original_vector.children.size());
    assert(padding_original.children.size() == reduced_vector.children.size());
    assert(reduced_vector.first && original_vector.first && padding_original.first);
@@ -2969,14 +2970,17 @@ void StochPostsolver::setOriginalValuesFromReduced(DistributedVector<T>& origina
       return;
    }
 
+
    /* root node */
    /* first */
+   original_vector.first->setToConstant(initial_value);
    setOriginalValuesFromReduced(dynamic_cast<SimpleVector<T>&>(*original_vector.first),
       dynamic_cast<const SimpleVector<T>&>(*reduced_vector.first),
       dynamic_cast<const SimpleVector<int>&>(*padding_original.first));
 
    /* last */
    if (reduced_vector.last) {
+      original_vector.last->setToConstant(initial_value);
       setOriginalValuesFromReduced(dynamic_cast<SimpleVector<T>&>(*original_vector.last),
          dynamic_cast<const SimpleVector<T>&>(*reduced_vector.last),
          dynamic_cast<const SimpleVector<int>&>(*padding_original.last));
@@ -2985,7 +2989,7 @@ void StochPostsolver::setOriginalValuesFromReduced(DistributedVector<T>& origina
    /* child nodes */
    for (int i = 0; i < static_cast<int>(reduced_vector.children.size()); ++i) {
       setOriginalValuesFromReduced(*original_vector.children[i], *reduced_vector.children[i],
-         *padding_original.children[i]);
+         *padding_original.children[i], initial_value);
    }
 }
 
