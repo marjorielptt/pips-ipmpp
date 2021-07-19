@@ -41,7 +41,7 @@ void Ma57SolverRoot::matrixChanged() {
 }
 
 void Ma57SolverRoot::solve(Vector<double>& rhs) {
-   auto& sv = dynamic_cast<SimpleVector<double>&>(rhs);
+   auto& sv = dynamic_cast<DenseVector<double>&>(rhs);
 
    assert(n == rhs.length());
 
@@ -50,4 +50,8 @@ void Ma57SolverRoot::solve(Vector<double>& rhs) {
 
    if (!solve_in_parallel && PIPS_MPIgetSize(comm) > 0)
       MPI_Bcast(sv.elements(), n, MPI_DOUBLE, 0, comm);
+}
+
+bool Ma57SolverRoot::reports_inertia() const {
+   return solve_in_parallel || PIPS_MPIgetRank(comm) == 0;
 }

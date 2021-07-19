@@ -30,7 +30,7 @@ public:
    void mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
 
    virtual void transMult(double beta, double y[], int incy, double alpha, const double x[], int incx) const;
-   void transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
 
    [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override;
    [[nodiscard]] long long n_rows() const override;
@@ -96,6 +96,7 @@ public:
 
    /** adds matrix to this starting at row_0 col_0 - matrix must lie completely either in lower or upper triangular part */
    void add_matrix_at(const DenseMatrix& matrix, int row_0, int col_0);
+   void add_matrix_at_without_diag(const SparseSymmetricMatrix& matrix, int row_0, int col_0);
    void add_matrix_at(const SparseMatrix& matrix, int row_0, int col_0);
 
 };

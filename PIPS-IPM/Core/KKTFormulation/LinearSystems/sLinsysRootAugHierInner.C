@@ -16,60 +16,42 @@ sLinsysRootAugHierInner::sLinsysRootAugHierInner(const DistributedFactory& facto
    dynamic_cast<DistributedVector<double>&>(*dq_).first,
    dynamic_cast<DistributedVector<double>&>(*nomegaInv_).first, dynamic_cast<DistributedVector<double>&>(*regP_).first,
    dynamic_cast<DistributedVector<double>&>(*regDy_).first, dynamic_cast<DistributedVector<double>&>(*regDz_).first,
-   rhs_, false) {
-   assert(locnx == 0);
-   assert(locmy == 0);
-   assert(locmz == 0);
-
-   createSolversAndKKts();
-}
-
-void sLinsysRootAugHierInner::createSolversAndKKts() {
+   rhs_, true) {
+   assert(locnx == 0 && locmy == 0 && locmz == 0);
    assert(hasSparseKkt);
 
-   const SolverType solver_sub_root = pipsipmpp_options::get_solver_sub_root();
-
    static bool printed = false;
-   if (!printed && PIPS_MPIgetRank() == 0)
-      std::cout << "sLinsysRootAugHierInner: using " << solver_sub_root << "\n";
-
-   kkt.reset(createKKT());
-
-   if (!printed && PIPS_MPIgetRank() == 0)
-      std::cout << "sLinsysRootAugHierInner: getSchurCompMaxNnz " << data->getSchurCompMaxNnz() << "\n";
-   printed = true;
-
-   createSolversSparse(solver_sub_root);
+   if (!printed && PIPS_MPIgetRank() == 0) {
+      print_solver_regularization_and_sc_info("sLinsysRootAugHierInner");
+      printed = true;
+   }
 }
 
 void sLinsysRootAugHierInner::assembleLocalKKT() {
    for (size_t c = 0; c < children.size(); ++c) {
-#ifdef STOCH_TESTING
-      g_scenNum = c;
-#endif
       if (children[c]->mpiComm == MPI_COMM_NULL)
          continue;
 
-      children[c]->stochNode->resMon.recFactTmChildren_start();
+      children[c]->resource_monitor->recFactTmChildren_start();
       //---------------------------------------------
       addTermToSchurCompl(c, false);
       //---------------------------------------------
-      children[c]->stochNode->resMon.recFactTmChildren_stop();
+      children[c]->resource_monitor->recFactTmChildren_stop();
    }
 }
 
 void sLinsysRootAugHierInner::Ltsolve(Vector<double>& x) {
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
-   auto& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
+   auto& b0 = dynamic_cast<DenseVector<double>&>(*b.first);
 
    //dumpRhs(0, "sol",  b0);
-   SimpleVector<double>& z0 = b0; //just another name, for clarity
+   DenseVector<double>& z0 = b0; //just another name, for clarity
 
    for (size_t it = 0; it < children.size(); it++)
       children[it]->Ltsolve2(*b.children[it], z0, false);
 }
 
-void sLinsysRootAugHierInner::Ltsolve2(DistributedVector<double>& x, SimpleVector<double>& x0, bool use_local_RAC) {
+void sLinsysRootAugHierInner::Ltsolve2(DistributedVector<double>& x, DenseVector<double>& x0, bool use_local_RAC) {
    assert(pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
 
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
@@ -80,9 +62,8 @@ void sLinsysRootAugHierInner::Ltsolve2(DistributedVector<double>& x, SimpleVecto
 
 void
 sLinsysRootAugHierInner::LsolveHierarchyBorder(DenseMatrix& result, BorderLinsys& Br,
-   std::vector<BorderMod>& Br_mod_border, bool two_link_border,
-   int begin_cols, int end_cols) {
-   LsolveHierarchyBorder(result, Br, Br_mod_border, false, two_link_border, begin_cols, end_cols);
+   std::vector<BorderMod>& Br_mod_border, int begin_cols, int end_cols) {
+   LsolveHierarchyBorder(result, Br, Br_mod_border, false, begin_cols, end_cols);
 }
 
 void sLinsysRootAugHierInner::LtsolveHierarchyBorder(AbstractMatrix& res, const DenseMatrix& X0, BorderLinsys& Bl,
@@ -96,7 +77,7 @@ void sLinsysRootAugHierInner::LtsolveHierarchyBorder(AbstractMatrix& res, const 
 
 void
 sLinsysRootAugHierInner::computeInnerSystemRightHandSide(DistributedVector<double>& rhs_inner,
-   const SimpleVector<double>& b0, bool use_local_RAC) {
+   const DenseVector<double>& b0, bool use_local_RAC) {
    BorderLinsys Border(0, dynamic_cast<StripMatrix&>(*dynamic_cast<const DistributedMatrix&>(*data->equality_jacobian).Blmat),
       dynamic_cast<StripMatrix&>(*dynamic_cast<const DistributedMatrix&>(*data->inequality_jacobian).Blmat), use_local_RAC);
 
@@ -113,7 +94,7 @@ void sLinsysRootAugHierInner::Lsolve(Vector<double>& x) {
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
    assert(children.size() == b.children.size());
 
-   auto& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
+   auto& b0 = dynamic_cast<DenseVector<double>&>(*b.first);
    assert(!b.last);
 
    if (iAmDistrib && PIPS_MPIgetRank(mpiComm) > 0)
@@ -129,10 +110,10 @@ void sLinsysRootAugHierInner::Lsolve(Vector<double>& x) {
 
 void sLinsysRootAugHierInner::addLniziLinkCons(Vector<double>& z0_, Vector<double>& zi, bool use_local_RAC) {
    assert(zi.isKindOf(kStochVector));
-   auto& z0 = dynamic_cast<SimpleVector<double>&>(z0_);
+   auto& z0 = dynamic_cast<DenseVector<double>&>(z0_);
 
    if (!sol_inner)
-      sol_inner.reset(dynamic_cast<DistributedVector<double>*>(zi.cloneFull()));
+      sol_inner.reset(dynamic_cast<DistributedVector<double>*>(zi.clone_full()));
    else
       sol_inner->copyFrom(zi);
 
@@ -145,7 +126,7 @@ void sLinsysRootAugHierInner::addLniziLinkCons(Vector<double>& z0_, Vector<doubl
    addBorderTimesRhsToB0(*sol_inner, z0, Bl);
 }
 
-void sLinsysRootAugHierInner::addBorderTimesRhsToB0(DistributedVector<double>& rhs, SimpleVector<double>& b0,
+void sLinsysRootAugHierInner::addBorderTimesRhsToB0(DistributedVector<double>& rhs, DenseVector<double>& b0,
    BorderLinsys& border) {
    assert(rhs.children.size() == children.size());
    assert(border.F.children.size() == children.size());
@@ -178,19 +159,19 @@ void sLinsysRootAugHierInner::addBorderTimesRhsToB0(DistributedVector<double>& r
 
       assert(b0.length() >= mFb);
 
-      auto& zi = dynamic_cast<SimpleVector<double>&>(*rhs.first);
+      auto& zi = dynamic_cast<DenseVector<double>&>(*rhs.first);
 
-      SimpleVector<double> zi1(&zi[0], nFb);
-      SimpleVector<double> zi2(&zi[nFb], nGb);
+      DenseVector<double> zi1(&zi[0], nFb);
+      DenseVector<double> zi2(&zi[nFb], nGb);
 
-      SimpleVector<double> b1(&b0[0], mFb);
+      DenseVector<double> b1(&b0[0], mFb);
 
       F_border.mult(1.0, b1, -1.0, zi1);
       G_border.mult(1.0, b1, -1.0, zi2);
    }
 }
 
-void sLinsysRootAugHierInner::addBorderX0ToRhs(DistributedVector<double>& rhs, const SimpleVector<double>& x0,
+void sLinsysRootAugHierInner::addBorderX0ToRhs(DistributedVector<double>& rhs, const DenseVector<double>& x0,
    BorderLinsys& border) {
    assert(rhs.children.size() == children.size());
    assert(border.F.children.size() == children.size());
@@ -219,12 +200,12 @@ void sLinsysRootAugHierInner::addBorderX0ToRhs(DistributedVector<double>& rhs, c
       assert(nFb == G_border.n_columns());
       assert(x0.length() >= nFb);
 
-      auto& rhs0 = dynamic_cast<SimpleVector<double>&>(*rhs.first);
+      auto& rhs0 = dynamic_cast<DenseVector<double>&>(*rhs.first);
 
-      SimpleVector<double> rhs01(&rhs0[0], mFb);
-      SimpleVector<double> rhs02(&rhs0[mFb], mGb);
+      DenseVector<double> rhs01(&rhs0[0], mFb);
+      DenseVector<double> rhs02(&rhs0[mFb], mGb);
 
-      SimpleVector<double> x1((double*) &x0[0], nFb);
+      DenseVector<double> x1((double*) &x0[0], nFb);
 
       F_border.mult(1.0, rhs01, -1.0, x1);
       G_border.mult(1.0, rhs02, -1.0, x1);
@@ -263,6 +244,7 @@ void sLinsysRootAugHierInner::addTermToSchurComplBlocked(bool sparseSC, Symmetri
    assert(data->getLocalFBorder().n_columns() == data->getLocalGBorder().n_columns());
    assert(dynamic_cast<const DistributedMatrix&>(*data->equality_jacobian).Blmat->is_a(kStripMatrix));
    assert(dynamic_cast<const DistributedMatrix&>(*data->inequality_jacobian).Blmat->is_a(kStripMatrix));
+   assert(n_empty_rows_inner_border + data->getLocalFBorder().n_rows() + data->getLocalGBorder().n_rows() == SC.size());
 
    BorderLinsys Bl(n_empty_rows_inner_border, data->getLocalFBorder(), data->getLocalGBorder(), use_local_RAC);
    BorderLinsys Br(n_empty_rows_inner_border, data->getLocalFBorder(), data->getLocalGBorder(), use_local_RAC);

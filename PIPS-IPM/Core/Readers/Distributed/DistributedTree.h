@@ -94,18 +94,22 @@ public:
    [[nodiscard]] virtual std::unique_ptr<DistributedMatrix> createA() const = 0;
    [[nodiscard]] virtual std::unique_ptr<DistributedVector<double>> createb() const = 0;
 
-
    [[nodiscard]] virtual std::unique_ptr<DistributedMatrix> createC() const = 0;
    [[nodiscard]] virtual std::unique_ptr<DistributedVector<double>> createclow() const = 0;
    [[nodiscard]] virtual std::unique_ptr<DistributedVector<double>> createiclow() const = 0;
    [[nodiscard]] virtual std::unique_ptr<DistributedVector<double>> createcupp() const = 0;
    [[nodiscard]] virtual std::unique_ptr<DistributedVector<double>> createicupp() const = 0;
 
-   [[nodiscard]] std::unique_ptr<DistributedVector<double>> new_primal_vector(bool empty = false) const;
-   [[nodiscard]] std::unique_ptr<DistributedVector<double>> newDualYVector(bool empty = false) const;
-   [[nodiscard]] std::unique_ptr<DistributedVector<double>> newDualZVector(bool empty = false) const;
+   template<typename T>
+   [[nodiscard]] std::unique_ptr<DistributedVector<T>> new_primal_vector(bool empty = false) const;
 
-   [[nodiscard]] std::unique_ptr<DistributedVector<double>> newRhs() const;
+   template<typename T>
+   [[nodiscard]] std::unique_ptr<DistributedVector<T>> new_equalities_dual_vector(bool empty = false) const;
+
+   template<typename T>
+   [[nodiscard]] std::unique_ptr<DistributedVector<T>> new_inequalities_dual_vector(bool empty = false) const;
+
+   [[nodiscard]] std::unique_ptr<DistributedVector<double>> new_right_hand_side() const;
 
    [[nodiscard]] const DistributedTree* getSubRoot() const { return sub_root.get(); };
    [[nodiscard]] const std::vector<std::unique_ptr<DistributedTree>>& getChildren() const { return children; };
@@ -114,8 +118,8 @@ public:
 
    [[nodiscard]] virtual int nx() const = 0;
    [[nodiscard]] virtual int my() const = 0;
-   [[nodiscard]] virtual int myl() const;
-   [[nodiscard]] virtual int mzl() const;
+   [[nodiscard]] virtual int myl() const = 0;
+   [[nodiscard]] virtual int mzl() const = 0;
    [[nodiscard]] virtual int mz() const = 0;
    [[nodiscard]] virtual int id() const = 0;
 
@@ -141,7 +145,10 @@ public:
    [[nodiscard]] virtual std::unique_ptr<DistributedTree> switchToHierarchicalTree(DistributedProblem*& data, std::unique_ptr<DistributedTree> pointer_to_this) = 0;
 
    void printProcessTree() const;
+   [[nodiscard]] bool was_A0_moved_to_border() const { return was_a0_moved_to_border; };
 protected:
+   bool was_a0_moved_to_border{false};
+
    void appendPrintTreeLayer(std::vector<std::string>& layer_outputs, unsigned int level) const;
 
    DistributedTree() = default;

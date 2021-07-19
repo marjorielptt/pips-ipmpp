@@ -5,7 +5,7 @@
 #include <cassert>
 #include "DenseSymmetricMatrix.h"
 #include "OoqpBlas.h"
-#include "SimpleVector.hpp"
+#include "DenseVector.hpp"
 
 #include "DenseMatrix.h"
 #include "SparseMatrix.h"
@@ -98,8 +98,8 @@ void DenseSymmetricMatrix::mult(double beta, double y[], int incy, double alpha,
 void DenseSymmetricMatrix::mult(double beta, Vector<double>& y_in, double alpha, const Vector<double>& x_in) const {
    char fortranUplo = 'U';
    int n = mStorage->n;
-   auto& y = (SimpleVector<double>&) y_in;
-   auto& x = (SimpleVector<double>&) x_in;
+   auto& y = (DenseVector<double>&) y_in;
+   auto& x = (DenseVector<double>&) x_in;
    int incx = 1, incy = 1;
 
    if (n != 0) {
@@ -107,7 +107,7 @@ void DenseSymmetricMatrix::mult(double beta, Vector<double>& y_in, double alpha,
    }
 }
 
-void DenseSymmetricMatrix::transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const {
+void DenseSymmetricMatrix::transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const {
    this->mult(beta, y, alpha, x);
 }
 
@@ -358,10 +358,28 @@ void DenseSymmetricMatrix::add_matrix_at(const DenseMatrix& matrix, int row_0, i
    }
 }
 
+void DenseSymmetricMatrix::add_matrix_at_without_diag(const SparseSymmetricMatrix& matrix, int row_0, int col_0) {
+   const int* krowQ = matrix.krowM();
+   const int* jcolQ = matrix.jcolM();
+   const double* dQ = matrix.M();
+   for (int i = 0; i < matrix.n_rows(); i++) {
+      const int pend = krowQ[i + 1];
+      for (int p = krowQ[i]; p < pend; p++) {
+         const int j = jcolQ[p];
+         if (i == j)
+            continue;
+         double val = dQ[p];
+         (*this)[i][j] += val;
+         (*this)[j][i] += val;
+      }
+   }
+}
+
 void DenseSymmetricMatrix::add_matrix_at(const SparseMatrix& matrix, int row_0, int col_0)
 {
-   const auto m_matrix = matrix.n_rows();
-
+   const auto [m_matrix, n_matrix] = matrix.n_rows_columns();
+   if (m_matrix == 0 || n_matrix == 0)
+      return;
 #ifndef NDEBUG
    assert(row_0 != col_0);
    const int row_n = row_0 + m_matrix;

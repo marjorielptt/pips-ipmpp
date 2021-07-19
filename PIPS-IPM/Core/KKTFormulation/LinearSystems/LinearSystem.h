@@ -9,6 +9,7 @@
 #include "Vector.hpp"
 #include "Observer.h"
 #include "RegularizationStrategy.h"
+#include "PIPSIPMppOptions.h"
 
 #include <functional>
 #include <memory>
@@ -20,6 +21,10 @@ class ProblemFactory;
 class Variables;
 
 class Residuals;
+
+class SymmetricMatrix;
+
+class DoubleLinearSolver;
 
 /** 
  * Linear System solvers. This class
@@ -63,6 +68,11 @@ public:
    }
 
 protected:
+   /* symmetric Schur Complement / whole KKT system in lower triangular from */
+   std::unique_ptr<SymmetricMatrix> kkt{};
+   std::unique_ptr<DoubleLinearSolver> solver{};
+   SolverType sparse_solver_type{SOLVER_NONE};
+
    /** observer pattern for convergence status of BiCGStab when calling solve */
    IterativeSolverSolutionStatus bicg_conv_flag{IterativeSolverSolutionStatus::DID_NOT_RUN};
    int bicg_niterations{-1};
@@ -96,11 +106,6 @@ protected:
 
    LinearSystem(const ProblemFactory& factory_, const Problem& problem, bool create_iter_ref_vecs);
 
-   /** dimensions of the vectors */
-   long long nx{0};
-   long long my{0};
-   long long mz{0};
-
    /** dq = diag(Q); dd = dq - gamma/ v + phi/w */
    std::shared_ptr<Vector<double>> primal_diagonal{};
    std::shared_ptr<Vector<double>> dq{};
@@ -116,8 +121,6 @@ protected:
    long long nxlow{0};
    long long mcupp{0};
    long long mclow{0};
-
-   bool useRefs{false};
 
    /** Work vectors for iterative refinement of the XYZ linear system */
    std::unique_ptr<Vector<double>> sol{};
@@ -138,8 +141,11 @@ protected:
    const int outerSolve;
    const int innerSCSolve;
 
+   /// do iterative refinement/BiCGStab with the original or regularized system
+   const bool outer_solve_refine_original_system{false};
    /// parameters for the bicg solve
-   const bool outer_bicg_print_statistics;
+   const bool outer_bicg_print_statistics{false};
+   const bool print_linear_system_diagonal_statistics{false};
 
    const double outer_bicg_eps;
 
@@ -170,7 +176,7 @@ public:
     * @see QpGenSparseLinsys::factorize
     * @see QpGenDenseLinsys::factorize
     */
-   void factorize(Variables& iterate) override;
+   void factorize(const Variables& iterate) override;
 
    /** solves the system for a given set of residuals. Assembles the
     * right-hand side appropriate to the matrix factored in factor,
@@ -182,7 +188,7 @@ public:
     * @see QpGenSparseLinsys::solveCompressed
     * @see QpGenDenseLinsys::solveCompressed
  */
-   void solve(Variables& variables, Residuals& residuals, Variables& step) override;
+   void solve(const Variables& variables, const Residuals& residuals, Variables& step) override;
 
    /** assembles a single vector object from three given vectors
     *
@@ -221,6 +227,9 @@ public:
     * augmented system matrix */
    virtual void put_primal_diagonal() = 0;
 
+   /** reset Schur complements and regularization from last iteration */
+   void reset_regularization();
+
    /** set diagonal in kkt system associated with equalities to zero (necessary after regularization) */
    virtual void clear_dual_equality_diagonal() = 0;
 
@@ -238,7 +247,11 @@ public:
          Vector<double>& w, Vector<double>& phi);
 
    /** will factorize and regularize kkt until inertia criterion is met */
-   virtual void factorize_with_correct_inertia() = 0;
+   void factorize_with_correct_inertia();
+
+   /** regularizes kkt of LinearSystem - called by factorize with correct inertia */
+   virtual void
+   add_regularization_local_kkt(double primal_regularization, double dual_equality_regularization, double dual_inequality_regularization) = 0;
 
    void print_regularization_statistics() const;
 protected:
@@ -259,10 +272,11 @@ protected:
    //void matReducedInfnorm(const QP& data);
 
    //void matFullInfnorm(const QP& data);
-   void printDiagonalNorms() const;
+   void print_diagonal_statistics(Vector<double>& t, Vector<double>& lambda, Vector<double>& u, Vector<double>& pi, Vector<double>& v,
+      Vector<double>& gamma, Vector<double>& w, Vector<double>& phi) const;
 
    // TODO : move to LinearSystem level
-   void solveCompressedBiCGStab(const std::function<void(double, Vector<double>&, double, Vector<double>&)>& matMult,
+   void solveCompressedBiCGStab(const std::function<void(double, Vector<double>&, double, const Vector<double>&)>& matMult,
          const std::function<double()>& matInfnorm);
 
    void solveCompressedIterRefin(const std::function<void(Vector<double>& sol, Vector<double>& res)>& computeResidual);

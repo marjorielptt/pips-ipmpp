@@ -19,7 +19,7 @@ DistributedLinearSystem::DistributedLinearSystem(const DistributedFactory& facto
    is_hierarchy_root(is_hierarchy_root),
    blocksize_hierarchical(pipsipmpp_options::get_int_parameter("SC_BLOCKSIZE_HIERARCHICAL")),
    sc_compute_blockwise_hierarchical{pipsipmpp_options::get_bool_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE")},
-   stochNode{factory_.tree.get()} {
+   distributed_tree{factory_.tree.get()}, resource_monitor{&factory_.tree->resMon} {
    if (sc_compute_blockwise_hierarchical && PIPS_MPIgetRank() == 0)
       std::cout << "Computing hierarchical Schur complements blockwise with buffersize " << blocksize_hierarchical
                 << " (times # of available OMP threads)\n";
@@ -46,7 +46,7 @@ DistributedLinearSystem::DistributedLinearSystem(const DistributedFactory& facto
    blocksizemax(pipsipmpp_options::get_int_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX")),
    blocksize_hierarchical(pipsipmpp_options::get_int_parameter("SC_BLOCKSIZE_HIERARCHICAL")),
    sc_compute_blockwise_hierarchical{pipsipmpp_options::get_bool_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE")},
-   stochNode{factory_.tree.get()} {
+   distributed_tree{factory_.tree.get()}, resource_monitor{&factory_.tree->resMon}{
    problem->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
 
    if (primal_diagonal) {
@@ -57,11 +57,9 @@ DistributedLinearSystem::DistributedLinearSystem(const DistributedFactory& facto
       mpiComm = MPI_COMM_NULL;
       iAmDistrib = false;
    }
-
-   useRefs = true;
 }
 
-void DistributedLinearSystem::factorize(Variables& vars) {
+void DistributedLinearSystem::factorize(const Variables& vars) {
 #ifdef TIMING
    double tTot = MPI_Wtime();
 #endif
@@ -82,65 +80,6 @@ void DistributedLinearSystem::factorize(Variables& vars) {
    if( 0 == myRank )
        std::cout << "Outer fact. total time " << tTot << std::endl;
 #endif
-}
-
-void DistributedLinearSystem::factorize_with_correct_inertia() {
-   regularization_strategy->notify_new_step();
-
-   /* factor once without applying regularization */
-   solver->matrixChanged();
-   if (!solver->reports_inertia()) {
-      return;
-   }
-
-   // TODO : add max tries..
-   while (!regularization_strategy->is_inertia_correct(solver->get_inertia())) {
-      auto[primal_regularization_value, dual_equality_regularization_value, dual_inequality_regularization_value] =
-      this->regularization_strategy->get_regularization_parameters(solver->get_inertia(),
-         barrier_parameter_current_iterate);
-      solver->matrixChanged();
-
-      regularization_strategy->is_inertia_correct(solver->get_inertia());
-      solver->matrixChanged();
-      regularization_strategy->is_inertia_correct(solver->get_inertia());
-
-      this->add_regularization_local_kkt(primal_regularization_value, dual_equality_regularization_value,
-         dual_inequality_regularization_value);
-      solver->matrixChanged();
-   }
-}
-
-/**
- *       [ R^i^T Ai^T Ci^T ]          [    ]
- * z0 -= [ 0      0   0    ] * Li\Di\ [ zi ]
- *       [ 0      0   0    ]          [    ]
- *
- * 
- */
-void DistributedLinearSystem::addLnizi(Vector<double>& z0_, Vector<double>& zi_) {
-   auto& z0 = dynamic_cast<SimpleVector<double>&>(z0_);
-   auto& zi = dynamic_cast<SimpleVector<double>&>(zi_);
-
-   solver->Dsolve(zi);
-   solver->Ltsolve(zi);
-
-   const SparseMatrix& A = data->getLocalA();
-   const SparseMatrix& C = data->getLocalC();
-   const SparseMatrix& R = data->getLocalCrossHessian();
-
-   //get n0= nx(parent)= #cols of A or C
-   const auto n0 = A.n_columns();
-
-   // zi2 and zi3 are just references to fragments of zi
-   SimpleVector<double> zi1(&zi[0], locnx);
-   SimpleVector<double> zi2(&zi[locnx], locmy);
-   SimpleVector<double> zi3(&zi[locnx + locmy], locmz);
-   // same for z01 (only the first n0 entries in the output z0 are computed)
-   SimpleVector<double> z01(&z0[0], n0);
-
-   R.transMult(1.0, z01, -1.0, zi1);
-   A.transMult(1.0, z01, -1.0, zi2);
-   C.transMult(1.0, z01, -1.0, zi3);
 }
 
 void
@@ -488,7 +427,7 @@ void DistributedLinearSystem::solveCompressed(Vector<double>& rhs_) {
  *  y = beta*y + Di\Li\ (  [ A 0 0 ] * x )
  *                      (  [ C 0 0 ]    )
  */
-void DistributedLinearSystem::LniTransMult(SimpleVector<double>& y, double alpha, SimpleVector<double>& x) {
+void DistributedLinearSystem::LniTransMult(DenseVector<double>& y, double alpha, DenseVector<double>& x) {
    const SparseMatrix& A = data->getLocalA();
    int N{0}, nx0{0};
 
@@ -502,15 +441,15 @@ void DistributedLinearSystem::LniTransMult(SimpleVector<double>& y, double alpha
    assert(y.length() == N);
 
    //!memopt
-   SimpleVector<double> LniTx(N);
+   DenseVector<double> LniTx(N);
 
-   SimpleVector<double> x1(&x[0], nx0);
-   SimpleVector<double> LniTx1(&LniTx[0], locnx);
+   DenseVector<double> x1(&x[0], nx0);
+   DenseVector<double> LniTx1(&LniTx[0], locnx);
 
    LniTx1.setToZero();
    if (data->hasRAC()) {
-      SimpleVector<double> LniTx2(&LniTx[locnx], locmy);
-      SimpleVector<double> LniTx3(&LniTx[locnx + locmy], locmz);
+      DenseVector<double> LniTx2(&LniTx[locnx], locmy);
+      DenseVector<double> LniTx3(&LniTx[locnx + locmy], locmz);
 
       const SparseMatrix& C = data->getLocalC();
       const SparseMatrix& R = data->getLocalCrossHessian();
@@ -524,23 +463,23 @@ void DistributedLinearSystem::LniTransMult(SimpleVector<double>& y, double alpha
       int nxMyMzP = x.length() - locmyl - locmzl;
 
       const SparseMatrix& F = data->getLocalF();
-      SimpleVector<double> xlink(&x[nxMyMzP], locmyl);
+      DenseVector<double> xlink(&x[nxMyMzP], locmyl);
 
-      F.transMult(1.0, LniTx1, 1.0, xlink);
+      F.transpose_mult(1.0, LniTx1, 1.0, xlink);
    }
 
    if (locmzl > 0) {
       int nxMyMzMylP = x.length() - locmzl;
 
       const SparseMatrix& G = data->getLocalG();
-      SimpleVector<double> xlink(&x[nxMyMzMylP], locmzl);
+      DenseVector<double> xlink(&x[nxMyMzMylP], locmzl);
 
-      G.transMult(1.0, LniTx1, 1.0, xlink);
+      G.transpose_mult(1.0, LniTx1, 1.0, xlink);
    }
 
 //  solver->Lsolve(LniTx); -> empty
    solver->Dsolve(LniTx);
-   y.axpy(alpha, LniTx);
+   y.add(alpha, LniTx);
 }
 
 
@@ -551,7 +490,7 @@ void DistributedLinearSystem::LniTransMult(SimpleVector<double>& y, double alpha
  *                 [G           ]
  */
 
-void DistributedLinearSystem::addTermToSchurResidual(SimpleVector<double>& res, SimpleVector<double>& x) {
+void DistributedLinearSystem::addTermToSchurResidual(DenseVector<double>& res, DenseVector<double>& x) {
    const SparseMatrix& A = data->getLocalA();
    const SparseMatrix& C = data->getLocalC();
    const SparseMatrix& F = data->getLocalF();
@@ -571,7 +510,7 @@ void DistributedLinearSystem::addTermToSchurResidual(SimpleVector<double>& res, 
 
    // res contains mz buffer part
    int N = locnx + locmy + locmz;
-   SimpleVector<double> y(N);
+   DenseVector<double> y(N);
 
    R.getStorage().mult(0.0, &y[0], 1.0, &x[0]);
    A.getStorage().mult(0.0, &y[locnx], 1.0, &x[0]);
@@ -635,8 +574,8 @@ void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC)
 
    const int N = locnx + locmy + locmz;
 
-   SimpleVector<double> col(N);
-   SimpleVector<int> nnzPerColRAC(nRAC);
+   DenseVector<double> col(N);
+   DenseVector<int> nnzPerColRAC(nRAC);
 
    if (withR)
       R.addNnzPerCol(nnzPerColRAC);
@@ -688,7 +627,7 @@ void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC)
 
    // do we have linking equality constraints?
    if (withMyl) {
-      SimpleVector<int> nnzPerColFt(locmyl);
+      DenseVector<int> nnzPerColFt(locmyl);
       F.addNnzPerRow(nnzPerColFt);
 
       // do column-wise multiplication for columns containing Ft (F transposed)
@@ -723,7 +662,7 @@ void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC)
 
    // do we have linking inequality constraints?
    if (withMzl) {
-      SimpleVector<int> nnzPerColGt(locmzl);
+      DenseVector<int> nnzPerColGt(locmzl);
       G.addNnzPerRow(nnzPerColGt);
 
       // do column-wise multiplication for columns containing Gt (G transposed)
@@ -928,7 +867,7 @@ void DistributedLinearSystem::addBiTLeftKiBiRightToResBlockedParallelSolvers(boo
 
          const int n_cols = end_block_RAC - begin_block_RAC;
          // TODO : add buffer for nonzeros and do not reallocate all the time
-         SimpleVector<int> nnzPerColRAC(n_cols);
+         DenseVector<int> nnzPerColRAC(n_cols);
 
          border_right.R.addNnzPerCol(nnzPerColRAC, begin_block_RAC, end_block_RAC);
          border_right.A.addNnzPerCol(nnzPerColRAC, begin_block_RAC, end_block_RAC);
@@ -990,7 +929,7 @@ void DistributedLinearSystem::addBiTLeftKiBiRightToResBlockedParallelSolvers(boo
 
          const int n_cols = end_block_F - begin_block_F;
 
-         SimpleVector<int> nnzPerColFt(n_cols);
+         DenseVector<int> nnzPerColFt(n_cols);
          border_right.F.addNnzPerCol(nnzPerColFt, begin_block_F, end_block_F);
 
          const int chunks_F = std::ceil(static_cast<double>(n_cols) / chunk_length);
@@ -1043,7 +982,7 @@ void DistributedLinearSystem::addBiTLeftKiBiRightToResBlockedParallelSolvers(boo
 
          const int n_cols = end_block_G - begin_block_G;
 
-         SimpleVector<int> nnzPerColGt(n_cols);
+         DenseVector<int> nnzPerColGt(n_cols);
          border_right.G.addNnzPerCol(nnzPerColGt, begin_block_G, end_block_G);
 
          const int chunks_G = std::ceil(static_cast<double>(n_cols) / chunk_length);
@@ -1138,7 +1077,7 @@ DistributedLinearSystem::addLeftBorderTimesDenseColsToResTranspSparse(const Bord
 
       assert(nF == nG && nF == nR);
       assert(length_col == nR + nA + nC);
-      assert(nRes >= mR + mF + mG);
+      assert(nRes == mR + Bl.n_empty_rows + mF + mG);
       assert(mR == mA && mA == mC);
    } else {
       /* >= since there could be 0linkvars */
@@ -1295,34 +1234,4 @@ int DistributedLinearSystem::allocateAndZeroBlockedComputationsBuffer(int buffer
    buffer_blocked_hierarchical->putZeros();
 
    return buffer_m_blocked;
-}
-
-template<>
-bool DistributedLinearSystem::BorderLinsys::isEmpty() const {
-   if (use_local_RAC)
-      return false;
-   else {
-      if (F.numberOfNonZeros() == 0 && G.numberOfNonZeros() == 0) {
-         if (has_RAC)
-            return R.numberOfNonZeros() == 0 && A.numberOfNonZeros() == 0 && C.numberOfNonZeros() == 0;
-         else
-            return true;
-      } else
-         return false;
-   }
-}
-
-template<>
-bool DistributedLinearSystem::BorderBiBlock::isEmpty() const {
-   if (use_local_RAC)
-      return false;
-   else {
-      if (F.numberOfNonZeros() == 0 && G.numberOfNonZeros() == 0) {
-         if (has_RAC)
-            return R.numberOfNonZeros() == 0 && A.numberOfNonZeros() == 0 && C.numberOfNonZeros() == 0;
-         else
-            return true;
-      } else
-         return false;
-   }
 }

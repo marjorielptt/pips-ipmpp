@@ -111,7 +111,7 @@ public:
    virtual void mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const = 0;
 
    /** y = beta * y + alpha * this^T * x */
-   virtual void transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const = 0;
+   virtual void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const = 0;
 
    /** the magnitude of the element in this matrix with largest absolute value.
     */
@@ -259,6 +259,12 @@ public:
     */
    virtual void atPutSpRow(int col, const double A[], int lenA, const int jcolA[], int& info) = 0;
 
+   /** y = beta * y + alpha * transform(this) * x */
+   virtual void mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const = 0;
+
+   /** y = beta * y + alpha * transform(this^T) * x */
+   virtual void transpose_mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const = 0;
+
    /** C = this^T * D * this where D=diag(d) is a diagonal matrix. */
    virtual void matTransDMultMat(const Vector<double>& d, SymmetricMatrix** res) const = 0;
 
@@ -275,6 +281,9 @@ public:
 
    /** sum rows after applying transform to every element */
    virtual void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const = 0;
+
+   /** sum columns after applying transform to every element */
+   virtual void sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform) const = 0;
 
    /** fill vector with absolute minimum/maximum value of each row */
    virtual void getRowMinMaxVec(bool /*getMin*/, bool /*initializeVec*/, const Vector<double>* /*colScaleVec*/, Vector<double>& /*minmaxVec*/ ) const {
@@ -308,11 +317,11 @@ public:
    };
 
    /** full clone of matrix - possibly with underlying dynamic sparse storage */
-   [[nodiscard]] virtual std::unique_ptr<GeneralMatrix> cloneFull() const {
-      return cloneFull(false);
+   [[nodiscard]] virtual std::unique_ptr<GeneralMatrix> clone_full() const {
+      return clone_full(false);
    }
 
-   [[nodiscard]] virtual std::unique_ptr<GeneralMatrix> cloneFull(bool /* switchToDynamicStorage */) const {
+   [[nodiscard]] virtual std::unique_ptr<GeneralMatrix> clone_full(bool /* switchToDynamicStorage */) const {
       assert(false && "not implemented");
       return nullptr;
    };

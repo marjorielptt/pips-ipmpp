@@ -3,12 +3,10 @@
    See license and copyright information in the documentation */
 
 #include "sLinsysRootAug.h"
-#include "DeSymIndefSolver.h"
-#include "DeSymIndefSolver2.h"
-#include "DeSymPSDSolver.h"
 #include "DistributedProblem.hpp"
 #include "BorderedSymmetricMatrix.h"
 #include "PIPSIPMppOptions.h"
+#include "DistributedFactory.hpp"
 #include <memory>
 #include <unistd.h>
 #include <cmath>
@@ -21,158 +19,48 @@
 #ifdef STOCH_TESTING
 extern double g_iterNumber;
 #endif
-extern int gInnerBiCGIter;
-extern int gInnerBiCGFails;
 
+sLinsysRootAug::sLinsysRootAug(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root) : DistributedRootLinearSystem(
+   factory_, prob_, is_hierarchy_root) {
 
-static void biCGStabCommunicateStatus(int flag, int it) {
-   gInnerBiCGIter = it;
-
-   if (flag != 0)
-      gInnerBiCGFails++;
-}
-
-sLinsysRootAug::sLinsysRootAug(const DistributedFactory& factory_, DistributedProblem* prob_) : DistributedRootLinearSystem(
-   factory_, prob_) {
-   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      assert(false && "should not end up here");
-
-   assert(locmyl >= 0 && locmzl >= 0);
-
-   createSolversAndKKts();
-
-   if (apply_regularization) {
-      std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " "
-                << locmzl << std::endl;
-      regularization_strategy = std::make_unique<RegularizationStrategy>(locnx, locmy + locmyl + locmzl);
+   if (!is_hierarchy_root) {
+      static bool printed = false;
+      if (!printed && PIPS_MPIgetRank() == 0) {
+         print_solver_regularization_and_sc_info("sLinsysRootAug");
+         printed = true;
+      }
    }
 
-   redRhs = std::make_unique<SimpleVector<double>>(locnx + locmy + locmz + locmyl + locmzl);
+   redRhs = std::make_unique<DenseVector<double>>(locnx + locmy + locmz + locmyl + locmzl);
 }
 
 sLinsysRootAug::sLinsysRootAug(const DistributedFactory& factory_, DistributedProblem* prob_, std::shared_ptr<Vector<double>> dd_,
    std::shared_ptr<Vector<double>> dq_,
    std::shared_ptr<Vector<double>> nomegaInv_, std::shared_ptr<Vector<double>> regP,
    std::shared_ptr<Vector<double>> regDy, std::shared_ptr<Vector<double>> regDz, std::shared_ptr<Vector<double>> rhs_,
-   bool create_solvers)
+   bool create_sub_root_solver)
    : DistributedRootLinearSystem(factory_, prob_, std::move(dd_), std::move(dq_), std::move(nomegaInv_),
-   std::move(regP), std::move(regDy), std::move(regDz), std::move(rhs_)) {
+   std::move(regP), std::move(regDy), std::move(regDz), std::move(rhs_), create_sub_root_solver) {
    assert(pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
-   assert(locmyl >= 0 && locmzl >= 0);
    assert(computeBlockwiseSC);
 
+   std::cout << "slinsysrootaug : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " "
+             << locmzl << std::endl;
 
-   if (create_solvers) {
-      createSolversAndKKts();
-   }
-
-   if (apply_regularization) {
-      std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " "
-                << locmzl << std::endl;
-      regularization_strategy = std::make_unique<RegularizationStrategy>(locnx, locmy + locmyl + locmzl);
-   }
-
-   redRhs = std::make_unique<SimpleVector<double>>(locnx + locmy + locmz + locmyl + locmzl);
+   redRhs = std::make_unique<DenseVector<double>>(locnx + locmy + locmz + locmyl + locmzl);
 }
 
-SymmetricMatrix* sLinsysRootAug::createKKT() const {
-   const int n = locnx + locmy + locmyl + locmzl;
-
-   if (hasSparseKkt) {
-      SparseSymmetricMatrix* sparsekkt;
-
-      if (usePrecondDist)
-         sparsekkt = data->createSchurCompSymbSparseUpperDist(childrenProperStart, childrenProperEnd);
-      else
-         sparsekkt = data->createSchurCompSymbSparseUpper();
-
-      assert(sparsekkt->size() == n);
-
-      return sparsekkt;
-   } else {
-      return new DenseSymmetricMatrix(n);
-   }
-}
-
-void sLinsysRootAug::createSolversSparse(SolverType solver_type) {
-   auto& kkt_sp = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
-
-   if (solver_type == SolverType::SOLVER_MUMPS) {
-#ifdef WITH_MUMPS
-      solver = std::make_unique<MumpsSolverRoot>(mpiComm, kkt_sp, allreduce_kkt);
-#endif
-   } else if (solver_type == SolverType::SOLVER_PARDISO) {
-#ifdef WITH_PARDISO
-      solver = std::make_unique<PardisoProjectIndefSolver>(kkt_sp, allreduce_kkt, mpiComm);
-#endif
-   } else if (solver_type == SolverType::SOLVER_MKL_PARDISO) {
-#ifdef WITH_MKL_PARDISO
-      solver = std::make_unique<PardisoMKLIndefSolver>(kkt_sp, allreduce_kkt, mpiComm);
-#endif
-   } else if (solver_type == SolverType::SOLVER_MA57) {
-#ifdef WITH_MA57
-      solver = std::make_unique<Ma57SolverRoot>(kkt_sp, allreduce_kkt, mpiComm, "sLinsysRootAug");
-#endif
-   } else {
-      assert(solver_type == SolverType::SOLVER_MA27);
-#ifdef WITH_MA27
-      solver = std::make_unique<Ma27SolverRoot>(kkt_sp, allreduce_kkt, mpiComm, "sLinsysRootAug");
-#endif
-   }
-}
-
-void sLinsysRootAug::createSolversDense() {
-   const SolverTypeDense solver_type = pipsipmpp_options::get_solver_dense();
-   const auto& kktmat = dynamic_cast<const DenseSymmetricMatrix&>(*kkt);
-
-   if (solver_type == SolverTypeDense::SOLVER_DENSE_SYM_INDEF)
-      solver = std::make_unique<DeSymIndefSolver>(kktmat);
-   else if (solver_type == SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT)
-      solver = std::make_unique<DeSymIndefSolver2>(kktmat, locnx);
-   else {
-      assert(solver_type == SolverTypeDense::SOLVER_DENSE_SYM_PSD);
-      solver = std::make_unique<DeSymPSDSolver>(kktmat);
-   }
-}
-
-void sLinsysRootAug::createSolversAndKKts() {
-   const SolverType solver_root = pipsipmpp_options::get_solver_root();
-
-   static bool printed = false;
-   if (!printed && PIPS_MPIgetRank() == 0) {
-      if (hasSparseKkt)
-         std::cout << "sLinsysRootAug: using " << solver_root << "\n";
-      else
-         std::cout << "sLinsysRootAug: using " << pipsipmpp_options::get_solver_dense() << "\n";
-   }
-
-   kkt.reset(createKKT());
-
-   if (!printed && PIPS_MPIgetRank() == 0) {
-      if (hasSparseKkt)
-         std::cout << "sLinsysRootAug: getSchurCompMaxNnz " << data->getSchurCompMaxNnz() << "\n";
-      else {
-         const int n = locnx + locmy + locmyl + locmzl;
-         std::cout << "sLinsysRootAug: getSchurCompMaxNnz " << n * n << "\n";
-      }
-   }
-   printed = true;
-
-
-   if (hasSparseKkt)
-      createSolversSparse(solver_root);
-   else
-      createSolversDense();
-}
-
-#ifdef TIMING
-static double t_start, troot_total, taux, tchild_total, tcomm_total;
-#endif
-
-
+/* Add corner block
+ * [ Q0 A0T C0T F0T G0T  ]
+ * [ A0  0   0   0   0   ]
+ * [ C0  0  Om0  0   0   ]
+ * [ F0  0   0   0   0   ]
+ * [ G0  0   0   0 OmN+1 ]
+ */
 void sLinsysRootAug::finalizeKKT() {
-   stochNode->resMon.recFactTmLocal_start();
-   stochNode->resMon.recSchurMultLocal_start();
+
+   resource_monitor->recFactTmLocal_start();
+   resource_monitor->recSchurMultLocal_start();
 
    if (usePrecondDist) {
       // don't do anything, already done previously
@@ -183,8 +71,8 @@ void sLinsysRootAug::finalizeKKT() {
          finalizeKKTdense();
    }
 
-   stochNode->resMon.recSchurMultLocal_stop();
-   stochNode->resMon.recFactTmLocal_stop();
+   resource_monitor->recSchurMultLocal_stop();
+   resource_monitor->recFactTmLocal_stop();
 }
 
 
@@ -211,62 +99,19 @@ void sLinsysRootAug::finalizeKKTdist() {
    assert(kkts.size() == locnx + locmy + locmyl + locmzl);
    assert(!kkts.is_lower());
    assert(locmyl >= 0 && locmzl >= 0);
-   assert(data->getLocalQ().krowM()[locnx] == 0 && "Q currently not supported for dist. sparse kkt");
 
-   /////////////////////////////////////////////////////////////
-   // update the KKT with the diagonals
-   // xDiag is in fact diag(Q)+X^{-1}S
-   /////////////////////////////////////////////////////////////
-   if (xDiag && iAmLastRank) {
-      // TODO : use addDiag method
-      const auto& sxDiag = dynamic_cast<const SimpleVector<double>&>(*xDiag);
+   /* put Q+ X^{-1} Z - C' * diag(zDiag) * C into Schur complement */
 
-      for (int i = 0; i < locnx; i++) {
-         const int diagIdx = krowKkt[i];
-         assert(jcolKkt[diagIdx] == i);
+   if (iAmLastRank) {
+      /* put Q + diag(q) + X^{-1} Z */
+      schur_complement_put_primal_block(xDiag, *kkt);
 
-         MKkt[diagIdx] += sxDiag[i];
-      }
-   }
+      /* update Schur complement with - C' * diag(zDiag) *C */
+      schur_complement_add_CTDC_block(zDiag, *kkt);
 
-   /////////////////////////////////////////////////////////////
-   // update the KKT with   - C' * diag(zDiag) *C
-   /////////////////////////////////////////////////////////////
-   if (locmz > 0 && iAmLastRank) {
-      assert(zDiag);
-      SymmetricMatrix* CtDCptr = CtDC ? CtDC.get() : nullptr;
-
-      compute_CtDC_and_add_to_Schur_complement(CtDCptr, *zDiag);
-      if (!CtDC) {
-         CtDC.reset(CtDCptr);
-      }
-   }
-
-   /////////////////////////////////////////////////////////////
-   // update the KKT with At (symmetric update forced)
-   /////////////////////////////////////////////////////////////
-   if (locmy > 0 && iAmLastRank) {
-      const SparseMatrix& At = data->getLocalB().getTranspose(); // yes, B
-      const double* MAt = At.M();
-      const int* krowAt = At.krowM();
-
-      for (int i = 0; i < locnx; ++i) {
-         const int pstart = krowAt[i];
-         const int pend = krowAt[i + 1];
-
-         // get start position of sparse kkt block
-         const int blockStart = krowKkt[i] + locnx - i;
-
-         assert(blockStart <= krowKkt[i + 1]);
-
-         for (int p = pstart; p < pend; ++p) {
-            assert(At.jcolM()[p] < locmy);
-            assert(blockStart + (p - pstart) <= krowKkt[i + 1]);
-            assert(jcolKkt[blockStart + (p - pstart)] == (locnx + At.jcolM()[p]));
-
-            MKkt[blockStart + (p - pstart)] += MAt[p];
-         }
-      }
+      /* put AT into Schur complement */
+      if (locmy > 0)
+        schur_complement_put_AT_block(*kkt);
    }
 
    int local2linksStartEq;
@@ -326,7 +171,7 @@ void sLinsysRootAug::finalizeKKTdist() {
       }
 
       assert(zDiagLinkCons);
-      const auto& szDiagLinkCons = dynamic_cast<const SimpleVector<double>&>(*zDiagLinkCons);
+      const auto& szDiagLinkCons = dynamic_cast<const DenseVector<double>&>(*zDiagLinkCons);
 
       assert(local2linksStartIneq >= locnx + locmy + locmyl);
       assert(local2linksEndIneq <= locnx + locmy + locmyl + locmzl);
@@ -368,19 +213,109 @@ void sLinsysRootAug::assembleLocalKKT() {
       assert(!is_layer_only_twolinks);
 
    for (size_t c = 0; c < children.size(); ++c) {
-#ifdef STOCH_TESTING
-      g_scenNum = c;
-#endif
       if (children[c]->mpiComm == MPI_COMM_NULL)
          continue;
 
-      children[c]->stochNode->resMon.recFactTmChildren_start();
+      children[c]->resource_monitor->recFactTmChildren_start();
 
       //---------------------------------------------
       addTermToSchurCompl(c, !is_layer_only_twolinks);
 
       //---------------------------------------------
-      children[c]->stochNode->resMon.recFactTmChildren_stop();
+      children[c]->resource_monitor->recFactTmChildren_stop();
+   }
+}
+
+void sLinsysRootAug::schur_complement_put_primal_block(const Vector<double>* diagonal, SymmetricMatrix& schur_complement) const {
+   if (locnx <= 0) {
+      return;
+   }
+
+   /* update the schur complement with Q (DO NOT PUT DIAG) */
+   if (hasSparseKkt) {
+      assert(data->getLocalQ().krowM()[locnx] == 0 && "Q currently not supported for sparse kkt");
+   } else {
+      auto& dense_schur_complement = dynamic_cast<DenseSymmetricMatrix&>(schur_complement);
+      const SparseSymmetricMatrix& Q = data->getLocalQ();
+      const int* krowQ = Q.krowM();
+      const int* jcolQ = Q.jcolM();
+      const double* dQ = Q.M();
+      for (int i = 0; i < locnx; i++) {
+         const int pend = krowQ[i + 1];
+         for (int p = krowQ[i]; p < pend; p++) {
+            const int j = jcolQ[p];
+            if (i == j)
+               continue;
+            double val = dQ[p];
+            dense_schur_complement[i][j] += val;
+            dense_schur_complement[j][i] += val;
+
+            assert(0 && "non-empty Q currently not supported");
+         }
+      }
+   }
+
+   assert(diagonal);
+   assert(diagonal->length() == locnx);
+
+   /* put diagonal diag = diag(Q) + X^{-1} Z + primal_regularization */
+   schur_complement.atAddDiagonal(0, *diagonal);
+}
+
+void sLinsysRootAug::schur_complement_add_CTDC_block(const Vector<double>* diagonal,
+   SymmetricMatrix& schur_complement) {
+   if (locmz <= 0) {
+      return;
+   }
+
+   assert(diagonal);
+   SymmetricMatrix* CtDCptr = CtDC ? CtDC.get() : nullptr;
+
+   compute_CtDC_and_add_to_Schur_complement(CtDCptr, *diagonal);
+   if (!CtDC){
+      CtDC.reset(CtDCptr);
+   }
+}
+
+void sLinsysRootAug::schur_complement_put_AT_block(SymmetricMatrix& schur_complement) const {
+   assert(locnx >= 0);
+   if (locmy <= 0) {
+      return;
+   }
+
+   if (hasSparseKkt) {
+      const SparseMatrix& AT = data->getLocalB().getTranspose(); // yes, B
+      auto& sparse_schur_complement = dynamic_cast<SparseSymmetricMatrix&>(schur_complement);
+
+      int* krowM_schur_complement = sparse_schur_complement.krowM();
+
+      /* the structure for At has been pre-allocated in the schur complement */
+      const double* MAt = AT.M();
+      const int* krowAt = AT.krowM();
+
+      for (int i = 0; i < locnx; ++i) {
+
+         const int At_row_start = krowAt[i];
+         const int At_row_end = krowAt[i + 1];
+
+         /* start position of sparse At block in the Schur complement */
+         const int At_block_start = krowM_schur_complement[i] + locnx - i;
+
+         assert(At_block_start <= krowM_schur_complement[i + 1]);
+
+         for (int p = At_row_start; p < At_row_end; ++p) {
+            assert(AT.jcolM()[p] < locmy);
+            assert(At_block_start + (p - At_row_start) <= krowM_schur_complement[i + 1]);
+            assert(sparse_schur_complement.jcolM()[At_block_start + (p - At_row_start)] == (locnx + AT.jcolM()[p]));
+
+            sparse_schur_complement.M()[At_block_start + (p - At_row_start)] += MAt[p];
+         }
+      }
+   } else {
+      const SparseMatrix& A = data->getLocalB(); // yes, B
+
+      auto& dense_schur_complement = dynamic_cast<DenseSymmetricMatrix&>(schur_complement);
+      dense_schur_complement.add_matrix_at(A, locnx, 0); // yes, B
    }
 }
 
@@ -391,7 +326,7 @@ void sLinsysRootAug::Lsolve(Vector<double>& x) {
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
    assert(children.size() == b.children.size());
 
-   auto& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
+   auto& b0 = dynamic_cast<DenseVector<double>&>(*b.first);
    assert(!b.last);
 
    if (iAmDistrib && PIPS_MPIgetRank(mpiComm) > 0)
@@ -399,27 +334,12 @@ void sLinsysRootAug::Lsolve(Vector<double>& x) {
 
    // compute Bi^T Ki^-1 rhs_i and sum it up
    for (size_t it = 0; it < children.size(); it++) {
-#ifdef TIMING
-      children[it]->stochNode->resMon.eLsolve.clear();
-      children[it]->stochNode->resMon.recLsolveTmChildren_start();
-#endif
       children[it]->addLniziLinkCons(b0, *b.children[it], true);
 
-#ifdef TIMING
-      children[it]->stochNode->resMon.recLsolveTmChildren_stop();
-#endif
    }
-#ifdef TIMING
-   MPI_Barrier(MPI_COMM_WORLD);
-   stochNode->resMon.eReduce.clear();//reset
-   stochNode->resMon.recReduceTmLocal_start();
-#endif
    if (iAmDistrib)
       PIPS_MPIsumArrayInPlace(b0.elements(), b0.length(), mpiComm);
 
-#ifdef TIMING
-   stochNode->resMon.recReduceTmLocal_stop();
-#endif
    //dumpRhs(0, "rhs",  b0);
 }
 
@@ -429,69 +349,25 @@ void sLinsysRootAug::Dsolve(Vector<double>& x) {
 
    /* children have already computed Li^T\Di\Li\bi in Lsolve() */
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
-   auto& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
-#ifdef TIMING
-   stochNode->resMon.eDsolve.clear();
-   stochNode->resMon.recDsolveTmLocal_start();
-#endif
+   auto& b0 = dynamic_cast<DenseVector<double>&>(*b.first);
    solveReducedLinkCons(b0);
-#ifdef TIMING
-   stochNode->resMon.recDsolveTmLocal_stop();
-#endif
 }
 
 void sLinsysRootAug::Ltsolve(Vector<double>& x) {
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
-   auto& b0 = dynamic_cast<SimpleVector<double>&>(*b.first);
+   auto& b0 = dynamic_cast<DenseVector<double>&>(*b.first);
 
    //dumpRhs(0, "sol",  b0);
-   SimpleVector<double>& z0 = b0; //just another name, for clarity
+   DenseVector<double>& z0 = b0; //just another name, for clarity
 
    for (size_t it = 0; it < children.size(); it++)
       children[it]->Ltsolve2(*b.children[it], z0, true);
-
-#ifdef TIMING
-   int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-
-   if( 256 * ( myRank / 256 ) == myRank )
-   {
-      double tTotResChildren=0.0;
-      for( size_t it = 0; it < children.size(); it++)
-      {
-         if( children[it]->mpiComm == MPI_COMM_NULL )
-            continue;
-         tTotResChildren += children[it]->stochNode->resMon.eLsolve.tmChildren;
-         tTotResChildren += children[it]->stochNode->resMon.eLsolve.tmLocal;
-      }
-      double tComm = stochNode->resMon.eReduce.tmLocal;
-
-      //double tTotChildren = 0.0;
-      //for( size_t it = 0; it < children.size(); it++)
-      //{
-      //   tTotChildren += children[it]->stochNode->resMon.eDsolve.tmChildren;
-      //   tTotChildren += children[it]->stochNode->resMon.eDsolve.tmLocal;
-      //}
-      double tStg1 = stochNode->resMon.eDsolve.tmLocal;
-
-      double tTotStg2Children = 0.0;
-      for( size_t it = 0; it < children.size(); it++)
-      {
-         if( children[it]->mpiComm == MPI_COMM_NULL )
-            continue;
-         tTotStg2Children += children[it]->stochNode->resMon.eLtsolve.tmChildren;
-         tTotStg2Children += children[it]->stochNode->resMon.eLtsolve.tmLocal;
-      }
-      std::cout << "  rank " << myRank << " " << "Resid comp " << tTotResChildren << " " << "reduce " << tComm << " "
-            << "1stStage solve " << tStg1 << " " << "2ndStage solve " << tTotStg2Children << "\n";
-   }
-#endif
 }
 
 /* gets called for computing the dense schur complement*/
 void sLinsysRootAug::LsolveHierarchyBorder(DenseMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border,
-   bool two_link_border,
    int begin_cols, int end_cols) {
-   LsolveHierarchyBorder(result, Br, Br_mod_border, true, two_link_border, begin_cols, end_cols);
+   LsolveHierarchyBorder(result, Br, Br_mod_border, true, begin_cols, end_cols);
 }
 
 void
@@ -505,12 +381,7 @@ sLinsysRootAug::LtsolveHierarchyBorder(AbstractMatrix& res, const DenseMatrix& X
 
 extern int gLackOfAccuracy;
 
-void sLinsysRootAug::solveReducedLinkCons(SimpleVector<double>& b_vec) {
-#ifdef TIMING
-   t_start = MPI_Wtime();
-   troot_total = tchild_total = tcomm_total = 0.0;
-#endif
-
+void sLinsysRootAug::solveReducedLinkCons(DenseVector<double>& b_vec) {
    assert(locmyl >= 0 && locmzl >= 0);
    assert(locnx + locmy + locmz + locmyl + locmzl == b_vec.length());
 
@@ -525,7 +396,7 @@ void sLinsysRootAug::solveReducedLinkCons(SimpleVector<double>& b_vec) {
    ///////////////////////////////////////////////////////////////////////
    // b = [b1; b2; b3; b4; b5] is a locnx + locmy + locmz + locmyl + locmz vector
    // the new rhs should be
-   //           r = [b1-C^T*(zDiagReg)^{-1}*b3; b2; b4; b5]
+   //           r = [b1-C^T*((Diag + regularization)^{-1}*b3; b2; b4; b5]
    ///////////////////////////////////////////////////////////////////////
    double* b = b_vec.elements();
 
@@ -539,19 +410,19 @@ void sLinsysRootAug::solveReducedLinkCons(SimpleVector<double>& b_vec) {
    // rhs_reduced now : [ b1; b2; b4; b5; b3]
 
    // alias to r1 part (no mem allocations)
-   SimpleVector<double> rhs1(rhs_reduced, locnx);
-   SimpleVector<double> rhs_reduced_b3(rhs_reduced + locnx + locmy + locmyl + locmzl, locmz);
+   DenseVector<double> rhs1(rhs_reduced, locnx);
+   DenseVector<double> rhs_reduced_b3(rhs_reduced + locnx + locmy + locmyl + locmzl, locmz);
 
    ///////////////////////////////////////////////////////////////////////
-   // compute r1 = b1 - C^T * (zDiag)^{-1} * rhs_reduced_b3
+   // compute r1 = b1 - C^T * (zDiag + regularization)^{-1} * rhs_reduced_b3
    ///////////////////////////////////////////////////////////////////////
    // if we have C part
    if (locmz > 0) {
-      assert(zDiag);
-      assert(rhs_reduced_b3.length() == zDiag->length());
+      assert(dual_inequality_diagonal_regularized);
+      assert(rhs_reduced_b3.length() == dual_inequality_diagonal_regularized->length());
 
-      rhs_reduced_b3.componentDiv(*zDiag);
-      C.transMult(1.0, rhs1, -1.0, rhs_reduced_b3);
+      rhs_reduced_b3.componentDiv(*dual_inequality_diagonal_regularized);
+      C.transpose_mult(1.0, rhs1, -1.0, rhs_reduced_b3);
    }
 
    ///////////////////////////////////////////////////////////////////////
@@ -559,7 +430,7 @@ void sLinsysRootAug::solveReducedLinkCons(SimpleVector<double>& b_vec) {
    ///////////////////////////////////////////////////////////////////////
 
    // we do not need the last locmz elements of r since they were buffer only
-   SimpleVector<double> rhs_short(rhs_reduced, locnx + locmy + locmyl + locmzl);
+   DenseVector<double> rhs_short(rhs_reduced, locnx + locmy + locmyl + locmzl);
 
    if (innerSCSolve == 0) {
       // Option 1. - solve with the factors
@@ -576,7 +447,7 @@ void sLinsysRootAug::solveReducedLinkCons(SimpleVector<double>& b_vec) {
    ///////////////////////////////////////////////////////////////////////
    // rhs_small is now the solution to the reduced system
    // the solution to the augmented system can now be computed as
-   //      x = [rhs1; rhs2; zDiag^{-1} * (b3 - C * r1); rhs3; rhs4]
+   //      x = [rhs1; rhs2; (zDiag + regularization)^-1 * (b3 - C * r1); rhs3; rhs4]
    ///////////////////////////////////////////////////////////////////////
 
    // copy the solution components and calculate r3
@@ -584,27 +455,17 @@ void sLinsysRootAug::solveReducedLinkCons(SimpleVector<double>& b_vec) {
    std::copy(rhs_reduced, rhs_reduced + locnx + locmy, b);
    // compute x3
    if (locmz > 0) {
-      SimpleVector<double> b3(b + locnx + locmy, locmz);
+      DenseVector<double> b3(b + locnx + locmy, locmz);
       C.mult(1.0, b3, -1.0, rhs1);
-      b3.componentDiv(*zDiag);
+
+      b3.componentDiv(*dual_inequality_diagonal_regularized);
    }
 
    // copy rhs3 and rhs4
    std::copy(rhs_reduced + locnx + locmy, rhs_reduced + locnx + locmy + locmyl + locmzl, b + locnx + locmy + locmz);
-
-#ifdef TIMING
-   if( myRank == 0 && innerSCSolve >= 1 )
-     std::cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
-        << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << "\n";
-#endif
 }
 
 void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs) {
-#ifdef TIMING
-   t_start = MPI_Wtime();
-   troot_total = tchild_total = tcomm_total = 0.0;
-#endif
-
    const int length_rhs = rhs_mat_transp.n_columns();
 
    assert(locmyl >= 0 && locmzl >= 0);
@@ -619,20 +480,20 @@ void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, in
    ///////////////////////////////////////////////////////////////////////
    const SparseMatrix& C = data->getLocalD();
 
-#pragma omp parallel for schedule(dynamic, 1)
+   #pragma omp parallel for schedule(dynamic, 1)
    for (int rhs_i = rhs_start; rhs_i < rhs_start + n_rhs; ++rhs_i) {
       assert(rhs_i < rhs_mat_transp.n_rows());
 
       double* rhs_reduced = reduced_rhss_blocked.data() + (rhs_i - rhs_start) * length_reduced;
 
-      SimpleVector<double> b_vec(rhs_mat_transp[rhs_i], length_rhs);
+      DenseVector<double> b_vec(rhs_mat_transp[rhs_i], length_rhs);
 
       double* b = b_vec.elements();
 
       ///////////////////////////////////////////////////////////////////////
       // b = [b1; b2; b3; b4; b5] is a locnx + locmy + locmz + locmyl + locmz vector
       // the new rhs should be
-      //           r = [b1-C^T*(zDiag)^{-1}*b3; b2; b4; b5]
+      //           r = [b1-C^T*(zDiag + regularization)^{-1}*b3; b2; b4; b5]
       ///////////////////////////////////////////////////////////////////////
 
       //copy all elements from b into r except for the the residual values corresponding to z0 = b3
@@ -645,22 +506,21 @@ void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, in
       // rhs_reduced now : [ b1; b2; b4; b5 ]
 
       // alias to r1 part (no mem allocations)
-      SimpleVector<double> rhs1(rhs_reduced, locnx);
-      SimpleVector<double> b3(b + locnx + locmy, locmz);
+      DenseVector<double> rhs1(rhs_reduced, locnx);
+      DenseVector<double> b3(b + locnx + locmy, locmz);
 
       ///////////////////////////////////////////////////////////////////////
-      // compute r1 = b1 - C^T * (zDiag)^{-1} * b3
+      // compute r1 = b1 - C^T * (zDiag + regularization)^{-1} * b3
       ///////////////////////////////////////////////////////////////////////
       // if we have C part
       if (locmz > 0) {
-         assert(zDiag);
-         assert(b3.length() == zDiag->length());
-         b3.componentDiv(*zDiag);
-         C.transMult(1.0, rhs1, -1.0, b3);
-//         C.transMultD(1.0, rhs1, -1.0, b3, *zDiag);
+         assert(dual_inequality_diagonal_regularized);
+         assert(b3.length() == dual_inequality_diagonal_regularized->length());
+         b3.componentDiv(*dual_inequality_diagonal_regularized);
+         C.transpose_mult(1.0, rhs1, -1.0, b3);
+//         C.transMultD(1.0, rhs1, -1.0, b3, *dual_inequality_diagonal_regularized);
       }
    }
-
 
    ///////////////////////////////////////////////////////////////////////
    // reduced_rhss_blocked now contains all reduced rhs -> solve for it
@@ -673,37 +533,31 @@ void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, in
    ///////////////////////////////////////////////////////////////////////
    // rhs_small is now the solution to the reduced system
    // the solution to the augmented system can now be computed as
-   //      x = [rhs1; rhs2; zDiag^{-1} * (b3 - C * r1); rhs3; rhs4]
+   //      x = [rhs1; rhs2; (zDiag + regularization)^{-1} * (b3 - C * r1); rhs3; rhs4]
    ///////////////////////////////////////////////////////////////////////
 
 
    // copy the solution components and calculate r3
    // copy rhs1 and rhs2
-#pragma omp parallel for schedule(dynamic, 1)
+   #pragma omp parallel for schedule(dynamic, 1)
    for (int rhs_i = rhs_start; rhs_i < rhs_start + n_rhs; ++rhs_i) {
       double* rhs_reduced = reduced_rhss_blocked.data() + (rhs_i - rhs_start) * length_reduced;
 
-      SimpleVector<double> b_vec(rhs_mat_transp[rhs_i], length_rhs);
+      DenseVector<double> b_vec(rhs_mat_transp[rhs_i], length_rhs);
       double* b = b_vec.elements();
 
       std::copy(rhs_reduced, rhs_reduced + locnx + locmy, b);
       // compute x3
       if (locmz > 0) {
-         SimpleVector<double> rhs1(rhs_reduced, locnx);
-         SimpleVector<double> b3(b + locnx + locmy, locmz);
+         DenseVector<double> rhs1(rhs_reduced, locnx);
+         DenseVector<double> b3(b + locnx + locmy, locmz);
          C.mult(1.0, b3, -1.0, rhs1);
-         b3.componentDiv(*zDiag);
+         b3.componentDiv(*dual_inequality_diagonal_regularized);
       }
 
       // copy rhs3 and rhs4
       std::copy(rhs_reduced + locnx + locmy, rhs_reduced + locnx + locmy + locmyl + locmzl, b + locnx + locmy + locmz);
    }
-#ifdef TIMING
-   // TODO
-  if( myRank == 0 && innerSCSolve >= 1 )
-    std::cout << "Root - Refin times: child=" << tchild_total << " root=" << troot_total
-       << " comm=" << tcomm_total << " total=" << MPI_Wtime()-t_start << "\n";
-#endif
 }
 
 
@@ -826,7 +680,7 @@ sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCol
 
 // TODO : should be const
 /** rxy = beta*rxy + alpha * SC * x */
-void sLinsysRootAug::SCmult(double beta, SimpleVector<double>& rxy, double alpha, SimpleVector<double>& x) {
+void sLinsysRootAug::SCmult(double beta, DenseVector<double>& rxy, double alpha, DenseVector<double>& x) {
    assert(false && "TODO: implement regularization");
    //if (iAmDistrib) {
    //only one process subtracts [ (Q+Dx0+C'*Dz0*C)*xx + A'*xy + F'*xxl + G'*xyl ] from r
@@ -854,7 +708,7 @@ void sLinsysRootAug::SCmult(double beta, SimpleVector<double>& rxy, double alpha
          CtDC_sp->getStorage().multSym(1.0, &rxy[0], -alpha, &x[0]);
       }
 
-      auto& xDiagv = dynamic_cast<SimpleVector<double>&>(*xDiag);
+      auto& xDiagv = dynamic_cast<DenseVector<double>&>(*xDiag);
       assert(xDiagv.length() == locnx);
       for (int i = 0; i < xDiagv.length(); i++)
          rxy[i] += alpha * xDiagv[i] * x[i];
@@ -876,7 +730,7 @@ void sLinsysRootAug::SCmult(double beta, SimpleVector<double>& rxy, double alpha
          G.getStorage().transMult(1.0, &rxy[0], alpha, &x[locnx + locmy + locmyl]);
          G.getStorage().mult(1.0, &rxy[locnx + locmy + locmyl], alpha, &x[0]);
 
-         auto& zDiagLinkConsv = dynamic_cast<SimpleVector<double>&>(*zDiagLinkCons);
+         auto& zDiagLinkConsv = dynamic_cast<DenseVector<double>&>(*zDiagLinkCons);
          assert(zDiagLinkConsv.length() == locmzl);
          const int shift = locnx + locmy + locmyl;
          for (int i = 0; i < zDiagLinkConsv.length(); i++)
@@ -891,7 +745,7 @@ void sLinsysRootAug::SCmult(double beta, SimpleVector<double>& rxy, double alpha
    taux=MPI_Wtime();
 #endif
    // now children add [0 A^T C^T ]*inv(KKT)*[0;A;C] x
-   SimpleVector<double> xx((locmyl || locmzl) ? (locnx + locmy + locmyl + locmzl) : locnx);
+   DenseVector<double> xx((locmyl || locmzl) ? (locnx + locmy + locmyl + locmzl) : locnx);
    xx.copyFromArray(x.elements());
    xx.scalarMult(-alpha);
 
@@ -918,12 +772,12 @@ void sLinsysRootAug::SCmult(double beta, SimpleVector<double>& rxy, double alpha
 }
 
 
-void sLinsysRootAug::solveWithIterRef(SimpleVector<double>& r) {
+void sLinsysRootAug::solveWithIterRef(DenseVector<double>& r) {
    assert(false && " TODO : not sure if working correctly...");
-   SimpleVector<double> r2(&r[locnx], locmy);
-   SimpleVector<double> r1(&r[0], locnx);
+   DenseVector<double> r2(&r[locnx], locmy);
+   DenseVector<double> r1(&r[0], locnx);
 
-   //SimpleVector<double> realRhs(&r[0], locnx+locmy);
+   //DenseVector<double> realRhs(&r[0], locnx+locmy);
 #ifdef TIMING
    taux=MPI_Wtime();
 #endif
@@ -932,12 +786,12 @@ void sLinsysRootAug::solveWithIterRef(SimpleVector<double>& r) {
 
    int myRank;
    MPI_Comm_rank(mpiComm, &myRank);
-   SimpleVector<double> rxy(locnx + locmy);
+   DenseVector<double> rxy(locnx + locmy);
    rxy.copyFrom(r);
-   SimpleVector<double> x(locnx + locmy);
+   DenseVector<double> x(locnx + locmy);
    x.setToZero(); //solution
-   SimpleVector<double> dx(locnx + locmy);                //update from iter refinement
-   SimpleVector<double> x_prev(locnx + locmy);
+   DenseVector<double> dx(locnx + locmy);                //update from iter refinement
+   DenseVector<double> x_prev(locnx + locmy);
    int refinSteps = 0;
    std::vector<double> histResid;
    int maxRefinSteps = (gLackOfAccuracy > 0 ? 9 : 8);
@@ -951,7 +805,7 @@ void sLinsysRootAug::solveWithIterRef(SimpleVector<double>& r) {
       dx.copyFrom(rxy);
       solver->Dsolve(dx);
       //update x
-      x.axpy(1.0, dx);
+      x.add(1.0, dx);
 
 #ifdef TIMING
       troot_total += (MPI_Wtime()-taux);
@@ -979,7 +833,7 @@ void sLinsysRootAug::solveWithIterRef(SimpleVector<double>& r) {
          const SparseSymmetricMatrix& Q = data->getLocalQ();
          Q.getStorage().mult(1.0, &rxy[0], -1.0, &x[0]);
 
-         auto& xDiagv = dynamic_cast<SimpleVector<double>&>(*xDiag);
+         auto& xDiagv = dynamic_cast<DenseVector<double>&>(*xDiag);
          assert(xDiagv.length() == locnx);
          for (int i = 0; i < xDiagv.length(); i++)
             rxy[i] -= xDiagv[i] * x[i];
@@ -996,7 +850,7 @@ void sLinsysRootAug::solveWithIterRef(SimpleVector<double>& r) {
       taux=MPI_Wtime();
 #endif
       // now children add [0 A^T C^T ]*inv(KKT)*[0;A;C] x
-      SimpleVector<double> xx(&x[0], locnx);
+      DenseVector<double> xx(&x[0], locnx);
       for (auto & it : children) {
          it->addTermToSchurResidual(rxy, xx);
       }
@@ -1073,7 +927,7 @@ void sLinsysRootAug::solveWithIterRef(SimpleVector<double>& r) {
 #endif
 }
 
-void sLinsysRootAug::solveWithBiCGStab(SimpleVector<double>& b) {
+void sLinsysRootAug::solveWithBiCGStab(DenseVector<double>& b) {
    assert(false && "TODO: not sure if working correctly");
    int n = b.length();
 
@@ -1083,14 +937,14 @@ void sLinsysRootAug::solveWithBiCGStab(SimpleVector<double>& b) {
    int myRank;
    MPI_Comm_rank(mpiComm, &myRank);
 
-   SimpleVector<double> r(n);           //residual
-   SimpleVector<double> s(n);           //residual associated with half iterate
-   SimpleVector<double> rt(n);          //shadow residual
-   SimpleVector<double> xmin(n);        //minimal residual iterate
-   SimpleVector<double> x(n);           //iterate
-   SimpleVector<double> xhalf(n);       // half iterate of BiCG
-   SimpleVector<double> p(n), paux(n);
-   SimpleVector<double> v(n), t(n);
+   DenseVector<double> r(n);           //residual
+   DenseVector<double> s(n);           //residual associated with half iterate
+   DenseVector<double> rt(n);          //shadow residual
+   DenseVector<double> xmin(n);        //minimal residual iterate
+   DenseVector<double> x(n);           //iterate
+   DenseVector<double> xhalf(n);       // half iterate of BiCG
+   DenseVector<double> p(n), paux(n);
+   DenseVector<double> v(n), t(n);
    int flag;
    double n2b;                  //norm of b
    double normr, normrmin;      //norm of the residual and norm of residual at min-resid iterate
@@ -1190,9 +1044,9 @@ void sLinsysRootAug::solveWithBiCGStab(SimpleVector<double>& b) {
          }
 
          //-------- p = r + beta*(p - omega*v) --------
-         p.axpy(-omega, v);
+         p.add(-omega, v);
          p.scale(beta);
-         p.axpy(1.0, r);
+         p.add(1.0, r);
       }
 
 #ifdef TIMING
@@ -1212,7 +1066,7 @@ void sLinsysRootAug::solveWithBiCGStab(SimpleVector<double>& b) {
 
       SCmult(0.0, v, 1.0, paux);
 
-      SimpleVector<double>& ph = paux;
+      DenseVector<double>& ph = paux;
 
       double rtv = rt.dotProductWith(v);
       if (rtv == 0.0) {
@@ -1228,9 +1082,9 @@ void sLinsysRootAug::solveWithBiCGStab(SimpleVector<double>& b) {
 
       // xhalf = x + alpha*ph and the associated residual
       xhalf.copyFrom(x);
-      xhalf.axpy(alpha, ph);
+      xhalf.add(alpha, ph);
       s.copyFrom(r);
-      s.axpy(-alpha, v);
+      s.add(-alpha, v);
       normr = s.two_norm();
       normr_act = normr;
       resvec[2 * ii] = normr;
@@ -1294,7 +1148,7 @@ void sLinsysRootAug::solveWithBiCGStab(SimpleVector<double>& b) {
 
       SCmult(0.0, t, 1.0, paux);
 
-      SimpleVector<double>& sh = paux;
+      DenseVector<double>& sh = paux;
       double tt = t.dotProductWith(t);
       if (tt == 0.0) {
          flag = 4;
@@ -1310,9 +1164,9 @@ void sLinsysRootAug::solveWithBiCGStab(SimpleVector<double>& b) {
          stag = 0;
 
       x.copyFrom(xhalf);
-      x.axpy(omega, sh); // x=xhalf+omega*sh
+      x.add(omega, sh); // x=xhalf+omega*sh
       r.copyFrom(s);
-      r.axpy(-omega, t); // r=s-omega*t
+      r.add(-omega, t); // r=s-omega*t
 
       normr = r.two_norm();
       normr_act = normr;
@@ -1415,8 +1269,6 @@ void sLinsysRootAug::solveWithBiCGStab(SimpleVector<double>& b) {
       std::cout << "innerBICG: " << "ii=" << ii << " flag=" << flag << " normr=" << normr << " normr_act=" << normr_act
                 << " tolb=" << tolb << "\n";
 
-   biCGStabCommunicateStatus(flag, ii);
-
    b.copyFrom(x);
    delete[] resvec;
 }
@@ -1469,8 +1321,8 @@ void sLinsysRootAug::add_CtDC_to_sparse_schur_complement(const SymmetricMatrix& 
    }
 }
 
-void
-sLinsysRootAug::compute_CtDC_and_add_to_Schur_complement(SymmetricMatrix*& CtDC_loc, const Vector<double>& diagonal) {
+void sLinsysRootAug::compute_CtDC_and_add_to_Schur_complement(SymmetricMatrix*& CtDC_loc, const Vector<double>& diagonal)
+{
    assert(diagonal.all_of([](auto& v) { return v <= 0.0; }));
 
    const SparseMatrix& C = data->getLocalD();
@@ -1543,6 +1395,153 @@ void sLinsysRootAug::clear_CtDC_from_schur_complement(const SymmetricMatrix& CtD
    }
 }
 
+//   * Br0 = [  0  A00T F0CT G0CT ]
+//   *       [[A0]   0   0    0   ]
+//   *       [  C    0   0    0   ]
+//   *       [ F0V   0   0    0   ]
+//   *       [ G0V   0   0    0   ]
+void sLinsysRootAug::addBorderX0ToRhs(DistributedVector<double>& rhs, const DenseVector<double>& x0,
+   BorderLinsys& border) {
+   assert(rhs.children.size() == children.size());
+   assert(border.A.children.size() == children.size());
+
+   for (size_t i = 0; i < children.size(); ++i) {
+      BorderLinsys child_border = getChild(border, i);
+      if (child_border.isEmpty())
+         continue;
+
+      children[i]->addBorderX0ToRhs(*rhs.children[i], x0, child_border);
+   }
+
+   /* add schur complement part */
+   assert(border.A.first);
+   assert(border.C.first);
+
+   const auto* A0_border = distributed_tree->was_A0_moved_to_border() ? nullptr : dynamic_cast<const SparseMatrix*>(border.A.first.get());
+   long long mA0 = A0_border ? A0_border->n_rows() : 0;
+
+   const auto* A00_border = distributed_tree->was_A0_moved_to_border() ? &data->getLocalB() : nullptr;
+   long long mA00 = A00_border ? A00_border->n_rows() : 0;
+
+   auto& C0_border = dynamic_cast<SparseMatrix&>(*border.C.first);
+   const auto mC0 = C0_border.n_rows();
+
+   assert(border.F.first);
+   assert(border.A.last);
+
+   auto& F0vec_border = dynamic_cast<SparseMatrix&>(*border.A.last);
+   auto& G0vec_border = dynamic_cast<SparseMatrix&>(*border.C.last);
+   const auto [mF0V, nF0V] = F0vec_border.n_rows_columns();
+
+   auto& F0cons_border = dynamic_cast<SparseMatrix&>(*border.F.first);
+   auto& G0cons_border = dynamic_cast<SparseMatrix&>(*border.G.first);
+   const auto[mF0C, nF0C] = F0cons_border.n_rows_columns();
+
+#ifndef NDEBUG
+   assert(border.C.last);
+   assert(border.G.first);
+
+   assert(rhs.first);
+   assert(rhs.first->length() == nF0C + mA0 + mC0 + mF0V + G0vec_border.n_rows());
+   assert(x0.length() == nF0V + mA00 + mF0C + G0cons_border.n_rows());
+#endif
+
+   auto& rhs0 = dynamic_cast<DenseVector<double>&>(*rhs.first);
+
+   double* rhs01 = &rhs0[0];
+   double* rhs02 = &rhs0[nF0C];
+   double* rhs03 = &rhs0[nF0C + mA0];
+   double* rhs04 = &rhs0[nF0C + mA0 + mC0];
+   double* rhs05 = &rhs0[nF0C + mA0 + mC0 + mF0V];
+
+   const double* x01 = &x0[0];
+   const double* x02 = &x0[nF0V];
+   const double* x03 = &x0[nF0V + mA00];
+   const double* x04 = &x0[nF0V + mA00 + mF0C];
+
+   if (A0_border)
+      A0_border->getStorage().mult(1.0, rhs02, -1.0, x01);
+   C0_border.getStorage().mult(1.0, rhs03, -1.0, x01);
+   F0vec_border.getStorage().mult(1.0, rhs04, -1.0, x01);
+   G0vec_border.getStorage().mult(1.0, rhs05, -1.0, x01);
+
+   if (A00_border)
+      A00_border->getStorage().transMult(1.0, rhs01, -1.0, x02);
+   F0cons_border.getStorage().transMult(1.0, rhs01, -1.0, x03);
+   G0cons_border.getStorage().transMult(1.0, rhs01, -1.0, x04);
+}
+
+void sLinsysRootAug::addBorderTimesRhsToB0(DistributedVector<double>& rhs, DenseVector<double>& b0,
+   BorderLinsys& border) {
+   assert(rhs.children.size() == children.size());
+   assert(border.A.children.size() == children.size());
+
+   for (size_t i = 0; i < children.size(); ++i) {
+      BorderLinsys child_border = getChild(border, i);
+      if (child_border.isEmpty())
+         continue;
+
+      children[i]->addBorderTimesRhsToB0(*rhs.children[i], b0, child_border);
+   }
+
+   /* add schur complement part */
+   if (PIPS_MPIgetSize(mpiComm) == 0 || PIPS_MPIgetRank(mpiComm) == 0) {
+      assert(border.A.first);
+      assert(border.C.first);
+
+      const auto* A0_border = distributed_tree->was_A0_moved_to_border() ? nullptr : dynamic_cast<const SparseMatrix*>(border.A.first.get());
+      long long mA0 = A0_border ? A0_border->n_rows() : 0;
+
+      const auto* A00_border = distributed_tree->was_A0_moved_to_border() ? &data->getLocalB() : nullptr;
+      long long mA00 = A00_border ? A00_border->n_rows() : 0;
+
+      auto& C0_border = dynamic_cast<SparseMatrix&>(*border.C.first);
+      const auto mC0 = C0_border.n_rows();
+
+      assert(border.F.first);
+      assert(border.A.last);
+      auto& F0vec_border = dynamic_cast<SparseMatrix&>(*border.A.last);
+      const auto [mF0V, nF0V] = F0vec_border.n_rows_columns();
+      auto& F0cons_border = dynamic_cast<SparseMatrix&>(*border.F.first);
+      const auto [mF0C, nF0C]  = F0cons_border.n_rows_columns();
+
+      assert(border.C.last);
+      assert(border.G.first);
+      auto& G0vec_border = dynamic_cast<SparseMatrix&>(*border.C.last);
+      const auto mG0V = G0vec_border.n_rows();
+      auto& G0cons_border = dynamic_cast<SparseMatrix&>(*border.G.first);
+      const auto mG0C = G0cons_border.n_rows();
+
+      assert(rhs.first);
+      assert(rhs.first->length() == nF0C + mA0 + mC0 + mF0V + mG0V);
+      assert(b0.length() == nF0V + mA00 + mF0C + mG0C);
+
+      auto& zi = dynamic_cast<DenseVector<double>&>(*rhs.first);
+
+      DenseVector<double> zi1(&zi[0], nF0C);
+      DenseVector<double> zi2(&zi[nF0C], mA0);
+      DenseVector<double> zi3(&zi[nF0C + mA0], mC0);
+      DenseVector<double> zi4(&zi[nF0C + mA0 + mC0], mF0V);
+      DenseVector<double> zi5(&zi[nF0C + mA0 + mC0 + mF0V], mG0V);
+
+      DenseVector<double> b1(&b0[0], nF0V);
+      DenseVector<double> b2(&b0[nF0V], mA00);
+      DenseVector<double> b3(&b0[nF0V + mA00], mF0C);
+      DenseVector<double> b4(&b0[nF0V + mA00 + mF0C], mG0C);
+
+      if (A0_border)
+         A0_border->transpose_mult(1.0, b1, -1.0, zi2);
+      C0_border.transpose_mult(1.0, b1, -1.0, zi3);
+      F0vec_border.transpose_mult(1.0, b1, -1.0, zi4);
+      G0vec_border.transpose_mult(1.0, b1, -1.0, zi5);
+
+      if (A00_border)
+         A00_border->mult(1.0, b2, -1.0, zi1);
+      F0cons_border.mult(1.0, b3, -1.0, zi1);
+      G0cons_border.mult(1.0, b4, -1.0, zi1);
+   }
+}
+
 void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, double dual_equality_regularization,
    double dual_inequality_regularization) {
    assert(apply_regularization);
@@ -1552,14 +1551,13 @@ void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, 
    assert(dynamic_cast<const DistributedVector<double>*>(this->dual_equality_regularization_diagonal.get()));
    assert(dynamic_cast<const DistributedVector<double>*>(this->dual_inequality_regularization_diagonal.get()));
 
-
    assert(primal_regularization >= 0);
    assert(dual_inequality_regularization >= 0);
    assert(dual_equality_regularization >= 0);
 
-   if (PIPS_MPIgetRank() == 0) {
+   if (pipsipmpp_options::get_bool_parameter("REGULARIZATION_VERBOSE") && PIPS_MPIgetRank(mpiComm) == 0) {
       std::cout << "regularizing with root " << primal_regularization << " " << dual_equality_regularization << " "
-                << dual_inequality_regularization << std::endl;
+                << dual_inequality_regularization << "\n";
    }
 
    /* primal diagonal */
@@ -1567,46 +1565,45 @@ void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, 
       const auto& primal_regularization_vec = dynamic_cast<DistributedVector<double>&>(*this->primal_regularization_diagonal).first;
       assert(primal_regularization_vec);
 
-      primal_regularization_vec->addConstant(primal_regularization);
+      primal_regularization_vec->add_constant(primal_regularization);
       kkt->diagonal_add_constant_from(0, locnx, primal_regularization);
    }
 
    /* C^T reg^-1 C block */
    if (locmz > 0) {
       const auto& dual_inequality_regularization_vec = dynamic_cast<DistributedVector<double>&>(*this->dual_inequality_regularization_diagonal).first;
-      dual_inequality_regularization_vec->addConstant(-dual_inequality_regularization);
       assert(dual_inequality_regularization_vec);
+      dual_inequality_regularization_vec->add_constant(-dual_inequality_regularization);
 
       assert(zDiag);
       assert(CtDC);
+      assert(dual_inequality_diagonal_regularized);
 
-      if (!dual_inequality_non_link_diagonal_regularized)
-         dual_inequality_non_link_diagonal_regularized.reset(dynamic_cast<SimpleVector<double>*>(zDiag->clone()));
+      assert(std::all_of(dynamic_cast<const DenseVector<double>&>(*zDiag).elements(),
+         dynamic_cast<const DenseVector<double>&>(*zDiag).elements(), [](const double& d) {
+            return d <= 0;
+         }));
 
-      dual_inequality_non_link_diagonal_regularized->copyFrom(*zDiag);
-      dual_inequality_non_link_diagonal_regularized->axpy(1.0, *dual_inequality_regularization_vec);
+      dual_inequality_diagonal_regularized->add_constant(-dual_inequality_regularization);
 
       SymmetricMatrix* CTDC_ptr = CtDC.get();
       clear_CtDC_from_schur_complement(*CtDC);
-      compute_CtDC_and_add_to_Schur_complement(CTDC_ptr, *dual_inequality_non_link_diagonal_regularized);
+      compute_CtDC_and_add_to_Schur_complement(CTDC_ptr, *dual_inequality_diagonal_regularized);
    }
 
-
-   /* A0 dual equalities */
    if (locmy > 0) {
       const auto& dual_equality_regularization_vec = dynamic_cast<DistributedVector<double>&>(*this->dual_equality_regularization_diagonal).first;
       assert(dual_equality_regularization_vec);
 
-      dual_equality_regularization_vec->addConstant(-dual_equality_regularization);
+      dual_equality_regularization_vec->add_constant(-dual_equality_regularization);
       kkt->diagonal_add_constant_from(locnx, locmy, -dual_equality_regularization);
    }
 
-   /* dual linking equalities */
    if (locmyl > 0) {
       const auto& dual_equality_regularization_link_cons = dynamic_cast<DistributedVector<double>&>(*this->dual_equality_regularization_diagonal).last;
       assert(dual_equality_regularization_link_cons);
 
-      dual_equality_regularization_link_cons->addConstant(-dual_equality_regularization);
+      dual_equality_regularization_link_cons->add_constant(-dual_equality_regularization);
       kkt->diagonal_add_constant_from(locnx + locmy, locmyl, -dual_equality_regularization);
    }
 
@@ -1614,14 +1611,23 @@ void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, 
       const auto& dual_inequality_regularization_link_cons = dynamic_cast<DistributedVector<double>&>(*this->dual_inequality_regularization_diagonal).last;
       assert(dual_inequality_regularization_link_cons);
 
-      dual_inequality_regularization_link_cons->addConstant(-dual_inequality_regularization);
+      dual_inequality_regularization_link_cons->add_constant(-dual_inequality_regularization);
       kkt->diagonal_add_constant_from(locnx + locmy + locmyl, locmzl, -dual_inequality_regularization);
+   }
+}
+
+void sLinsysRootAug::put_dual_inequalites_diagonal() {
+   DistributedRootLinearSystem::put_dual_inequalites_diagonal();
+
+   if (!dual_inequality_diagonal_regularized) {
+      dual_inequality_diagonal_regularized.reset(dynamic_cast<DenseVector<double>*>(zDiag->clone_full()));
+   } else {
+      dual_inequality_diagonal_regularized->copyFrom(*zDiag);
    }
 }
 
 void sLinsysRootAug::finalizeKKTsparse() {
    auto& kkts = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
-
 #ifndef NDEBUG
    int* const jcolKkt = kkts.jcolM();
 #endif
@@ -1633,65 +1639,16 @@ void sLinsysRootAug::finalizeKKTsparse() {
    assert(!kkts.is_lower());
    assert(locmyl >= 0 && locmzl >= 0);
 
-   //////////////////////////////////////////////////////
-   // compute Q+diag(xdiag) - C' * diag(zDiag) * C
-   // and update the KKT
-   //////////////////////////////////////////////////////
+   /* put Q+ X^{-1} Z - C' * diag(zDiag) * C into Schur complement */
 
-   /////////////////////////////////////////////////////////////
-   // update the KKT with Q (DO NOT PUT DIAG)
-   /////////////////////////////////////////////////////////////
-   assert(data->getLocalQ().krowM()[locnx] == 0 && "Q currently not supported for sparse kkt");
+   /* put Q + diag(q) + X^{-1} Z */
+   schur_complement_put_primal_block(xDiag, *kkt);
 
-   /////////////////////////////////////////////////////////////
-   // update the KKT with the diagonals
-   // xDiag is in fact diag(Q)+X^{-1} S
-   /////////////////////////////////////////////////////////////
-   if (locnx > 0) {
-      assert(xDiag);
-      assert(xDiag->all_of([](const auto& d) { return d >= 0.0; }));
-      kkt->atAddDiagonal(0, *xDiag);
-   }
+   /* update Schur complement with - C' * diag(zDiag) *C */
+   schur_complement_add_CTDC_block(zDiag, *kkt);
 
-   /////////////////////////////////////////////////////////////
-   // update the KKT with   - C' * diag(zDiag) *C
-   /////////////////////////////////////////////////////////////
-   if (locmz > 0) {
-      assert(zDiag);
-
-      SymmetricMatrix* CtDCptr = CtDC ? CtDC.get() : nullptr;
-      compute_CtDC_and_add_to_Schur_complement(CtDCptr, *zDiag);
-      if (!CtDC) {
-         CtDC.reset(CtDCptr);
-      }
-   }
-
-   /////////////////////////////////////////////////////////////
-   // update the KKT with At (symmetric update forced)
-   /////////////////////////////////////////////////////////////
-   if (locmy > 0) {
-      const SparseMatrix& At = data->getLocalB().getTranspose(); // yes, B
-      const double* MAt = At.M();
-      const int* krowAt = At.krowM();
-
-      for (int i = 0; i < locnx; ++i) {
-         const int pstart = krowAt[i];
-         const int pend = krowAt[i + 1];
-
-         // get start position of sparse kkt block
-         const int blockStart = krowKkt[i] + locnx - i;
-
-         assert(blockStart <= krowKkt[i + 1]);
-
-         for (int p = pstart; p < pend; ++p) {
-            assert(At.jcolM()[p] < locmy);
-            assert(blockStart + (p - pstart) <= krowKkt[i + 1]);
-            assert(jcolKkt[blockStart + (p - pstart)] == (locnx + At.jcolM()[p]));
-
-            MKkt[blockStart + (p - pstart)] += MAt[p];
-         }
-      }
-   }
+   /* put AT into Schur complement */
+   schur_complement_put_AT_block(*kkt);
 
    /////////////////////////////////////////////////////////////
    // update the KKT with Ft
@@ -1777,7 +1734,7 @@ void sLinsysRootAug::finalizeKKTsparse() {
          }
       }
 
-      const auto& szDiagLinkCons = dynamic_cast<const SimpleVector<double>&>(*zDiagLinkCons);
+      const auto& szDiagLinkCons = dynamic_cast<const DenseVector<double>&>(*zDiagLinkCons);
       kkt->atAddDiagonal(locnx + locmy + locmyl, szDiagLinkCons);
    }
 
@@ -1806,84 +1763,36 @@ void sLinsysRootAug::finalizeKKTsparse() {
    myfile.close();
 
    assert(0);
-
 #endif
 }
 
 void sLinsysRootAug::finalizeKKTdense() {
-   auto* const kktd = dynamic_cast<DenseSymmetricMatrix*>(kkt.get());
+   auto& schur_complement = dynamic_cast<DenseSymmetricMatrix&>(*kkt.get());
+   /* put Q+ X^{-1} Z - C' * diag(zDiag) * C into Schur complement */
 
-   //alias for internal buffer of kkt
-   double** const dKkt = kktd->Mat();
+   /* put Q + diag(q) + X^{-1} Z */
+   schur_complement_put_primal_block(xDiag, schur_complement);
 
-   //////////////////////////////////////////////////////
-   // compute Q+diag(xdiag) - C' * diag(zDiag) * C
-   // and update the KKT
-   //////////////////////////////////////////////////////
+   /* update Schur complement with - C' * diag(zDiag) *C */
+   schur_complement_add_CTDC_block(zDiag, schur_complement);
 
-
-   /////////////////////////////////////////////////////////////
-   // update the KKT with Q (DO NOT PUT DIAG)
-   /////////////////////////////////////////////////////////////
-   const SparseSymmetricMatrix& Q = data->getLocalQ();
-   const int* krowQ = Q.krowM();
-   const int* jcolQ = Q.jcolM();
-   const double* dQ = Q.M();
-   for (int i = 0; i < locnx; i++) {
-      const int pend = krowQ[i + 1];
-      for (int p = krowQ[i]; p < pend; p++) {
-         const int j = jcolQ[p];
-         if (i == j)
-            continue;
-         double val = dQ[p];
-         dKkt[i][j] += val;
-         dKkt[j][i] += val;
-
-         assert(0 && "non-empty Q currently not supported");
-      }
-   }
+   /* put AT into Schur complement */
+   schur_complement_put_AT_block(schur_complement);
 
    /////////////////////////////////////////////////////////////
-   // update the KKT with the diagonals
-   // xDiag is in fact diag(Q)+X^{-1}S
-   /////////////////////////////////////////////////////////////
-   kktd->atAddDiagonal(0, *xDiag);
-
-   /////////////////////////////////////////////////////////////
-   // update the KKT with   - C' * diag(zDiag) *C
-   /////////////////////////////////////////////////////////////
-   if (locmz > 0) {
-      assert(zDiag);
-      SymmetricMatrix* CtDCptr = CtDC ? CtDC.get() : nullptr;
-
-      compute_CtDC_and_add_to_Schur_complement(CtDCptr, *zDiag);
-
-      if (!CtDC) {
-         CtDC.reset(CtDCptr);
-      }
-   }
-
-   /////////////////////////////////////////////////////////////
-   // update the KKT with A
-   /////////////////////////////////////////////////////////////
-   if (locmy > 0) {
-      kktd->add_matrix_at(data->getLocalB(), locnx, 0); // yes, B
-   }
-
-   /////////////////////////////////////////////////////////////
-   // update the KKT with F
+   // update the schur complement with F
    /////////////////////////////////////////////////////////////
    if (locmyl > 0) {
-      kktd->add_matrix_at(data->getLocalF(), locnx + locmy, 0);
+      schur_complement.add_matrix_at(data->getLocalF(), locnx + locmy, 0);
    }
 
    /////////////////////////////////////////////////////////////
-   // update the KKT with G and put z diagonal
+   // update the schur complement with G and put z diagonal
    /////////////////////////////////////////////////////////////
    if (locmzl > 0) {
       assert(zDiagLinkCons);
-      kktd->add_matrix_at(data->getLocalG(), locnx + locmy + locmyl, 0);
-      kktd->atAddDiagonal(locnx + locmy + locmyl, *zDiagLinkCons);
+      schur_complement.add_matrix_at(data->getLocalG(), locnx + locmy + locmyl, 0);
+      schur_complement.atAddDiagonal(locnx + locmy + locmyl, *zDiagLinkCons);
    }
 
 #ifdef DUMPKKT
@@ -1906,9 +1815,6 @@ void sLinsysRootAug::finalizeKKTdense() {
 void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_cols) {
    /* b holds all rhs in transposed form - C part from schur complement is already missing in b */
    const int my_rank = PIPS_MPIgetRank(mpiComm);
-#ifdef TIMING
-   // TODO
-#endif
 
    const auto[m, n] = rhs_mat_transp.n_rows_columns();
 #ifndef NDEBUG
@@ -1924,7 +1830,7 @@ void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_co
     * Every process has to do n_rhs / n_procs right hand sides while the first few might have to solve with one additional one
     */
    const int size = PIPS_MPIgetSize(mpiComm);
-   const int n_blockrhs = static_cast<int>( n_cols / size );
+   const int n_blockrhs = static_cast<int>(n_cols / size);
    const int leftover = n_cols % size;
 
    const int n_rhs = (my_rank < leftover) ? n_blockrhs + 1 : n_blockrhs;
@@ -1939,7 +1845,7 @@ void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_co
    for (int rhs_i = 0; rhs_i < n_cols; ++rhs_i) {
       if (rhs_start <= rhs_i && rhs_i < rhs_start + n_rhs)
          continue;
-      SimpleVector<double> b(rhs_mat_transp[rhs_i], n);
+      DenseVector<double> b(rhs_mat_transp[rhs_i], n);
       b.setToZero();
    }
 
@@ -1948,7 +1854,7 @@ void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_co
    if (iAmDistrib) {
       // TODO only allreduce relevant part
       // TODO is allreduce even worth it here? Every proc could also compute all its rhs - add if n_rhs big
-      submatrixAllReduceFull(&rhs_mat_transp, 0, 0, m, n, mpiComm);
+      submatrixAllReduceFull(rhs_mat_transp, 0, 0, m, n, mpiComm);
    }
 }
 
@@ -2005,15 +1911,19 @@ void sLinsysRootAug::addBlTKiInvBrToResBlockwise(AbstractMatrix& result, BorderL
    assert(buffer_b0.n_columns() == kkt->size() || buffer_b0.n_columns() == kkt->size() + locmz);
    assert(buffer_b0.n_rows() >= end_cols - begin_cols);
 
-   const bool two_link_border_left = !(Bl.has_RAC || Bl.use_local_RAC);
-   const bool two_link_border_right = !(Br.has_RAC || Br.use_local_RAC);
+   if (Bl.is_twolink_border) {
+      assert(!Bl.has_RAC && !Bl.use_local_RAC);
+   }
+   if (Br.is_twolink_border) {
+      assert(!Br.has_RAC && !Br.use_local_RAC);
+   }
 
-   if (two_link_border_right);
+   if (Br.is_twolink_border);
 
    /* compute Schur Complement right hand sides SUM_i Bi_{inner} Ki^-1 ( Bri - sum_j Bmodij Xij )
     * (keep in mind that in Bi_{this} and the SC we projected C0 Omega0 out) */
    // buffer_b0 = - [ SUM_i Bi_{inner}^T Ki^{-1} (Bri - SUM_j Bmodij Xij) ]^T = SUM_i (Bri^T - SUM_j Xij^T Bmodij^T) Ki^{-1} Bi_{inner}
-   LsolveHierarchyBorder(buffer_b0, Br, Br_mod_border, two_link_border_left, begin_cols, end_cols);
+   LsolveHierarchyBorder(buffer_b0, Br, Br_mod_border, begin_cols, end_cols);
 
    // buffer_b0 = (Br0 - sum_j Bmod0J X0j ) - buffer_b0 = Br0 - sum_j Bmod0J X0j - SUM_i Bi_{inner}^T Ki^{-1} ( Bri - sum_j Bmodij Xij )}
    finalizeZ0Hierarchical(buffer_b0, Br, Br_mod_border, begin_cols, end_cols);

@@ -10,19 +10,13 @@
 double g_iterNumber = 0.;
 int print_level = 1000;
 
-int gOuterBiCGFails = 0;
 int gOuterBiCGIter = 0;
 double gOuterBiCGIterAvg = 0.;
-int gInnerBiCGFails = 0;
-int gInnerBiCGIter = 0;
 
 Solver::Solver(DistributedFactory& factory, Problem& problem) : factory(factory), step(factory.make_variables(problem)) {
 }
 
 void Solver::solve_linear_system(Variables& iterate, Problem& problem, Residuals& residuals, Variables& step, AbstractLinearSystem& linear_system) {
-   double problem_norm = std::sqrt(problem.datanorm());
-   iterate.push_to_interior(problem_norm, problem_norm);
-
    residuals.evaluate(problem, iterate);
    residuals.set_complementarity_residual(iterate, 0.);
 
@@ -31,7 +25,7 @@ void Solver::solve_linear_system(Variables& iterate, Problem& problem, Residuals
    step.negate();
 
    // take the full affine scaling step
-   iterate.saxpy(step, 1.);
+   iterate.add(step, 1.);
    double shift = 1e3 + 2 * iterate.violation();
    iterate.shift_bound_variables(shift, shift);
 }

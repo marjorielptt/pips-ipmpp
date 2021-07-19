@@ -8,7 +8,7 @@
 #include "../Abstract/Vector.hpp"
 #include "../Abstract/AbstractMatrix.h"
 
-#include "../Dense/SimpleVector.hpp"
+#include "../Dense/DenseVector.hpp"
 
 #include "SparseStorage.h"
 #include "SparseStorageDynamic.h"
@@ -41,8 +41,8 @@ public:
    SparseMatrix(int rows, int cols, int nnz, int krowM[], int jcolM[], double M[], int deleteElts = 0);
    explicit SparseMatrix(std::unique_ptr<SparseStorage> m_storage);
 
-   using GeneralMatrix::cloneFull;
-   std::unique_ptr<GeneralMatrix> cloneFull(bool switchToDynamicStorage) const override;
+   using GeneralMatrix::clone_full;
+   std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override;
 
    using GeneralMatrix::cloneEmptyRows;
    std::unique_ptr<GeneralMatrix> cloneEmptyRows(bool switchToDynamicStorage) const override;
@@ -81,9 +81,11 @@ public:
    void setToDiagonal(const Vector<double>& vec) override;
 
    void mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const override;
    void multMatSymUpper(double beta, SymmetricMatrix& y, double alpha, const double x[], int yrowstart, int ycolstart) const;
 
-   void transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void transpose_mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const override;
    void transmultMatSymUpper(double beta, SymmetricMatrix& y, double alpha, const double x[], int yrowstart, int ycolstart) const;
 
    /** y = beta * y + this^T diag(d)^-1 x */
@@ -190,8 +192,8 @@ public:
    /** fill vector with absolute minimum/maximum value of each column */
    void getColMinMaxVec(bool getMin, bool initializeVec, const Vector<double>* rowScaleVec, Vector<double>& minmaxVec) const override;
 
-   void
-   sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+   void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+   void sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
 
    void addRowSums(Vector<double>& sumVec) const override;
    void addColSums(Vector<double>& sumVec) const override;
@@ -243,9 +245,9 @@ public:
    int appendRow(const SparseMatrix& matrix_row, int row);
    int appendCol(const SparseMatrix& matrix_col, int col);
 
-   double localRowTimesVec(const SimpleVector<double>& vec, int row) const;
-   void axpyWithRowAt(double alpha, SimpleVector<double>& y, int row) const;
-   void axpyWithRowAtPosNeg(double alpha, SimpleVector<double>& y_pos, SimpleVector<double>& y_neg, int row) const;
+   double localRowTimesVec(const DenseVector<double>& vec, int row) const;
+   void axpyWithRowAt(double alpha, DenseVector<double>& y, int row) const;
+   void axpyWithRowAtPosNeg(double alpha, DenseVector<double>& y_pos, DenseVector<double>& y_neg, int row) const;
 
    void removeRow(int row);
    void removeCol(int col);

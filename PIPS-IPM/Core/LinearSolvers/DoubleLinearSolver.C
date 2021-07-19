@@ -1,5 +1,5 @@
 #include "DoubleLinearSolver.h"
-#include "SimpleVector.hpp"
+#include "DenseVector.hpp"
 
 DoubleIterativeLinearSolver::DoubleIterativeLinearSolver(MatTimesVec* Ain, MatTimesVec* M1in, MatTimesVec* M2in) : A(Ain), ML(M1in), MR(M2in) {
 
@@ -31,7 +31,7 @@ void DoubleIterativeLinearSolver::applyM2(double beta, Vector<double>& res, doub
 
       //beta not 0.0 and alpha not 1.0
       if (alpha != 0)
-         res.axpy(alpha, x);
+         res.add(alpha, x);
 
    }
    else

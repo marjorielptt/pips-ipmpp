@@ -3,7 +3,7 @@
  * (C) 2001 University of Chicago. See Copyright Notification in OOQP */
 
 #include "DeSymIndefSolver.h"
-#include "SimpleVector.hpp"
+#include "DenseVector.hpp"
 #include <cassert>
 #include <memory>
 
@@ -29,11 +29,11 @@
 // TODO : move to ooqpblas ?
 // dsytrf_() factors a symmetric indefinite matrix A, see LAPACK
 // documentation for more details.
-extern "C" void FNAME(dsytrf)(const char* uplo, const int* n, double A[], const int* lda, int ipiv[], double work[], const int* lwork, int* info);
+extern "C" void FNAME(dsytrf)(const char* uplo, const int* n, double * A, const int* lda, int * ipiv, double * work, const int* lwork, int* info);
 
 // dsytrs_() solves the system Ax = b using the factor obtained by dsytrf_().
 extern "C" void
-FNAME(dsytrs)(const char* uplo, const int* n, const int* nrhs, double A[], const int* lda, int ipiv[], double b[], const int* ldb, int* info);
+FNAME(dsytrs)(const char* uplo, const int* n, const int* nrhs, double * A, const int* lda, int * ipiv, double * b, const int* ldb, int* info);
 
 #ifdef TIMING_FLOPS
 extern "C" {
@@ -97,14 +97,14 @@ void DeSymIndefSolver::matrixChanged() {
    HPM_Stop("DSYTRFFact");
 #endif
    if (info != 0)
-      printf("DeSymIndefSolver::matrixChanged : error - dsytrf returned info=%d\n", info);
+      printf("DeSymIndefSolver::matrixChanged : error - dsytrf_ returned info=%d\n", info);
 }
 
 void DeSymIndefSolver::solve(Vector<double>& v) {
    int info;
    const int one = 1;
 
-   auto& sv = dynamic_cast<SimpleVector<double>&>(v);
+   auto& sv = dynamic_cast<DenseVector<double>&>(v);
 
    if (n == 0)
       return;
@@ -160,6 +160,7 @@ void DeSymIndefSolver::calculate_inertia_from_factorization() const {
          ++negative_eigenvalues;
       }
    }
+   assert(n == positive_eigenvalues + negative_eigenvalues + zero_eigenvalues);
 }
 
 std::tuple<unsigned int, unsigned int, unsigned int> DeSymIndefSolver::get_inertia() const {

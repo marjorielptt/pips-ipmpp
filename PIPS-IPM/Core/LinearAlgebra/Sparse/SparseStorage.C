@@ -4,7 +4,7 @@
 
 #include "SparseStorage.h"
 #include "Vector.hpp"
-#include "SimpleVector.hpp"
+#include "DenseVector.hpp"
 #include "pipsdef.h"
 #include "sort.h"
 
@@ -75,7 +75,7 @@ int SparseStorage::n_columns() const {
 }
 
 void SparseStorage::fromGetDiagonal(int idiag, Vector<double>& vec_in) const {
-   auto& vec = dynamic_cast<SimpleVector<double>&>(vec_in);
+   auto& vec = dynamic_cast<DenseVector<double>&>(vec_in);
    int extent = vec.length();
 
    assert(idiag + extent <= m);
@@ -95,7 +95,7 @@ void SparseStorage::fromGetDiagonal(int idiag, Vector<double>& vec_in) const {
 }
 
 void SparseStorage::columnScale(const Vector<double>& scale_in) {
-   const auto& scale = dynamic_cast<const SimpleVector<double>&>(scale_in);
+   const auto& scale = dynamic_cast<const DenseVector<double>&>(scale_in);
    assert(scale.length() == n);
 
    for (int i = 0; i < m; ++i) {
@@ -107,7 +107,7 @@ void SparseStorage::columnScale(const Vector<double>& scale_in) {
 }
 
 void SparseStorage::rowScale(const Vector<double>& scale_in) {
-   const auto& scale = dynamic_cast<const SimpleVector<double>&>(scale_in);
+   const auto& scale = dynamic_cast<const DenseVector<double>&>(scale_in);
    assert(scale.length() == m);
 
    for (int i = 0; i < m; ++i) {
@@ -117,7 +117,7 @@ void SparseStorage::rowScale(const Vector<double>& scale_in) {
 }
 
 void SparseStorage::symmetricScale(const Vector<double>& scale_in) {
-   const auto& scale = dynamic_cast<const SimpleVector<double>&>(scale_in);
+   const auto& scale = dynamic_cast<const DenseVector<double>&>(scale_in);
 
    assert(scale.length() == n);
    assert(scale.length() == m);
@@ -142,7 +142,7 @@ void SparseStorage::getDiagonal(Vector<double>& vec_in) const {
 }
 
 void SparseStorage::setToDiagonal(const Vector<double>& vec_in) {
-   const auto& vec = dynamic_cast<const SimpleVector<double>&>(vec_in);
+   const auto& vec = dynamic_cast<const DenseVector<double>&>(vec_in);
    int diagExtent = std::min(m, n);
 
    assert(diagExtent == vec.length());
@@ -817,16 +817,31 @@ void indexedLexSort(int first[], int n, int swapFirst, int second[], int swapSec
 
 void SparseStorage::mult(double beta, double y[], double alpha, const double x[]) const {
    for (int row = 0; row < m; row++) {
-      double temp = 0;
+      double tmp = 0.0;
       for (int k = krowM[row]; k < krowM[row + 1]; k++) {
          const int col = jcolM[k];
          assert(col < n);
 
-         temp += M[k] * x[col];
+         tmp += M[k] * x[col];
       }
-      y[row] = beta * y[row] + alpha * temp;
+      y[row] = beta * y[row] + alpha * tmp;
    }
 }
+
+void SparseStorage::mult_transform(double beta, double y[], double alpha, const double x[], const std::function<double(const double&)>& transform) const
+{
+   for (int row = 0; row < m; ++row) {
+      double tmp = 0.0;
+      for (int k = krowM[row]; k < krowM[row + 1]; ++k) {
+         const int col = jcolM[k];
+         assert(col < n);
+
+         tmp += alpha * transform(M[k]) * x[col];
+      }
+      y[row] = beta * y[row] + alpha * tmp;
+   }
+}
+
 
 void SparseStorage::multSym(double beta, double y[], double alpha, const double x[]) const {
    assert( m == n );
@@ -851,17 +866,37 @@ void SparseStorage::multSym(double beta, double y[], double alpha, const double 
 
 void SparseStorage::transMult(double beta, double y[], double alpha, const double x[]) const {
    if (beta != 1.0) {
-      for (int j = 0; j < n; j++)
-         y[j] *= beta;
+      std::transform(y, y + n, y, [&beta](const double& t) {
+         return t * beta;
+      });
    }
 
-   for (int i = 0; i < m; i++) {
-      for (int k = krowM[i]; k < krowM[i + 1]; k++) {
+   for (int i = 0; i < m; ++i) {
+      for (int k = krowM[i]; k < krowM[i + 1]; ++k) {
          const int j = jcolM[k];
 
          assert(j < n);
 
          y[j] += alpha * M[k] * x[i];
+      }
+   }
+}
+
+void SparseStorage::transpose_mult_transform(double beta, double* y, double alpha, const double* x, const std::function<double(const double&)>& transform) const {
+
+   if (beta != 1.0) {
+      std::transform(y, y + n, y, [&beta](const double& t) {
+         return t * beta;
+      });
+   }
+
+   for (int i = 0; i < m; ++i) {
+      for (int k = krowM[i]; k < krowM[i + 1]; ++k) {
+         const int j = jcolM[k];
+
+         assert(j < n);
+
+         y[j] += alpha * transform(M[k]) * x[i];
       }
    }
 }
@@ -898,8 +933,8 @@ void SparseStorage::multMatSymUpper(double beta, SparseStorage& y, double alpha,
 
    // assert that yrow is sorted
 #ifndef NDEBUG
-   for (int ci = krowM_y[yrow] + 1; ci < krowM_y[yrow + 1]; ci++)
-      assert(jcolM_y[ci - 1] < jcolM_y[ci]);
+   for (int i = krowM_y[yrow] + 1; i < krowM_y[yrow + 1]; ++i)
+      assert(jcolM_y[i - 1] < jcolM_y[i]);
 #endif
 
    // scale row yrow
@@ -1016,12 +1051,12 @@ double SparseStorage::abminnormNonZero(double tol) const {
 }
 
 void SparseStorage::atPutDiagonal(int idiag, const Vector<double>& vvec) {
-   const auto& v = dynamic_cast<const SimpleVector<double>&>(vvec);
+   const auto& v = dynamic_cast<const DenseVector<double>&>(vvec);
    atPutDiagonal(idiag, &v[0], v.length());
 }
 
 void SparseStorage::atAddDiagonal(int idiag, const Vector<double>& vvec) {
-   const auto& v = dynamic_cast<const SimpleVector<double>&>(vvec);
+   const auto& v = dynamic_cast<const DenseVector<double>&>(vvec);
    atAddDiagonal(idiag, &v[0], v.length());
 }
 
@@ -1647,7 +1682,7 @@ void SparseStorage::addNnzPerRow(int* vec, int begin_rows, int end_rows) const {
 
 void SparseStorage::sum_transform_rows(Vector<double>& result_, const std::function<double(const double&)>& transform) const {
    assert(this->n_rows() == result_.length());
-   auto& result = dynamic_cast<SimpleVector<double>&>(result_);
+   auto& result = dynamic_cast<DenseVector<double>&>(result_);
 
    for (int r = 0; r < m; ++r) {
       const int row_end = krowM[r + 1];
@@ -1655,7 +1690,6 @@ void SparseStorage::sum_transform_rows(Vector<double>& result_, const std::funct
          result[r] += transform(M[c]);
       }
    }
-
 }
 
 void SparseStorage::addRowSums(double* vec) const {
