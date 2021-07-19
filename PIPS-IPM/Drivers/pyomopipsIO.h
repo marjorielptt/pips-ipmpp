@@ -119,17 +119,17 @@ private:
    bool readMatricesInOrder(PyomoBlock& block, std::ifstream& file) const;
 
    template<class T>
-   bool findValue(T& vlaue, std::ifstream& file, const std::string&& identifier, bool reset_inputstream = true) const;
+   bool findValue(T& vlaue, std::ifstream& file, const std::string&& identifier, bool reset_inputstream = false) const;
 
    template<class T>
    void convertStringToValue(T& value, const std::string& string) const;
 
    template<class T>
    bool readVector(std::vector<T>& vec, unsigned int length, std::ifstream& file, const std::string&& identifier,
-         const std::string& separator, bool reset_inputstream = true) const;
+         const std::string& separator, bool reset_inputstream = false) const;
 
    bool readMatrix(std::vector<int>& krowM, std::vector<int>& jcolM, std::vector<double>& M, unsigned int rows, unsigned int cols, unsigned int nnzs, std::ifstream& file, const std::string&& identifier,
-         const std::string& separator, bool reset_inputstream = true) const;
+         const std::string& separator, bool reset_inputstream = false) const;
 };
 
 #endif
