@@ -8,7 +8,7 @@
 #include "../Abstract/Vector.hpp"
 #include "../Abstract/AbstractMatrix.h"
 
-#include "../Dense/SimpleVector.hpp"
+#include "../Dense/DenseVector.hpp"
 
 #include "SparseStorage.h"
 #include "SparseStorageDynamic.h"
@@ -41,8 +41,8 @@ public:
    SparseMatrix(int rows, int cols, int nnz, int krowM[], int jcolM[], double M[], int deleteElts = 0);
    explicit SparseMatrix(std::unique_ptr<SparseStorage> m_storage);
 
-   using GeneralMatrix::cloneFull;
-   std::unique_ptr<GeneralMatrix> cloneFull(bool switchToDynamicStorage) const override;
+   using GeneralMatrix::clone_full;
+   std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override;
 
    using GeneralMatrix::cloneEmptyRows;
    std::unique_ptr<GeneralMatrix> cloneEmptyRows(bool switchToDynamicStorage) const override;
@@ -245,9 +245,9 @@ public:
    int appendRow(const SparseMatrix& matrix_row, int row);
    int appendCol(const SparseMatrix& matrix_col, int col);
 
-   double localRowTimesVec(const SimpleVector<double>& vec, int row) const;
-   void axpyWithRowAt(double alpha, SimpleVector<double>& y, int row) const;
-   void axpyWithRowAtPosNeg(double alpha, SimpleVector<double>& y_pos, SimpleVector<double>& y_neg, int row) const;
+   double localRowTimesVec(const DenseVector<double>& vec, int row) const;
+   void axpyWithRowAt(double alpha, DenseVector<double>& y, int row) const;
+   void axpyWithRowAtPosNeg(double alpha, DenseVector<double>& y_pos, DenseVector<double>& y_neg, int row) const;
 
    void removeRow(int row);
    void removeCol(int col);

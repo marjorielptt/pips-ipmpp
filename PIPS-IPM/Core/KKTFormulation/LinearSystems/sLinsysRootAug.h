@@ -5,32 +5,6 @@
 #ifndef SAUGLINSYS
 #define SAUGLINSYS
 
-#ifdef WITH_PARDISO
-
-#include "PardisoProjectIndefSolver.h"
-
-#endif
-
-#ifdef WITH_MKL_PARDISO
-#include "PardisoMKLIndefSolver.h"
-#endif
-
-#ifdef WITH_MA57
-
-#include "Ma57SolverRoot.h"
-
-#endif
-
-#ifdef WITH_MA27
-
-#include "Ma27SolverRoot.h"
-
-#endif
-
-#ifdef WITH_MUMPS
-#include "MumpsSolverRoot.h"
-#endif
-
 #include "DistributedRootLinearSystem.h"
 #include <memory>
 
@@ -42,7 +16,7 @@ class DistributedProblem;
 class sLinsysRootAug : public DistributedRootLinearSystem {
 
 public:
-   sLinsysRootAug(const DistributedFactory& factory_, DistributedProblem* prob_);
+   sLinsysRootAug(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root = false);
    sLinsysRootAug(const DistributedFactory& factory, DistributedProblem* prob_, std::shared_ptr<Vector<double>> dd_, std::shared_ptr<Vector<double>> dq_, std::shared_ptr<Vector<double>> nomegaInv_,
          std::shared_ptr<Vector<double>> regP, std::shared_ptr<Vector<double>> regDy, std::shared_ptr<Vector<double>> regDz, std::shared_ptr<Vector<double>> rhs_, bool creat_solvers);
    ~sLinsysRootAug() override = default;
@@ -55,7 +29,7 @@ public:
    void Ltsolve(Vector<double>& x) override;
 
    using DistributedLinearSystem::LsolveHierarchyBorder;
-   void LsolveHierarchyBorder(DenseMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool two_link_border, int begin_cols,
+   void LsolveHierarchyBorder(DenseMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, int begin_cols,
          int end_cols) override;
 
    using DistributedLinearSystem::LtsolveHierarchyBorder;
@@ -67,12 +41,8 @@ public:
    void put_dual_inequalites_diagonal() override;
 
 protected:
-   [[nodiscard]] SymmetricMatrix* createKKT() const;
-   void createSolversSparse(SolverType solver);
-   void createSolversDense();
-
    void assembleLocalKKT() override;
-   void solveReducedLinkCons(SimpleVector<double>& b);
+   void solveReducedLinkCons(DenseVector<double>& b);
    void solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs);
    void addBlTKiInvBrToRes(AbstractMatrix& result, BorderLinsys& Bl, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool sym_res,
          bool sparse_res) override;
@@ -80,11 +50,10 @@ protected:
          bool sparse_res, DenseMatrix& buffer_b0, int begin_cols, int end_cols);
 
 private:
-   void createSolversAndKKts();
    void finalizeKKTdense();
    void finalizeKKTsparse();
-   void solveWithIterRef(SimpleVector<double>& b);
-   void solveWithBiCGStab(SimpleVector<double>& b);
+   void solveWithIterRef(DenseVector<double>& b);
+   void solveWithBiCGStab(DenseVector<double>& b);
 
    void DsolveHierarchyBorder(DenseMatrix& b, int n_cols) override;
 
@@ -103,8 +72,12 @@ private:
    // add specified columns of given matrix Ht (either Ft or Gt) to Schur complement
    void addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCols, int nKktOffsetCols, int startCol, int endCol);
 
+   void addBorderX0ToRhs(DistributedVector<double>& rhs, const DenseVector<double>& x0, BorderLinsys& border) override;
+
+   void addBorderTimesRhsToB0(DistributedVector<double>& rhs, DenseVector<double>& b0, BorderLinsys& border) override;
+
    /** y = beta*y - alpha* SC * x */
-   void SCmult(double beta, SimpleVector<double>& y, double alpha, SimpleVector<double>& x);
+   void SCmult(double beta, DenseVector<double>& y, double alpha, DenseVector<double>& x);
 
    void schur_complement_put_primal_block(const Vector<double>* diagonal, SymmetricMatrix& schur_complement) const;
    void schur_complement_add_CTDC_block(const Vector<double>* diagonal, SymmetricMatrix& schur_complement);
@@ -119,7 +92,7 @@ private:
    std::unique_ptr<Vector<double>> dual_inequality_diagonal_regularized{};
 
    std::vector<double> reduced_rhss_blocked;
-   std::unique_ptr<SimpleVector<double>> redRhs;
+   std::unique_ptr<DenseVector<double>> redRhs;
 
 
 };

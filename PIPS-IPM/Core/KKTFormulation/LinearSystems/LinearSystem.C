@@ -19,22 +19,20 @@
 extern int gOuterBiCGIter;
 extern double gOuterBiCGIterAvg;
 extern double g_iterNumber;
-extern int gOuterBiCGFails;
 
 static std::vector<int> bicgIters;
 
 LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& problem, bool create_iter_ref_vecs) : factory(factory_),
-      apply_regularization(options::getBoolParameter("REGULARIZATION")), outerSolve(options::getIntParameter("OUTER_SOLVE")),
-      innerSCSolve(options::getIntParameter("INNER_SC_SOLVE")),
-      outer_solve_refine_original_system{options::getBoolParameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM")},
-      outer_bicg_print_statistics(options::getBoolParameter("OUTER_BICG_PRINT_STATISTICS")),
-      outer_bicg_eps(options::getDoubleParameter("OUTER_BICG_EPSILON")), outer_bicg_max_iter(options::getIntParameter("OUTER_BICG_MAX_ITER")),
-      outer_bicg_max_normr_divergences(options::getIntParameter("OUTER_BICG_MAX_NORMR_DIVERGENCES")),
-      outer_bicg_max_stagnations(options::getIntParameter("OUTER_BICG_MAX_STAGNATIONS")),
-      xyzs_solve_print_residuals(options::getBoolParameter("XYZS_SOLVE_PRINT_RESISDUAL")), problem(problem) {
-   nx = problem.nx;
-   my = problem.my;
-   mz = problem.mz;
+      apply_regularization(options::get_bool_parameter("REGULARIZATION")), outerSolve(options::get_int_parameter("OUTER_SOLVE")),
+      innerSCSolve(options::get_int_parameter("INNER_SC_SOLVE")),
+      outer_solve_refine_original_system{options::get_bool_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM")},
+      outer_bicg_print_statistics(options::get_bool_parameter("OUTER_BICG_PRINT_STATISTICS")),
+      print_linear_system_diagonal_statistics{options::get_bool_parameter("IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS")},
+      outer_bicg_eps(options::get_double_parameter("OUTER_BICG_EPSILON")), outer_bicg_max_iter(options::get_int_parameter("OUTER_BICG_MAX_ITER")),
+      outer_bicg_max_normr_divergences(options::get_int_parameter("OUTER_BICG_MAX_NORMR_DIVERGENCES")),
+      outer_bicg_max_stagnations(options::get_int_parameter("OUTER_BICG_MAX_STAGNATIONS")),
+      xyzs_solve_print_residuals(options::get_bool_parameter("XYZS_SOLVE_PRINT_RESISDUAL")), problem(problem) {
+
    ixlow = problem.primal_lower_bound_indicators;
    ixupp = problem.primal_upper_bound_indicators;
    iclow = problem.inequality_lower_bound_indicators;
@@ -159,9 +157,6 @@ static void biCGStabCommunicateStatus(int flag, int it) {
 
    gOuterBiCGIterAvg = iterAvg;
    gOuterBiCGIter = it;
-
-   if (flag != 0 && flag != 1)
-      gOuterBiCGFails++;
 }
 
 static bool isZero(double val, LinearSystem::IterativeSolverSolutionStatus& status) {
@@ -187,7 +182,7 @@ void LinearSystem::factorize(const Variables& iterate) {
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL_TESTING")) {
       std::cout << "Setting diags to 1.0 for Hierarchical debugging\n";
       primal_diagonal->setToConstant(1.0);
-      nomegaInv->setToConstant(1.0);
+      nomegaInv->setToConstant(-1.0);
    }
 
    reset_regularization();
@@ -200,7 +195,10 @@ void LinearSystem::factorize(const Variables& iterate) {
       put_dual_inequalites_diagonal();
    }
 
-   printDiagonalNorms();
+   if (print_linear_system_diagonal_statistics)
+      print_diagonal_statistics(*iterate.slack_lower_bound_gap, *iterate.slack_lower_bound_gap_dual, *iterate.slack_upper_bound_gap,
+         *iterate.slack_upper_bound_gap_dual, *iterate.primal_lower_bound_gap, *iterate.primal_lower_bound_gap_dual,
+         *iterate.primal_upper_bound_gap, *iterate.primal_upper_bound_gap_dual);
 }
 
 void LinearSystem::reset_regularization() {
@@ -212,26 +210,37 @@ void LinearSystem::reset_regularization() {
    clear_dual_equality_diagonal();
 }
 
-void LinearSystem::printDiagonalNorms() const {
+void LinearSystem::print_diagonal_statistics(Vector<double>& t, Vector<double>& lambda, Vector<double>& u, Vector<double>& pi, Vector<double>& v,
+   Vector<double>& gamma, Vector<double>& w, Vector<double>& phi) const {
    assert(primal_diagonal);
    assert(nomegaInv);
+
    const double infnorm_primal_diagonal = primal_diagonal->inf_norm();
    const double twonorm_primal_diagonal = primal_diagonal->two_norm();
+
+   /* find biggest Gamma/V + Phi/W */
+   const bool find_max = false;
+   const auto [dual_lower_bound_primal, slack_lower_bound_primal, dual_upper_bound_primal, slack_upper_bound_primal] =
+      primal_diagonal->find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(gamma, v, *ixlow, nxlow > 0, phi, w, *ixupp, nxupp > 0, find_max);
+
    const double infnorm_inequalities_diagonal = nomegaInv->inf_norm();
    const double twonorm_inequalities_diagonal = nomegaInv->two_norm();
 
-   double min_primal_diagonal;
-   int dummy;
-   primal_diagonal->min(min_primal_diagonal, dummy);
-
-   double min_inequalities_diagonal;
-   primal_diagonal->min(min_inequalities_diagonal, dummy);
+   /*** find smallest Lambda/T + Pi/U (nOmegaInv is the negative inverse of that value) ***/
+   const bool find_min = true;
+   const auto [dual_lower_bound_inequalities, slack_lower_bound_inequalitites, dual_upper_bound_inequalities, slack_upper_bound_inequalities] =
+      nomegaInv->find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(lambda, t, *iclow, mclow > 0, pi, u, *icupp, mcupp > 0, find_min);
 
    if (PIPS_MPIgetRank() == 0) {
-      std::cout << "Primal diagonal: ||.||_inf=" << infnorm_primal_diagonal << ", ||.||_2=" << twonorm_primal_diagonal << ", min="
-                << min_primal_diagonal << "\n";
-      std::cout << "Inequalities diagonal: ||.||_inf=" << infnorm_inequalities_diagonal << ", ||.||_2=" << twonorm_inequalities_diagonal << ", min "
-                << min_inequalities_diagonal << "\n";
+      std::cout << "Primal diagonal: ||.||_inf=" << infnorm_primal_diagonal << ", ||.||_2=" << twonorm_primal_diagonal << "\n";
+      std::cout << "\tBiggest entry in diagonal Gamma/V + Phi/W :\n";
+      std::cout << "\tGamma/V = " << dual_lower_bound_primal << " / " << slack_lower_bound_primal << " = " << dual_lower_bound_primal/slack_lower_bound_primal << "\n";
+      std::cout << "\tPhi/W = " << dual_upper_bound_primal << " / " << slack_upper_bound_primal << " = " << dual_upper_bound_primal/slack_upper_bound_primal << "\n\n";
+      std::cout << "Inequalities diagonal: ||.||_inf=" << infnorm_inequalities_diagonal << ", ||.||_2=" << twonorm_inequalities_diagonal << "\n";
+      std::cout << "\tSmallest entry in diagonal Lambda/T + Pi/U (gets inverted) :\n";
+      std::cout << "\tLambda/T = " << dual_lower_bound_inequalities << " / " << slack_lower_bound_inequalitites << " = " << dual_lower_bound_inequalities/slack_lower_bound_inequalitites << "\n";
+      std::cout << "\tPi/U = " << dual_upper_bound_inequalities << " / " << slack_upper_bound_inequalities << " = " << dual_upper_bound_inequalities/slack_upper_bound_inequalities << "\n";
+      std::cout << "\t(Lambda/T + Pi/U)^-1 = " << 1.0 / (dual_lower_bound_inequalities/slack_lower_bound_inequalitites + dual_upper_bound_inequalities/slack_upper_bound_inequalities) << std::endl;
    }
 }
 
@@ -259,10 +268,10 @@ void LinearSystem::computeDiagonals(Vector<double>& t, Vector<double>& lambda, V
    }
    if (nxupp + nxlow > 0) {
       if (nxlow > 0) {
-         primal_diagonal->axdzpy(1.0, gamma, v, *ixlow);
+         primal_diagonal->add_quotient(1.0, gamma, v, *ixlow);
       }
       if (nxupp > 0)
-         primal_diagonal->axdzpy(1.0, phi, w, *ixupp);
+         primal_diagonal->add_quotient(1.0, phi, w, *ixupp);
    }
    assert(primal_diagonal->all_of([](const double& d) {
       return d >= 0;
@@ -271,9 +280,9 @@ void LinearSystem::computeDiagonals(Vector<double>& t, Vector<double>& lambda, V
    nomegaInv->setToZero();
    /*** omega = Lambda/T + Pi/U ***/
    if (mclow > 0)
-      nomegaInv->axdzpy(1.0, lambda, t, *iclow);
+      nomegaInv->add_quotient(1.0, lambda, t, *iclow);
    if (mcupp > 0)
-      nomegaInv->axdzpy(1.0, pi, u, *icupp);
+      nomegaInv->add_quotient(1.0, pi, u, *icupp);
 
    assert(nomegaInv->all_of([](const double& d) {
       return d >= 0;
@@ -328,9 +337,9 @@ void LinearSystem::solve(const Variables& variables, const Residuals& residuals,
       gamma_by_v.divideSome(*variables.primal_lower_bound_gap, *ixlow);
 
       /* rx = rQ + Gamma/V rv */
-      step.primals->axzpy(1.0, gamma_by_v, *residuals.rv);
+      step.primals->add_product(1.0, gamma_by_v, *residuals.rv);
       /* rx = rQ + Gamma/V rv + rGamma/V */
-      step.primals->axdzpy(1.0, *residuals.rgamma, *variables.primal_lower_bound_gap, *ixlow);
+      step.primals->add_quotient(1.0, *residuals.rgamma, *variables.primal_lower_bound_gap, *ixlow);
    }
 
    if (nxupp > 0) {
@@ -339,9 +348,9 @@ void LinearSystem::solve(const Variables& variables, const Residuals& residuals,
       phi_by_w.divideSome(*variables.primal_upper_bound_gap, *ixupp);
 
       /* rx = rQ + Gamma/V * rv + rGamma/V + Phi/W * rw */
-      step.primals->axzpy(1.0, phi_by_w, *residuals.rw);
+      step.primals->add_product(1.0, phi_by_w, *residuals.rw);
       /* rx = rQ + Gamma/V * rv + rGamma/V + Phi/W * rw - rphi/W */
-      step.primals->axdzpy(-1.0, *residuals.rphi, *variables.primal_upper_bound_gap, *ixupp);
+      step.primals->add_quotient(-1.0, *residuals.rphi, *variables.primal_upper_bound_gap, *ixupp);
    }
 
    // start by partially computing step.s
@@ -354,9 +363,9 @@ void LinearSystem::solve(const Variables& variables, const Residuals& residuals,
       lambda_by_t.divideSome(*variables.slack_lower_bound_gap, *iclow);
 
       /* step.s = rz + Lambda/T * rt */
-      step.slacks->axzpy(1.0, lambda_by_t, *residuals.rt);
+      step.slacks->add_product(1.0, lambda_by_t, *residuals.rt);
       /* step.s = rz + Lambda/T * rt + rlambda/T */
-      step.slacks->axdzpy(1.0, *residuals.rlambda, *variables.slack_lower_bound_gap, *iclow);
+      step.slacks->add_quotient(1.0, *residuals.rlambda, *variables.slack_lower_bound_gap, *iclow);
    }
 
    if (mcupp > 0) {
@@ -365,9 +374,9 @@ void LinearSystem::solve(const Variables& variables, const Residuals& residuals,
       pi_by_u.divideSome(*variables.slack_upper_bound_gap, *icupp);
 
       /* step.s = rz + Lambda/T * rt + rlambda/T + Pi/U *ru */
-      step.slacks->axzpy(1.0, pi_by_u, *residuals.ru);
+      step.slacks->add_product(1.0, pi_by_u, *residuals.ru);
       /* step.s = rz + Lambda/T * rt + rlambda/T + Pi/U *ru - rpi/U */
-      step.slacks->axdzpy(-1.0, *residuals.rpi, *variables.slack_upper_bound_gap, *icupp);
+      step.slacks->add_quotient(-1.0, *residuals.rpi, *variables.slack_upper_bound_gap, *icupp);
    }
 
    /*** ry = rA ***/
@@ -382,12 +391,12 @@ void LinearSystem::solve(const Variables& variables, const Residuals& residuals,
    if (mclow > 0) {
       /* Dt = Ds - rt */
       step.slack_lower_bound_gap->copyFrom(*step.slacks);
-      step.slack_lower_bound_gap->axpy(-1.0, *residuals.rt);
+      step.slack_lower_bound_gap->add(-1.0, *residuals.rt);
       step.slack_lower_bound_gap->selectNonZeros(*iclow);
 
       /* Dlambda = T^-1 (rlambda - Lambda * Dt ) */
       step.slack_lower_bound_gap_dual->copyFrom(*residuals.rlambda);
-      step.slack_lower_bound_gap_dual->axzpy(-1.0, *variables.slack_lower_bound_gap_dual, *step.slack_lower_bound_gap);
+      step.slack_lower_bound_gap_dual->add_product(-1.0, *variables.slack_lower_bound_gap_dual, *step.slack_lower_bound_gap);
       step.slack_lower_bound_gap_dual->divideSome(*variables.slack_lower_bound_gap, *iclow);
       //!
       step.slack_lower_bound_gap_dual->selectNonZeros(*iclow);
@@ -396,12 +405,12 @@ void LinearSystem::solve(const Variables& variables, const Residuals& residuals,
    if (mcupp > 0) {
       /* Du = ru - Ds */
       step.slack_upper_bound_gap->copyFrom(*residuals.ru);
-      step.slack_upper_bound_gap->axpy(-1.0, *step.slacks);
+      step.slack_upper_bound_gap->add(-1.0, *step.slacks);
       step.slack_upper_bound_gap->selectNonZeros(*icupp);
 
       /* Dpi = U^-1 ( rpi - Pi * Du ) */
       step.slack_upper_bound_gap_dual->copyFrom(*residuals.rpi);
-      step.slack_upper_bound_gap_dual->axzpy(-1.0, *variables.slack_upper_bound_gap_dual, *step.slack_upper_bound_gap);
+      step.slack_upper_bound_gap_dual->add_product(-1.0, *variables.slack_upper_bound_gap_dual, *step.slack_upper_bound_gap);
       step.slack_upper_bound_gap_dual->divideSome(*variables.slack_upper_bound_gap, *icupp);
       //!
       step.slack_upper_bound_gap_dual->selectNonZeros(*icupp);
@@ -410,12 +419,12 @@ void LinearSystem::solve(const Variables& variables, const Residuals& residuals,
    if (nxlow > 0) {
       /* Dv = Dx - rv */
       step.primal_lower_bound_gap->copyFrom(*step.primals);
-      step.primal_lower_bound_gap->axpy(-1.0, *residuals.rv);
+      step.primal_lower_bound_gap->add(-1.0, *residuals.rv);
       step.primal_lower_bound_gap->selectNonZeros(*ixlow);
 
       /* Dgamma = V^-1 ( rgamma - Gamma * Dv ) */
       step.primal_lower_bound_gap_dual->copyFrom(*residuals.rgamma);
-      step.primal_lower_bound_gap_dual->axzpy(-1.0, *variables.primal_lower_bound_gap_dual, *step.primal_lower_bound_gap);
+      step.primal_lower_bound_gap_dual->add_product(-1.0, *variables.primal_lower_bound_gap_dual, *step.primal_lower_bound_gap);
       step.primal_lower_bound_gap_dual->divideSome(*variables.primal_lower_bound_gap, *ixlow);
       //!
       step.primal_lower_bound_gap_dual->selectNonZeros(*ixlow);
@@ -424,12 +433,12 @@ void LinearSystem::solve(const Variables& variables, const Residuals& residuals,
    if (nxupp > 0) {
       /* Dw = rw - Dx */
       step.primal_upper_bound_gap->copyFrom(*residuals.rw);
-      step.primal_upper_bound_gap->axpy(-1.0, *step.primals);
+      step.primal_upper_bound_gap->add(-1.0, *step.primals);
       step.primal_upper_bound_gap->selectNonZeros(*ixupp);
 
       /* Dphi = W^-1 ( rphi - Phi * Dw ) */
       step.primal_upper_bound_gap_dual->copyFrom(*residuals.rphi);
-      step.primal_upper_bound_gap_dual->axzpy(-1.0, *variables.primal_upper_bound_gap_dual, *step.primal_upper_bound_gap);
+      step.primal_upper_bound_gap_dual->add_product(-1.0, *variables.primal_upper_bound_gap_dual, *step.primal_upper_bound_gap);
       step.primal_upper_bound_gap_dual->divideSome(*variables.primal_upper_bound_gap, *ixupp);
       //!
       step.primal_upper_bound_gap_dual->selectNonZeros(*ixupp);
@@ -444,11 +453,11 @@ void LinearSystem::solveXYZS(Vector<double>& stepx, Vector<double>& stepy, Vecto
    /* rx = rQ + Gamma/V * rv + rGamma/V + Phi/W * rw - rphi/W */
    /* ry = rA */
    /* rz = rC + Omega^-1 ( rz + Lambda/T * rt + rlambda/T + Pi/U *ru - rpi/U ) */
-   stepz.axzpy(-1.0, *nomegaInv, steps);
+   stepz.add_product(-1.0, *nomegaInv, steps);
 
    std::unique_ptr<Vector<double>> residual;
    if (xyzs_solve_print_residuals) {
-      residual.reset(rhs->cloneFull());
+      residual.reset(rhs->clone_full());
       joinRHS(*residual, stepx, stepy, stepz);
 
       const double xinf = stepx.inf_norm();
@@ -533,25 +542,33 @@ void LinearSystem::solveXYZS(Vector<double>& stepx, Vector<double>& stepy, Vecto
    stepz.negate();
 
    /* Ds = Omega^-1 (rz + Lambda/T * rt + rlambda/T + Pi/U *ru - rpi/U - Dz ) */
-   steps.axpy(-1.0, stepz);
+   steps.add(-1.0, stepz);
    steps.componentMult(*nomegaInv);
    steps.negate();
 }
 
-void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vector<double>&, double, Vector<double>&)>& matMult,
+void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vector<double>&, double, const Vector<double>&)>& matMult,
       const std::function<double()>& matInfnorm) {
+
+   auto compute_residual_and_twonorm = [&](Vector<double>& residual, const Vector<double>& right_hand_side, const Vector<double>& x) {
+      residual.copyFrom(right_hand_side);
+      matMult(1.0, residual, -1.0, x);
+
+      return residual.two_norm();
+   };
+
    //aliases
    Vector<double>& r0 = *res2, & dx = *sol2, & best_x = *sol3, & v = *res3, & t = *res4, & p = *res5;
    Vector<double>& x = *sol, & r = *res, & b = *rhs;
 
-   const double tol = options::getDoubleParameter("OUTER_BICG_TOL");
-   const double n2b = b.two_norm();
-   const double tolb = std::max(n2b * tol, outer_bicg_eps);
+   const double tol = options::get_double_parameter("OUTER_BICG_TOL");
+   const double right_hand_side_two_norm = b.two_norm();
+   const double convergence_tolerance_scaled_by_rhs_norm = std::max(right_hand_side_two_norm * tol, outer_bicg_eps);
 
    gOuterBiCGIter = 0;
    bicg_niterations = 0;
 
-   assert(n2b >= 0);
+   assert(right_hand_side_two_norm >= 0);
 
    const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
@@ -560,24 +577,24 @@ void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vect
 
    //solution to the approx. system
    solveCompressed(x);
-   //initial residual: res = b - Ax
-   r.copyFrom(b);
-   matMult(1.0, r, -1.0, x);
 
-   double normr = r.two_norm(), normr_min = normr;
+   //initial residual: res = b - Ax
+   double residual_two_norm = compute_residual_and_twonorm(r, b, x);
+   double min_residual_two_norm = residual_two_norm;
+
    best_x.copyFrom(x);
 
-   bicg_resnorm = normr;
-   bicg_relresnorm = bicg_resnorm / n2b;
+   bicg_resnorm = residual_two_norm;
+   bicg_relresnorm = bicg_resnorm / right_hand_side_two_norm;
 
    //quick return if solve is accurate enough
-   if (normr <= tolb) {
+   if (residual_two_norm <= convergence_tolerance_scaled_by_rhs_norm) {
 
       bicg_conv_flag = IterativeSolverSolutionStatus::SKIPPED;
       biCGStabCommunicateStatus(static_cast<std::underlying_type<IterativeSolverSolutionStatus>::type>(bicg_conv_flag), bicg_niterations);
 
       if (myRank == 0)
-         std::cout << "BiCGStab (it=" << bicg_niterations << ", rel.res.norm=" << bicg_relresnorm << ", rel.r.norm=" << normr / n2b << ", avg.iter="
+         std::cout << "BiCGStab (it=" << bicg_niterations << ", rel.res.norm=" << bicg_relresnorm << ", rel.r.norm=" << residual_two_norm / right_hand_side_two_norm << ", avg.iter="
                    << gOuterBiCGIterAvg << ") " << bicg_conv_flag << "\n";
       return;
    }
@@ -588,9 +605,9 @@ void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vect
       const double xonenorm = x.one_norm();
 
       if (myRank == 0) {
-         std::cout << "global system inf_norm=" << glbinfnorm << " x 1norm=" << xonenorm << " tolb/tolnew: " << tolb << " "
+         std::cout << "global system inf_norm=" << glbinfnorm << " x 1norm=" << xonenorm << " convergence_tolerance_scaled_by_rhs_norm/tolnew: " << convergence_tolerance_scaled_by_rhs_norm << " "
                    << (tol * xonenorm * glbinfnorm) << "\n";
-         std::cout << "outer BiCGStab starts: " << normr << " > " << tolb << " normb2=" << n2b << " normbinf=" << infb << " (tolerance=" << tol << ")"
+         std::cout << "outer BiCGStab starts: " << residual_two_norm << " > " << convergence_tolerance_scaled_by_rhs_norm << " normb2=" << right_hand_side_two_norm << " normbinf=" << infb << " (tolerance=" << tol << ")"
                    << "\n";
       }
    }
@@ -598,43 +615,51 @@ void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vect
    r0.copyFrom(r);
 
    //normalize
-   r0.scale(1 / normr);
+   r0.scale(1. / residual_two_norm);
 
    bicg_conv_flag = IterativeSolverSolutionStatus::NOT_CONVERGED_MAX_ITERATIONS;
    int normrNDiv = 0;
-   int nstags = 0;
+   int n_half_iterate_stagnations = 0;
    double rho = 1., omega = 1., alpha = 1.;
+
+   auto update_stagnation = [&](double step_length, double step_norm) {
+      if (std::fabs(step_length) * step_norm <= outer_bicg_eps * x.two_norm())
+         ++n_half_iterate_stagnations;
+      else
+         n_half_iterate_stagnations = 0;
+   };
 
    //main loop
    for (bicg_niterations = 0; bicg_niterations < outer_bicg_max_iter; bicg_niterations++) {
-      const double rho1 = rho;
-
-      rho = r0.dotProductWith(r);
-
-      if (isZero(rho, bicg_conv_flag))
-         break;
 
       //first half of the iterate
       {
+         const double rho_last_iter = rho;
+         rho = r0.dotProductWith(r);
+
+         if (isZero(rho, bicg_conv_flag))
+            break;
+
          if (bicg_niterations == 0)
             p.copyFrom(r);
          else {
-            const double beta = (rho / rho1) * (alpha / omega);
+            assert(rho_last_iter != 0.0 && omega != 0.0);
+            const double beta = (rho / rho_last_iter) * (alpha / omega);
 
             if (isZero(beta, bicg_conv_flag))
                break;
 
-            //-------- p = r + beta*(p - omega*v) --------
-            p.axpy(-omega, v);
+            //-------- p = r_i-1 + beta * (p_i-1 - omega_i-1 * v_i-1) --------
+            p.add(-omega, v);
             p.scale(beta);
-            p.axpy(1.0, r);
+            p.add(1.0, r);
          }
 
-         //precond: ph = \tilde{K}^{-1} p
+         //precond: dx = \tilde{K}^{-1} p
          dx.copyFrom(p);
          solveCompressed(dx);
 
-         //mat-first: v = K*ph
+         //mat-first: v_i = K * dx
          matMult(0.0, v, 1.0, dx);
 
          const double rtv = r0.dotProductWith(v);
@@ -642,39 +667,46 @@ void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vect
          if (isZero(rtv, bicg_conv_flag))
             break;
 
+         /* alpha is half step for x */
          alpha = rho / rtv;
 
-         if ((std::fabs(alpha) * dx.two_norm()) <= outer_bicg_eps * x.two_norm())
-            nstags++;
-         else
-            nstags = 0;
+         update_stagnation(alpha, dx.two_norm());
 
-         // x = x + alpha * dx ( x = x + alpha * ph)
-         x.axpy(alpha, dx);
-         // r = r - alpha * v ( s = r - alpha * v)
-         r.axpy(-alpha, v);
+         // x_i/2 = x + alpha * dx ( x = x + alpha * ph)
+         x.add(alpha, dx); // half way iterate
+         // r = r - alpha * v ( s = r - alpha * v = r - alpha * A * y)
+         r.add(-alpha, v); // half way (expected) residual
 
-         //check for convergence
-         normr = r.two_norm();
+         // check for convergence
+         residual_two_norm = r.two_norm();
 
-         if (normr <= tolb || nstags >= outer_bicg_max_stagnations) {
-            //compute the actual residual
-            Vector<double>& res = dx; //use dx
-            res.copyFrom(b);
-            matMult(1.0, res, -1.0, x);
+         if (residual_two_norm <= convergence_tolerance_scaled_by_rhs_norm) {
+            //compute the actual residual in r -> will implicitly update the residual if our guess of it is bad
+            bicg_resnorm = compute_residual_and_twonorm(r, b, x);
 
-            bicg_resnorm = res.two_norm();
-            if (bicg_resnorm <= tolb) {
-               //converged
+            if (bicg_resnorm <= convergence_tolerance_scaled_by_rhs_norm) {
                bicg_conv_flag = IterativeSolverSolutionStatus::CONVERGED;
                break;
+            } else {
+               // guess of residual was bad - we will proceed with the actual residual and check our current iterate against the (actual) best rollback one
+
+               min_residual_two_norm = compute_residual_and_twonorm(dx, b, best_x);
+
+               residual_two_norm = bicg_resnorm;
             }
-         } //~end of convergence test
+         }
+
+         /* for rollback to half-iterate */
+         if (residual_two_norm < min_residual_two_norm) {
+            // update best for rollback
+            min_residual_two_norm = residual_two_norm;
+            best_x.copyFrom(x);
+         }
       }
 
       //second half of the iterate now
       {
-         //preconditioner
+         // precondition half_step residual
          dx.copyFrom(r);
          solveCompressed(dx);
 
@@ -686,36 +718,34 @@ void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vect
          if (isZero(tt, bicg_conv_flag))
             break;
 
+         // omega_i = <K_1^-1 t | K1^-1 r> / <K_1^-1 t, K_1^-1 t> (for us K_1 = 1 -> else this is 4 solves with the PIPS system..)
          omega = t.dotProductWith(r) / tt;
 
-         if ((std::fabs(omega) * dx.two_norm()) <= outer_bicg_eps * x.two_norm())
-            nstags++;
-         else
-            nstags = 0;
+         update_stagnation(omega, dx.two_norm());
 
-         // x=x+omega*dx  (x=x+omega*sh)
-         x.axpy(omega, dx);
+         // x=x+omega*dx  ( x =x+omega*sh)
+         x.add(omega, dx);
          // r = r-omega*t (r=s-omega*sh)
-         r.axpy(-omega, t);
+         r.add(-omega, t);
          //check for convergence
-         normr = r.two_norm();
+         residual_two_norm = r.two_norm();
 
-         if (normr <= tolb || nstags >= outer_bicg_max_stagnations) {
-            //compute the actual residual
-            Vector<double>& res = dx; //use dx
-            res.copyFrom(b);
-            matMult(1.0, res, -1.0, x);
+         if (residual_two_norm <= convergence_tolerance_scaled_by_rhs_norm || n_half_iterate_stagnations >= outer_bicg_max_stagnations) {
+            //compute the actual residual in r -> will implicitly update the residual if our guess of it is bad
+            bicg_resnorm = compute_residual_and_twonorm(r, b, x);
 
-            bicg_resnorm = res.two_norm();
-
-            if (bicg_resnorm <= tolb) {
+            if (bicg_resnorm <= convergence_tolerance_scaled_by_rhs_norm) {
                //converged
                bicg_conv_flag = IterativeSolverSolutionStatus::CONVERGED;
                break;
+            } else {
+               // guess of residual was bad - we will proceed with the actual residual and check our current iterate against the (actual) best rollback one
+               min_residual_two_norm = compute_residual_and_twonorm(dx, b, best_x);
+
+               residual_two_norm = bicg_resnorm;
             }
-         }
-         else {
-            if (normr >= normr_min)
+         } else {
+            if (residual_two_norm >= min_residual_two_norm)
                normrNDiv++;
             else
                normrNDiv = 0;
@@ -723,26 +753,30 @@ void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vect
             if (normrNDiv > outer_bicg_max_normr_divergences) {
                // rollback to best iterate
                x.copyFrom(best_x);
-               normr = normr_min;
+               residual_two_norm = min_residual_two_norm;
 
+               bicg_resnorm = compute_residual_and_twonorm(dx, b, x);
                bicg_conv_flag = IterativeSolverSolutionStatus::DIVERGED;
                break;
             }
          } //~end of convergence test
 
-         if (normr < normr_min) {
+         if (residual_two_norm < min_residual_two_norm) {
             // update best for rollback
-            normr_min = normr;
+            min_residual_two_norm = residual_two_norm;
             best_x.copyFrom(x);
          }
       } //~end of scoping
 
-      if (nstags >= outer_bicg_max_stagnations) {
+      if (n_half_iterate_stagnations >= outer_bicg_max_stagnations) {
          // rollback to best iterate
-         if (normr_min < normr) {
-            normr = normr_min;
+         if (min_residual_two_norm < residual_two_norm) {
+            residual_two_norm = min_residual_two_norm;
             x.copyFrom(best_x);
          }
+
+         //compute the actual residual
+         bicg_resnorm = compute_residual_and_twonorm(dx, b, x);
 
          bicg_conv_flag = IterativeSolverSolutionStatus::STAGNATION;
          break;
@@ -753,12 +787,14 @@ void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vect
 
    } //~ end of BiCGStab loop
 
-   bicg_relresnorm = bicg_resnorm / n2b;
+   bicg_relresnorm = bicg_resnorm / right_hand_side_two_norm;
 
    biCGStabCommunicateStatus(static_cast<std::underlying_type<IterativeSolverSolutionStatus>::type>(bicg_conv_flag), std::max(bicg_niterations, 1));
-   if (myRank == 0)
-      std::cout << "BiCGStab (it=" << std::max(1, bicg_niterations) << ", rel.res.norm=" << bicg_relresnorm << ", rel.r.norm=" << normr / n2b
-                << ", avg.iter=" << gOuterBiCGIterAvg << ") " << bicg_conv_flag << "\n";
+   if (myRank == 0) {
+      std::cout << "BiCGStab (it=" << std::max(1, bicg_niterations) << ", relative residual norm=" << bicg_relresnorm
+         << ", predicted relative residual norm=" << residual_two_norm / right_hand_side_two_norm
+         << ", avg.iter=" << gOuterBiCGIterAvg << ") " << bicg_conv_flag << "\n";
+   }
 }
 
 /**
@@ -785,9 +821,9 @@ LinearSystem::system_mult(double beta, Vector<double>& res, double alpha, const 
 
    /* resx = beta resx + alpha Q solx + alpha dd solx + alpha primal_regularization_diagonal solx */
    problem.hessian_multiplication(beta, *resx, alpha, solx);
-   resx->axzpy(alpha, *primal_diagonal, solx);
+   resx->add_product(alpha, *primal_diagonal, solx);
    if (use_regularized_system && primal_regularization_diagonal)
-      resx->axzpy(alpha, *primal_regularization_diagonal, solx);
+      resx->add_product(alpha, *primal_regularization_diagonal, solx);
 
    /* resx = beta resx + alpha Q solx + alpha dd solx + alpha AT soly + alpha CT solz */
    problem.ATransmult(1.0, *resx, alpha, soly);
@@ -796,13 +832,13 @@ LinearSystem::system_mult(double beta, Vector<double>& res, double alpha, const 
    /* resy = beta resy + alpha A solx */
    problem.Amult(beta, *resy, alpha, solx);
    if (use_regularized_system && dual_equality_regularization_diagonal)
-      resy->axzpy(alpha, *dual_equality_regularization_diagonal, soly);
+      resy->add_product(alpha, *dual_equality_regularization_diagonal, soly);
 
    /* resz = beta resz + alpha C solx + alpha nomegaInv solz */
    problem.Cmult(beta, *resz, alpha, solx);
-   resz->axzpy(alpha, *nomegaInv, solz);
+   resz->add_product(alpha, *nomegaInv, solz);
    if (use_regularized_system && dual_inequality_regularization_diagonal)
-      resz->axzpy(alpha, *dual_inequality_regularization_diagonal, solz);
+      resz->add_product(alpha, *dual_inequality_regularization_diagonal, solz);
 
    LinearSystem::joinRHS(res, *resx, *resy, *resz);
 }
@@ -812,7 +848,7 @@ double
 LinearSystem::matXYZinfnorm(const Problem& problem, Vector<double>& solx, Vector<double>& soly, Vector<double>& solz, bool use_regularized_system) {
    solx.copyFromAbs(*primal_diagonal);
    if (use_regularized_system && primal_regularization_diagonal)
-      solx.axpy(1.0, *primal_regularization_diagonal);
+      solx.add(1.0, *primal_regularization_diagonal);
 
    problem.equality_jacobian->addColSums(solx);
    problem.inequality_jacobian->addColSums(solx);
@@ -820,7 +856,7 @@ LinearSystem::matXYZinfnorm(const Problem& problem, Vector<double>& solx, Vector
 
    soly.setToZero();
    if (use_regularized_system && dual_equality_regularization_diagonal)
-      soly.axpy(1.0, *dual_equality_regularization_diagonal);
+      soly.add(1.0, *dual_equality_regularization_diagonal);
    soly.negate();
 
    problem.equality_jacobian->addRowSums(soly);
@@ -828,7 +864,7 @@ LinearSystem::matXYZinfnorm(const Problem& problem, Vector<double>& solx, Vector
 
    solz.copyFromAbs(*nomegaInv);
    if (use_regularized_system && dual_inequality_regularization_diagonal) {
-      solz.axpy(1.0, *dual_inequality_regularization_diagonal);
+      solz.add(1.0, *dual_inequality_regularization_diagonal);
    }
    solz.negate();
 
@@ -876,7 +912,7 @@ void LinearSystem::solveCompressedIterRefin(const std::function<void(Vector<doub
       this->solveCompressed(residual);
 
       /* x = x + dx */
-      solution.axpy(1.0, residual);
+      solution.add(1.0, residual);
 
       residual.copyFrom(right_hand_side);
 

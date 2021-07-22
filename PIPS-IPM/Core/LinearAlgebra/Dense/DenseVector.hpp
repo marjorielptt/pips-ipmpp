@@ -2,8 +2,8 @@
  * Authors: E. Michael Gertz, Stephen J. Wright                       *
  * (C) 2001 University of Chicago. See Copyright Notification in OOQP */
 
-#ifndef SIMPLEVECTOR
-#define SIMPLEVECTOR
+#ifndef DENSEVECTOR
+#define DENSEVECTOR
 
 #include "../Abstract/Vector.hpp"
 
@@ -17,16 +17,16 @@
  * @ingroup DenseLinearAlgebra
  */
 template<typename T>
-class SimpleVector : public Vector<T> {
+class DenseVector : public Vector<T> {
 protected:
    int preserveVec;
    T* v;
    std::vector<T> test;
 
 public:
-   explicit SimpleVector(int nx = 0);
-   SimpleVector(T* v, int nx);
-   SimpleVector(const SimpleVector<T>& other);
+   explicit DenseVector(int nx = 0);
+   DenseVector(T* v, int nx);
+   DenseVector(const DenseVector<T>& other);
    //@{
    /**
     * Access the individual elements of this vector.
@@ -47,10 +47,10 @@ public:
 
    Vector<T>* clone() const override;
    /* copy vector entries as well */
-   Vector<T>* cloneFull() const override;
+   Vector<T>* clone_full() const override;
 
    // this virtual AND override need to stay - Intel's icpc has a bug in its compiler triggering warnings if either is deleted...
-   virtual ~SimpleVector() override;
+   virtual ~DenseVector() override;
 
    void copyIntoArray(T v[]) const override;
    void copyFromArray(const T v[]) override;
@@ -73,22 +73,20 @@ public:
 
    void componentMult(const Vector<T>& v) override;
    void scalarMult(T num) override;
-   void printSolutionToStdErr() const;
    void componentDiv(const Vector<T>& v) override;
    bool componentEqual(const Vector<T>& vec, T tol) const override;
    bool componentNotEqual(const T val, const T tol) const override;
    void setNotIndicatedEntriesToVal(const T val, const Vector<T>& ind) override;
 
    void write_to_stream(std::ostream& out, int offset = 0) const override;
-   void writefToStream(std::ostream& out, const char format[]) const override;
 
    void scale(T alpha) override;
 
-   void axpy(T alpha, const Vector<T>& x) override;
-   void axzpy(T alpha, const Vector<T>& x, const Vector<T>& z) override;
-   void axdzpy(T alpha, const Vector<T>& x, const Vector<T>& z) override;
+   void add(T alpha, const Vector<T>& x) override;
+   void add_product(T alpha, const Vector<T>& x, const Vector<T>& z) override;
+   void add_quotient(T alpha, const Vector<T>& x, const Vector<T>& z) override;
 
-   void addConstant(T c) override;
+   void add_constant(T c) override;
 
 /** perform the projection operation required by Gondzio algorithm:
    * replace each component of the vector v by vp_i - v_i, where vp_i
@@ -107,7 +105,10 @@ public:
    void sqrt() override;
    void roundToPow2() override;
    bool all_positive() const override;
-   bool all_of(const std::function<bool(const T&)>& pred) const override;
+
+   void transform(const std::function<T(const T&)>& transformation) override;
+   [[nodiscard]] virtual T sum_reduce(const std::function<T(const T& a, const T& b)>& reduce) const override;
+   [[nodiscard]] bool all_of(const std::function<bool(const T&)>& pred) const override;
 
    long long number_nonzeros() const override;
 
@@ -116,15 +117,14 @@ public:
    void selectPositive() override;
    void selectNegative() override;
    void add_constant(T c, const Vector<T>& select) override;
-   void writefSomeToStream(std::ostream& out, const char format[], const Vector<T>& select) const override;
-   void axdzpy(T alpha, const Vector<T>& x, const Vector<T>& z, const Vector<T>& select) override;
+   void add_quotient(T alpha, const Vector<T>& x, const Vector<T>& z, const Vector<T>& select) override;
 
    bool isKindOf(int kind) const override;
 
-   bool somePositive(const Vector<T>& select) const override;
+   bool are_positive(const Vector<T>& select) const override;
    void divideSome(const Vector<T>& div, const Vector<T>& select) override;
 
-   T stepbound(const Vector<T>& v, T maxStep) const override;
+   T fraction_to_boundary(const Vector<T>& step_in, T fraction) const override;
    T find_blocking(const Vector<T>& wstep_vec, const Vector<T>& u_vec, const Vector<T>& ustep_vec, T maxStep, T* w_elt, T* wstep_elt, T* u_elt,
          T* ustep_elt, int& first_or_second) const override;
 
@@ -146,18 +146,22 @@ public:
    T* elements() const { return v; };
 
    void appendToFront(unsigned int n_to_add, const T& value);
-   void appendToFront(const SimpleVector<T>& other);
+   void appendToFront(const DenseVector<T>& other);
 
    void appendToBack(unsigned int n_to_add, const T& value);
-   void appendToBack(const SimpleVector<T>& other);
+   void appendToBack(const DenseVector<T>& other);
 
    void jointCopyFrom(const Vector<T>& vx, const Vector<T>& vy, const Vector<T>& vz) override;
    void jointCopyTo(Vector<T>& vx, Vector<T>& vy, Vector<T>& vz) const override;
 
-   virtual SimpleVector<T>* shaveBorder(int n_shave, bool shave_top);
+   virtual DenseVector<T>* shaveBorder(int n_shave, bool shave_top);
 
    [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, const Vector<T>& bound, const Vector<T>& bound_indicator) const override;
    [[nodiscard]] double barrier_directional_derivative(const Vector<T>& x, double bound, const Vector<T>& bound_indicator) const override;
-};
+
+   [[nodiscard]] std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a_in, const Vector<T>& b_in,
+      const Vector<T>& select_ab_in, bool use_ab, const Vector<T>& c_in, const Vector<T>& d_in, const Vector<T>& select_cd_in, bool use_cd, bool find_min) const override;
+
+   };
 
 #endif

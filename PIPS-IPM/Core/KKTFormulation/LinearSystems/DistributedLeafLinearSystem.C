@@ -13,70 +13,68 @@ DistributedLeafLinearSystem::DistributedLeafLinearSystem(const DistributedFactor
    std::shared_ptr<Vector<double>> dual_z_reg_, std::shared_ptr<Vector<double>> rhs_) : DistributedLinearSystem(
    factory_,
    prob, std::move(dd_), std::move(dq_), std::move(nomegaInv_), std::move(primal_reg_), std::move(dual_y_reg_), std::move(dual_z_reg_), std::move(rhs_), false) {
-#ifdef TIMING
-   const int myRank = PIPS_MPIgetRank(mpiComm);
-   const double t0 = MPI_Wtime();
-#endif
 
-   prob->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
-   const int n = locnx + locmy + locmz;
-
-   int nnzQ, nnzB, nnzD;
-   prob->getLocalNnz(nnzQ, nnzB, nnzD);
+   create_kkt();
+   sparse_solver_type = pipsipmpp_options::get_solver_leaf();
+   solver = DistributedFactory::make_leaf_solver(kkt.get());
 
    if (apply_regularization) {
       regularization_strategy = factory.make_regularization_strategy(static_cast<unsigned int>(locnx), static_cast<unsigned int>(locmy + locmz));
    }
-#ifdef TIMING
-   if( myRank == 0 )
-      std::cout << "Rank 0: building local Schur matrix ..." << std::endl;
-#endif
-
-   /* allocate and copy lower triangular:
-    *
-    * [ Qq BiT DiT ]
-    * [ Bi  0   0  ]
-    * [ Di  0   0  ]
-    *
-    * where  Qq = Q + V^-1 Gamma + W^-1 Phi (so we estimate its nnzs as n_1 + nnzQ)
-    */
-
-   auto* kkt_sp = new SparseSymmetricMatrix(n, n + nnzQ + nnzB + nnzD);
-
-   SimpleVector<double> v(n);
-   v.setToZero();
-   kkt_sp->setToDiagonal(v);
-
-   kkt_sp->symAtPutSubmatrix(0, 0, prob->getLocalQ(), 0, 0, locnx, locnx);
-
-   if (locmy > 0) {
-      kkt_sp->symAtPutSubmatrix(locnx, 0, prob->getLocalB(), 0, 0, locmy, locnx);
-   }
-
-   if (locmz > 0) {
-      kkt_sp->symAtPutSubmatrix(locnx + locmy, 0, prob->getLocalD(), 0, 0, locmz, locnx);
-   }
-
-#ifdef TIMING
-   if( myRank == 0 ) std::cout << "Rank 0: finished " << std::endl;
-#endif
-
-   kkt.reset(kkt_sp);
-   solver = DistributedFactory::make_leaf_solver(kkt_sp);
-
-#ifdef TIMING
-   const double t1 = MPI_Wtime() - t0;
-   if (myRank == 0) printf("Rank 0: new sLinsysLeaf took %f sec\n",t1);
-#endif
 
    assert(this->primal_diagonal);
    mpiComm = (dynamic_cast<DistributedVector<double>&>(*this->primal_diagonal)).mpiComm;
+
+   static bool printed = false;
+   if( !printed && PIPS_MPIgetRank() == 0) {
+
+      int nnzQ, nnzB, nnzD;
+      data->getLocalNnz(nnzQ, nnzB, nnzD);
+
+      std::cout << "DistributedLeafLinearSystem: sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << nnzQ + nnzB * 2 + nnzD * 2 << "\n";
+      std::cout << "DistributedLeafLinearSystem: linear solver: " << sparse_solver_type << "\n";
+      if (apply_regularization) {
+         std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " "
+            << locmzl << std::endl;
+      }
+      printed = true;
+   }
+}
+
+/* allocate and copy lower triangular:
+ *
+ * [ Qq BiT DiT ]
+ * [ Bi  0   0  ]
+ * [ Di  0   0  ]
+ *
+ * where  Qq = Q + V^-1 Gamma + W^-1 Phi (so we estimate its nnzs as n_1 + nnzQ)
+ */
+void DistributedLeafLinearSystem::create_kkt() {
+   const int n = locnx + locmy + locmz;
+
+   int nnzQ, nnzB, nnzD;
+   data->getLocalNnz(nnzQ, nnzB, nnzD);
+
+   kkt = std::make_unique<SparseSymmetricMatrix>(n, n + nnzQ + nnzB + nnzD);
+   DenseVector<double> v(n);
+   v.setToZero();
+   kkt->setToDiagonal(v);
+
+   kkt->symAtPutSubmatrix(0, 0, data->getLocalQ(), 0, 0, locnx, locnx);
+
+   if (locmy > 0) {
+      kkt->symAtPutSubmatrix(locnx, 0, data->getLocalB(), 0, 0, locmy, locnx);
+   }
+
+   if (locmz > 0) {
+      kkt->symAtPutSubmatrix(locnx + locmy, 0, data->getLocalD(), 0, 0, locmz, locnx);
+   }
 }
 
 void DistributedLeafLinearSystem::factor2() {
    // Diagonals were already updated, so
    // just trigger a local refactorization (if needed, depends on the type of lin solver).
-   stochNode->resMon.recFactTmLocal_start();
+   resource_monitor->recFactTmLocal_start();
 
    if (apply_regularization) {
       factorize_with_correct_inertia();
@@ -84,7 +82,7 @@ void DistributedLeafLinearSystem::factor2() {
       solver->matrixChanged();
    }
 
-   stochNode->resMon.recFactTmLocal_stop();
+   resource_monitor->recFactTmLocal_stop();
 }
 
 void DistributedLeafLinearSystem::put_primal_diagonal() {
@@ -113,7 +111,7 @@ void DistributedLeafLinearSystem::add_regularization_diagonal(int offset, double
 
    auto& regularization_vector = *dynamic_cast<DistributedVector<double>&>(regularization_vector_).first;
 
-   regularization_vector.addConstant(regularization);
+   regularization_vector.add_constant(regularization);
    kkt->diagonal_add_constant_from(offset, regularization_vector.length(), regularization);
 }
 
@@ -147,14 +145,14 @@ DistributedLeafLinearSystem::add_regularization_local_kkt(double primal_regulari
 void DistributedLeafLinearSystem::Dsolve(Vector<double>& x_in) {
    auto& x = dynamic_cast<DistributedVector<double>&>(x_in);
    assert(x.children.empty());
-   stochNode->resMon.recDsolveTmChildren_start();
+   resource_monitor->recDsolveTmChildren_start();
    solver->Dsolve(*x.first);
-   stochNode->resMon.recDsolveTmChildren_stop();
+   resource_monitor->recDsolveTmChildren_stop();
 }
 
-void DistributedLeafLinearSystem::Ltsolve2(DistributedVector<double>& x, SimpleVector<double>& xp, bool) {
+void DistributedLeafLinearSystem::Ltsolve2(DistributedVector<double>& x, DenseVector<double>& xp, bool) {
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
-   auto& bi = dynamic_cast<SimpleVector<double>&>(*b.first);
+   auto& bi = dynamic_cast<DenseVector<double>&>(*b.first);
    assert(b.children.empty());
 
 #ifdef TIMING
@@ -164,33 +162,30 @@ void DistributedLeafLinearSystem::Ltsolve2(DistributedVector<double>& x, SimpleV
 
    //b_i -= Lni^T x0
    LniTransMult(bi, -1.0, xp);
-   //  solver->Ltsolve(bi); -> empty
 #ifdef TIMING
    stochNode->resMon.recLtsolveTmChildren_stop();
 #endif
 }
 
-void DistributedLeafLinearSystem::deleteChildren() {}
-
 /** sum up right hand side for (current) scenario i and add it to right hand side of scenario 0 */
 void DistributedLeafLinearSystem::addLniziLinkCons(Vector<double>& z0_, Vector<double>& zi_, bool /*use_local_RAC*/) {
-   auto& z0 = dynamic_cast<SimpleVector<double>&>(z0_);
-   auto& zi = dynamic_cast<SimpleVector<double>&>(*dynamic_cast<DistributedVector<double>&>(zi_).first);
+   auto& z0 = dynamic_cast<DenseVector<double>&>(z0_);
+   auto& zi = dynamic_cast<DenseVector<double>&>(*dynamic_cast<DistributedVector<double>&>(zi_).first);
 
    solver->solve(zi);
 
-   int nx0 = data->hasRAC() ? data->getLocalA().n_columns() : 0;
+   const int nx0 = data->hasRAC() ? data->getLocalA().n_columns() : 0;
 
-   SimpleVector<double> z01(&z0[0], nx0);
-   SimpleVector<double> zi1(&zi[0], locnx);
+   DenseVector<double> z01(&z0[0], nx0);
+   DenseVector<double> zi1(&zi[0], locnx);
 
    if (data->hasRAC()) {
       const SparseMatrix& A = data->getLocalA();
       const SparseMatrix& C = data->getLocalC();
       const SparseMatrix& R = data->getLocalCrossHessian();
 
-      SimpleVector<double> zi2(&zi[locnx], locmy);
-      SimpleVector<double> zi3(&zi[locnx + locmy], locmz);
+      DenseVector<double> zi2(&zi[locnx], locmy);
+      DenseVector<double> zi3(&zi[locnx + locmy], locmz);
 
       R.transpose_mult(1.0, z01, -1.0, zi1);
       A.transpose_mult(1.0, z01, -1.0, zi2);
@@ -201,7 +196,7 @@ void DistributedLeafLinearSystem::addLniziLinkCons(Vector<double>& z0_, Vector<d
       assert(locmyl >= 0);
       const int nxMyMz = z0.length() - locmyl - locmzl;
 
-      SimpleVector<double> z0myl(&z0[nxMyMz], locmyl);
+      DenseVector<double> z0myl(&z0[nxMyMz], locmyl);
       const SparseMatrix& F = data->getLocalF();
       F.mult(1.0, z0myl, -1.0, zi1);
    }
@@ -210,7 +205,7 @@ void DistributedLeafLinearSystem::addLniziLinkCons(Vector<double>& z0_, Vector<d
       assert(locmyl >= 0);
       const int nxMyMzMyl = z0.length() - locmzl;
 
-      SimpleVector<double> z0mzl(&z0[nxMyMzMyl], locmzl);
+      DenseVector<double> z0mzl(&z0[nxMyMzMyl], locmzl);
       const SparseMatrix& G = data->getLocalG();
       G.mult(1.0, z0mzl, -1.0, zi1);
    }
@@ -254,41 +249,6 @@ DistributedLeafLinearSystem::addTermToSchurComplBlocked(bool sparseSC, Symmetric
 
    addBiTLeftKiBiRightToResBlockedParallelSolvers(sparseSC, sc_is_sym, *border_left_transp, *border_right, SC, 0,
       SC.size(), 0, SC.size());
-}
-
-void
-DistributedLeafLinearSystem::mySymAtPutSubmatrix(SymmetricMatrix& kkt_, const GeneralMatrix& B_, int locnx, int locmy,
-   int) {
-   auto& kkt = dynamic_cast<SparseSymmetricMatrix&>(kkt_);
-   auto& B = dynamic_cast<const SparseMatrix&>(B_);
-
-   int* jcolK = kkt.jcolM();
-   const int* jcolB = B.jcolM(); //int* jcolD = D.jcolM();
-   int* krowK = kkt.krowM();
-   const int* krowB = B.krowM(); //int* krowD =  D.krowM();
-   double* MK = kkt.M();
-   const double* MB = B.M();
-
-   for (int i = 0; i < locmy; i++) {
-      int itK = krowK[i + locnx];
-      int j = krowB[i];
-
-      for (; j < krowB[i + 1]; j++) {
-
-         if (jcolB[j] < i + locnx) {
-            jcolK[itK] = jcolB[j];
-            MK[itK] = MB[j];
-            itK++;
-         }
-      }
-      jcolK[itK] = i + locnx;
-      MK[itK] = 0.0;
-      itK++;
-
-      assert(j == krowB[i + 1]);
-
-      krowK[i + locnx + 1] = itK;
-   }
 }
 
 /* compute result += B_inner^T K^-1 Br */
@@ -363,7 +323,6 @@ void DistributedLeafLinearSystem::addLeftBorderKiInvBrToRes(AbstractMatrix& resu
       else
          BriT = std::make_unique<BorderBiBlock>(Br.n_empty_rows, dynamic_cast<SparseMatrix&>(*Br.F.first),
             dynamic_cast<SparseMatrix&>(*Br.G.first), false);
-
 
       // TODO : return early if all Bordermods and Br were empty
       if (!BriT->isEmpty())
@@ -473,7 +432,7 @@ DistributedLeafLinearSystem::LniTransMultHierarchyBorder(AbstractMatrix& res, co
 
 }
 
-void DistributedLeafLinearSystem::addBorderTimesRhsToB0(DistributedVector<double>& rhs, SimpleVector<double>& b0,
+void DistributedLeafLinearSystem::addBorderTimesRhsToB0(DistributedVector<double>& rhs, DenseVector<double>& b0,
    BorderLinsys& border) {
    assert(border.F.children.empty());
    assert(rhs.children.empty());
@@ -508,10 +467,10 @@ void DistributedLeafLinearSystem::addBorderTimesRhsToB0(DistributedVector<double
    if (border_block->isEmpty())
       return;
 
-   addBorderTimesRhsToB0(dynamic_cast<SimpleVector<double>&>(*rhs.first), b0, *border_block);
+   addBorderTimesRhsToB0(dynamic_cast<DenseVector<double>&>(*rhs.first), b0, *border_block);
 }
 
-void DistributedLeafLinearSystem::addBorderTimesRhsToB0(SimpleVector<double>& rhs, SimpleVector<double>& b0,
+void DistributedLeafLinearSystem::addBorderTimesRhsToB0(DenseVector<double>& rhs, DenseVector<double>& b0,
    BorderBiBlock& border) {
    if (border.isEmpty())
       return;
@@ -536,28 +495,28 @@ void DistributedLeafLinearSystem::addBorderTimesRhsToB0(SimpleVector<double>& rh
    assert(b0.length() >= nRi + mFi + mGi);
    const int nb0 = b0.length();
 
-   auto& zi = dynamic_cast<SimpleVector<double>&>(rhs);
-   SimpleVector<double> zi1(&zi[0], nFi);
+   auto& zi = dynamic_cast<DenseVector<double>&>(rhs);
+   DenseVector<double> zi1(&zi[0], nFi);
 
    if (border.has_RAC) {
-      SimpleVector<double> zi2(&zi[mRi], mAi);
-      SimpleVector<double> zi3(&zi[mRi + mAi], mCi);
+      DenseVector<double> zi2(&zi[mRi], mAi);
+      DenseVector<double> zi3(&zi[mRi + mAi], mCi);
 
-      SimpleVector<double> b1(&b0[0], nRi);
+      DenseVector<double> b1(&b0[0], nRi);
 
       border.R.transpose_mult(1.0, b1, -1.0, zi1);
       border.A.transpose_mult(1.0, b1, -1.0, zi2);
       border.C.transpose_mult(1.0, b1, -1.0, zi3);
    }
 
-   SimpleVector<double> b2(&b0[nb0 - mFi - mGi], mFi);
-   SimpleVector<double> b3(&b0[nb0 - mGi], mGi);
+   DenseVector<double> b2(&b0[nb0 - mFi - mGi], mFi);
+   DenseVector<double> b3(&b0[nb0 - mGi], mGi);
 
    border.F.mult(1.0, b2, -1.0, zi1);
    border.G.mult(1.0, b3, -1.0, zi1);
 }
 
-void DistributedLeafLinearSystem::addBorderX0ToRhs(DistributedVector<double>& rhs, const SimpleVector<double>& x0,
+void DistributedLeafLinearSystem::addBorderX0ToRhs(DistributedVector<double>& rhs, const DenseVector<double>& x0,
    BorderLinsys& border) {
    assert(border.F.children.empty());
    assert(rhs.children.empty());
@@ -592,10 +551,10 @@ void DistributedLeafLinearSystem::addBorderX0ToRhs(DistributedVector<double>& rh
    if (border_block->isEmpty())
       return;
 
-   addBorderX0ToRhs(dynamic_cast<SimpleVector<double>&>(*rhs.first), x0, *border_block);
+   addBorderX0ToRhs(dynamic_cast<DenseVector<double>&>(*rhs.first), x0, *border_block);
 }
 
-void DistributedLeafLinearSystem::addBorderX0ToRhs(SimpleVector<double>& rhs, const SimpleVector<double>& x0,
+void DistributedLeafLinearSystem::addBorderX0ToRhs(DenseVector<double>& rhs, const DenseVector<double>& x0,
    BorderBiBlock& border) {
    const auto mFi = border.F.n_rows();
    const auto mGi = border.G.n_rows();

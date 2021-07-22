@@ -3,6 +3,7 @@
 //
 
 #include <cassert>
+#include <iomanip>
 #include "InteriorPointMethod.hpp"
 #include "PIPSIPMppOptions.h"
 #include "Problem.hpp"
@@ -11,7 +12,6 @@
 #include "DistributedFactory.hpp"
 #include "DistributedRootLinearSystem.h"
 
-extern int print_level;
 extern double g_iterNumber;
 
 const unsigned int max_linesearch_points = 50;
@@ -26,7 +26,7 @@ InteriorPointMethod::InteriorPointMethod(DistributedFactory& factory, Problem& p
       max_additional_correctors(pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX")),
       first_iter_small_correctors(pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS")),
       max_alpha_small_correctors(pipsipmpp_options::get_double_parameter("GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS")), number_small_correctors(0),
-      maximum_correctors(options::getIntParameter("GONDZIO_MAX_CORRECTORS")), number_gondzio_corrections(0), step_factor0(0.3), step_factor1(1.5),
+      maximum_correctors(options::get_int_parameter("GONDZIO_MAX_CORRECTORS")), number_gondzio_corrections(0), step_factor0(0.3), step_factor1(1.5),
       acceptance_tolerance(0.01), beta_min(0.1), beta_max(10), dynamic_bicg_tol(pipsipmpp_options::get_bool_parameter("OUTER_BICG_DYNAMIC_TOL")),
       tsig(3.), pure_centering_step(false), numerical_troubles(false), precond_decreased(true) {
    assert(max_additional_correctors > 0);
@@ -65,17 +65,11 @@ PrimalDualInteriorPointMethod::PrimalDualInteriorPointMethod(DistributedFactory&
    this->set_BiCGStab_tolerance(-1);
 }
 
-bool InteriorPointMethod::compute_predictor_step(Problem& problem, Variables& current_iterate, Residuals& residuals, Variables& step,
-      AbstractLinearSystem& linear_system, int iteration) {
+bool InteriorPointMethod::compute_predictor_step(const Variables& current_iterate, Residuals& residuals, Variables& step, AbstractLinearSystem&
+linear_system, int iteration) {
    set_BiCGStab_tolerance(iteration);
 
-   if (print_level >= 10) {
-      double mu = current_iterate.mu();
-      this->print_statistics(&problem, &current_iterate, &residuals, dnorm, sigma, iteration, mu, TerminationStatus::NOT_FINISHED, 0);
-   }
-
    bool small_corr = false;
-
    // compute the affine predictor step
    if (!pure_centering_step) {
       residuals.set_complementarity_residual(current_iterate, 0.);
@@ -90,27 +84,26 @@ bool InteriorPointMethod::compute_predictor_step(Problem& problem, Variables& cu
    }
 
    // compute fraction-to-boundary rule
-   this->project_to_bounds(current_iterate, step);
+   double tau = std::max(0.99, 1. - current_iterate.mu());
+   this->compute_fraction_to_boundary(current_iterate, step, tau);
    return small_corr;
 }
 
-void PrimalInteriorPointMethod::project_to_bounds(const Variables& iterate, const Variables& step) {
-   this->primal_step_length = iterate.stepbound(step);
+void PrimalInteriorPointMethod::compute_fraction_to_boundary(const Variables& iterate, const Variables& step, double fraction) {
+   this->primal_step_length = iterate.fraction_to_boundary(step, fraction);
 }
 
-void PrimalDualInteriorPointMethod::project_to_bounds(const Variables& iterate, const Variables& step) {
+void PrimalDualInteriorPointMethod::compute_fraction_to_boundary(const Variables& iterate, const Variables& step, double fraction) {
+   // TODO use fraction
    std::tie(this->primal_step_length, this->dual_step_length) = iterate.stepbound_pd(step);
 }
 
-void PrimalInteriorPointMethod::compute_corrector_step(Problem& problem, Variables& current_iterate, Residuals& residuals, Variables& step,
+void PrimalInteriorPointMethod::compute_corrector_step(const Problem& problem, Variables& current_iterate, Residuals& residuals, Variables& step,
       AbstractLinearSystem& linear_system, int iteration, bool small_corr) {
    // calculate centering parameter
    sigma = this->compute_centering_parameter(current_iterate, step);
    double mu = current_iterate.mu();
 
-   if (print_level >= 10) {
-      this->print_statistics(&problem, &current_iterate, &residuals, dnorm, sigma, iteration, mu, TerminationStatus::NOT_FINISHED, 2);
-   }
    g_iterNumber += 1.;
 
    // form right hand side of linear system
@@ -126,13 +119,13 @@ void PrimalInteriorPointMethod::compute_corrector_step(Problem& problem, Variabl
    std::tie(alpha_candidate, weight_candidate) = calculate_alpha_weight_candidate(current_iterate, step, *corrector_step, this->primal_step_length);
    assert(weight_candidate >= 0. && weight_candidate <= 1.);
 
-   step.saxpy(*corrector_step, weight_candidate);
+   step.add(*corrector_step, weight_candidate);
 
    // prepare for Gondzio corrector loop: zero out the corrector_residuals structure:
    corrector_residuals->clear_linear_residuals();
 
    // Gondzio correction loop:
-   this->gondzio_correction_loop(problem, current_iterate, residuals, step, linear_system, iteration, sigma, mu, small_corr, numerical_troubles);
+   this->gondzio_correction_loop(current_iterate, residuals, step, linear_system, iteration, sigma, mu, small_corr, numerical_troubles);
 
    // We've finally decided on a step direction, now calculate the length using Mehrotra's heuristic
    this->mehrotra_step_length(current_iterate, step);
@@ -148,23 +141,25 @@ void PrimalInteriorPointMethod::compute_corrector_step(Problem& problem, Variabl
    pure_centering_step = false;
    numerical_troubles = false;
 
-   const double step_inf_norm = step.inf_norm();
+   const double step_primals_norm = step.primals->inf_norm();
+   const double step_slacks_norm = step.slacks->inf_norm();
+   const double step_norm = step.inf_norm();
    if (PIPS_MPIgetRank() == 0) {
-      auto[primal_step_length, dual_step_length] = this->get_step_lengths();
-      std::cout << "Direction has length: " << step_inf_norm << "\n";
-      std::cout << "Step length: " << primal_step_length << "\n";
+      std::cout << "Direction has norm: " << step_norm << ", ";
+      std::cout << "including primals (" << step_primals_norm << ") and slacks (" << step_slacks_norm << ")\n";
+      std::cout << "Step length: " << this->primal_step_length << "\n";
    }
 }
 
-double PrimalInteriorPointMethod::compute_centering_parameter(Variables& iterate, const Variables& step) {
-   double mu = iterate.mu();
+double PrimalInteriorPointMethod::compute_centering_parameter(const Variables& iterate, const Variables& step) {
+   const double mu = iterate.mu();
    double mu_affine = iterate.mustep_pd(step, this->primal_step_length, this->primal_step_length);
 
    assert(!PIPSisZero(mu));
    return pow(mu_affine / mu, tsig);
 }
 
-double PrimalDualInteriorPointMethod::compute_centering_parameter(Variables& iterate, const Variables& step) {
+double PrimalDualInteriorPointMethod::compute_centering_parameter(const Variables& iterate, const Variables& step) {
    double mu = iterate.mu();
    double mu_affine = iterate.mustep_pd(step, this->primal_step_length, this->dual_step_length);
 
@@ -172,23 +167,19 @@ double PrimalDualInteriorPointMethod::compute_centering_parameter(Variables& ite
    return pow(mu_affine / mu, tsig);
 }
 
-void PrimalInteriorPointMethod::take_step(Variables& iterate, Variables& step, double step_length) {
-   iterate.saxpy(step, this->primal_step_length*step_length);
+void PrimalInteriorPointMethod::take_step(Variables& iterate, const Variables& step, double step_length) {
+   iterate.add(step, this->primal_step_length * step_length);
 }
 
-void PrimalDualInteriorPointMethod::take_step(Variables& iterate, Variables& step, double step_length) {
-   iterate.saxpy_pd(step, this->primal_step_length, this->dual_step_length*step_length);
+void PrimalDualInteriorPointMethod::take_step(Variables& iterate, const Variables& step, double step_length) {
+   iterate.add(step, this->primal_step_length, this->dual_step_length * step_length);
 }
 
-void PrimalDualInteriorPointMethod::compute_corrector_step(Problem& problem, Variables& current_iterate, Residuals& residuals, Variables& step,
+void PrimalDualInteriorPointMethod::compute_corrector_step(const Problem& problem, Variables& current_iterate, Residuals& residuals, Variables& step,
       AbstractLinearSystem& linear_system, int iteration, bool small_corr) {
    // calculate centering parameter
    sigma = this->compute_centering_parameter(current_iterate, step);
    double mu = current_iterate.mu();
-
-   if (print_level >= 10) {
-      this->print_statistics(&problem, &current_iterate, &residuals, dnorm, sigma, iteration, mu, TerminationStatus::NOT_FINISHED, 2);
-   }
 
    g_iterNumber += 1.;
 
@@ -208,13 +199,12 @@ void PrimalDualInteriorPointMethod::compute_corrector_step(Problem& problem, Var
    assert(weight_primal_candidate >= 0. && weight_primal_candidate <= 1.);
    assert(weight_dual_candidate >= 0. && weight_dual_candidate <= 1.);
 
-   step.saxpy_pd(*corrector_step, weight_primal_candidate, weight_dual_candidate);
+   step.add(*corrector_step, weight_primal_candidate, weight_dual_candidate);
 
    // prepare for Gondzio corrector loop: zero out the corrector_residuals structure:
    corrector_residuals->clear_linear_residuals();
 
-   this->gondzio_correction_loop(problem, current_iterate, residuals, step, linear_system, iteration, sigma, mu, small_corr,
-         numerical_troubles);
+   this->gondzio_correction_loop(current_iterate, residuals, step, linear_system, iteration, sigma, mu, small_corr, numerical_troubles);
 
    // We've finally decided on a step direction, now calculate the length using Mehrotra's heuristic
    this->mehrotra_step_length(current_iterate, step);
@@ -229,10 +219,13 @@ void PrimalDualInteriorPointMethod::compute_corrector_step(Problem& problem, Var
          return;
    }
 
-   const double step_inf_norm = step.inf_norm();
+   const double step_primals_norm = step.primals->inf_norm();
+   const double step_slacks_norm = step.slacks->inf_norm();
+   const double step_norm = step.inf_norm();
    if (PIPS_MPIgetRank() == 0) {
       auto[initial_primal_step_length, initial_dual_step_length] = this->get_step_lengths();
-      std::cout << "Direction has length: " << step_inf_norm << "\n";
+      std::cout << "Direction has norm: " << step_norm << ", ";
+      std::cout << "including primals (" << step_primals_norm << ") and slacks (" << step_slacks_norm << ")\n";
       std::cout << "Step lengths: " << initial_primal_step_length << " (primal), " << initial_dual_step_length << " (dual)\n";
    }
 
@@ -240,7 +233,7 @@ void PrimalDualInteriorPointMethod::compute_corrector_step(Problem& problem, Var
    numerical_troubles = false;
 }
 
-void PrimalDualInteriorPointMethod::gondzio_correction_loop(Problem& problem, Variables& iterate, Residuals& residuals, Variables& step,
+void PrimalDualInteriorPointMethod::gondzio_correction_loop(Variables& iterate, Residuals& residuals, Variables& step,
       AbstractLinearSystem& linear_system, int iteration, double sigma, double mu, bool& small_corr, bool& numerical_troubles) {
    const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
    // calculate the target box:
@@ -264,7 +257,7 @@ void PrimalDualInteriorPointMethod::gondzio_correction_loop(Problem& problem, Va
                this->alpha_dual_candidate);
 
       // add a step of this length to corrector_step
-      corrector_step->saxpy_pd(step, alpha_p_target, alpha_dual_target);
+      corrector_step->add(step, alpha_p_target, alpha_dual_target);
       // corrector_step is now x_k + alpha_target * delta_p (a trial point)
 
       /* compute corrector step */
@@ -289,7 +282,7 @@ void PrimalDualInteriorPointMethod::gondzio_correction_loop(Problem& problem, Va
       if (PIPSisEQ(alpha_primal_enhanced, 1.) && PIPSisEQ(alpha_dual_enhanced, 1.)) {
          PIPSdebugMessage("both 1. \n");
 
-         step.saxpy_pd(*corrector_step, weight_primal_candidate, weight_dual_candidate);
+         step.add(*corrector_step, weight_primal_candidate, weight_dual_candidate);
 
          this->alpha_primal_candidate = alpha_primal_enhanced;
          this->alpha_dual_candidate = alpha_dual_enhanced;
@@ -309,7 +302,7 @@ void PrimalDualInteriorPointMethod::gondzio_correction_loop(Problem& problem, Va
          // if enhanced step length is significantly better than the
          // current alpha, make the enhanced step official, but maybe
          // keep correcting
-         step.saxpy_pd(*corrector_step, weight_primal_candidate, weight_dual_candidate);
+         step.add(*corrector_step, weight_primal_candidate, weight_dual_candidate);
 
          this->alpha_primal_candidate = alpha_primal_enhanced;
          this->alpha_dual_candidate = alpha_dual_enhanced;
@@ -322,7 +315,7 @@ void PrimalDualInteriorPointMethod::gondzio_correction_loop(Problem& problem, Va
       else if (alpha_primal_enhanced >= (1. + acceptance_tolerance) * this->alpha_primal_candidate) {
          PIPSdebugMessage("primal better \n");
 
-         step.saxpy_pd(*corrector_step, weight_primal_candidate, 0.);
+         step.add(*corrector_step, weight_primal_candidate, 0.);
 
          this->alpha_primal_candidate = alpha_primal_enhanced;
 
@@ -334,7 +327,7 @@ void PrimalDualInteriorPointMethod::gondzio_correction_loop(Problem& problem, Va
       else if (alpha_dual_enhanced >= (1. + acceptance_tolerance) * this->alpha_dual_candidate) {
          PIPSdebugMessage("dual better \n");
 
-         step.saxpy_pd(*corrector_step, 0., weight_dual_candidate);
+         step.add(*corrector_step, 0., weight_dual_candidate);
 
          this->alpha_dual_candidate = alpha_dual_enhanced;
 
@@ -364,7 +357,7 @@ void PrimalDualInteriorPointMethod::gondzio_correction_loop(Problem& problem, Va
    }
 }
 
-void PrimalInteriorPointMethod::gondzio_correction_loop(Problem& problem, Variables& iterate, Residuals& residuals, Variables& step,
+void PrimalInteriorPointMethod::gondzio_correction_loop(Variables& iterate, Residuals& residuals, Variables& step,
       AbstractLinearSystem& linear_system, int iteration, double sigma, double mu, bool& small_corr, bool& numerical_troubles) {
    const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
    int number_gondzio_corrections = 0;
@@ -383,7 +376,7 @@ void PrimalInteriorPointMethod::gondzio_correction_loop(Problem& problem, Variab
       double alpha_target = std::min(step_factor1 * this->alpha_candidate + step_factor0, 1.);
 
       // add a step of this length to corrector_step
-      corrector_step->saxpy(step, alpha_target);
+      corrector_step->add(step, alpha_target);
       // corrector_step (a trial point) is now x_k + alpha_target * delta_p
 
       /* compute corrector step */
@@ -406,7 +399,7 @@ void PrimalInteriorPointMethod::gondzio_correction_loop(Problem& problem, Variab
       // if the enhanced step length is actually 1, make it official
       // and stop correcting
       if (PIPSisEQ(alpha_enhanced, 1.)) {
-         step.saxpy(*corrector_step, weight_candidate);
+         step.add(*corrector_step, weight_candidate);
          this->alpha_candidate = alpha_enhanced;
 
          if (small_corr)
@@ -421,7 +414,7 @@ void PrimalInteriorPointMethod::gondzio_correction_loop(Problem& problem, Variab
          // if enhanced step length is significantly better than the
          // current alpha, make the enhanced step official, but maybe
          // keep correcting
-         step.saxpy(*corrector_step, weight_candidate);
+         step.add(*corrector_step, weight_candidate);
          this->alpha_candidate = alpha_enhanced;
 
          if (small_corr)
@@ -450,7 +443,8 @@ void PrimalInteriorPointMethod::gondzio_correction_loop(Problem& problem, Variab
    }
 }
 
-void InteriorPointMethod::compute_gondzio_corrector(Variables& iterate, AbstractLinearSystem& linear_system, double rmin, double rmax, bool small_corr) {
+void InteriorPointMethod::compute_gondzio_corrector(const Variables& iterate, AbstractLinearSystem& linear_system, double rmin, double rmax, bool
+small_corr) {
    // place XZ into the r3 component of corrector_residuals
    corrector_residuals->set_complementarity_residual(*corrector_step, 0.);
    if (small_corr)
@@ -463,7 +457,8 @@ void InteriorPointMethod::compute_gondzio_corrector(Variables& iterate, Abstract
 }
 
 std::pair<double, double>
-InteriorPointMethod::calculate_alpha_weight_candidate(Variables& iterate, Variables& predictor_step, Variables& corrector_step, double alpha_predictor) {
+InteriorPointMethod::calculate_alpha_weight_candidate(const Variables& iterate, const Variables& predictor_step, const Variables& corrector_step,
+      double alpha_predictor) {
    assert(temp_step);
    assert(alpha_predictor > 0. && alpha_predictor <= 1.);
 
@@ -478,9 +473,9 @@ InteriorPointMethod::calculate_alpha_weight_candidate(Variables& iterate, Variab
       assert(weight_curr > 0. && weight_curr <= 1.);
 
       temp_step->copy(predictor_step);
-      temp_step->saxpy(corrector_step, weight_curr);
+      temp_step->add(corrector_step, weight_curr);
 
-      const double alpha_curr = iterate.stepbound(*temp_step);
+      const double alpha_curr = iterate.fraction_to_boundary(*temp_step);
       assert(alpha_curr > 0. && alpha_curr <= 1.);
 
       if (alpha_curr > alpha_candidate) {
@@ -493,8 +488,8 @@ InteriorPointMethod::calculate_alpha_weight_candidate(Variables& iterate, Variab
 }
 
 std::tuple<double, double, double, double>
-InteriorPointMethod::calculate_alpha_pd_weight_candidate(Variables& iterate, Variables& predictor_step, Variables& corrector_step, double alpha_primal,
-      double alpha_dual) {
+InteriorPointMethod::calculate_alpha_pd_weight_candidate(const Variables& iterate, const Variables& predictor_step, const Variables& corrector_step,
+      double alpha_primal, double alpha_dual) {
    assert(alpha_primal > 0. && alpha_primal <= 1.);
    assert(alpha_dual > 0. && alpha_dual <= 1.);
 
@@ -509,7 +504,7 @@ InteriorPointMethod::calculate_alpha_pd_weight_candidate(Variables& iterate, Var
       assert(weight_curr > 0. && weight_curr <= 1.);
 
       temp_step->copy(predictor_step);
-      temp_step->saxpy(corrector_step, weight_curr);
+      temp_step->add(corrector_step, weight_curr);
 
       auto[alpha_primal_curr, alpha_dual_curr] = iterate.stepbound_pd(*temp_step);
       assert(alpha_primal_curr > 0. && alpha_primal_curr <= 1.);
@@ -530,7 +525,7 @@ InteriorPointMethod::calculate_alpha_pd_weight_candidate(Variables& iterate, Var
    return std::make_tuple(alpha_primal_best, alpha_dual_best, weight_primal_best, weight_dual_best);
 }
 
-double InteriorPointMethod::compute_probing_factor(Problem& problem, Variables& iterate, Residuals& residuals, Variables& step) {
+double InteriorPointMethod::compute_probing_factor(const Problem& problem, const Variables& iterate, Residuals& residuals, Variables& step) {
    const double resids_norm_last = residuals.get_residual_norm();
    this->compute_probing_step(*temp_step, iterate, step);
    residuals.evaluate(problem, *temp_step, false);
@@ -540,12 +535,12 @@ double InteriorPointMethod::compute_probing_factor(Problem& problem, Variables& 
    return compute_step_factor_probing(resids_norm_last, resids_norm_probing, mu_last, mu_probing);
 }
 
-void PrimalInteriorPointMethod::do_probing(Problem& problem, Variables& iterate, Residuals& residuals, Variables& step) {
+void PrimalInteriorPointMethod::do_probing(const Problem& problem, const Variables& iterate, Residuals& residuals, Variables& step) {
    const double factor = InteriorPointMethod::compute_probing_factor(problem, iterate, residuals, step);
    this->primal_step_length = factor * this->primal_step_length;
 }
 
-void PrimalDualInteriorPointMethod::do_probing(Problem& problem, Variables& iterate, Residuals& residuals, Variables& step) {
+void PrimalDualInteriorPointMethod::do_probing(const Problem& problem, const Variables& iterate, Residuals& residuals, Variables& step) {
    const double factor = InteriorPointMethod::compute_probing_factor(problem, iterate, residuals, step);
    this->primal_step_length = factor * this->primal_step_length;
    this->dual_step_length = factor * this->dual_step_length;
@@ -582,12 +577,12 @@ bool PrimalDualInteriorPointMethod::is_poor_step(bool& pure_centering_step, bool
 
 void PrimalInteriorPointMethod::compute_probing_step(Variables& probing_step, const Variables& iterate, const Variables& step) const {
    probing_step.copy(iterate);
-   probing_step.saxpy(step, this->primal_step_length);
+   probing_step.add(step, this->primal_step_length);
 }
 
 void PrimalDualInteriorPointMethod::compute_probing_step(Variables& probing_step, const Variables& iterate, const Variables& step) const {
    probing_step.copy(iterate);
-   probing_step.saxpy_pd(step, this->primal_step_length, this->dual_step_length);
+   probing_step.add(step, this->primal_step_length, this->dual_step_length);
 }
 
 /* when numerical troubles occurred we only allow controlled steps that worsen the residuals and mu by at most a factor of 10 */
@@ -687,15 +682,15 @@ void InteriorPointMethod::check_numerical_troubles(Residuals* residuals, bool& n
 }
 
 void
-PrimalInteriorPointMethod::print_statistics(const Problem* problem, const Variables* iterate, const Residuals* residuals, double dnorm, double sigma,
+PrimalInteriorPointMethod::print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals,
       int i, double mu, TerminationStatus stop_code, int level) {
-   statistics.print(problem, iterate, residuals, dnorm, this->primal_step_length, sigma, i, mu, stop_code, level);
+   statistics.print(problem, iterate, residuals, dnorm, this->primal_step_length, i, mu, stop_code, level);
 }
 
 void
-PrimalDualInteriorPointMethod::print_statistics(const Problem* problem, const Variables* iterate, const Residuals* residuals, double dnorm, double sigma,
+PrimalDualInteriorPointMethod::print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals,
       int i, double mu, TerminationStatus stop_code, int level) {
-   statistics.print(problem, iterate, residuals, dnorm, this->primal_step_length, this->dual_step_length, sigma, i, mu, stop_code, level);
+   statistics.print(problem, iterate, residuals, dnorm, this->primal_step_length, this->dual_step_length, i, mu, stop_code, level);
 }
 
 void PrimalInteriorPointMethod::mehrotra_step_length(Variables& iterate, Variables& step) {

@@ -97,7 +97,7 @@ public:
 
    Residuals(const Residuals& residuals);
 
-   [[nodiscard]] virtual std::unique_ptr<Residuals> cloneFull() const;
+   [[nodiscard]] virtual std::unique_ptr<Residuals> clone_full() const;
 
    /** The norm of the residuals, ommiting the complementarity conditions */
    [[nodiscard]] double get_residual_norm() const { return residual_norm; }
@@ -114,7 +114,7 @@ public:
    [[nodiscard]] double get_dual_objective() const { return dual_objective; };
 
    /** calculate residuals, their norms, and duality/complementarity gap, given a problem and variable set.  */
-   void evaluate(Problem& problem, Variables& iterate_in, bool print_residuals = false);
+   void evaluate(const Problem& problem, const Variables& iterate_in, bool print_residuals = false);
 
    /** Modify the "complementarity" component of the residuals, by
    * adding the pairwise products of the complementary variables plus
@@ -141,7 +141,7 @@ public:
     * r3_i onto the box [rmin, rmax]. Then if the resulting value is
     * less than -rmax, replace it by -rmax.
     *
-    * @see SimpleVector::gondzioProjection */
+    * @see DenseVector::gondzioProjection */
    void project_r3(double rmin, double rmax);
 
    void copy(const Residuals&);

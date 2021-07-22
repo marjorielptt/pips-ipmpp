@@ -34,10 +34,10 @@ public:
    // constructor for combining scenarios
    ~DistributedMatrix() override = default;
 
-   using GeneralMatrix::cloneFull;
+   using GeneralMatrix::clone_full;
    using GeneralMatrix::cloneEmptyRows;
    [[nodiscard]] std::unique_ptr<GeneralMatrix> cloneEmptyRows(bool switchToDynamicStorage) const override;
-   [[nodiscard]] std::unique_ptr<GeneralMatrix> cloneFull(bool switchToDynamicStorage) const override;
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override;
 
    virtual void AddChild(const std::shared_ptr<DistributedMatrix>& child);
 
@@ -79,8 +79,6 @@ private:
    virtual void getNnzPerRow(Vector<int>& nnzVec, Vector<int>* linkParent) const;
 
    virtual void getNnzPerCol(Vector<int>& nnzVec, Vector<int>* linkParent) const;
-
-   void sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform, Vector<double>* link_parent) const;
 
    virtual void addRowSums(Vector<double>& sumVec, Vector<double>* linkParent) const;
    virtual void addColSums(Vector<double>& sumVec, Vector<double>* linkParent) const;
@@ -173,9 +171,7 @@ public:
    void getColMinMaxVec(bool getMin, bool initializeVec, const Vector<double>* rowScaleVec, Vector<double>& minmaxVec) const override;
 
    void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
-   void sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform) const override {
-      sum_transform_columns(result, transform, nullptr);
-   };
+   void sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
 
    void addRowSums(Vector<double>& sumVec) const override { addRowSums(sumVec, nullptr); };
    void addColSums(Vector<double>& sumVec) const override { addColSums(sumVec, nullptr); };
@@ -207,10 +203,10 @@ public:
    [[nodiscard]] virtual double localRowTimesVec(const DistributedVector<double>& vec, int child, int row, bool linking) const;
 
    /* y += alpha * RowAt(child, row, linking) */
-   virtual void axpyWithRowAt(double alpha, DistributedVector<double>* y, SimpleVector<double>* y_linking, int child, int row, bool linking) const;
+   virtual void axpyWithRowAt(double alpha, DistributedVector<double>* y, DenseVector<double>* y_linking, int child, int row, bool linking) const;
    virtual void
-   axpyWithRowAtPosNeg(double alpha, DistributedVector<double>* y_pos, SimpleVector<double>* y_link_pos, DistributedVector<double>* y_neg,
-         SimpleVector<double>* y_link_neg, int child, int row, bool linking) const;
+   axpyWithRowAtPosNeg(double alpha, DistributedVector<double>* y_pos, DenseVector<double>* y_link_pos, DistributedVector<double>* y_neg,
+         DenseVector<double>* y_link_neg, int child, int row, bool linking) const;
 
    [[nodiscard]] virtual std::unique_ptr<BorderedMatrix> raiseBorder(int m_conss, int n_vars);
 
@@ -258,10 +254,10 @@ public:
    [[nodiscard]] long long n_rows() const override { return 0; };
    [[nodiscard]] long long n_columns() const override { return 0; };
 
-   using GeneralMatrix::cloneFull;
+   using GeneralMatrix::clone_full;
    using GeneralMatrix::cloneEmptyRows;
    [[nodiscard]] std::unique_ptr<GeneralMatrix> cloneEmptyRows(bool) const override { return std::make_unique<StochGenDummyMatrix>(); };
-   [[nodiscard]] std::unique_ptr<GeneralMatrix> cloneFull(bool) const override { return std::make_unique<StochGenDummyMatrix>(); };
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool) const override { return std::make_unique<StochGenDummyMatrix>(); };
 
 
    /** The actual number of structural non-zero elements in this sparse
@@ -330,6 +326,7 @@ public:
    void deleteTransposed() const override {};
 
    void sum_transform_rows(Vector<double>&, const std::function<double(const double&)>&) const override {};
+   void sum_transform_columns(Vector<double>&, const std::function<double(const double&)>&) const override {};
 
    void getNnzPerRow(Vector<int>&, Vector<int>*) const override {};
    void getNnzPerCol(Vector<int>&, Vector<int>*) const override {};
@@ -369,8 +366,8 @@ public:
       return -1;
    };
 
-   void axpyWithRowAt(double, DistributedVector<double>*, SimpleVector<double>*, int, int, bool) const override {};
-   void axpyWithRowAtPosNeg(double, DistributedVector<double>*, SimpleVector<double>*, DistributedVector<double>*, SimpleVector<double>*, int, int,
+   void axpyWithRowAt(double, DistributedVector<double>*, DenseVector<double>*, int, int, bool) const override {};
+   void axpyWithRowAtPosNeg(double, DistributedVector<double>*, DenseVector<double>*, DistributedVector<double>*, DenseVector<double>*, int, int,
          bool) const override {};
 
    [[nodiscard]] std::unique_ptr<BorderedMatrix> raiseBorder(int, int) override {

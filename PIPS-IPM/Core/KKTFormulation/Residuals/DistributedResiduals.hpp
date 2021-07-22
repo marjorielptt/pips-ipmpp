@@ -28,7 +28,7 @@ public:
 
    DistributedResiduals(const DistributedResiduals& res) = default;
 
-   [[nodiscard]] std::unique_ptr<Residuals> cloneFull() const override;
+   [[nodiscard]] std::unique_ptr<Residuals> clone_full() const override;
 
    ~DistributedResiduals() override = default;
 
@@ -40,10 +40,9 @@ public:
 
    [[nodiscard]] bool is_root_node_in_sync() const;
 
-   void collapse_hierarchical_structure(const DistributedProblem& data_hier, const DistributedTree* tree_hier,
-      std::shared_ptr<Vector<double>> ixlow_,
-      std::shared_ptr<Vector<double>> ixupp_, std::shared_ptr<Vector<double>> iclow_,
-      std::shared_ptr<Vector<double>> icupp_);
+   void collapse_hierarchical_structure(const DistributedProblem& data_hier, const DistributedTree* tree_hier);
+   void update_indicators(std::shared_ptr<Vector<double>> ixlow_, std::shared_ptr<Vector<double>> ixupp_,
+      std::shared_ptr<Vector<double>> iclow_, std::shared_ptr<Vector<double>> icupp_);
 };
 
 #endif

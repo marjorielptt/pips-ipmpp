@@ -77,32 +77,22 @@ public:
     */
    virtual void write_to_stream(std::ostream& out, int offset = 0) const = 0;
 
-   /** Write the components of this Vector<double> to a stream, subject to
-    *  a format.
-    *  @param out a C++-style output stream
-    *  @param format a string used to format the output. The substring
-    *         %{index} will be substituted by the index of the current element
-    *         and the string %{value} will be substituted with the element's
-    *         value.
-    */
-   virtual void writefToStream(std::ostream& out, const char format[]) const = 0;
-
    /** Scale each element of this Vector<double> by the constant alpha */
    virtual void scale(T alpha) = 0;
 
    /** this += alpha * x */
-   virtual void axpy(T alpha, const Vector<T>& x) = 0;
+   virtual void add(T alpha, const Vector<T>& x) = 0;
    /** this += alpha * x * z */
-   virtual void axzpy(T alpha, const Vector<T>& x, const Vector<T>& z) = 0;
+   virtual void add_product(T alpha, const Vector<T>& x, const Vector<T>& z) = 0;
    /** this += alpha * x / z */
-   virtual void axdzpy(T alpha, const Vector<T>& x, const Vector<T>& z) = 0;
+   virtual void add_quotient(T alpha, const Vector<T>& x, const Vector<T>& z) = 0;
 
    /** Add c to the elements of this Vector<double> object */
-   virtual void addConstant(T c) = 0;
+   virtual void add_constant(T c) = 0;
 
    /** Perform the projection needed by Gondzio's multiple corrector method.
     *
-    * @see SimpleVector::gondzioProjection
+    * @see DenseVector::gondzioProjection
     */
    virtual void gondzioProjection(T rmin, T rmax) = 0;
 
@@ -153,6 +143,10 @@ public:
    /** True if all elements of this Vector<double> are positive. */
    virtual bool all_positive() const = 0;
 
+   virtual void transform(const std::function<T(const T&)>& transformation) = 0;
+
+   virtual T sum_reduce(const std::function<T(const T& a, const T& b)>& reduce) const = 0;
+
    virtual bool all_of(const std::function<bool(const T&)>& pred) const = 0;
 
    /** Return the number of non-zero elements in this Vector<double>. */
@@ -182,17 +176,6 @@ public:
     */
    virtual void add_constant(T c, const Vector<T>& mask) = 0;
 
-   /** Write some elements of this Vector<double> to a stream, subject to a format.
-    *  @param out a C++-style output stream
-    *  @param format a string used to format the output. The substring
-    *         %{index} will be substituted by the index of the current element
-    *         and the string %{value} will be substituted with the element's
-    *         value.
-    *  @param select a mask Vector<double>. An element if this Vector<double> is
-    *         written only if the corresponding element of selec is non-zero.
-    */
-
-   virtual void writefSomeToStream(std::ostream& out, const char format[], const Vector<T>& select) const = 0;
    /** this += alpha * x / z
     *  @param select only perform the division on elements of x and z if the
     *         corresponding element of select is non-zero. Generally we avoid
@@ -200,13 +183,13 @@ public:
     *         division by zero. The Vector<double> select may be x, z or a third
     *         Vector<double>.
     */
-   virtual void axdzpy(T alpha, const Vector<T>& x, const Vector<T>& z, const Vector<T>& select) = 0;
+   virtual void add_quotient(T alpha, const Vector<T>& x, const Vector<T>& z, const Vector<T>& select) = 0;
 
    /** True if selected elements of this Vector<double> are positive
     *  @param select Each element of this Vector<double> must be positive
     *                if the corresponding element of select is non-zero.
     */
-   virtual bool somePositive(const Vector<T>& select) const = 0;
+   virtual bool are_positive(const Vector<T>& select) const = 0;
    /** Divide selected elements of this Vector<double> by the corresponding
     *  element in div.
     *  @param div If element i of this Vector<double> is selected, then it will
@@ -224,10 +207,10 @@ public:
    virtual bool isKindOf(int kind) const = 0;
 
    /** Return the largest value of alpha in the interval [0, maxStep] for
-    *  which: this + alpha * v >= 0. Set firstBlocking to be the
+    *  which: this + alpha * v >= (1 - fraction)*this). Set firstBlocking to be the
     *  "blocking" index i - the one that limits the step length to alpha.
     */
-   virtual T stepbound(const Vector<T>& v, T maxStep) const = 0;
+   virtual T fraction_to_boundary(const Vector<T>& step_in, T fraction = T{1}) const = 0;
 
    /** Return the largest value of alpha in the interval [0,1] for
     *  which: this + alpha * wstep_vec >= 0 and u_vec + alpha *
@@ -268,7 +251,7 @@ public:
 
    virtual Vector<T>* clone() const = 0;
 
-   virtual Vector<T>* cloneFull() const = 0;
+   virtual Vector<T>* clone_full() const = 0;
 
    /** copy [this] = [vx, vy, vz] */
    virtual void jointCopyFrom(const Vector<T>& vx, const Vector<T>& vy, const Vector<T>& vz) = 0;
@@ -277,11 +260,15 @@ public:
 
    [[nodiscard]] virtual double barrier_directional_derivative(const Vector<T>& x, const Vector<T>& bound, const Vector<T>& bound_indicator) const = 0;
    [[nodiscard]] virtual double barrier_directional_derivative(const Vector<T>& x, double bound, const Vector<T>& bound_indicator) const = 0;
+
+   /*** find and the return the set a[i] b[i] c[i] d[i] where a[i]/b[i] + c[i]/d[i] is min/max ***/
+   [[nodiscard]] virtual std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a,
+      const Vector<T>& b, const Vector<T>& select_ab, bool use_ab, const Vector<T>& c, const Vector<T>& d, const Vector<T>& select_cd, bool use_cd, bool find_min) const = 0;
 };
 
 // TODO : should be a proper enum class..
 enum {
-   kSimpleVector = 0, kStochVector, kStochDummy,
+   kDenseVector = 0, kStochVector, kStochDummy,
 };
 
 #endif
