@@ -1,6 +1,6 @@
 #include "pyomopipsIO.h"
 #include "DistributedInputTree.h"
-#include "PIPSIPMppInterface.hpp"
+#include "../../Core/Interface/PIPSIPMppInterface.hpp"
 
 #include <cassert>
 #include <fstream>

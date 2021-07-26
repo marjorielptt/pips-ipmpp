@@ -6,7 +6,7 @@
 #include <limits>
 #include <fstream>
 
-#include "pips_reader.h"
+#include "../pips_reader.h"
 
 struct PyomoBlock
 {
