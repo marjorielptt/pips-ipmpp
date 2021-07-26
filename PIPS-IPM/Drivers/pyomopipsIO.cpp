@@ -1,10 +1,12 @@
 #include "pyomopipsIO.h"
 #include "DistributedInputTree.h"
+#include "PIPSIPMppInterface.hpp"
 
 #include <cassert>
 #include <fstream>
 #include <iostream>
 #include <algorithm>
+#include <numeric>
 #include <utility>
 
 extern "C" typedef int (*FNNZ)(void*, int id, int* nnz);
@@ -364,12 +366,6 @@ int nnz_all_zero(void*, int, int* nnz)
    return 0;
 }
 
-int vec_all_zero(void*, int, double* vec, int len)
-{
-   std::fill(vec, vec + len, 0.0);
-   return 0;
-}
-
 int mat_all_zero(void*, int, int*, int*, double*)
 {
    return 0;
@@ -378,7 +374,7 @@ int mat_all_zero(void*, int, int*, int*, double*)
 } /* extern C */
 
 
-PyomoReader::PyomoReader(const std::string& file_name, size_t n_blocks, std::string file_ending) : pips_reader(file_name, n_blocks),
+PyomoReader::PyomoReader(std::string file_name, size_t n_blocks, std::string file_ending) : pips_reader(std::move(file_name), n_blocks),
    file_ending(std::move(file_ending))
 {
    ::global_blocks = &blocks;
@@ -843,7 +839,7 @@ bool PyomoReader::readVector(std::vector<T>& vec, unsigned int length, std::ifst
          unsigned int n_found = 0;
          std::string token;
 
-         while( (pos = line.find(separator)) != std::string::npos && (!line.empty()) )
+         while( ((pos = line.find(separator))) != std::string::npos && (!line.empty()) )
          {
             if( n_found >= vec.size() )
             {
@@ -972,4 +968,191 @@ bool PyomoReader::checkSuccessRead( bool success, const std::string& type, const
    if( !success )
       std::cerr << "Error while reading " << type << " " << name << " in block " << block_id << "\n";
    return success;
+}
+
+void PyomoReader::write_solution(PIPSIPMppInterface& solver_instance, const std::string& file_name) const {
+
+   if (solver_instance.termination_status() != TerminationStatus::SUCCESSFUL_TERMINATION) {
+      if (my_rank == 0) {
+         std::cout << "Not printing solution even though requested - PIPSIPMpp did not terminate successfully\n";
+      }
+      return;
+   }
+
+   /// get objective
+   const double objective = solver_instance.getObjective();
+
+   /// gather primal residuals and abs errors
+   std::vector<double> primal_resids_eq = solver_instance.gatherPrimalResidsEQ();
+   std::vector<double> primal_resids_ineq_up = solver_instance.gatherPrimalResidsIneqUp();
+   std::vector<double> primal_resids_ineq_low = solver_instance.gatherPrimalResidsIneqLow();
+
+   /// gather dual residuals and errors
+   std::vector<double> dual_resids = solver_instance.gatherDualResids();
+
+   /// gather primal solution
+   std::vector<double> x_vals = solver_instance.gatherPrimalSolution();
+
+   /// gather dual solution
+   std::vector<double> eq_duals = solver_instance.gatherDualSolutionEq();
+   std::vector<double> ineq_duals = solver_instance.gatherDualSolutionIneq();
+
+   /* reduced costs */
+   std::vector<double> vars_duals = solver_instance.gatherDualSolutionVarBounds();
+
+   /// gather slacks
+   std::vector<double> slacks_ineq_up = solver_instance.gatherSlacksInequalityUp();
+   std::vector<double> slacks_ineq_low = solver_instance.gatherSlacksInequalityLow();
+   std::vector<double> slacks_vars_up = solver_instance.gatherSlacksVarsUp();
+   std::vector<double> slacks_vars_low = solver_instance.gatherSlacksVarsLow();
+
+   std::vector<unsigned int> col_block_lengths(n_blocks);
+   std::vector<unsigned int> rowA_block_lengths(n_blocks + 1);
+   std::vector<unsigned int> rowC_block_lengths(n_blocks + 1);
+   solver_instance.allgatherBlocksizes(col_block_lengths, rowA_block_lengths, rowC_block_lengths);
+
+   /// write solution
+   if(PIPS_MPIgetRank() == 0 )
+   {
+      assert(std::accumulate(col_block_lengths.begin(), col_block_lengths.end(), decltype(col_block_lengths)::value_type(0)) == x_vals.size());
+      assert(std::accumulate(rowA_block_lengths.begin(), rowA_block_lengths.end(), decltype(rowA_block_lengths)::value_type(0)) == eq_duals.size());
+      assert(std::accumulate(rowC_block_lengths.begin(), rowC_block_lengths.end(), decltype(rowC_block_lengths)::value_type(0)) == ineq_duals.size());
+      std::ofstream sol;
+      sol.open(file_name);
+      if( !sol.is_open() )
+      {
+         std::cout << "error when trying to create the sol-file pips.sol - cannot write solution\n";
+         return;
+      }
+
+      auto abs_compare = [](const double a, const double b) { return std::abs(a) < std::abs(b); };
+
+      const double max_res_eq = *std::max_element(primal_resids_eq.begin(), primal_resids_eq.end(), abs_compare);
+      const double max_res_inequp = *std::max_element(primal_resids_ineq_up.begin(), primal_resids_ineq_up.end(), abs_compare);
+      const double max_res_ineqlow = *std::max_element(primal_resids_ineq_low.begin(), primal_resids_ineq_low.end(), abs_compare);
+      const double max_primal_res = std::max( std::max(max_res_eq, max_res_ineqlow), max_res_inequp );
+
+      const double max_dual_res = *std::max_element( dual_resids.begin(), dual_resids.end(), abs_compare);
+      const double max_primal_solution = *std::max_element(x_vals.begin(), x_vals.end(), abs_compare);
+      const double max_eq_dual = *std::max_element(eq_duals.begin(), eq_duals.end(), abs_compare);
+      const double max_ineq_dual = *std::max_element(ineq_duals.begin(), ineq_duals.end(), abs_compare);
+      const double max_vars_dual = *std::max_element(vars_duals.begin(), vars_duals.end(), abs_compare);
+
+      const double max_dual = std::max( max_eq_dual, max_ineq_dual );
+
+      const double max_slack_ineq_up = *std::max_element(slacks_ineq_up.begin(), slacks_ineq_up.end(), abs_compare);
+      const double max_slack_ineq_low = *std::max_element(slacks_ineq_low.begin(), slacks_ineq_low.end(), abs_compare);
+      const double max_slack_vars_up = *std::max_element(slacks_vars_up.begin(), slacks_vars_up.end(), abs_compare);
+      const double max_slack_vars_low = *std::max_element(slacks_vars_low.begin(), slacks_vars_low.end(), abs_compare);
+
+      const double max_slack = std::max( std::max(max_slack_ineq_up, max_slack_ineq_low), std::max(max_slack_vars_low, max_slack_vars_up) );
+
+      sol.precision(16);
+      sol << "<?xml version = \"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+      sol << "<PIPSsolution version=\"1.0\">\n";
+      /// write the header
+      sol << "<header\n";
+      sol << "   objectiveValue=\"" << objective << "\"\n";
+      //   sol <<    solutionStatusValue="1"
+      //      primalFeasible="1"
+      //            dualFeasible="1"
+      //   sol << "   ipmInterations=\"" << iter << "\"\n";
+      sol << "/>\n";
+
+      /// write the quality part
+      sol << "<quality\n";
+      //           epRHS="9.9999999999999995e-07"
+      //           epOpt="9.9999999999999995e-07"
+      //   sol << "   maxPrimalInfeas=\"" << max_primal_res << "\"\n";
+      //   sol << "   maxDualInfeas=\"" << max_dual_res << "\"\n";
+      sol << "   maxPrimalResidual=\"" << max_primal_res << "\"\n";
+      sol << "   maxDualResidual=\"" << max_dual_res << "\"\n";
+      sol << "   maxX=\"" << max_primal_solution << "\"\n";
+      sol << "   maxPi=\"" << max_dual << "\"\n";
+      sol << "   maxSlack=\"" << max_slack << "\"\n";
+      sol << "   maxRedCost=\"" << max_vars_dual << "\"\n";
+      sol << "/>\n";
+
+      /// write all constraints
+      sol << "<linearConstraints>\n";
+
+
+      /// equality constraints
+      unsigned int offset = 0;
+      for( unsigned int block = 0; block < rowA_block_lengths.size(); ++block )
+      {
+         /* 0 to n block */
+         if(block != n_blocks)
+         {
+            for( unsigned int i = 0; i < rowA_block_lengths[block]; ++i )
+            {
+               sol << "   <constraint name=\"eq_b" << block << "_" << i << "\" slack=\"" << primal_resids_eq[offset] << "\" dual=\"" << eq_duals[offset] << "\"/>\n";
+               offset++;
+            }
+         }
+            /* linking block */
+         else
+         {
+            for( unsigned int i = 0; i < rowA_block_lengths[block]; ++i )
+            {
+               sol << "   <constraint name=\"eq_bl" << "_" << i << "\" slack=\"" << primal_resids_eq[offset] << "\" dual=\"" << eq_duals[offset] << "\"/>\n";
+               offset++;
+            }
+         }
+      }
+      assert( offset == eq_duals.size() );
+
+      /// inequality constraints
+      offset = 0;
+      for( unsigned int block = 0; block < rowC_block_lengths.size(); ++block )
+      {
+         /* 0 to n block */
+         if(block != n_blocks)
+         {
+            for( unsigned int i = 0; i < rowC_block_lengths[block]; ++i )
+            {
+               sol << "   <constraint name=\"ineq_b" << block << "_" << i << "\" slack_lower=\"" << slacks_ineq_low[offset] << "\" slack_upper=\"" <<
+                   slacks_ineq_up[offset] << "\" dual=\"" << ineq_duals[offset] << "\"/>\n";
+               offset++;
+            }
+         }
+            /* linking block */
+         else
+         {
+            for( unsigned int i = 0; i < rowC_block_lengths[block]; ++i )
+            {
+               sol << "   <constraint name=\"ineq_bl" << "_" << i << "\" slack_lower=\"" << slacks_ineq_low[offset] << "\" slack_upper=\"" <<
+                   slacks_ineq_up[offset] << "\" dual=\"" << ineq_duals[offset] << "\"/>\n";
+               offset++;
+            }
+         }
+      }
+      assert( offset == ineq_duals.size() );
+      sol <<  "</linearConstraints>\n";
+
+      /// write out the variables
+      sol << "<variables>\n";
+
+      offset = 0;
+      for( unsigned int block = 0; block < col_block_lengths.size(); ++block )
+      {
+         /* 0 to n block */
+         for( unsigned int i = 0; i < col_block_lengths[block]; ++i )
+         {
+            sol << "   <variable name=\"var_b" << block << "_" << i << "\" index=\"" << offset << "\" value=\"" << x_vals[offset] << "\" reducedCost=\"" <<
+                vars_duals[offset] << "\"/>\n";
+            offset++;
+         }
+      }
+      assert( offset == x_vals.size() );
+
+      sol << "</variables>\n";
+      sol << "</PIPSsolution>\n";
+      sol.close();
+
+      if (my_rank == 0) {
+         std::cout << "Wrote solution to " << file_name << "\n";
+      }
+   }
+
 }

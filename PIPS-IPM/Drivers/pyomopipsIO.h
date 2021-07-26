@@ -95,10 +95,11 @@ private:
    const std::string file_ending;
 
 public:
-   PyomoReader(const std::string& file_name, size_t n_blocks, std::string file_ending = ".txt");
+   PyomoReader(std::string file_name, size_t n_blocks, std::string file_ending = ".txt");
    ~PyomoReader() override;
 
    std::unique_ptr<DistributedInputTree> read_problem() override;
+   void write_solution(PIPSIPMppInterface& solver_instance, const std::string& file_name) const override;
 
    void check_and_alloc(size_t id);
 private:
