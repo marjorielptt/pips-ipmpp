@@ -53,7 +53,6 @@ static void writeSolutionXML(PIPSIPMppInterface& ipm_interface, size_t n_blocks)
    /// gather primal solution
    std::vector<double> x_vals = ipm_interface.gatherPrimalSolution();
 
-
    /// gather dual solution
    std::vector<double> eq_duals = ipm_interface.gatherDualSolutionEq();
    std::vector<double> ineq_duals = ipm_interface.gatherDualSolutionIneq();
@@ -239,7 +238,6 @@ static void writeSolutionXML(PIPSIPMppInterface& ipm_interface, size_t n_blocks)
  *
  * File ending so far must be .txt
  */
-// TODO: check presolve on Callback Example and let user enable it
 // TODO: tailing spaces should be ignored
 // TODO: probably also preceeding spaces should be ignored (in a line read from the files)
 // TODO: we need a mechanism to give back the solution
