@@ -5,8 +5,8 @@
 #ifndef DENSEDOUBLEMATRIX_H
 #define DENSEDOUBLEMATRIX_H
 
-#include "AbstractMatrix.h"
-#include "Vector.hpp"
+#include "../Abstract/AbstractMatrix.h"
+#include "../Abstract/Vector.hpp"
 
 class SparseStorage;
 
@@ -43,6 +43,9 @@ public:
    void atPutZeros(int row, int col, int rowExtent, int colExtent);
 
    void putZeros();
+
+   void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+   void sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform) const;
 
    void atAddOuterProductOf(int row, int col, double alpha, double* x, int incx, int nx);
 

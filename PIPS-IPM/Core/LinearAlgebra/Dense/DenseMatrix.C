@@ -6,7 +6,7 @@
 #include <cassert>
 #include "DenseMatrix.h"
 #include "OoqpBlas.h"
-#include "SimpleVector.h"
+#include "DenseVector.hpp"
 #include "DoubleMatrixTypes.h"
 #include "SparseMatrix.h"
 
@@ -36,6 +36,16 @@ void DenseMatrix::atPutZeros(int row, int col, int rowExtent, int colExtent) {
 
 void DenseMatrix::putZeros() {
    mStorage->putZeros();
+}
+
+void DenseMatrix::sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const {
+   assert(result.length() == mStorage->n_rows());
+   mStorage->sum_transform_rows(result, transform);
+}
+
+void DenseMatrix::sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform) const {
+   assert(result.length() == mStorage->n_columns());
+   mStorage->sum_transform_columns(result, transform);
 }
 
 void DenseMatrix::putSparseTriple(const int irow[], int len, const int jcol[], const double A[], int& info) {
@@ -86,21 +96,14 @@ void DenseMatrix::atPutSubmatrix(int destRow, int destCol, const AbstractMatrix&
    Mat.fromGetDense(srcRow, srcCol, &M[destRow][destCol], n, rowExtent, colExtent);
 }
 
-void DenseMatrix::mult(double beta, double y[], int incy, double alpha, const double x[], int incx) const {
-   char fortranTrans = 'T';
-   int n = mStorage->n, m = mStorage->m;
-
-   dgemv_(&fortranTrans, &n, &m, &alpha, &mStorage->M[0][0], &n, x, &incx, &beta, y, &incy);
-}
-
 void DenseMatrix::mult(double beta, Vector<double>& y_in, double alpha, const Vector<double>& x_in) const {
    char fortranTrans = 'T';
    int n = mStorage->n, m = mStorage->m;
    double** M = mStorage->M;
    int incx = 1, incy = 1;
 
-   const auto& x = dynamic_cast<const SimpleVector<double>&>(x_in);
-   auto& y = dynamic_cast<SimpleVector<double>&>(y_in);
+   const auto& x = dynamic_cast<const DenseVector<double>&>(x_in);
+   auto& y = dynamic_cast<DenseVector<double>&>(y_in);
 
    if (n != 0 && m != 0) {
       dgemv_(&fortranTrans, &n, &m, &alpha, &M[0][0], &n, &x[0], &incx, &beta, &y[0], &incy);
@@ -111,21 +114,29 @@ void DenseMatrix::mult(double beta, Vector<double>& y_in, double alpha, const Ve
    }
 }
 
+void DenseMatrix::mult_transform(double beta, Vector<double>& y_in, double alpha, const Vector<double>& x_in, const std::function<double(const double&)>& transform) const {
+   assert(this->n_rows() == y_in.length());
+   assert(this->n_columns() == x_in.length());
 
-void DenseMatrix::transMult(double beta, double y[], int incy, double alpha, const double x[], int incx) const {
-   char fortranTrans = 'N';
-   int n = mStorage->n, m = mStorage->m;
+   const auto& x = dynamic_cast<const DenseVector<double>&>(x_in);
+   auto& y = dynamic_cast<DenseVector<double>&>(y_in);
+
    double** M = mStorage->M;
 
-   dgemv_(&fortranTrans, &n, &m, &alpha, &M[0][0], &n, x, &incx, &beta, y, &incy);
+   for (int i = 0; i < this->n_rows(); ++i) {
+      y[i] *= beta;
+      for (int j = 0; j < this->n_columns(); ++j) {
+         y[i] += alpha * transform(M[i][j]) * x[j];
+      }
+   }
 }
 
-void DenseMatrix::transMult(double beta, Vector<double>& y_in, double alpha, const Vector<double>& x_in) const {
+void DenseMatrix::transpose_mult(double beta, Vector<double>& y_in, double alpha, const Vector<double>& x_in) const {
    char fortranTrans = 'N';
    int n = mStorage->n, m = mStorage->m;
    double** M = mStorage->M;
-   const auto& x = dynamic_cast<const SimpleVector<double>&>(x_in);
-   auto& y = dynamic_cast<SimpleVector<double>&>(y_in);
+   const auto& x = dynamic_cast<const DenseVector<double>&>(x_in);
+   auto& y = dynamic_cast<DenseVector<double>&>(y_in);
    int incx = 1, incy = 1;
 
    if (m != 0 && n != 0) {
@@ -138,16 +149,36 @@ void DenseMatrix::transMult(double beta, Vector<double>& y_in, double alpha, con
    }
 }
 
+void DenseMatrix::transpose_mult_transform(double beta, Vector<double>& y_in, double alpha, const Vector<double>& x_in, const std::function<double(const double&)>& transform) const {
+   assert(this->n_columns() == y_in.length());
+   assert(this->n_rows() == x_in.length());
+
+   const auto& x = dynamic_cast<const DenseVector<double>&>(x_in);
+   auto& y = dynamic_cast<DenseVector<double>&>(y_in);
+
+   double** M = mStorage->M;
+
+   std::transform(y.elements(), y.elements() + this->n_columns(), y.elements(), [&beta](const double& val) {
+      return val * beta;
+   });
+
+   for (int i = 0; i < this->n_rows(); ++i) {
+      for (int j = 0; j < this->n_columns(); ++j) {
+         y[j] += alpha * transform(M[i][j]) * x[i];
+      }
+   }
+}
+
 double DenseMatrix::inf_norm() const {
-   assert(mStorage != nullptr);
+   assert(mStorage);
    return mStorage->inf_norm();
 }
 double DenseMatrix::abminnormNonZero(double tol) const {
-   assert(mStorage != nullptr);
+   assert(mStorage);
    return mStorage->abminnormNonZero(tol);
 }
 
-void DenseMatrix::writeToStream(std::ostream& out) const {
+void DenseMatrix::write_to_stream(std::ostream& out) const {
    for (int i = 0; i < mStorage->m; i++) {
       for (int j = 0; j < mStorage->n; j++)
          out << mStorage->M[i][j] << "\t";
@@ -156,8 +187,8 @@ void DenseMatrix::writeToStream(std::ostream& out) const {
    }
 }
 
-void DenseMatrix::writeToStreamDense(std::ostream& out) const {
-   writeToStream(out);
+void DenseMatrix::write_to_streamDense(std::ostream& out) const {
+   write_to_stream(out);
 }
 
 void DenseMatrix::fromGetDense(int row, int col, double* A, int lda, int rowExtent, int colExtent) const {
@@ -190,7 +221,7 @@ void DenseMatrix::fromGetDiagonal(int idiag, Vector<double>& v) const {
 
 void DenseMatrix::getRow(int rowIndex, Vector<double>& v_in) {
    assert (rowIndex >= 0 && rowIndex <= mStorage->m);
-   auto& v = dynamic_cast<SimpleVector<double>&>(v_in);
+   auto& v = dynamic_cast<DenseVector<double>&>(v_in);
 
    mStorage->fromGetDense(rowIndex, 0, &v[0], 1, 1, mStorage->n);
 }
@@ -216,7 +247,7 @@ void DenseMatrix::scalarMult(double num) {
  * starting at mul_start and the results gets added starting at res_start */
 void
 DenseMatrix::multMatAt(int row_start, int row_end, int col_offset_this, double beta, int row_start_res, int col_offset_result, DenseMatrix& res,
-      double alpha, /* const */ SparseMatrix& mat) const {
+      double alpha, const SparseMatrix& mat) const {
    assert(0 <= col_offset_this);
    assert(0 <= row_start);
    assert(row_start <= row_end);
@@ -231,7 +262,7 @@ DenseMatrix::multMatAt(int row_start, int row_end, int col_offset_this, double b
    assert(col_offset_result <= res.mStorage->n && col_offset_result + mat_n <= res.mStorage->n);
    assert(n_rows + row_start_res <= res.mStorage->m);
 
-   SparseStorage& mat_tp = mat.getTranspose().getStorageRef();
+   const SparseStorage& mat_tp = mat.getTranspose().getStorage();
    for (int j = 0; j < n_rows; ++j) {
       for (int i = 0; i < mat_n; ++i) {
          if (beta != 1.0)

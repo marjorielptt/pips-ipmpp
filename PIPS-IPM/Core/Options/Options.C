@@ -23,6 +23,7 @@ namespace options {
       bool_options["IP_ACCURACY_REDUCED"] = false;
       bool_options["IP_PRINT_TIMESTAMP"] = false;
       bool_options["IP_STEPLENGTH_CONSERVATIVE"] = false;
+      bool_options["IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS"] = false;
 
       /// GONDZIO SOLVER
       /** maximum of Gondzio correctors computed */
@@ -38,6 +39,8 @@ namespace options {
       // the dense Schur complement
       // - 2:BiCGStab with the factorization as preconditioner
       int_options["OUTER_SOLVE"] = 0;
+      bool_options["OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM"] = true;
+
       // controls the type of error absortion/correction at the inner level when solving
       //with the dense Schur complement
       // - 0: no error correction

@@ -12,14 +12,14 @@
 #include "PIPSIPMppOptions.h"
 
 
-StochPresolverBoundStrengthening::StochPresolverBoundStrengthening(PresolveData& presolve_data, const DistributedQP& origProb) : StochPresolverBase(
+StochPresolverBoundStrengthening::StochPresolverBoundStrengthening(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
       presolve_data, origProb), limit_iter(pipsipmpp_options::get_int_parameter("PRESOLVE_BOUND_STR_MAX_ITER")),
       limit_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY")),
       limit_partial_activity(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY")),
       limit_bounds(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS")), tightenings(0), local_bound_tightenings(false),
-      n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.g).first->length()),
-      n_eq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.bA).last->length()),
-      n_ineq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.bl).last->length()), ub_linking_var(n_linking_vars),
+      n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.objective_gradient).first->length()),
+      n_eq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
+      n_ineq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bounds).last->length()), ub_linking_var(n_linking_vars),
       lb_linking_var(n_linking_vars), rows_ub(n_linking_vars), rows_lb(n_linking_vars), used_linking_eq_row(n_eq_linking_rows),
       used_linking_ineq_row(n_ineq_linking_rows) {
 }
@@ -184,18 +184,18 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
 
    bool tightened = false;
 
-   const SimpleVector<double>& xlow = (node == -1 || block_type == A_MAT) ? *currxlowParent : *currxlowChild;
-   const SimpleVector<double>& ixlow = (node == -1 || block_type == A_MAT) ? *currIxlowParent : *currIxlowChild;
-   const SimpleVector<double>& xupp = (node == -1 || block_type == A_MAT) ? *currxuppParent : *currxuppChild;
-   const SimpleVector<double>& ixupp = (node == -1 || block_type == A_MAT) ? *currIxuppParent : *currIxuppChild;
+   const DenseVector<double>& xlow = (node == -1 || block_type == A_MAT) ? *currxlowParent : *currxlowChild;
+   const DenseVector<double>& ixlow = (node == -1 || block_type == A_MAT) ? *currIxlowParent : *currIxlowChild;
+   const DenseVector<double>& xupp = (node == -1 || block_type == A_MAT) ? *currxuppParent : *currxuppChild;
+   const DenseVector<double>& ixupp = (node == -1 || block_type == A_MAT) ? *currIxuppParent : *currIxuppChild;
 
-   const SimpleVector<double>& iclow = (block_type == BL_MAT) ? *currIclowLink : *currIclow;
-   const SimpleVector<double>& clow = (block_type == BL_MAT) ? *currIneqLhsLink : *currIneqLhs;
-   const SimpleVector<double>& icupp = (block_type == BL_MAT) ? *currIcuppLink : *currIcupp;
-   const SimpleVector<double>& cupp = (block_type == BL_MAT) ? *currIneqRhsLink : *currIneqRhs;
-   const SimpleVector<double>& rhs = (block_type == BL_MAT) ? *currEqRhsLink : *currEqRhs;
+   const DenseVector<double>& iclow = (block_type == BL_MAT) ? *currIclowLink : *currIclow;
+   const DenseVector<double>& clow = (block_type == BL_MAT) ? *currIneqLhsLink : *currIneqLhs;
+   const DenseVector<double>& icupp = (block_type == BL_MAT) ? *currIcuppLink : *currIcupp;
+   const DenseVector<double>& cupp = (block_type == BL_MAT) ? *currIneqRhsLink : *currIneqRhs;
+   const DenseVector<double>& rhs = (block_type == BL_MAT) ? *currEqRhsLink : *currEqRhs;
 
-   const SimpleVector<int>& nnzs_row = (block_type == BL_MAT) ? *currNnzRowLink : *currNnzRow;
+   const DenseVector<int>& nnzs_row = (block_type == BL_MAT) ? *currNnzRowLink : *currNnzRow;
 
    const SparseStorageDynamic* mat;
 

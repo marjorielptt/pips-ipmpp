@@ -7,12 +7,13 @@
 
 #include "BorderedSymmetricMatrix.h"
 #include "DoubleMatrixTypes.h"
-#include "SimpleVector.h"
+#include "DenseVector.hpp"
 #include "pipsdef.h"
 #include <algorithm>
 
-BorderedSymmetricMatrix::BorderedSymmetricMatrix(DistributedSymmetricMatrix* inner_matrix_, StripMatrix* border_vertical_, SymmetricMatrix* top_left_block_, MPI_Comm mpiComm_)
-      : inner_matrix(inner_matrix_), border_vertical(border_vertical_), top_left_block(top_left_block_), mpiComm(mpiComm_),
+BorderedSymmetricMatrix::BorderedSymmetricMatrix(std::shared_ptr<DistributedSymmetricMatrix> inner_matrix_, std::unique_ptr<StripMatrix> border_vertical_,
+   std::unique_ptr<SymmetricMatrix> top_left_block_, MPI_Comm mpiComm_)
+      : inner_matrix(std::move(inner_matrix_)), border_vertical(std::move(border_vertical_)), top_left_block(std::move(top_left_block_)), mpiComm(mpiComm_),
       iAmDistrib(mpiComm == MPI_COMM_NULL) {
    assert(inner_matrix);
    assert(border_vertical);
@@ -37,12 +38,6 @@ BorderedSymmetricMatrix::BorderedSymmetricMatrix(DistributedSymmetricMatrix* inn
 #endif
 }
 
-BorderedSymmetricMatrix::~BorderedSymmetricMatrix() {
-   delete inner_matrix;
-   delete border_vertical;
-   delete top_left_block;
-}
-
 int BorderedSymmetricMatrix::is_a(int type) const {
    return (type == kBorderedSymMatrix || type == kSymMatrix || type == kBorderedMatrix);
 }
@@ -60,14 +55,14 @@ void BorderedSymmetricMatrix::mult(double beta, Vector<double>& y_in, double alp
    assert(!y.last);
 
    top_left_block->mult(beta, *y.first, alpha, *x.first);
-   border_vertical->transMult(1.0, *y.first, alpha, *x.children[0]);
+   border_vertical->transpose_mult(1.0, *y.first, alpha, *x.children[0]);
 
    border_vertical->mult(beta, *y.children[0], alpha, *x.first);
    inner_matrix->mult(1.0, *y.children[0], alpha, *x.children[0]);
 }
 
 /** y = beta * y + alpha * this^T * x */
-void BorderedSymmetricMatrix::transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const {
+void BorderedSymmetricMatrix::transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const {
    this->mult(beta, y, alpha, x);
 }
 

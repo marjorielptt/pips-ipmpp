@@ -1,73 +1,81 @@
+#include <PIPSIPMppSolver.hpp>
 #include "FilterLineSearch.hpp"
 #include "FilterStrategy.hpp"
-#include "Problem.h"
+#include "Problem.hpp"
 #include "Residuals.h"
 #include "Variables.h"
+#include "PIPSIPMppOptions.h"
 
-FilterLineSearch::FilterLineSearch(FilterStrategyParameters& filter_strategy_parameters, FilterParameters& filter_parameters, int max_iterations,
-      double backtracking_ratio, double min_step_length) : filter_strategy(FilterStrategy(filter_strategy_parameters, filter_parameters)),
-      backtracking_ratio(backtracking_ratio), min_step_length(min_step_length), max_iterations(max_iterations) {
-}
+extern int print_level;
 
-FilterLineSearch::FilterLineSearch(int max_iterations, double backtracking_ratio, double min_step_length) :
-filter_strategy(FilterStrategy()), backtracking_ratio(backtracking_ratio), min_step_length(min_step_length), max_iterations(max_iterations) {
+FilterLineSearch::FilterLineSearch(DistributedFactory& factory, Problem& problem, double dnorm, InteriorPointMethodType interior_point_method_type,
+      const Scaler* scaler) :
+      filter_strategy(FilterStrategy()),
+      interior_point_method(MehrotraFactory::create(factory, problem, dnorm, interior_point_method_type, scaler)),
+      verbose{PIPS_MPIgetRank() == 0 && pipsipmpp_options::get_bool_parameter("FILTER_VERBOSE")} {
 }
 
 void FilterLineSearch::initialize(Residuals& initial_residuals) {
    /* set the filter upper bound */
    this->filter_strategy.initialize(initial_residuals);
-   return;
 }
 
-double FilterLineSearch::predicted_reduction(Problem& problem, Variables& direction, Variables& trial_iterate, double step_length) {
-   // compute the directional derivative,
-   double directional_derivative = trial_iterate.mu(); //problem.directionalDerivative(direction, mu);
-   std::cout << "Directional derivative = " << directional_derivative << "\n";
-
-   // scale it with the step length and return the (positive) predicted reduction
-   return -step_length * directional_derivative;
+void FilterLineSearch::register_observer(AbstractLinearSystem* linear_system) {
+   this->interior_point_method->register_observer(linear_system);
 }
 
-void FilterLineSearch::compute_acceptable_iterate(Problem& problem, Variables& current_iterate, Variables& direction, Residuals& current_residuals,
-      double primal_step_length, double dual_step_length) {
-   bool is_accepted = false;
-   this->number_iterations = 0;
-
-   while (!this->termination_(is_accepted)) {
-      this->number_iterations++;
-      // compute the trial iterate
-      Variables trial_iterate(current_iterate);
-      trial_iterate.saxpy_pd(&direction, primal_step_length, dual_step_length);
-
-      // evaluate the residuals at the trial iterate
-      Residuals trial_residuals(current_residuals);
-      trial_residuals.evaluate(problem, trial_iterate);
-      trial_residuals.recompute_residual_norm();
-
-      double predicted_reduction = this->predicted_reduction(problem, direction, trial_iterate, primal_step_length);
-
-      /* check whether the trial step is accepted */
-      is_accepted = this->filter_strategy.check_acceptance(current_iterate, current_residuals, trial_iterate, trial_residuals, predicted_reduction,
-            primal_step_length);
-      // if the trial iterate was accepted, current_iterate was overwritten
-      if (is_accepted) {
-         current_iterate.copy(&trial_iterate);
-      }
-      else {
-         /* decrease the step length */
-         primal_step_length *= this->backtracking_ratio;
-         dual_step_length *= this->backtracking_ratio;
-         std::cout << "Trial iterate rejected, decreasing the step length to " << primal_step_length << ", " << dual_step_length << "\n";
-      }
+void FilterLineSearch::compute_acceptable_iterate(Problem& problem, Variables& current_iterate, Residuals& current_residuals, Variables& step,
+      AbstractLinearSystem& linear_system, int iteration) {
+   double mu = current_iterate.mu();
+   // compute the predictor direction
+   if (print_level >= 10) {
+      this->print_statistics(problem, current_iterate, current_residuals, iteration, mu, TerminationStatus::NOT_FINISHED, 0);
    }
-   if (!is_accepted) {
-      std::cout << "Enter restoration phase (not implemented yet)\n";
-      assert(false);
+   bool small_corr = this->interior_point_method->compute_predictor_step(current_iterate, current_residuals, step, linear_system, iteration);
+   // compute the correctors
+   if (print_level >= 10) {
+      this->print_statistics(problem, current_iterate, current_residuals, iteration, mu, TerminationStatus::NOT_FINISHED, 2);
    }
-   return;
+   this->interior_point_method->compute_corrector_step(problem, current_iterate, current_residuals, step, linear_system, iteration, small_corr);
+   this->interior_point_method->take_step(current_iterate, step, 1.);
+
+//   bool is_accepted = false;
+//   this->number_iterations = 0;
+//   double step_length = 1.;
+//   while (!this->termination(is_accepted)) {
+//      this->number_iterations++;
+//      if (verbose) std::cout << "Line search current step length: " << step_length << "\n";
+//      // compute the trial iterate
+//      std::unique_ptr<Variables> trial_iterate = current_iterate.clone_full();
+//      auto [primal_length, dual_length] = this->interior_point_method->get_step_lengths();
+//      this->interior_point_method->take_step(*trial_iterate, step, step_length*primal_length);
+//
+//      // evaluate the residuals at the trial iterate
+//      std::unique_ptr<Residuals> trial_residuals = current_residuals.clone_full();
+//      trial_residuals->evaluate(problem, *trial_iterate);
+//      trial_residuals->compute_residual_norm();
+//
+//      const double predicted_reduction = PIPSIPMppSolver::predicted_reduction(problem, current_iterate, step, trial_iterate->mu(), step_length);
+//      if (verbose) std::cout << "Predicted reduction: " << predicted_reduction << "\n";
+//
+//      /* check whether the trial step is accepted */
+//      is_accepted = this->filter_strategy.check_acceptance(current_residuals, *trial_residuals, predicted_reduction);
+//      if (is_accepted) {
+//         // if the trial iterate was accepted, overwrite current_iterate
+//         current_iterate.copy(*trial_iterate);
+//      }
+//      else {
+//         // decrease the step length
+//         step_length *= this->backtracking_ratio;
+//         if (verbose) std::cout << "LS trial iterate rejected\n";
+//      }
+//   }
+//   if (!is_accepted) {
+//      assert(false && "Enter restoration phase (not implemented yet)");
+//   }
 }
 
-bool FilterLineSearch::termination_(bool is_accepted) {
+bool FilterLineSearch::termination(bool is_accepted) const {
    if (is_accepted) {
       return true;
    }
@@ -75,4 +83,9 @@ bool FilterLineSearch::termination_(bool is_accepted) {
       return true;
    }
    return false;
+}
+
+void FilterLineSearch::print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals, int i, double mu,
+      TerminationStatus stop_code, int level) {
+   this->interior_point_method->print_statistics(problem, iterate, residuals, i, mu, stop_code, level);
 }

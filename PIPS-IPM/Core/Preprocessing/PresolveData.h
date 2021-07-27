@@ -8,7 +8,7 @@
 #ifndef PIPS_IPM_CORE_QPPREPROCESS_PRESOLVEDATA_H_
 #define PIPS_IPM_CORE_QPPREPROCESS_PRESOLVEDATA_H_
 
-#include "DistributedQP.hpp"
+#include "DistributedProblem.hpp"
 #include "StochPostsolver.h"
 #include "SparseStorageDynamic.h"
 #include "SystemType.h"
@@ -21,7 +21,7 @@
 
 class PresolveData {
 private:
-   DistributedQP* presProb;
+   DistributedProblem* presProb;
 
    StochPostsolver* const postsolver;
 
@@ -46,9 +46,9 @@ private:
 
    /* size of non-zero changes array = #linking rows A + #linking rows C + # linking variables */
    std::vector<int> array_nnz_chgs;
-   std::unique_ptr<SimpleVector<int>> nnzs_row_A_chgs{};
-   std::unique_ptr<SimpleVector<int>> nnzs_row_C_chgs{};
-   std::unique_ptr<SimpleVector<int>> nnzs_col_chgs{};
+   std::unique_ptr<DenseVector<int>> nnzs_row_A_chgs{};
+   std::unique_ptr<DenseVector<int>> nnzs_row_C_chgs{};
+   std::unique_ptr<DenseVector<int>> nnzs_col_chgs{};
 
    /* In the constructor all unbounded entries will be counted.
     * Unbounded entries mean variables with non-zero multiplier that are unbounded in either upper or lower direction.
@@ -70,21 +70,21 @@ private:
 
    /// changes in boundedness and activities of linking rows get stored and synchronized
    std::vector<double> array_act_chgs;
-   std::unique_ptr<SimpleVector<double>> actmax_eq_chgs{};
-   std::unique_ptr<SimpleVector<double>> actmin_eq_chgs{};
-   std::unique_ptr<SimpleVector<double>> actmax_ineq_chgs{};
-   std::unique_ptr<SimpleVector<double>> actmin_ineq_chgs{};
+   std::unique_ptr<DenseVector<double>> actmax_eq_chgs{};
+   std::unique_ptr<DenseVector<double>> actmin_eq_chgs{};
+   std::unique_ptr<DenseVector<double>> actmax_ineq_chgs{};
+   std::unique_ptr<DenseVector<double>> actmin_ineq_chgs{};
 
    std::vector<int> array_act_unbounded_chgs;
-   std::unique_ptr<SimpleVector<int>> actmax_eq_ubndd_chgs{};
-   std::unique_ptr<SimpleVector<int>> actmin_eq_ubndd_chgs{};
-   std::unique_ptr<SimpleVector<int>> actmax_ineq_ubndd_chgs{};
-   std::unique_ptr<SimpleVector<int>> actmin_ineq_ubndd_chgs{};
+   std::unique_ptr<DenseVector<int>> actmax_eq_ubndd_chgs{};
+   std::unique_ptr<DenseVector<int>> actmin_eq_ubndd_chgs{};
+   std::unique_ptr<DenseVector<int>> actmax_ineq_ubndd_chgs{};
+   std::unique_ptr<DenseVector<int>> actmin_ineq_ubndd_chgs{};
 
    /* handling changes in bounds */
    std::vector<double> array_bound_chgs;
-   std::unique_ptr<SimpleVector<double>> bound_chgs_A{};
-   std::unique_ptr<SimpleVector<double>> bound_chgs_C{};
+   std::unique_ptr<DenseVector<double>> bound_chgs_A{};
+   std::unique_ptr<DenseVector<double>> bound_chgs_C{};
 
    /* storing so far found singleton rows and columns */
    std::queue<INDEX> singleton_rows;
@@ -109,7 +109,7 @@ private:
    // objective offset created by presolving
    double objOffset{0.0};
    double obj_offset_chgs{0.0};
-   std::unique_ptr<SimpleVector<double>> objective_vec_chgs{};
+   std::unique_ptr<DenseVector<double>> objective_vec_chgs{};
 
    // store free variables which bounds are only implied by bound tightening to remove bounds later again
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_system{};
@@ -131,42 +131,43 @@ private:
 
 public :
 
-   PresolveData(const DistributedQP& sorigprob, StochPostsolver* postsolver);
+   PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
 
-   const DistributedQP& getPresProb() const { return *presProb; };
+   [[nodiscard]] const DistributedProblem& getPresProb() const { return *presProb; };
 
-   double getObjOffset() const { return objOffset; };
-   int getNChildren() const { return nChildren; };
+   [[nodiscard]] double getObjOffset() const { return objOffset; };
+   [[nodiscard]] int getNChildren() const { return nChildren; };
 
    void getRowActivities(const INDEX& row, double& max_act, double& min_act, int& max_ubndd, int& min_ubndd) const;
-   std::pair<double,double> getRowBounds(const INDEX& row) const;
-   std::pair<double,double> getColBounds(const INDEX& col) const;
+   [[nodiscard]] std::pair<double,double> getRowBounds(const INDEX& row) const;
+   [[nodiscard]] std::pair<double,double> getColBounds(const INDEX& col) const;
 
 
-   double getRowCoeff(const INDEX& row, const INDEX& col) const;
+   [[nodiscard]] double getRowCoeff(const INDEX& row, const INDEX& col) const;
 
-   const DistributedVector<int>& getNnzsRow(SystemType system_type) const { return (system_type == EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
-   const DistributedVector<int>& getNnzsRowA() const { return *nnzs_row_A; }; // todo maybe this is a problem - these counters might not be up to date
-   const DistributedVector<int>& getNnzsRowC() const { return *nnzs_row_C; };
-   const DistributedVector<int>& getNnzsCol() const { return *nnzs_col; };
+   [[nodiscard]] const DistributedVector<int>& getNnzsRow(SystemType system_type) const { return (system_type == EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
+   [[nodiscard]] const DistributedVector<int>& getNnzsRowA() const { return *nnzs_row_A; }; // todo maybe this is a problem - these counters might not be up to date
+   [[nodiscard]] const DistributedVector<int>& getNnzsRowC() const { return *nnzs_row_C; };
+   [[nodiscard]] const DistributedVector<int>& getNnzsCol() const { return *nnzs_col; };
 
-   int getNnzsRow(const INDEX& row) const;
-   int getNnzsCol(const INDEX& col) const;
+   [[nodiscard]] int getNnzsRow(const INDEX& row) const;
+   [[nodiscard]] int getNnzsCol(const INDEX& col) const;
 
    std::queue<INDEX>& getSingletonRows() { return singleton_rows; };
    std::queue<INDEX>& getSingletonCols() { return singleton_cols; };
 
-   DistributedQP* finalize();
+   void delete_transposed();
+   DistributedProblem* finalize();
 
    /* reset originally free variables' bounds to +- inf iff their current bounds are still implied by the problem */
-   void resetOriginallyFreeVarsBounds(const DistributedQP& orig_prob);
+   void resetOriginallyFreeVarsBounds(const DistributedProblem& orig_prob);
 
    /* whether or not there is currently changes buffered that need synchronization among all procs */
    bool reductionsEmpty();
 
    /* checks activities, non-zeros and root node */
-   bool presolve_dataInSync() const;
+   [[nodiscard]] bool presolve_dataInSync() const;
 
    /// synchronizing the problem over all mpi processes if necessary
    // TODO : add a allreduceEverything method that simply calls all the others
@@ -177,8 +178,8 @@ public :
    void allreduceAndApplyObjVecChanges();
    void allreduceObjOffset();
 
-   bool wasColumnRemoved(const INDEX& col) const;
-   bool wasRowRemoved(const INDEX& row) const;
+   [[nodiscard]] bool wasColumnRemoved(const INDEX& col) const;
+   [[nodiscard]] bool wasRowRemoved(const INDEX& row) const;
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
@@ -214,6 +215,8 @@ public :
    void removeFreeColumnSingletonInequalityRowSynced(const INDEX& row, const INDEX& col, double coeff);
 
    void tightenRowBoundsParallelRow(const INDEX& row_tightened, const INDEX& row_tightening, double clow_new, double cupp_new, double factor);
+
+   void transfrom_ineqalities_to_equalities();
 
    /* call whenever a single entry has been deleted from the matrix */
    void deleteEntryAtIndex(const INDEX& row, const INDEX& col, int col_index);
@@ -272,11 +275,11 @@ private:
    void setUndefinedVarboundsTo(double value);
    void setUndefinedRowboundsTo(double value);
 
-   void addActivityOfBlock(const SparseStorageDynamic& matrix, SimpleVector<double>& min_partact, SimpleVector<int>& unbounded_min,
-         SimpleVector<double>& max_partact, SimpleVector<int>& unbounded_max, const SimpleVector<double>& xlow, const SimpleVector<double>& ixlow,
-         const SimpleVector<double>& xupp, const SimpleVector<double>& ixupp) const;
+   static void addActivityOfBlock(const SparseStorageDynamic& matrix, DenseVector<double>& min_partact, DenseVector<int>& unbounded_min,
+         DenseVector<double>& max_partact, DenseVector<int>& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
+         const DenseVector<double>& xupp, const DenseVector<double>& ixupp) ;
 
-   long resetOriginallyFreeVarsBounds(const SimpleVector<double>& ixlow_orig, const SimpleVector<double>& ixupp_orig, int node);
+   long resetOriginallyFreeVarsBounds(const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig, int node);
 
    void adjustMatrixRhsLhsBy(const INDEX& row, double value, bool at_root);
    /// methods for modifying the problem
@@ -301,7 +304,7 @@ private:
          DistributedVector<int>& actmax_eq_ubndd, DistributedVector<int>& actmin_eq_ubndd, DistributedVector<double>& actmax_ineq_part,
          DistributedVector<double>& actmin_ineq_part, DistributedVector<int>& actmax_ineq_ubndd, DistributedVector<int>& actmin_ineq_ubndd) const;
 
-   double computeLocalLinkingRowMinOrMaxActivity(const INDEX& row, bool upper) const;
+   [[nodiscard]] double computeLocalLinkingRowMinOrMaxActivity(const INDEX& row, bool upper) const;
    void computeRowMinOrMaxActivity(const INDEX& row, bool upper);
 
    void removeColumn(const INDEX& col, double fixation);
@@ -320,18 +323,31 @@ private:
    void changeNnzCounterColumn(const INDEX& col, int amount, bool at_root);
 
    /// methods for querying the problem in order to get certain structures etc.
-   DistributedMatrix& getSystemMatrix(SystemType system_type) const;
-   SparseMatrix* getSparseGenMatrix(const INDEX& row, const INDEX& col) const;
+   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const INDEX& row, const INDEX& col) const;
 
    void checkBoundsInfeasible(const INDEX& col, double xlow_new, double xupp_new) const;
+
+   void transform_inequalities_into_equalities(int node);
+   void transform_inequalities_into_equalities(int node, bool linking);
+
+   void append_bounds_inequalities_to_equalities_transformation(int node, bool linking, int n_slack_variables);
+   void append_new_slacks_to_objective_vector(int node, int n_new_slack_variables);
+   void extend_q_matrix_by_new_variables(int node, int n_variables);
+   void adjust_nonzeros_after_inequalities_to_equalities_transformation(int node, bool linking, const DenseVector<int>& nonzero_pattern_slacks);
+   void transform_matrices_inequalities_into_equalities(int node, int n_new_slack_variables, const std::vector<int>& diagonal_for_identity);
+   void transform_linking_matrices_inequalities_into_equalities(int n_new_slack_variables, const std::vector<int>& diagonal_for_identity);
+   void extend_linking_variable_child_matrices_by(int n_new_slack_variables);
+   std::vector<int> get_slack_diagonal_for_inequality_equality_tranformation(int node, bool linking);
+
 public:
    void writeRowLocalToStreamDense(std::ostream& out, const INDEX& row) const;
    void printRowColStats() const;
-   int countEmptyRowsBDmat() const;
+   [[nodiscard]] int countEmptyRowsBDmat() const;
 
 private:
-   void writeMatrixRowToStreamDense(std::ostream& out, const SparseMatrix& mat, int node, int row, const SimpleVector<double>& ixupp,
-         const SimpleVector<double>& xupp, const SimpleVector<double>& ixlow, const SimpleVector<double>& xlow) const;
+   void writeMatrixRowToStreamDense(std::ostream& out, const SparseMatrix& mat, int node, int row, const DenseVector<double>& ixupp,
+         const DenseVector<double>& xupp, const DenseVector<double>& ixlow, const DenseVector<double>& xlow) const;
    void printVarBoundStatistics(std::ostream& out) const;
 };
 

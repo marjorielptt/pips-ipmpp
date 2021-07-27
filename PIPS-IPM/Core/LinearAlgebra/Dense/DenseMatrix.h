@@ -5,7 +5,6 @@
 #ifndef DENSEGENMATRIX_H
 #define DENSEGENMATRIX_H
 
-#include "AbstractMatrix.h"
 #include "DenseStorage.h"
 #include <memory>
 
@@ -40,6 +39,9 @@ public:
 
    void putZeros();
 
+   void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+   void sum_transform_columns(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+
    void getDiagonal(Vector<double>& vec) const override;
    void setToDiagonal(const Vector<double>& vec) override;
 
@@ -49,10 +51,10 @@ public:
    void putSparseTriple(const int irow[], int len, const int jcol[], const double A[], int& info) override;
 
    void mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
-   virtual void mult(double beta, double y[], int incy, double alpha, const double x[], int incx) const;
+   void mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const;
 
-   void transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
-   virtual void transMult(double beta, double y[], int incy, double alpha, const double x[], int incx) const;
+   void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   virtual void transpose_mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const;
 
    void matTransDMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert(false && "not implemented"); };
    void matTransDinvMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert(false && "not implemented"); };
@@ -68,8 +70,8 @@ public:
    [[nodiscard]] double inf_norm() const override;
    [[nodiscard]] double abminnormNonZero(double tol) const override;
 
-   void writeToStream(std::ostream& out) const override;
-   void writeToStreamDense(std::ostream& out) const override;
+   void write_to_stream(std::ostream& out) const override;
+   void write_to_streamDense(std::ostream& out) const override;
 
    void atPutDiagonal(int idiag, const Vector<double>& v) override;
    void atAddDiagonal(int idiag, const Vector<double>& v) override;
@@ -92,7 +94,7 @@ public:
    /* compute beta * res += alpha * this * mat where mat gets multiplied to the submatrix
     * starting at mul_start and the results gets added starting at res_start */
    void multMatAt(int row_start, int row_end, int col_offset_this, double beta, int row_start_res, int col_offset_result, DenseMatrix& res,
-         double alpha, /* const */ SparseMatrix& mat) const;
+         double alpha, const SparseMatrix& mat) const;
 
    /* adds mat to this starting at row_0 col_0 */
    void addMatAt(const SparseMatrix& mat, int mat_row_start, int mat_row_end, int this_row_0, int this_col_0);

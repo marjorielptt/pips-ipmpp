@@ -67,8 +67,7 @@ void SCsparsifier::decreaseDiagDomBound(bool& success) {
 
 void SCsparsifier::increaseDiagDomBound(bool& success) {
    if (diagDomBoundsPosition > 0) {
-      int myRank;
-      MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
+      const int myRank = PIPS_MPIgetRank(mpiComm);
 
       diagDomBoundsPosition--;
       diagDomBound = diagDomBounds[diagDomBoundsPosition];
@@ -86,14 +85,10 @@ void SCsparsifier::increaseDiagDomBound(bool& success) {
 
 void SCsparsifier::updateStats() {
 #ifdef SCSPARSIFIER_SAVE_STATS
-   int myRank;
-   MPI_Comm_rank(mpiComm, &myRank);
+   const int myRank = PIPS_MPIgetRank(mpiComm);
 
-   int nEntriesAll;
-   int nDeletedAll;
-
-   MPI_Allreduce(&(nEntriesLocal), &nEntriesAll, 1, MPI_INT, MPI_SUM, mpiComm);
-   MPI_Allreduce(&(nDeletedLocal), &nDeletedAll, 1, MPI_INT, MPI_SUM, mpiComm);
+   const int nEntriesAll = PIPS_MPIgetSum(nEntriesLocal, mpiComm);
+   const int nDeletedAll = PIPS_MPIgetSum(nDeletedLocal, mpiComm);
 
    const double ratio = double(nDeletedAll) / double(nEntriesAll);
 
@@ -111,7 +106,7 @@ void SCsparsifier::updateStats() {
 #endif
 }
 
-void SCsparsifier::unmarkDominatedSCdistLocals(const DistributedQP& prob, SparseSymmetricMatrix& sc) {
+void SCsparsifier::unmarkDominatedSCdistLocals(const DistributedProblem& prob, SparseSymmetricMatrix& sc) {
    const std::vector<bool>& rowIsMyLocal = prob.getSCrowMarkerMyLocal();
 
    const int* const krowM = sc.krowM();
@@ -146,7 +141,6 @@ void SCsparsifier::unmarkDominatedSCdistLocals(const DistributedQP& prob, Sparse
             if ((absM < epsilonZero && col != r) || (absM < diag[r] && absM < diag[col])) {
                assert(col != r);
                jcolM[j] = -jcolM[j] - 1;
-
 #ifdef SCSPARSIFIER_SAVE_STATS
                if (isNonzero)
                   nDeletedLocal++;
@@ -193,12 +187,12 @@ void SCsparsifier::resetSCdistEntries(SparseSymmetricMatrix& sc) const {
       if (jcolM[i] < 0)
          jcolM[i] = -jcolM[i] - 1;
 
-   assert(sc.getStorageRef().isValid());
+   assert(sc.getStorage().isValid());
 }
 
 
-void SCsparsifier::getSparsifiedSC_fortran(const DistributedQP& prob, SparseSymmetricMatrix& sc) {
-   assert(!sc.getStorageRef().fortranIndexed());
+void SCsparsifier::getSparsifiedSC_fortran(const DistributedProblem& prob, SparseSymmetricMatrix& sc) {
+   assert(!sc.getStorage().fortranIndexed());
 
    int* const krowM = sc.krowM();
    int* const jcolM = sc.jcolM();
@@ -263,9 +257,9 @@ void SCsparsifier::getSparsifiedSC_fortran(const DistributedQP& prob, SparseSymm
       krowM[r + 1] = nnznew + 1;
    }
 
-   sc.getStorageRef().len = nnznew;
+   sc.getStorage().len = nnznew;
 
-   sc.getStorageRef().set2FortranIndexed();
+   sc.getStorage().set2FortranIndexed();
 }
 
 
@@ -315,7 +309,7 @@ void SCsparsifier::updateDiagDomBound() {
 }
 
 
-std::vector<double> SCsparsifier::getDomDiagDist(const DistributedQP& prob, SparseSymmetricMatrix& sc, bool isLeaf) const {
+std::vector<double> SCsparsifier::getDomDiagDist(const DistributedProblem& prob, SparseSymmetricMatrix& sc, bool isLeaf) const {
    int* const krowM = sc.krowM();
    double* const M = sc.M();
    const int sizeSC = sc.size();
@@ -336,12 +330,12 @@ std::vector<double> SCsparsifier::getDomDiagDist(const DistributedQP& prob, Spar
       diag[r] = M[krowM[r]];
    }
 
-   MPI_Allreduce(MPI_IN_PLACE, &diag[0], sizeSC, MPI_DOUBLE, MPI_SUM, mpiComm);
+   PIPS_MPIsumArrayInPlace(diag, mpiComm);
 
    const double diagDomBound = isLeaf ? getDiagDomBoundLeaf() : getDiagDomBound();
 
-   for (size_t i = 0; i < diag.size(); ++i)
-      diag[i] = fabs(diag[i]) * diagDomBound;
+   for (double & i : diag)
+      i = fabs(i) * diagDomBound;
 
    return diag;
 }

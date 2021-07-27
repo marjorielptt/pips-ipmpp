@@ -11,7 +11,7 @@
 #include <cmath>
 #include <vector>
 
-StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedQP& origProb) : StochPresolverBase(presolve_data,
+StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(presolve_data,
       origProb), limit_min_mat_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY")),
       limit_max_matrix_entry_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT")),
       limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")),
@@ -134,7 +134,7 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
 
    int n_removed_rows = 0;
 
-   const SimpleVector<int>& nnzs = !linking ? *currNnzRow : *currNnzRowLink;
+   const DenseVector<int>& nnzs = !linking ? *currNnzRow : *currNnzRowLink;
 
    for (int row_index = 0; row_index < nnzs.length(); ++row_index) {
 
@@ -206,8 +206,8 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
  * be in a consistent state.
  */
 int StochPresolverModelCleanup::removeTinyEntriesFromSystem(SystemType system_type) {
-   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().A)).children.size() == (size_t) nChildren);
-   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().C)).children.size() == (size_t) nChildren);
+   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian)).children.size() == (size_t) nChildren);
+   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children.size() == (size_t) nChildren);
 
    int n_elims = 0;
 
@@ -253,11 +253,11 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
 
    const SparseStorageDynamic* mat = nullptr;
 
-   const SimpleVector<double>* x_lower = nullptr;
-   const SimpleVector<double>* x_lower_idx = nullptr;
-   const SimpleVector<double>* x_upper = nullptr;
-   const SimpleVector<double>* x_upper_idx = nullptr;
-   const SimpleVector<int>* nnzRow = nullptr;
+   const DenseVector<double>* x_lower = nullptr;
+   const DenseVector<double>* x_lower_idx = nullptr;
+   const DenseVector<double>* x_upper = nullptr;
+   const DenseVector<double>* x_upper_idx = nullptr;
+   const DenseVector<int>* nnzRow = nullptr;
 
    /* set matrix */
    if (block_type == B_MAT) {
@@ -376,12 +376,12 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
 
       updatePointersForCurrentNode(node, EQUALITY_SYSTEM);
 
-      const SimpleVector<double>& g = (node == -1) ? *currgParent : *currgChild;
-      const SimpleVector<double>& ixupp = (node == -1) ? *currIxuppParent : *currIxuppChild;
-      const SimpleVector<double>& ixlow = (node == -1) ? *currIxlowParent : *currIxlowChild;
-      const SimpleVector<double>& xupp = (node == -1) ? *currxuppParent : *currxuppChild;
-      const SimpleVector<double>& xlow = (node == -1) ? *currxlowParent : *currxlowChild;
-      const SimpleVector<int>& nnzs_col = (node == -1) ? *currNnzColParent : *currNnzColChild;
+      const DenseVector<double>& g = (node == -1) ? *currgParent : *currgChild;
+      const DenseVector<double>& ixupp = (node == -1) ? *currIxuppParent : *currIxuppChild;
+      const DenseVector<double>& ixlow = (node == -1) ? *currIxlowParent : *currIxlowChild;
+      const DenseVector<double>& xupp = (node == -1) ? *currxuppParent : *currxuppChild;
+      const DenseVector<double>& xlow = (node == -1) ? *currxlowParent : *currxlowChild;
+      const DenseVector<int>& nnzs_col = (node == -1) ? *currNnzColParent : *currNnzColChild;
 
       for (int col_index = 0; col_index < nnzs_col.length(); ++col_index) {
          const INDEX col(COL, node, col_index);

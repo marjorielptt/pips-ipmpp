@@ -9,11 +9,8 @@
 #define PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_
 
 #include "Options.h"
-#include "pipsport.h"
 
-#include <cassert>
 #include <vector>
-#include <ostream>
 
 /**
  * The getInstanceMethod must be specified in this BaseClass.
@@ -29,8 +26,8 @@ enum SolverTypeDense {
    SOLVER_DENSE_SYM_INDEF = 0, SOLVER_DENSE_SYM_INDEF_SADDLE_POINT = 1, SOLVER_DENSE_SYM_PSD = 2
 };
 
-std::ostream& operator<<(std::ostream& os, const SolverType solver);
-std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver);
+std::ostream& operator<<(std::ostream& os, SolverType solver);
+std::ostream& operator<<(std::ostream& os, SolverTypeDense solver);
 
 
 namespace pipsipmpp_options {
@@ -70,7 +67,7 @@ namespace pipsipmpp_options {
 
       static void setHierarchical();
       void setDefaults() override;
-      void setPresolveDefaults();
+      static void setPresolveDefaults();
       PIPSIPMppOptions();
 
       ~PIPSIPMppOptions() override = default;

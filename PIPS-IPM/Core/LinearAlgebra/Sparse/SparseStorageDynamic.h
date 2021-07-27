@@ -8,9 +8,9 @@
 #ifndef PIPS_IPM_CORE_SPARSELINEARALGEBRA_SPARSESTORAGEDYNAMIC_H_
 #define PIPS_IPM_CORE_SPARSELINEARALGEBRA_SPARSESTORAGEDYNAMIC_H_
 
-#include "pipsport.h"
-#include "AbstractMatrix.h"
+#include "../Abstract/AbstractMatrix.h"
 #include "SparseStorage.h"
+
 #include <vector>
 
 typedef struct {
@@ -44,9 +44,11 @@ private:
 
    /* doubles the size of rowptr */
    void extendStorageRows();
+   void extend_at_end_by_n_rows(int n_rows);
 
    /* compresses storage and doubles size of the col entry storage */
    void extendStorageValues();
+   void extend_at_end_by_n_values(int n_values);
 
    /* shifts all rows such that every row is again row + spareRatio length */
    void rebuildSpareStructure(int guaranteed_spare = 0);
@@ -101,6 +103,11 @@ public:
    void clearRow(int row);
    void clearCol(int col);
 
+   void clear_matrix();
+   void append_matrix_rows(const SparseStorageDynamic& other);
+   void append_empty_columns(int n_columns);
+   void append_empty_rows(int n_rows);
+   void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
    void appendRow(const SparseStorageDynamic& storage, int row);
 
    double rowTimesVec(const double* vec, int length, int row) const;
@@ -109,19 +116,22 @@ public:
 
    void scaleRow(int row, double factor);
 
+
+   void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+
    void addNnzPerRow(int* vec) const { addNnzPerRow(vec, 0, m); };
    void addNnzPerRow(int* vec, int begin_rows, int end_rows) const;
 
-   void writeToStreamDense(std::ostream& out) const;
-   void writeToStreamDenseRow(std::ostream& out, int rowidx) const;
+   void write_to_streamDense(std::ostream& out) const;
+   void write_to_streamDenseRow(std::ostream& out, int rowidx) const;
 
    void restoreOrder();
 
    [[nodiscard]] double inf_norm() const override;
    [[nodiscard]] double abminnormNonZero(double tol) const override;
 
-   [[nodiscard]] SparseStorage* getStaticStorage(const int* rowNnz, const int* colNnz) const;
-   [[nodiscard]] SparseStorageDynamic* getTranspose() const;
+   [[nodiscard]] std::unique_ptr<SparseStorage> getStaticStorage(const int* rowNnz, const int* colNnz) const;
+   [[nodiscard]] std::unique_ptr<SparseStorageDynamic> getTranspose() const;
 
    void getRowMaxVec(const double* colScaleVec, double* vec) const;
    void getRowMinMaxVec(bool getMin, const double* colScaleVec, double* vec) const;

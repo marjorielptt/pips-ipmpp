@@ -1,8 +1,5 @@
 #include "CGSolver.h"
-#include "SimpleVector.h"
-#include "pipsport.h"
-
-#include <math.h>
+#include "DenseVector.hpp"
 
 extern int print_level;
 
@@ -13,57 +10,37 @@ CGSolver::CGSolver(MatTimesVec* A, MatTimesVec* M1, MatTimesVec* M2) : DoubleIte
    maxit = 10;
    iter = -1;
    flag = -1;
-   tmpVec1 = tmpVec2 = tmpVec3 = tmpVec4 = tmpVec5 = tmpVec6 = nullptr;
    //firstSolve = 1;
 };
 
-CGSolver::~CGSolver() {
-   if (tmpVec1)
-      delete[] tmpVec1;
-   if (tmpVec2)
-      delete[] tmpVec2;
-   if (tmpVec3)
-      delete[] tmpVec3;
-   if (tmpVec4)
-      delete[] tmpVec4;
-   if (tmpVec5)
-      delete[] tmpVec5;
-   if (tmpVec6)
-      delete[] tmpVec6;
-}
-
 void CGSolver::solve(Vector<double>& rhs_) {
-   SimpleVector<double>& b = dynamic_cast<SimpleVector<double>&>(rhs_);
+   auto& b = dynamic_cast<DenseVector<double>&>(rhs_);
    int n = b.length();
 
    int flag, imin;
    int stag, maxmsteps, maxstagsteps, moresteps;
-   double normr, normr_act, normrmin;
+   double normrmin;
    double alpha, beta, rho, rho1, pq;
    int iter;
 
-   double n2b = b.twonorm();
+   double n2b = b.two_norm();
    double tolb = n2b * tol;
 
-   if (tmpVec1 == nullptr)
-      tmpVec1 = new double[n];
-   if (tmpVec2 == nullptr)
-      tmpVec2 = new double[n];
-   if (tmpVec3 == nullptr)
-      tmpVec3 = new double[n];
-   if (tmpVec4 == nullptr)
-      tmpVec4 = new double[n];
-   if (tmpVec5 == nullptr)
-      tmpVec5 = new double[n];
-   if (tmpVec6 == nullptr)
-      tmpVec6 = new double[n];
+   if (tmpVec1.size() < static_cast<size_t>(n)) {
+      tmpVec1.resize(n);
+      tmpVec2.resize(n);
+      tmpVec3.resize(n);
+      tmpVec4.resize(n);
+      tmpVec5.resize(n);
+      tmpVec6.resize(n);
+   }
 
-   SimpleVector<double> x(tmpVec1, n);      //iterate
-   SimpleVector<double> r(tmpVec2, n);      //residual
-   SimpleVector<double> xmin(tmpVec3, n);   //minimal residual iterate
-   SimpleVector<double> y(tmpVec4, n);      //work vectors
-   SimpleVector<double> z(tmpVec5, n);      //work vectors
-   SimpleVector<double> p(tmpVec6, n);
+   DenseVector<double> x(tmpVec1.data(), n);      //iterate
+   DenseVector<double> r(tmpVec2.data(), n);      //residual
+   DenseVector<double> xmin(tmpVec3.data(), n);   //minimal residual iterate
+   DenseVector<double> y(tmpVec4.data(), n);      //work vectors
+   DenseVector<double> z(tmpVec5.data(), n);      //work vectors
+   DenseVector<double> p(tmpVec6.data(), n);
    //if(firstSolve)
    //  //initial guess is 0, the previous found solution otherwise
    x.setToZero();
@@ -75,7 +52,8 @@ void CGSolver::solve(Vector<double>& rhs_) {
 
    r.copyFrom(b);
    applyA(1.0, r, -1.0, x);
-   normr = r.twonorm();
+   double normr = r.two_norm();
+   double normr_act = normr;
 
    maxit = n / 2 + 20;
    if (normr < tolb) {
@@ -87,7 +65,7 @@ void CGSolver::solve(Vector<double>& rhs_) {
    normrmin = normr;
    rho = 1.0;
    stag = 0;
-   maxmsteps = min(min(n / 50, 5), n - maxit);
+   maxmsteps = std::min(std::min(n / 50, 5), n - maxit);
    maxstagsteps = 2;
    moresteps = 0;
    iter = 0;
@@ -116,10 +94,10 @@ void CGSolver::solve(Vector<double>& rhs_) {
             break;
          }
          p.scale(beta);
-         p.axpy(1.0, z); // p=z + beta*p
+         p.add(1.0, z); // p=z + beta*p
       }
 
-      SimpleVector<double>& q = y;
+      DenseVector<double>& q = y;
       applyA(0.0, q, 1.0, p); //q=A*p
       pq = p.dotProductWith(q);
       if (pq <= 0) {
@@ -129,15 +107,15 @@ void CGSolver::solve(Vector<double>& rhs_) {
       alpha = rho / pq;
 
       //check for stagnation
-      if (p.twonorm() * fabs(alpha) < EPS * x.twonorm())
+      if (p.two_norm() * fabs(alpha) < EPS * x.two_norm())
          stag++;
       else
          stag = 0;
 
       //---- updates ----
-      x.axpy(alpha, p);
-      r.axpy(-alpha, q);
-      normr = r.twonorm();
+      x.add(alpha, p);
+      r.add(-alpha, q);
+      normr = r.two_norm();
       normr_act = normr;
 
       //printf("stag=%d  maxstagsteps=%d moresteps=%d  normr=%g\n",
@@ -146,7 +124,7 @@ void CGSolver::solve(Vector<double>& rhs_) {
       if (normr <= tolb || stag >= maxstagsteps || moresteps) {
          r.copyFrom(b);
          applyA(1.0, r, -1.0, x);
-         normr_act = r.twonorm();
+         normr_act = r.two_norm();
 
          if (normr_act <= tolb) {
             flag = 0;
@@ -190,7 +168,7 @@ void CGSolver::solve(Vector<double>& rhs_) {
       double relres = normr_act / n2b;
       r.copyFrom(b);
       applyA(1.0, r, -1.0, xmin);
-      normr = r.twonorm();
+      normr = r.two_norm();
       if (normr < normr_act) {
          x.copyFrom(xmin);
          iter = imin;
@@ -209,4 +187,3 @@ void CGSolver::solve(Vector<double>& rhs_) {
    }
    b.copyFrom(x);
 }
-

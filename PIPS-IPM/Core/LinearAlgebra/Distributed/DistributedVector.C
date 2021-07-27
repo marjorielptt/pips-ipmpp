@@ -1,6 +1,6 @@
 #include "DistributedVector.h"
 #include "DistributedTree.h"
-#include "DistributedQP.hpp"
+#include "DistributedProblem.hpp"
 #include <cassert>
 #include <cstring>
 #include <iostream>
@@ -10,8 +10,8 @@
 #include <memory>
 
 template<typename T>
-DistributedVector<T>::DistributedVector(Vector<T>* first, Vector<T>* last, MPI_Comm mpi_comm)
-      : first(first), last(last), mpiComm(mpi_comm), iAmDistrib(PIPS_MPIgetDistributed(mpiComm)),
+DistributedVector<T>::DistributedVector(std::unique_ptr<Vector<T>> first_in, std::unique_ptr<Vector<T>> last_in, MPI_Comm mpi_comm)
+      : first{std::move(first_in)}, last{std::move(last_in)}, mpiComm(mpi_comm), iAmDistrib(PIPS_MPIgetDistributed(mpiComm)),
       iAmSpecial(PIPS_MPIiAmSpecial(iAmDistrib, mpiComm)) {
    assert(first || last);
 
@@ -24,7 +24,7 @@ DistributedVector<T>::DistributedVector(Vector<T>* first, Vector<T>* last, MPI_C
 template<typename T>
 DistributedVector<T>::DistributedVector(int n_, MPI_Comm mpiComm_)
       : Vector<T>(n_), mpiComm(mpiComm_), iAmDistrib(PIPS_MPIgetDistributed(mpiComm)), iAmSpecial(PIPS_MPIiAmSpecial(iAmDistrib, mpiComm)) {
-   first = new SimpleVector<T>(n_);
+   first = std::make_unique<DenseVector<T>>(n_);
    last = nullptr;
 }
 
@@ -32,21 +32,21 @@ template<typename T>
 DistributedVector<T>::DistributedVector(int n_, int nl_, MPI_Comm mpiComm_)
       : mpiComm(mpiComm_), iAmDistrib(PIPS_MPIgetDistributed(mpiComm)), iAmSpecial(PIPS_MPIiAmSpecial(iAmDistrib, mpiComm)) {
    if (n_ >= 0) {
-      first = new SimpleVector<T>(n_);
+      first = std::make_unique<DenseVector<T>>(n_);
       this->n += n_;
    }
 
    if (nl_ >= 0) {
-      last = new SimpleVector<T>(nl_);
+      last = std::make_unique<DenseVector<T>>(nl_);
       this->n += nl_;
    }
 }
 
 template<typename T>
-void DistributedVector<T>::AddChild(DistributedVector<T>* child) {
+void DistributedVector<T>::AddChild(std::shared_ptr<DistributedVector<T>> child) {
    child->parent = this;
-   if (child->first->isKindOf(kStochVector))
-      dynamic_cast<DistributedVector<T>*>(child->first)->parent = this;
+   if (child->first && child->first->isKindOf(kStochVector))
+      dynamic_cast<DistributedVector<T>*>(child->first.get())->parent = this;
 
    children.push_back(child);
 
@@ -54,33 +54,36 @@ void DistributedVector<T>::AddChild(DistributedVector<T>* child) {
 }
 
 template<typename T>
-DistributedVector<T>::~DistributedVector() {
-   for (size_t it = 0; it < children.size(); it++)
-      delete children[it];
-
-   delete first;
-   delete last;
-}
-
-template<typename T>
 Vector<T>* DistributedVector<T>::clone() const {
    assert(first || last);
-   auto* clone = new DistributedVector<T>(first ? first->clone() : nullptr, last ? last->clone() : nullptr, mpiComm);
 
-   for (size_t it = 0; it < children.size(); it++)
-      clone->AddChild(dynamic_cast<DistributedVector<T>*>(children[it]->clone()));
+   std::unique_ptr<Vector<T>> clone_first{first ? first->clone() : nullptr};
+   std::unique_ptr<Vector<T>> clone_last{last ? last->clone() : nullptr};
+
+   auto* clone = new DistributedVector<T>(std::move(clone_first), std::move(clone_last), mpiComm);
+
+   for (size_t it = 0; it < children.size(); it++) {
+      std::shared_ptr<DistributedVector<T>> clone_child{dynamic_cast<DistributedVector<T>*>(children[it]->clone())};
+      clone->AddChild(std::move(clone_child));
+   }
 
    assert(this->n == clone->n);
    return clone;
 }
 
 template<typename T>
-Vector<T>* DistributedVector<T>::cloneFull() const {
+Vector<T>* DistributedVector<T>::clone_full() const {
    assert(first || last);
-   auto* clone = new DistributedVector<T>(first ? first->cloneFull() : nullptr, last ? last->cloneFull() : nullptr, mpiComm);
+   std::unique_ptr<Vector<T>> clone_first{first ? first->clone_full() : nullptr};
+   std::unique_ptr<Vector<T>> clone_last{last ? last->clone_full() : nullptr};
+   assert(clone_first || clone_last);
 
-   for (size_t it = 0; it < children.size(); it++)
-      clone->AddChild(dynamic_cast<DistributedVector<T>*>(children[it]->cloneFull()));
+   auto* clone = new DistributedVector<T>(std::move(clone_first), std::move(clone_last), mpiComm);
+
+   for (size_t it = 0; it < children.size(); it++) {
+      std::shared_ptr<DistributedVector<T>> clone_child{dynamic_cast<DistributedVector<T>*>(children[it]->clone_full())};
+      clone->AddChild(clone_child);
+   }
 
    assert(this->n == clone->n);
    return clone;
@@ -119,7 +122,7 @@ void DistributedVector<T>::jointCopyFrom(const Vector<T>& vx_, const Vector<T>& 
    }
    else {
       assert(first);
-      auto& sv = dynamic_cast<SimpleVector<T>&>(*this->first);
+      auto& sv = dynamic_cast<DenseVector<T>&>(*this->first);
 
       int n1 = 0;
       int n2 = 0;
@@ -129,7 +132,7 @@ void DistributedVector<T>::jointCopyFrom(const Vector<T>& vx_, const Vector<T>& 
       int n6 = 0;
 
       if (vx.first) {
-         const auto& svx = dynamic_cast<const SimpleVector<T>&>(*vx.first);
+         const auto& svx = dynamic_cast<const DenseVector<T>&>(*vx.first);
          n1 = svx.length();
          assert(n1 >= 0);
 
@@ -139,7 +142,7 @@ void DistributedVector<T>::jointCopyFrom(const Vector<T>& vx_, const Vector<T>& 
       }
 
       if (vy.first) {
-         const auto& svy = dynamic_cast<const SimpleVector<T>&>(*vy.first);
+         const auto& svy = dynamic_cast<const DenseVector<T>&>(*vy.first);
          n2 = svy.length();
          assert(n2 >= 0);
 
@@ -149,7 +152,7 @@ void DistributedVector<T>::jointCopyFrom(const Vector<T>& vx_, const Vector<T>& 
       }
 
       if (vz.first) {
-         const auto& svz = dynamic_cast<const SimpleVector<T>&>(*vz.first);
+         const auto& svz = dynamic_cast<const DenseVector<T>&>(*vz.first);
          n3 = svz.length();
          assert(n3 >= 0);
 
@@ -159,7 +162,7 @@ void DistributedVector<T>::jointCopyFrom(const Vector<T>& vx_, const Vector<T>& 
       }
 
       if (vx.last) {
-         const auto& svxl = dynamic_cast<const SimpleVector<T>&>(*vx.last);
+         const auto& svxl = dynamic_cast<const DenseVector<T>&>(*vx.last);
          n4 = svxl.length();
          assert(n4 >= 0);
 
@@ -169,7 +172,7 @@ void DistributedVector<T>::jointCopyFrom(const Vector<T>& vx_, const Vector<T>& 
       }
 
       if (vy.last) {
-         const auto& svyl = dynamic_cast<const SimpleVector<T>&>(*vy.last);
+         const auto& svyl = dynamic_cast<const DenseVector<T>&>(*vy.last);
          n5 = svyl.length();
          assert(n5 >= 0);
 
@@ -179,7 +182,7 @@ void DistributedVector<T>::jointCopyFrom(const Vector<T>& vx_, const Vector<T>& 
       }
 
       if (vz.last) {
-         const auto& svzl = dynamic_cast<const SimpleVector<T>&>(*vz.last);
+         const auto& svzl = dynamic_cast<const DenseVector<T>&>(*vz.last);
          n6 = svzl.length();
          assert(n6 >= 0);
 
@@ -214,7 +217,7 @@ void DistributedVector<T>::jointCopyTo(Vector<T>& vx_, Vector<T>& vy_, Vector<T>
    }
    else {
       assert(this->first);
-      const auto& sv = dynamic_cast<const SimpleVector<T>&>(*this->first);
+      const auto& sv = dynamic_cast<const DenseVector<T>&>(*this->first);
       int n1 = 0;
       int n2 = 0;
       int n3 = 0;
@@ -223,7 +226,7 @@ void DistributedVector<T>::jointCopyTo(Vector<T>& vx_, Vector<T>& vy_, Vector<T>
       int n6 = 0;
 
       if (vx.first) {
-         auto& svx = dynamic_cast<SimpleVector<T>&>(*vx.first);
+         auto& svx = dynamic_cast<DenseVector<T>&>(*vx.first);
          n1 = svx.length();
          assert(n1 >= 0);
 
@@ -233,7 +236,7 @@ void DistributedVector<T>::jointCopyTo(Vector<T>& vx_, Vector<T>& vy_, Vector<T>
       }
 
       if (vy.first) {
-         auto& svy = dynamic_cast<SimpleVector<T>&>(*vy.first);
+         auto& svy = dynamic_cast<DenseVector<T>&>(*vy.first);
          n2 = svy.length();
          assert(n2 >= 0);
 
@@ -243,7 +246,7 @@ void DistributedVector<T>::jointCopyTo(Vector<T>& vx_, Vector<T>& vy_, Vector<T>
       }
 
       if (vz.first) {
-         auto& svz = dynamic_cast<SimpleVector<T>&>(*vz.first);
+         auto& svz = dynamic_cast<DenseVector<T>&>(*vz.first);
          n3 = svz.length();
          assert(n3 >= 0);
 
@@ -253,7 +256,7 @@ void DistributedVector<T>::jointCopyTo(Vector<T>& vx_, Vector<T>& vy_, Vector<T>
       }
 
       if (vx.last) {
-         auto& svxl = dynamic_cast<SimpleVector<T>&>(*vx.last);
+         auto& svxl = dynamic_cast<DenseVector<T>&>(*vx.last);
          n4 = svxl.length();
          assert(n4 >= 0);
 
@@ -263,7 +266,7 @@ void DistributedVector<T>::jointCopyTo(Vector<T>& vx_, Vector<T>& vy_, Vector<T>
       }
 
       if (vy.last) {
-         auto& svyl = dynamic_cast<SimpleVector<T>&>(*vy.last);
+         auto& svyl = dynamic_cast<DenseVector<T>&>(*vy.last);
          n5 = svyl.length();
          assert(n5 >= 0);
 
@@ -273,7 +276,7 @@ void DistributedVector<T>::jointCopyTo(Vector<T>& vx_, Vector<T>& vy_, Vector<T>
       }
 
       if (vz.last) {
-         auto& svzl = dynamic_cast<SimpleVector<T>&>(*vz.last);
+         auto& svzl = dynamic_cast<DenseVector<T>&>(*vz.last);
          n6 = svzl.length();
          assert(n6 >= 0);
 
@@ -324,12 +327,12 @@ bool DistributedVector<T>::isZero() const {
    PIPS_MPIgetLogicAndInPlace(is_zero, mpiComm);
 
    if (first) {
-      const bool is_zero_tmp = dynamic_cast<SimpleVector<T>&>(*first).isZero();
+      const bool is_zero_tmp = dynamic_cast<DenseVector<T>&>(*first).isZero();
       is_zero = is_zero && is_zero_tmp;
    }
 
    if (last) {
-      const bool is_zero_tmp = dynamic_cast<SimpleVector<T>&>(*last).isZero();
+      const bool is_zero_tmp = dynamic_cast<DenseVector<T>&>(*last).isZero();
       is_zero = is_zero && is_zero_tmp;
    }
 
@@ -623,35 +626,30 @@ void DistributedVector<T>::absminNonZero(T& m, T zero_eps) const {
 
 
 template<typename T>
-T DistributedVector<T>::stepbound(const Vector<T>& v_, T maxStep) const {
+T DistributedVector<T>::fraction_to_boundary(const Vector<T>& v_, T fraction) const {
    const auto& v = dynamic_cast<const DistributedVector<T>&>(v_);
 
-   T step = 1.0;
-
+   T length = T{1};
    if (first) {
       assert(v.first);
-      T stepvec = first->stepbound(*v.first, maxStep);
-      if (stepvec < step)
-         step = stepvec;
+      length = std::min(length, first->fraction_to_boundary(*v.first, fraction));
    }
 
    if (last) {
       assert(v.last);
-      T stepl = last->stepbound(*v.last, maxStep);
-      if (stepl < step)
-         step = stepl;
+      length = std::min(length, last->fraction_to_boundary(*v.last, fraction));
    }
 
    //check tree compatibility
    assert(children.size() == v.children.size());
 
    for (size_t it = 0; it < children.size(); it++)
-      step = children[it]->stepbound(*v.children[it], step);
+      length = std::min(length, children[it]->fraction_to_boundary(*v.children[it], fraction));
 
    if (iAmDistrib)
-      PIPS_MPIgetMinInPlace(step, mpiComm);
+      PIPS_MPIgetMinInPlace(length, mpiComm);
 
-   return step;
+   return length;
 }
 
 template<typename T>
@@ -1061,7 +1059,7 @@ void DistributedVector<T>::scalarMult(T num) {
 }
 
 template<typename T>
-void DistributedVector<T>::writeToStream(std::ostream& out, int offset) const {
+void DistributedVector<T>::write_to_stream(std::ostream& out, int offset) const {
    const int my_rank = PIPS_MPIgetRank(mpiComm);
    const int world_size = PIPS_MPIgetSize(mpiComm);
 
@@ -1072,7 +1070,7 @@ void DistributedVector<T>::writeToStream(std::ostream& out, int offset) const {
       sout << "\t";
    sout << "--first--\n";
    if (first)
-      first->writeToStream(sout, offset + 1);
+      first->write_to_stream(sout, offset + 1);
    for (int i = 0; i < offset; ++i)
       sout << "\t";
    sout << "-------\n";
@@ -1083,7 +1081,7 @@ void DistributedVector<T>::writeToStream(std::ostream& out, int offset) const {
    }
 
    for (size_t it = 0; it < children.size(); it++)
-      children[it]->writeToStream(sout, offset + 1);
+      children[it]->write_to_stream(sout, offset + 1);
 
    const std::string my_row_part = sout.str();
    const std::string full_row = PIPS_MPIallgatherString(my_row_part, mpiComm);
@@ -1100,7 +1098,7 @@ void DistributedVector<T>::writeToStream(std::ostream& out, int offset) const {
       sout << "--last--\n";
 
       if (last)
-         last->writeToStream(sout, offset + 1);
+         last->write_to_stream(sout, offset + 1);
 
       for (int i = 0; i < offset; ++i)
          sout << "\t";
@@ -1118,16 +1116,16 @@ void DistributedVector<T>::pushAwayFromZero(double tol, double amount, const Vec
    const DistributedVector<T>* selects = select ? dynamic_cast<const DistributedVector<T>*>(select) : nullptr;
 
    if (first)
-      first->pushAwayFromZero(tol, amount, selects ? selects->first : nullptr);
+      first->pushAwayFromZero(tol, amount, selects ? selects->first.get() : nullptr);
 
    if (last)
-      last->pushAwayFromZero(tol, amount, selects ? selects->last : nullptr);
+      last->pushAwayFromZero(tol, amount, selects ? selects->last.get() : nullptr);
 
    if (selects)
       assert(children.size() == selects->children.size());
 
    for (size_t i = 0; i < this->children.size(); ++i)
-      this->children[i]->pushAwayFromZero(tol, amount, selects ? selects->children[i] : nullptr);
+      this->children[i]->pushAwayFromZero(tol, amount, selects ? selects->children[i].get() : nullptr);
 }
 
 template<typename T>
@@ -1138,19 +1136,19 @@ void DistributedVector<T>::getSumCountIfSmall(double tol, double& sum_small, int
       assert(children.size() == selects->children.size());
 
    for (size_t i = 0; i < children.size(); ++i)
-      this->children[i]->getSumCountIfSmall(tol, sum_small, n_close, selects ? selects->children[i] : nullptr);
+      this->children[i]->getSumCountIfSmall(tol, sum_small, n_close, selects ? selects->children[i].get() : nullptr);
 
    if (first && (iAmSpecial || first->isKindOf(kStochVector))) {
       if (selects)
          assert(selects->first);
 
-      first->getSumCountIfSmall(tol, sum_small, n_close, selects ? selects->first : nullptr);
+      first->getSumCountIfSmall(tol, sum_small, n_close, selects ? selects->first.get() : nullptr);
    }
 
    if (iAmSpecial && last) {
       if (selects)
          assert(selects->last);
-      last->getSumCountIfSmall(tol, sum_small, n_close, selects ? selects->last : nullptr);
+      last->getSumCountIfSmall(tol, sum_small, n_close, selects ? selects->last.get() : nullptr);
    }
 
    if (iAmDistrib && parent == nullptr) {
@@ -1159,21 +1157,9 @@ void DistributedVector<T>::getSumCountIfSmall(double tol, double& sum_small, int
    }
 }
 
-template<typename T>
-void DistributedVector<T>::writefToStream(std::ostream& out, const char format[]) const {
-   if (first)
-      first->writefToStream(out, format);
-
-   if (last)
-      last->writefToStream(out, format);
-
-   for (size_t it = 0; it < children.size(); it++)
-      children[it]->writefToStream(out, format);
-}
-
 /** this += alpha * x */
 template<typename T>
-void DistributedVector<T>::axpy(T alpha, const Vector<T>& x_) {
+void DistributedVector<T>::add(T alpha, const Vector<T>& x_) {
    const auto& x = dynamic_cast<const DistributedVector<T>&>(x_);
 
    if (alpha == 0.0)
@@ -1181,14 +1167,14 @@ void DistributedVector<T>::axpy(T alpha, const Vector<T>& x_) {
 
    if (first) {
       assert(x.first);
-      first->axpy(alpha, *x.first);
+      first->add(alpha, *x.first);
    }
    else
       assert(x.first == nullptr);
 
    if (last) {
       assert(x.last);
-      last->axpy(alpha, *x.last);
+      last->add(alpha, *x.last);
    }
    else
       assert(x.last == nullptr);
@@ -1196,19 +1182,19 @@ void DistributedVector<T>::axpy(T alpha, const Vector<T>& x_) {
    assert(x.children.size() == children.size());
 
    for (size_t it = 0; it < children.size(); ++it)
-      children[it]->axpy(alpha, *x.children[it]);
+      children[it]->add(alpha, *x.children[it]);
 }
 
 /** this += alpha * x * z */
 template<typename T>
-void DistributedVector<T>::axzpy(T alpha, const Vector<T>& x_, const Vector<T>& z_) {
+void DistributedVector<T>::add_product(T alpha, const Vector<T>& x_, const Vector<T>& z_) {
    const auto& x = dynamic_cast<const DistributedVector<T>&>(x_);
    const auto& z = dynamic_cast<const DistributedVector<T>&>(z_);
 
    if (first) {
       assert(x.first);
       assert(z.first);
-      first->axzpy(alpha, *x.first, *z.first);
+      first->add_product(alpha, *x.first, *z.first);
    }
    else {
       assert(x.first == nullptr);
@@ -1218,7 +1204,7 @@ void DistributedVector<T>::axzpy(T alpha, const Vector<T>& x_, const Vector<T>& 
    if (last) {
       assert(x.last);
       assert(z.last);
-      last->axzpy(alpha, *x.last, *z.last);
+      last->add_product(alpha, *x.last, *z.last);
    }
    else {
       assert(x.last == nullptr);
@@ -1229,19 +1215,19 @@ void DistributedVector<T>::axzpy(T alpha, const Vector<T>& x_, const Vector<T>& 
    assert(z.children.size() == children.size());
 
    for (size_t it = 0; it < children.size(); ++it)
-      children[it]->axzpy(alpha, *x.children[it], *z.children[it]);
+      children[it]->add_product(alpha, *x.children[it], *z.children[it]);
 }
 
 /** this += alpha * x / z */
 template<typename T>
-void DistributedVector<T>::axdzpy(T alpha, const Vector<T>& x_, const Vector<T>& z_) {
+void DistributedVector<T>::add_quotient(T alpha, const Vector<T>& x_, const Vector<T>& z_) {
    const auto& x = dynamic_cast<const DistributedVector<T>&>(x_);
    const auto& z = dynamic_cast<const DistributedVector<T>&>(z_);
 
    if (first) {
       assert(x.first);
       assert(z.first);
-      first->axdzpy(alpha, *x.first, *z.first);
+      first->add_quotient(alpha, *x.first, *z.first);
    }
    else {
       assert(x.first == nullptr);
@@ -1251,7 +1237,7 @@ void DistributedVector<T>::axdzpy(T alpha, const Vector<T>& x_, const Vector<T>&
    if (last) {
       assert(x.last);
       assert(z.last);
-      last->axdzpy(alpha, *x.last, *z.last);
+      last->add_quotient(alpha, *x.last, *z.last);
    }
    else {
       assert(x.last == nullptr);
@@ -1262,20 +1248,20 @@ void DistributedVector<T>::axdzpy(T alpha, const Vector<T>& x_, const Vector<T>&
    assert(z.children.size() == children.size());
 
    for (size_t it = 0; it < children.size(); it++)
-      children[it]->axdzpy(alpha, *x.children[it], *z.children[it]);
+      children[it]->add_quotient(alpha, *x.children[it], *z.children[it]);
 }
 
 
 template<typename T>
-void DistributedVector<T>::addConstant(T c) {
+void DistributedVector<T>::add_constant(T c) {
    if (first)
-      first->addConstant(c);
+      first->add_constant(c);
 
    if (last)
-      last->addConstant(c);
+      last->add_constant(c);
 
    for (size_t it = 0; it < children.size(); it++)
-      children[it]->addConstant(c);
+      children[it]->add_constant(c);
 }
 
 
@@ -1348,6 +1334,26 @@ T DistributedVector<T>::dotProductSelf(T scaleFactor) const {
    return dot_product;
 }
 
+template<typename T>
+T DistributedVector<T>::scaled_dot_product_self(const Vector<T>& scale_) const {
+   T dot_product = T{};
+   const auto& scale = dynamic_cast<const DistributedVector<T>&>(scale_);
+
+   for (size_t it = 0; it < children.size(); it++)
+      dot_product += children[it]->scaled_dot_product_self(*scale.children[it]);
+
+   if (first && (iAmSpecial || first->isKindOf(kStochVector)))
+      dot_product += first->scaled_dot_product_self(*scale.first);
+
+   if (last && iAmSpecial)
+      dot_product += last->scaled_dot_product_self(*scale.last);
+
+   if (iAmDistrib && !parent)
+      PIPS_MPIgetSumInPlace(dot_product, mpiComm);
+
+   return dot_product;
+}
+
 /** Return the inner product <this + alpha * mystep, yvec + beta * ystep >
  */
 template<typename T>
@@ -1409,37 +1415,37 @@ void DistributedVector<T>::negate() {
 template<typename T>
 void DistributedVector<T>::invert() {
    if (first)
-      first->invert();
+      first->safe_invert();
 
    if (last)
-      last->invert();
+      last->safe_invert();
 
    for (size_t it = 0; it < children.size(); it++)
-      children[it]->invert();
+      children[it]->safe_invert();
 }
 
 template<typename T>
-void DistributedVector<T>::invertSave(T zeroReplacementVal) {
+void DistributedVector<T>::safe_invert(T zero_replacement_value) {
    if (first)
-      first->invertSave(zeroReplacementVal);
+      first->safe_invert(zero_replacement_value);
 
    if (last)
-      last->invertSave(zeroReplacementVal);
+      last->safe_invert(zero_replacement_value);
 
    for (size_t it = 0; it < children.size(); it++)
-      children[it]->invertSave(zeroReplacementVal);
+      children[it]->safe_invert(zero_replacement_value);
 }
 
 template<typename T>
-void DistributedVector<T>::applySqrt() {
+void DistributedVector<T>::sqrt() {
    if (first)
-      first->applySqrt();
+      first->sqrt();
 
    if (last)
-      last->applySqrt();
+      last->sqrt();
 
    for (size_t it = 0; it < children.size(); it++)
-      children[it]->applySqrt();
+      children[it]->sqrt();
 }
 
 template<typename T>
@@ -1455,21 +1461,21 @@ void DistributedVector<T>::roundToPow2() {
 }
 
 template<typename T>
-bool DistributedVector<T>::allPositive() const {
+bool DistributedVector<T>::all_positive() const {
    bool all_pos = true;
 
    if (first) {
-      const bool all_pos_tmp = first->allPositive();
+      const bool all_pos_tmp = first->all_positive();
       all_pos = all_pos && all_pos_tmp;
    }
 
    if (last) {
-      const bool all_pos_tmp = last->allPositive();
+      const bool all_pos_tmp = last->all_positive();
       all_pos = all_pos && all_pos_tmp;
    }
 
    for (size_t it = 0; it < children.size(); it++) {
-      const bool all_pos_tmp = children[it]->allPositive();
+      const bool all_pos_tmp = children[it]->all_positive();
       all_pos = all_pos && all_pos_tmp;
    }
 
@@ -1480,21 +1486,55 @@ bool DistributedVector<T>::allPositive() const {
 }
 
 template<typename T>
-bool DistributedVector<T>::allOf(const std::function<bool(const T&)>& pred) const {
+void DistributedVector<T>::transform(const std::function<T(const T&)>& transformation) {
+   if (this->first) {
+      this->first->transform(transformation);
+   }
+
+   if (this->last) {
+      this->last->transform(transformation);
+   }
+
+   for (auto& child : children) {
+      child->transform(transformation);
+   }
+}
+
+template<typename T>
+T DistributedVector<T>::sum_reduce(const std::function<T(const T&, const T&)>& reduce) const {
+   T sum_reduce{};
+
+   for (size_t it = 0; it < children.size(); it++)
+      sum_reduce += children[it]->sum_reduce(reduce);
+
+   if (first && (iAmSpecial || first->isKindOf(kStochVector)))
+      sum_reduce += first->sum_reduce(reduce);
+
+   if (iAmSpecial && last)
+      sum_reduce += last->sum_reduce(reduce);
+
+   if (iAmDistrib && !parent)
+      PIPS_MPIgetSumInPlace(sum_reduce, mpiComm);
+
+   return sum_reduce;
+}
+
+template<typename T>
+bool DistributedVector<T>::all_of(const std::function<bool(const T&)>& pred) const {
    bool all = true;
 
    if (first) {
-      const bool all_vec = first->allOf(pred);
+      const bool all_vec = first->all_of(pred);
       all = all && all_vec;
    }
 
    if (last) {
-      const bool all_vecl = last->allOf(pred);
+      const bool all_vecl = last->all_of(pred);
       all = all && all_vecl;
    }
 
    for (const auto& child : children) {
-      const bool all_child = child->allOf(pred);
+      const bool all_child = child->all_of(pred);
       all = all && all_child;
    }
 
@@ -1585,18 +1625,18 @@ void DistributedVector<T>::selectNegative() {
 }
 
 template<typename T>
-long long DistributedVector<T>::numberOfNonzeros() const {
+long long DistributedVector<T>::number_nonzeros() const {
    //!opt - store the number of nnz to avoid communication
    long long nnz = 0;
 
    for (size_t it = 0; it < children.size(); it++)
-      nnz += children[it]->numberOfNonzeros();
+      nnz += children[it]->number_nonzeros();
 
    if (first && (iAmSpecial || first->isKindOf(kStochVector)))
-      nnz += first->numberOfNonzeros();
+      nnz += first->number_nonzeros();
 
    if (iAmSpecial && last)
-      nnz += last->numberOfNonzeros();
+      nnz += last->number_nonzeros();
 
    if (iAmDistrib && parent == nullptr)
       PIPS_MPIgetSumInPlace(nnz, mpiComm);
@@ -1628,7 +1668,7 @@ void DistributedVector<T>::add_constant(T c, const Vector<T>& select_) {
 }
 
 template<typename T>
-void DistributedVector<T>::axdzpy(T alpha, const Vector<T>& x_, const Vector<T>& z_, const Vector<T>& select_) {
+void DistributedVector<T>::add_quotient(T alpha, const Vector<T>& x_, const Vector<T>& z_, const Vector<T>& select_) {
    const auto& select = dynamic_cast<const DistributedVector<T>&>(select_);
    const auto& x = dynamic_cast<const DistributedVector<T>&>(x_);
    const auto& z = dynamic_cast<const DistributedVector<T>&>(z_);
@@ -1638,7 +1678,7 @@ void DistributedVector<T>::axdzpy(T alpha, const Vector<T>& x_, const Vector<T>&
       assert(x.first);
       assert(z.first);
       assert(select.first);
-      first->axdzpy(alpha, *x.first, *z.first, *select.first);
+      first->add_quotient(alpha, *x.first, *z.first, *select.first);
    }
    else {
       assert(x.first == nullptr);
@@ -1650,7 +1690,7 @@ void DistributedVector<T>::axdzpy(T alpha, const Vector<T>& x_, const Vector<T>&
       assert(x.last);
       assert(z.last);
       assert(select.last);
-      last->axdzpy(alpha, *x.last, *z.last, *select.last);
+      last->add_quotient(alpha, *x.last, *z.last, *select.last);
    }
    else {
       assert(x.last == nullptr);
@@ -1663,19 +1703,19 @@ void DistributedVector<T>::axdzpy(T alpha, const Vector<T>& x_, const Vector<T>&
    assert(children.size() == z.children.size());
 
    for (size_t it = 0; it < children.size(); it++)
-      children[it]->axdzpy(alpha, *x.children[it], *z.children[it], *select.children[it]);
+      children[it]->add_quotient(alpha, *x.children[it], *z.children[it], *select.children[it]);
 }
 
 template<typename T>
-bool DistributedVector<T>::somePositive(const Vector<T>& select_) const {
+bool DistributedVector<T>::are_positive(const Vector<T>& select_) const {
    const auto& select = dynamic_cast<const DistributedVector<T>&>(select_);
 
-   bool some_positive = true;;
+   bool some_positive = true;
 
    assert(children.size() == select.children.size());
 
    for (size_t it = 0; it < children.size(); it++) {
-      const bool some_pos_tmp = children[it]->somePositive(*select.children[it]);
+      const bool some_pos_tmp = children[it]->are_positive(*select.children[it]);
       some_positive = some_positive && some_pos_tmp;
    }
 
@@ -1684,7 +1724,7 @@ bool DistributedVector<T>::somePositive(const Vector<T>& select_) const {
 
    if (first) {
       assert(select.first);
-      const bool some_pos_tmp = first->somePositive(*select.first);
+      const bool some_pos_tmp = first->are_positive(*select.first);
       some_positive = some_positive && some_pos_tmp;
    }
    else
@@ -1692,7 +1732,7 @@ bool DistributedVector<T>::somePositive(const Vector<T>& select_) const {
 
    if (last) {
       assert(select.last);
-      const bool some_pos_tmp = last->somePositive(*select.last);
+      const bool some_pos_tmp = last->are_positive(*select.last);
       some_positive = some_positive && some_pos_tmp;
    }
    else
@@ -1785,9 +1825,9 @@ int DistributedVector<T>::getNnzs() const {
 template<typename T>
 void DistributedVector<T>::recomputeSize() {
    if (first && first->isKindOf(kStochVector))
-      dynamic_cast<DistributedVector<double>*>(first)->recomputeSize();
+      dynamic_cast<DistributedVector<double>&>(*first).recomputeSize();
    if (last && last->isKindOf(kStochVector))
-      dynamic_cast<DistributedVector<double>*>(last)->recomputeSize();
+      dynamic_cast<DistributedVector<double>&>(*last).recomputeSize();
 
    this->n = 0;
    if (first)
@@ -1804,13 +1844,13 @@ void DistributedVector<T>::recomputeSize() {
 template<typename T>
 void DistributedVector<T>::permuteVec0Entries(const std::vector<unsigned int>& permvec) {
    if (first)
-      dynamic_cast<SimpleVector<T>*>(first)->permuteEntries(permvec);
+      dynamic_cast<DenseVector<T>&>(*first).permuteEntries(permvec);
 }
 
 template<typename T>
 void DistributedVector<T>::permuteLinkingEntries(const std::vector<unsigned int>& permvec) {
    if (last)
-      dynamic_cast<SimpleVector<T>*>(last)->permuteEntries(permvec);
+      dynamic_cast<DenseVector<T>&>(*last).permuteEntries(permvec);
 }
 
 template<typename T>
@@ -1820,7 +1860,7 @@ std::vector<T> DistributedVector<T>::gatherStochVector() const {
       // assert( false && "TODO : implement" );
    }
 
-   const auto& firstvec = dynamic_cast<const SimpleVector<T>&>(*first);
+   const auto& firstvec = dynamic_cast<const DenseVector<T>&>(*first);
    const size_t nChildren = children.size();
 
    const int my_rank = PIPS_MPIgetRank(mpiComm);
@@ -1829,7 +1869,7 @@ std::vector<T> DistributedVector<T>::gatherStochVector() const {
    std::vector<T> gatheredVecLocal(0);
 
    for (size_t i = 0; i < nChildren; ++i) {
-      const auto& vec = dynamic_cast<const SimpleVector<T>&>(*children[i]->first);
+      const auto& vec = dynamic_cast<const DenseVector<T>&>(*children[i]->first);
 
       if (vec.length() > 0)
          gatheredVecLocal.insert(gatheredVecLocal.end(), &vec[0], &vec[0] + vec.length());
@@ -1877,7 +1917,7 @@ std::vector<T> DistributedVector<T>::gatherStochVector() const {
       std::copy(&firstvec[0], &firstvec[0] + firstvec.length(), &gatheredVec[0]);
 
       if (last && last->length() > 0) {
-         const auto& linkvec = dynamic_cast<const SimpleVector<T>&>(*last);
+         const auto& linkvec = dynamic_cast<const DenseVector<T>&>(*last);
          gatheredVec.insert(gatheredVec.end(), &linkvec[0], &linkvec[0] + linkvec.length());
       }
    }
@@ -1896,7 +1936,7 @@ bool DistributedVector<T>::isRootNodeInSync() const {
    assert(mpiComm);
 
    bool in_sync = true;
-   const auto& vec_simple = dynamic_cast<const SimpleVector<T>&>(*first);
+   const auto& vec_simple = dynamic_cast<const DenseVector<T>&>(*first);
 
    /* no need to check if not distributed or not at root node */
    if (!iAmDistrib || parent != nullptr)
@@ -1908,7 +1948,7 @@ bool DistributedVector<T>::isRootNodeInSync() const {
 
    /* if there is a linking part we have to chekc it as well */
    const int vec_length = vec_simple.length();
-   const int vecl_length = (last) ? dynamic_cast<const SimpleVector<T>&>(*last).length() : 0;
+   const int vecl_length = (last) ? dynamic_cast<const DenseVector<T>&>(*last).length() : 0;
 
    const long long count = vec_length + vecl_length;
 
@@ -1920,7 +1960,7 @@ bool DistributedVector<T>::isRootNodeInSync() const {
    std::copy(vec_simple.elements(), vec_simple.elements() + vec_simple.length(), sendbuf.begin());
 
    if (last) {
-      const auto& vecl_simple = dynamic_cast<const SimpleVector<T>&>(*last);
+      const auto& vecl_simple = dynamic_cast<const DenseVector<T>&>(*last);
       std::copy(vecl_simple.elements(), vecl_simple.elements() + vecl_simple.length(), sendbuf.begin() + vec_simple.length());
    }
    PIPS_MPImaxArray(&sendbuf[0], &recvbuf[0], count, mpiComm);
@@ -1957,9 +1997,9 @@ n_links_in_root
       assert(twolinks_start_in_block.empty());
 
    const unsigned int n_new_children = getNDistinctValues(map_blocks_children);
-   std::vector<DistributedVector<T>*> new_children(n_new_children);
+   std::vector<std::shared_ptr<DistributedVector<T>>> new_children(n_new_children);
 
-   auto* vecl_leftover = dynamic_cast<SimpleVector<T>*>(last);
+   auto* vecl_leftover = dynamic_cast<DenseVector<T>*>(last.get());
 
    unsigned int begin_curr_child_blocks{0};
    unsigned int end_curr_child_blocks{0};
@@ -1973,34 +2013,35 @@ n_links_in_root
             twolinks_start_in_block.begin() + end_curr_child_blocks, 0) : -1;
       const unsigned int n_blocks_for_child = end_curr_child_blocks - begin_curr_child_blocks + 1;
 
-      SimpleVector<T>* vecl_child = last ? vecl_leftover->shaveBorder(n_links_for_child, true) : nullptr;
+      std::unique_ptr<DenseVector<T>> vecl_child{last ? vecl_leftover->shaveBorder(n_links_for_child, true) : nullptr};
 
       if (child_comms[i] == MPI_COMM_NULL) {
-         delete vecl_child;
          vecl_child = nullptr;
       }
 
-      DistributedVector<T>* vec = (child_comms[i] == MPI_COMM_NULL) ? nullptr : new DistributedVector<T>(new SimpleVector<T>(0), vecl_child,
-            child_comms[i]);
+      std::unique_ptr<DistributedVector<T>> vec{(child_comms[i] == MPI_COMM_NULL) ? nullptr :
+         new DistributedVector<T>(std::make_unique<DenseVector<T>>(0), std::move(vecl_child), child_comms[i])};
 
       for (unsigned int j = 0; j < n_blocks_for_child; ++j) {
-         DistributedVector<T>* child = children.front();
+         std::shared_ptr<DistributedVector<T>> child = children.front();
          assert(!child->last);
          children.erase(children.begin());
 
          if (child_comms[i] == MPI_COMM_NULL)
             assert(child->mpiComm == MPI_COMM_NULL);
-
-         if (child_comms[i] != MPI_COMM_NULL)
+         else
             vec->AddChild(child);
-//         else
-//            delete child;
       }
 
       /* create child holding the new DistributedVector<double> as it's first part */
-      new_children[i] = (child_comms[i] == MPI_COMM_NULL) ? new DistributedDummyVector<T>() : new DistributedVector<T>(vec, nullptr, child_comms[i]);
-      if (vec)
-         vec->parent = new_children[i];
+      new_children[i].reset((child_comms[i] == MPI_COMM_NULL) ? new DistributedDummyVector<T>() : new DistributedVector<T>(std::move(vec), nullptr, child_comms[i]));
+
+      assert(new_children[i]);
+      if (dynamic_cast<DistributedVector<T>*>(new_children[i]->first.get()))
+      {
+         assert(new_children[i]->first.get());
+         dynamic_cast<DistributedVector<T>*>(new_children[i]->first.get())->parent = new_children[i].get();
+      }
 
       ++end_curr_child_blocks;
       begin_curr_child_blocks = end_curr_child_blocks;
@@ -2020,6 +2061,16 @@ n_links_in_root
       AddChild(child);
 }
 
+template <typename T>
+void DistributedVector<T>::move_first_to_parent() {
+   assert(parent);
+   assert(!parent->first);
+   assert(this->first);
+
+   this->n -= this->first->length();
+   std::swap(this->first, parent->first);
+}
+
 template<typename T>
 DistributedVector<T>* DistributedVector<T>::raiseBorder(int n_first_to_shave, int n_last_to_shave) {
    assert(!parent);
@@ -2033,9 +2084,9 @@ DistributedVector<T>* DistributedVector<T>::raiseBorder(int n_first_to_shave, in
       assert(this->first->length() >= n_first_to_shave);
    }
 
-   SimpleVector<T>* new_first{};
+   std::unique_ptr<DenseVector<T>> new_first{};
    if (n_first_to_shave >= 0) {
-      new_first = dynamic_cast<SimpleVector<T>*>(this->first)->shaveBorder(n_first_to_shave, true);
+      new_first.reset(dynamic_cast<DenseVector<T>&>(*this->first).shaveBorder(n_first_to_shave, true));
    }
 
    /* shave from last if there */
@@ -2044,102 +2095,95 @@ DistributedVector<T>* DistributedVector<T>::raiseBorder(int n_first_to_shave, in
       assert(this->last->length() >= n_last_to_shave);
    }
 
-   SimpleVector<T>* new_last{};
+   std::unique_ptr<DenseVector<T>> new_last{};
    if (n_last_to_shave >= 0) {
-      new_last = dynamic_cast<SimpleVector<T>*>(this->last)->shaveBorder(n_last_to_shave, false);
+      new_last.reset(dynamic_cast<DenseVector<T>&>(*this->last).shaveBorder(n_last_to_shave, false));
    }
 
-   auto* top_layer = new DistributedVector<T>(new_first, new_last, mpiComm);
+   auto top_layer = new DistributedVector<T>(std::move(new_first), std::move(new_last), mpiComm);
 
    this->n = this->n - std::max(0, n_first_to_shave) - std::max(0, n_last_to_shave);
    this->parent = top_layer;
-   top_layer->AddChild(this);
-
-   DistributedVector<T>* me = this;
-   IotrAddRef(&me);
+   top_layer->AddChild(std::dynamic_pointer_cast<DistributedVector>(this->shared_from_this()));
 
    return top_layer;
 }
 
 template<typename T>
-void DistributedVector<T>::collapseFromHierarchical(const DistributedQP& data_hier, const DistributedTree& tree_hier, VectorType type, bool empty_vec) {
-   auto* new_first = new SimpleVector<T>();
-   SimpleVector<T>* new_last{};
+void DistributedVector<T>::collapseFromHierarchical(const DistributedProblem& data_hier, const DistributedTree& tree_hier, VectorType type, bool empty_vec) {
+   auto* new_first = new DenseVector<T>();
+   DenseVector<T>* new_last{};
 
    if ((tree_hier.getMYL() > 0 && type == VectorType::DUAL_Y) || (tree_hier.getMYL() > 0 && type == VectorType::DUAL_Z))
-      new_last = new SimpleVector<T>();
+      new_last = new DenseVector<T>();
 
    assert(tree_hier.nChildren() == 1);
    assert(children.size() == 1);
    assert(data_hier.children.size() == 1);
 
    /* hierarchical top */
-   std::vector<DistributedVector<T>*> new_children;
+   std::vector<std::shared_ptr<DistributedVector<T>>> new_children;
    children[0]->appendHierarchicalToThis(new_first, new_last, new_children, *tree_hier.getChildren()[0], *data_hier.children[0], type, empty_vec);
-
-   delete children[0];
    children.clear();
 
    if (first && !empty_vec)
-      new_first->appendToFront(dynamic_cast<SimpleVector<T>&>(*first));
+      new_first->appendToFront(dynamic_cast<DenseVector<T>&>(*first));
    if (last && !empty_vec)
-      new_last->appendToBack(dynamic_cast<SimpleVector<T>&>(*last));
+      new_last->appendToBack(dynamic_cast<DenseVector<T>&>(*last));
 
    this->n = new_first->length();
    if (new_last)
       this->n += new_last->length();
-   for (auto child : new_children) {
+   for (const auto& child : new_children) {
       assert(child->children.empty());
       this->AddChild(child);
    }
 
-   delete first;
-   delete last;
-   first = new_first;
-   last = new_last;
+   first.reset(new_first);
+   last.reset(new_last);
 
    if (first)
-      PIPS_MPImaxArrayInPlace(dynamic_cast<SimpleVector<double>&>(*first).elements(), first->length());
+      PIPS_MPImaxArrayInPlace(dynamic_cast<DenseVector<double>&>(*first).elements(), first->length());
 
    if (last)
-      PIPS_MPImaxArrayInPlace(dynamic_cast<SimpleVector<double>&>(*last).elements(), last->length());
+      PIPS_MPImaxArrayInPlace(dynamic_cast<DenseVector<double>&>(*last).elements(), last->length());
 }
 
 template<typename T>
 void
-DistributedVector<T>::appendHierarchicalToThis(SimpleVector<T>* new_vec, SimpleVector<T>* new_vecl, std::vector<DistributedVector<T>*>& new_children,
-      const DistributedTree& tree_hier, const DistributedQP& data_hier, VectorType type, bool empty_vec) {
+DistributedVector<T>::appendHierarchicalToThis(DenseVector<T>* new_vec, DenseVector<T>* new_vecl, std::vector<std::shared_ptr<DistributedVector<T>>>& new_children,
+      const DistributedTree& tree_hier, const DistributedProblem& data_hier, VectorType type, bool empty_vec) {
    assert(children.size() == tree_hier.nChildren());
    assert(children.size() == data_hier.children.size());
 
    for (size_t i = 0; i < children.size(); ++i) {
-      DistributedVector<T>& child = *children[i];
+      std::shared_ptr<DistributedVector<T>> child = children[i];
       const DistributedTree* sub_root = tree_hier.getChildren()[i]->getSubRoot();
 
       // not a leaf
       if (sub_root) {
-         if (child.isKindOf(kStochDummy))
-            child.appendHierarchicalToThis(new_vec, new_vecl, new_children, *sub_root, *data_hier.children[i], type, empty_vec);
+         if (child->isKindOf(kStochDummy))
+            child->appendHierarchicalToThis(new_vec, new_vecl, new_children, *sub_root, *data_hier.children[i], type, empty_vec);
          else {
-            assert(child.first->isKindOf(kStochVector));
-            assert(!child.last);
-            dynamic_cast<DistributedVector<T>&>(*child.first).appendHierarchicalToThis(new_vec, new_vecl, new_children, *sub_root,
+            assert(child->first->isKindOf(kStochVector));
+            assert(!child->last);
+            dynamic_cast<DistributedVector<T>&>(*child->first).appendHierarchicalToThis(new_vec, new_vecl, new_children, *sub_root,
                   *data_hier.children[i], type, empty_vec);
          }
       }
       else {
          // a leaf gets added to new_children
-         assert(child.children.empty());
-         new_children.insert(new_children.end(), &child);
+         assert(child->children.empty());
+         new_children.insert(new_children.end(), child);
          children[i] = nullptr;
       }
    }
 
    if (first && !empty_vec)
-      new_vec->appendToFront(dynamic_cast<SimpleVector<T>&>(*first));
+      new_vec->appendToFront(dynamic_cast<DenseVector<T>&>(*first));
 
    if (last && !empty_vec)
-      new_vecl->appendToBack(dynamic_cast<SimpleVector<T>&>(*last));
+      new_vecl->appendToBack(dynamic_cast<DenseVector<T>&>(*last));
 
    if (!empty_vec && !data_hier.isHierarchyInnerRoot() && data_hier.isHierarchyInnerLeaf() && type != VectorType::PRIMAL) {
       Permutation link_vec_perm;
@@ -2150,19 +2194,19 @@ DistributedVector<T>::appendHierarchicalToThis(SimpleVector<T>* new_vec, SimpleV
          link_vec_perm = data_hier.getLinkConsIneqPermInv();
 
       assert(static_cast<unsigned int>(new_vecl->length()) >= link_vec_perm.size());
-      SimpleVector<T> new_vecl_curr_part = SimpleVector<T>(new_vecl->elements() + new_vecl->length() - link_vec_perm.size(), link_vec_perm.size());
+      DenseVector<T> new_vecl_curr_part = DenseVector<T>(new_vecl->elements() + new_vecl->length() - link_vec_perm.size(), link_vec_perm.size());
       new_vecl_curr_part.permuteEntries(link_vec_perm);
    }
 }
 
 template<typename T>
-void DistributedDummyVector<T>::appendHierarchicalToThis(SimpleVector<T>*, SimpleVector<T>* new_vecl, std::vector<DistributedVector<T>*>& new_children,
-      const DistributedTree& tree_hier, const DistributedQP&, VectorType type, bool empty_vec) {
+void DistributedDummyVector<T>::appendHierarchicalToThis(DenseVector<T>*, DenseVector<T>* new_vecl, std::vector<std::shared_ptr<DistributedVector<T>>>& new_children,
+      const DistributedTree& tree_hier, const DistributedProblem&, VectorType type, bool empty_vec) {
    assert(tree_hier.getCommWorkers() == MPI_COMM_NULL);
-   const int n_dummies = tree_hier.nChildren();
+   const unsigned int n_dummies = tree_hier.nChildren();
    /* insert the children this dummy is representing */
-   for (int i = 0; i < n_dummies; ++i)
-      new_children.insert(new_children.end(), new DistributedDummyVector<T>());
+   for (unsigned int i = 0; i < n_dummies; ++i)
+      new_children.insert(new_children.end(), std::unique_ptr<DistributedDummyVector<T>>(new DistributedDummyVector<T>()));
 
    if (type == VectorType::DUAL_Y && !empty_vec)
       new_vecl->appendToBack(tree_hier.getMYL(), -std::numeric_limits<T>::infinity());
@@ -2177,7 +2221,7 @@ Vector<T>* DistributedVector<T>::getLinkingVecNotHierarchicalTop() const {
    if (curr_par == nullptr) {
       /* we are the top */
       assert(first);
-      return first;
+      return first.get();
    }
 
    while (curr_par->parent != nullptr)
@@ -2186,12 +2230,12 @@ Vector<T>* DistributedVector<T>::getLinkingVecNotHierarchicalTop() const {
    if (curr_par->children.size() == 1 && curr_par->children[0]->children.size() != 0) {
       /* the current parent is the hierarchical top */
       assert(curr_par->children[0]->first);
-      return curr_par->children[0]->first;
+      return curr_par->children[0]->first.get();
    }
    else {
       /* the current parent is a normal top */
       assert(curr_par->first);
-      return curr_par->first;
+      return curr_par->first.get();
    }
 }
 
@@ -2225,8 +2269,152 @@ void DistributedVector<T>::pushSmallComplementarityPairs(Vector<T>& other_vec_in
 
       children[i]->pushSmallComplementarityPairs(*other_vec.children[i], *select.children[i], tol_this, tol_other, tol_pairs);
    }
-
 }
+
+template<typename T>
+double DistributedVector<T>::barrier_directional_derivative(const Vector<T>& x_in, const Vector<T>& bound_in, const Vector<T>& bound_indicator_in)
+const {
+   const auto& x = dynamic_cast<const DistributedVector<T>&>(x_in);
+   const auto& bound = dynamic_cast<const DistributedVector<T>&>(bound_in);
+   const auto& bound_indicator = dynamic_cast<const DistributedVector<T>&>(bound_indicator_in);
+   assert(this->children.size() == x.children.size());
+   assert(this->children.size() == bound.children.size());
+
+   double result = 0.0;
+   for (size_t i = 0; i < children.size(); i++) {
+      result += children[i]->barrier_directional_derivative(*x.children[i], *bound.children[i], *bound_indicator.children[i]);
+   }
+
+   if (first && x.first && bound.first && bound_indicator.first && (iAmSpecial || first->isKindOf(kStochVector))) {
+      result += first->barrier_directional_derivative(*x.first, *bound.first, *bound_indicator.first);
+   }
+
+   if (iAmSpecial && last && x.last && bound.last && bound_indicator.last) {
+      result += last->barrier_directional_derivative(*x.last, *bound.last, *bound_indicator.last);
+   }
+   if (iAmDistrib && parent == nullptr) {
+      PIPS_MPIgetSumInPlace(result, mpiComm);
+   }
+   return result;
+}
+
+template<typename T>
+double DistributedVector<T>::barrier_directional_derivative(const Vector<T>& x_in, double bound, const Vector<T>& bound_indicator_in) const {
+   const auto& x = dynamic_cast<const DistributedVector<T>&>(x_in);
+   const auto& bound_indicator = dynamic_cast<const DistributedVector<T>&>(bound_indicator_in);
+   assert(this->children.size() == x.children.size());
+
+   double result = 0.0;
+   for (size_t i = 0; i < children.size(); i++) {
+      result += children[i]->barrier_directional_derivative(*x.children[i], bound, *bound_indicator.children[i]);
+   }
+
+   if (first && x.first && bound_indicator.first && (iAmSpecial || first->isKindOf(kStochVector))) {
+      result += first->barrier_directional_derivative(*x.first, bound, *bound_indicator.first);
+   }
+
+   if (iAmSpecial && last && x.last && bound_indicator.last) {
+      result += last->barrier_directional_derivative(*x.last, bound, *bound_indicator.last);
+   }
+   if (iAmDistrib && parent == nullptr) {
+      PIPS_MPIgetSumInPlace(result, mpiComm);
+   }
+   return result;
+}
+
+template<typename T>
+std::tuple<double, double, double, double> DistributedVector<T>::find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a_in,
+   const Vector<T>& b_in, const Vector<T>& select_ab_in, bool use_ab, const Vector<T>& c_in, const Vector<T>& d_in, const Vector<T>& select_cd_in, bool use_cd, bool find_min) const {
+
+   const auto& a = dynamic_cast<const DistributedVector<T>&>(a_in);
+   const auto& b = dynamic_cast<const DistributedVector<T>&>(b_in);
+   const auto& c = dynamic_cast<const DistributedVector<T>&>(c_in);
+   const auto& d = dynamic_cast<const DistributedVector<T>&>(d_in);
+   const auto& select_ab = dynamic_cast<const DistributedVector<T>&>(select_ab_in);
+   const auto& select_cd = dynamic_cast<const DistributedVector<T>&>(select_cd_in);
+
+   double a_val = find_min ? std::numeric_limits<double>::infinity() : 0.0;
+   double b_val = 1.0;
+   double c_val = find_min ? std::numeric_limits<double>::infinity() : 0.0;
+   double d_val = 1.0;
+
+   auto compute_value = [use_ab, use_cd](const double& a, const double&b, const double& c, const double& d) {
+      if(use_ab) assert(b != 0.0);
+      if(use_cd) assert(d != 0.0);
+      double val = use_ab ? a/b : 0.0;
+      val += use_cd ? c/d : 0.0;
+      return val;
+   };
+
+   if (first) {
+      auto [a_tmp, b_tmp, c_tmp, d_tmp] = first->find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(*a.first, *b.first, *select_ab.first, use_ab,
+         *c.first, *d.first, *select_cd.first, use_cd, find_min);
+
+      const double val = compute_value(a_val, b_val, c_val, d_val);
+      const double val_tmp = compute_value(a_tmp, b_tmp, c_tmp, d_tmp);
+
+      if ( (find_min && val_tmp < val) || (!find_min && val_tmp > val) ) {
+         std::swap(a_val, a_tmp);
+         std::swap(b_val, b_tmp);
+         std::swap(c_val, c_tmp);
+         std::swap(d_val, d_tmp);
+      }
+   }
+
+   if (last) {
+      auto [a_tmp, b_tmp, c_tmp, d_tmp] = last->find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(*a.last, *b.last, *select_ab.last, use_ab,
+         *c.last, *d.last, *select_cd.last, use_cd, find_min);
+
+      const double val = compute_value(a_val, b_val, c_val, d_val);
+      const double val_tmp = compute_value(a_tmp, b_tmp, c_tmp, d_tmp);
+
+      if ( (find_min && val_tmp < val) || (!find_min && val_tmp > val) ) {
+         std::swap(a_val, a_tmp);
+         std::swap(b_val, b_tmp);
+         std::swap(c_val, c_tmp);
+         std::swap(d_val, d_tmp);
+      }
+   }
+
+   for (size_t it = 0; it < children.size(); it++) {
+      auto [a_tmp, b_tmp, c_tmp, d_tmp] = children[it]->find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(*a.children[it], *b.children[it], *select_ab.children[it], use_ab,
+         *c.children[it], *d.children[it], *select_cd.children[it], use_cd, find_min);
+
+      const double val = compute_value(a_val, b_val, c_val, d_val);
+      const double val_tmp = compute_value(a_tmp, b_tmp, c_tmp, d_tmp);
+
+      if ( (find_min && val_tmp < val) || (!find_min && val_tmp > val) ) {
+         std::swap(a_val, a_tmp);
+         std::swap(b_val, b_tmp);
+         std::swap(c_val, c_tmp);
+         std::swap(d_val, d_tmp);
+      }
+   }
+
+   if (iAmDistrib) {
+      const double my_val = compute_value(a_val, b_val, c_val, d_val);
+      const std::vector<double> val_vec = {my_val};
+
+      std::vector<std::pair<double,int>> minmax_loc = find_min ? PIPS_MPIminlocArray(val_vec, mpiComm) : PIPS_MPImaxlocArray(val_vec, mpiComm);
+      assert(minmax_loc.size() == 1);
+
+      if (minmax_loc[0].second == PIPS_MPIgetRank(mpiComm)) {
+         std::vector<double> values_for_scatter = {a_val, b_val, c_val, d_val};
+         PIPS_MPIsumArrayInPlace(values_for_scatter, mpiComm);
+      } else {
+         std::vector<double> values_for_scatter = {0.0, 0.0, 0.0, 0.0};
+         PIPS_MPIsumArrayInPlace(values_for_scatter, mpiComm);
+
+         a_val = values_for_scatter[0];
+         b_val = values_for_scatter[1];
+         c_val = values_for_scatter[2];
+         d_val = values_for_scatter[3];
+      }
+   }
+
+   return {a_val, b_val, c_val, d_val};
+}
+
 
 template
 class DistributedVector<int>;

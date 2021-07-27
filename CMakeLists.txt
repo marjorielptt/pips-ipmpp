@@ -4,7 +4,7 @@ endif (POLICY CMP0048)
 
 project(PIPSIPMpp VERSION 0.0 LANGUAGES CXX C)
 
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.10.2)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules")
 
@@ -21,7 +21,6 @@ message(STATUS "MPI_CXX_INCLUDE_DIRS=${MPI_CXX_INCLUDE_DIRS}")
 message(STATUS "MPI_CXX_LINK_FLAGS=${MPI_CXX_LINK_FLAGS}")
 message(STATUS "MPIEXEC=${MPIEXEC}")
 message(STATUS "MPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}")
-
 
 include_directories(SYSTEM ${MPI_CXX_INCLUDE_DIRS})
 
@@ -151,8 +150,7 @@ else(MATH_LIBS)
 endif(MATH_LIBS)
 
 #Boost
-find_package(Boost COMPONENTS log log_setup regex system filesystem thread chrono date_time)
-message(STATUS "Boost ... found")
+find_package(Boost REQUIRED)
 
 if(NOT Boost_FOUND)
    message("! A Boost version containing BOOST.LOG has NOT been found.")
@@ -161,6 +159,9 @@ if(NOT Boost_FOUND)
    message("! directory and use 'set(BOOST_ROOT \"/path/to/boost\")'.")
    message("! Then run  'cmake -DCMAKE_TOOLCHAIN_FILE=../Toolchain.cmake ..' in the build directory.")
    message(FATAL_ERROR "Configuration aborted due to missing BOOST libraries!")
+else(NOT Boost_FOUND)
+   message(STATUS "Boost ... found")
+   message(STATUS "Boost inlcude dir at ${Boost_INCLUDE_DIRS}")
 endif(NOT Boost_FOUND)
 
 ########################################
@@ -407,7 +408,6 @@ endif( HAVE_PARDISO )
 ###############################################################################
 ###############################################################################
 
-add_subdirectory(Utilities)
 add_subdirectory(PIPS-IPM)
 
 ##########################################################

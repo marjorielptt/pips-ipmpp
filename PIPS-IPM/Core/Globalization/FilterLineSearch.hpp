@@ -2,6 +2,8 @@
 #define FILTERLINESEARCH_H
 
 #include "FilterStrategy.hpp"
+#include "Scaler.hpp"
+#include "InteriorPointMethod.hpp"
 
 class Problem;
 
@@ -19,24 +21,27 @@ public:
    /*!
     *  Constructor
     */
-   FilterLineSearch(FilterStrategyParameters& filter_strategy_parameters, FilterParameters& filter_parameters, int max_iterations = 30,
-         double backtracking_ratio = 0.5, double min_step_length = 1e-9);
-   FilterLineSearch(int max_iterations = 30, double backtracking_ratio = 0.5, double min_step_length = 1e-9);
+   explicit FilterLineSearch(DistributedFactory& factory, Problem& problem, double dnorm, InteriorPointMethodType interior_point_method_type,
+         const Scaler* scaler = nullptr);
 
    FilterStrategy filter_strategy;
    /* ratio of step length update in ]0, 1[ */
-   double backtracking_ratio;
-   int number_iterations;
-
+   const double backtracking_ratio{0.5};
+   int number_iterations{0};
    void initialize(Residuals& initial_residuals);
-   double predicted_reduction(Problem& problem, Variables& direction, Variables& trial_iterate, double step_length);
-   void compute_acceptable_iterate(Problem& problem, Variables& current_iterate, Variables& direction, Residuals& current_residuals,
-         double primal_step_length, double dual_step_length);
+   void register_observer(AbstractLinearSystem* linear_system);
+   void compute_acceptable_iterate(Problem& problem, Variables& current_iterate, Residuals& current_residuals, Variables& step, AbstractLinearSystem& linear_system,
+         int iteration);
+   void print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals, int i, double mu,
+         TerminationStatus stop_code, int level);
 
 private:
-   double min_step_length;
-   int max_iterations;
-   bool termination_(bool is_accepted);
+   std::unique_ptr<InteriorPointMethod> interior_point_method;
+   double min_step_length{1e-9};
+   const int max_iterations{20};
+   const bool verbose{false};
+
+   [[nodiscard]] bool termination(bool is_accepted) const;
 };
 
 #endif // FILTERLINESEARCH_H

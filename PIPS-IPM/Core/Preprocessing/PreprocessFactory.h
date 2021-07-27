@@ -8,48 +8,50 @@
 #ifndef PIPS_IPM_CORE_QPPREPROCESS_PREPROCESSFACTORY_H_
 #define PIPS_IPM_CORE_QPPREPROCESS_PREPROCESSFACTORY_H_
 
-#include "EquiStochScaler.h"
-#include "GeoStochScaler.h"
+#include "EquilibriumScaler.h"
+#include "GeometricMeanScaler.h"
+#include "CurtisReidScaler.h"
 #include "StochPresolver.h"
-#include "IotrRefCount.h"
+#include "PreprocessType.h"
 #include "StochPostsolver.h"
-#include "DistributedQP.hpp"
-#include "pipsport.h"
+#include "StochPresolver.h"
+#include "StochPresolverBase.h"
+#include "DistributedProblem.hpp"
 
-enum ScalerType { SCALER_NONE, SCALER_EQUI_STOCH, SCALER_GEO_STOCH, SCALER_GEO_EQUI_STOCH };
-enum PresolverType { PRESOLVER_NONE, PRESOLVER_STOCH };
+class ProblemFactory;
 
-class PreprocessFactory : public IotrRefCount {
+class PreprocessFactory {
 public:
 
-   static Scaler* makeScaler(Problem* data, ScalerType type) {
+   static std::unique_ptr<Scaler> make_scaler(const ProblemFactory& problem_factory, const Problem& problem, ScalerType type) {
       switch (type) {
-         case SCALER_EQUI_STOCH:
-            return new EquiStochScaler(data, false);
-         case SCALER_GEO_STOCH:
-            return new GeoStochScaler(data, false, false);
-         case SCALER_GEO_EQUI_STOCH:
-            return new GeoStochScaler(data, true, false);
+         case ScalerType::EQUILIBRIUM:
+            return std::make_unique<EquilibriumScaler>(problem_factory, problem, false);
+         case ScalerType::GEOMETRIC_MEAN:
+            return std::make_unique<GeometricMeanScaler>(problem_factory, problem, false, false);
+         case ScalerType::GEOMETRIC_MEAN_EQUILIBRIUM:
+            return std::make_unique<GeometricMeanScaler>(problem_factory, problem, true, false);
+         case ScalerType::CURTIS_REID:
+            return std::make_unique<CurtisReidScaler>(problem_factory, problem, false);
          default:
-            return 0;
+            return nullptr;
       }
    };
 
-   static Presolver* makePresolver(DistributedTree* tree, const Problem* data, PresolverType type, Postsolver* postsolver = nullptr) {
+   static std::unique_ptr<Presolver> make_presolver(DistributedTree& tree, const Problem* data, PresolverType type, Postsolver* postsolver = nullptr) {
       assert(data);
       switch (type) {
-         case PRESOLVER_STOCH:
-            return new StochPresolver(tree, *data, postsolver);
+         case PresolverType::PRESOLVE:
+            return std::make_unique<StochPresolver>(tree, *data, postsolver);
          default:
-            return 0;
+            return nullptr;
       }
    };
 
    // todo : not sure about the factory design here
-   static Postsolver* makePostsolver(const Problem* original_problem) {
-      return new StochPostsolver(dynamic_cast<const DistributedQP&>(*original_problem));
+   static std::unique_ptr<Postsolver> make_postsolver(const Problem* original_problem) {
+      return std::make_unique<StochPostsolver>(dynamic_cast<const DistributedProblem&>(*original_problem));
    }
 };
-
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_PREPROCESSFACTORY_H_ */

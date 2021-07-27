@@ -6,6 +6,8 @@
  */
 
 //#define PIPS_DEBUG
+#include <memory>
+
 #include "StochPresolverParallelRows.h"
 #include "PIPSIPMppOptions.h"
 #include "DistributedVectorUtilities.h"
@@ -49,7 +51,7 @@ namespace rowlib {
    }
 }
 
-StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_data, const DistributedQP& origProb) : StochPresolverBase(presolve_data,
+StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(presolve_data,
       origProb), limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES")) {
 }
 
@@ -203,43 +205,43 @@ bool StochPresolverParallelRows::applyPresolving() {
 void StochPresolverParallelRows::setNormalizedPointersMatrices(int node) {
    assert(-1 <= node && node < nChildren);
 
-   const DistributedMatrix& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().A));
-   const DistributedMatrix& matrixC = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().C));
+   const auto& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian));
+   const auto& matrixC = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian));
 
    if (node == -1) {
       /* EQUALITY_SYSTEM */
       norm_Amat.reset();
       norm_AmatTrans.reset();
 
-      norm_Bmat.reset(new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixA.Bmat)->getStorageDynamicRef()));
-      norm_BmatTrans.reset(new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixA.Bmat)->getStorageDynamicTransposedRef()));
+      norm_Bmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.Bmat).getStorageDynamic());
+      norm_BmatTrans = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.Bmat).getStorageDynamicTransposed());
 
       /* INEQUALITY_SYSTEM */
       norm_Cmat.reset();
       norm_CmatTrans.reset();
 
-      norm_Dmat.reset(new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixC.Bmat)->getStorageDynamicRef()));
-      norm_DmatTrans.reset(new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixC.Bmat)->getStorageDynamicTransposedRef()));
+      norm_Dmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.Bmat).getStorageDynamic());
+      norm_DmatTrans = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.Bmat).getStorageDynamicTransposed());
    }
    else {
       if (!presolve_data.nodeIsDummy(node)) {
          /* EQUALITY_SYSTEM */
-         norm_Amat.reset(new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixA.children[node]->Amat)->getStorageDynamicRef()));
-         norm_AmatTrans.reset(
-               new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixA.children[node]->Amat)->getStorageDynamicTransposedRef()));
+         norm_Amat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Amat).getStorageDynamic());
+         norm_AmatTrans = std::make_unique<SparseStorageDynamic>(
+               dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Amat).getStorageDynamicTransposed());
 
-         norm_Bmat.reset(new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixA.children[node]->Bmat)->getStorageDynamicRef()));
-         norm_BmatTrans.reset(
-               new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixA.children[node]->Bmat)->getStorageDynamicTransposedRef()));
+         norm_Bmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Bmat).getStorageDynamic());
+         norm_BmatTrans = std::make_unique<SparseStorageDynamic>(
+               dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Bmat).getStorageDynamicTransposed());
 
          /* INEQUALITY_SYSTEM */
-         norm_Cmat.reset(new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixC.children[node]->Amat)->getStorageDynamicRef()));
-         norm_CmatTrans.reset(
-               new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixC.children[node]->Amat)->getStorageDynamicTransposedRef()));
+         norm_Cmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Amat).getStorageDynamic());
+         norm_CmatTrans = std::make_unique<SparseStorageDynamic>(
+               dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Amat).getStorageDynamicTransposed());
 
-         norm_Dmat.reset(new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixC.children[node]->Bmat)->getStorageDynamicRef()));
-         norm_DmatTrans.reset(
-               new SparseStorageDynamic(dynamic_cast<SparseMatrix*>(matrixC.children[node]->Bmat)->getStorageDynamicTransposedRef()));
+         norm_Dmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Bmat).getStorageDynamic());
+         norm_DmatTrans = std::make_unique<SparseStorageDynamic>(
+               dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Bmat).getStorageDynamicTransposed());
       }
       else {
          norm_Amat.reset();
@@ -259,12 +261,12 @@ void StochPresolverParallelRows::setNormalizedPointersMatrixBounds(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
-   norm_b.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bA, node, false).cloneFull()));
+   norm_b.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, false).clone_full()));
 
-   norm_cupp.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bu, node, false).cloneFull()));
-   norm_icupp.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().icupp, node, false).cloneFull()));
-   norm_clow.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bl, node, false).cloneFull()));
-   norm_iclow.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().iclow, node, false).cloneFull()));
+   norm_cupp.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false).clone_full()));
+   norm_icupp.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, node, false).clone_full()));
+   norm_clow.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bounds, node, false).clone_full()));
+   norm_iclow.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, node, false).clone_full()));
 }
 
 // TODO : does not yet set any pointers for linking constraints of the other system - necessary when trying to process parallel linking constraints
@@ -277,34 +279,34 @@ void StochPresolverParallelRows::updateExtendedPointersForCurrentNode(int node) 
 
    if (node == -1) {
       /* INEQUALITY_SYSTEM */
-      currCmat = dynamic_cast<SparseMatrix*>(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().C)).Bmat)->getStorageDynamic();
-      currCmatTrans = dynamic_cast<SparseMatrix*>(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().C)).Bmat)->getStorageDynamicTransposed();
+      currCmat = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).Bmat).getStorageDynamicPtr();
+      currCmatTrans = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).Bmat).getStorageDynamicTransposedPtr();
 
       currDmat = nullptr;
       currDmatTrans = nullptr;
 
-      currIneqRhs = dynamic_cast<const SimpleVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().bu)).first);
-      currIneqLhs = dynamic_cast<const SimpleVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().bl)).first);
-      currIcupp = dynamic_cast<const SimpleVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().icupp)).first);
-      currIclow = dynamic_cast<const SimpleVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().iclow)).first);
+      currIneqRhs = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bounds)).first.get());
+      currIneqLhs = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bounds)).first.get());
+      currIcupp = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bound_indicators)).first.get());
+      currIclow = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bound_indicators)).first.get());
 
-      currNnzRowC = dynamic_cast<const SimpleVector<int>*>(presolve_data.getNnzsRowC().first);
+      currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.getNnzsRowC().first.get());
    }
    else {
 
       /* INEQUALITY_SYSTEM */
-      currCmat = dynamic_cast<SparseMatrix*>(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().C)).children[node]->Amat)->getStorageDynamic();
-      currCmatTrans = dynamic_cast<SparseMatrix*>(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().C)).children[node]->Amat)->getStorageDynamicTransposed();
+      currCmat = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Amat).getStorageDynamicPtr();
+      currCmatTrans = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Amat).getStorageDynamicTransposedPtr();
 
-      currDmat = dynamic_cast<SparseMatrix*>(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().C)).children[node]->Bmat)->getStorageDynamic();
-      currDmatTrans = dynamic_cast<SparseMatrix*>(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().C)).children[node]->Bmat)->getStorageDynamicTransposed();
+      currDmat = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Bmat).getStorageDynamicPtr();
+      currDmatTrans = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Bmat).getStorageDynamicTransposedPtr();
 
-      currIneqRhs = dynamic_cast<const SimpleVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().bu)).children[node]->first);
-      currIneqLhs = dynamic_cast<const SimpleVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().bl)).children[node]->first);
-      currIcupp = dynamic_cast<const SimpleVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().icupp)).children[node]->first);
-      currIclow = dynamic_cast<const SimpleVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().iclow)).children[node]->first);
+      currIneqRhs = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bounds)).children[node]->first.get());
+      currIneqLhs = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bounds)).children[node]->first.get());
+      currIcupp = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bound_indicators)).children[node]->first.get());
+      currIclow = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bound_indicators)).children[node]->first.get());
 
-      currNnzRowC = dynamic_cast<const SimpleVector<int>*>(presolve_data.getNnzsRowC().children[node]->first);
+      currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.getNnzsRowC().children[node]->first.get());
    }
 
 }
@@ -313,9 +315,9 @@ void StochPresolverParallelRows::setNormalizedNormFactors(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
-   norm_factorA.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bA, node, false).clone()));
+   norm_factorA.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, false).clone()));
    norm_factorA->setToZero();
-   norm_factorC.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().bu, node, false).clone()));
+   norm_factorC.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false).clone()));
    norm_factorC->setToZero();
 }
 
@@ -323,18 +325,18 @@ void StochPresolverParallelRows::setNormalizedSingletonFlags(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
-   singletonCoeffsColParent.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().g, -1).clone()));
+   singletonCoeffsColParent.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, -1).clone()));
    singletonCoeffsColParent->setToZero();
 
-   rowContainsSingletonVariableA.reset(new SimpleVector<int>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowA(), node, false).length()));
+   rowContainsSingletonVariableA = std::make_unique<DenseVector<int>>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowA(), node, false).length());
    rowContainsSingletonVariableA->setToConstant(-1);
-   rowContainsSingletonVariableC.reset(new SimpleVector<int>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowC(), node, false).length()));
+   rowContainsSingletonVariableC = std::make_unique<DenseVector<int>>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowC(), node, false).length());
    rowContainsSingletonVariableC->setToConstant(-1);
 
    if (node == -1)
       singletonCoeffsColChild.reset();
    else {
-      singletonCoeffsColChild.reset(dynamic_cast<SimpleVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().g, node).clone()));
+      singletonCoeffsColChild.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node).clone()));
       singletonCoeffsColChild->setToZero();
    }
 }
@@ -342,12 +344,12 @@ void StochPresolverParallelRows::setNormalizedSingletonFlags(int node) {
 void StochPresolverParallelRows::setNormalizedReductionPointers(int node) {
    assert(-1 <= node && node < nChildren);
 
-   normNnzColParent.reset(dynamic_cast<SimpleVector<int>*>(getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), -1).cloneFull()));
+   normNnzColParent.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), -1).clone_full()));
    (node == -1) ? normNnzColChild.reset() : normNnzColChild.reset(
-         dynamic_cast<SimpleVector<int>*>(getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), node).cloneFull()));
+         dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), node).clone_full()));
 
-   normNnzRowA.reset(dynamic_cast<SimpleVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowA(), node, false).cloneFull()));
-   normNnzRowC.reset(dynamic_cast<SimpleVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowC(), node, false).cloneFull()));
+   normNnzRowA.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowA(), node, false).clone_full()));
+   normNnzRowC.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowC(), node, false).clone_full()));
 }
 
 void StochPresolverParallelRows::setNormalizedPointers(int node) {
@@ -422,7 +424,7 @@ void StochPresolverParallelRows::removeSingletonVars() {
    assert(normNnzColChild || normNnzColParent);
    const bool at_root_node = (normNnzColChild == nullptr);
 
-   SimpleVector<int>& nnzs_bmat = (at_root_node) ? *normNnzColParent : *normNnzColChild;
+   DenseVector<int>& nnzs_bmat = (at_root_node) ? *normNnzColParent : *normNnzColChild;
 
    /* Bmat */
    for (int col = 0; col < nnzs_bmat.length(); col++) {
@@ -460,8 +462,8 @@ void StochPresolverParallelRows::removeSingletonVars() {
  * the nnz vectors nnzRow and nnzColChild accordingly. Sets the entries in
  * rowContainsSingletonVar to the corresponding column index in which the singleton entry occurs.
  */
-void StochPresolverParallelRows::removeEntry(int col, SimpleVector<int>& rowContainsSingletonVar, SparseStorageDynamic& matrix,
-      SparseStorageDynamic& matrixTrans, SimpleVector<int>& nnzRow, SimpleVector<int>& nnzCol, bool parent) {
+void StochPresolverParallelRows::removeEntry(int col, DenseVector<int>& rowContainsSingletonVar, SparseStorageDynamic& matrix,
+      SparseStorageDynamic& matrixTrans, DenseVector<int>& nnzRow, DenseVector<int>& nnzCol, bool parent) {
    assert(0 <= col && col < matrixTrans.n_rows());
    assert(matrixTrans.getRowPtr(col).start + 1 == matrixTrans.getRowPtr(col).end);
    assert(nnzRow.length() == matrix.n_rows());
@@ -517,7 +519,7 @@ void StochPresolverParallelRows::removeEntry(int col, SimpleVector<int>& rowCont
 // TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients could be regarded equal
 /// cupp can be either the rhs for the equality system or upper bounds for inequalities
 void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat,
-      SimpleVector<double>* cupp, SimpleVector<double>* clow, SimpleVector<double>* icupp, SimpleVector<double>* iclow) const {
+      DenseVector<double>* cupp, DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const {
    assert(b_mat);
    assert(cupp);
    assert(b_mat->n_rows() == cupp->length());
@@ -614,8 +616,8 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
  */
 // TODO : I think this is wrong or at least not complete - in theory we should sort the rows first (according to the colindices)
 void StochPresolverParallelRows::insertRowsIntoHashtable(boost::unordered_set<rowlib::rowWithColInd, boost::hash<rowlib::rowWithColInd> >& rows,
-      const SparseStorageDynamic* a_mat, const SparseStorageDynamic* b_mat, SystemType system_type, const SimpleVector<int>* nnz_row_norm,
-      const SimpleVector<int>* nnz_row_orig) {
+      const SparseStorageDynamic* a_mat, const SparseStorageDynamic* b_mat, SystemType system_type, const DenseVector<int>* nnz_row_norm,
+      const DenseVector<int>* nnz_row_orig) {
    assert(b_mat);
    if (a_mat)
       assert(a_mat->n_rows() == b_mat->n_rows());
@@ -743,7 +745,7 @@ void StochPresolverParallelRows::compareRowsInCoeffHashTable(int& nRowElims, int
  * Compare two rowWithEntries rows if the normalized coefficients are the same, at the same
  * columns indices. If yes, return true. Else, return false.
  */
-bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowWithEntries& row1, const rowlib::rowWithEntries& row2) {
+bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowWithEntries& row1, const rowlib::rowWithEntries& row2) const {
    assert(row1.id >= 0 && row2.id >= 0);
    if (row1.id == row2.id)
       return false;
@@ -1084,7 +1086,7 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(const INDEX& ro
    const int col2_index = col2.getIndex();
    /* c_1 * c_2 >= 0 */
    const double c1 = col1.isLinkingCol() ? (*currgParent)[col1_index] : (*currgChild)[col1_index];
-   const double c2 = col1.isLinkingCol() ? (*currgParent)[col2_index] : (*currgChild)[col2_index];
+   const double c2 = col2.isLinkingCol() ? (*currgParent)[col2_index] : (*currgChild)[col2_index];
 
    if (PIPSisLT(c1 * c2, 0.0))
       return false;

@@ -5,18 +5,14 @@
  */
 
 #include "Ma57Solver.h"
-#include <algorithm>
-#include <utility>
-#include "SparseStorage.h"
-#include "SparseSymmetricMatrix.h"
-#include "SimpleVector.h"
-#include "DenseMatrix.h"
-#include <mpi.h>
 
 extern int print_level;
 
-Ma57Solver::Ma57Solver(const SparseSymmetricMatrix* sgm, std::string name_) : mat_storage{sgm->getStorageHandle()}, n{mat_storage->n},
-      nnz{mat_storage->numberOfNonZeros()}, lkeep{7 * n + nnz + 2 * std::max(n, nnz) + 42}, n_threads{PIPSgetnOMPthreads()}, name(std::move(name_)) {
+Ma57Solver::Ma57Solver(const SparseSymmetricMatrix& sgm, std::string name_) : mat_storage{&sgm.getStorage()},
+   print{print_level >= ooqp_print_level_warnings},
+   n{mat_storage->n},
+   nnz{mat_storage->numberOfNonZeros()}, lkeep{7 * n + nnz + 2 * std::max(n, nnz) + 42},
+   n_threads{PIPSgetnOMPthreads()}, name(std::move(name_)) {
    assert(n_threads >= 1);
    x.resize(n * n_threads);
    resid.resize(n * n_threads);
@@ -67,7 +63,8 @@ void Ma57Solver::firstCall() {
 
    iworkn.resize(std::max(5 * n, n_threads * n * 4));
 
-   FNAME(ma57ad)(&n, &nnz, irowM.data(), jcolM.data(), &lkeep, keep.data(), iworkn.data(), icntl.data(), info.data(), rinfo.data());
+   FNAME(ma57ad)(&n, &nnz, irowM.data(), jcolM.data(), &lkeep, keep.data(), iworkn.data(), icntl.data(), info.data(),
+      rinfo.data());
    assert(info[0] >= 0);
 
    lfact = 2 * static_cast<int>(rpessimism * info[8]);
@@ -88,18 +85,21 @@ void Ma57Solver::matrixChanged() {
    if (keep.empty())
       firstCall();
 
-   bool done = false;
+   bool errors{false};
    int tries = 0;
 
    do {
-      FNAME(ma57bd)(&n, &nnz, mat_storage->M, fact.data(), &lfact, ifact.data(), &lifact, &lkeep, keep.data(), iworkn.data(), icntl.data(),
-            cntl.data(), info.data(), rinfo.data());
-      done = checkErrorsAndReact();
+      FNAME(ma57bd)(&n, &nnz, mat_storage->M, fact.data(), &lfact, ifact.data(), &lifact, &lkeep, keep.data(),
+         iworkn.data(), icntl.data(),
+         cntl.data(), info.data(), rinfo.data());
+      errors = checkErrorsAndReact();
       ++tries;
-   } while (!done && tries < max_tries);
+   } while (errors && tries < max_tries);
 
-   if (!done && tries > max_tries) {
-      std::cerr << "ERROR MA57: " << name << ":could not get factorization of matrix after max " << max_tries << " tries\n";
+   if (errors) {
+      assert(tries == max_tries);
+      std::cerr << "ERROR MA57: " << name << ":could not get factorization of matrix after max " << max_tries
+                << " tries\n";
       MPI_Abort(MPI_COMM_WORLD, -1);
    }
    freshFactor = true;
@@ -116,6 +116,10 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
    assert(rinfo.size() >= static_cast<unsigned int>((my_id + 1) * 20 ));
    assert(x.size() >= static_cast<unsigned int>((my_id + 1) * n ));
    assert(resid.size() >= static_cast<unsigned int>((my_id + 1) * n ));
+   assert(irowM.size() >= static_cast<size_t>(nnz));
+   assert(jcolM.size() >= static_cast<size_t>(nnz));
+   assert(fact.size() >= static_cast<size_t>(lfact));
+   assert(ifact.size() >= static_cast<size_t>(lifact));
 
    double* dworkn_loc = dworkn.data() + my_id * n * 4;
    int* iworkn_loc = iworkn.data() + my_id * n;
@@ -123,57 +127,57 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
    int* info_loc = info.data() + my_id * 40;
    double* rinfo_loc = rinfo.data() + my_id * 20;
 
-   SimpleVector<double> x_loc(x.data() + my_id * n, n);
-   SimpleVector<double> resid_loc(resid.data() + my_id * n, n);
+   DenseVector<double> x_loc(x.data() + my_id * n, n);
+   DenseVector<double> resid_loc(resid.data() + my_id * n, n);
 
-   auto& rhs = dynamic_cast<SimpleVector<double>&>(rhs_in);
+   auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
 
-   /* job 1 : perform one step of iterative refinement */
+   /* job = 0 -> solve + calculate residual + no iterative refinement */
    int job = 0;
-
-   if (freshFactor)
-      icntl_loc[8] = 1; // No iterative refinement
-   else
-      icntl_loc[8] = n_iterative_refinement; // Iterative refinement
+   icntl_loc[8] = 1; // No iterative refinement
 
    const double rhsnorm = rhs.inf_norm();
 
    bool done = false;
 
    while (!done) {
-      FNAME(ma57dd)(&job, &n, &nnz, mat_storage->M, irowM.data(), jcolM.data(), fact.data(), &lfact, ifact.data(), &lifact, rhs.elements(),
-            x_loc.elements(), resid_loc.elements(), dworkn_loc, iworkn_loc, icntl_loc, cntl.data(), info_loc, rinfo_loc);
+      FNAME(ma57dd)(&job, &n, &nnz, mat_storage->M, irowM.data(), jcolM.data(), fact.data(), &lfact, ifact.data(),
+         &lifact, rhs.elements(),
+         x_loc.elements(), resid_loc.elements(), dworkn_loc, iworkn_loc, icntl_loc, cntl.data(), info_loc, rinfo_loc);
 
-      done = checkErrorsAndReact();
+      done = !checkErrorsAndReact();
 
-      if (resid_loc.inf_norm() < precision * (1 + rhsnorm) || resid_loc.inf_norm() < precision)
+      const double resid_norm = resid_loc.inf_norm();
+      // TODO: when performing iterative refinement MA57 does not compute the final residuals so these computations should be off
+      if (resid_norm < precision * (1 + rhsnorm) || resid_norm < precision)
          done = true;
       else {
-         if (thresholdPivoting() < threshold_pivoting_max) {
-            // refactor with a higher Threshold Pivoting parameter
-            setThresholdPivoting(std::min(thresholdPivoting() * threshold_pivoting_factor, threshold_pivoting_max));
-
-            if (print_level >= ooqp_print_level_warnings)
-               std::cout << "WARNING MA57 " << name << ": Setting ThresholdPivoting parameter to " << thresholdPivoting()
-                         << " for future factorizations\n";
-         }
-
-         if (freshFactor) {
+         if (job == 0) {
+            /* switch to iterative refinement */
             job = 2; // set to iterative refinement
-            icntl_loc[8] = 10;
+            icntl_loc[8] = 10; // do at most 10 iterative refinement steps
 
             freshFactor = false;
             done = false;
-         }
-         else {
-            if (print_level >= ooqp_print_level_warnings) {
-               if (thresholdPivoting() == threshold_pivoting_max)
-                  std::cout << "WARNING MA57 " << name << ": Unprecise solution but ThresholdPivoting is already at its max\n";
-               else
-                  std::cout << "WARNING MA57 " << name << ": Setting ThresholdPivoting to " << thresholdPivoting()
-                            << " - refactorization suggested\n";
+
+         } else if (job == 2) {
+            if (thresholdPivoting() < threshold_pivoting_max) {
+               // refactorize with a higher Threshold Pivoting parameter
+               setThresholdPivoting(std::min(thresholdPivoting() * threshold_pivoting_factor, threshold_pivoting_max));
+
+               if (print) {
+                  std::cout << "WARNING MA57 " << name << ": Setting ThresholdPivoting parameter to "
+                            << thresholdPivoting()
+                     << " for future factorizations\n";
+               }
+            } else {
+               assert(thresholdPivoting() == threshold_pivoting_max);
+               if (print) {
+                  std::cout << "WARNING MA57 " << name
+                     << ": Unprecise solution but ThresholdPivoting is already at its max\n";
+               }
+               done = true;
             }
-            done = true;
          }
       }
    }
@@ -186,18 +190,18 @@ void Ma57Solver::solve(int solveType, Vector<double>& rhs_in) {
       assert("Unknown JOB assigned for use in MA57CD!" && 0);
    else if (solveType == 1) {
       solve(rhs_in);
-   }
-   else {
+   } else {
       // not thread safe
       int job = solveType;
       int one_rhs = 1;
 
-      auto& rhs = dynamic_cast<SimpleVector<double>&>(rhs_in);
+      auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
 
       double* drhs = rhs.elements();
 
-      FNAME(ma57cd)(&job, &n, fact.data(), &lfact, ifact.data(), &lifact, &one_rhs, drhs, &n, dworkn.data(), &n, iworkn.data(), icntl.data(),
-            info.data());
+      FNAME(ma57cd)(&job, &n, fact.data(), &lfact, ifact.data(), &lifact, &one_rhs, drhs, &n, dworkn.data(), &n,
+         iworkn.data(), icntl.data(),
+         info.data());
    }
 }
 
@@ -213,7 +217,7 @@ void Ma57Solver::solve(int nrhss, double* rhss, int*) {
 #pragma omp parallel for schedule(dynamic, 1) num_threads(n_threads)
    /* the multiple rhs (macd) option in MA57 does not allow for iterative refinement */
    for (int i = 0; i < nrhss; i++) {
-      SimpleVector<double> v(rhss + i * n, n);
+      DenseVector<double> v(rhss + i * n, n);
 
       if (v.isZero())
          continue;
@@ -230,56 +234,66 @@ bool Ma57Solver::checkErrorsAndReact() {
       case 0 :
          break;
       case -1 : {
-         std::cerr << "ERROR MA57 " << name << ": N out of range or < -1: " << error_info << "\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": N out of range or < -1: " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -2 : {
-         std::cerr << "ERROR MA57 " << name << ": NNZ out of range or < -1 : " << error_info << "\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": NNZ out of range or < -1 : " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -3 : {
-         if (print_level >= ooqp_print_level_warnings)
-            std::cout << "WARNING MA57 " << name << ": insufficient space in fact: " << info[1] << " suggest reset to " << info[16] << "\n";
+         if (print)
+            std::cout << "WARNING MA57 " << name << ": insufficient space in fact: " << info[1] << " suggest reset to "
+                      << info[16] << "\n";
          rpessimism *= 1.1;
 
          lfact = std::max(static_cast<int>(rpessimism * lfact), static_cast<int>(rpessimism * info[16]));
          fact.resize(lfact);
 
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << " resetting to " << lfact << "\n";
 
          error = true;
       }
          break;
       case -4 : {
-         if (print_level >= ooqp_print_level_warnings)
-            std::cout << "WARNING MA57 " << name << ": insufficient factorization space in ifact: " << info[1] << " suggest reset to " << info[17]
+         if (print)
+            std::cout << "WARNING MA57 " << name << ": insufficient factorization space in ifact: " << info[1]
+                      << " suggest reset to " << info[17]
                       << "\n";;
          ipessimism *= 1.1;
 
          lifact = std::max(static_cast<int>(ipessimism * lifact), static_cast<int>(ipessimism * info[17]));
          ifact.resize(lifact);
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << " resetting to " << lifact << "\n";
 
          error = true;
       }
          break;
       case -5: {
-         std::cerr << "WARNING MA57 " << name << ": Small pivot found when pivoting disabled\n";
+         if (print)
+            std::cerr << "WARNING MA57 " << name << ": Small pivot found when pivoting disabled\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -6: {
-         std::cerr << "ERROR M527 " << name << ": change of sign of pivots detected at stage even though matrix supposedly definiet" << error_info
+         if (print)
+            std::cerr << "ERROR M527 " << name
+                   << ": change of sign of pivots detected at stage even though matrix supposedly definiet"
+                   << error_info
                    << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -7: {
-         std::cerr << "ERROR MA57 " << name << ": value new int/real array not bigger than old value in MA57ED " << error_info << "\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": value new int/real array not bigger than old value in MA57ED "
+                   << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
@@ -290,108 +304,122 @@ bool Ma57Solver::checkErrorsAndReact() {
       }
          break;
       case -9: {
-         std::cerr << "ERROR MA57 " << name << ": error in permutation array pos " << error_info << "\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": error in permutation array pos " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -10: {
-         std::cerr << "ERROR MA57 " << name << ": icntl[6] " << error_info << " is out of range\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": icntl[6] " << error_info << " is out of range\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -11: {
-         std::cerr << "ERROR MA57 " << name << ": LRHS " << error_info << " smaller than n " << n << " on solve call\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": LRHS " << error_info << " smaller than n " << n << " on solve call\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -12: {
-         std::cerr << "ERROR MA57 " << name << ": invalid value " << error_info << " for job\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": invalid value " << error_info << " for job\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       };
          break;
       case -13: {
-         std::cerr << "ERROR MA57 " << name << ": invalid value " << error_info << " for icntl[8]\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": invalid value " << error_info << " for icntl[8]\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       };
          break;
       case -14: {
-         std::cerr << "ERROR MA57 " << name << ": MC71AD (icntl > 10) failed inside of MA57DD\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": MC71AD (icntl > 10) failed inside of MA57DD\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -15: {
-         std::cerr << "ERROR MA57 " << name << ": lkeep " << error_info << " less than required" << error_info << "\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": lkeep " << error_info << " less than required" << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -16: {
-         std::cerr << "ERROR MA57 " << name << ": NRHS " << error_info << " less than one" << "\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": NRHS " << error_info << " less than one" << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -17: {
-         std::cerr << "ERROR MA57 " << name << ": lwork too small: " << error_info << "\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": lwork too small: " << error_info << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case -18: {
-         std::cerr << "ERROR MA57 " << name << ": METIS ordering requested but METIS was not linked\n";
+         if (print)
+            std::cerr << "ERROR MA57 " << name << ": METIS ordering requested but METIS was not linked\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
          break;
       case 1 : {
-         if (print_level >= ooqp_print_level_warnings)
-            std::cout << "WARNING MA57 " << name << ": detected " << info[2] << " entries out of range in irowM and jcolM; ignored\n";
+         if (print)
+            std::cout << "WARNING MA57 " << name << ": detected " << info[2]
+                      << " entries out of range in irowM and jcolM; ignored\n";
       }
          break;
       case 2 : {
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << "WARNING M57 " << name << ": detected " << info[3]
                       << " duplicate entries in user supplied matrix detected - summing them up\n";
       }
          break;
       case 3: {
-         if (print_level >= ooqp_print_level_warnings)
-            std::cout << "WARNING MA57 " << name << ": out of range etries and duplicates detected .. ignoring/summing them up\n";
+         if (print)
+            std::cout << "WARNING MA57 " << name
+                      << ": out of range entries and duplicates detected .. ignoring/summing them up\n";
       }
          break;
       case 4: {
-         if (print_level >= ooqp_print_level_warnings)
-            std::cout << "WARNING MA57 " << name << ": rank deficient matrix detected; apparent rank is " << info[24] << "\n";
+         if (print)
+            std::cout << "WARNING MA57 " << name << ": rank deficient matrix detected; apparent rank is " << info[24]
+               << " vs " << n << " expected\n";
       }
          break;
       case 5: {
-         if (print_level >= ooqp_print_level_warnings)
-            std::cout << "WARNING MA57 " << name << ": pivots have different sign when factorizing supposedly definite matrix; " << info[25]
+         if (print)
+            std::cout << "WARNING MA57 " << name
+                      << ": pivots have different sign when factorizing supposedly definite matrix; " << info[25]
                       << " sign changes detected\n";
       }
          break;
       case 8: {
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << "WARNING MA57 " << name << ": inf norm of computed solution was zero\n";
       }
          break;
       case 10: {
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << "WARNING MA57 " << name << ": insufficient space in fact: " << lfact << "\n";
          rpessimism *= 2;
 
          lfact = static_cast<int>(rpessimism * lfact);
          fact.resize(lfact);
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << " resetting to " << lfact << "\n";
 
          error = true;
       }
          break;
       case 11: {
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << "WARNING MA57 " << name << ": insufficient factorization space in ifact: " << lifact << "\n";
          ipessimism *= 2;
 
          lifact = static_cast<int>(ipessimism * lifact);
          ifact.resize(lifact);
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << " resetting to " << lifact << "\n";
 
          error = true;
@@ -414,8 +442,7 @@ void Ma57Solver::getIndices(std::vector<int>& irowM, std::vector<int>& jcolM) co
          assert(krowM[i] - 1 >= 0);
          for (int k = krowM[i] - 1; k < krowM[i + 1] - 1; k++)
             irowM[k] = i + 1;
-      }
-      else
+      } else
          for (int k = krowM[i]; k < krowM[i + 1]; k++)
             irowM[k] = i + 1;
    }
@@ -429,6 +456,11 @@ void Ma57Solver::getIndices(std::vector<int>& irowM, std::vector<int>& jcolM) co
 }
 
 std::tuple<unsigned int, unsigned int, unsigned int> Ma57Solver::get_inertia() const {
-   assert(false && "TODO: Implement");
-   return {0, 0, 0};
+
+   const int rank = info[24];
+   const int n_negative_eigenvalues = info[23];
+   const int n_positive_eigenvalues = rank - n_negative_eigenvalues;
+   assert(0 <= n_positive_eigenvalues);
+
+   return {n_positive_eigenvalues, n_negative_eigenvalues, n - rank};
 }

@@ -2,9 +2,9 @@
 #include <cstdio>
 #include "Statistics.hpp"
 #include "Residuals.h"
-#include "Problem.h"
+#include "Problem.hpp"
 #include "Variables.h"
-#include "TerminationStatus.h"
+#include "TerminationStatus.hpp"
 
 Statistics::Statistics(Scaler* scaler) : scaler{scaler}, mpi_comm{MPI_COMM_WORLD}, rank{PIPS_MPIgetRank(mpi_comm)}, global_rank{rank} {
 }
@@ -13,27 +13,29 @@ Statistics::Statistics(const DistributedFactory& factory, const Scaler* scaler) 
       rank{PIPS_MPIgetRank(mpi_comm)}, global_rank{PIPS_MPIgetRank()} {
 }
 
-void Statistics::print(const Problem* problem, const Variables* variables, const Residuals* residuals, double dnorm, double alpha, double sigma, int i,
-      double mu, int status_code, int level) {
-   Statistics::print(problem, variables, residuals, dnorm, alpha, -1.0, sigma, i, mu, status_code, level);
+void Statistics::print(const Problem& problem, const Variables& variables, const Residuals& residuals, double dnorm, double alpha, int i,
+      double mu, TerminationStatus status_code, int level) const {
+   Statistics::print(problem, variables, residuals, dnorm, alpha, -1.0, i, mu, status_code, level);
 }
 
-void
-Statistics::print(const Problem* problem, const Variables* variables, const Residuals* residuals, double dnorm, double alpha_primal, double alpha_dual,
-      double sigma, int i, double mu, int status_code, int level) const {
-   double objective = problem->objective_value(*variables);
+void Statistics::print(const Problem& problem, const Variables& variables, const Residuals& residuals, double dnorm, double alpha_primal, double
+alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
+   double objective = problem.evaluate_objective(variables);
 
-   const Residuals* unscaled_residuals = residuals;
+   double residual_norm;
+   double duality_gap;
+
    if (scaler) {
+      std::unique_ptr<Residuals> unscaled_residuals = residuals.clone_full();
       objective = scaler->get_unscaled_objective(objective);
-      unscaled_residuals = scaler->get_unscaled_residuals(*residuals);
+      scaler->unscale_residuals(*unscaled_residuals);
+
+      residual_norm = unscaled_residuals->get_residual_norm();
+      duality_gap = unscaled_residuals->get_duality_gap();
+   } else {
+      residual_norm = residuals.get_residual_norm();
+      duality_gap = residuals.get_duality_gap();
    }
-
-   const double residual_norm = unscaled_residuals->residual_norm();
-   const double duality_gap = unscaled_residuals->duality_gap();
-
-   if (scaler)
-      delete unscaled_residuals;
 
    // log only on the first proc
    if (rank > 0)
@@ -63,17 +65,23 @@ Statistics::print(const Problem* problem, const Variables* variables, const Resi
          if (level == 1) {
             // Termination has been detected by the status check; print appropriate message
             switch (status_code) {
-               case SUCCESSFUL_TERMINATION:
+               case TerminationStatus::SUCCESSFUL_TERMINATION:
                   std::cout << "\n *** SUCCESSFUL TERMINATION ***\n";
                   break;
-               case MAX_ITS_EXCEEDED:
+               case TerminationStatus::MAX_ITS_EXCEEDED:
                   std::cout << "\n *** MAXIMUM ITERATIONS REACHED ***\n";
                   break;
-               case INFEASIBLE:
+               case TerminationStatus::INFEASIBLE:
                   std::cout << "\n *** TERMINATION: PROBABLY INFEASIBLE ***\n";
                   break;
-               case UNKNOWN:
+               case TerminationStatus::UNKNOWN:
                   std::cout << "\n *** TERMINATION: STATUS UNKNOWN ***\n";
+                  break;
+               case TerminationStatus::DID_NOT_RUN:
+                  std::cout << "\n *** TERMINATION: DID NOT RUN ***\n";
+                  break;
+               case TerminationStatus::NOT_FINISHED:
+                  std::cout << "\n *** TERMINATION: NOT FINISHED YET ***\n";
                   break;
             }
          }

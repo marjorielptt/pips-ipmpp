@@ -5,11 +5,11 @@
 #include "SparseSymmetricMatrix.h"
 #include "SparseMatrix.h"
 #include "StripMatrix.h"
-#include "pipsport.h"
 
 #include <vector>
 #include <iostream>
 #include <fstream>
+#include <memory>
 
 #include "mpi.h"
 
@@ -31,10 +31,10 @@ private:
 
    // note: also used for dummy class!
    virtual void deleteEmptyRowsCols(const Vector<int>& nnzVec, const Vector<int>* linkParent);
-   virtual void writeToStreamDenseChild(std::stringstream& out, int offset) const;
+   virtual void write_to_streamDenseChild(std::stringstream& out, int offset) const;
 
 public:
-   DistributedSymmetricMatrix(SymmetricMatrix* diag, SparseMatrix* border, MPI_Comm mpiComm);
+   DistributedSymmetricMatrix(std::unique_ptr<SymmetricMatrix> diag, std::unique_ptr<GeneralMatrix> border, MPI_Comm mpiComm);
 
    /** Constructs a matrix with local size 'local_n' having 'local_nnz' local nonzeros
        and set the global size and the id to to 'global_n' and 'id', respectively.
@@ -42,19 +42,19 @@ public:
        The created matrix will have no children.*/
    DistributedSymmetricMatrix(long long global_n, int local_n, int local_nnz, MPI_Comm mpiComm);
 
-   ~DistributedSymmetricMatrix() override;
+   ~DistributedSymmetricMatrix() override = default;
 
-   std::vector<DistributedSymmetricMatrix*> children;
-   SymmetricMatrix* diag{};
-   SparseMatrix* border{};
+   std::vector<std::shared_ptr<DistributedSymmetricMatrix>> children;
+   std::unique_ptr<SymmetricMatrix> diag{};
+   std::unique_ptr<GeneralMatrix> border{};
 
    long long n{0};
    MPI_Comm mpiComm{MPI_COMM_NULL};
    int iAmDistrib{0};
 
-   void AddChild(DistributedSymmetricMatrix* child);
+   void AddChild(std::shared_ptr<DistributedSymmetricMatrix> child);
 
-   [[nodiscard]] SymmetricMatrix* clone() const override;
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone() const override;
 
    [[nodiscard]] int is_a(int type) const override;
 
@@ -70,15 +70,15 @@ public:
    void fromGetSpRow(int, int, double[], int, int[], int&, int, int&) const override { assert(false && "Not implemented"); };
 
    void mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
-   void transMult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
+   void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
 
    [[nodiscard]] double inf_norm() const override;
    using AbstractMatrix::abminnormNonZero;
    [[nodiscard]] double abminnormNonZero(double tol) const override;
 
-   void writeToStream(std::ostream&) const override { assert(false && "Not implemented"); };
+   void write_to_stream(std::ostream&) const override { assert(false && "Not implemented"); };
 
-   void writeToStreamDense(std::ostream& out) const override;
+   void write_to_streamDense(std::ostream& out) const override;
 
    void getDiagonal(Vector<double>& vec) const override;
    void setToDiagonal(const Vector<double>& vec) override;
@@ -118,7 +118,7 @@ protected:
 class StochSymDummyMatrix : public DistributedSymmetricMatrix {
 
 private:
-   void writeToStreamDenseChild(std::stringstream&, int) const override {};
+   void write_to_streamDenseChild(std::stringstream&, int) const override {};
 
 public:
 
@@ -126,7 +126,7 @@ public:
 
    ~StochSymDummyMatrix() override = default;
 
-   [[nodiscard]] SymmetricMatrix* clone() const override { return new StochSymDummyMatrix(); };
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone() const override { return std::make_unique<StochSymDummyMatrix>(); };
 
    [[nodiscard]] int is_a(int type) const override;
 
@@ -137,12 +137,12 @@ public:
    [[nodiscard]] long long size() const override { return 0; };
 
    void mult(double, Vector<double>&, double, const Vector<double>&) const override {};
-   void transMult(double, Vector<double>&, double, const Vector<double>&) const override {};
+   void transpose_mult(double, Vector<double>&, double, const Vector<double>&) const override {};
 
    [[nodiscard]] double inf_norm() const override { return 0.0; }
    [[nodiscard]] double abminnormNonZero(double) const override { return std::numeric_limits<double>::infinity(); }
 
-   void writeToStreamDense(std::ostream&) const override {};
+   void write_to_streamDense(std::ostream&) const override {};
 
    void getDiagonal(Vector<double>&) const override {};
    void setToDiagonal(const Vector<double>&) override {};

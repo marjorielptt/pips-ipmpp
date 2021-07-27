@@ -3,17 +3,11 @@
  * (C) 2001 University of Chicago. See Copyright Notification in OOQP */
 
 #include "Ma27Solver.h"
-#include "SparseSymmetricMatrix.h"
-#include "SimpleVector.h"
-#include "pipsdef.h"
-#include <fstream>
-#include <algorithm>
-#include <utility>
 
 extern int print_level;
 
-Ma27Solver::Ma27Solver(const SparseSymmetricMatrix* sgm, std::string name_) : mat{sgm}, mat_storage(sgm->getStorageHandle()), n{mat_storage->n},
-      nnz{mat_storage->numberOfNonZeros()}, n_threads{PIPSgetnOMPthreads()}, name(std::move(name_))//, scaler( new Mc30Scaler() )
+Ma27Solver::Ma27Solver(const SparseSymmetricMatrix& sgm, std::string name_) : mat_storage(&sgm.getStorage()), n{mat_storage->n},
+      nnz{sgm.numberOfNonZeros()}, n_threads{PIPSgetnOMPthreads()}, name(std::move(name_))//, scaler( new Mc30Scaler() )
 {
    assert(n_threads >= 1);
 
@@ -62,15 +56,16 @@ void Ma27Solver::firstCall() {
    double ops;
 
    /* do ordering */
-   bool done{};
+   bool errors{false};
    int tries = 0;
    do {
       FNAME(ma27ad)(&n, &nnz, irowM.data(), jcolM.data(), iw, &liw, ikeep, iw1, &nsteps, &iflag, icntl.data(), cntl.data(), info.data(), &ops);
-      done = !checkErrorsAndReact();
+      errors = checkErrorsAndReact();
       ++tries;
-   } while (!done && tries < max_tries);
+   } while (errors && tries < max_tries);
 
-   if (!done && tries > max_tries) {
+   if (errors) {
+      assert(tries == max_tries);
       std::cerr << "ERROR MA27 " << name << ": could not get ordering of matrix after max " << max_tries << " tries\n";
       MPI_Abort(MPI_COMM_WORLD, -1);
    }
@@ -89,14 +84,12 @@ void Ma27Solver::diagonalChanged(int /* idiag */, int /* extent */) {
    this->matrixChanged();
 }
 
-bool new_factor;
 void Ma27Solver::matrixChanged() {
    if (fact.empty())
       this->firstCall();
 
    bool done;
    int tries = 0;
-   new_factor = true;
    do {
       // copy M to fact
       copyMatrixElements(fact, la);
@@ -130,7 +123,7 @@ void Ma27Solver::solve(int nrhss, double* rhss, int*) {
 
 #pragma omp parallel for schedule(dynamic, 1) num_threads(n_threads)
    for (int i = 0; i < nrhss; i++) {
-      SimpleVector<double> v(rhss + i * n, n);
+      DenseVector<double> v(rhss + i * n, n);
       solve(v);
       //solveIterRef(v); slower for some reason
    }
@@ -138,7 +131,7 @@ void Ma27Solver::solve(int nrhss, double* rhss, int*) {
 }
 
 void Ma27Solver::solve(Vector<double>& rhs_in) {
-   auto& rhs = dynamic_cast<SimpleVector<double>&>(rhs_in);
+   auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
 
 #ifndef NDEBUG
    for (int i = 0; i < rhs.length(); ++i)
@@ -147,7 +140,7 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
          break;
       }
 #endif
-//   SimpleVector<double>* rhs_cpy = dynamic_cast<SimpleVector<double>*>(rhs_in.cloneFull());
+//   DenseVector<double>* rhs_cpy = dynamic_cast<DenseVector<double>*>(rhs_in.clone_full());
 
 //   /* sparsify rhs */
 //   for( int i = 0; i < rhs.length(); ++i )
@@ -156,11 +149,11 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
    const int my_id = omp_get_thread_num();
 
    // define structures to save rhs and store residuals
-   SimpleVector<double> iter_loc = SimpleVector<double>(iter.data() + my_id * n, n);
+   DenseVector<double> iter_loc = DenseVector<double>(iter.data() + my_id * n, n);
    iter_loc.setToZero();
-   SimpleVector<double> best_iter_loc = SimpleVector<double>(iter_best.data() + my_id * n, n);
+   DenseVector<double> best_iter_loc = DenseVector<double>(iter_best.data() + my_id * n, n);
    best_iter_loc.setToZero();
-   SimpleVector<double> residual_loc = SimpleVector<double>(resid.data() + my_id * n, n);
+   DenseVector<double> residual_loc = DenseVector<double>(resid.data() + my_id * n, n);
    residual_loc.copyFrom(rhs);
 
    double best_resid = std::numeric_limits<double>::infinity();
@@ -195,11 +188,11 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
       if (scaler)
          scaler->scaleVector(residual_loc);
 
-      iter_loc.axpy(1.0, residual_loc);
+      iter_loc.add(1.0, residual_loc);
 
       residual_loc.copyFrom(rhs);
       /* calculate residual and possibly new rhs */
-      mat_storage->multSym(1.0, residual_loc.elements(), 1, -1.0, iter_loc.elements(), 1);
+      mat_storage->multSym(1.0, residual_loc.elements(), -1.0, iter_loc.elements());
 
       /* res = res - A * drhs where A * drhs_out = drhs_in */
       rnorm = residual_loc.two_norm();
@@ -252,10 +245,10 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
 
    if (rnorm >= precision * (1.0 + rhsnorm)) {
 //      std::cout << "ERROR " << rnorm/(1.0 + rhsnorm) << " > " << precision << " (after " << n_iter_ref << " iter refs)\n";
-//      rhs_cpy->writeToStreamAll(std::cout);
+//      rhs_cpy->write_to_streamAll(std::cout);
 //      std::cout << "ERROR " << rnorm << " vs " << precision * (1.0 + rhsnorm) << " required \n";
-//      best_iter->writeToStreamAll(std::cout);
-//      mat->writeToStreamDense(std::cout);
+//      best_iter->write_to_streamAll(std::cout);
+//      mat->write_to_streamDense(std::cout);
 //      assert( false );
 //      std::cout << "Writing K of local schur complement computation...\n";
 //      std::ofstream myfile("../test.prb");
@@ -265,17 +258,17 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
 //
 //      myfile << "ia: ";
 //      for( int i = 0; i <= n; i++ )
-//         myfile << mat->getStorageRef().krowM[i] << ", ";
+//         myfile << mat->getStorage().krowM[i] << ", ";
 //      myfile << "\n";
 //
 //      myfile << "ja: ";
 //      for( int i = 0; i < nnz; i++ )
-//         myfile << mat->getStorageRef().jcolM[i] << ", ";
+//         myfile << mat->getStorage().jcolM[i] << ", ";
 //      myfile << "\n";
 //
 //      myfile << "a: ";
 //      for( int i = 0; i < nnz; i++ )
-//         myfile << mat->getStorageRef().M[i] << ", ";
+//         myfile << mat->getStorage().M[i] << ", ";
 //      myfile << "\n";
 //
 //      myfile.close();
