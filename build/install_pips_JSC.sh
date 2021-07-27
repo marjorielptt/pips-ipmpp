@@ -64,3 +64,57 @@ else
     exit 1
 fi
 
+
+
+# gps + Scalasca
+#export SCOREP_WRAPPER_INSTRUMENTER_FLAGS="--thread=omp"
+#SCOREP_WRAPPER=off cmake -DCMAKE_C_COMPILER="scorep-mpicc" \
+#      -DCMAKE_CXX_COMPILER="scorep-mpicxx" \
+#      -DCMAKE_CXX_FLAGS="-m64 -march=native -g" \
+#      -DCMAKE_C_FLAGS="-m64 -march=native -g" \
+ 
+# ii
+#cmake -DCMAKE_C_COMPILER=mpiicc \
+#      -DCMAKE_CXX_COMPILER=mpiicpc \
+#      -DCMAKE_Fortran_COMPILER=mpiifort \
+#      -DCMAKE_CXX_FLAGS="-xHost" \
+#      -DCMAKE_C_FLAGS="-xHost" \
+#      -DCMAKE_EXE_LINKER_FLAGS="-lifcore -lirc" \
+
+# ii + Scalasca
+#SCOREP_WRAPPER=off cmake -DCMAKE_C_COMPILER="scorep-mpicc" \
+#      -DCMAKE_CXX_COMPILER="scorep-mpicxx" \
+#      -DCMAKE_Fortran_COMPILER="scorep-mpif90" \
+#      -DFC="scorep-mpif90" \
+#      -DCMAKE_CXX_FLAGS="-xHost -g" \
+#      -DCMAKE_C_FLAGS="-xHost -g" \
+#      -DCMAKE_EXE_LINKER_FLAGS="-lifcore -lirc" \
+
+# ips + Scalsaca
+#SCOREP_WRAPPER=off cmake -DCMAKE_C_COMPILER="scorep-mpicc" \
+#      -DCMAKE_CXX_COMPILER="scorep-mpicxx" \
+#      -DCMAKE_Fortran_COMPILER="scorep-mpif90" \
+#      -DFC="scorep-mpif90" \
+#      -DCMAKE_CXX_FLAGS="-xHost -g" \
+#      -DCMAKE_C_FLAGS="-xHost -g" \
+#     -DCMAKE_EXE_LINKER_FLAGS="-lifcore -lirc" \     
+
+
+# go
+#cmake -DCMAKE_C_COMPILER=mpicc \
+#      -DCMAKE_CXX_COMPILER=mpicxx \
+#      -DCMAKE_Fortran_COMPILER=mpifort \
+#      -DFC=mpifort \
+#      -DCMAKE_CXX_FLAGS="-m64 -march=native" \
+#      -DCMAKE_C_FLAGS="-m64 -march=native" \
+      
+# io
+#cmake -DCMAKE_C_COMPILER=mpicc \
+#      -DCMAKE_CXX_COMPILER=mpicxx \
+#      -DCMAKE_Fortran_COMPILER=mpifort \
+#      -DFC=mpifort \
+#      -DCMAKE_CXX_FLAGS="-xHost" \
+#      -DCMAKE_C_FLAGS="-xHost" \
+#      -DCMAKE_EXE_LINKER_FLAGS="-lifcore -lirc" \
+
+      
