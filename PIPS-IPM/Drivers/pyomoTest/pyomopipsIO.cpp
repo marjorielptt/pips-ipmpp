@@ -366,6 +366,10 @@ int nnz_all_zero(void*, int, int* nnz)
    return 0;
 }
 
+int vec_all_zero(void*, int, double*, int) {
+   return 0;
+}
+
 int mat_all_zero(void*, int, int*, int*, double*)
 {
    return 0;
@@ -454,6 +458,8 @@ std::unique_ptr<DistributedInputTree> PyomoReader::read_problem() {
    FVEC fdlupp = &vec_cupp_link;
    FVEC fidlupp = &vec_icupp_link;
 
+   FVEC empty_integrality_type = &vec_all_zero;
+
    /* matrices */
    FMAT fBl = &mat_eq_link;
    FMAT fDl = &mat_ineq_link;
@@ -472,7 +478,7 @@ std::unique_ptr<DistributedInputTree> PyomoReader::read_problem() {
       fDl, fnnzDl,
       fclow, ficlow, fcupp, ficupp,
       fdllow, fidllow, fdlupp, fidlupp,
-      fxlow, fixlow, fxupp, fixupp, false );
+      fxlow, fixlow, fxupp, fixupp, empty_integrality_type, false );
 
    std::unique_ptr<DistributedInputTree> root = std::make_unique<DistributedInputTree>(std::move(data_root));
 
@@ -490,7 +496,7 @@ std::unique_ptr<DistributedInputTree> PyomoReader::read_problem() {
          fDl, fnnzDl,
          fclow, ficlow, fcupp, ficupp,
          fdllow, fidllow, fdlupp, fidlupp,
-         fxlow, fixlow, fxupp, fixupp, false);
+         fxlow, fixlow, fxupp, fixupp, empty_integrality_type, false);
 
       root->add_child(std::make_unique<DistributedInputTree>(std::move(data_child)));
    }
