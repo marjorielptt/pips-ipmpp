@@ -1,5 +1,0 @@
-*
-!.gitignore
-!wgetASL*.sh
-!makefile_patch*.txt
-!dtoa_patch.txt
