@@ -35,9 +35,10 @@ elif [ $1 == "gps" ]
 then
     echo "installation mode:" $1
     module purge
+    ml Stages/2022
     ml GCC ParaStationMPI Boost imkl CMake
-    ml GAMS/35.1.0 MA27/1.0.0 MC30/1.0.0 MA57/3.10.0 METIS/4.0.3
-    ml imkl/2020.4.304
+    ml GAMS/37.1.0 MA27/1.0.0 MC30/1.0.0 MA57/3.10.0 METIS/4.0.3
+    #Stage 2020: ml imkl/2020.4.304
 
     ml 2>&1 | tee module_list.out
 
