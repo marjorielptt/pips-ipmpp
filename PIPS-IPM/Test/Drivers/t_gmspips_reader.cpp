@@ -37,7 +37,7 @@ public:
 };
 
 const std::string GmspipsReaderTest::root = __ROOT_DIR__;
-const std::string GmspipsReaderTest::examples_path = root + "/PIPS-IPM/Drivers/simple/GAMSsmall/";
+const std::string GmspipsReaderTest::examples_path = root + "/PIPS-IPM/Drivers/gams/simple/GAMSsmall/";
 
 TEST_P(GmspipsReaderTest, TestReadGamsSmallProblems) {
    const std::string& problem_paths(std::get<0>(GetParam()));
