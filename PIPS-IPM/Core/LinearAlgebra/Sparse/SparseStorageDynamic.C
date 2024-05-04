@@ -932,7 +932,7 @@ void SparseStorageDynamic::axpyWithRowAtPosNeg(double alpha, double* y_pos, doub
       const double val = alpha * M[i];
       const double fin_val = y_pos[jcolM[i]] - y_neg[jcolM[i]] + val;
 
-      if (fin_val > 0) {
+      if (fin_val > 0.0) {
          y_pos[jcolM[i]] = fin_val;
          y_neg[jcolM[i]] = 0.0;
       }
@@ -941,6 +941,51 @@ void SparseStorageDynamic::axpyWithRowAtPosNeg(double alpha, double* y_pos, doub
          y_neg[jcolM[i]] = -fin_val;
       }
    }
+}
+
+double SparseStorageDynamic::get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_upper_bound, bool towards_max_activity) const
+{
+   assert(0 <= row && row < m);
+   assert(duals_lower_bound);
+   assert(duals_upper_bound);
+
+   double res{0.0};
+
+   for (int iNz = rowptr[row].start; iNz < rowptr[row].end; ++iNz)
+   {
+      const double coef = M[iNz];
+      const int jCol = jcolM[iNz];
+
+      if (towards_max_activity)
+      {
+         /* if we fixed towards the max activity of the row, then columns with positive coefficients get their lower bound un-fixed, columns with
+          * negative coefficients their upper bound */
+         const double dual = coef > 0.0 ? duals_lower_bound[jCol] : -duals_upper_bound[jCol];
+
+         if (!PIPSisZero(dual))
+         {
+            res = towards_max_activity ? std::max(res, coef * dual) : std::min(res, coef * dual);
+         }
+      }
+      else
+      {
+         /* if we fixed towards the min activity of the row, then columns with positive coefficients get their upper bound un-fixed, columns with
+          * negative coefficients their lower bound */
+         const double dual = coef > 0.0 ? -duals_upper_bound[jCol] : duals_lower_bound[jCol];
+
+         if (!PIPSisZero(dual))
+         {
+            res = towards_max_activity ? std::max(res, coef * dual) : std::min(res, coef * dual);
+         }
+      }
+   }
+
+   /* fixing towards the max activity means the <= side of the inequality is active */
+   if (towards_max_activity)
+      assert(res >= 0.0);
+   else
+      assert(res <= 0.0);
+   return res;
 }
 
 void SparseStorageDynamic::getRowMinVec(const double* colScaleVec, double* vec) const {

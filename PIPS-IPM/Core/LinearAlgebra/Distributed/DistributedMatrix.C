@@ -1913,6 +1913,70 @@ DistributedMatrix::localRowTimesVec(const DistributedVector<double>& vec, int ch
    return res;
 }
 
+double
+DistributedMatrix::get_forcing_row_dual(int child, int row, bool linking, const DistributedVector<double>& duals_lower_bound, const DistributedVector<double>& duals_upper_bound, bool towards_max_activity) const {
+
+   assert(hasSparseMatrices());
+   assert(-1 <= child && child < static_cast<int>(children.size()));
+   assert(duals_lower_bound.children.size() == children.size());
+   assert(duals_upper_bound.children.size() == children.size());
+
+   double res = 0.0;
+
+   /* go through all available children and multiply the first times row in submatrix */
+   if (linking) {
+      assert(Blmat);
+      assert(duals_lower_bound.first);
+      assert(duals_upper_bound.first);
+
+      double tmpRes = dynamic_cast<const SparseMatrix&>(*Blmat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.first), dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.first), towards_max_activity);
+
+      res = towards_max_activity ? std::max(res, tmpRes) : std::min(res, tmpRes);
+
+      for (unsigned int i = 0; i < children.size(); ++i) {
+         if (!children[i]->is_a(kStochGenDummyMatrix)) {
+            assert(children[i]->Blmat);
+            assert(duals_lower_bound.children[i]->first);
+            assert(duals_upper_bound.children[i]->first);
+
+            double tmpRes = dynamic_cast<const SparseMatrix&>(*children[i]->Blmat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.children[i]->first), dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.children[i]->first), towards_max_activity);
+
+            res = towards_max_activity ? std::max(res, tmpRes) : std::min(res, tmpRes);
+         }
+      }
+   } else {
+      if (child == -1) {
+         assert(Bmat);
+         assert(duals_lower_bound.first);
+         assert(duals_upper_bound.first);
+
+         res = dynamic_cast<const SparseMatrix&>(*Bmat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.first), dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.first), towards_max_activity);
+      } else {
+         assert(children[child]->Amat);
+         assert(children[child]->Bmat);
+         assert(duals_lower_bound.first);
+         assert(duals_upper_bound.first);
+         assert(duals_lower_bound.children[child]->first);
+         assert(duals_upper_bound.children[child]->first);
+
+         double tmpRes = dynamic_cast<const SparseMatrix&>(*children[child]->Amat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.first), dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.first), towards_max_activity);
+
+         res = towards_max_activity ? std::max(res, tmpRes) : std::min(res, tmpRes);
+
+         tmpRes = dynamic_cast<const SparseMatrix&>(*children[child]->Bmat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.children[child]->first), dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.children[child]->first), towards_max_activity);
+
+         res = towards_max_activity ? std::max(res, tmpRes) : std::min(res, tmpRes);
+      }
+   }
+
+   if (towards_max_activity)
+      assert(res >= 0.0);
+   else
+      assert(res <= 0.0);
+
+   return res;
+}
+
 // TODO specify border and left from DistributedQP...
 std::unique_ptr<BorderedMatrix> DistributedMatrix::raiseBorder(int m_conss, int n_vars) {
 #ifndef NDEBUG

@@ -28,6 +28,7 @@ public:
 
    double multRowTimesVec(const INDEX& row, const DistributedVector<double>& vec) const;
    double getRowCoefficientAtColumn(const INDEX& row, const INDEX& col) const;
+   double get_forcing_row_dual(const INDEX& row, const DistributedVector<double>& duals_lower_bound, const DistributedVector<double>& duals_upper_bound, bool towards_max_activity) const;
 
    // todo : deleteRowFromStorage
 private:

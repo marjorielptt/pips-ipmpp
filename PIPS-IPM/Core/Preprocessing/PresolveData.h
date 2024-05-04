@@ -209,6 +209,8 @@ public :
 
    void removeRedundantParallelRow(const INDEX& rm_row, const INDEX& par_row);
    void removeRedundantRow(const INDEX& row);
+   void remove_forcing_row(const INDEX& row, bool towards_max_activity);
+
    void removeRedundantSide(const INDEX& row, bool is_upper_side);
 
    void startSingletonColumnPresolve();
@@ -295,6 +297,8 @@ private:
    void updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
 
    void updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double new_bound, double old_bound, bool upper);
+   void fix_columns_in_forcing_row(const INDEX& row, bool towards_max_activity);
+   void fix_columns_in_forcing_row_block(const INDEX& row, const INDEX& col, bool towards_max_activity);
 
    /* computes all row activities and number of unbounded variables per row
     * If there is more than one unbounded variable in the min/max activity of a row

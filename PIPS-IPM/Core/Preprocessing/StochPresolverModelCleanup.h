@@ -31,9 +31,9 @@ private:
    int fixed_empty_cols_total;
    int removed_rows_total;
 
-   int removeRedundantRows(SystemType system_type);
-   int removeRedundantRows(SystemType system_type, int node);
-   int removeRedundantRows(SystemType system_type, int node, bool linking);
+   int removeRedundantAndForcingRows(SystemType system_type);
+   int removeRedundantAndForcingRows(SystemType system_type, int node);
+   int removeRedundantAndForcingRows(SystemType system_type, int node, bool linking);
    int removeTinyEntriesFromSystem(SystemType system_type);
    int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
    int fixEmptyColumns();

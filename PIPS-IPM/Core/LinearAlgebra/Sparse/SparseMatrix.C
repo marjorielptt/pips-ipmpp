@@ -877,6 +877,15 @@ double SparseMatrix::localRowTimesVec(const DenseVector<double>& vec, int row) c
    return mStorageDynamic->rowTimesVec(vec.elements(), vec.length(), row);
 }
 
+double SparseMatrix::get_forcing_row_dual(int row, const DenseVector<double>& duals_lower_bound, const DenseVector<double>& duals_upper_bound, bool towards_max_activity) const
+{
+   assert(hasDynamicStorage());
+   assert(duals_lower_bound.length() == duals_upper_bound.length());
+   assert(mStorageDynamic->n_columns() == duals_lower_bound.length());
+
+   return mStorageDynamic->get_forcing_row_dual(row, duals_lower_bound.elements(), duals_upper_bound.elements(), towards_max_activity);
+}
+
 void SparseMatrix::removeRow(int row) {
    assert(hasDynamicStorage());
    if (hasTransposed()) {

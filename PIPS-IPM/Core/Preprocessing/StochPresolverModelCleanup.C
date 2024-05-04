@@ -3,6 +3,11 @@
  *
  *  Created on: 06.04.2018
  *      Author: bzfrehfe
+ *
+ * Presolver to:
+ *  - remove redundant rows from the problem
+ *  - fix all columns in forcing rows
+ *  - remove tiny coefficients
  */
 
 #include "StochPresolverModelCleanup.h"
@@ -30,14 +35,17 @@ bool StochPresolverModelCleanup::applyPresolving() {
    countRowsCols();
 #endif
 
+   /* put sync events on postsolve stack as this presolver might fix columns */
+   presolve_data.startColumnFixation();
+
    std::vector<int> counts(3, 0);
    int& n_removed_entries = counts[0];
    int& n_fixed_empty_columns = counts[1];
    int& n_removed_rows = counts[2];
 
-   // removal of redundant constraints
-   int n_removed_rows_eq = removeRedundantRows(EQUALITY_SYSTEM);
-   int n_removed_rows_ineq = removeRedundantRows(INEQUALITY_SYSTEM);
+   /* remove redundant/forcing constraints */
+   int n_removed_rows_eq = removeRedundantAndForcingRows(EQUALITY_SYSTEM);
+   int n_removed_rows_ineq = removeRedundantAndForcingRows(INEQUALITY_SYSTEM);
    n_removed_rows = n_removed_rows_eq + n_removed_rows_ineq;
 
    /* remove entries from A and C matrices and updates transposed systems */
@@ -48,7 +56,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
    int local_count_empty_brows = presolve_data.countEmptyRowsBDmat();
    PIPS_MPIgetSumInPlace(local_count_empty_brows);
    if (my_rank == 0)
-      std::cout << "empty brows " << local_count_empty_brows << std::endl;
+      std::cout << "empty dddbrows " << local_count_empty_brows << std::endl;
 
    presolve_data.allreduceAndApplyNnzChanges();
 
@@ -58,6 +66,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceAndApplyLinkingRowActivities();
+   presolve_data.allreduceLinkingVarBounds();
 
    if (distributed)
       PIPS_MPIsumArrayInPlace(counts, MPI_COMM_WORLD);
@@ -90,43 +99,44 @@ bool StochPresolverModelCleanup::applyPresolving() {
       return false;
 }
 
-/** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity
- * with the row bounds (lhs and rhs). If a row is found to be redundant, it is removed.
- * If infeasiblity is detected, then Abort.
+/** Remove redundant/forcing rows. Compares the minimal and maximal row activit with the row bounds (lhs and rhs). 
+ * If a row is found to be redundant, it is removed, if it is forcing, fix all columns in the row to their respective bounds.
+ * If infeasiblity is detected, then abort.
  */
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type) {
+int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type) {
    int nRemovedRows = 0;
 
    // root:
-   int nRemovedRowsRoot = removeRedundantRows(system_type, -1);
+   int nRemovedRowsRoot = removeRedundantAndForcingRows(system_type, -1);
 
    if (my_rank == 0)
       nRemovedRows += nRemovedRowsRoot;
 
    // children:
    for (int node = 0; node < nChildren; node++)
-      if (!presolve_data.nodeIsDummy(node))
-         nRemovedRows += removeRedundantRows(system_type, node);
+      nRemovedRows += removeRedundantAndForcingRows(system_type, node);
 
    return nRemovedRows;
 }
 
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int node) {
+int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type, int node) {
    assert(!presolve_data.nodeIsDummy(node));
    int n_removed_rows = 0;
    int n_removed_rows_link = 0;
    if (node == -1)
-      n_removed_rows_link = removeRedundantRows(system_type, node, true);
+      n_removed_rows_link = removeRedundantAndForcingRows(system_type, node, true);
 
-   n_removed_rows += removeRedundantRows(system_type, node, false);
+   n_removed_rows += removeRedundantAndForcingRows(system_type, node, false);
 
    return n_removed_rows + n_removed_rows_link;
 }
 
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int node, bool linking) {
+int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type, int node, bool linking) {
    assert(-1 <= node && node < nChildren);
    assert((linking && node == -1) || !linking);
-   assert(!presolve_data.nodeIsDummy(node));
+
+   if (presolve_data.nodeIsDummy(node))
+      return 0;
 
    if (linking && !presolve_data.hasLinking(system_type))
       return 0;
@@ -155,42 +165,55 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
 
       if (row.inEqSys()) {
          assert(clow == cupp);
-         if (actmin_ubndd != 0 || actmax_ubndd != 0)
-            continue;
-
-         if ((PIPSisLTFeas(clow, actmin_part) && has_min_activity) ||
-             (PIPSisLTFeas(actmax_part, cupp) && has_max_activitiy)) {
-            PIPS_MPIabortInfeasible("Found row that cannot meet it's rhs with it's computed activities", "StochPresolverModelCleanup.C",
-                  "removeRedundantRows");
-         }
-         else if (PIPSisLEFeas(clow, actmin_part) && PIPSisLEFeas(actmax_part, cupp)) {
-            presolve_data.removeRedundantRow(row);
-            n_removed_rows++;
-         }
+         assert(has_clow && has_cupp);
       }
-      else {
-         assert(row.inInEqSys());
 
-         if ((has_clow && has_max_activitiy && PIPSisLTFeas(actmax_part, clow)) ||
-             (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part)))
-            PIPS_MPIabortInfeasible("Found row that cannot meet it's lhs or rhs with it's computed activities", "StochPresolverModelCleanup.C",
-                  "removeRedundantRows");
-         else if ((!has_clow || PIPSisLE(clow, -infinity)) &&
-                  (!has_cupp || PIPSisLE(infinity, cupp))) {
-            presolve_data.removeRedundantRow(row);
-            n_removed_rows++;
-         }
-         else if ((!has_clow || (has_min_activity && PIPSisLEFeas(clow, actmin_part))) &&
-                  (!has_cupp || (has_max_activitiy && PIPSisLEFeas(actmax_part, cupp)))) {
-            presolve_data.removeRedundantRow(row);
-            n_removed_rows++;
-         }
-         else if (has_cupp && has_max_activitiy && PIPSisLEFeas(actmax_part, cupp)) {
-            presolve_data.removeRedundantSide(row, true);
-         }
-         else if (has_clow && has_min_activity && PIPSisLEFeas(clow, actmin_part)) {
-            presolve_data.removeRedundantSide(row, false);
-         }
+      /* lhs <= a'x <= rhs; if max{a'x} < lhs || rhs < min{a'x} -> infeasible */
+      if ((has_clow && has_max_activitiy && PIPSisLTFeas(actmax_part, clow)) || (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part)))
+      {
+         PIPS_MPIabortInfeasible("Found row that cannot meet it's lhs/rhs with it's computed activities", "StochPresolverModelCleanup.C",
+            "removeRedundantRows");
+      }
+
+      /* lhs <= min{a'x} and max{a'x} <= rhs -> redundant */
+      const bool lhs_redundant = !has_clow || (has_min_activity && PIPSisLEFeas(clow, actmin_part));
+      const bool rhs_redundant = !has_cupp || (has_max_activitiy && PIPSisLEFeas(actmax_part, cupp));
+
+      /* if the row is fully redundant, remove it */
+      if (lhs_redundant && rhs_redundant)
+      {
+         if (row.inEqSys())
+            assert(PIPSisEQFeas(actmin_part, actmax_part));
+
+         presolve_data.removeRedundantRow(row);
+         n_removed_rows++;
+         continue;
+      }
+
+      /* TOOD: currently we cannot reorder rows into the inequality block, so we cannot remove one side of an equality row */
+      if (row.inInEqSys() && has_clow && lhs_redundant)
+      {
+         assert(has_cupp && !rhs_redundant);
+         presolve_data.removeRedundantSide(row, false);
+      }
+      if (row.inInEqSys() && has_cupp && rhs_redundant)
+      {
+         assert(has_clow && !lhs_redundant);
+         presolve_data.removeRedundantSide(row, true);
+      }
+
+      /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible); 
+       * TODO: make tolerance a macro */
+      if (has_clow && has_max_activitiy && PIPSisEQ(clow, actmax_part, feastol * 0.01))
+      {
+         /* remove forcing row by fixing it to its max activity */
+         presolve_data.remove_forcing_row(row, true);
+         ++n_removed_rows;
+      } else if (has_cupp && has_min_activity && PIPSisEQ(cupp, actmin_part, feastol * 0.01))
+      {
+         /* remove forcing row by fixing it to its max activity */
+         presolve_data.remove_forcing_row(row, false);
+         ++n_removed_rows;
       }
    }
    return n_removed_rows;

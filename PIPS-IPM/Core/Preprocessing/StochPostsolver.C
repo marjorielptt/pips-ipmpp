@@ -497,15 +497,18 @@ StochPostsolver::notifySingletonRowBoundsTightened(const INDEX& row, const INDEX
 
 /* postsolve has to compute the optimal dual multipliers here and set the primal value accordingly */
 void
-StochPostsolver::notifyFixedColumn(const INDEX& col, double value, double obj_coeff, const DistributedMatrix& eq_mat,
+StochPostsolver::notifyFixedColumn(const INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
    const DistributedMatrix& ineq_mat) {
    assert(col.isCol());
    assert(!wasColumnRemoved(col));
+   assert(old_lb <= value && value <= old_ub);
+
    markColumnRemoved(col);
+
    if (col.isLinkingCol())
       assert(PIPS_MPIisValueEqual(col.getIndex()));
 
-   /* store current upper and lower bounds of x and the local column */
+   /* store the column's values */
    const int col_index = col_storage.storeCol(col, eq_mat, ineq_mat);
 
    reductions.push_back(FIXED_COLUMN);
@@ -514,6 +517,8 @@ StochPostsolver::notifyFixedColumn(const INDEX& col, double value, double obj_co
 
    int_values.push_back(col_index);
 
+   float_values.push_back(old_lb);
+   float_values.push_back(old_ub);
    float_values.push_back(value);
    float_values.push_back(obj_coeff);
 
@@ -560,6 +565,15 @@ void StochPostsolver::notifyRedundantSide(const INDEX& row, bool is_upper_side, 
    finishNotify();
 }
 
+void StochPostsolver::notifySetRowDualZero(const INDEX& row)
+{
+   assert(row.isRow());
+   assert(wasRowRemoved(row));
+
+   reductions.push_back(SET_ROW_DUAL_ZERO);
+   indices.push_back(row);
+   finishNotify();
+}
 
 void StochPostsolver::notifyRedundantRow(const INDEX& row, int iclow, int icupp, double lhs, double rhs,
    const DistributedMatrix& matrix_row) {
@@ -587,6 +601,43 @@ void StochPostsolver::notifyRedundantRow(const INDEX& row, int iclow, int icupp,
    int_values.push_back(index_stored_row);
    int_values.push_back(iclow);
    int_values.push_back(icupp);
+
+   finishNotify();
+}
+
+void StochPostsolver::notifyForcingRow(const INDEX& row, double lhs, double rhs, int iclow, int icupp, int towards_max_activity,
+  const DistributedMatrix& matrix_row)
+{
+   assert(row.isRow());
+   assert(iclow == 1 || iclow == 0);
+   assert(icupp == 1 || icupp == 0);
+   assert(towards_max_activity == 0 || towards_max_activity == 1);
+   if (towards_max_activity)
+      assert(iclow == 1);
+   else
+      assert(icupp == 1);
+
+   if (row.getSystemType() == INEQUALITY_SYSTEM)
+      assert(iclow + icupp > 0);
+
+   assert(!wasRowRemoved(row));
+
+   if (row.isLinkingRow())
+      assert(PIPS_MPIisValueEqual(row.getIndex()));
+
+   reductions.push_back(FORCING_ROW);
+
+   indices.push_back(row);
+
+   float_values.push_back(lhs);
+   float_values.push_back(rhs);
+
+   int index_stored_row = storeRow(row, matrix_row);
+   int_values.push_back(index_stored_row);
+
+   int_values.push_back(iclow);
+   int_values.push_back(icupp);
+   int_values.push_back(towards_max_activity);
 
    finishNotify();
 }
@@ -767,8 +818,18 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
             postsolve_success = postsolve_success && success;
             break;
          }
+         case SET_ROW_DUAL_ZERO : {
+            const bool success = postsolveSetRowDualZero(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
          case REDUNDANT_ROW: {
             const bool success = postsolveRedundantRow(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case FORCING_ROW: {
+            const bool success = postsolveForcingRow(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -928,6 +989,29 @@ bool StochPostsolver::postsolveRedundantSide(DistributedVariables& original_vars
    return true;
 }
 
+bool StochPostsolver::postsolveSetRowDualZero(DistributedVariables& original_vars, int reduction_idx) const {
+   assert(reductions.at(reduction_idx) == SET_ROW_DUAL_ZERO);
+   const auto [row] = get_index_values<1>(reduction_idx);
+
+   assert(row.isRow());
+   assert(wasRowRemoved(row));
+
+   if (row.inEqSys())
+   {
+      getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = 0.0;
+   }
+   else
+   {
+      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row) = 0.0;
+      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row) = 0.0;
+      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = 0.0;
+
+      getSimpleVecFromRowStochVec(*original_vars.slacks, row) = 0.0;
+   }
+
+   return true;
+}
+
 /*
  * postsolve for a redundant row is to set all dual variables to zero - the row itself has no primal impact
  * for linking rows:
@@ -969,13 +1053,13 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
       assert(PIPSisEQ(value_row, rhs, postsolve_tol * 10));
 
       /* set dual multiplier to zero and mark row as added */
-      getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = 0;
+      getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = 0.0;
    } else {
       /* set dual multipliers to zero and mark row as added */
       /* dual of row is zero */
-      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row) = 0;
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row) = 0;
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = 0;
+      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row) = 0.0;
+      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row) = 0.0;
+      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = 0.0;
 
       getSimpleVecFromRowStochVec(*original_vars.slacks, row) = value_row;
 
@@ -1010,6 +1094,98 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
       assert(complementarySlackRowMet(original_vars, row, postsolve_tol));
    }
 
+
+   return true;
+}
+
+/* Postsolve a forcing row. All columns in the row are, depending on the forcing direction and their coefficient, either
+ * at their upper or at their lower bound. We know that the given forcing row is tight. Thus, we increase its dual so much, that every column
+ * it contains has a zero dual value in its non-tight column direction.
+ */
+bool StochPostsolver::postsolveForcingRow(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == FORCING_ROW);
+
+   const auto [row] = get_index_values<1>(reduction_idx);
+   const auto [lhs, rhs] = get_double_values<2>(reduction_idx);
+   const auto [index_stored_row, iclow, icupp, towards_max_activity] = get_int_values<4>(reduction_idx);
+
+   assert(row.isRow());
+   assert(!wasRowRemoved(row));
+   if (row.isLinkingRow())
+      assert(PIPS_MPIisValueEqual(row.getIndex()));
+   assert(iclow + icupp >= 1);
+
+   const INDEX stored_row(ROW, row.getNode(), index_stored_row, row.getLinking(), EQUALITY_SYSTEM);
+
+   /* determine the row's dual; it is set to the maximum column dual in non-forcing direction divided by the column's coefficient */
+   auto& gamma = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
+   auto& phi = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
+
+   double row_dual = row_storage.get_forcing_row_dual(stored_row, gamma, phi, towards_max_activity);
+
+   row_storage.axpyAtRowPosNeg(1.0, &phi, nullptr, &gamma, nullptr, row_dual, stored_row);
+
+   /* primal values */
+   auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
+   const double value_row = row_storage.multRowTimesVec(stored_row, x_vec);
+
+   if (row.inEqSys()) {
+      assert(PIPSisEQ(lhs, rhs));
+      if (!PIPSisEQ(value_row, rhs, postsolve_tol))
+         PIPSdebugMessage(
+               "Postsolve Warning: when reintroducing a redundant equality row it did not meet its rhs with feastol: %f != %f",
+               value_row,
+               rhs);
+      assert(PIPSisEQ(value_row, rhs, postsolve_tol * 10));
+
+      /* set dual multiplier to zero and mark row as added */
+      getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = row_dual;
+   } else {
+      /* set dual multipliers to zero and mark row as added */
+      double& z = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row);
+      double& lambda = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row);
+      double& pi = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row);
+
+      assert(z == 0.0);
+      addIneqRowDual(z, lambda, pi, row_dual);
+
+      getSimpleVecFromRowStochVec(*original_vars.slacks, row) = value_row;
+
+      if (towards_max_activity)
+         assert(PIPSisEQ(value_row, lhs, postsolve_tol * 10));
+      else
+         assert(PIPSisEQ(value_row, rhs, postsolve_tol * 10));
+
+      if (iclow == 1) {
+         if (!PIPSisLEFeas(lhs, value_row))
+            PIPSdebugMessage(
+                  "Postsolve Warning: when reintroducing a redundant inequality row it did not meet its lhs with feastol: %f > %f",
+                  lhs,
+                  value_row);
+         assert(PIPSisLE(lhs, value_row, postsolve_tol));
+      }
+
+      if (icupp == 1) {
+         if (!PIPSisLEFeas(value_row, rhs))
+            PIPSdebugMessage(
+                  "Postsolve Warning: when reintroducing a redundant inequality row it did not meet its rhs with feastol: %f > %f",
+                  value_row, rhs);
+         assert(PIPSisLE(value_row, rhs, postsolve_tol));
+      }
+
+      /* set correct slacks */
+      if (iclow == 1)
+         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, row) = value_row - lhs;
+      else
+         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, row) = 0.0;
+
+      if (icupp == 1)
+         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, row) = rhs - value_row;
+      else
+         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, row) = 0.0;
+
+      assert(complementarySlackRowMet(original_vars, row, postsolve_tol));
+   }
 
    return true;
 }
@@ -1162,7 +1338,7 @@ bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, 
    assert(reductions.at(reduction_idx) == FIXED_COLUMN);
 
    const auto [col] = get_index_values<1>(reduction_idx);
-   const auto [value, obj_coeff] = get_double_values<2>(reduction_idx);
+   const auto [old_lb, old_ub, value, obj_coeff] = get_double_values<4>(reduction_idx);
    const auto [index_stored_col] = get_int_values<1>(reduction_idx);
 
    assert(col.isCol());
@@ -1176,9 +1352,9 @@ bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, 
    /* set x value */
    getSimpleVecFromColStochVec(*original_vars.primals, col) = value;
 
-   /* set slacks for x bounds to zero (bounds were tight) */
-   getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col) = 0.0;
-   getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, col) = 0.0;
+   /* set slacks for x' bounds */
+   getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col) = (old_lb == INF_NEG) ? 0.0 : value - old_lb;
+   getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, col) = (old_ub == INF_POS) ? 0.0 : old_ub - value;
 
    /* set duals for bounds to satisfy reduced costs of reintroduced column times x */
    const double col_times_duals = col_storage.multColTimesVec(stored_col,
@@ -1211,6 +1387,8 @@ bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, 
       gamma = reduced_costs;
 
    assert(PIPSisZeroFeas(reduced_costs - gamma + phi));
+   /* at this point the complementary slackness condition for gamma and phi, the duals for the column slacks might not be fulfilled;
+    * this must be compensated up by a following postsolve step (e.g., forcing row) */
    return true;
 }
 

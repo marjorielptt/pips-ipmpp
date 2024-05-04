@@ -208,6 +208,8 @@ public:
    axpyWithRowAtPosNeg(double alpha, DistributedVector<double>* y_pos, DenseVector<double>* y_link_pos, DistributedVector<double>* y_neg,
          DenseVector<double>* y_link_neg, int child, int row, bool linking) const;
 
+   virtual double get_forcing_row_dual(int child, int row, bool linking, const DistributedVector<double>& duals_lower_bound, const DistributedVector<double>& duals_upper_bound, bool towards_max_activity) const;
+
    [[nodiscard]] virtual std::unique_ptr<BorderedMatrix> raiseBorder(int m_conss, int n_vars);
 
    [[nodiscard]] virtual std::unique_ptr<StripMatrix> shaveLinkingConstraints(unsigned int n_conss);
@@ -369,6 +371,8 @@ public:
    void axpyWithRowAt(double, DistributedVector<double>*, DenseVector<double>*, int, int, bool) const override {};
    void axpyWithRowAtPosNeg(double, DistributedVector<double>*, DenseVector<double>*, DistributedVector<double>*, DenseVector<double>*, int, int,
          bool) const override {};
+
+   double get_forcing_row_dual(int, int, bool, const DistributedVector<double>&, const DistributedVector<double>&, bool) const override { return 0.0; };
 
    [[nodiscard]] std::unique_ptr<BorderedMatrix> raiseBorder(int, int) override {
       assert(0 && "CANNOT SHAVE BORDER OFF OF A DUMMY MATRIX");

@@ -7,6 +7,7 @@
 
 #include "PresolveData.h"
 
+#include "StochPresolverDef.h"
 #include "PIPSIPMppOptions.h"
 #include "DistributedMatrix.h"
 #include "DoubleMatrixTypes.h"
@@ -1152,6 +1153,7 @@ void PresolveData::startColumnFixation() {
 void PresolveData::fixColumn(const INDEX& col, double value) {
    assert(col.isCol());
    assert(col.hasValidNode(nChildren));
+   assert(presol_column_get_lb(presProb, col) <= value && value <= presol_column_get_ub(presProb, col));
 
    if (col.isLinkingCol())
       assert(PIPS_MPIisValueEqual(col.getIndex()));
@@ -1162,18 +1164,10 @@ void PresolveData::fixColumn(const INDEX& col, double value) {
    /* current upper and lower bound as well as column - linking variables have to be done by all processes simultaneously because communication in postsolve is required */
    if (postsolver) {
       const double obj_coeff = getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
-      postsolver->notifyFixedColumn(col, value, obj_coeff, getSystemMatrix(EQUALITY_SYSTEM), getSystemMatrix(INEQUALITY_SYSTEM));
+      postsolver->notifyFixedColumn(col, presol_column_get_lb(presProb, col), presol_column_get_ub(presProb, col), value, obj_coeff, getSystemMatrix(EQUALITY_SYSTEM), getSystemMatrix(INEQUALITY_SYSTEM));
    }
 
-#ifndef NDEBUG
-   const auto [xlow, xupp] = getColBounds(col);
-
-   assert(xlow != INF_NEG);
-   assert(xupp != INF_POS);
-   assert(PIPSisEQ(xlow, xupp, 1e-10));
-   assert(PIPSisEQ(xlow, value, 1e-10));
-#endif
-
+   updateColBounds(col, value, value);
    removeColumn(col, value);
 
    if (!col.isLinkingCol())
@@ -1900,23 +1894,144 @@ void PresolveData::removeRedundantParallelRow(const INDEX& rm_row, const INDEX& 
    removeRow(rm_row);
 }
 
-void PresolveData::removeRedundantSide(const INDEX& row, bool is_upper_side) {
+/* remove upper/lower bound of row; row cannot be an equality (as this would require a reordering) */
+void PresolveData::removeRedundantSide(const INDEX& row, bool is_upper_bound) {
    assert(row.isRow());
    assert(row.inInEqSys());
+   assert_if_then(is_upper_bound, presol_ineq_has_rhs(presProb, row));
+   assert_if_then(!is_upper_bound, presol_ineq_has_lhs(presProb, row));
 
-   if (postsolver) {
-      assert(!wasRowRemoved(row));
-
-      assert(PIPSisEQ(1.0, getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row)));
-      assert(PIPSisEQ(1.0, getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row)));
-
-      postsolver->notifyRedundantSide(row, is_upper_side, getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row),
-            getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row));
+   /* if the row is fully redundant after removing the side, remove it completely */
+   if ((is_upper_bound && !presol_ineq_has_lhs(presProb, row)) || (!is_upper_bound && !presol_ineq_has_rhs(presProb, row)))
+   {
+      removeRedundantRow(row);
+      return;
    }
 
    if (track_row && tracked_row == row)
-      std::cout << "TRACKING_ROW: removal of " << (is_upper_side ? "rhs" : "lhs") << "of tracked row as redundant" << std::endl;
+      std::cout << "TRACKING_ROW: removal of " << (is_upper_bound ? "rhs" : "lhs") << "of tracked row as redundant" << std::endl;
 
+   if (postsolver) {
+      assert(!wasRowRemoved(row));
+      postsolver->notifyRedundantSide(row, is_upper_bound, getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row),
+            getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row));
+   }
+
+   if (is_upper_bound)
+   {
+      presol_ineq_get_rhs_ind(presProb, row) = 0.0;
+      presol_ineq_get_rhs(presProb, row) = INF_POS;
+   }
+   else
+   {
+      presol_ineq_get_lhs_ind(presProb, row) = 0.0;
+      presol_ineq_get_lhs(presProb, row) = 0.0;
+   }
+}
+
+/* remove a forcing row by fixing all its columns in forcing direction */
+void PresolveData::fix_columns_in_forcing_row_block(const INDEX& row, const INDEX& col, bool towards_max_activity)
+{
+   assert(row.isRow());
+   assert(col.isCol());
+
+   const auto& matrix = getSparseGenMatrix(row, col)->getStorageDynamic();
+
+   for (int iNz = matrix.getRowPtr(row.getIndex()).start; iNz < matrix.getRowPtr(row.getIndex()).end; ++iNz)
+   {
+      const INDEX colIdx{COL, col.getNode(), matrix.getJcolM(iNz)};
+
+      double colVal = matrix.getMat(iNz);
+
+      /* continue if the column is fixed already */
+      if (presol_column_get_lb(presProb, colIdx) == presol_column_get_ub(presProb, colIdx))
+         continue;
+
+      double fixVal = INF_POS;
+
+      /* fix column to its upper bound */
+      if ((colVal > 0.0 && towards_max_activity) || (colVal < 0.0 && !towards_max_activity))
+      {
+         fixVal = presol_column_get_ub(presProb, colIdx);
+      }
+      /* fix column to its lower bound */
+      else
+      {
+         assert((colVal > 0.0 && !towards_max_activity) || (colVal < 0.0 && towards_max_activity));
+         fixVal = presol_column_get_lb(presProb, colIdx);
+      }
+      assert(fixVal != INF_POS);
+
+      /* set bounds to become zero of close to zero */
+      if (std::fabs(fixVal) < 1e-8)
+         fixVal = 0.0;
+
+      if (colIdx.isLinkingCol())
+         assert(PIPS_MPIisValueEqual(fixVal));
+
+      fixColumn(colIdx, fixVal);
+   }
+}
+
+void PresolveData::fix_columns_in_forcing_row(const INDEX& row, bool towards_max_activity)
+{
+   const int dummy_index = std::numeric_limits<int>::infinity();
+
+   /* iterate the row and fix all columns to their upper/lower bound */
+   if (row.isLinkingRow()) {
+      assert(row.getNode() == -1);
+
+      /* Bl0 */
+      const INDEX col_bl0(COL, -1, dummy_index);
+      fix_columns_in_forcing_row_block(row, col_bl0, towards_max_activity);
+
+      /* linking rows Bli */
+      for (int child = 0; child < nChildren; ++child) {
+         if (!nodeIsDummy(child)) {
+            const INDEX col_bli(COL, child, dummy_index);
+            fix_columns_in_forcing_row_block(row, col_bli, towards_max_activity);
+         }
+      }
+   }
+   else {
+      /* Bmat */
+      const INDEX col_b_mat(COL, row.getNode(), dummy_index);
+      fix_columns_in_forcing_row_block(row, col_b_mat, towards_max_activity);
+
+      /* Amat */
+      if (row.getNode() != -1) {
+         const INDEX col_a_mat(COL, -1, dummy_index);
+         fix_columns_in_forcing_row_block(row, col_a_mat, towards_max_activity);
+      }
+   }
+}
+
+/* remove a forcing row by fixing all its columns in maximum/minimum activity direction */
+void PresolveData::remove_forcing_row(const INDEX& row, bool towards_max_activity)
+{
+   assert(row.isRow());
+   assert(!wasRowRemoved(row));
+   assert(postsolver);
+
+   std::cout << "REMOVAL of forcing row!" << std::endl;
+
+   double lhs = row.inEqSys() ? presol_eq_get_rhs(presProb, row) : presol_ineq_get_lhs(presProb, row);
+   double rhs = row.inEqSys() ? presol_eq_get_rhs(presProb, row) : presol_ineq_get_rhs(presProb, row);
+   int iclow = row.inEqSys() ? 1 : presol_ineq_get_lhs_ind(presProb, row);
+   int icupp = row.inEqSys() ? 1 : presol_ineq_get_rhs_ind(presProb, row);
+
+   postsolver->notifyForcingRow(row, lhs, rhs, iclow, icupp, towards_max_activity, getSystemMatrix(row.getSystemType()));
+   postsolver->notifyRedundantRow(row, iclow, icupp, lhs, rhs, getSystemMatrix(row.getSystemType()));
+
+   if (track_row && tracked_row == row) {
+      std::cout << "TRACKING_ROW: remove row as forcing\n";
+      writeRowLocalToStreamDense(std::cout, row);
+   }
+
+   fix_columns_in_forcing_row(row, towards_max_activity);
+   postsolver->notifySetRowDualZero(row);
+
+   removeRow(row);
 }
 
 void PresolveData::removeRedundantRow(const INDEX& row) {
@@ -1933,8 +2048,7 @@ void PresolveData::removeRedundantRow(const INDEX& row) {
 #ifndef NDEBUG
       /// singelton rows can get removed as redundant even when the bounds on x do not seem to match the current rhs/lhs
       /// this is the case when we are first locally collect all singleton rows with linking variable entries
-      if (getNnzsRow(row) != 1) {
-
+      if (getNnzsRow(row) != 1 && (!outdated_activities || !row.isLinkingRow())) {
          const auto [min_act, max_act, min_unbounded, max_unbounded] = getRowActivities(row);
 
          if (iclow) {

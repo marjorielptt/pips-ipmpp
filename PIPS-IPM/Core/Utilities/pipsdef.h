@@ -51,6 +51,8 @@ static inline double relativeDiff(double val1, double val2) {
 #define PIPSdebugMessage      while( 0 ) /*lint -e{530}*/ printf
 #endif
 
+#define assert_if_then(x, y) assert(!(x) || (y))
+
 inline bool PIPSisEQFeas(double val1, double val2) {
    return (std::fabs(val1 - val2) <= feastol);
 }

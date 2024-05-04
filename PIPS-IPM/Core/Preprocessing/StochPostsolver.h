@@ -54,8 +54,11 @@ public:
          double coeff);
    void notifyRedundantSide(const INDEX& row, bool is_upper_side, double lhs, double rhs);
    void notifyRedundantRow(const INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
-   void notifyFixedColumn(const INDEX& col, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
+   void notifyForcingRow(const INDEX& row, double lhs, double rhs, int iclow, int icupp, int towards_max_activity,
+     const DistributedMatrix& matrix_row);
+   void notifyFixedColumn(const INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const INDEX& col, double value, double obj_coeff, double xlow, double xupp);
+   void notifySetRowDualZero(const INDEX& row);
 
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
@@ -145,6 +148,8 @@ private:
       LINKING_VARS_SYNC_EVENT = 18,
       BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 19,
       COLUMN_BOUND_REMOVED = 20,
+      FORCING_ROW = 21,
+      SET_ROW_DUAL_ZERO = 22,
    };
 
    const unsigned int n_rows_original;
@@ -230,6 +235,8 @@ private:
    bool postsolveParallelRowsBoundsTightened(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolveForcingRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolveSetRowDualZero(DistributedVariables& original_vars, int reduction_idx) const;
 
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);

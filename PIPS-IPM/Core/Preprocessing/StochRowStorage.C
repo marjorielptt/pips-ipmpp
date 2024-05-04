@@ -99,3 +99,25 @@ double StochRowStorage::getRowCoefficientAtColumn(const INDEX& row, const INDEX&
    }
    return 0.0;
 }
+
+double StochRowStorage::get_forcing_row_dual(const INDEX& row, const DistributedVector<double>& duals_lower_bound, const DistributedVector<double>& duals_upper_bound, bool towards_max_activity) const
+{
+   assert(row.isRow());
+   double res{0.0};
+
+   if (row.isLinkingRow())
+   {
+      assert(PIPS_MPIisValueEqual(row.getNode()));
+
+      res = row_storage->get_forcing_row_dual(row.getNode(), row.getIndex(), row.getLinking(), duals_lower_bound, duals_upper_bound, towards_max_activity);
+
+      if (towards_max_activity)
+         PIPS_MPIgetMaxInPlace(res);
+      else
+         PIPS_MPIgetMinInPlace(res);
+   }
+   else
+      res = row_storage->get_forcing_row_dual(row.getNode(), row.getIndex(), row.getLinking(), duals_lower_bound, duals_upper_bound, towards_max_activity);
+
+   return res;
+}

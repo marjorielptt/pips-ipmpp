@@ -102,7 +102,7 @@ private:
    IndexType index_type;
    int node;
    int index;
-   bool linking;
+   bool linking; /* whether this is a linking row/column */
    SystemType system_type;
 };
 
