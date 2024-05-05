@@ -1150,8 +1150,8 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const IN
    double xlow_new = INF_NEG;
    double xupp_new = INF_POS;
 
-   const auto [clow_curr, cupp_curr] = presolve_data.getRowBounds(row_ineq);
-   const auto [rhs_curr, dummy] = presolve_data.getRowBounds(row_eq);
+   const auto [clow_curr, cupp_curr] = presolve_data.row_get_bounds(row_ineq);
+   const auto [rhs_curr, dummy] = presolve_data.row_get_bounds(row_eq);
    (void) dummy;
 
    if (0 < faq) {

@@ -140,7 +140,7 @@ public :
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
    void getRowActivities(const INDEX& row, double& max_act, double& min_act, int& max_ubndd, int& min_ubndd) const;
-   [[nodiscard]] std::pair<double,double> getRowBounds(const INDEX& row) const;
+   [[nodiscard]] std::pair<double,double> row_get_bounds(const INDEX& row) const;
    [[nodiscard]] std::pair<double,double> getColBounds(const INDEX& col) const;
 
 
