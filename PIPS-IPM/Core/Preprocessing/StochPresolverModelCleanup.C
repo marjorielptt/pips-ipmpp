@@ -114,7 +114,10 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
 
    // children:
    for (int node = 0; node < nChildren; node++)
-      nRemovedRows += removeRedundantAndForcingRows(system_type, node);
+   {
+      if (!presolve_data.nodeIsDummy(node))
+         nRemovedRows += removeRedundantAndForcingRows(system_type, node);
+   }
 
    return nRemovedRows;
 }
@@ -150,8 +153,9 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
 
       const INDEX row(ROW, node, row_index, linking, system_type);
 
-      if (presolve_data.wasRowRemoved(row)) {
-         assert(nnzs[row_index] == 0);
+      /* skip deleted and singleton rows */
+      if (presolve_data.wasRowRemoved(row) /*|| nnzs[row_index] <= 1*/) {
+         assert_if_then(presolve_data.wasRowRemoved(row), nnzs[row_index] == 0);
          continue;
       }
 
@@ -201,6 +205,10 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
          assert(has_clow && !lhs_redundant);
          presolve_data.removeRedundantSide(row, true);
       }
+
+      /* check forcing rows; leave singletons for the singleton row presolver */
+      if (nnzs[row_index] <= 1)
+         continue;
 
       /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible); 
        * TODO: make tolerance a macro */
