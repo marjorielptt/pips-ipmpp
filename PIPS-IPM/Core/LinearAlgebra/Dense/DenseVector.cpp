@@ -403,19 +403,20 @@ void DenseVector<T>::add_constant(T c) {
 
 template<typename T>
 void DenseVector<T>::gondzioProjection(T rmin, T rmax) {
-   for (int i = 0; i < this->n; i++) {
-      if (v[i] < rmin) {
-         v[i] = rmin - v[i];
-      }
-      else if (v[i] > rmax) {
-         v[i] = rmax - v[i];
-      }
-      else {
-         v[i] = 0.0;
-      }
+   assert( rmin <= rmax );
+   assert( 0.0 <= rmin );
 
-    assert( !v[i] < -rmax );
-    // ????    if( v[i] < -rmax ) v[i] = -rmax;
+   for( int i = 0; i < this->n; i++ )
+   {
+      if( v[i] < rmin )
+         v[i] = rmin - v[i];
+      else if ( v[i] > rmax )
+         v[i] = rmax - v[i];
+      else
+         v[i] = 0.0;
+
+
+      if( v[i] < -rmax ) v[i] = -rmax; // ???? TODO
    }
 }
 
