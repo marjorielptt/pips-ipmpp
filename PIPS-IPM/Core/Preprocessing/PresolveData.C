@@ -1644,7 +1644,7 @@ void PresolveData::removeColumn(const INDEX& col, double fixation) {
    if (col.isLinkingCol())
       assert(PIPS_MPIisValueEqual(col.getIndex()));
    assert(col.hasValidNode(nChildren));
-   const int dummy_index = std::numeric_limits<int>::infinity();
+   const int dummy_index = std::numeric_limits<int>::max();
 
    if (col.isLinkingCol()) {
       /* B0 */
@@ -1692,7 +1692,7 @@ void PresolveData::removeColumn(const INDEX& col, double fixation) {
 /** remove column - adjust lhs, rhs and activity as well as nnz_counters */
 void PresolveData::removeColumnFromMatrix(const INDEX& dummy_row, const INDEX& col, double fixation) {
    assert(dummy_row.isRow());
-   assert(dummy_row.getIndex() == std::numeric_limits<int>::infinity());
+   assert(dummy_row.getIndex() == std::numeric_limits<int>::max());
    assert(dummy_row.hasValidNode(nChildren));
    assert(col.isCol());
    assert(col.hasValidNode(nChildren));
@@ -2345,7 +2345,7 @@ void PresolveData::adaptObjectiveSubstitutedRow(const INDEX& row, const INDEX& c
 
    assert(!PIPSisZero(col_coeff));
 
-   const int dummy_index = std::numeric_limits<int>::infinity();
+   const int dummy_index = std::numeric_limits<int>::max();
 
    if (!row.isLinkingRow()) {
       assert(block_type == B_MAT || block_type == A_MAT);
@@ -2481,7 +2481,7 @@ void PresolveData::removeRow(const INDEX& row) {
    assert(row.hasValidNode(nChildren));
    assert(!nodeIsDummy(row.getNode()));
 
-   const int dummy_index = std::numeric_limits<int>::infinity();
+   const int dummy_index = std::numeric_limits<int>::max();
    /* the postsolver must have been notified before the actual removal of the row! */
    if (postsolver)
       assert(wasRowRemoved(row));
@@ -2575,7 +2575,7 @@ void PresolveData::removeRowFromMatrix(const INDEX& row, const INDEX& col) {
    assert(row.hasValidNode(nChildren));
    assert(col.hasValidNode(nChildren));
 
-   assert(col.getIndex() == std::numeric_limits<int>::infinity());
+   assert(col.getIndex() == std::numeric_limits<int>::max());
 
    SparseMatrix* mat = getSparseGenMatrix(row, col);
 
@@ -2856,8 +2856,8 @@ bool PresolveData::nodeIsDummy(int node) const {
 }
 
 bool PresolveData::hasLinking(SystemType system_type) const {
-   const INDEX dummy_link_row(ROW, -1, std::numeric_limits<int>::infinity(), true, system_type);
-   const INDEX dummy_link_col(COL, -1, std::numeric_limits<int>::infinity());
+   const INDEX dummy_link_row(ROW, -1, std::numeric_limits<int>::max(), true, system_type);
+   const INDEX dummy_link_col(COL, -1, std::numeric_limits<int>::max());
    const SparseMatrix* mat = getSparseGenMatrix(dummy_link_row, dummy_link_col);
    if (mat->n_rows() > 0) {
       // todo: assert that all vectors and matrices have linking part
@@ -2965,7 +2965,7 @@ double PresolveData::computeLocalLinkingRowMinOrMaxActivity(const INDEX& row, bo
    assert(row.isLinkingRow());
    double act_part = 0.0;
 
-   const int dummy_index = std::numeric_limits<int>::infinity();
+   const int dummy_index = std::numeric_limits<int>::max();
    for (int node = -1; node < nChildren; ++node) {
       /* Bl0 block is added only if my_rank == 0 */
       if (node == -1 && my_rank != 0)
@@ -3015,7 +3015,7 @@ void PresolveData::computeRowMinOrMaxActivity(const INDEX& row, bool upper) {
    assert(row.isRow());
    assert(row.hasValidNode(nChildren));
 
-   const int dummy_index = std::numeric_limits<int>::infinity();
+   const int dummy_index = std::numeric_limits<int>::max();
 
    if (track_row && tracked_row == row) {
       if (row.isLinkingRow())
@@ -3119,7 +3119,7 @@ void PresolveData::updateRowActivities(const INDEX& col, double xlow_new, double
    assert(col.hasValidNode(nChildren));
    assert(xlow_new != INF_NEG || xupp_new != INF_POS);
 
-   const int dummy_index = std::numeric_limits<int>::infinity();
+   const int dummy_index = std::numeric_limits<int>::max();
 
    if (track_col && tracked_col == col) {
       std::cout << "TRACKING_COLUMN: " << col << " gets it's activities updated\n";
@@ -3171,7 +3171,7 @@ void PresolveData::updateRowActivities(const INDEX& col, double xlow_new, double
 void PresolveData::updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old) {
    assert(row.isRow());
    assert(col.isCol());
-   assert(row.getIndex() == std::numeric_limits<int>::infinity());
+   assert(row.getIndex() == std::numeric_limits<int>::max());
 
    if (xlow_new != INF_NEG && PIPSisLT(xlow_old, xlow_new))
       updateRowActivitiesBlock(row, col, xlow_new, xlow_old, false);
@@ -3184,7 +3184,7 @@ void PresolveData::updateRowActivitiesBlock(const INDEX& row, const INDEX& col, 
    assert(row.isRow());
    assert(col.isCol());
 
-   assert(row.getIndex() == std::numeric_limits<int>::infinity());
+   assert(row.getIndex() == std::numeric_limits<int>::max());
 
    assert(row.hasValidNode(nChildren));
    assert(col.hasValidNode(nChildren));
@@ -3643,7 +3643,7 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const INDEX& ro
       out << clow << " <= ";
    }
 
-   const int dummy_index = std::numeric_limits<int>::infinity();
+   const int dummy_index = std::numeric_limits<int>::max();
    if (!row.isLinkingRow()) {
       if (node != -1) {
          writeMatrixRowToStreamDense(out, *getSparseGenMatrix(row, INDEX(COL, -1, dummy_index)), -1, row_index,
