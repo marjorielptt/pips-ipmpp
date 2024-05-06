@@ -40,7 +40,6 @@ bool StochPresolverDualFixing::applyPresolving()
    PIPS_MPIgetSumInPlace(n_fixed_cols_run);
 
    fixed_columns += n_fixed_cols_run;
-   std::cout << "byenba" << std::endl;
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "\tFixed columns in dual fixing: " << fixed_columns << "\n";
@@ -54,7 +53,6 @@ bool StochPresolverDualFixing::applyPresolving()
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
    }
 #endif
-   std::cout << "byenb" << std::endl;
    MPI_Barrier(MPI_COMM_WORLD);
 
    presolve_data.allreduceAndApplyLinkingRowActivities();
@@ -63,16 +61,9 @@ bool StochPresolverDualFixing::applyPresolving()
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceLinkingVarBounds();
 
-   std::cout << "checking reductions" << std::endl;
-   MPI_Barrier(MPI_COMM_WORLD);
-//   assert(presolve_data.reductionsEmpty());
-   std::cout << "after reductions" << std::endl;
-   MPI_Barrier(MPI_COMM_WORLD);
+   assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
-   std::cout << "sync reductions" << std::endl;
-   MPI_Barrier(MPI_COMM_WORLD);
 
-   std::cout << "bye" << std::endl;
    return n_fixed_cols_run != 0;
 }
 
@@ -126,18 +117,6 @@ int StochPresolverDualFixing::applyDualFixingRoot() {
       checkDualBoundTightening(i, A_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
    }
 
-   for( auto& i : dual_lower_bounds )
-   {
-      if( i != INF_NEG && i != INF_POS )
-         std::cout<< "found something" << std::endl;
-   }
-
-   for( auto& i : dual_upper_bounds )
-   {
-      if( i != INF_NEG && i != INF_POS )
-         std::cout<< "found something" << std::endl;
-   }
-
    return fixations;
 }
 
@@ -166,17 +145,6 @@ int StochPresolverDualFixing::applyDualFixingChild(int child) {
    checkDualBoundTightening(child, B_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
    checkDualBoundTightening(child, BL_MAT, dual_lower_bounds, dual_upper_bounds, equalities_empty);
 
-   for( auto& i : dual_lower_bounds )
-   {
-      if( i != INF_NEG && i != INF_POS )
-         std::cout << "found something" << std::endl;
-   }
-
-   for( auto& i : dual_upper_bounds )
-   {
-      if( i != INF_NEG && i != INF_POS )
-         std::cout << "found something" << std::endl;
-   }
 //   const int bounds_tightened = dualTightenBounds(child, dual_lower_bounds, dual_upper_bounds);
 
    return fixations;
@@ -436,34 +404,56 @@ int StochPresolverDualFixing::dualFixColumns(int node, const std::vector<int>& l
    assert(lower_blocking.size() == upper_blocking.size());
 
    const DenseVector<double>& objective = getObjective(node);
-   const DenseVector<double>& ixlow = getIxlow(node);
-   const DenseVector<double>& ixupp = getIxupp(node);
+   const DenseVector<double>& lbs = getXlow(node);
+   const DenseVector<double>& ubs = getXupp(node);
 
    int n_fixed = 0;
 
-   for (size_t column = 0; column < lower_blocking.size(); ++column) {
-      if ((lower_blocking[column] && upper_blocking[column]) || presolve_data.getNnzsCol(INDEX(COL, node, column)) == 0)
+   for (size_t column = 0; column < lower_blocking.size(); ++column)
+   {
+
+      /* if we have lock in both directions there is nothing to fix; same for empty columns */
+      if ((lower_blocking[column] && upper_blocking[column]) || presolve_data.getNnzsCol(INDEX(COL, node, column)) == 0||
+            presolve_data.wasColumnRemoved(INDEX(COL, node, column)))
          continue;
 
-      const double obj_coeff = objective[column];
+      assert_iff(lbs[column] == INF_NEG, getIxlow(node)[column] == 0.0);
+      assert_iff(ubs[column] == INF_POS, getIxupp(node)[column] == 0.0);
+
+      const double obj_coef = objective[column];
       assert(upper_blocking[column] || lower_blocking[column]);
 
-      if (!lower_blocking[column]) {
-         if (ixlow[column] == 0.0 && obj_coeff != 0.0) {
-            PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",
-               "StochPresolverDualFixing.C", "applyDualFixingNonRoot");
-         } else {
+      /* check the unbounded cases: no down-locks + inf lower bound + positive objective coefficient or no up-locks + inf upper bound + negative objective coefficient */
+      if ((PIPSisLT(0.0, obj_coef) && !lower_blocking[column] && lbs[column] == INF_NEG) ||
+         (PIPSisLT(obj_coef, 0.0) && !upper_blocking[column] && ubs[column] == INF_POS))
+      {
+         PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",
+            "StochPresolverDualFixing.C", "applyDualFixingNonRoot");
+      }
+
+      /* if the objective coefficient is >= 0.0 and the column has no down locks we can potentially fix to its lower bound */
+      if (PIPSisLE(0.0, obj_coef) && !lower_blocking[column])
+      {
+         assert_if_then(lbs[column] == INF_NEG, PIPSisEQ(0.0, obj_coef));
+
+         if (lbs[column] > INF_NEG)
+         {
             presolve_data.dualFixColumn(INDEX(COL, node, column), false);
+            ++n_fixed;
+            continue;
          }
-         ++n_fixed;
-      } else if (!upper_blocking[column]) {
-         if (ixupp[column] == 0.0 && obj_coeff != 0.0) {
-            PIPS_MPIabortInfeasible("Duals fixing found unbounded variable! Unbounded or Infeasible!",
-               "StochPresolverDualFixing.C", "applyDualFixingNonRoot");
-         } else {
+      }
+      
+      if (PIPSisLE(obj_coef, 0.0) && !upper_blocking[column])
+      {
+         assert_if_then(ubs[column] == INF_POS, PIPSisEQ(0.0, obj_coef));
+
+         if (ubs[column] < INF_POS)
+         {
             presolve_data.dualFixColumn(INDEX(COL, node, column), true);
+            ++n_fixed;
+            continue;
          }
-         ++n_fixed;
       }
    }
 

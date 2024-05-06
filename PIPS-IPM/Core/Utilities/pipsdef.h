@@ -52,6 +52,7 @@ static inline double relativeDiff(double val1, double val2) {
 #endif
 
 #define assert_if_then(x, y) assert(!(x) || (y))
+#define assert_iff(x, y) assert(((x) && (y)) || (!(x) && !(y)))
 
 inline bool PIPSisEQFeas(double val1, double val2) {
    return (std::fabs(val1 - val2) <= feastol);
