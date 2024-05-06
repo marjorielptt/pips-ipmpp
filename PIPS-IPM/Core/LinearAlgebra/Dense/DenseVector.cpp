@@ -77,7 +77,7 @@ void DenseVector<T>::absmaxVecUpdate(Vector<T>& absmaxvec) const {
 
 template<typename T>
 void DenseVector<T>::absmin(T& m) const {
-   m = std::numeric_limits<T>::infinity();
+   m = std::numeric_limits<T>::max();
 
    if (this->n == 0)
       return;
@@ -92,7 +92,7 @@ template<typename T>
 void DenseVector<T>::absminNonZero(T& m, T zero_eps) const {
    assert(zero_eps >= 0.0);
 
-   m = std::numeric_limits<T>::infinity();
+   m = std::numeric_limits<T>::max();
 
    if (this->n == 0)
       return;
