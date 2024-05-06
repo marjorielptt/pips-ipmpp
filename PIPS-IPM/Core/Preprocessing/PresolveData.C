@@ -1654,7 +1654,7 @@ void PresolveData::collectColumnRows(const INDEX& col, std::vector<INDEX>& rows)
       assert(PIPS_MPIisValueEqual(col.getIndex()));
    }
 
-   const int dummy_index = std::numeric_limits<int>::infinity();
+   const int dummy_index = std::numeric_limits<int>::max();
 
    if (col.isLinkingCol()) {
       /* B0 */
@@ -1691,7 +1691,7 @@ void PresolveData::collectColumnRows(const INDEX& col, std::vector<INDEX>& rows)
 
 void PresolveData::collectColumnRowsInBlock(const INDEX& col, const INDEX& dummy_row, std::vector<INDEX>& rows) const {
    assert(dummy_row.isRow());
-   assert(dummy_row.getIndex() == std::numeric_limits<int>::infinity());
+   assert(dummy_row.getIndex() == std::numeric_limits<int>::max());
    assert(dummy_row.hasValidNode(nChildren));
    assert(col.isCol());
    assert(col.hasValidNode(nChildren));

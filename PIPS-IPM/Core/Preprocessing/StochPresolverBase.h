@@ -116,7 +116,7 @@ protected:
    const DenseVector<int>* currNnzColChild{};
 
    SystemType curr_system{};
-   int curr_node{ std::numeric_limits<int>::infinity() };
+   int curr_node{ std::numeric_limits<int>::max() };
 
    /** the number of children */
    const int nChildren;

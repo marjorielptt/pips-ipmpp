@@ -26,7 +26,7 @@ StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const Distri
 }
 
 void StochPresolverBase::setPointersToNull() {
-   curr_node = std::numeric_limits<int>::infinity();
+   curr_node = std::numeric_limits<int>::max();
 
    currAmat = currAmatTrans = currBmat = currBmatTrans = currBlmat = currBlmatTrans = nullptr;
 
