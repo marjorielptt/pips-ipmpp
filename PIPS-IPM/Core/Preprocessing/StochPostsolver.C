@@ -548,7 +548,7 @@ StochPostsolver::notifyFixedEmptyColumn(const INDEX& col, double value, double o
 }
 
 void StochPostsolver::notifyDualFixedColumn( const INDEX& col, double xlow, double xupp, bool fixed_to_upper_bound, double objective, const std::vector<INDEX>& removed_rows,
-   const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat, const DenseVector<double>& clow, const DenseVector<double>& cupp )
+   const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat, const DistributedVector<double>& clow, const DistributedVector<double>& cupp )
 {
    assert( col.isCol() );
    assert( !wasColumnRemoved(col) );

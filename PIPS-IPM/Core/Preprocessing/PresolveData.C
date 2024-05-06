@@ -1504,7 +1504,7 @@ void PresolveData::dualFixColumn(const INDEX& col, bool fix_to_upper_bound) {
    if (postsolver){
       postsolver->notifyDualFixedColumn(col, xlow, xupp, fix_to_upper_bound, objective, removed_rows,
          getSystemMatrix(EQUALITY_SYSTEM), getSystemMatrix(INEQUALITY_SYSTEM),
-         dynamic_cast<const DenseVector<double>&>(*presProb->inequality_lower_bounds), dynamic_cast<const DenseVector<double>&>(*presProb->inequality_upper_bounds));
+         dynamic_cast<const DistributedVector<double>&>(*presProb->inequality_lower_bounds), dynamic_cast<const DistributedVector<double>&>(*presProb->inequality_upper_bounds));
    }
 
    std::cout << "actual removal upper " << col << " to " << (fix_to_upper_bound ? xupp : xlow) << ", obj " << objective << std::endl;
