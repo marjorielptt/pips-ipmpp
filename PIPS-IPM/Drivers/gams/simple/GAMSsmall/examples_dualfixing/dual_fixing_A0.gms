@@ -33,7 +33,7 @@ i14        1     1                  1                             1
 
 Table C(i,j)
     j1    j2    j3     j4    j5    j6    j7    j8    j9   j10   j11   j12   j13
-i1   7
+i1
 i2         2    -1     2
 i3               1
 i4   7    -4           1
