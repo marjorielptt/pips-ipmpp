@@ -219,7 +219,7 @@ void Problem::print_ranges() const {
    const double bounds_max = std::max(absmax_blx, absmax_bux);
 
    if (PIPS_MPIgetRank() == 0) {
-      const double inf = std::numeric_limits<double>::infinity();
+      const double inf = std::numeric_limits<double>::max();
 
       const auto pre_old = std::cout.precision();
       std::cout << std::setprecision(0) << std::scientific;
