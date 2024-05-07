@@ -11,7 +11,7 @@
 #include "DistributedVectorUtilities.h"
 
 StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
-      presolve_data, origProb), removed_cols(0), local_singletons(false),
+      presolve_data, origProb, "SingCols"), removed_cols(0), local_singletons(false),
       n_linking_rows_eq(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
       n_linking_rows_ineq(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_upper_bounds).last->length()),
       local_linking_column_for_row_in_proc(n_linking_rows_eq + n_linking_rows_ineq), cols(n_linking_rows_eq + n_linking_rows_ineq),

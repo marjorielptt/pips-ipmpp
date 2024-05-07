@@ -13,15 +13,15 @@
 
 
 StochPresolverBoundStrengthening::StochPresolverBoundStrengthening(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
-      presolve_data, origProb), limit_iter(pipsipmpp_options::get_int_parameter("PRESOLVE_BOUND_STR_MAX_ITER")),
-      limit_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY")),
-      limit_partial_activity(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY")),
-      limit_bounds(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS")), tightenings(0), local_bound_tightenings(false),
-      n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.objective_gradient).first->length()),
-      n_eq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
-      n_ineq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bounds).last->length()), ub_linking_var(n_linking_vars),
-      lb_linking_var(n_linking_vars), rows_ub(n_linking_vars), rows_lb(n_linking_vars), used_linking_eq_row(n_eq_linking_rows),
-      used_linking_ineq_row(n_ineq_linking_rows) {
+   presolve_data, origProb, "BoundTight"), limit_iter(pipsipmpp_options::get_int_parameter("PRESOLVE_BOUND_STR_MAX_ITER")),
+   limit_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY")),
+   limit_partial_activity(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY")),
+   limit_bounds(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS")), tightenings(0), local_bound_tightenings(false),
+   n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.objective_gradient).first->length()),
+   n_eq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
+   n_ineq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bounds).last->length()), ub_linking_var(n_linking_vars),
+   lb_linking_var(n_linking_vars), rows_ub(n_linking_vars), rows_lb(n_linking_vars), used_linking_eq_row(n_eq_linking_rows),
+   used_linking_ineq_row(n_ineq_linking_rows) {
 }
 
 void StochPresolverBoundStrengthening::resetArrays() {
@@ -137,7 +137,7 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds() {
          is_lower_bound ? assert(lb_linking_var[i] == best_bound) : assert(ub_linking_var[i - n_linking_vars] == best_bound);
          const ROW_INDEX& row = is_lower_bound ? rows_lb[i] : rows_ub[i - n_linking_vars];
          const bool propagated = presolve_data.rowPropagatedBounds(row, col, is_lower_bound ? best_bound : INF_NEG,
-               is_lower_bound ? INF_POS : -best_bound);
+            is_lower_bound ? INF_POS : -best_bound);
          if (propagated)
             ++tightenings;
       }

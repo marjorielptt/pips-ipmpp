@@ -22,13 +22,17 @@ class PresolveData {
 private:
    DistributedProblem* presProb;
 
+   /* statistics */
+   long long nrows_deleted{};
+   long long ncols_deleted{};
+
    StochPostsolver* const postsolver;
 
    const DistributedProblem& original_problem;
 
    const double limit_max_bound_accepted;
 
-   const int length_array_outdated_indicators{6};
+   const int length_array_outdated_indicators{ 6 };
    bool* array_outdated_indicators;
    bool& outdated_lhsrhs;
    bool& outdated_nnzs;
@@ -38,7 +42,7 @@ private:
    bool& postsolve_linking_row_propagation_needed;
 
    /* counter to indicate how many linking row bounds got changed locally and thus need activity recomputation */
-   int linking_rows_need_act_computation{0};
+   int linking_rows_need_act_computation{ 0 };
 
    /* number of non-zero elements of each row / column */
    std::unique_ptr<DistributedVector<int>> nnzs_row_A;
@@ -91,8 +95,8 @@ private:
    std::queue<ROW_INDEX> singleton_rows;
    std::queue<COL_INDEX> singleton_cols;
 
-   const int my_rank{PIPS_MPIgetRank()};
-   const bool distributed{PIPS_MPIgetDistributed()};
+   const int my_rank{ PIPS_MPIgetRank() };
+   const bool distributed{ PIPS_MPIgetDistributed() };
 
    const double INF_NEG;
    const double INF_POS;
@@ -108,8 +112,8 @@ private:
    const COL_INDEX tracked_col;
 
    // objective offset created by presolving
-   double objOffset{0.0};
-   double obj_offset_chgs{0.0};
+   double objOffset{ 0.0 };
+   double obj_offset_chgs{ 0.0 };
    std::unique_ptr<DenseVector<double>> objective_vec_chgs{};
 
    // store row that was used to find bound
@@ -126,11 +130,11 @@ private:
    std::unique_ptr<DistributedVector<double>> absmin_col{};
    std::unique_ptr<DistributedVector<double>> absmax_col{};
 
-   bool in_bound_tightening{false};
+   bool in_bound_tightening{ false };
    std::vector<int> store_linking_row_boundTightening_A;
    std::vector<int> store_linking_row_boundTightening_C;
 
-public :
+public:
 
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
@@ -173,6 +177,9 @@ public :
 
    [[nodiscard]] int getNnzsRow(const ROW_INDEX& row) const;
    [[nodiscard]] int getNnzsCol(const COL_INDEX& col) const;
+
+   /** Return number of deleted rows and columns as {nrows, ncols}. */
+   std::pair<long long, long long> n_deleted() const { return std::make_pair(nrows_deleted, ncols_deleted); };
 
    std::queue<ROW_INDEX>& getSingletonRows() { return singleton_rows; };
    std::queue<COL_INDEX>& getSingletonCols() { return singleton_cols; };
@@ -297,8 +304,8 @@ private:
    void setUndefinedRowboundsTo(double value);
 
    static void addActivityOfBlock(const SparseStorageDynamic& matrix, DenseVector<double>& min_partact, DenseVector<int>& unbounded_min,
-         DenseVector<double>& max_partact, DenseVector<int>& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
-         const DenseVector<double>& xupp, const DenseVector<double>& ixupp) ;
+      DenseVector<double>& max_partact, DenseVector<int>& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
+      const DenseVector<double>& xupp, const DenseVector<double>& ixupp);
 
    long reset_implied_variable_bounds(int node);
 
@@ -326,8 +333,8 @@ private:
    void recomputeActivities(bool linking_only);
 
    void recomputeActivities(bool linkinig_only, DistributedVector<double>& actmax_eq_part, DistributedVector<double>& actmin_eq_part,
-         DistributedVector<int>& actmax_eq_ubndd, DistributedVector<int>& actmin_eq_ubndd, DistributedVector<double>& actmax_ineq_part,
-         DistributedVector<double>& actmin_ineq_part, DistributedVector<int>& actmax_ineq_ubndd, DistributedVector<int>& actmin_ineq_ubndd) const;
+      DistributedVector<int>& actmax_eq_ubndd, DistributedVector<int>& actmin_eq_ubndd, DistributedVector<double>& actmax_ineq_part,
+      DistributedVector<double>& actmin_ineq_part, DistributedVector<int>& actmax_ineq_ubndd, DistributedVector<int>& actmin_ineq_ubndd) const;
 
    [[nodiscard]] double computeLocalLinkingRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) const;
    void computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper);
@@ -375,7 +382,7 @@ public:
 
 private:
    void writeMatrixRowToStreamDense(std::ostream& out, const SparseMatrix& mat, int node, int row, const DenseVector<double>& ixupp,
-         const DenseVector<double>& xupp, const DenseVector<double>& ixlow, const DenseVector<double>& xlow) const;
+      const DenseVector<double>& xupp, const DenseVector<double>& ixlow, const DenseVector<double>& xlow) const;
    void printVarBoundStatistics(std::ostream& out) const;
 };
 

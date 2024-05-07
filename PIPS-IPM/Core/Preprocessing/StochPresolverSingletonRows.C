@@ -18,9 +18,9 @@
 #include <algorithm>
 
 StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
-      presolve_data, origProb), removed_rows(0), buffer_found_singleton_equality(n_linking_vars), buffer_rows_lower(n_linking_vars),
-      buffer_rows_upper(n_linking_vars), buffer_xlows(n_linking_vars), buffer_xupps(n_linking_vars), buffer_coeffs_lower(n_linking_vars),
-      buffer_coeffs_upper(n_linking_vars) {
+   presolve_data, origProb, "SingRows"), removed_rows(0), buffer_found_singleton_equality(n_linking_vars), buffer_rows_lower(n_linking_vars),
+   buffer_rows_upper(n_linking_vars), buffer_xlows(n_linking_vars), buffer_xupps(n_linking_vars), buffer_coeffs_lower(n_linking_vars),
+   buffer_coeffs_upper(n_linking_vars) {
 }
 
 StochPresolverSingletonRows::~StochPresolverSingletonRows() {
@@ -227,7 +227,7 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDE
          assert(row_index < currAmat->n_rows());
          assert(row_index < currBmat->n_rows());
          assert((currAmat->getRowPtr(row_index).end - currAmat->getRowPtr(row_index).start == 1) ||
-                (currBmat->getRowPtr(row_index).end - currBmat->getRowPtr(row_index).start == 1));
+            (currBmat->getRowPtr(row_index).end - currBmat->getRowPtr(row_index).start == 1));
 
          if (currAmat->getRowPtr(row_index).end - currAmat->getRowPtr(row_index).start == 1) {
             coeff_singleton = currAmat->getMat(currAmat->getRowPtr(row_index).start);
@@ -250,7 +250,7 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDE
          updatePointersForCurrentNode(i, system_type);
 
          assert(currBlmat->getRowPtr(row_index).end - currBlmat->getRowPtr(row_index).start == 1 ||
-                currBlmat->getRowPtr(row_index).end - currBlmat->getRowPtr(row_index).start == 0);
+            currBlmat->getRowPtr(row_index).end - currBlmat->getRowPtr(row_index).start == 0);
 
          if (currBlmat->getRowPtr(row_index).end - currBlmat->getRowPtr(row_index).start == 1) {
             coeff_singleton = currBlmat->getMat(currBlmat->getRowPtr(row_index).start);
@@ -322,7 +322,7 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
       /* check for feasibility */
       if (PIPSisLT(best_xupp, best_xlow))
          PIPS_MPIabortInfeasible("Found non-matching bounds on linking variables", "StochPresolverSingletonRows.C",
-               "removeSingletonLinkingColssSynced");
+            "removeSingletonLinkingColssSynced");
 
       assert(maxloc_singleton_eqrows[i].first == 1 || maxloc_singleton_eqrows[i].first == 0);
       const bool eq_row_found = (maxloc_singleton_eqrows[i].first == 1);

@@ -17,10 +17,10 @@
 #include <vector>
 
 StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(presolve_data,
-      origProb), limit_min_mat_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY")),
-      limit_max_matrix_entry_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT")),
-      limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")),
-      removed_entries_total(0), fixed_empty_cols_total(0), removed_rows_total(0) {
+   origProb, "Cleanup"), limit_min_mat_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY")),
+   limit_max_matrix_entry_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT")),
+   limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")),
+   removed_entries_total(0), fixed_empty_cols_total(0), removed_rows_total(0) {
 }
 
 bool StochPresolverModelCleanup::applyPresolving() {
@@ -217,7 +217,8 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
          /* remove forcing row by fixing it to its max activity */
          presolve_data.remove_forcing_row(row, true);
          ++n_removed_rows;
-      } else if (has_cupp && has_min_activity && PIPSisEQ(cupp, actmin_part, feastol * 0.01))
+      }
+      else if (has_cupp && has_min_activity && PIPSisEQ(cupp, actmin_part, feastol * 0.01))
       {
          /* remove forcing row by fixing it to its max activity */
          presolve_data.remove_forcing_row(row, false);
@@ -235,8 +236,8 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
  * be in a consistent state.
  */
 int StochPresolverModelCleanup::removeTinyEntriesFromSystem(SystemType system_type) {
-   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian)).children.size() == (size_t) nChildren);
-   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children.size() == (size_t) nChildren);
+   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian)).children.size() == (size_t)nChildren);
+   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children.size() == (size_t)nChildren);
 
    int n_elims = 0;
 
@@ -433,7 +434,7 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
                }
                else {
                   PIPS_MPIabortInfeasible("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
-                        "StochPresolverModelCleanup.C", "fixEmptyColumns");
+                     "StochPresolverModelCleanup.C", "fixEmptyColumns");
                }
             }
             else if (PIPSisLT(0.0, g[col_index])) {
@@ -442,7 +443,7 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
                }
                else {
                   PIPS_MPIabortInfeasible("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
-                        "StochPresolverModelCleanup.C", "fixEmptyColumns");
+                     "StochPresolverModelCleanup.C", "fixEmptyColumns");
                }
             }
             else {

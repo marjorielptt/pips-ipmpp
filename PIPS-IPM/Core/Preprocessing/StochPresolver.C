@@ -22,6 +22,7 @@
 #include "StochPresolverSingletonRows.h"
 #include "StochPresolverSingletonColumns.h"
 #include "StochPresolverParallelRows.h"
+#include "PresolveStatistics.h"
 
 StochPresolver::StochPresolver(DistributedTree& tree_, const DistributedProblem& prob, Postsolver* postsolver = nullptr) : Presolver(prob, postsolver),
    presolve_data(prob, dynamic_cast<StochPostsolver*>(postsolver)), tree(tree_), original_problem(prob),
@@ -147,18 +148,28 @@ void StochPresolver::run_presolve_loop() {
       std::cout << "--- Before Presolving:\n";
    presolverCleanup.countRowsCols();
 
+   presolve_statistics stats;
+
    // some while iterating over the list over and over until either every presolver says I'm done or some iterlimit is reached?
+   stats.presolver_started(&presolverCleanup);
    presolverCleanup.applyPresolving();
+   stats.presolver_finished();
 
    for (int i = 0; i < limit_max_rounds; ++i) {
       bool success = false;
       for (auto & presolver : presolvers) {
+         stats.presolver_started(presolver.get());
          bool presolver_success = presolver->applyPresolving();
          success = success || presolver_success;
+         stats.presolver_finished();
       }
 
+      stats.presolver_started(&presolverCleanup);
       presolverCleanup.applyPresolving();
+      stats.presolver_finished();
    }
+
+   stats.print_statistics();
 
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After Presolving:\n";

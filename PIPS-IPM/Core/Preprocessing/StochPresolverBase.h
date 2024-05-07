@@ -17,21 +17,28 @@
 
 class StochPresolverBase {
 public:
-   StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb);
+   StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb, const std::string& presolver_name);
    virtual ~StochPresolverBase() = default;
 
    virtual bool applyPresolving() = 0;
    void countRowsCols(); // theoretically const but sets pointers
+
+   const std::string& name() const { return presolver_name; };
+   std::pair<long long, long long> n_deleted() const { return presolve_data.n_deleted(); };
+
+   bool synced() const {
+      return presolve_data.presolve_dataInSync() && presolve_data.reductionsEmpty();
+   };
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
 
 private:
    void countRowsBlock(int& n_rows_total, int& n_rows_empty, int& n_rows_onesided, int& n_rows_boxed, int& n_rows_fixed, int& n_rows_singleton,
-         SystemType system_type, BlockType block_type) const;
+      SystemType system_type, BlockType block_type) const;
    void countBoxedColumns(int& n_cols_total, int& n_cols_empty, int& n_cols_free, int& n_cols_onesided, int& n_cols_boxed, int& n_cols_singleton,
-         int& n_cols_orig_free, int& n_cols_orig_free_removed, const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig,
-         bool at_root_node) const;
+      int& n_cols_orig_free, int& n_cols_orig_free_removed, const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig,
+      bool at_root_node) const;
 
    void setPointersMatrices(const GeneralMatrix& mat, int node);
    void setPointersMatrixBoundsActivities(SystemType system_type, int node);
@@ -41,6 +48,8 @@ private:
    void setPointersToNull();
 
 protected:
+   const std::string presolver_name;
+
    const int my_rank;
    const bool distributed;
 
