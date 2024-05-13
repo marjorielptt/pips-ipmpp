@@ -51,6 +51,7 @@ static inline double relativeDiff(double val1, double val2) {
 #define PIPSdebugMessage      while( 0 ) /*lint -e{530}*/ printf
 #endif
 
+#define assert_if_then_else(antecedent, consequent1, consequent2) assert((!(antecedent) || (consequent1)) && ((antecedent) || (consequent2)))
 #define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent)) 
 #define assert_iff(a, b) assert(((a) && b) || (!(a) && !(b)))
 
@@ -538,14 +539,6 @@ void PIPS_MPIgetMinInPlace(T& min, MPI_Comm mpiComm = MPI_COMM_WORLD) {
 }
 
 template<typename T>
-inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   std::vector<T> minmax{val, -val};
-   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
-
-   return (minmax[0] == -minmax[1]);
-}
-
-template<typename T>
 inline void PIPS_MPImaxArrayInPlace(T* localmax, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(length >= 0);
    if (length == 0)
@@ -688,6 +681,21 @@ inline void PIPS_MPIminArray(const std::vector<T>& source, std::vector<T>& dest,
       return;
 
    MPI_Allreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MIN, mpiComm = MPI_COMM_WORLD);
+}
+
+template<typename T>
+inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   std::vector<T> minmax{val, -val};
+   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
+
+   return (minmax[0] == -minmax[1]);
+}
+
+template<>
+inline bool PIPS_MPIisValueEqual(const bool& val, MPI_Comm mpiComm) {
+   bool val_copy = val;
+   PIPS_MPIgetLogicAndInPlace(val_copy, mpiComm);
+   return val_copy;
 }
 
 template<typename T>

@@ -39,12 +39,12 @@ bool StochPresolverSingletonRows::applyPresolving() {
    // main loop:
    while (!presolve_data.getSingletonRows().empty()) {
       bool removed = false;
-      const INDEX& row = presolve_data.getSingletonRows().front();
-      assert(row.isRow());
+      const ROW_INDEX& row = presolve_data.getSingletonRows().front();
+      assert(!row.is_empty());
 
       removed = removeSingletonRow(row);
 
-      if (removed && (row.getNode() > 0 || my_rank == 0))
+      if (removed && (row.node() > 0 || my_rank == 0))
          ++removed_rows_local;
       presolve_data.getSingletonRows().pop();
    }
@@ -93,8 +93,8 @@ bool StochPresolverSingletonRows::applyPresolving() {
  * in updateLinkingVarsBlocks() which should be called after this method.
  * Returns the number of newly found singleton rows (equality/inequality system) during adaption of B,D,Fi,Gi.
  */
-bool StochPresolverSingletonRows::removeSingletonRow(const INDEX& row) {
-   assert(!presolve_data.nodeIsDummy(row.getNode()));
+bool StochPresolverSingletonRows::removeSingletonRow(const ROW_INDEX& row) {
+   assert(!presolve_data.nodeIsDummy(row.node()));
 
    if (presolve_data.getNnzsRow(row) != 1)
       return false;
@@ -111,20 +111,20 @@ bool StochPresolverSingletonRows::removeSingletonRow(const INDEX& row) {
 
    /* if the singleton entry was not found it was probably linking and someone else will remove it */
    if (node_col == -2 || col_idx == -1)
-      assert(row.getLinking());
+      assert(row.is_linking_row());
 
    /* assert that singleton linking rows not in Bl0 are processed at the same time by exactly one process */
-   if (row.getLinking() && node_col != -1) {
+   if (row.is_linking_row() && node_col != -1) {
       if (node_col == -2 || col_idx == -1)
          assert(PIPS_MPIgetSum(0) == 1);
       else
          assert(PIPS_MPIgetSum(1) == 1);
    }
-   else if (row.getLinking())
-      assert(PIPS_MPIisValueEqual(row.getIndex()));
+   else if (row.is_linking_row())
+      assert(PIPS_MPIisValueEqual(row.index()));
 
-   if (row.getNode() != -1 && node_col == -1) {
-      assert(!row.isLinkingRow());
+   if (row.node() != -1 && node_col == -1) {
+      assert(!row.is_linking_row());
 
       if (PIPSisLT(xupp_new, buffer_xlows[col_idx]) || PIPSisLT(buffer_xupps[col_idx], xlow_new)) {
          if (my_rank == 0)
@@ -135,11 +135,11 @@ bool StochPresolverSingletonRows::removeSingletonRow(const INDEX& row) {
       }
 
       /* if we already found a row - keep the better one */
-      if (row.inEqSys()) {
+      if (row.is_equality()) {
          /* equality rows must be better or we are infeasible */
-         if (!buffer_rows_lower[col_idx].isEmpty())
+         if (!buffer_rows_lower[col_idx].is_empty())
             presolve_data.removeRedundantRow(buffer_rows_lower[col_idx]);
-         if (!buffer_rows_upper[col_idx].isEmpty() && buffer_rows_upper[col_idx].inInEqSys())
+         if (!buffer_rows_upper[col_idx].is_empty() && buffer_rows_upper[col_idx].is_inequality())
             presolve_data.removeRedundantRow(buffer_rows_upper[col_idx]);
 
          buffer_found_singleton_equality[col_idx] = 1;
@@ -158,7 +158,7 @@ bool StochPresolverSingletonRows::removeSingletonRow(const INDEX& row) {
          else {
             if (xlow_new != INF_NEG) {
                if (PIPSisLT(buffer_xlows[col_idx], xlow_new)) {
-                  if (!buffer_rows_lower[col_idx].isEmpty())
+                  if (!buffer_rows_lower[col_idx].is_empty())
                      presolve_data.removeRedundantRow(buffer_rows_lower[col_idx]);
 
                   buffer_rows_lower[col_idx] = row;
@@ -171,7 +171,7 @@ bool StochPresolverSingletonRows::removeSingletonRow(const INDEX& row) {
 
             if (xupp_new != INF_POS) {
                if (PIPSisLT(xupp_new, buffer_xupps[col_idx])) {
-                  if (!buffer_rows_upper[col_idx].isEmpty())
+                  if (!buffer_rows_upper[col_idx].is_empty())
                      presolve_data.removeRedundantRow(buffer_rows_upper[col_idx]);
 
                   buffer_rows_upper[col_idx] = row;
@@ -187,22 +187,22 @@ bool StochPresolverSingletonRows::removeSingletonRow(const INDEX& row) {
    }
 
    assert(!PIPSisZero(coeff));
-   presolve_data.removeSingletonRow(row, INDEX(COL, node_col, col_idx), xlow_new, xupp_new, coeff);
+   presolve_data.removeSingletonRow(row, COL_INDEX(node_col, col_idx), xlow_new, xupp_new, coeff);
 
-   if (my_rank == 0 || row.getNode() != -1)
+   if (my_rank == 0 || row.node() != -1)
       return true;
    else
       return false;
 }
 
-void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const INDEX& row, int& node_col, int& col_idx, double& xlow_new, double& xupp_new,
+void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDEX& row, int& node_col, int& col_idx, double& xlow_new, double& xupp_new,
       double& coeff) {
    double coeff_singleton = 0.0;
 
-   const int node_row = row.getNode();
-   const int row_index = row.getIndex();
-   const SystemType system_type = row.getSystemType();
-   const bool linking = row.getLinking();
+   const int node_row = row.node();
+   const int row_index = row.index();
+   const SystemType system_type = row.system();
+   const bool linking = row.is_linking_row();
 
    node_col = -2;
    col_idx = -1;
@@ -263,7 +263,7 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const INDEX& r
 
    assert(!PIPSisEQ(coeff_singleton, 0));
 
-   if (system_type == EQUALITY_SYSTEM) {
+   if (system_type == SystemType::EQUALITY_SYSTEM) {
       const double& rhs = (linking) ? (*currEqRhsLink)[row_index] : (*currEqRhs)[row_index];
 
       xlow_new = rhs / coeff_singleton;
@@ -314,7 +314,7 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
       if (best_xlow == INF_NEG && best_xupp == INF_POS)
          continue;
 
-      const INDEX col(COL, -1, i);
+      const COL_INDEX col(-1, i);
       /* check for feasibility */
       if (PIPSisLT(best_xupp, best_xlow))
          PIPS_MPIabortInfeasible("Found non-matching bounds on linking variables", "StochPresolverSingletonRows.C",
@@ -333,18 +333,18 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
          if (i_tighten_bound) {
             assert(buffer_coeffs_lower[i] == buffer_coeffs_upper[i]);
 
-            const INDEX& row = buffer_rows_lower[i];
-            if (row.inEqSys())
+            const ROW_INDEX& row = buffer_rows_lower[i];
+            if (row.is_equality())
                assert(best_xlow == best_xupp);
             presolve_data.removeSingletonRowSynced(row, col, best_xlow, best_xupp, buffer_coeffs_upper[i]);
          }
          else {
-            presolve_data.removeSingletonRowSynced(INDEX(EMPTY_INDEX, -2, -1, false, EQUALITY_SYSTEM), col, best_xlow, best_xupp, NAN);
+            presolve_data.removeSingletonRowSynced(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, false), col, best_xlow, best_xupp, NAN);
 
             // if i found a row that is now redundant - remove it as redundant
-            if (!buffer_rows_lower[i].isEmpty())
+            if (!buffer_rows_lower[i].is_empty())
                presolve_data.removeRedundantRow(buffer_rows_lower[i]);
-            if (!buffer_rows_upper[i].isEmpty() && buffer_rows_upper[i].inInEqSys())
+            if (!buffer_rows_upper[i].is_empty() && buffer_rows_upper[i].is_inequality())
                presolve_data.removeRedundantRow(buffer_rows_upper[i]);
          }
       }
@@ -358,14 +358,14 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
             if (i_tighten_lower) {
                assert(buffer_xlows[i] == best_xlow);
 
-               const INDEX& row = buffer_rows_lower[i];
+               const ROW_INDEX& row = buffer_rows_lower[i];
                presolve_data.removeSingletonRowSynced(row, col, best_xlow, INF_POS, buffer_coeffs_lower[i]);
             }
             else {
-               presolve_data.removeSingletonRowSynced(INDEX(EMPTY_INDEX, -2, -1, false, INEQUALITY_SYSTEM), col, best_xlow, INF_POS, NAN);
+               presolve_data.removeSingletonRowSynced(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, false), col, best_xlow, INF_POS, NAN);
 
                // if i found a row that is now redundant - remove it as redundant
-               if (!buffer_rows_lower[i].isEmpty())
+               if (!buffer_rows_lower[i].is_empty())
                   presolve_data.removeRedundantRow(buffer_rows_lower[i]);
             }
          }
@@ -374,14 +374,14 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
             if (i_tighten_upper) {
                assert(buffer_xupps[i] == best_xupp);
 
-               const INDEX& row = buffer_rows_upper[i];
+               const ROW_INDEX& row = buffer_rows_upper[i];
                presolve_data.removeSingletonRowSynced(row, col, INF_NEG, best_xupp, buffer_coeffs_upper[i]);
             }
             else {
-               presolve_data.removeSingletonRowSynced(INDEX(EMPTY_INDEX, -2, -1, false, INEQUALITY_SYSTEM), col, INF_NEG, best_xupp, NAN);
+               presolve_data.removeSingletonRowSynced(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, false), col, INF_NEG, best_xupp, NAN);
 
                // if i found a row that is now redundant - remove it as redundant
-               if (!buffer_rows_upper[i].isEmpty())
+               if (!buffer_rows_upper[i].is_empty())
                   presolve_data.removeRedundantRow(buffer_rows_upper[i]);
             }
          }
@@ -393,8 +393,8 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
 void StochPresolverSingletonRows::resetBuffers() {
    std::fill(buffer_found_singleton_equality.begin(), buffer_found_singleton_equality.end(), 0);
 
-   std::fill(buffer_rows_lower.begin(), buffer_rows_lower.end(), INDEX());
-   std::fill(buffer_rows_upper.begin(), buffer_rows_upper.end(), INDEX());
+   std::fill(buffer_rows_lower.begin(), buffer_rows_lower.end(), ROW_INDEX());
+   std::fill(buffer_rows_upper.begin(), buffer_rows_upper.end(), ROW_INDEX());
 
    std::fill(buffer_xlows.begin(), buffer_xlows.end(), INF_NEG);
    std::fill(buffer_xupps.begin(), buffer_xupps.end(), INF_POS);

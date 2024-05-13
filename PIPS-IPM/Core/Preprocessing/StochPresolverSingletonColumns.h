@@ -27,18 +27,18 @@ private:
    const unsigned int n_linking_rows_ineq;
 
    std::vector<int> local_linking_column_for_row_in_proc;
-   std::vector<INDEX> cols;
+   std::vector<COL_INDEX> cols;
    std::vector<double> coeffs;
 
 
-   bool removeSingletonColumn(const INDEX& col);
-   INDEX findRowForColumnSingleton(const INDEX& col, bool& found);
-   INDEX findRowForLinkingSingleton(int col, bool& found);
-   INDEX findRowForLinkingSingletonInSystem(int col, SystemType system_type, bool& found);
-   INDEX findRowForNonlinkingSingelton(const INDEX& col, bool& found);
+   bool removeSingletonColumn(const COL_INDEX& col);
+   ROW_INDEX findRowForColumnSingleton(const COL_INDEX& col, bool& found);
+   ROW_INDEX findRowForLinkingSingleton(int col, bool& found);
+   ROW_INDEX findRowForLinkingSingletonInSystem(int col, SystemType system_type, bool& found);
+   ROW_INDEX findRowForNonlinkingSingelton(const COL_INDEX& col, bool& found);
    bool findRowForSingletonColumnInMatrix(const SparseStorageDynamic& mat, int& row, const int& col);
 
-   void checkColImpliedFree(const INDEX& col, const INDEX& row, bool& lb_implied_free, bool& ub_implied_free);
+   void checkColImpliedFree(const COL_INDEX& col, const ROW_INDEX& row, bool& lb_implied_free, bool& ub_implied_free);
    void resetArrays();
 };
 

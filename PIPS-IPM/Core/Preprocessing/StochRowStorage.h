@@ -10,7 +10,7 @@
 
 #include "DistributedMatrix.h"
 #include "DistributedVector.h"
-#include "SystemType.h"
+#include "StochIndex.hpp"
 
 #include <memory>
 
@@ -19,15 +19,15 @@ public:
    StochRowStorage(const DistributedMatrix& system_matrix);
    ~StochRowStorage() = default;
 
-   int storeRow(const INDEX& row, const DistributedMatrix& matrix_row);
+   int storeRow(const ROW_INDEX& row, const DistributedMatrix& matrix_row);
 
    /** y = beta * y + alpha * stored row */
-   void axpyAtRow(double beta, DistributedVector<double>* y, DenseVector<double>* y_linking, double alpha, const INDEX& row) const;
+   void axpyAtRow(double beta, DistributedVector<double>* y, DenseVector<double>* y_linking, double alpha, const ROW_INDEX& row) const;
    void axpyAtRowPosNeg(double beta, DistributedVector<double>* y_pos, DenseVector<double>* y_link_pos, DistributedVector<double>* y_neg,
-         DenseVector<double>* y_link_neg, double alpha, const INDEX& row) const;
+         DenseVector<double>* y_link_neg, double alpha, const ROW_INDEX& row) const;
 
-   double multRowTimesVec(const INDEX& row, const DistributedVector<double>& vec) const;
-   double getRowCoefficientAtColumn(const INDEX& row, const INDEX& col) const;
+   double multRowTimesVec(const ROW_INDEX& row, const DistributedVector<double>& vec) const;
+   double getRowCoefficientAtColumn(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    // todo : deleteRowFromStorage
 private:

@@ -25,16 +25,16 @@ private:
    long long removed_rows;
 
    std::vector<int> buffer_found_singleton_equality;
-   std::vector<INDEX> buffer_rows_lower;
-   std::vector<INDEX> buffer_rows_upper;
+   std::vector<ROW_INDEX> buffer_rows_lower;
+   std::vector<ROW_INDEX> buffer_rows_upper;
 
    std::vector<double> buffer_xlows;
    std::vector<double> buffer_xupps;
    std::vector<double> buffer_coeffs_lower;
    std::vector<double> buffer_coeffs_upper;
 
-   bool removeSingletonRow(const INDEX& row);
-   void getBoundsAndColFromSingletonRow(const INDEX& row, int& node_col, int& col_idx, double& xlow_new, double& xupp_new, double& coeff);
+   bool removeSingletonRow(const ROW_INDEX& row);
+   void getBoundsAndColFromSingletonRow(const ROW_INDEX& row, int& node_col, int& col_idx, double& xlow_new, double& xupp_new, double& coeff);
 
    void removeSingletonLinkingColsSynced();
    void resetBuffers();

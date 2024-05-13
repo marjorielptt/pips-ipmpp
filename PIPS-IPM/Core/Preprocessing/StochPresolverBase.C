@@ -76,21 +76,21 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
       int n_rows_singleton_linking_eq = 0;
       int n_rows_singleton_linking_ineq = 0;
 
-      updatePointersForCurrentNode(-1, EQUALITY_SYSTEM);
+      updatePointersForCurrentNode(-1, SystemType::EQUALITY_SYSTEM);
 
-      countRowsBlock(n_rows_eq, n_rows_empty_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_eq, EQUALITY_SYSTEM, B_MAT);
+      countRowsBlock(n_rows_eq, n_rows_empty_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_eq, SystemType::EQUALITY_SYSTEM, BlockType::B_MAT);
       assert(n_rows_eq - n_rows_empty_eq == n_rows_fixed_eq);
 
       countRowsBlock(n_rows_linking_eq, n_rows_empty_linking_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_linking_eq,
-            EQUALITY_SYSTEM, BL_MAT);
+            SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT);
 
       assert(zero_dummy == 0);
 
-      updatePointersForCurrentNode(-1, INEQUALITY_SYSTEM);
+      updatePointersForCurrentNode(-1, SystemType::INEQUALITY_SYSTEM);
       countRowsBlock(n_rows_ineq, n_rows_empty_ineq, n_rows_onsided_ineq, n_rows_boxed_ineq, n_rows_fixed_ineq, n_rows_singleton_ineq,
-            INEQUALITY_SYSTEM, B_MAT);
+            SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT);
       countRowsBlock(n_rows_linking_ineq, n_rows_empty_linking_ineq, n_rows_onsided_ineq, n_rows_boxed_ineq, n_rows_fixed_ineq,
-            n_rows_singleton_linking_ineq, INEQUALITY_SYSTEM, BL_MAT);
+            n_rows_singleton_linking_ineq, SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT);
 
       const DenseVector<double>& ixlow_orig = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_lower_bound_indicators).first);
       const DenseVector<double>& ixupp_orig = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_upper_bound_indicators).first);
@@ -131,15 +131,15 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
          continue;
 
       /* equality system */
-      updatePointersForCurrentNode(node, EQUALITY_SYSTEM);
-      countRowsBlock(n_rows_eq, n_rows_empty_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_eq, EQUALITY_SYSTEM, A_MAT);
+      updatePointersForCurrentNode(node, SystemType::EQUALITY_SYSTEM);
+      countRowsBlock(n_rows_eq, n_rows_empty_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_eq, SystemType::EQUALITY_SYSTEM, BlockType::A_MAT);
       assert(zero_dummy == 0);
       assert(n_rows_eq - n_rows_empty_eq == n_rows_fixed_eq);
 
       /* inequality system */
-      updatePointersForCurrentNode(node, INEQUALITY_SYSTEM);
+      updatePointersForCurrentNode(node, SystemType::INEQUALITY_SYSTEM);
       countRowsBlock(n_rows_ineq, n_rows_empty_ineq, n_rows_onsided_ineq, n_rows_boxed_ineq, n_rows_fixed_ineq, n_rows_singleton_ineq,
-            INEQUALITY_SYSTEM, A_MAT);
+            SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT);
       assert(n_rows_ineq - n_rows_empty_ineq == n_rows_onsided_ineq + n_rows_boxed_ineq + n_rows_fixed_ineq);
 
       const DenseVector<double>& ixlow_orig = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_lower_bound_indicators).children[node]->first);
@@ -176,20 +176,20 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
 
 void StochPresolverBase::countRowsBlock(int& n_rows_total, int& n_rows_empty, int& n_rows_onesided, int& n_rows_boxed, int& n_rows_fixed,
       int& n_rows_singleton, SystemType system_type, BlockType block_type) const {
-   if (block_type == BL_MAT)
+   if (block_type == BlockType::BL_MAT)
       if (!presolve_data.hasLinking(system_type))
          return;
 
-   const DenseVector<int>* nnz_row = (block_type != BL_MAT) ? currNnzRow : currNnzRowLink;
-   const DenseVector<double>* iclow = (block_type != BL_MAT) ? currIclow : currIclowLink;
-   const DenseVector<double>* lhs = (block_type != BL_MAT) ? currIneqLhs : currIneqLhsLink;
-   const DenseVector<double>* icupp = (block_type != BL_MAT) ? currIcupp : currIcuppLink;
-   const DenseVector<double>* rhs = (block_type != BL_MAT) ? currIneqRhs : currIneqRhsLink;
-   if (system_type == EQUALITY_SYSTEM)
-      rhs = (block_type != BL_MAT) ? currEqRhs : currEqRhsLink;
+   const DenseVector<int>* nnz_row = (block_type != BlockType::BL_MAT) ? currNnzRow : currNnzRowLink;
+   const DenseVector<double>* iclow = (block_type != BlockType::BL_MAT) ? currIclow : currIclowLink;
+   const DenseVector<double>* lhs = (block_type != BlockType::BL_MAT) ? currIneqLhs : currIneqLhsLink;
+   const DenseVector<double>* icupp = (block_type != BlockType::BL_MAT) ? currIcupp : currIcuppLink;
+   const DenseVector<double>* rhs = (block_type != BlockType::BL_MAT) ? currIneqRhs : currIneqRhsLink;
+   if (system_type == SystemType::EQUALITY_SYSTEM)
+      rhs = (block_type != BlockType::BL_MAT) ? currEqRhs : currEqRhsLink;
 
 #ifndef NDEBUG
-   if (system_type == EQUALITY_SYSTEM) {
+   if (system_type == SystemType::EQUALITY_SYSTEM) {
       assert(rhs);
       assert(lhs == nullptr);
       assert(iclow == nullptr);
@@ -215,7 +215,7 @@ void StochPresolverBase::countRowsBlock(int& n_rows_total, int& n_rows_empty, in
          if ((*nnz_row)[i] == 1)
             ++n_rows_singleton;
 
-         if (system_type == EQUALITY_SYSTEM) {
+         if (system_type == SystemType::EQUALITY_SYSTEM) {
             /* row with rhs = lhs */
             ++n_rows_fixed;
          }
@@ -287,9 +287,9 @@ void StochPresolverBase::countBoxedColumns(int& n_cols_total, int& n_cols_empty,
 void StochPresolverBase::updatePointersForCurrentNode(int node, SystemType system_type) {
    assert(!presolve_data.nodeIsDummy(node));
    assert(-1 <= node && node < nChildren);
-   assert(system_type == EQUALITY_SYSTEM || system_type == INEQUALITY_SYSTEM);
+   assert(system_type == SystemType::EQUALITY_SYSTEM || system_type == SystemType::INEQUALITY_SYSTEM);
 
-   const GeneralMatrix& matrix = (system_type == EQUALITY_SYSTEM) ? *presolve_data.getPresProb().equality_jacobian : *presolve_data.getPresProb().inequality_jacobian;
+   const GeneralMatrix& matrix = (system_type == SystemType::EQUALITY_SYSTEM) ? *presolve_data.getPresProb().equality_jacobian : *presolve_data.getPresProb().inequality_jacobian;
 
    /* set matrix pointers for A B and Bl */
    setPointersMatrices(matrix, node);
@@ -337,7 +337,7 @@ void StochPresolverBase::setPointersMatrices(const GeneralMatrix& mat, int node)
 void StochPresolverBase::setPointersMatrixBoundsActivities(SystemType system_type, int node) {
    assert(-1 <= node && node < nChildren);
 
-   if (system_type == EQUALITY_SYSTEM) {
+   if (system_type == SystemType::EQUALITY_SYSTEM) {
       currEqRhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, false);
 
       currIneqLhs = currIclow = currIneqRhs = currIcupp = currIneqLhsLink = currIclowLink = currIneqRhsLink = currIcuppLink = nullptr;
@@ -396,7 +396,7 @@ void StochPresolverBase::setPointersObjective(int node) {
 void StochPresolverBase::setReductionPointers(SystemType system_type, int node) {
    assert(-1 <= node && node < nChildren);
 
-   const DistributedVector<int>& row_nnz = (system_type == EQUALITY_SYSTEM) ? presolve_data.getNnzsRowA() : presolve_data.getNnzsRowC();
+   const DistributedVector<int>& row_nnz = (system_type == SystemType::EQUALITY_SYSTEM) ? presolve_data.getNnzsRowA() : presolve_data.getNnzsRowC();
 
    /* rows */
    currNnzRow = &getSimpleVecFromRowStochVec(row_nnz, node, false);

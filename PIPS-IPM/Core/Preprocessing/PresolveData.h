@@ -11,7 +11,6 @@
 #include "DistributedProblem.hpp"
 #include "StochPostsolver.h"
 #include "SparseStorageDynamic.h"
-#include "SystemType.h"
 
 #include <algorithm>
 #include <list>
@@ -87,8 +86,8 @@ private:
    std::unique_ptr<DenseVector<double>> bound_chgs_C{};
 
    /* storing so far found singleton rows and columns */
-   std::queue<INDEX> singleton_rows;
-   std::queue<INDEX> singleton_cols;
+   std::queue<ROW_INDEX> singleton_rows;
+   std::queue<COL_INDEX> singleton_cols;
 
    const int my_rank{PIPS_MPIgetRank()};
    const bool distributed{PIPS_MPIgetDistributed()};
@@ -103,8 +102,8 @@ private:
    const bool track_row;
    const bool track_col;
 
-   const INDEX tracked_row;
-   const INDEX tracked_col;
+   const ROW_INDEX tracked_row;
+   const COL_INDEX tracked_col;
 
    // objective offset created by presolving
    double objOffset{0.0};
@@ -139,23 +138,23 @@ public :
    [[nodiscard]] double getObjOffset() const { return objOffset; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
-   void getRowActivities(const INDEX& row, double& max_act, double& min_act, int& max_ubndd, int& min_ubndd) const;
-   [[nodiscard]] std::pair<double,double> row_get_bounds(const INDEX& row) const;
-   [[nodiscard]] std::pair<double,double> getColBounds(const INDEX& col) const;
+   void getRowActivities(const ROW_INDEX& row, double& max_act, double& min_act, int& max_ubndd, int& min_ubndd) const;
+   [[nodiscard]] std::pair<double,double> row_get_bounds(const ROW_INDEX& row) const;
+   [[nodiscard]] std::pair<double,double> getColBounds(const COL_INDEX& col) const;
 
 
-   [[nodiscard]] double getRowCoeff(const INDEX& row, const INDEX& col) const;
+   [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
 
-   [[nodiscard]] const DistributedVector<int>& getNnzsRow(SystemType system_type) const { return (system_type == EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
+   [[nodiscard]] const DistributedVector<int>& getNnzsRow(SystemType system_type) const { return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
    [[nodiscard]] const DistributedVector<int>& getNnzsRowA() const { return *nnzs_row_A; }; // todo maybe this is a problem - these counters might not be up to date
    [[nodiscard]] const DistributedVector<int>& getNnzsRowC() const { return *nnzs_row_C; };
    [[nodiscard]] const DistributedVector<int>& getNnzsCol() const { return *nnzs_col; };
 
-   [[nodiscard]] int getNnzsRow(const INDEX& row) const;
-   [[nodiscard]] int getNnzsCol(const INDEX& col) const;
+   [[nodiscard]] int getNnzsRow(const ROW_INDEX& row) const;
+   [[nodiscard]] int getNnzsCol(const COL_INDEX& col) const;
 
-   std::queue<INDEX>& getSingletonRows() { return singleton_rows; };
-   std::queue<INDEX>& getSingletonCols() { return singleton_cols; };
+   std::queue<ROW_INDEX>& getSingletonRows() { return singleton_rows; };
+   std::queue<COL_INDEX>& getSingletonCols() { return singleton_cols; };
 
    void delete_transposed();
    DistributedProblem* finalize();
@@ -178,48 +177,48 @@ public :
    void allreduceAndApplyObjVecChanges();
    void allreduceObjOffset();
 
-   [[nodiscard]] bool wasColumnRemoved(const INDEX& col) const;
-   [[nodiscard]] bool wasRowRemoved(const INDEX& row) const;
+   [[nodiscard]] bool wasColumnRemoved(const COL_INDEX& col) const;
+   [[nodiscard]] bool wasRowRemoved(const ROW_INDEX& row) const;
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
-   void fixColumn(const INDEX& col, double value);
-   void fixEmptyColumn(const INDEX& col, double val);
+   void fixColumn(const COL_INDEX& col, double value);
+   void fixEmptyColumn(const COL_INDEX& col, double val);
 
-   void removeSingletonRow(const INDEX& row, const INDEX& col, double xlow_new, double xupp_new, double coeff);
-   void removeSingletonRowSynced(const INDEX& row, const INDEX& col, double xlow_new, double xupp_new, double coeff);
+   void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff);
+   void removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff);
 
    void syncPostsolveOfBoundsPropagatedByLinkingRows();
 
    void startBoundTightening();
-   bool rowPropagatedBounds(const INDEX& row, const INDEX& col, double ubx, double lbx);
+   bool rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double ubx, double lbx);
    void endBoundTightening();
 
    void startParallelRowPresolve();
    void
-   substituteVariableNearlyParallelRows(const INDEX& row1, const INDEX& row2, const INDEX& col1, const INDEX& col2, double scalar, double translation,
+   substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double translation,
          double parallelity);
-   void tightenBoundsNearlyParallelRows(const INDEX& row1, const INDEX& row2, const INDEX& col1, const INDEX& col2, double xlow_new, double xupp_new,
+   void tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double xlow_new, double xupp_new,
          double scalar, double translation, double parallel_factor);
 
-   void removeRedundantParallelRow(const INDEX& rm_row, const INDEX& par_row);
-   void removeRedundantRow(const INDEX& row);
-   void removeRedundantSide(const INDEX& row, bool is_upper_side);
+   void removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row);
+   void removeRedundantRow(const ROW_INDEX& row);
+   void removeRedundantSide(const ROW_INDEX& row, bool is_upper_side);
 
    void startSingletonColumnPresolve();
-   void fixColumnInequalitySingleton(const INDEX& col, const INDEX& row, double value, double coeff);
-   void removeImpliedFreeColumnSingletonEqualityRow(const INDEX& row, const INDEX& col);
-   void removeImpliedFreeColumnSingletonEqualityRowSynced(const INDEX& row, const INDEX& col);
+   void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff);
+   void removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& row, const COL_INDEX& col);
+   void removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_INDEX& row, const COL_INDEX& col);
 
-   void removeFreeColumnSingletonInequalityRow(const INDEX& row, const INDEX& col, double coeff);
-   void removeFreeColumnSingletonInequalityRowSynced(const INDEX& row, const INDEX& col, double coeff);
+   void removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
+   void removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
 
-   void tightenRowBoundsParallelRow(const INDEX& row_tightened, const INDEX& row_tightening, double clow_new, double cupp_new, double factor);
+   void tightenRowBoundsParallelRow(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor);
 
    void transfrom_ineqalities_to_equalities();
 
    /* call whenever a single entry has been deleted from the matrix */
-   void deleteEntryAtIndex(const INDEX& row, const INDEX& col, int col_index);
+   void deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int col_index);
 
    /* methods for verifying state of presolve_data or querying the problem */
    [[nodiscard]] bool verifyNnzcounters() const;
@@ -231,39 +230,37 @@ public :
    /* compute and update activities */
    void recomputeActivities() { recomputeActivities(false); }
 
-   bool varBoundImpliedFreeBy(bool upper, const INDEX& col, const INDEX& row);
+   bool varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const ROW_INDEX& row);
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
 
-   void setRowBounds(const INDEX& row, double clow, double cupp);
-   bool updateColBounds(const INDEX& col, double xlow, double xupp);
+   void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
+   bool updateColBounds(const COL_INDEX& col, double xlow, double xupp);
 
-   void setRowUpperBound(const INDEX& row, double rhs) {
-      row.inEqSys() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
+   void setRowUpperBound(const ROW_INDEX& row, double rhs) {
+      row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
    }
 
-   void setRowLowerBound(const INDEX& row, double lhs) {
-      row.inEqSys() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS);
+   void setRowLowerBound(const ROW_INDEX& row, double lhs) {
+      row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS);
    }
 
-   bool updateColLowerBound(const INDEX& col, double xlow) {
+   bool updateColLowerBound(const COL_INDEX& col, double xlow) {
       return updateColBounds(col, xlow, INF_POS);
    }
 
-   bool updateColUpperBound(const INDEX& col, double xupp) {
+   bool updateColUpperBound(const COL_INDEX& col, double xupp) {
       return updateColBounds(col, INF_NEG, xupp);
    }
 
-   void adaptObjectiveSubstitutedRow(const INDEX& row, const INDEX& col, double obj_coeff, double col_coeff);
-   void addCoeffColToRow(double coeff, const INDEX& col, const INDEX& row);
+   void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
+   void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
+   void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
 
-   INDEX getRowMarkedAsImplyingColumnBound(const INDEX& col, bool upper_bound);
-   void markRowAsImplyingColumnBound(const INDEX& col, const INDEX& row, bool upper_bound);
+   void markColumnRemoved(const COL_INDEX& col);
 
-   void markColumnRemoved(const INDEX& col);
-
-   void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const INDEX& col, const INDEX& row) const;
+   void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
 
    /// methods for printing debug information
    // initialize row and column nnz counter
@@ -281,15 +278,15 @@ private:
 
    long resetOriginallyFreeVarsBounds(const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig, int node);
 
-   void adjustMatrixRhsLhsBy(const INDEX& row, double value, bool at_root);
+   void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
    /// methods for modifying the problem
-   void adjustRowActivityFromDeletion(const INDEX& row, const INDEX& col, double coeff);
+   void adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
    /// set bounds if new bound is better than old bound
-   void updateRowActivities(const INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
+   void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
 
-   void updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
+   void updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
 
-   void updateRowActivitiesBlock(const INDEX& row, const INDEX& col, double bound, double old_bound, bool upper);
+   void updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double bound, double old_bound, bool upper);
 
    /* computes all row activities and number of unbounded variables per row
     * If there is more than one unbounded variable in the min/max activity of a row
@@ -304,29 +301,29 @@ private:
          DistributedVector<int>& actmax_eq_ubndd, DistributedVector<int>& actmin_eq_ubndd, DistributedVector<double>& actmax_ineq_part,
          DistributedVector<double>& actmin_ineq_part, DistributedVector<int>& actmax_ineq_ubndd, DistributedVector<int>& actmin_ineq_ubndd) const;
 
-   [[nodiscard]] double computeLocalLinkingRowMinOrMaxActivity(const INDEX& row, bool upper) const;
-   void computeRowMinOrMaxActivity(const INDEX& row, bool upper);
+   [[nodiscard]] double computeLocalLinkingRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) const;
+   void computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper);
 
-   void removeColumn(const INDEX& col, double fixation);
-   void removeColumnFromMatrix(const INDEX& row, const INDEX& col, double fixation);
-   void removeRow(const INDEX& row);
-   void removeRowFromMatrix(const INDEX& row, const INDEX& col);
+   void removeColumn(const COL_INDEX& col, double fixation);
+   void removeColumnFromMatrix(const ROW_INDEX& row, const COL_INDEX& col, double fixation);
+   void removeRow(const ROW_INDEX& row);
+   void removeRowFromMatrix(const ROW_INDEX& row, const COL_INDEX& col);
 
-   void reduceNnzCounterRowBy(const INDEX& row, int amount, bool at_root);
-   void increaseNnzCounterRowBy(const INDEX& row, int amount, bool at_root);
+   void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
+   void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
 
-   void changeNnzCounterRow(const INDEX& row, int amount, bool at_root);
+   void changeNnzCounterRow(const ROW_INDEX& row, int amount, bool at_root);
 
-   void reduceNnzCounterColumnBy(const INDEX& col, int amount, bool at_root);
-   void increaseNnzCounterColumnBy(const INDEX& col, int amount, bool at_root);
+   void reduceNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
+   void increaseNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
 
-   void changeNnzCounterColumn(const INDEX& col, int amount, bool at_root);
+   void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
 
    /// methods for querying the problem in order to get certain structures etc.
    [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const INDEX& row, const INDEX& col) const;
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
-   void checkBoundsInfeasible(const INDEX& col, double xlow_new, double xupp_new) const;
+   void checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, double xupp_new) const;
 
    void transform_inequalities_into_equalities(int node);
    void transform_inequalities_into_equalities(int node, bool linking);
@@ -341,7 +338,7 @@ private:
    std::vector<int> get_slack_diagonal_for_inequality_equality_tranformation(int node, bool linking);
 
 public:
-   void writeRowLocalToStreamDense(std::ostream& out, const INDEX& row) const;
+   void writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX& row) const;
    void printRowColStats() const;
    [[nodiscard]] int countEmptyRowsBDmat() const;
 

@@ -4,55 +4,55 @@
 
 #include "DistributedMatrixUtilities.h"
 
-SparseMatrix* getSparseGenMatrixFromStochMat(const DistributedMatrix& sMat, int smat_node, BlockType block_type) {
-   assert(-1 <= smat_node && smat_node < static_cast<int>(sMat.children.size()));
+SparseMatrix* getSparseGenMatrixFromStochMat(const DistributedMatrix& mat, int node, BlockType block) {
+   assert(-1 < node && node < static_cast<int>(mat.children.size()));
 
-   if (smat_node == -1) {
-      if (block_type == BL_MAT) {
-         assert(sMat.Blmat->is_a(kSparseGenMatrix));
-         return dynamic_cast<SparseMatrix*>(sMat.Blmat.get());
+   if (node == -1) {
+      if (block == BlockType::BL_MAT) {
+         assert(mat.Blmat->is_a(kSparseGenMatrix));
+         return dynamic_cast<SparseMatrix*>(mat.Blmat.get());
       } else {
-         assert(block_type == B_MAT);
-         assert(sMat.Bmat->is_a(kSparseGenMatrix));
-         return dynamic_cast<SparseMatrix*>(sMat.Bmat.get());
+         assert(block == BlockType::B_MAT);
+         assert(mat.Bmat->is_a(kSparseGenMatrix));
+         return dynamic_cast<SparseMatrix*>(mat.Bmat.get());
       }
    } else {
-      if (block_type == A_MAT) {
-         assert(sMat.children[smat_node]->Amat->is_a(kSparseGenMatrix));
-         return dynamic_cast<SparseMatrix*>(sMat.children[smat_node]->Amat.get());
-      } else if (block_type == B_MAT) {
-         assert(sMat.children[smat_node]->Bmat->is_a(kSparseGenMatrix));
-         return dynamic_cast<SparseMatrix*>(sMat.children[smat_node]->Bmat.get());
-      } else if (block_type == BL_MAT) {
-         assert(sMat.children[smat_node]->Blmat->is_a(kSparseGenMatrix));
-         return dynamic_cast<SparseMatrix*>(sMat.children[smat_node]->Blmat.get());
+      if (block == BlockType::A_MAT) {
+         assert(mat.children[node]->Amat->is_a(kSparseGenMatrix));
+         return dynamic_cast<SparseMatrix*>(mat.children[node]->Amat.get());
+      } else if (block == BlockType::B_MAT) {
+         assert(mat.children[node]->Bmat->is_a(kSparseGenMatrix));
+         return dynamic_cast<SparseMatrix*>(mat.children[node]->Bmat.get());
+      } else if (block == BlockType::BL_MAT) {
+         assert(mat.children[node]->Blmat->is_a(kSparseGenMatrix));
+         return dynamic_cast<SparseMatrix*>(mat.children[node]->Blmat.get());
       }
    }
    return nullptr;
 }
 
-SparseSymmetricMatrix& getSparseSymmetricDiagFromStochMat(const DistributedSymmetricMatrix& sMat, int smat_node)
+SparseSymmetricMatrix& getSparseSymmetricDiagFromStochMat(const DistributedSymmetricMatrix& mat, int node)
 {
-   if (smat_node == -1) {
-      assert(sMat.diag);
-      assert(!sMat.border);
-      return dynamic_cast<SparseSymmetricMatrix&>(*sMat.diag);
+   if (node == -1) {
+      assert(mat.diag);
+      assert(!mat.border);
+      return dynamic_cast<SparseSymmetricMatrix&>(*mat.diag);
    } else {
-      assert(0 <= smat_node && smat_node <= static_cast<int>(sMat.children.size()));
-      assert(sMat.children[smat_node]);
+      assert(0 <= node && node <= static_cast<int>(mat.children.size()));
+      assert(mat.children[node]);
 
-      assert(sMat.children[smat_node]->diag);
-      return dynamic_cast<SparseSymmetricMatrix&>(*sMat.children[smat_node]->diag);
+      assert(mat.children[node]->diag);
+      return dynamic_cast<SparseSymmetricMatrix&>(*mat.children[node]->diag);
    }
 }
 
 
-SparseMatrix& getSparseBorderFromStochMat(const DistributedSymmetricMatrix& sMat, int smat_node)
+SparseMatrix& getSparseBorderFromStochMat(const DistributedSymmetricMatrix& mat, int node)
 {
-   assert(0 <= smat_node && smat_node <= static_cast<int>(sMat.children.size()));
-   assert(sMat.children[smat_node]);
+   assert(0 <= node && node <= static_cast<int>(mat.children.size()));
+   assert(mat.children[node]);
 
-   assert(sMat.children[smat_node]->border);
-   return dynamic_cast<SparseMatrix&>(*sMat.children[smat_node]->border);
+   assert(mat.children[node]->border);
+   return dynamic_cast<SparseMatrix&>(*mat.children[node]->border);
 }
 

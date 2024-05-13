@@ -38,8 +38,8 @@ private:
    /// vectors for syncing linking variable tightenings
    std::vector<double> ub_linking_var;
    std::vector<double> lb_linking_var;
-   std::vector<INDEX> rows_ub;
-   std::vector<INDEX> rows_lb;
+   std::vector<ROW_INDEX> rows_ub;
+   std::vector<ROW_INDEX> rows_lb;
 
    std::vector<bool> used_linking_eq_row;
    std::vector<bool> used_linking_ineq_row;
