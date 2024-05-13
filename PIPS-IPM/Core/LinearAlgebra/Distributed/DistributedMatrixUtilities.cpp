@@ -5,9 +5,10 @@
 #include "DistributedMatrixUtilities.h"
 
 SparseMatrix* getSparseGenMatrixFromStochMat(const DistributedMatrix& mat, int node, BlockType block) {
-   assert(-1 < node && node < static_cast<int>(mat.children.size()));
+   assert(-1 <= node && node < static_cast<int>(mat.children.size()));
 
    if (node == -1) {
+      assert(block == BlockType::BL_MAT || block == BlockType::B_MAT);
       if (block == BlockType::BL_MAT) {
          assert(mat.Blmat->is_a(kSparseGenMatrix));
          return dynamic_cast<SparseMatrix*>(mat.Blmat.get());

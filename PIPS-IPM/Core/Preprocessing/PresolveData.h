@@ -232,7 +232,7 @@ public :
    [[nodiscard]] bool verifyActivities() const;
 
    [[nodiscard]] bool nodeIsDummy(int node) const;
-   [[nodiscard]] bool hasLinking(SystemType system_type) const;
+   [[nodiscard]] bool hasLinking(SystemType system) const;
 
    /* compute and update activities */
    void recomputeActivities() { recomputeActivities(false); }
@@ -293,7 +293,7 @@ private:
    void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
 
    void fix_columns_in_forcing_row(const ROW_INDEX& row, bool towards_max_activity);
-   void fix_columns_in_forcing_row_block(const ROW_INDEX& row, const COL_INDEX& col, bool towards_max_activity);
+   void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity);
 
    void first_time_compute_row_activities(const ROW_INDEX& row, bool upper);
    void updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
@@ -319,7 +319,7 @@ private:
    void removeColumn(const COL_INDEX& col, double fixation);
    void removeColumnFromMatrix(const ROW_INDEX& row, const COL_INDEX& col, double fixation);
    void removeRow(const ROW_INDEX& row);
-   void removeRowFromMatrix(const ROW_INDEX& row, const COL_INDEX& col);
+   void removeRowFromMatrix(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
@@ -333,6 +333,7 @@ private:
 
    /// methods for querying the problem in order to get certain structures etc.
    [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    void checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, double xupp_new) const;

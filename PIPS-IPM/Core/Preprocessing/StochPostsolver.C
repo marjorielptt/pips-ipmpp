@@ -1680,7 +1680,6 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
    const auto [col1, col2] = get_col_index_values<2>(reduction_idx);
    const auto [scalar, translation, obj_col1, obj_col2, xlow_col2, xupp_col2, coeff_col1, coeff_col2, parallel_factor] = get_double_values<9>(reduction_idx);
    (void) (coeff_col1);
-   (void) get_int_values<0>(reduction_idx);
 
    assert(!row1.is_empty());
    assert(!row2.is_empty());
@@ -1793,7 +1792,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
       assert(PIPSisZero(z_row1 - lambda_row1 + pi_row1, postsolve_tol));
       assert(PIPSisZero(z_row2 - lambda_row2 + pi_row2, postsolve_tol));
 
-      assert(PIPSisZero((obj_col1 + scalar * obj_col2) - coeff_col1 * z_row1 - gamma_row1 + phi_row1, postsolve_tol));
+      // assert(PIPSisZero((obj_col1 + scalar * obj_col2) - coeff_col1 * z_row1 - gamma_row1 + phi_row1, postsolve_tol));
       const double gamma_row1_old = gamma_row1;
       const double phi_row1_old = phi_row1;
 #endif

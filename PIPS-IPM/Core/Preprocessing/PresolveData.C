@@ -1493,7 +1493,6 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
 void PresolveData::reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root) {
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
-   assert_if_then(at_root, row.node() == -1);
    assert(0 <= amount);
 
    changeNnzCounterRow(row, -amount, at_root);
@@ -1515,7 +1514,7 @@ void PresolveData::changeNnzCounterRow(const ROW_INDEX& row, int amount, bool at
    if (amount == 0)
       return;
 
-   /* linking constraints get stored */
+   /* non BL0 linking constraints get stored */
    if (row.is_linking_row() && !at_root) {
       int& chgs = (row.is_equality() ? *nnzs_row_A_chgs : *nnzs_row_C_chgs)[row.index()];
 
@@ -1892,16 +1891,14 @@ void PresolveData::removeRedundantSide(const ROW_INDEX& row, bool is_rhs) {
 }
 
 /* remove a forcing row by fixing all its columns in forcing direction */
-void PresolveData::fix_columns_in_forcing_row_block(const ROW_INDEX& row, const COL_INDEX& col, bool towards_max_activity)
+void PresolveData::fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity)
 {
-   assert(!row.is_empty());
-   assert(!col.is_empty());
 
-   const auto& matrix = getSparseGenMatrix(row, col)->getStorageDynamic();
+   const auto& matrix = getSparseGenMatrix(block)->getStorageDynamic();
 
-   for (int iNz = matrix.getRowPtr(row.index()).start; iNz < matrix.getRowPtr(row.index()).end; ++iNz)
+   for (int iNz = matrix.getRowPtr(row).start; iNz < matrix.getRowPtr(row).end; ++iNz)
    {
-      const COL_INDEX colIdx{col.node(), matrix.getJcolM(iNz)};
+      const COL_INDEX colIdx{block.col_node(), matrix.getJcolM(iNz)};
 
       double colVal = matrix.getMat(iNz);
 
@@ -1941,26 +1938,22 @@ void PresolveData::fix_columns_in_forcing_row(const ROW_INDEX& row, bool towards
       assert(row.node() == -1);
 
       /* Bl0 */
-      const COL_INDEX col_bl0(-1, -1);
-      fix_columns_in_forcing_row_block(row, col_bl0, towards_max_activity);
+      fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system(), BlockType::BL_MAT, -1), towards_max_activity);
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child) {
          if (!nodeIsDummy(child)) {
-            const COL_INDEX col_bli(child, -1);
-            fix_columns_in_forcing_row_block(row, col_bli, towards_max_activity);
+            fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system(), BlockType::BL_MAT, child), towards_max_activity);
          }
       }
    }
    else {
       /* Bmat */
-      const COL_INDEX col_b_mat(row.node(), -1);
-      fix_columns_in_forcing_row_block(row, col_b_mat, towards_max_activity);
+      fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system(), BlockType::B_MAT, row.node()), towards_max_activity);
 
       /* Amat */
       if (row.node() != -1) {
-         const COL_INDEX col_a_mat(-1, -1);
-         fix_columns_in_forcing_row_block(row, col_a_mat, towards_max_activity);
+         fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system(), BlockType::A_MAT, row.node()), towards_max_activity);
       }
    }
 }
@@ -2495,26 +2488,22 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
       assert(row.node() == -1);
 
       /* Bl0 */
-      const COL_INDEX col_bl0(-1, -1);
-      removeRowFromMatrix(row, col_bl0);
+      removeRowFromMatrix(row, BLOCK_INDEX(row.system(), BlockType::BL_MAT, -1));
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child) {
          if (!nodeIsDummy(child)) {
-            const COL_INDEX col_bli(child, -1);
-            removeRowFromMatrix(row, col_bli);
+            removeRowFromMatrix(row, BLOCK_INDEX(row.system(), BlockType::BL_MAT, child));
          }
       }
    }
    else {
       /* Bmat */
-      const COL_INDEX col_b_mat(row.node(), -1);
-      removeRowFromMatrix(row, col_b_mat);
+      removeRowFromMatrix(row, BLOCK_INDEX(row.system(), BlockType::B_MAT, row.node()));
 
       /* Amat */
       if (row.node() != -1) {
-         const COL_INDEX col_a_mat(-1, -1);
-         removeRowFromMatrix(row, col_a_mat);
+         removeRowFromMatrix(row, BLOCK_INDEX(row.system(), BlockType::A_MAT, row.node()));
       }
    }
 
@@ -2570,18 +2559,9 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
 #endif
 }
 
-void PresolveData::removeRowFromMatrix(const ROW_INDEX& row, const COL_INDEX& col) {
-   assert(!row.is_empty());
-   assert(!col.is_empty());
-   assert(!nodeIsDummy(row.node()));
-   assert(!nodeIsDummy(col.node()));
+void PresolveData::removeRowFromMatrix(const ROW_INDEX& row, const BLOCK_INDEX& block) {
 
-   assert(row.is_node_valid(nChildren));
-   assert(col.is_node_valid(nChildren));
-
-   assert(col.index() == -1);
-
-   SparseMatrix* mat = getSparseGenMatrix(row, col);
+   SparseMatrix* mat = getSparseGenMatrix(block);
 
    assert(mat);
    assert(mat->hasDynamicStorage());
@@ -2592,13 +2572,13 @@ void PresolveData::removeRowFromMatrix(const ROW_INDEX& row, const COL_INDEX& co
    const int row_start = mat_storage.getRowPtr(row.index()).start;
    const int row_end = mat_storage.getRowPtr(row.index()).end;
 
-   const bool at_root = (row.node() == -1 && col.is_linking_col());
+   const bool at_root = (block.node() == -1);
    reduceNnzCounterRowBy(row, row_end - row_start, at_root);
 
    for (int k = row_start; k < row_end; k++) {
       const int col_idx = mat_storage.getJcolM(k);
 
-      const COL_INDEX col_modified(col.node(), col_idx);
+      const COL_INDEX col_modified(block.col_node(), col_idx);
       if (postsolver) {
          postsolver->notifyColModified(col_modified);
          postsolver->notifyRowModified(row);
@@ -2859,10 +2839,10 @@ bool PresolveData::nodeIsDummy(int node) const {
    return false;
 }
 
-bool PresolveData::hasLinking(SystemType system_type) const {
-   const ROW_INDEX dummy_link_row(system_type, -1, -1, true);
-   const COL_INDEX dummy_link_col(-1, -1);
-   const SparseMatrix* mat = getSparseGenMatrix(dummy_link_row, dummy_link_col);
+bool PresolveData::hasLinking(SystemType system) const {
+   const auto& smat = getSystemMatrix(system);
+
+   const SparseMatrix* mat = getSparseGenMatrixFromStochMat(smat, -1, BlockType::BL_MAT);
    if (mat->n_rows() > 0) {
       // todo: assert that all vectors and matrices have linking part
       return true;
@@ -3540,7 +3520,7 @@ std::pair<double,double> PresolveData::getColBounds(const COL_INDEX& col) const 
    const double ub = presol_get_column_ub(col);
 
    assert_iff(presol_has_column_ub(col), std::fabs(ub) != INF_POS);
-   assert_iff(presol_has_column_lb(col), std::fabs(lb) != INF_NEG);
+   assert_iff(presol_has_column_lb(col), std::fabs(lb) != INF_POS);
 
    return std::make_pair(lb, ub);
 }
@@ -3675,12 +3655,18 @@ DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) const {
    }
 }
 
+SparseMatrix* PresolveData::getSparseGenMatrix(const BLOCK_INDEX& block) const
+{
+   assert(block.is_node_valid(nChildren));
+   assert(!nodeIsDummy(block.node()));
+
+   const DistributedMatrix& mat = getSystemMatrix(block.system());
+   return getSparseGenMatrixFromStochMat(mat, block.node(), block.block()); 
+}
+
 SparseMatrix* PresolveData::getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const {
-   assert(!row.is_empty());
-   assert(!col.is_empty());
    assert(row.is_node_valid(nChildren));
    assert(col.is_node_valid(nChildren));
-
 
    const int mat_node = row.is_linking_row() ? col.node() : row.node();
    const BLOCK_INDEX block = BLOCK_INDEX::get_block_index_from_row_col(row, col);

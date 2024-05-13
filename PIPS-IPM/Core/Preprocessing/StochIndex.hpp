@@ -13,7 +13,6 @@ public:
       assert(node >= -1);
       assert(index >= -1);
       assert_if_then(linking, node == -1);
-      assert_if_then(index == -1, node == -1 && is_empty());
    }
 
    ROW_INDEX() : system_(SystemType::EQUALITY_SYSTEM), node_(-1), index_(-1), linking_(false) {};
@@ -60,7 +59,6 @@ public:
    {
       assert(node >= -1);
       assert(index >= -1);
-      assert_if_then(index == -1, node == -1 && is_empty());
    }
 
    COL_INDEX() : node_(-1), index_(-1) {};
@@ -129,6 +127,7 @@ public:
    [[nodiscard]] inline BlockType block() const { return block_; };
    [[nodiscard]] inline int node() const { return node_; };
    [[nodiscard]] inline bool is_node_valid(int nChildren) const { return -1 <= node_ && node_ < nChildren; };
+   [[nodiscard]] inline int col_node() const {return block_ == BlockType::A_MAT ? -1 : node_; }
 
    /* return the unique BLOCK_INDEX in which row and column intersect */
    [[nodiscard]] static BLOCK_INDEX get_block_index_from_row_col(const ROW_INDEX& row, const COL_INDEX& col)
