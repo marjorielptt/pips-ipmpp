@@ -28,8 +28,8 @@ void StochPresolverBoundStrengthening::resetArrays() {
    /* upper bounds are stored inverted */
    std::fill(ub_linking_var.begin(), ub_linking_var.end(), INF_NEG);
    std::fill(lb_linking_var.begin(), lb_linking_var.end(), INF_NEG);
-   std::fill(rows_ub.begin(), rows_ub.end(), INDEX());
-   std::fill(rows_lb.begin(), rows_lb.end(), INDEX());
+   std::fill(rows_ub.begin(), rows_ub.end(), ROW_INDEX::EMPTY_ROW());
+   std::fill(rows_lb.begin(), rows_lb.end(), ROW_INDEX::EMPTY_ROW());
    std::fill(used_linking_eq_row.begin(), used_linking_eq_row.end(), false);
    std::fill(used_linking_eq_row.begin(), used_linking_eq_row.end(), false);
 }
@@ -60,21 +60,21 @@ bool StochPresolverBoundStrengthening::applyPresolving() {
       ++iter;
       tightened = false;
       /* root nodes */
-      /* it is important to do the root nodes first - we later communicate around bounds we found in A_MAT and want to get all the tightenings we can get from the root node before */
-      if (strenghtenBoundsInNode(EQUALITY_SYSTEM, -1))
+      /* it is important to do the root nodes first - we later communicate around bounds we found in BlockType::A_MAT and want to get all the tightenings we can get from the root node before */
+      if (strenghtenBoundsInNode(SystemType::EQUALITY_SYSTEM, -1))
          tightened = true;
       MPI_Barrier(MPI_COMM_WORLD);
-      if (strenghtenBoundsInNode(INEQUALITY_SYSTEM, -1))
+      if (strenghtenBoundsInNode(SystemType::INEQUALITY_SYSTEM, -1))
          tightened = true;
 
       // children:
       for (int node = 0; node < nChildren; node++) {
          // dummy child?
          if (!presolve_data.nodeIsDummy(node)) {
-            if (strenghtenBoundsInNode(EQUALITY_SYSTEM, node))
+            if (strenghtenBoundsInNode(SystemType::EQUALITY_SYSTEM, node))
                tightened = true;
 
-            if (strenghtenBoundsInNode(INEQUALITY_SYSTEM, node))
+            if (strenghtenBoundsInNode(SystemType::INEQUALITY_SYSTEM, node))
                tightened = true;
          }
       }
@@ -127,7 +127,7 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds() {
       const bool is_lower_bound = (i < n_linking_vars);
       const int best_rank = maxloc_bounds[i].second;
       const double best_bound = maxloc_bounds[i].first;
-      const INDEX col = is_lower_bound ? INDEX(COL, -1, i) : INDEX(COL, -1, i - n_linking_vars);
+      const COL_INDEX col = is_lower_bound ? COL_INDEX(-1, i) : COL_INDEX(-1, i - n_linking_vars);
 
       /* do nothing if not bound was found */
       if (best_bound == INF_NEG) {
@@ -135,14 +135,14 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds() {
       }
       else if (best_rank == my_rank) {
          is_lower_bound ? assert(lb_linking_var[i] == best_bound) : assert(ub_linking_var[i - n_linking_vars] == best_bound);
-         const INDEX& row = is_lower_bound ? rows_lb[i] : rows_ub[i - n_linking_vars];
+         const ROW_INDEX& row = is_lower_bound ? rows_lb[i] : rows_ub[i - n_linking_vars];
          const bool propagated = presolve_data.rowPropagatedBounds(row, col, is_lower_bound ? best_bound : INF_NEG,
                is_lower_bound ? INF_POS : -best_bound);
          if (propagated)
             ++tightenings;
       }
       else if (best_rank != -1) {
-         const bool propagated = presolve_data.rowPropagatedBounds(INDEX(), col, is_lower_bound ? best_bound : INF_NEG,
+         const bool propagated = presolve_data.rowPropagatedBounds(ROW_INDEX::EMPTY_ROW(), col, is_lower_bound ? best_bound : INF_NEG,
                is_lower_bound ? INF_POS : -best_bound);
          if (propagated)
             ++tightenings;
@@ -158,16 +158,16 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInNode(SystemType system_
 
    bool tightened = false;
 
-   if (strenghtenBoundsInBlock(system_type, node, B_MAT))
+   if (strenghtenBoundsInBlock(system_type, node, BlockType::B_MAT))
       tightened = true;
 
    if (presolve_data.hasLinking(system_type)) {
-      if (strenghtenBoundsInBlock(system_type, node, BL_MAT))
+      if (strenghtenBoundsInBlock(system_type, node, BlockType::BL_MAT))
          tightened = true;
    }
 
    if (node != -1) {
-      if (strenghtenBoundsInBlock(system_type, node, A_MAT))
+      if (strenghtenBoundsInBlock(system_type, node, BlockType::A_MAT))
          tightened = true;
    }
 
@@ -184,36 +184,36 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
 
    bool tightened = false;
 
-   const DenseVector<double>& xlow = (node == -1 || block_type == A_MAT) ? *currxlowParent : *currxlowChild;
-   const DenseVector<double>& ixlow = (node == -1 || block_type == A_MAT) ? *currIxlowParent : *currIxlowChild;
-   const DenseVector<double>& xupp = (node == -1 || block_type == A_MAT) ? *currxuppParent : *currxuppChild;
-   const DenseVector<double>& ixupp = (node == -1 || block_type == A_MAT) ? *currIxuppParent : *currIxuppChild;
+   const DenseVector<double>& xlow = (node == -1 || block_type == BlockType::A_MAT) ? *currxlowParent : *currxlowChild;
+   const DenseVector<double>& ixlow = (node == -1 || block_type == BlockType::A_MAT) ? *currIxlowParent : *currIxlowChild;
+   const DenseVector<double>& xupp = (node == -1 || block_type == BlockType::A_MAT) ? *currxuppParent : *currxuppChild;
+   const DenseVector<double>& ixupp = (node == -1 || block_type == BlockType::A_MAT) ? *currIxuppParent : *currIxuppChild;
 
-   const DenseVector<double>& iclow = (block_type == BL_MAT) ? *currIclowLink : *currIclow;
-   const DenseVector<double>& clow = (block_type == BL_MAT) ? *currIneqLhsLink : *currIneqLhs;
-   const DenseVector<double>& icupp = (block_type == BL_MAT) ? *currIcuppLink : *currIcupp;
-   const DenseVector<double>& cupp = (block_type == BL_MAT) ? *currIneqRhsLink : *currIneqRhs;
-   const DenseVector<double>& rhs = (block_type == BL_MAT) ? *currEqRhsLink : *currEqRhs;
+   const DenseVector<double>& iclow = (block_type == BlockType::BL_MAT) ? *currIclowLink : *currIclow;
+   const DenseVector<double>& clow = (block_type == BlockType::BL_MAT) ? *currIneqLhsLink : *currIneqLhs;
+   const DenseVector<double>& icupp = (block_type == BlockType::BL_MAT) ? *currIcuppLink : *currIcupp;
+   const DenseVector<double>& cupp = (block_type == BlockType::BL_MAT) ? *currIneqRhsLink : *currIneqRhs;
+   const DenseVector<double>& rhs = (block_type == BlockType::BL_MAT) ? *currEqRhsLink : *currEqRhs;
 
-   const DenseVector<int>& nnzs_row = (block_type == BL_MAT) ? *currNnzRowLink : *currNnzRow;
+   const DenseVector<int>& nnzs_row = (block_type == BlockType::BL_MAT) ? *currNnzRowLink : *currNnzRow;
 
    const SparseStorageDynamic* mat;
 
-   if (block_type == BL_MAT)
+   if (block_type == BlockType::BL_MAT)
       mat = currBlmat;
-   else if (block_type == A_MAT) {
+   else if (block_type == BlockType::A_MAT) {
       assert(node != -1);
       mat = currAmat;
    }
    else
       mat = currBmat;
 
-   const bool linking = (block_type == BL_MAT);
+   const bool linking = (block_type == BlockType::BL_MAT);
    assert(mat);
 
    /* for every row in the current block and every entry in said row check if we can improve on the currently known bounds */
    for (int row = 0; row < mat->n_rows(); ++row) {
-      const INDEX row_INDEX(ROW, linking ? -1 : node, row, linking, system_type);
+      const ROW_INDEX row_INDEX(system_type, linking ? -1 : node, row, linking);
 
       const auto [actmin_part, actmax_part, actmin_ubndd, actmax_ubndd] = presolve_data.getRowActivities(row_INDEX);
 
@@ -271,7 +271,7 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
          double lbx_new = -std::numeric_limits<double>::infinity();
          double ubx_new = std::numeric_limits<double>::infinity();
 
-         if (system_type == EQUALITY_SYSTEM) {
+         if (system_type == SystemType::EQUALITY_SYSTEM) {
             /* ax = b - y */
 
             /* ax <= b - min(y) */
@@ -320,11 +320,11 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
          if (std::fabs(lbx_new) > limit_bounds)
             lbx_new = INF_NEG;
 
-         const int node_col = (block_type == A_MAT || node == -1) ? -1 : node;
+         const int node_col = (block_type == BlockType::A_MAT || node == -1) ? -1 : node;
 
          bool row_propagated = false;
          /* here we have to store and communicate found changes - only one process should change an upper / lower bound of a variable */
-         if (block_type == A_MAT) {
+         if (block_type == BlockType::A_MAT) {
             assert(node_col == -1);
 
             /* store found upper bound if better */
@@ -347,7 +347,7 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
             }
          }
          else
-            row_propagated = presolve_data.rowPropagatedBounds(row_INDEX, INDEX(COL, node_col, col), lbx_new, ubx_new);
+            row_propagated = presolve_data.rowPropagatedBounds(row_INDEX, COL_INDEX(node_col, col), lbx_new, ubx_new);
 
          if (row_propagated && (node != -1 || my_rank == 0))
             ++tightenings;

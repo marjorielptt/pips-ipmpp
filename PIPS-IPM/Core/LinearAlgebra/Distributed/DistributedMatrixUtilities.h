@@ -9,12 +9,12 @@
 
 #include "SparseMatrix.h"
 #include "DistributedMatrix.h"
-#include "SystemType.h"
+#include "../Preprocessing/SystemType.hpp"
 
 #include <vector>
 
-SparseMatrix* getSparseGenMatrixFromStochMat(const DistributedMatrix& sMat, int smat_node, BlockType block_type);
-SparseSymmetricMatrix& getSparseSymmetricDiagFromStochMat(const DistributedSymmetricMatrix& sMat, int smat_node);
-SparseMatrix& getSparseBorderFromStochMat(const DistributedSymmetricMatrix& sMat, int smat_node);
+SparseMatrix* getSparseGenMatrixFromStochMat(const DistributedMatrix& mat, int node, BlockType block);
+SparseSymmetricMatrix& getSparseSymmetricDiagFromStochMat(const DistributedSymmetricMatrix& mat, int node);
+SparseMatrix& getSparseBorderFromStochMat(const DistributedSymmetricMatrix& mat, int node);
 
 #endif /* DISTRIBUTEDMATRIXUTILITIES_H */

@@ -10,7 +10,7 @@
 
 #include "DistributedMatrix.h"
 #include "DistributedVector.h"
-#include "SystemType.h"
+#include "StochIndex.hpp"
 
 #include <memory>
 
@@ -19,14 +19,14 @@ public:
    StochColumnStorage(const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part);
    ~StochColumnStorage() = default;
 
-   int storeCol(const INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part);
+   int storeCol(const COL_INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part);
 
    /** y = beta * first + alpha * stored - either of the vectors can be nullptr and will then not be considered */
    /** there is the option of specifying a special vector to store the linking row results in - if no vector is given the corresponding link vector will be ignored */
    void axpyAtCol(double beta, DistributedVector<double>* eq_vec, DistributedVector<double>* ineq_vec, DenseVector<double>* eq_link,
-         DenseVector<double>* ineq_link, double alpha, const INDEX& col) const;
+         DenseVector<double>* ineq_link, double alpha, const COL_INDEX& col) const;
 
-   [[nodiscard]] double multColTimesVec(const INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const;
+   [[nodiscard]] double multColTimesVec(const COL_INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const;
 
    // todo: delete Column from storage
 private:
@@ -42,9 +42,9 @@ private:
    const unsigned int nChildren;
 
    int storeLinkingCol(int col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part);
-   int storeLocalCol(const INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part);
+   int storeLocalCol(const COL_INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part);
 
-   [[nodiscard]] double multiplyLocalColTimesVec(const INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const;
+   [[nodiscard]] double multiplyLocalColTimesVec(const COL_INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const;
    [[nodiscard]] double multiplyLinkingColTimesVec(int col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const;
    [[nodiscard]] double
    multiplyLinkingColTimesVecWithoutRootNode(int col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const;
@@ -52,7 +52,7 @@ private:
    void createStorageMatrix(SystemType system_type, const DistributedMatrix& sys_matrix);
 
    /* calculate first + alpha * stored for system */
-   void axpyAtCol(DistributedVector<double>& vec, DenseVector<double>* vec_link, double alpha, const INDEX& col, SystemType system_type) const;
+   void axpyAtCol(DistributedVector<double>& vec, DenseVector<double>* vec_link, double alpha, const COL_INDEX& col, SystemType system_type) const;
 };
 
 
