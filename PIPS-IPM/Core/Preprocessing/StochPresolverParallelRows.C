@@ -112,8 +112,9 @@ bool StochPresolverParallelRows::applyPresolving() {
             // insert elements from first Hash-bin into the second Hash-table:
             for (boost::unordered_set<rowlib::rowWithColInd>::local_iterator it = row_support_hashtable.begin(i);
                   it != row_support_hashtable.end(i); ++it) {
-               row_coefficients_hashtable.emplace(it->id, it->offset_nA, it->lengthA, it->colIndicesA, it->norm_entriesA, it->lengthB,
-                     it->colIndicesB, it->norm_entriesB);
+               const rowlib::rowWithColInd& e(*it);
+               row_coefficients_hashtable.emplace(e.id, e.offset_nA, e.lengthA, e.colIndicesA, e.norm_entriesA, e.lengthB,
+                     e.colIndicesB, e.norm_entriesB);
             }
 
             // Compare the rows in the final (from second hash) bin:
@@ -149,8 +150,9 @@ bool StochPresolverParallelRows::applyPresolving() {
       // insert elements from first Hash-bin into the second Hash-table:
       for (boost::unordered_set<rowlib::rowWithColInd>::local_iterator it = row_support_hashtable.begin(i);
             it != row_support_hashtable.end(i); ++it) {
-         row_coefficients_hashtable.emplace(it->id, it->offset_nA, it->lengthA, it->colIndicesA, it->norm_entriesA, it->lengthB, it->colIndicesB,
-               it->norm_entriesB);
+         const rowlib::rowWithColInd& e(*it);
+         row_coefficients_hashtable.emplace(e.id, e.offset_nA, e.lengthA, e.colIndicesA, e.norm_entriesA, e.lengthB, e.colIndicesB,
+               e.norm_entriesB);
       }
 
       // Compare the rows in the final (from second hash) bin:
@@ -681,8 +683,8 @@ void StochPresolverParallelRows::compareRowsInCoeffHashTable(int& nRowElims, int
    for (size_t i = 0; i < row_coefficients_hashtable.bucket_count(); ++i) {
       for (boost::unordered_set<rowlib::rowWithEntries>::local_iterator row_one_iter = row_coefficients_hashtable.begin(i);
             row_one_iter != row_coefficients_hashtable.end(i); ++row_one_iter) {
-         const int row1_id = row_one_iter->id;
-         const INDEX row1(ROW, node, (row1_id < mA) ? row_one_iter->id : row_one_iter->id - mA, false,
+         const int row1_id = (*row_one_iter).id;
+         const INDEX row1(ROW, node, (row1_id < mA) ? row1_id : row1_id - mA, false,
                (row1_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);
 
          /* if row1 has been removed in the meanwhile do not continue with it */
@@ -697,7 +699,7 @@ void StochPresolverParallelRows::compareRowsInCoeffHashTable(int& nRowElims, int
             if (presolve_data.wasRowRemoved(row1))
                break;
 
-            const int row2_id = row_two_iter->id;
+            const int row2_id = (*row_two_iter).id;
             const INDEX row2(ROW, node, (row2_id < mA) ? row2_id : row2_id - mA, false, (row2_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);
             assert(row2_id != row1_id);
 
