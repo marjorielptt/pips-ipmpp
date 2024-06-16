@@ -145,8 +145,6 @@ public:
    void writeDashedLineToStream(std::ostream& out) const override { writeDashedLineToStream(out, 0); };
    virtual void writeDashedLineToStream(std::ostream& out, int offset) const;
 
-   void writeMPSformatRows(std::ostream& out, int rowType, const Vector<double>* irhs) const override;
-
    /** initialize (dynamic) transposed matrices for A, B, Bl */
    virtual void initTransposed() const {
       initTransposed(false);
@@ -311,8 +309,6 @@ public:
    void write_to_streamDenseBordered(const StripMatrix&, std::ostream&, int) const override {};
    void writeDashedLineToStream(std::ostream&) const override {};
    void writeDashedLineToStream(std::ostream&, int) const override {};
-
-   void writeMPSformatRows(std::ostream&, int, const Vector<double>*) const override {};
 
 protected:
    void write_to_streamDenseChild(std::ostream&, int) const override {};

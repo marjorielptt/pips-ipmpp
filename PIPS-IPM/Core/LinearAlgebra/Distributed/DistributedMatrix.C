@@ -644,50 +644,6 @@ void DistributedMatrix::write_to_streamDenseChild(std::ostream& out, int offset)
    }
 }
 
-void DistributedMatrix::writeMPSformatRows(std::ostream& out, int rowType, const Vector<double>* irhs) const {
-   assert(hasSparseMatrices());
-
-   const int myRank = PIPS_MPIgetRank(mpiComm);
-   std::string rt;
-   if (rowType == 0)
-      rt = "E";
-   else if (rowType == 1)
-      rt = "L";
-   else if (rowType == 2)
-      rt = "G";
-   else
-      assert(0);
-
-   const auto* irhsStoch = dynamic_cast<const DistributedVector<double>*>(irhs);
-
-   if (myRank == 0) {
-      // A_0 block:
-      const auto mB = this->Bmat->n_rows();
-      for (int i = 0; i < mB; i++) {
-         if (!irhs || (irhsStoch && dynamic_cast<const DenseVector<double>&>(*irhsStoch->first)[i] != 0.0))
-            out << " " << rt << " row_" << rt << "_" << "R" << "_" << i << "\n";
-      }
-      // linking rows:
-      if (Blmat) {
-         const auto mBl = this->Blmat->n_rows();
-         for (int i = 0; i < mBl; i++) {
-            if (!irhs || (irhsStoch && dynamic_cast<const DenseVector<double>&>(*irhsStoch->last)[i] != 0.0))
-               out << " " << rt << " row_" << rt << "_" << "L" << "_" << i << "\n";
-            if (!irhs || (irhsStoch && dynamic_cast<const DenseVector<double>&>(*irhsStoch->last)[i] != 0.0))
-               out << " " << rt << " row_" << rt << "_" << "L" << "_" << i << "\n";
-         }
-      }
-   }
-   for (size_t it = 0; it < children.size(); it++) {
-      const auto mA = children[it]->Amat->n_rows();
-      for (int i = 0; i < mA; i++) {
-         if (!irhs ||
-            (irhsStoch && dynamic_cast<const DenseVector<double>&>(*irhsStoch->children[it]->first)[i] != 0.0))
-            out << " " << rt << " row_" << rt << "_" << it << "_" << i << "\n";
-      }
-   }
-}
-
 void DistributedMatrix::initTransposed(bool dynamic) const {
    assert(hasSparseMatrices());
    dynamic_cast<const SparseMatrix&>(*Bmat).initTransposed(dynamic);

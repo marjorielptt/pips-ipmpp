@@ -77,13 +77,6 @@ scaler_type, PresolverType presolver_type, const std::string& settings) : comm(c
    }
    assert(presolved_problem);
 
-#if 0
-   ofstream myfile;
-   myfile.open ("PipsToMPS_prslv.mps");
-   data->writeMPSformat(myfile);
-   myfile.close();
-#endif
-
 #ifdef TIMING
    if( my_rank == 0 ) printf("data created\n");
 #endif
