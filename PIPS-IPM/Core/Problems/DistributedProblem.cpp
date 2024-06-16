@@ -4,10 +4,13 @@
 #include "DistributedSymmetricMatrix.h"
 #include "DistributedMatrix.h"
 #include "DistributedVector.h"
+
 #include "mpi.h"
 #include "PIPSIPMppOptions.h"
 #include "BorderedSymmetricMatrix.h"
 #include "BorderedMatrixLiftedA0wrapper.h"
+
+#include <iomanip>
 #include <iostream>
 #include <numeric>
 #include <functional>
@@ -2775,4 +2778,138 @@ bool DistributedProblem::isRootNodeInSync() const {
    // todo
 
    return in_sync;
+}
+
+/** Write out the given distributed problem in .lp format. */
+void DistributedProblem::write_lp_format(const std::string& out_file_name) const {
+   if (PIPS_MPIgetDistributed()) {
+
+      if (PIPS_MPIgetRank() == 0)
+         printf("LP writer only available using one MPI process!\n");
+      return;
+   }
+
+   std::ofstream out(out_file_name);
+
+   if (!out.is_open()) {
+      printf("Failed to open %s; not writing\n", out_file_name.c_str());
+      return;
+   }
+
+   printf("Writing %s...\n", out_file_name.c_str());
+
+   out << std::setprecision(15);
+   out << "Minimize\n";
+
+   write_lp_objective(out);
+
+   out << "Subject To\n";
+
+   dynamic_cast<const DistributedMatrix&>(*equality_jacobian)
+         .write_lp_format(out, "=", dynamic_cast<const DistributedVector<double>*>(equality_rhs.get()), nullptr);
+   dynamic_cast<const DistributedMatrix&>(*inequality_jacobian)
+         .write_lp_format(out, "<=", dynamic_cast<const DistributedVector<double>*>(inequality_upper_bounds.get()),
+               dynamic_cast<const DistributedVector<double>*>(inequality_upper_bound_indicators.get()));
+   dynamic_cast<const DistributedMatrix&>(*inequality_jacobian)
+         .write_lp_format(out, ">=", dynamic_cast<const DistributedVector<double>*>(inequality_lower_bounds.get()),
+               dynamic_cast<const DistributedVector<double>*>(inequality_lower_bound_indicators.get()));
+   out << "Bounds\n";
+
+   write_lp_bounds(out);
+
+   out << "End" << std::endl;
+}
+
+/** Write the objective vector to ostream out. */
+void DistributedProblem::write_lp_objective(std::ostream& out) const {
+   const auto& obj = dynamic_cast<const DistributedVector<double>&>(*objective_gradient);
+
+   /* linking variable part */
+   {
+      const auto& obj_0 = dynamic_cast<const DenseVector<double>&>(*obj.first);
+
+      for (int j_col = 0; j_col < obj_0.length(); ++j_col) {
+         double coef = obj_0[j_col];
+
+         if (coef != 0.0) {
+            out << std::showpos << coef << std::noshowpos << " x_" << 0 << "_" << j_col << " ";
+         }
+      }
+   }
+
+   /* child variables */
+   for (size_t child = 0; child < obj.children.size(); ++child) {
+      const auto& obj_i = dynamic_cast<const DenseVector<double>&>(*(obj.children[child]->first));
+
+      for (int j_col = 0; j_col < obj_i.length(); ++j_col) {
+         double coef = obj_i[j_col];
+
+         if (coef != 0.0) {
+            out << std::showpos << coef << std::noshowpos << " x_" << child + 1 << "_" << j_col << " ";
+         }
+      }
+   }
+
+   /* Objective constant. */
+   if (objective_constant != 0.0)
+      out << std::showpos << objective_constant << std::noshowpos;
+   out << "\n";
+}
+
+/** Write LP bounds section to out. */
+void DistributedProblem::write_lp_bounds(std::ostream& out) const {
+   const auto& i_low = dynamic_cast<const DistributedVector<double>&>(*primal_lower_bound_indicators);
+   const auto& x_low = dynamic_cast<const DistributedVector<double>&>(*primal_lower_bounds);
+   const auto& i_upp = dynamic_cast<const DistributedVector<double>&>(*primal_upper_bound_indicators);
+   const auto& x_upp = dynamic_cast<const DistributedVector<double>&>(*primal_upper_bounds);
+
+   /* linking variable part */
+   {
+      const auto& i_low_0 = dynamic_cast<const DenseVector<double>&>(*i_low.first);
+      const auto& x_low_0 = dynamic_cast<const DenseVector<double>&>(*x_low.first);
+      const auto& i_upp_0 = dynamic_cast<const DenseVector<double>&>(*i_upp.first);
+      const auto& x_upp_0 = dynamic_cast<const DenseVector<double>&>(*x_upp.first);
+
+      for (int j_col = 0; j_col < i_low_0.length(); ++j_col) {
+         if (i_low_0[j_col] != 0.0 && x_low_0[j_col] == 0.0 && i_upp_0[j_col] == 0.0) // .lp-default lower and upper bounds
+            continue;
+
+         if (i_low_0[j_col] != 0.0)
+            out << x_low_0[j_col] << " <= ";
+         else
+            out << "-Inf <= ";
+
+         out << "x_" << 0 << "_" << j_col;
+
+         if (i_upp_0[j_col] != 0.0)
+            out << " <= " << x_upp_0[j_col];
+
+         out << "\n";
+      }
+   }
+
+   /* child variables */
+   for (size_t child = 0; child < i_low.children.size(); ++child) {
+      const auto& i_low_i = dynamic_cast<const DenseVector<double>&>(*i_low.children[child]->first);
+      const auto& x_low_i = dynamic_cast<const DenseVector<double>&>(*x_low.children[child]->first);
+      const auto& i_upp_i = dynamic_cast<const DenseVector<double>&>(*i_upp.children[child]->first);
+      const auto& x_upp_i = dynamic_cast<const DenseVector<double>&>(*x_upp.children[child]->first);
+
+      for (int j_col = 0; j_col < i_low_i.length(); ++j_col) {
+         if (i_low_i[j_col] != 0.0 && x_low_i[j_col] == 0.0 && i_upp_i[j_col] == 0.0) // .lp-default lower and upper bounds
+            continue;
+
+         if (i_low_i[j_col] != 0.0)
+            out << x_low_i[j_col] << " <= ";
+         else
+            out << "-Inf <= ";
+
+         out << "x_" << child + 1 << "_" << j_col;
+
+         if (i_upp_i[j_col] != 0.0)
+            out << " <= " << x_upp_i[j_col];
+
+         out << "\n";
+      }
+   }
 }

@@ -2130,3 +2130,61 @@ void DistributedMatrix::splitMatrix(const std::vector<int>& twolinks_start_in_bl
 
    recomputeSize();
 }
+
+/** Write the matrix as A =/<=/>= bounds where type is "="/"<="/">=". If indic != nullptr, skip lines where indic == 0.0. */
+void DistributedMatrix::write_lp_format(
+      std::ostream& out, std::string type, const DistributedVector<double>* bounds, const DistributedVector<double>* indic) const {
+   /* A0 */
+   {
+      const auto& A0 = dynamic_cast<const SparseMatrix&>(*Bmat);
+      const auto& rhs_0 = dynamic_cast<const DenseVector<double>&>(*bounds->first);
+      const auto* indic_0 = indic ? dynamic_cast<const DenseVector<double>*>(indic->first.get()) : nullptr;
+
+      for (int i_row = 0; i_row < A0.n_rows(); ++i_row) {
+         if (indic_0 && (*indic_0)[i_row] == 0.0)
+            continue;
+
+         A0.write_row_lp_format(out, i_row, 0);
+         out << " " << type << " " << rhs_0[i_row] << "\n";
+      }
+   }
+
+   /* A_i */
+   for (size_t child = 0; child < children.size(); ++child) {
+      const auto& Ai = dynamic_cast<const SparseMatrix&>(*children[child]->Amat);
+      const auto& Bi = dynamic_cast<const SparseMatrix&>(*children[child]->Bmat);
+
+      const auto& rhs_i = dynamic_cast<const DenseVector<double>&>(*bounds->children[child]->first);
+      const auto* indic_i = indic ? dynamic_cast<const DenseVector<double>*>(indic->children[child]->first.get()) : nullptr;
+
+      for (int i_row = 0; i_row < Ai.n_rows(); ++i_row) {
+         if (indic_i && (*indic_i)[i_row] == 0.0)
+            continue;
+
+         Ai.write_row_lp_format(out, i_row, 0);
+         Bi.write_row_lp_format(out, i_row, child + 1);
+         out << " " << type << " " << rhs_i[i_row] << "\n";
+      }
+   }
+
+   /* Bl */
+   {
+      const auto& BL0 = dynamic_cast<const SparseMatrix&>(*Blmat);
+      const auto& rhs_l = dynamic_cast<const DenseVector<double>&>(*bounds->last);
+      const auto* indic_l = indic ? dynamic_cast<const DenseVector<double>*>(indic->last.get()) : nullptr;
+
+      for (int i_row = 0; i_row < BL0.n_rows(); ++i_row) {
+         if (indic_l && (*indic_l)[i_row] == 0.0)
+            continue;
+
+         BL0.write_row_lp_format(out, i_row, 0);
+
+         for (size_t child = 0; child < children.size(); ++child) {
+            const auto& BLi = dynamic_cast<const SparseMatrix&>(*children[child]->Blmat);
+            BLi.write_row_lp_format(out, i_row, child + 1);
+         }
+
+         out << " " << type << " " << rhs_l[i_row] << "\n";
+      }
+   }
+}

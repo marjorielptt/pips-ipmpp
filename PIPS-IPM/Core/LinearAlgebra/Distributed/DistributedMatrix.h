@@ -31,6 +31,9 @@ public:
    DistributedMatrix(long long global_m, long long global_n, int A_m, int A_n, int A_nnz, int B_m, int B_n, int B_nnz, int Bl_m, int Bl_n, int Bl_nnz,
          MPI_Comm mpiComm_);
 
+   /** Write the matrix as A =/<=/>= bounds where type is "="/"<="/">=". If indic != nullptr, skip lines where indic == 0.0. */
+   void write_lp_format(std::ostream& out, std::string type, const DistributedVector<double>* bounds, const DistributedVector<double>* indic) const;
+
    // constructor for combining scenarios
    ~DistributedMatrix() override = default;
 
