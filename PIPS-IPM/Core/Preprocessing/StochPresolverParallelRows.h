@@ -193,8 +193,8 @@ private:
          SystemType system_type, const DenseVector<int>* nnz_row_norm, const DenseVector<int>* nnz_row_orig);
    void computeCoeffHashValues(const row_hashtable& rows, int bucket, std::vector<int>& row_index,
          std::vector<rowlib::rowData>& row_data, std::vector<size_t>& coef_hashes);
-   void compareRowsInBucket(const std::vector<int> row_index, const std::vector<rowlib::rowData>& row_data,
-         int& nRowElims, int node);
+   void compareRowsInBucket(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data,
+         const std::vector<size_t>& coeff_hashes, int& nRowElims, int node);
    bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
    void tightenOriginalBoundsOfRow1(const INDEX& row1, const INDEX& row2) const;

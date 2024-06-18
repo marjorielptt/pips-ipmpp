@@ -90,7 +90,7 @@ bool StochPresolverParallelRows::applyPresolving() {
             } );
 
             // Compare the rows in the final (from second hash) bin:
-            compareRowsInBucket(row_index, row_data, n_removed_run, node);
+            compareRowsInBucket(row_index, row_data, coeff_hashes, n_removed_run, node);
          }
       }
    }
@@ -131,7 +131,7 @@ bool StochPresolverParallelRows::applyPresolving() {
       } );
 
       // Compare the rows in the final (from second hash) bin:
-      compareRowsInBucket(row_index, row_data, n_removed_linking_run, -1);
+      compareRowsInBucket(row_index, row_data, coeff_hashes, n_removed_linking_run, -1);
    }
 
    // TODO: some not necessary?
@@ -652,6 +652,7 @@ void StochPresolverParallelRows::computeCoeffHashValues(const row_hashtable& row
    int r = 0;
 
    coeff_hashes.resize(rows.bucket_size(bucket), 0);
+   row_index.resize(rows.bucket_size(bucket), -1);
    row_data.reserve(rows.bucket_size(bucket));
    for (auto it = rows.begin(bucket); it != rows.end(bucket); it++) {
       const rowlib::rowData& e(*it);
@@ -668,13 +669,14 @@ void StochPresolverParallelRows::computeCoeffHashValues(const row_hashtable& row
  * to the original matrices (not the normalized copies).
  * @param it represents the child number (or -1 for parent blocks)
  */
-void StochPresolverParallelRows::compareRowsInBucket(const std::vector<int> row_index,
-      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node) {
+void StochPresolverParallelRows::compareRowsInBucket(const std::vector<int>& row_index,
+      const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int& nRowElims, int node) {
    if (row_data.size() == 0)
       return;
 
    for (size_t i = 0; i < row_data.size(); i++) {
       const int r1 = row_index[i];
+      assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
       const INDEX row1(ROW, node, (row1_id < mA) ? row1_id : row1_id - mA, false,
             (row1_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);
@@ -694,6 +696,12 @@ void StochPresolverParallelRows::compareRowsInBucket(const std::vector<int> row_
             break;
 
          const int r2 = row_index[j];
+         assert((size_t)r2 >= 0 && (size_t)r2 < row_data.size());
+
+         // we only compare the rows that have the same coefficient hash
+         if (coeff_hashes[r1] != coeff_hashes[r2])
+            break;
+
          const int row2_id = row_data[r2].id;
          const INDEX row2(ROW, node, (row2_id < mA) ? row2_id : row2_id - mA, false, (row2_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);
          assert(row2_id != row1_id);
