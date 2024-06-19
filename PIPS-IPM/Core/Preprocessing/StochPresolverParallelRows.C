@@ -689,7 +689,6 @@ void StochPresolverParallelRows::compareRowsInBucket(const std::vector<int>& row
       // Here: pairwise comparison: // TODO : make order lexicographical
       // TODO: lexicographical ordering will only be necessary for large buckets. Need to determine a limit for applying
       // lexicographical ordering.
-      // The rows are now ordered by the coefficient hash, so there is a "light" lexicographical ordering.
       for (size_t j = i + 1; j < row_data.size(); j++) {
          /* if at some point row1 was removed we have to get a new row1 */
          if (presolve_data.wasRowRemoved(row1))
