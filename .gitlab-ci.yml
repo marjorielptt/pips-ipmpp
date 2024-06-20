@@ -1,3 +1,6 @@
+variables:
+  GIT_SUBMODULE_STRATEGY: normal
+
 build:
    image: fedora:40
    before_script:
@@ -7,5 +10,5 @@ build:
       #- cd ThirdPartyLibs/METIS && ./wgetMETIS.sh
       - mkdir build
       - cd build
-      - cmake .. -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin
+      - cmake .. -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin -DWITH_MAKETEST=ON
       - make
