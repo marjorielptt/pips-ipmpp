@@ -535,14 +535,6 @@ void PIPS_MPIgetMinInPlace(T& min, MPI_Comm mpiComm = MPI_COMM_WORLD) {
 }
 
 template<typename T>
-inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   std::vector<T> minmax{val, -val};
-   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
-
-   return (minmax[0] == -minmax[1]);
-}
-
-template<typename T>
 inline void PIPS_MPImaxArrayInPlace(T* localmax, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(length >= 0);
    if (length == 0)
@@ -574,6 +566,14 @@ inline void PIPS_MPIminArrayInPlace(std::vector<T>& elements, MPI_Comm mpiComm =
       return;
 
    MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_MIN, mpiComm);
+}
+
+template<typename T>
+inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   std::vector<T> minmax{val, -val};
+   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
+
+   return (minmax[0] == -minmax[1]);
 }
 
 template<typename T>
