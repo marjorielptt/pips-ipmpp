@@ -161,7 +161,7 @@ if(NOT Boost_FOUND)
    message(FATAL_ERROR "Configuration aborted due to missing BOOST libraries!")
 else(NOT Boost_FOUND)
    message(STATUS "Boost ... found")
-   message(STATUS "Boost inlcude dir at ${Boost_INCLUDE_DIRS}")
+   message(STATUS "Boost include dir at ${Boost_INCLUDE_DIRS}")
 endif(NOT Boost_FOUND)
 
 ########################################
