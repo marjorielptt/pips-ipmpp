@@ -1,0 +1,11 @@
+build:
+   image: fedora:40
+   before_script:
+      - dnf install -y wget cmake mpich-devel gcc gcc-c++ gcc-gfortran
+      - dnf install -y lapack-devel
+   script:
+      #- cd ThirdPartyLibs/METIS && ./wgetMETIS.sh
+      - mkdir build
+      - cd build
+      - cmake .. -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin
+      - make
