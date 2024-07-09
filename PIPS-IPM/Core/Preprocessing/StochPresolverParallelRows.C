@@ -758,11 +758,11 @@ bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowData& row
       return false;
 
    // TODO: it is not necessary to check the indices, since we have already verified that with the hashing.
-   if (!memcmp(static_cast<const void*>(row1.colIndicesA), static_cast<const void*>(row2.colIndicesA),
+   if (memcmp(static_cast<const void*>(row1.colIndicesA), static_cast<const void*>(row2.colIndicesA),
          row1.lengthA * sizeof(int)))
       return false;
 
-   if (!memcmp(static_cast<const void*>(row1.colIndicesB), static_cast<const void*>(row2.colIndicesB),
+   if (memcmp(static_cast<const void*>(row1.colIndicesB), static_cast<const void*>(row2.colIndicesB),
          row1.lengthB * sizeof(int)))
       return false;
 

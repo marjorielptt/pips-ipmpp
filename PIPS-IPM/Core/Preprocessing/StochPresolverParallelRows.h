@@ -57,8 +57,7 @@ namespace rowlib {
       }
 
       size_t hash_value() const {
-         HashUtils hash(id);
-         hash.combine(lengthA + lengthB);
+         HashUtils hash(lengthA + lengthB);
          for (int i = 0; i < lengthA; i++) {
             hash.combine(colIndicesA[i]);
          }
