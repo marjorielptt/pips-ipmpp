@@ -753,20 +753,17 @@ bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowData& row
    if (row1.id == row2.id)
       return false;
 
-   // TODO: this could be an assert, since the hashing should ensure that the lengths are equal.
-   if (row1.lengthA != row2.lengthA || row1.lengthB != row2.lengthB)
-      return false;
+   // ensuring that the lengths are equal. The hashing should have already verified this.
+   assert(row1.lengthA != row2.lengthA || row1.lengthB != row2.lengthB);
 
-   // TODO: it is not necessary to check the indices, since we have already verified that with the hashing.
-   if (memcmp(static_cast<const void*>(row1.colIndicesA), static_cast<const void*>(row2.colIndicesA),
-         row1.lengthA * sizeof(int)))
-      return false;
+   // ensuring that the indices of the rows are identical. This should need to be checked, since the hashing should
+   // already verify this.
+   assert(memcmp(static_cast<const void*>(row1.colIndicesA), static_cast<const void*>(row2.colIndicesA),
+         row1.lengthA * sizeof(int)));
+   assert(memcmp(static_cast<const void*>(row1.colIndicesB), static_cast<const void*>(row2.colIndicesB),
+         row1.lengthB * sizeof(int)));
 
-   if (memcmp(static_cast<const void*>(row1.colIndicesB), static_cast<const void*>(row2.colIndicesB),
-         row1.lengthB * sizeof(int)))
-      return false;
-
-   // checking whether the indices and entries are the same.
+   // checking whether the entries are the same.
    // TODO: consider running the loop with the smallest length first.
    for (int i = 0; i < row1.lengthA; i++) {
       if (!PIPSisEQ(row1.entriesA[i], row2.entriesA[i], limit_tol_compare_entries))
