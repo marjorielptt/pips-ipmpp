@@ -12,6 +12,7 @@ struct HashUtils {
    size_t state;
    const std::uint64_t multiplier = 0x9e3779b97f4a7c15;
    const double golden_ratio = 0.61803398874989484;
+   const double mantissa_factor = 10000;
 
    HashUtils(size_t init = 0) : state(init) {}
 
@@ -23,7 +24,7 @@ struct HashUtils {
 
       // TODO: this is taken from the original implementation. Could look at other ways to compute the value to hash,
       // such as using casting and bit shifting. However, this could be covered in the combine method.
-      value_to_hash += 10 * ((int) std::trunc(mantissa * 10000));
+      value_to_hash += 10 * ((int) std::trunc(mantissa * mantissa_factor));
 
       return value_to_hash;
    }
