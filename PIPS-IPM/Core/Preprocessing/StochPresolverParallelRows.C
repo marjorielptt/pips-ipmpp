@@ -754,13 +754,13 @@ bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowData& row
       return false;
 
    // ensuring that the lengths are equal. The hashing should have already verified this.
-   assert(row1.lengthA != row2.lengthA || row1.lengthB != row2.lengthB);
+   assert(row1.lengthA == row2.lengthA && row1.lengthB == row2.lengthB);
 
    // ensuring that the indices of the rows are identical. This should need to be checked, since the hashing should
    // already verify this.
-   assert(memcmp(static_cast<const void*>(row1.colIndicesA), static_cast<const void*>(row2.colIndicesA),
+   assert(!memcmp(static_cast<const void*>(row1.colIndicesA), static_cast<const void*>(row2.colIndicesA),
          row1.lengthA * sizeof(int)));
-   assert(memcmp(static_cast<const void*>(row1.colIndicesB), static_cast<const void*>(row2.colIndicesB),
+   assert(!memcmp(static_cast<const void*>(row1.colIndicesB), static_cast<const void*>(row2.colIndicesB),
          row1.lengthB * sizeof(int)));
 
    // checking whether the entries are the same.
