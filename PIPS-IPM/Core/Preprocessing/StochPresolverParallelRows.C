@@ -655,8 +655,8 @@ void StochPresolverParallelRows::computeCoeffHashValues(const row_hashtable& row
    row_index.resize(rows.bucket_size(bucket), -1);
    row_data.reserve(rows.bucket_size(bucket));
    for (auto it = rows.begin(bucket); it != rows.end(bucket); it++) {
-      const rowlib::rowData& e(*it);
-      row_data.emplace_back(e.id, e.offset_nA, e.lengthA, e.colIndicesA, e.entriesA, e.lengthB, e.colIndicesB, e.entriesB);
+      row_data.emplace_back(it->id, it->offset_nA, it->lengthA, it->colIndicesA, it->entriesA, it->lengthB,
+         it->colIndicesB, it->entriesB);
       row_index[r] = r;
       coeff_hashes[r] = it->coeff_hash_value();
       r++;
