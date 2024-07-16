@@ -15,15 +15,15 @@ struct HashUtils {
 
    HashUtils(size_t init = 0) : state(init) {}
 
-   // computes a hash code for a double and returns this as int
+   // computes a hash code for a double and returns this as size_t
    size_t hashCode(double value) {
       // first multiply the value by an irrational number. In this case we use the golden ratio.
       int value_to_hash;
-      double mantisse = std::frexp(value * golden_ratio, &value_to_hash);
+      double mantissa = std::frexp(value * golden_ratio, &value_to_hash);
 
       // TODO: this is taken from the original implementation. Could look at other ways to compute the value to hash,
       // such as using casting and bit shifting. However, this could be covered in the combine method.
-      value_to_hash += 10 * ((int) std::trunc(mantisse * 10000));
+      value_to_hash += 10 * ((int) std::trunc(mantissa * 10000));
 
       return value_to_hash;
    }
