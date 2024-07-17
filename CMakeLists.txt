@@ -149,20 +149,6 @@ else(MATH_LIBS)
     find_package(BLAS REQUIRED)
 endif(MATH_LIBS)
 
-#Boost
-find_package(Boost REQUIRED)
-
-if(NOT Boost_FOUND)
-   message("! A Boost version containing BOOST.LOG has NOT been found.")
-   message("! Please specify the location of the Boost library containing 'log' package.")
-   message("! For this create a 'Toolchain.cmake' file or edit the one from the root ")
-   message("! directory and use 'set(BOOST_ROOT \"/path/to/boost\")'.")
-   message("! Then run  'cmake -DCMAKE_TOOLCHAIN_FILE=../Toolchain.cmake ..' in the build directory.")
-   message(FATAL_ERROR "Configuration aborted due to missing BOOST libraries!")
-else(NOT Boost_FOUND)
-   message(STATUS "Boost ... found")
-   message(STATUS "Boost include dir at ${Boost_INCLUDE_DIRS}")
-endif(NOT Boost_FOUND)
 
 ########################################
 # ThirdPartyLibs
