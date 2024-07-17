@@ -22,7 +22,7 @@ To cite PIPS-IPM++, please use [this article](https://www.sciencedirect.com/scie
 Note that at this point we only support installation on Linux systems.
 
 ## General installation instructions
-1. Install the packages **wget**, **cmake**, **mpich2**, and **boost**.
+1. Install the packages **wget**, **cmake** and **mpich2**.
 You can get them via the following command (xxxx stands for the name of the package):
 In Linux (Ubuntu):\
    ```
