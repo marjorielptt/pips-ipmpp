@@ -6,58 +6,18 @@
  */
 
 //#define PIPS_DEBUG
+#include <cstdint>
 #include <memory>
 
 #include "StochPresolverParallelRows.h"
 #include "PIPSIPMppOptions.h"
 #include "DistributedVectorUtilities.h"
 
-namespace rowlib {
-   bool operator==(rowWithColInd const& row1, rowWithColInd const& row2) {
-      return row1.id == row2.id;
-   }
-
-   std::size_t hash_value(rowWithColInd const& row) {
-      std::size_t seed = 0;
-      boost::hash_combine(seed, (row.lengthA + row.lengthB));
-      for (int i = 0; i < row.lengthA; i++)
-         boost::hash_combine(seed, row.colIndicesA[i]);
-      for (int i = 0; i < row.lengthB; i++)
-         boost::hash_combine(seed, (row.colIndicesB[i] + row.offset_nA));
-      return seed;
-   }
-
-   bool operator==(rowWithEntries const& row1, rowWithEntries const& row2) {
-      return row1.id == row2.id;
-   }
-
-   std::size_t hash_value(rowWithEntries const& row) {
-      std::size_t seed = 0;
-      for (int i = 0; i < row.lengthA; i++) {
-         // Instead of hashing the normalized double coefficient, use an integer representation:
-         int value_to_hash;
-         double mantisse = std::frexp((row.norm_entriesA[i] + offset_hash_double), &value_to_hash);
-         value_to_hash += 10 * ((int) trunc(mantisse * 10000));
-         boost::hash_combine(seed, value_to_hash);
-      }
-      for (int i = 0; i < row.lengthB; i++) {
-         int value_to_hash;
-         double mantisse = std::frexp((row.norm_entriesB[i] + offset_hash_double), &value_to_hash);
-         value_to_hash += 10 * ((int) trunc(mantisse * 10000));
-         boost::hash_combine(seed, value_to_hash);
-      }
-
-      return seed;
-   }
-}
-
 StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(presolve_data,
       origProb), limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES")) {
 }
 
 StochPresolverParallelRows::~StochPresolverParallelRows() {
-   row_support_hashtable = boost::unordered_set<rowlib::rowWithColInd, boost::hash<rowlib::rowWithColInd> >();
-   row_coefficients_hashtable = boost::unordered_set<rowlib::rowWithEntries, boost::hash<rowlib::rowWithEntries> >();
 }
 
 /// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be local up to that singleton column
@@ -65,6 +25,12 @@ StochPresolverParallelRows::~StochPresolverParallelRows() {
 bool StochPresolverParallelRows::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
+
+   /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
+   row_hashtable row_support_hashtable;
+   std::vector<int> row_index;
+   std::vector<rowlib::rowData> row_data;
+   std::vector<size_t> coeff_hashes;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
@@ -87,6 +53,7 @@ bool StochPresolverParallelRows::applyPresolving() {
          setNormalizedPointers(node);
 
          row_support_hashtable.clear();
+         row_data.clear();
 
          // Per row, add row to the set 'row_support_hashtable':
          assert(norm_Amat);
@@ -104,23 +71,26 @@ bool StochPresolverParallelRows::applyPresolving() {
          assert(static_cast<int>(row_support_hashtable.size()) <= mA + norm_Cmat->n_rows());
 
          // Second Hashing: Per bucket, do Second Hashing:
-         row_coefficients_hashtable.clear();
          for (size_t i = 0; i < row_support_hashtable.bucket_count(); ++i) {
             // skip bins with less than 2 elements:
             if (row_support_hashtable.bucket_size(i) < 2)
                continue;
-            // insert elements from first Hash-bin into the second Hash-table:
-            for (boost::unordered_set<rowlib::rowWithColInd>::local_iterator it = row_support_hashtable.begin(i);
-                  it != row_support_hashtable.end(i); ++it) {
-               const rowlib::rowWithColInd& e(*it);
-               row_coefficients_hashtable.emplace(e.id, e.offset_nA, e.lengthA, e.colIndicesA, e.norm_entriesA, e.lengthB,
-                     e.colIndicesB, e.norm_entriesB);
-            }
+
+            row_index.clear();
+            row_data.clear();
+            coeff_hashes.clear();
+
+            // computing the coefficient hash values
+            computeCoeffHashValues(row_support_hashtable, i, row_index, row_data, coeff_hashes);
+
+            /// sorting the row indices with respect to the coefficient hashes
+            std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
+               return coeff_hashes[a] < coeff_hashes[b] ||
+                  (coeff_hashes[a] == coeff_hashes[b] && a < b);
+            } );
 
             // Compare the rows in the final (from second hash) bin:
-            compareRowsInCoeffHashTable(n_removed_run, node);
-
-            row_coefficients_hashtable.clear();
+            compareRowsInBucket(row_index, row_data, coeff_hashes, n_removed_run, node);
          }
       }
    }
@@ -130,7 +100,6 @@ bool StochPresolverParallelRows::applyPresolving() {
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
    row_support_hashtable.clear();
-   row_coefficients_hashtable.clear();
 
    int n_removed_linking_run = 0;
    // for the A_0 and C_0 blocks:
@@ -147,17 +116,22 @@ bool StochPresolverParallelRows::applyPresolving() {
    for (size_t i = 0; i < row_support_hashtable.bucket_count(); ++i) {
       if (row_support_hashtable.bucket_size(i) < 2)
          continue;
-      // insert elements from first Hash-bin into the second Hash-table:
-      for (boost::unordered_set<rowlib::rowWithColInd>::local_iterator it = row_support_hashtable.begin(i);
-            it != row_support_hashtable.end(i); ++it) {
-         const rowlib::rowWithColInd& e(*it);
-         row_coefficients_hashtable.emplace(e.id, e.offset_nA, e.lengthA, e.colIndicesA, e.norm_entriesA, e.lengthB, e.colIndicesB,
-               e.norm_entriesB);
-      }
+
+      row_index.clear();
+      row_data.clear();
+      coeff_hashes.clear();
+
+      // computing the coefficient hash values
+      computeCoeffHashValues(row_support_hashtable, i, row_index, row_data, coeff_hashes);
+
+      /// sorting the row indices with respect to the coefficient hashes
+      std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
+         return coeff_hashes[a] < coeff_hashes[b] ||
+            (coeff_hashes[a] == coeff_hashes[b] && a < b);
+      } );
 
       // Compare the rows in the final (from second hash) bin:
-      compareRowsInCoeffHashTable(n_removed_linking_run, -1);
-      row_coefficients_hashtable.clear();
+      compareRowsInBucket(row_index, row_data, coeff_hashes, n_removed_linking_run, -1);
    }
 
    // TODO: some not necessary?
@@ -617,8 +591,8 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
  * If at root, Bblock should be nullptr.
  */
 // TODO : I think this is wrong or at least not complete - in theory we should sort the rows first (according to the colindices)
-void StochPresolverParallelRows::insertRowsIntoHashtable(boost::unordered_set<rowlib::rowWithColInd, boost::hash<rowlib::rowWithColInd> >& rows,
-      const SparseStorageDynamic* a_mat, const SparseStorageDynamic* b_mat, SystemType system_type, const DenseVector<int>* nnz_row_norm,
+void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows, const SparseStorageDynamic* a_mat,
+      const SparseStorageDynamic* b_mat, SystemType system_type, const DenseVector<int>* nnz_row_norm,
       const DenseVector<int>* nnz_row_orig) {
    assert(b_mat);
    if (a_mat)
@@ -670,75 +644,102 @@ void StochPresolverParallelRows::insertRowsIntoHashtable(boost::unordered_set<ro
    }
 }
 
+/** Computes the coefficient hash value for the given bucket of rows. */
+void StochPresolverParallelRows::computeCoeffHashValues(const row_hashtable& rows, int bucket,
+      std::vector<int>& row_index, std::vector<rowlib::rowData>& row_data, std::vector<size_t>& coeff_hashes) {
+   assert(rows.bucket_size(bucket) >= 2);
+
+   int r = 0;
+
+   coeff_hashes.resize(rows.bucket_size(bucket), 0);
+   row_index.resize(rows.bucket_size(bucket), -1);
+   row_data.reserve(rows.bucket_size(bucket));
+   for (auto it = rows.begin(bucket); it != rows.end(bucket); it++) {
+      row_data.emplace_back(it->id, it->offset_nA, it->lengthA, it->colIndicesA, it->entriesA, it->lengthB,
+         it->colIndicesB, it->entriesB);
+      row_index[r] = r;
+      coeff_hashes[r] = it->coeff_hash_value();
+      r++;
+   }
+}
+
 /*
  * Per bucket in row_coefficients_hashtable, compare the containing rows and check if they are parallel.
  * If so, consider the different possible cases. If a row can be removed, the action is applied
  * to the original matrices (not the normalized copies).
  * @param it represents the child number (or -1 for parent blocks)
  */
-void StochPresolverParallelRows::compareRowsInCoeffHashTable(int& nRowElims, int node) {
-   if (row_coefficients_hashtable.empty())
+void StochPresolverParallelRows::compareRowsInBucket(const std::vector<int>& row_index,
+      const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int& nRowElims, int node) {
+   if (row_data.size() == 0)
       return;
 
-   for (size_t i = 0; i < row_coefficients_hashtable.bucket_count(); ++i) {
-      for (boost::unordered_set<rowlib::rowWithEntries>::local_iterator row_one_iter = row_coefficients_hashtable.begin(i);
-            row_one_iter != row_coefficients_hashtable.end(i); ++row_one_iter) {
-         const int row1_id = (*row_one_iter).id;
-         const INDEX row1(ROW, node, (row1_id < mA) ? row1_id : row1_id - mA, false,
-               (row1_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);
+   for (size_t i = 0; i < row_data.size(); i++) {
+      const int r1 = row_index[i];
+      assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
+      const int row1_id = row_data[r1].id;
+      const INDEX row1(ROW, node, (row1_id < mA) ? row1_id : row1_id - mA, false,
+            (row1_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);
 
-         /* if row1 has been removed in the meanwhile do not continue with it */
+      /* if row1 has been removed in the meanwhile do not continue with it */
+      if (presolve_data.wasRowRemoved(row1))
+         continue;
+
+      // either pairwise comparison OR lexicographical sorting and then compare only neighbors.
+      // Here: pairwise comparison: // TODO : make order lexicographical
+      // TODO: lexicographical ordering will only be necessary for large buckets. Need to determine a limit for applying
+      // lexicographical ordering.
+      for (size_t j = i + 1; j < row_data.size(); j++) {
+         /* if at some point row1 was removed we have to get a new row1 */
          if (presolve_data.wasRowRemoved(row1))
+            break;
+
+         const int r2 = row_index[j];
+         assert((size_t)r2 >= 0 && (size_t)r2 < row_data.size());
+
+         // we only compare the rows that have the same coefficient hash
+         if (coeff_hashes[r1] != coeff_hashes[r2])
+            break;
+
+         const int row2_id = row_data[r2].id;
+         const INDEX row2(ROW, node, (row2_id < mA) ? row2_id : row2_id - mA, false, (row2_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);
+         assert(row2_id != row1_id);
+
+         /* if row2 has been removed in the meanwhile do not continue with it */
+         if (presolve_data.wasRowRemoved(row2))
             continue;
 
-         // either pairwise comparison OR lexicographical sorting and then compare only neighbors.
-         // Here: pairwise comparison: // TODO : make order lexicographical
-         boost::unordered_set<rowlib::rowWithEntries>::local_iterator row_two_iter = row_one_iter;
-         while (++row_two_iter != row_coefficients_hashtable.end(i)) {
-            /* if at some point row1 was removed we have to get a new row1 */
-            if (presolve_data.wasRowRemoved(row1))
-               break;
-
-            const int row2_id = (*row_two_iter).id;
-            const INDEX row2(ROW, node, (row2_id < mA) ? row2_id : row2_id - mA, false, (row2_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);
-            assert(row2_id != row1_id);
-
-            /* if row2 has been removed in the meanwhile do not continue with it */
-            if (presolve_data.wasRowRemoved(row2))
-               continue;
-
-            bool removed = false;
-            /* When two parallel rows are found, check if they are both =, both <=, or = and <= */
-            if (checkRowsAreParallel(*row_one_iter, *row_two_iter)) {
-               if (row1.inEqSys() && row2.inEqSys()) {
-                  /* check if one constraint contains a singleton variable */
-                  if (rowContainsSingletonVariable(row1) || rowContainsSingletonVariable(row2))
-                     removed = twoNearlyParallelEqualityRows(row1, row2);
-                  else
-                     removed = twoParallelEqualityRows(row1, row2);
-               }
-               else if (row1.inInEqSys() && row2.inInEqSys()) {
-                  if (rowContainsSingletonVariable(row1) && rowContainsSingletonVariable(row2))
-                     removed = twoNearlyParallelInequalityRows(row1, row2);
-                  else if (!rowContainsSingletonVariable(row1) && !rowContainsSingletonVariable(row2))
-                     removed = twoParallelInequalityRows(row1, row2);
-               }
-               else {
-                  assert((row1.inEqSys() && row2.inInEqSys()) || (row1.inInEqSys() && row2.inEqSys()));
-
-                  const INDEX& row_ineq = row1.inInEqSys() ? row1 : row2;
-                  const INDEX& row_eq = row1.inEqSys() ? row1 : row2;
-
-                  if (!rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
-                     removed = parallelEqualityAndInequalityRow(row_eq, row_ineq);
-                  else if (rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
-                     removed = nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq);
-               }
+         bool removed = false;
+         /* When two parallel rows are found, check if they are both =, both <=, or = and <= */
+         if (checkRowsAreParallel(row_data[r1], row_data[r2])) {
+            if (row1.inEqSys() && row2.inEqSys()) {
+               /* check if one constraint contains a singleton variable */
+               if (rowContainsSingletonVariable(row1) || rowContainsSingletonVariable(row2))
+                  removed = twoNearlyParallelEqualityRows(row1, row2);
+               else
+                  removed = twoParallelEqualityRows(row1, row2);
             }
+            else if (row1.inInEqSys() && row2.inInEqSys()) {
+               if (rowContainsSingletonVariable(row1) && rowContainsSingletonVariable(row2))
+                  removed = twoNearlyParallelInequalityRows(row1, row2);
+               else if (!rowContainsSingletonVariable(row1) && !rowContainsSingletonVariable(row2))
+                  removed = twoParallelInequalityRows(row1, row2);
+            }
+            else {
+               assert((row1.inEqSys() && row2.inInEqSys()) || (row1.inInEqSys() && row2.inEqSys()));
 
-            if (removed)
-               ++nRowElims;
+               const INDEX& row_ineq = row1.inInEqSys() ? row1 : row2;
+               const INDEX& row_eq = row1.inEqSys() ? row1 : row2;
+
+               if (!rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
+                  removed = parallelEqualityAndInequalityRow(row_eq, row_ineq);
+               else if (rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
+                  removed = nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq);
+            }
          }
+
+         if (removed)
+            ++nRowElims;
       }
    }
 }
@@ -747,23 +748,29 @@ void StochPresolverParallelRows::compareRowsInCoeffHashTable(int& nRowElims, int
  * Compare two rowWithEntries rows if the normalized coefficients are the same, at the same
  * columns indices. If yes, return true. Else, return false.
  */
-bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowWithEntries& row1, const rowlib::rowWithEntries& row2) const {
+bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const {
    assert(row1.id >= 0 && row2.id >= 0);
    if (row1.id == row2.id)
       return false;
 
-   if (row1.lengthA != row2.lengthA || row1.lengthB != row2.lengthB)
-      return false;
+   // ensuring that the lengths are equal. The hashing should have already verified this.
+   assert(row1.lengthA == row2.lengthA && row1.lengthB == row2.lengthB);
+
+   // ensuring that the indices of the rows are identical. This should need to be checked, since the hashing should
+   // already verify this.
+   assert(!memcmp(static_cast<const void*>(row1.colIndicesA), static_cast<const void*>(row2.colIndicesA),
+         row1.lengthA * sizeof(int)));
+   assert(!memcmp(static_cast<const void*>(row1.colIndicesB), static_cast<const void*>(row2.colIndicesB),
+         row1.lengthB * sizeof(int)));
+
+   // checking whether the entries are the same.
+   // TODO: consider running the loop with the smallest length first.
    for (int i = 0; i < row1.lengthA; i++) {
-      if (row1.colIndicesA[i] != row2.colIndicesA[i])
-         return false;
-      if (!PIPSisEQ(row1.norm_entriesA[i], row2.norm_entriesA[i], limit_tol_compare_entries))
+      if (!PIPSisEQ(row1.entriesA[i], row2.entriesA[i], limit_tol_compare_entries))
          return false;
    }
    for (int i = 0; i < row1.lengthB; i++) {
-      if (row1.colIndicesB[i] != row2.colIndicesB[i])
-         return false;
-      if (!PIPSisEQ(row1.norm_entriesB[i], row2.norm_entriesB[i], limit_tol_compare_entries))
+      if (!PIPSisEQ(row1.entriesB[i], row2.entriesB[i], limit_tol_compare_entries))
          return false;
    }
    return true;
