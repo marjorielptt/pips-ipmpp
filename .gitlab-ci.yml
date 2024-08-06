@@ -4,11 +4,30 @@ variables:
 build:
    image: fedora:40
    before_script:
-      - dnf install -y wget cmake mpich-devel gcc gcc-c++ gcc-gfortran
-      - dnf install -y lapack-devel
+      - dnf install -y which git
+      - dnf install -y cmake mpich-devel gcc gcc-c++ gcc-gfortran
+      - dnf install -y lapack-devel metis-devel
    script:
-      #- cd ThirdPartyLibs/METIS && ./wgetMETIS.sh
+      - curl -s https://gitlab.com/gitlab-org/incubation-engineering/mobile-devops/download-secure-files/-/raw/main/installer | bash
+      # ThirdParty-HSL does not fit exactly to the gams variant of coinhsl, because it has MC68 in hsl_mc68/hsl_mc68i.f90 separately
+      - git clone https://github.com/coin-or-tools/ThirdParty-HSL.git
+      - >
+            ( cd ThirdParty-HSL &&
+            tar xzf ../.secure_files/coinhsl-2011.12.21-gams.tar.gz &&
+            mv coinhsl-2011.12.21-gams coinhsl &&
+            cat coinhsl/hsl_mc68/hsl_mc68i.f90 >> coinhsl/common/deps90.f90 &&
+            ./configure &&
+            make -j8 install )
       - mkdir build
       - cd build
-      - cmake .. -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin -DWITH_MAKETEST=ON
+      # we pass a Metis5 library to cmake, just to make it activate MA57
+      # we know that ThirdParty-HSL took care of linking against Metis and translating between Metis 4 and 5
+      - >
+           cmake .. -LA
+           -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin
+           -DWITH_MAKETEST=ON
+           -DMA27_LIBRARY=/usr/local/lib/libcoinhsl.so
+           -DMC30_LIBRARY=/usr/local/lib/libcoinhsl.so
+           -DMA57_LIBRARY=/usr/local/lib/libcoinhsl.so
+           -DMETIS_4_LIBRARY=/usr/lib64/libmetis.so
       - make
