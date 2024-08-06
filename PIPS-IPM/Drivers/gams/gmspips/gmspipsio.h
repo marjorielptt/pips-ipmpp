@@ -59,6 +59,14 @@ typedef struct
   double*     valDL;             /**< coefficient value of DL, length: nnzDL */
 } GMSPIPSBlockData_t;
 
+/* A: equality constraints of block i
+ * B: equality constraints of block 0
+ * C: inequality constraints of block i
+ * D: inequality constraints of block 0
+ * BL: equality linking constraints
+ * DL: inequality linking constraints
+ */
+
 #if defined(__cplusplus)
 extern "C" {
 #endif
