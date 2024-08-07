@@ -3,6 +3,8 @@ variables:
 
 build:
    image: fedora:40
+   rules :
+      - if: $CI_MERGE_REQUEST_ID
    before_script:
       - dnf install -y which git
       - dnf install -y cmake mpich-devel gcc gcc-c++ gcc-gfortran
@@ -30,4 +32,4 @@ build:
            -DMC30_LIBRARY=/usr/local/lib/libcoinhsl.so
            -DMA57_LIBRARY=/usr/local/lib/libcoinhsl.so
            -DMETIS_4_LIBRARY=/usr/lib64/libmetis.so
-      - make
+      - make -j8
