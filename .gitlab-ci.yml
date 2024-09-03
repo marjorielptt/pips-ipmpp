@@ -20,6 +20,8 @@ build:
             cat coinhsl/hsl_mc68/hsl_mc68i.f90 >> coinhsl/common/deps90.f90 &&
             ./configure &&
             make -j8 install )
+      # more tests will pass if regularization is enabled
+      - sed -i -e '/bool_options\["REGULARIZATION"\]/s/false/true/' PIPS-IPM/Core/Options/PIPSIPMppOptions.C
       - mkdir build
       - cd build
       # we pass a Metis5 library to cmake, just to make it activate MA57
@@ -32,4 +34,6 @@ build:
            -DMC30_LIBRARY=/usr/local/lib/libcoinhsl.so
            -DMA57_LIBRARY=/usr/local/lib/libcoinhsl.so
            -DMETIS_4_LIBRARY=/usr/lib64/libmetis.so
+           -DBUILD_GDX_SOURCE=on
       - make -j8
+      - ctest --output-on-failure -j8
