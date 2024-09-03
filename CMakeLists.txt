@@ -55,7 +55,7 @@ endif()
 option(WITH_MAKETEST "Enable 'make test'" OFF)
 message(STATUS "WITH_MAKETEST=${WITH_MAKETEST}")
 
-option(BUILD_GDX_SOURCE "Build GDX Source" OFF)
+option(BUILD_GDX_SOURCE "Build GDX Source" ON)
 message(STATUS "BUILD_GDX_SOURCE=${BUILD_GDX_SOURCE}")
 
 option(WITH_MKL_PARDISO "Building with MKL PARDISO (if available) instead of Schenk PARDISO" OFF)
