@@ -29,6 +29,10 @@ macro(package_add_test TESTNAME)
     # the root PIPS directory (used for finding test related data)
     target_compile_definitions(${TESTNAME} PRIVATE -D__ROOT_DIR__="${CMAKE_SOURCE_DIR}")
 
+    if (BUILD_GDX_SOURCE)
+        target_compile_definitions(${TESTNAME} PRIVATE GDXSOURCE)
+    endif()
+
     # gtest_discover_tests replaces gtest_add_tests,
     # see https://cmake.org/cmake/help/v3.10/module/GoogleTest.html for more options to pass to it
     gtest_discover_tests(${TESTNAME}

@@ -41,11 +41,13 @@ protected:
 public:
 
    ScenarioTests() {
+#if !defined(GDXSOURCE)
       if (const char* gams_env = std::getenv("GAMSSYSDIR")) {
          gams_path = std::string(gams_env);
       } else {
         std::cout << "For this test suite to run please set your environment variable GAMSSYSDIR pointing to the gams directory\n";
       }
+#endif
    }
 
    std::string gams_path;
