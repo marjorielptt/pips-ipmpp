@@ -19,21 +19,11 @@
 
 class GmspipsReaderTest : public ::testing::TestWithParam<std::tuple<const std::string, size_t>> {
 public:
-   std::string gams_path;
-
    // TODO ... this is hardcoded and needs to change...
    const static std::string root;
    const static std::string examples_path;
 
-   GmspipsReaderTest() {
-#if !defined(GDXSOURCE)
-      if (const char* gams_env = std::getenv("GAMSSYSDIR")) {
-         if (!gams_env)
-            std::cout << "For this test suite to run please set your environment variable GAMSSYSDIR pointing to the gams directory\n";
-         gams_path = std::string(gams_env);
-      }
-#endif
-   }
+   GmspipsReaderTest() { }
 
    ~GmspipsReaderTest() override = default;
 };
@@ -45,7 +35,7 @@ TEST_P(GmspipsReaderTest, TestReadGamsSmallProblems) {
    const std::string& problem_paths(std::get<0>(GetParam()));
    const size_t& n_blocks_per_problem(std::get<1>(GetParam()));
 
-   gmspips_reader reader(problem_paths, gams_path, n_blocks_per_problem);
+   gmspips_reader reader(problem_paths, n_blocks_per_problem);
 
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
    ASSERT_TRUE(tree);

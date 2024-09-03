@@ -42,15 +42,14 @@ int main(int argc, char** argv) {
    bool printsol = false;
    bool hierarchical = false;
 
-   if ((argc < 3) || (argc > 9)) {
-      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] GDXLibDir [scale] [stepLp] [presolve] [printsol] [hierarchical_approach]\n";
+   if ((argc < 2) || (argc > 8)) {
+      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [scale] [stepLp] [presolve] [printsol] [hierarchical_approach]\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
       exit(1);
    }
 
    const size_t numBlocks = atoi(argv[1]);
    const std::string file_name{argv[2]};
-   const std::string path_to_gams{argv[3]};
 
    for (int i = 5; i <= argc; ++i) {
       setParams(scaler_type, primal_dual_step_length, presolve, printsol, hierarchical, argv[i - 1]);
@@ -58,10 +57,9 @@ int main(int argc, char** argv) {
 
    if (my_rank == 0) {
       std::cout << "reading " << file_name << "\n";
-      std::cout << "GAMS located at " << path_to_gams << "\n";
    }
 
-   gmspips_reader reader(file_name, path_to_gams, numBlocks);
+   gmspips_reader reader(file_name, numBlocks);
 
    std::unique_ptr<DistributedInputTree> root{reader.read_problem()};
 

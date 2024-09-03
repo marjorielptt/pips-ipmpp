@@ -55,9 +55,6 @@ endif()
 option(WITH_MAKETEST "Enable 'make test'" OFF)
 message(STATUS "WITH_MAKETEST=${WITH_MAKETEST}")
 
-option(BUILD_GDX_SOURCE "Build GDX Source" ON)
-message(STATUS "BUILD_GDX_SOURCE=${BUILD_GDX_SOURCE}")
-
 option(WITH_MKL_PARDISO "Building with MKL PARDISO (if available) instead of Schenk PARDISO" OFF)
 message(STATUS "WITH_MKL_PARDISO=${WITH_MKL_PARDISO}")
 
@@ -103,11 +100,7 @@ endif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 #find_library(GFORTRAN_LIBRARY NAMES gfortran REQUIRED)
 set(GFORTRAN_LIBRARY "-lgfortran")
 
-if( BUILD_GDX_SOURCE )
-   find_package(ZLIB REQUIRED)
-else( BUILD_GDX_SOURCE )
-   find_library(DL_LIBRARY NAMES dl REQUIRED)
-endif( BUILD_GDX_SOURCE )
+find_package(ZLIB REQUIRED)
 
 find_package(OpenMP)
 if(NOT OpenMP_FOUND)

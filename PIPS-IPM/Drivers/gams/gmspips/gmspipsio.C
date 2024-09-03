@@ -7,10 +7,8 @@
 
 #include "gmspipsio.h"
 #include "gclgms.h"
-#if defined(GDXSOURCE)
 #include "gdxcwrap.hpp"
-#else
-#include "gdxcc.h"
+#ifdef READBLOCKSQUEEZED
 #include "gmomcc.h"
 #include "gevmcc.h"
 #endif
@@ -114,8 +112,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
                   double* equEl,            /** < equation =e= level (can be NULL) */
                   double* equIl,            /** < equation =lg= level (can be NULL) */
                   double* equEm,            /** < equation =e= marginals */
-                  double* equIm,            /** < equation =lg= marginals */
-                  const char* GAMSSysDir)   /** < GAMS system directory to locate shared libraries (can be NULL) */                  
+                  double* equIm)            /** < equation =lg= marginals */
 {
    FILE *fmap;
    int* p2gvmap=NULL;
@@ -139,12 +136,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    int numrow, dimFirst, nrRecs, numUels, symDim, symType, userInfo, symCnt, symStart=3;
    int colsSeen=0, rowsSeen=0; 
 
-#if !defined(GDXSOURCE)
-   if ( GAMSSysDir )
-      rc = gdxCreateD (&fDCT, GAMSSysDir, msg, sizeof(msg));
-   else
-#endif
-      rc = gdxCreate (&fDCT, msg, sizeof(msg));
+   rc = gdxCreate (&fDCT, msg, sizeof(msg));
    if ( !rc )
    {
       printf("Could not create gdx object (dct): %s\n", msg);
@@ -191,12 +183,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    gdxM = (int) vals[0];
    GDXSAVECALLX(fDCT,gdxDataReadDone(fDCT));
 
-#if !defined(GDXSOURCE)
-   if ( GAMSSysDir )
-      rc = gdxCreateD (&fSOL, GAMSSysDir, msg, sizeof(msg));
-   else
-#endif
-      rc = gdxCreate (&fSOL, msg, sizeof(msg));
+   rc = gdxCreate (&fSOL, msg, sizeof(msg));
    if ( !rc )
    {
       printf("Could not create gdx object (sol): %s\n", msg);
@@ -484,7 +471,7 @@ if ( blk->nnz##mat )                                                   \
    blk->val##mat = (double *) malloc(blk->nnz##mat * sizeof(double));  \
 }
 
-#if !defined(GDXSOURCE)
+#ifdef READBLOCKSQUEEZED
 int doColumnPermutation(const gmoHandle_t gmo, const int strict, const int n, const int stageI, const int stage0,
                      int32_t* n0, int32_t* ni, int perm[] )
 {
@@ -1040,8 +1027,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
               const int actBlock,            /** < block to split from big GDX file, -1 split all */
               const int offset,              /** < indicator for clean blocks */
               const int skipStrings,         /** < indicator for not registering uels and strings */
-              const char* gdxFilename,       /** < GDX file name with CONVERTD jacobian structure */
-              const char* GAMSSysDir)        /** < GAMS system directory to locate shared libraries (can be NULL) */
+              const char* gdxFilename)       /** < GDX file name with CONVERTD jacobian structure */
 {
    gdxHandle_t  fGDX=NULL;
    gdxHandle_t* bGDX=NULL;
@@ -1066,13 +1052,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    assert(numBlocks>0);
    assert(gdxFilename);
 
-#if !defined(GDXSOURCE)
-   if ( GAMSSysDir )
-      rc = gdxCreateD (&fGDX, GAMSSysDir, msg, sizeof(msg));
-   else
-#endif
-      rc = gdxCreate (&fGDX, msg, sizeof(msg));
-
+   rc = gdxCreate (&fGDX, msg, sizeof(msg));
    if ( !rc )
    {
       printf("Could not create gdx object: %s\n", msg);
@@ -1140,13 +1120,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++)
    {
       int nUel;
-#if !defined(GDXSOURCE)
-      if ( GAMSSysDir )
-         rc = gdxCreateD (&(bGDX[k]), GAMSSysDir, msg, sizeof(msg));
-      else
-#endif
-         rc = gdxCreate (&(bGDX[k]), msg, sizeof(msg));
-
+      rc = gdxCreate (&(bGDX[k]), msg, sizeof(msg));
       if ( !rc )
       {
          printf("Could not create %dth gdx object: %s\n", k, msg);
@@ -1327,7 +1301,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after ANl %ld\n", size);
   
    if (actBlock <= 0)
-	   printf("gmspipscall: gmspips %d %s %s [scale] ...\n",numBlocks,bFileStem,GAMSSysDir);
+	   printf("gmspipscall: gmspips %d %s [scale] ...\n",numBlocks,bFileStem);
    for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++)
    {
       int errNr = gdxGetLastError(bGDX[k]);
@@ -1359,7 +1333,6 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
               const int debugMode,       /** < indicator for clean blocks */
               const int offset,          /** < indicator for clean blocks */
               const char* gdxFilename,   /** < GDX file name with CONVERTD jacobian structure */
-              const char* GAMSSysDir,    /** < GAMS system directory to locate shared libraries (can be NULL) */
               GMSPIPSBlockData_t* blk)   /** < block structure to be filled */
 {
    gdxHandle_t  fGDX=NULL;
@@ -1392,13 +1365,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    assert(actBlock>=0 && actBlock<numBlocks);
    assert(gdxFilename);
 
-#if !defined(GDXSOURCE)
-   if ( GAMSSysDir )
-      rc = gdxCreateD (&fGDX, GAMSSysDir, msg, sizeof(msg));
-   else
-#endif
-      rc = gdxCreate (&fGDX, msg, sizeof(msg));
-
+   rc = gdxCreate (&fGDX, msg, sizeof(msg));
    if ( !rc )
    {
       printf("Could not create gdx object: %s\n", msg);
