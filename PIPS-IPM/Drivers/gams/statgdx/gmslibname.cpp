@@ -86,6 +86,8 @@ Function(SYSTEM_ansichar *) GMSLIBNAME_gamslibnamep3(
 #if ! defined(GMS_DLL_SUFFIX)
 # error "GMS_DLL_SUFFIX expected but not defined"
 #endif
+#undef GMS_DLL_SUFFIX
+#define GMS_DLL_SUFFIX ""
 {
   char *p;
   const char *s1;
