@@ -239,12 +239,13 @@ sLinsysRootAugHierInner::addInnerBorderKiInvBrToRes(AbstractMatrix& result, Bord
       begin_cols, end_cols);
 }
 
+/* Using the border to solve the linear system and, compute contribution to SC. */
 void sLinsysRootAugHierInner::addTermToSchurComplBlocked(bool sparseSC, SymmetricMatrix& SC, bool use_local_RAC,
    int n_empty_rows_inner_border) {
    assert(data->getLocalFBorder().n_columns() == data->getLocalGBorder().n_columns());
    assert(dynamic_cast<const DistributedMatrix&>(*data->equality_jacobian).Blmat->is_a(kStripMatrix));
    assert(dynamic_cast<const DistributedMatrix&>(*data->inequality_jacobian).Blmat->is_a(kStripMatrix));
-   assert(n_empty_rows_inner_border + data->getLocalFBorder().n_rows() + data->getLocalGBorder().n_rows() == SC.size());
+   assert(use_local_RAC || n_empty_rows_inner_border + data->getLocalFBorder().n_rows() + data->getLocalGBorder().n_rows() == SC.size());
 
    BorderLinsys Bl(n_empty_rows_inner_border, data->getLocalFBorder(), data->getLocalGBorder(), use_local_RAC);
    BorderLinsys Br(n_empty_rows_inner_border, data->getLocalFBorder(), data->getLocalGBorder(), use_local_RAC);
