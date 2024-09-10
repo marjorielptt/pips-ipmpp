@@ -239,7 +239,7 @@ sLinsysRootAugHierInner::addInnerBorderKiInvBrToRes(AbstractMatrix& result, Bord
       begin_cols, end_cols);
 }
 
-/* Using the border to solve the linear system and, compute contribution to SC. */
+/* Using the border to solve the linear system and compute contribution to SC. */
 void sLinsysRootAugHierInner::addTermToSchurComplBlocked(bool sparseSC, SymmetricMatrix& SC, bool use_local_RAC,
    int n_empty_rows_inner_border) {
    assert(data->getLocalFBorder().n_columns() == data->getLocalGBorder().n_columns());

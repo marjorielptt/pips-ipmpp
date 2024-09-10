@@ -257,9 +257,7 @@ void BorderedMatrix::addColSums(Vector<double>& vec_) const {
 }
 
 double BorderedMatrix::abminnormNonZero(double tol) const {
-   double nrm = std::numeric_limits<double>::infinity();
-
-   nrm = border_left->abminnormNonZero(tol);
+   double nrm = border_left->abminnormNonZero(tol);
    nrm = std::min(nrm, bottom_left_block->abminnormNonZero(tol));
 
    nrm = std::min(nrm, inner_matrix->abminnormNonZero(tol));
