@@ -30,7 +30,6 @@ bool StochPresolverParallelRows::applyPresolving() {
    row_hashtable row_support_hashtable;
    std::vector<int> row_index;
    std::vector<rowlib::rowData> row_data;
-   std::vector<size_t> coeff_hashes;
    int start = 0;
 
 #ifndef NDEBUG
@@ -56,21 +55,20 @@ bool StochPresolverParallelRows::applyPresolving() {
          row_support_hashtable.clear();
          row_data.clear();
          row_index.clear();
-         coeff_hashes.clear();
 
          // Per row, add row to the set 'row_support_hashtable':
          assert(norm_Amat);
          assert(norm_Bmat);
          assert(normNnzRowA);
 
-         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, coeff_hashes, norm_Amat.get(),
+         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, norm_Amat.get(),
             norm_Bmat.get(), EQUALITY_SYSTEM, normNnzRowA.get(), currNnzRow);
          assert(static_cast<int>(row_data.size()) <= mA);
 
          assert(norm_Cmat);
          assert(norm_Dmat);
          assert(normNnzRowC);
-         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, coeff_hashes, norm_Cmat.get(),
+         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, norm_Cmat.get(),
             norm_Dmat.get(), INEQUALITY_SYSTEM, normNnzRowC.get(), currNnzRowC);
 
          assert(static_cast<int>(row_data.size()) <= mA + norm_Cmat->n_rows());
@@ -78,21 +76,20 @@ bool StochPresolverParallelRows::applyPresolving() {
          // sorting the row indices w.r.t. the support id and the coefficient hashes
          std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
             return row_data[a].supportid < row_data[b].supportid ||
-               (row_data[a].supportid == row_data[b].supportid && coeff_hashes[a] < coeff_hashes[b]) ||
-               (row_data[a].supportid == row_data[b].supportid && coeff_hashes[a] == coeff_hashes[b] && a < b);
+               (row_data[a].supportid == row_data[b].supportid && a < b);
          });
 
          start = 0;
          while (start < (int)(row_index.size()))
          {
-            int end = getBucketEnd(row_index, row_data, coeff_hashes, start);
+            int end = getBucketEnd(row_index, row_data, start);
             assert(end <= (int)(row_index.size()));
 
             // we are only interested in buckets with at least 2 elements
             if (end - start >= 2)
             {
                // Compare the rows in the bucket
-               compareRowsInBucket(start, end, row_index, row_data, coeff_hashes, n_removed_run, node);
+               compareRowsInBucket(start, end, row_index, row_data, n_removed_run, node);
             }
 
             start = end;
@@ -107,7 +104,6 @@ bool StochPresolverParallelRows::applyPresolving() {
    row_support_hashtable.clear();
    row_index.clear();
    row_data.clear();
-   coeff_hashes.clear();
 
    int n_removed_linking_run = 0;
    // for the A_0 and C_0 blocks:
@@ -116,32 +112,31 @@ bool StochPresolverParallelRows::applyPresolving() {
    assert(norm_Dmat);
 
    // First Hashing: Fill 'row_support_hashtable':
-   insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, coeff_hashes, nullptr, norm_Bmat.get(),
+   insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, nullptr, norm_Bmat.get(),
       EQUALITY_SYSTEM, normNnzRowA.get(), currNnzRow);
    assert(static_cast<int>(row_support_hashtable.size()) <= mA);
 
-   insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, coeff_hashes, nullptr, norm_Dmat.get(),
+   insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, nullptr, norm_Dmat.get(),
       INEQUALITY_SYSTEM, normNnzRowC.get(), currNnzRowC);
    assert(static_cast<int>(row_support_hashtable.size()) <= mA + norm_Dmat->n_rows());
 
    // sorting the row indices w.r.t. the support id and the coefficient hashes
    std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
       return row_data[a].supportid < row_data[b].supportid ||
-         (row_data[a].supportid == row_data[b].supportid && coeff_hashes[a] < coeff_hashes[b]) ||
-         (row_data[a].supportid == row_data[b].supportid && coeff_hashes[a] == coeff_hashes[b] && a < b);
+         (row_data[a].supportid == row_data[b].supportid && a < b);
    });
 
    start = 0;
    while (start < (int)(row_index.size()))
    {
-      int end = getBucketEnd(row_index, row_data, coeff_hashes, start);
+      int end = getBucketEnd(row_index, row_data, start);
       assert(end <= (int)(row_index.size()));
 
       // we are only interested in buckets with at least 2 elements
       if (end - start >= 2)
       {
          // Compare the rows in the bucket
-         compareRowsInBucket(start, end, row_index, row_data, coeff_hashes, n_removed_run, -1);
+         compareRowsInBucket(start, end, row_index, row_data, n_removed_run, -1);
       }
 
       start = end;
@@ -605,7 +600,7 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
  */
 // TODO : I think this is wrong or at least not complete - in theory we should sort the rows first (according to the colindices)
 void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
-      std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index, std::vector<size_t>& coeff_hashes,
+      std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
       const SparseStorageDynamic* a_mat, const SparseStorageDynamic* b_mat, SystemType system_type,
       const DenseVector<int>* nnz_row_norm, const DenseVector<int>* nnz_row_orig) {
    assert(b_mat);
@@ -664,9 +659,6 @@ void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
       if (!res.second)
          row_data.back().supportid = res.first->second;
 
-      // computing the coefficient hash
-      coeff_hashes.push_back(row_data.back().coeff_hash_value());
-
       // storing the row index to help with sorting
       row_index.push_back((int)(row_data.size()) - 1);
    }
@@ -677,7 +669,7 @@ void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
  * The bucket requires the support id and coefficient hash values to be the same.
  */
 int StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index,
-   const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int start)
+   const std::vector<rowlib::rowData>& row_data, int start)
 {
    int startrow = row_index[start];
 
@@ -685,7 +677,7 @@ int StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index,
    while (end < (int)(row_index.size()))
    {
       int endrow = row_index[end];
-      if (row_data[startrow].supportid != row_data[endrow].supportid || coeff_hashes[startrow] != coeff_hashes[endrow])
+      if (row_data[startrow].supportid != row_data[endrow].supportid)
          break;
 
       end++;
@@ -701,7 +693,7 @@ int StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index,
  * @param it represents the child number (or -1 for parent blocks)
  */
 void StochPresolverParallelRows::compareRowsInBucket(int start, int end, const std::vector<int>& row_index,
-      const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int& nRowElims, int node)
+      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node)
 {
    assert(start < end);
    assert(end <= (int)(row_data.size()));
@@ -709,7 +701,13 @@ void StochPresolverParallelRows::compareRowsInBucket(int start, int end, const s
    if (row_data.size() == 0)
       return;
 
+   // computing the coefficient hashes for the rows in the bucket.
+   std::vector<size_t> coeff_hashes;
+   for (size_t i = (size_t)(start); i < (size_t)(end); i++)
+      coeff_hashes.push_back(row_data[row_index[i]].coeff_hash_value());
+
    for (size_t i = (size_t)start; i < (size_t)end; i++) {
+      const int coeffidxi = i - (size_t)start;
       const int r1 = row_index[i];
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
@@ -725,6 +723,7 @@ void StochPresolverParallelRows::compareRowsInBucket(int start, int end, const s
       // TODO: lexicographical ordering will only be necessary for large buckets. Need to determine a limit for applying
       // lexicographical ordering.
       for (size_t j = i + 1; j < (size_t)end; j++) {
+         const int coeffidxj = j - (size_t)start;
          /* if at some point row1 was removed we have to get a new row1 */
          if (presolve_data.wasRowRemoved(row1))
             break;
@@ -733,8 +732,10 @@ void StochPresolverParallelRows::compareRowsInBucket(int start, int end, const s
          assert((size_t)r2 >= 0 && (size_t)r2 < row_data.size());
 
          // we only compare the rows that have the same coefficient hash
-         if (coeff_hashes[r1] != coeff_hashes[r2])
-            break;
+         // TODO: consider sorting the bucket indices based on the coefficient hashes, then breaking here when the
+         // coefficient hash differs
+         if (coeff_hashes[coeffidxi] != coeff_hashes[coeffidxj])
+            continue;
 
          const int row2_id = row_data[r2].id;
          const INDEX row2(ROW, node, (row2_id < mA) ? row2_id : row2_id - mA, false, (row2_id < mA) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM);

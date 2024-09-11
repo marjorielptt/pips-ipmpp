@@ -188,13 +188,12 @@ private:
    void normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
          DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const;
    void insertRowsIntoHashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data,
-      std::vector<int>& row_index, std::vector<size_t>& coef_hashes, const SparseStorageDynamic* Ablock,
+      std::vector<int>& row_index, const SparseStorageDynamic* Ablock,
       const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_norm,
       const DenseVector<int>* nnz_row_orig);
-   int getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data,
-         const std::vector<size_t>& coeff_hashes, int start);
+   int getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int start);
    void compareRowsInBucket(int start, int end, const std::vector<int>& row_index,
-      const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int& nRowElims, int node);
+      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node);
    bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
    void tightenOriginalBoundsOfRow1(const INDEX& row1, const INDEX& row2) const;
