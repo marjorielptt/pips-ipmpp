@@ -93,9 +93,6 @@ private:
 
    std::vector<double> reduced_rhss_blocked;
    std::unique_ptr<DenseVector<double>> redRhs;
-
-
 };
 
 #endif
-

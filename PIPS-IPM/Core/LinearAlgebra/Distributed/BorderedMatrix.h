@@ -99,14 +99,9 @@ public:
 
    void addColSums(Vector<double>& vec) const override;
 
+   [[nodiscard]] double abminnormNonZero(double tol) const override;
+
    /* methods not needed for Hierarchical approach */
-   using GeneralMatrix::abminnormNonZero;
-
-   [[nodiscard]] double abminnormNonZero(double) const override {
-      assert(false && "TODO: implement");
-      return 0.0;
-   };
-
    void write_to_stream(std::ostream&) const override { assert(0 && "not implemented"); }; // TODO : implement maybe?
 
    void getDiagonal(Vector<double>&) const override {
