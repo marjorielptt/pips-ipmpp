@@ -720,7 +720,7 @@ Constructor(GMSSTRM_tbufferedfilestream )
       _P3STR_255 _t2;
 
       XCOMPRESS_loadzliblibrary(_P3strcat(_t2,255,
-        GMSSTRM_tbufferedfilestream_DOT_getloadpath(_t1,255,self),_P3str1("\001z")),
+        GMSSTRM_tbufferedfilestream_DOT_getloadpath(_t1,255,self),_P3str1("\010gmszlib1")),
         msg);
     }
   self->GMSSTRM_tbufferedfilestream_DOT_fcancompress = 

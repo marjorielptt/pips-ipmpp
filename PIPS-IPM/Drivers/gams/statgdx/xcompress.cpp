@@ -108,7 +108,7 @@ Function(SYSTEM_boolean ) XCOMPRESS_loadzliblibrary(
         fn));
     }
     if (_P3strcmpE(basename,_P3str1("\000"))) 
-      _P3strcpy(basename,255,_P3str1("\001z"));
+      _P3strcpy(basename,255,_P3str1("\010gmszlib1"));
     {
       SYSTEM_shortstring _t1;
 
