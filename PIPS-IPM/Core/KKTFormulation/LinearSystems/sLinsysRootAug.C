@@ -1619,6 +1619,9 @@ void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, 
 void sLinsysRootAug::put_dual_inequalites_diagonal() {
    DistributedRootLinearSystem::put_dual_inequalites_diagonal();
 
+   if (locmz == 0)
+      return;
+
    if (!dual_inequality_diagonal_regularized) {
       dual_inequality_diagonal_regularized.reset(dynamic_cast<DenseVector<double>*>(zDiag->clone_full()));
    } else {
