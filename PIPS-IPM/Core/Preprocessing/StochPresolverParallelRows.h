@@ -17,6 +17,7 @@
 namespace rowlib {
    struct rowData {
       const int id;
+      int supportid;
       const int offset_nA;
       const int lengthA;
       const int* const colIndicesA;
@@ -29,6 +30,7 @@ namespace rowlib {
             const double* const entriesA, const int lengthB, const int* const colIndicesB,
             const double* const entriesB)
          :  id(id),
+            supportid(id),
             offset_nA(offset_nA),
             lengthA(lengthA),
             colIndicesA(colIndicesA),
@@ -81,22 +83,20 @@ namespace rowlib {
          return hash.getHash();
       }
 
+      /* the comparison operator is used to determine if two rows have the same column indices */
       bool operator==(rowData const& other) const {
-         if (id != other.id)
-            return false;
-
          if (lengthA != other.lengthA)
             return false;
 
          if (lengthB != other.lengthB)
             return false;
 
-         if (!memcmp(static_cast<const void*>(colIndicesA),
+         if (memcmp(static_cast<const void*>(colIndicesA),
                static_cast<const void*>(other.colIndicesA),
                lengthA * sizeof(int)))
             return false;
 
-         return memcmp(static_cast<const void*>(colIndicesB),
+         return !memcmp(static_cast<const void*>(colIndicesB),
                static_cast<const void*>(other.colIndicesB),
                lengthB * sizeof(int));
       }
@@ -117,7 +117,7 @@ namespace rowlib {
 
 class StochPresolverParallelRows : public StochPresolverBase {
 public:
-   using row_hashtable = std::unordered_set<rowlib::rowData, rowlib::supportHash, rowlib::supportEqual>;
+   using row_hashtable = std::unordered_map<rowlib::rowData, int, rowlib::supportHash, rowlib::supportEqual>;
 
    StochPresolverParallelRows(PresolveData& presolve_data, const DistributedProblem& origProb);
 
@@ -187,13 +187,14 @@ private:
 
    void normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
          DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const;
-   void
-   insertRowsIntoHashtable(row_hashtable& rows, const SparseStorageDynamic* Ablock, const SparseStorageDynamic* Bblock,
-         SystemType system_type, const DenseVector<int>* nnz_row_norm, const DenseVector<int>* nnz_row_orig);
-   void computeCoeffHashValues(const row_hashtable& rows, int bucket, std::vector<int>& row_index,
-         std::vector<rowlib::rowData>& row_data, std::vector<size_t>& coef_hashes);
-   void compareRowsInBucket(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data,
-         const std::vector<size_t>& coeff_hashes, int& nRowElims, int node);
+   void insertRowsIntoHashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data,
+      std::vector<int>& row_index, std::vector<size_t>& coef_hashes, const SparseStorageDynamic* Ablock,
+      const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_norm,
+      const DenseVector<int>* nnz_row_orig);
+   int getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data,
+         const std::vector<size_t>& coeff_hashes, int start);
+   void compareRowsInBucket(int start, int end, const std::vector<int>& row_index,
+      const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int& nRowElims, int node);
    bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
    void tightenOriginalBoundsOfRow1(const INDEX& row1, const INDEX& row2) const;

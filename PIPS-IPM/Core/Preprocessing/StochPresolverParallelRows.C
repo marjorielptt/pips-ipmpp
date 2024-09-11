@@ -31,6 +31,7 @@ bool StochPresolverParallelRows::applyPresolving() {
    std::vector<int> row_index;
    std::vector<rowlib::rowData> row_data;
    std::vector<size_t> coeff_hashes;
+   int start = 0;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
@@ -54,43 +55,47 @@ bool StochPresolverParallelRows::applyPresolving() {
 
          row_support_hashtable.clear();
          row_data.clear();
+         row_index.clear();
+         coeff_hashes.clear();
 
          // Per row, add row to the set 'row_support_hashtable':
          assert(norm_Amat);
          assert(norm_Bmat);
          assert(normNnzRowA);
 
-         insertRowsIntoHashtable(row_support_hashtable, norm_Amat.get(), norm_Bmat.get(), EQUALITY_SYSTEM, normNnzRowA.get(), currNnzRow);
-         assert(static_cast<int>(row_support_hashtable.size()) <= mA);
+         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, coeff_hashes, norm_Amat.get(),
+            norm_Bmat.get(), EQUALITY_SYSTEM, normNnzRowA.get(), currNnzRow);
+         assert(static_cast<int>(row_data.size()) <= mA);
 
          assert(norm_Cmat);
          assert(norm_Dmat);
          assert(normNnzRowC);
-         insertRowsIntoHashtable(row_support_hashtable, norm_Cmat.get(), norm_Dmat.get(), INEQUALITY_SYSTEM, normNnzRowC.get(), currNnzRowC);
+         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, coeff_hashes, norm_Cmat.get(),
+            norm_Dmat.get(), INEQUALITY_SYSTEM, normNnzRowC.get(), currNnzRowC);
 
-         assert(static_cast<int>(row_support_hashtable.size()) <= mA + norm_Cmat->n_rows());
+         assert(static_cast<int>(row_data.size()) <= mA + norm_Cmat->n_rows());
 
-         // Second Hashing: Per bucket, do Second Hashing:
-         for (size_t i = 0; i < row_support_hashtable.bucket_count(); ++i) {
-            // skip bins with less than 2 elements:
-            if (row_support_hashtable.bucket_size(i) < 2)
-               continue;
+         // sorting the row indices w.r.t. the support id and the coefficient hashes
+         std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
+            return row_data[a].supportid < row_data[b].supportid ||
+               (row_data[a].supportid == row_data[b].supportid && coeff_hashes[a] < coeff_hashes[b]) ||
+               (row_data[a].supportid == row_data[b].supportid && coeff_hashes[a] == coeff_hashes[b] && a < b);
+         });
 
-            row_index.clear();
-            row_data.clear();
-            coeff_hashes.clear();
+         start = 0;
+         while (start < (int)(row_index.size()))
+         {
+            int end = getBucketEnd(row_index, row_data, coeff_hashes, start);
+            assert(end <= (int)(row_index.size()));
 
-            // computing the coefficient hash values
-            computeCoeffHashValues(row_support_hashtable, i, row_index, row_data, coeff_hashes);
+            // we are only interested in buckets with at least 2 elements
+            if (end - start >= 2)
+            {
+               // Compare the rows in the bucket
+               compareRowsInBucket(start, end, row_index, row_data, coeff_hashes, n_removed_run, node);
+            }
 
-            /// sorting the row indices with respect to the coefficient hashes
-            std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
-               return coeff_hashes[a] < coeff_hashes[b] ||
-                  (coeff_hashes[a] == coeff_hashes[b] && a < b);
-            } );
-
-            // Compare the rows in the final (from second hash) bin:
-            compareRowsInBucket(row_index, row_data, coeff_hashes, n_removed_run, node);
+            start = end;
          }
       }
    }
@@ -100,38 +105,46 @@ bool StochPresolverParallelRows::applyPresolving() {
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
    row_support_hashtable.clear();
+   row_index.clear();
+   row_data.clear();
+   coeff_hashes.clear();
 
    int n_removed_linking_run = 0;
    // for the A_0 and C_0 blocks:
    setNormalizedPointers(-1);
    assert(norm_Bmat);
    assert(norm_Dmat);
+
    // First Hashing: Fill 'row_support_hashtable':
-   insertRowsIntoHashtable(row_support_hashtable, nullptr, norm_Bmat.get(), EQUALITY_SYSTEM, normNnzRowA.get(), currNnzRow);
+   insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, coeff_hashes, nullptr, norm_Bmat.get(),
+      EQUALITY_SYSTEM, normNnzRowA.get(), currNnzRow);
    assert(static_cast<int>(row_support_hashtable.size()) <= mA);
 
-   insertRowsIntoHashtable(row_support_hashtable, nullptr, norm_Dmat.get(), INEQUALITY_SYSTEM, normNnzRowC.get(), currNnzRowC);
+   insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, coeff_hashes, nullptr, norm_Dmat.get(),
+      INEQUALITY_SYSTEM, normNnzRowC.get(), currNnzRowC);
    assert(static_cast<int>(row_support_hashtable.size()) <= mA + norm_Dmat->n_rows());
-   // Second Hashing: Per bucket, do Second Hashing:
-   for (size_t i = 0; i < row_support_hashtable.bucket_count(); ++i) {
-      if (row_support_hashtable.bucket_size(i) < 2)
-         continue;
 
-      row_index.clear();
-      row_data.clear();
-      coeff_hashes.clear();
+   // sorting the row indices w.r.t. the support id and the coefficient hashes
+   std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
+      return row_data[a].supportid < row_data[b].supportid ||
+         (row_data[a].supportid == row_data[b].supportid && coeff_hashes[a] < coeff_hashes[b]) ||
+         (row_data[a].supportid == row_data[b].supportid && coeff_hashes[a] == coeff_hashes[b] && a < b);
+   });
 
-      // computing the coefficient hash values
-      computeCoeffHashValues(row_support_hashtable, i, row_index, row_data, coeff_hashes);
+   start = 0;
+   while (start < (int)(row_index.size()))
+   {
+      int end = getBucketEnd(row_index, row_data, coeff_hashes, start);
+      assert(end <= (int)(row_index.size()));
 
-      /// sorting the row indices with respect to the coefficient hashes
-      std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
-         return coeff_hashes[a] < coeff_hashes[b] ||
-            (coeff_hashes[a] == coeff_hashes[b] && a < b);
-      } );
+      // we are only interested in buckets with at least 2 elements
+      if (end - start >= 2)
+      {
+         // Compare the rows in the bucket
+         compareRowsInBucket(start, end, row_index, row_data, coeff_hashes, n_removed_run, -1);
+      }
 
-      // Compare the rows in the final (from second hash) bin:
-      compareRowsInBucket(row_index, row_data, coeff_hashes, n_removed_linking_run, -1);
+      start = end;
    }
 
    // TODO: some not necessary?
@@ -591,9 +604,10 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
  * If at root, Bblock should be nullptr.
  */
 // TODO : I think this is wrong or at least not complete - in theory we should sort the rows first (according to the colindices)
-void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows, const SparseStorageDynamic* a_mat,
-      const SparseStorageDynamic* b_mat, SystemType system_type, const DenseVector<int>* nnz_row_norm,
-      const DenseVector<int>* nnz_row_orig) {
+void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
+      std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index, std::vector<size_t>& coeff_hashes,
+      const SparseStorageDynamic* a_mat, const SparseStorageDynamic* b_mat, SystemType system_type,
+      const DenseVector<int>* nnz_row_norm, const DenseVector<int>* nnz_row_orig) {
    assert(b_mat);
    if (a_mat)
       assert(a_mat->n_rows() == b_mat->n_rows());
@@ -633,34 +647,51 @@ void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows, co
 
          // colIndices and normalized entries are set as pointers to the original data.
          // create and insert the new element:
-         rows.emplace(rowId, nA, row_B_length, b_mat->getJcolM() + row_B_start, b_mat->getMat() + row_B_start, row_A_length,
-               a_mat->getJcolM() + row_A_start, a_mat->getMat() + row_A_start);
+         row_data.emplace_back(rowId, nA, row_B_length, b_mat->getJcolM() + row_B_start,
+               b_mat->getMat() + row_B_start, row_A_length, a_mat->getJcolM() + row_A_start,
+               a_mat->getMat() + row_A_start);
       }
       else {
          assert(row_B_length != 0);
 
-         rows.emplace(rowId, nA, row_B_length, b_mat->getJcolM() + row_B_start, b_mat->getMat() + row_B_start, 0, nullptr, nullptr);
+         row_data.emplace_back(rowId, nA, row_B_length, b_mat->getJcolM() + row_B_start, b_mat->getMat() + row_B_start, 0, nullptr, nullptr);
       }
+
+      // computing the hash for the row and storing the support id
+      auto res = rows.emplace(row_data.back(), rowId);
+
+      // if the hash exists, then we update the support id of the row
+      if (!res.second)
+         row_data.back().supportid = res.first->second;
+
+      // computing the coefficient hash
+      coeff_hashes.push_back(row_data.back().coeff_hash_value());
+
+      // storing the row index to help with sorting
+      row_index.push_back((int)(row_data.size()) - 1);
    }
 }
 
-/** Computes the coefficient hash value for the given bucket of rows. */
-void StochPresolverParallelRows::computeCoeffHashValues(const row_hashtable& rows, int bucket,
-      std::vector<int>& row_index, std::vector<rowlib::rowData>& row_data, std::vector<size_t>& coeff_hashes) {
-   assert(rows.bucket_size(bucket) >= 2);
 
-   int r = 0;
+/* given a start index, determines the end index of the bucket.
+ * The bucket requires the support id and coefficient hash values to be the same.
+ */
+int StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index,
+   const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int start)
+{
+   int startrow = row_index[start];
 
-   coeff_hashes.resize(rows.bucket_size(bucket), 0);
-   row_index.resize(rows.bucket_size(bucket), -1);
-   row_data.reserve(rows.bucket_size(bucket));
-   for (auto it = rows.begin(bucket); it != rows.end(bucket); it++) {
-      row_data.emplace_back(it->id, it->offset_nA, it->lengthA, it->colIndicesA, it->entriesA, it->lengthB,
-         it->colIndicesB, it->entriesB);
-      row_index[r] = r;
-      coeff_hashes[r] = it->coeff_hash_value();
-      r++;
+   int end = start + 1;
+   while (end < (int)(row_index.size()))
+   {
+      int endrow = row_index[end];
+      if (row_data[startrow].supportid != row_data[endrow].supportid || coeff_hashes[startrow] != coeff_hashes[endrow])
+         break;
+
+      end++;
    }
+
+   return end;
 }
 
 /*
@@ -669,12 +700,16 @@ void StochPresolverParallelRows::computeCoeffHashValues(const row_hashtable& row
  * to the original matrices (not the normalized copies).
  * @param it represents the child number (or -1 for parent blocks)
  */
-void StochPresolverParallelRows::compareRowsInBucket(const std::vector<int>& row_index,
-      const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int& nRowElims, int node) {
+void StochPresolverParallelRows::compareRowsInBucket(int start, int end, const std::vector<int>& row_index,
+      const std::vector<rowlib::rowData>& row_data, const std::vector<size_t>& coeff_hashes, int& nRowElims, int node)
+{
+   assert(start < end);
+   assert(end <= (int)(row_data.size()));
+
    if (row_data.size() == 0)
       return;
 
-   for (size_t i = 0; i < row_data.size(); i++) {
+   for (size_t i = (size_t)start; i < (size_t)end; i++) {
       const int r1 = row_index[i];
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
@@ -689,7 +724,7 @@ void StochPresolverParallelRows::compareRowsInBucket(const std::vector<int>& row
       // Here: pairwise comparison: // TODO : make order lexicographical
       // TODO: lexicographical ordering will only be necessary for large buckets. Need to determine a limit for applying
       // lexicographical ordering.
-      for (size_t j = i + 1; j < row_data.size(); j++) {
+      for (size_t j = i + 1; j < (size_t)end; j++) {
          /* if at some point row1 was removed we have to get a new row1 */
          if (presolve_data.wasRowRemoved(row1))
             break;
