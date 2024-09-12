@@ -191,8 +191,8 @@ private:
       std::vector<int>& row_index, const SparseStorageDynamic* Ablock,
       const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_norm,
       const DenseVector<int>* nnz_row_orig);
-   int getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int start);
-   void compareRowsInBucket(int start, int end, const std::vector<int>& row_index,
+   size_t getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
+   void compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index,
       const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node);
    bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 

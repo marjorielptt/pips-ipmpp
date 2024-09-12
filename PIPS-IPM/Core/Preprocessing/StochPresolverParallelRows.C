@@ -30,7 +30,7 @@ bool StochPresolverParallelRows::applyPresolving() {
    row_hashtable row_support_hashtable;
    std::vector<int> row_index;
    std::vector<rowlib::rowData> row_data;
-   int start = 0;
+   size_t start = 0;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
@@ -80,10 +80,10 @@ bool StochPresolverParallelRows::applyPresolving() {
          });
 
          start = 0;
-         while (start < (int)(row_index.size()))
+         while (start < row_index.size())
          {
-            int end = getBucketEnd(row_index, row_data, start);
-            assert(end <= (int)(row_index.size()));
+            size_t end = getBucketEnd(row_index, row_data, start);
+            assert(end <= row_index.size());
 
             // we are only interested in buckets with at least 2 elements
             if (end - start >= 2)
@@ -127,10 +127,10 @@ bool StochPresolverParallelRows::applyPresolving() {
    });
 
    start = 0;
-   while (start < (int)(row_index.size()))
+   while (start < row_index.size())
    {
-      int end = getBucketEnd(row_index, row_data, start);
-      assert(end <= (int)(row_index.size()));
+      size_t end = getBucketEnd(row_index, row_data, start);
+      assert(end <= row_index.size());
 
       // we are only interested in buckets with at least 2 elements
       if (end - start >= 2)
@@ -668,13 +668,14 @@ void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
 /* given a start index, determines the end index of the bucket.
  * The bucket requires the support id and coefficient hash values to be the same.
  */
-int StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index,
-   const std::vector<rowlib::rowData>& row_data, int start)
+size_t StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index,
+   const std::vector<rowlib::rowData>& row_data, size_t start)
 {
+   assert(start >= 0 && start < row_data.size());
    int startrow = row_index[start];
 
-   int end = start + 1;
-   while (end < (int)(row_index.size()))
+   size_t end = start + 1;
+   while (end < row_index.size())
    {
       int endrow = row_index[end];
       if (row_data[startrow].supportid != row_data[endrow].supportid)
@@ -692,22 +693,23 @@ int StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index,
  * to the original matrices (not the normalized copies).
  * @param it represents the child number (or -1 for parent blocks)
  */
-void StochPresolverParallelRows::compareRowsInBucket(int start, int end, const std::vector<int>& row_index,
+void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index,
       const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node)
 {
+   assert(start >= 0);
    assert(start < end);
-   assert(end <= (int)(row_data.size()));
+   assert(end <= row_data.size());
 
    if (row_data.size() == 0)
       return;
 
    // computing the coefficient hashes for the rows in the bucket.
    std::vector<size_t> coeff_hashes;
-   for (size_t i = (size_t)(start); i < (size_t)(end); i++)
+   for (size_t i = start; i < end; i++)
       coeff_hashes.push_back(row_data[row_index[i]].coeff_hash_value());
 
-   for (size_t i = (size_t)start; i < (size_t)end; i++) {
-      const int coeffidxi = i - (size_t)start;
+   for (size_t i = start; i < end; i++) {
+      const int coeffidxi = i - start;
       const int r1 = row_index[i];
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
@@ -722,8 +724,8 @@ void StochPresolverParallelRows::compareRowsInBucket(int start, int end, const s
       // Here: pairwise comparison: // TODO : make order lexicographical
       // TODO: lexicographical ordering will only be necessary for large buckets. Need to determine a limit for applying
       // lexicographical ordering.
-      for (size_t j = i + 1; j < (size_t)end; j++) {
-         const int coeffidxj = j - (size_t)start;
+      for (size_t j = i + 1; j < end; j++) {
+         const int coeffidxj = j - start;
          /* if at some point row1 was removed we have to get a new row1 */
          if (presolve_data.wasRowRemoved(row1))
             break;
