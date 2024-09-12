@@ -73,7 +73,7 @@ bool StochPresolverParallelRows::applyPresolving() {
 
          assert(static_cast<int>(row_data.size()) <= mA + norm_Cmat->n_rows());
 
-         // sorting the row indices w.r.t. the support id and the coefficient hashes
+         // sorting the row indices w.r.t. the support id and the index hashes
          std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
             return row_data[a].supportid < row_data[b].supportid ||
                (row_data[a].supportid == row_data[b].supportid && a < b);
@@ -120,7 +120,7 @@ bool StochPresolverParallelRows::applyPresolving() {
       INEQUALITY_SYSTEM, normNnzRowC.get(), currNnzRowC);
    assert(static_cast<int>(row_support_hashtable.size()) <= mA + norm_Dmat->n_rows());
 
-   // sorting the row indices w.r.t. the support id and the coefficient hashes
+   // sorting the row indices w.r.t. the support id and the index hashes
    std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
       return row_data[a].supportid < row_data[b].supportid ||
          (row_data[a].supportid == row_data[b].supportid && a < b);
