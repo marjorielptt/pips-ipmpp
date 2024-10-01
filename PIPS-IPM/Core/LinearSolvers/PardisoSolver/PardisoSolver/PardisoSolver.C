@@ -1,4 +1,4 @@
-/* PIPS-IPM                                                             
+/* PIPS-IPM
  * Authors: Cosmin G. Petra, Miles Lubin, Murat Mut
  * (C) 2012 Argonne National Laboratory, see documentation for copyright
  */
@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "PardisoSolver.h"
+#include "../../../Options/PIPSIPMppOptions.h"
 #include "../../../LinearAlgebra/Dense/DenseVector.hpp"
 #include "../../../LinearAlgebra/Dense/DenseMatrix.h"
 
@@ -17,11 +18,15 @@ PardisoSolver::PardisoSolver(const SparseSymmetricMatrix& sgm) : Msys{&sgm}, n{s
    M = new double[nnz];
 
    nvec = new double[n];
+
+   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
 }
 
-PardisoSolver::PardisoSolver(const DenseSymmetricMatrix& m) : Mdsys{&m}, n{static_cast<int>(Mdsys->size())} {
+PardisoSolver::PardisoSolver(const DenseSymmetricMatrix& m) : Mdsys{&m}, n{static_cast<int>(Mdsys->size())}, verbose(verbose) {
    assert(m.size() < std::numeric_limits<int>::max());
    nvec = new double[n];
+
+   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
 }
 
 bool PardisoSolver::iparmUnchanged() const {

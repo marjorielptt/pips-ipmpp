@@ -14,8 +14,7 @@ extern "C" void pardiso_chkmatrix(int*, int*, double*, int*, int*, int*);
 extern "C" void pardiso_chkvec(int*, int*, double*, int*);
 extern "C" void pardiso_printstats(int*, int*, double*, int*, int*, int*, double*, int*);
 
-PardisoProjectIndefSolver::PardisoProjectIndefSolver(SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(sgm,
-      solve_in_parallel, mpi_comm) {
+PardisoProjectIndefSolver::PardisoProjectIndefSolver(SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(sgm, solve_in_parallel, mpi_comm) {
    assert(!sgm.is_lower());
 
    num_threads = PIPSgetnOMPthreads();
@@ -23,8 +22,7 @@ PardisoProjectIndefSolver::PardisoProjectIndefSolver(SparseSymmetricMatrix& sgm,
    initPardiso();
 }
 
-PardisoProjectIndefSolver::PardisoProjectIndefSolver(DenseSymmetricMatrix& m, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(m,
-      solve_in_parallel, mpi_comm) {
+PardisoProjectIndefSolver::PardisoProjectIndefSolver(DenseSymmetricMatrix& m, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(m, solve_in_parallel, mpi_comm) {
    num_threads = PIPSgetnOMPthreads();
    solver = 0; /* sparse direct solver */
 

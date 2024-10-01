@@ -291,7 +291,6 @@ void PardisoProjectSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const
 
 PardisoProjectSchurSolver::~PardisoProjectSchurSolver() {
    int phase = -1; /* Release internal memory . */
-   msglvl = 0;
    int error = 0;
 
    pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglvl, nullptr, nullptr, &error, dparm);
