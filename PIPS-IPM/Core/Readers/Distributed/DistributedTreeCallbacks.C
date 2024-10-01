@@ -825,26 +825,37 @@ DistributedTreeCallbacks::getMapChildrenToNthRootSubTrees(int& take_nth_root, st
    assert(n_procs <= n_children);
    assert(child_procs.size() == n_children);
 
-   // old way - results in a lot of wait at Allreduces..
-//   const unsigned int n_new_roots = std::round( std::sqrt( n_children ) );
+   int n_subroots = pipsipmpp_options::get_int_parameter("HIERARCHICAL_FORCE_N_SUBROOTS");
+
    unsigned int n_new_roots = 0;
-   while (n_new_roots <= 1 && take_nth_root > 1) {
-      n_new_roots = std::floor(std::pow(n_children, 1.0 / take_nth_root));
+   if (n_subroots != -1)
+   {
+      assert(n_subroots > 0);
 
-      if (n_procs <= n_new_roots && ((n_new_roots % n_procs) != 0)) {
-         while (n_new_roots % n_procs != 0)
-            --n_new_roots;
-      }
-      else if (n_procs > n_new_roots && n_procs % n_new_roots != 0) {
-         while (n_procs % n_new_roots != 0)
-            --n_new_roots;
-      }
+      std::cout << "You have chosen to overwrite the default hierarchical sub-root detection!\nThis is potentially harmful and might lead to deadlocks or crashes. This feature is little tested and should only be used when you are sure what you are doing.\nIdeally, the amonut of processes " << n_procs << "is a multiple of the chosen sub-roots " << n_subroots << " which " << ((n_procs % n_subroots) == 0 ? "it is !" : "it is not! This might imbalance the tree.") << std::endl;
 
-      if (n_new_roots <= 1) {
-         if (PIPS_MPIgetRank(commWrkrs) == 0)
-            std::cout << "Too many layers for hierarchical split specified - the number of blocks and MPI processes does not allow for "
-                      << take_nth_root << " layers - decreasing amount of layers\n";
-         take_nth_root -= 1;
+      n_new_roots = static_cast<unsigned int>(n_subroots);
+   }
+   else
+   {
+      while (n_new_roots <= 1 && take_nth_root > 1) {
+         n_new_roots = std::floor(std::pow(n_children, 1.0 / take_nth_root));
+
+         if (n_procs <= n_new_roots && ((n_new_roots % n_procs) != 0)) {
+            while (n_new_roots % n_procs != 0)
+               --n_new_roots;
+         }
+         else if (n_procs > n_new_roots && n_procs % n_new_roots != 0) {
+            while (n_procs % n_new_roots != 0)
+               --n_new_roots;
+         }
+
+         if (n_new_roots <= 1) {
+            if (PIPS_MPIgetRank(commWrkrs) == 0)
+               std::cout << "Too many layers for hierarchical split specified - the number of blocks and MPI processes does not allow for "
+                        << take_nth_root << " layers - decreasing amount of layers\n";
+            take_nth_root -= 1;
+         }
       }
    }
 
