@@ -26,18 +26,20 @@ public:
    const static std::string examples_path;
 
    GmspipsReaderTest() {
+#if !defined(GDXSOURCE)
       if (const char* gams_env = std::getenv("GAMSSYSDIR")) {
          if (!gams_env)
             std::cout << "For this test suite to run please set your environment variable GAMSSYSDIR pointing to the gams directory\n";
          gams_path = std::string(gams_env);
       }
+#endif
    }
 
    ~GmspipsReaderTest() override = default;
 };
 
 const std::string GmspipsReaderTest::root = __ROOT_DIR__;
-const std::string GmspipsReaderTest::examples_path = root + "/PIPS-IPM/Drivers/gams/simple/GAMSsmall/";
+const std::string GmspipsReaderTest::examples_path = root + "/PIPS-IPM/Test/Instances/GAMSsmall/";
 
 TEST_P(GmspipsReaderTest, TestReadGamsSmallProblems) {
    const std::string& problem_paths(std::get<0>(GetParam()));

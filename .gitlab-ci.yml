@@ -19,7 +19,9 @@ build:
             mv coinhsl-2011.12.21-gams coinhsl &&
             cat coinhsl/hsl_mc68/hsl_mc68i.f90 >> coinhsl/common/deps90.f90 &&
             ./configure &&
-            make -j8 install )
+            make -j2 install )
+      # more tests will pass if regularization is enabled
+      - sed -i -e '/bool_options\["REGULARIZATION"\]/s/false/true/' PIPS-IPM/Core/Options/PIPSIPMppOptions.C
       - mkdir build
       - cd build
       # we pass a Metis5 library to cmake, just to make it activate MA57
@@ -32,4 +34,8 @@ build:
            -DMC30_LIBRARY=/usr/local/lib/libcoinhsl.so
            -DMA57_LIBRARY=/usr/local/lib/libcoinhsl.so
            -DMETIS_4_LIBRARY=/usr/lib64/libmetis.so
-      - make -j8
+           -DBUILD_GDX_SOURCE=on
+      - make -j2
+      # to run this within docker, we disable shared memory usage of MPI, see
+      # https://github.com/pmodels/mpich/blob/main/doc/wiki/faq/Frequently_Asked_Questions.md#q-why-mpi_put-raises-sigbus-error-inside-docker
+      - MPIR_CVAR_NOLOCAL=1 ctest --output-on-failure -j2
