@@ -8,7 +8,7 @@
 #include "gmspipsio.h"
 #include "gclgms.h"
 #if defined(GDXSOURCE)
-#include "gdxstatic.h"
+#include "gdxcwrap.hpp"
 #else
 #include "gdxcc.h"
 #include "gmomcc.h"
@@ -2034,9 +2034,6 @@ if (blk->rm##mat)                                                               
 
 int initGMSPIPSIO()
 {
-#if defined(GDXSOURCE)
-   _P3_DllInit();
-#endif
    return 0;
 }
 
