@@ -630,6 +630,71 @@ std::vector<int> DistributedProblem::get2LinkLengthsVec(const std::vector<int>& 
    return linkStartBlockLengths;
 }
 
+/* Create the root level Schur complement. Will be formed as K_0 - sum_i=1..N BT_i K_i^-1 B_i, where
+*
+*        [Q_0  AT_0    CT_0    FT_0      GT_0    ]
+*        [A_0                                    ]
+*  K_0 = [C_0       \Sigma_0                     ]
+*        [F_0                                    ]
+*        [G_0                         \Sigma_N+1 ]
+*
+* with Sigma the duals for the C0 and linking inequalities.
+*
+* As
+*        [RT_i AT_i CT_i]
+*        [              ]
+* BT_i = [              ]
+*        [F_i           ]
+*        [G_i           ]
+*
+* we can eliminate C_0 with \Sigma_0. Thus the SC has size
+*   locnx + locmy + locmyl + locmzl = colums(A0) + rows(A0) + rows(F0) + rows(G0).
+*
+*
+*                                  [ K11_i K12_i K13_i ]
+* For this we assume that K_i^-1 = [ K21_i K22_i K23_i ]
+*                                  [ K31_i K31_i K33_i ]
+*
+* and get            [RT_i AT_i CT_i]                                                  [ Xsym  0  0    FT~       GT~    ]
+*                    [              ] [ K11_i K12_i K13_i ] [ R_i  0  0 FT_i GT_i ]    [  0    0  0     0         0     ]
+* BT_i K_i^-1 B_i =  [              ] [ K21_i K22_i K23_i ] [ A_i                 ]  = [  0    0  0     0         0     ]
+*                    [F_i           ] [ K31_i K31_i K33_i ] [ C_i                 ]    [  F~   0  0  F K11 FT  F K11 GT ]
+*                    [G_i           ]                                                  [  G~   0  0  G K11 FT  G K11 GT ]
+*
+* [ K11_i K12_i K13_i ] [ R_i 0 0 FT_i GT_i ]   [K11 R + K12 A + K13 C  0  0  K11 FT K11 GT]
+* [ K21_i K22_i K23_i ] [ A_i               ] = [K21 R + K22 A + K23 C  0  0  K21 FT K21 GT]
+* [ K31_i K31_i K33_i ] [ C_i               ]   [K31 R + K32 A + K33 C  0  0  K31 FT K31 GT]
+*
+* [RT_i AT_i CT_i]                                                 [ Xsym  0  0    FT~       GT~    ]
+* [              ] [K11 R + K12 A + K13 C  0  0  K11 FT  K11 GT]   [  0    0  0     0         0     ]
+* [              ] [K21 R + K22 A + K23 C  0  0  K21 FT  K21 GT] = [  0    0  0     0         0     ]
+* [F_i           ] [K31 R + K32 A + K33 C  0  0  K31 FT  K31 GT]   [  F~   0  0  F K11 FT  F K11 GT ]
+* [G_i           ]                                                 [  G~   0  0  G K11 FT  G K11 GT ]
+*
+* with Xsym_i = RT K11 R + RT K12 A + RT K12 C + AT K21 R + AT K22 A + AT K23 C + CT K31 R + CT K32 A + CT K33 A.
+*          F~ = F K11 R + F K12 A + F K21 C
+*          G~ = G K11 R + G K12 A + G K21 C
+*
+* Finally we get
+*
+* [Q_0  AT_0    CT_0    FT_0      GT_0    ]         [ Xsym_i  0  0       FT_i~           GT_i~     ]   [ X  x  x  X  X ]
+* [A_0                                    ]         [  0      0  0        0               0        ]   [ x  0  0  0  0 ]
+* [C_0       \Sigma_0                     ] + sum_i [  0      0  0        0               0        ] = [ x  0  D  0  0 ]
+* [F_0                                    ]         [  F_i~   0  0  F_i K11_i FT_i  F_i K11_i GT_i ]   [ X  0  0  ?  ? ]
+* [G_0                         \Sigma_N+1 ]         [  G_i~   0  0  G_i K11_i FT_i  G_i K11_i GT_i ]   [ X  0  0  ?  ? ]
+*
+* Taking a closer look at FT_i~ and GT_i~ we can further see that for variables which only appear in A_0/C_0/F_0/G_0, splitting
+*
+* A_0 = [A_00 A_0], F_0 = [F_00 F_0], C_0 = [C_00 C0], G_0 = [G_00 G_0]
+*
+* with the 00 part containing the 0-links and the 0 part (slightly ambiguous) the rest of the linking variables, we have
+*
+* F_0 + sum_i F_i~ = [F_0 F_00] + sum_i F_i K11_i R_i + F_i K12_i A_i + F_i K21_i C_i = [F_0 F_00] + sum_i F_i K11_i [R_i  0] + F_i K12_i [A_i  0] + F_i K21_i [C_i  0]
+*                  = [F_0 F_00] + sum_i F_i [K11_i R_i  0] + F_i [K12_i A_i  0] + F_i [K21_i C_i  0] = [F0 + sum_i F_i K11_i R_i + F_i K12_i A_i + F_i K21_i C_i  F_00]
+*
+* where X is a dense matrix, x a sparse matrix, D a diagonal matrix and ? the matrices associated with the 2 link structure exploitation.
+* Using \Sigma_0 we can additionally eliminate the C_0 block and arrive at the final system.
+*/
 std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::createSchurCompSymbSparseUpper() const {
    assert(!children.empty());
    const int nx0 = getLocalnx();
@@ -663,58 +728,63 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::createSchurCompSymbSp
 
    assert(nx0NonZero >= 0);
 
-   // dense square block, B_0^T, and dense border blocks
-   for (int i = 0; i < nx0NonZero; ++i) {
-      // get B_0^T (resp. A_0^T)
-      const SparseMatrix& Btrans = getLocalB().getTranspose();
-      const int* startRowBtrans = Btrans.krowM();
-      const int* colidxBtrans = Btrans.jcolM();
+   /* [ Q + Xsym_i  AT_0  FT_0 + FT_i~  GT_0 + GT_i~ ]
+    * [ Q + Xsym_i  AT_0      FT_00          GT_00   ]
+    *
+    * dense square block, B_0^T, and dense border blocks
+    *
+    * This is split into 0link vars (linking variables not appearing in any A_i/C_i blocks other than A_0) and other linking variables.
+    */
 
+   /* get B_0^T (resp. A_0^T) */
+   const int* startRowBtrans = (my0 > 0) ? getLocalB().getTranspose().krowM() : nullptr;
+   const int* colidxBtrans = (my0 > 0) ? getLocalB().getTranspose().jcolM() : nullptr;
+
+   /* [ Q + Xsym_i  AT_0  FT_0 + FT_i~  GT_0 + GT_i~ ] */
+   for (int i = 0; i < nx0NonZero; ++i) {
       const int blength = my0 > 0 ? startRowBtrans[i + 1] - startRowBtrans[i] : 0;
       assert(blength >= 0);
 
       krowM[i + 1] = krowM[i] + (nx0 - i) + blength + myl + mzl;
 
-      /* dense square block */
+      /* dense square block Q + Xsym_i */
       appendRowDense(i, nx0, nnzcount, jcolM);
 
-      /* B0^T */
+      /* B0^T/A0^T */
       if (my0 > 0) {
+         assert(startRowBtrans != NULL);
          appendRowSparse(startRowBtrans[i], startRowBtrans[i + 1], nx0, colidxBtrans, nnzcount, jcolM);
       }
 
-      /* dense sum X1^T Fi^T and X1^T Gi^T */
+      /* dense sum FT_0 + FT_i~ and GT_0 + GT_i~ */
       appendRowDense(nx0 + my0, nx0 + my0 + myl + mzl, nnzcount, jcolM);
 
       assert(nnzcount == krowM[i + 1]);
    }
 
-   // dense square block from 0LinkVars and rest of B_0^T, F_0^T, G_0^T
+   /* 0link part [ Q + Xsym_i  AT_0      FT_00          GT_00   ] */
+   const int* startRowFtrans = (myl > 0) ? getLocalF().getTranspose().krowM() : nullptr;
+   const int* colidxFtrans = (myl > 0) ? getLocalF().getTranspose().jcolM() : nullptr;
+
+   const int* startRowGtrans = (mzl > 0) ? getLocalG().getTranspose().krowM() : nullptr;
+   const int* colidxGtrans = (mzl > 0) ? getLocalG().getTranspose().jcolM() : nullptr;
+
    for (int i = nx0NonZero; i < nx0; ++i) {
       appendRowDense(i, nx0, nnzcount, jcolM);
 
+      /* B0^T/A0^T */
       if (my0 > 0) {
-         // get B_0^T (resp. A_0^T)
-         const SparseMatrix& Btrans = getLocalB().getTranspose();
-         const int* startRowBtrans = Btrans.krowM();
-         const int* colidxBtrans = Btrans.jcolM();
-
+         assert(startRowBtrans != NULL);
          appendRowSparse(startRowBtrans[i], startRowBtrans[i + 1], nx0, colidxBtrans, nnzcount, jcolM);
       }
 
       if (myl > 0) {
-         const SparseMatrix& Ft = getLocalF().getTranspose();
-         const int* startRowFtrans = Ft.krowM();
-         const int* colidxFtrans = Ft.jcolM();
-
+         assert(startRowFtrans != NULL);
          appendRowSparse(startRowFtrans[i], startRowFtrans[i + 1], nx0 + my0, colidxFtrans, nnzcount, jcolM);
       }
 
       if (mzl > 0) {
-         const SparseMatrix& Gt = getLocalG().getTranspose();
-         const int* startRowGtrans = Gt.krowM();
-         const int* colidxGtrans = Gt.jcolM();
-
+         assert(startRowGtrans != NULL);
          appendRowSparse(startRowGtrans[i], startRowGtrans[i + 1], nx0 + my0 + myl, colidxGtrans, nnzcount, jcolM);
       }
 
@@ -2248,7 +2318,7 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  * - SUM_i [ Fi X1i   0     Fi K11i FiT  Fi K11i GiT ]     [ F0   0    0    0   ]   [  x   0    x    x ]
  *         [ Gi X1i   0     Gi K11i FiT  Gi K11i GiT ]     [ G0   0    0  OmN+1 ]   [  x   0    x    x ]
  *
- * additionally we detect n0linkVars - Varaibles only appearing in one linking constraint block (dual to the A0/B0 block).
+ * additionally we detect n0linkVars - Variables only appearing in one linking constraint block (dual to the A0/B0 block).
  * These will not get dense since no one adds to them - we add them separately with their correct number of non-zeros:
  *
  *                                                                                                   nx  my0  myl-myl00 mzl-mzl00 myl00 mzl00
@@ -2286,7 +2356,7 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  * SUM_i [ Fi X1i  Fi K11i FiT  Fi K11i GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
  *       [ Gi X1i  Gi K11i FiT  Gi K11i GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
  *
- *       and even more structure can be exploited : define n0LinkVars variables that do only appear in the A_0(B_0) / C_0(D_0) block and in non of
+ *       and even more structure can be exploited : define n0LinkVars variables that do only appear in the A_0(B_0) / C_0(D_0) block and in none of
  *       the other A_i, C_i
  *
  *       X1i = K11iRi + K12i Ai + K13i Ci
