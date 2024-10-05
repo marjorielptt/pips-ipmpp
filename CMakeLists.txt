@@ -2,9 +2,9 @@ if (POLICY CMP0048)
    cmake_policy(SET CMP0048 NEW)
 endif (POLICY CMP0048)
 
-project(PIPSIPMpp VERSION 0.0 LANGUAGES CXX C)
-
 cmake_minimum_required(VERSION 3.10.2)
+
+project(PIPSIPMpp VERSION 0.0 LANGUAGES CXX C)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules")
 
@@ -26,7 +26,7 @@ include_directories(SYSTEM ${MPI_CXX_INCLUDE_DIRS})
 
 # WATCH OUT : these iwll be added to all executables - also the GAMS part - this might or might not lead to many warnings
 # add gmspips/pips specific WARNINGS via target_compile_options in PIPS-IPM/CMakeLists.txt
- 
+
 ### TODO : introduce Wextra/pedantic -Wconversion -Wno-zero-as-null-pointer-const maybe
 #add_compile_options( -Wall -Wno-long-long -Wnon-virtual-dtor -Woverloaded-virtual )
 set(c_flags -Wall -g -Wno-long-long -fPIC)
@@ -99,7 +99,7 @@ else(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
    message( FATAL_ERROR "Operating system not supported")
 endif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 
-## required packages 
+## required packages
 #find_library(GFORTRAN_LIBRARY NAMES gfortran REQUIRED)
 set(GFORTRAN_LIBRARY "-lgfortran")
 
@@ -223,7 +223,7 @@ find_library(MA57_LIBRARY libma57.a PATHS ${MA57_DIR}/lib)
 
 if(MA57_LIBRARY)
    find_library(METIS_4_LIBRARY NAME libmetis.a HINTS ${METIS_DIR}/src PATHS ${METIS_DIR})
-    
+
    if(NOT METIS_4_LIBRARY)
       message(STATUS "Found MA57 but did not find METIS 4 which is required - will not use MA57")
       set(HAVE_MA57 FALSE)
@@ -258,7 +258,7 @@ if(DEFINED ENV{PARMETIS_DIR})
 else(DEFINED ENV{PARMETIS_DIR})
    set(PARMETIS_DIR ${SHARED_DIR}/METIS)
 endif(DEFINED ENV{PARMETIS_DIR})
-     
+
 find_library(MUMPS_D_LIBRARY libdmumps.so PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
 find_library(MUMPS_COMMON_LIBRARY libmumps_common.so PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
 find_library(MUMPS_PORD_LIBRARY libpord.so PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
@@ -266,7 +266,7 @@ find_library(MUMPS_PORD_LIBRARY libpord.so PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PAT
 find_path(MUMPS_INCLUDE_DIR NAME dmumps_c.h HINTS ${MUMPS_DIR}/include NO_DEFAULT_PATH)
 
 if( MUMPS_D_LIBRARY AND MUMPS_COMMON_LIBRARY AND MUMPS_PORD_LIBRARY AND MUMPS_INCLUDE_DIR )
-   
+
    find_library(PARMETIS_LIBRARY NAME libparmetis.a HINTS ${PARMETIS_DIR}/lib PATHS ${PARMETIS_DIR}/lib)
    find_library(METIS_5_LIBRARY NAME libmetis.a HINTS ${PARMETIS_DIR}/lib PATHS ${PARMETIS_DIR}/lib)
    if(NOT SCALAPACK_LIBRARIES)
@@ -274,12 +274,12 @@ if( MUMPS_D_LIBRARY AND MUMPS_COMMON_LIBRARY AND MUMPS_PORD_LIBRARY AND MUMPS_IN
       find_library(SCALAPACK_OMPI_LIBRARY NAMES scalapack-openmpi)
       set(SCALAPACK_LIBRARIES ${SCALAPACK_OMPI_LIBRARY})
    endif(NOT SCALAPACK_LIBRARIES)
-   
+
    if( NOT MUMPS_FORT_LIB )
       MESSAGE(STATUS "MUMPS_FORT_LIB not set for linking the Fortran MPI interface library required by MUMPS. Try using OpenMPI Fortran interface -lmpi_mpifh")
       find_library(MUMPS_FORT_LIB mpi_mpifh)
    endif(NOT MUMPS_FORT_LIB)
-   
+
    if( NOT PARMETIS_LIBRARY OR NOT METIS_5_LIBRARY OR NOT SCALAPACK_LIBRARIES OR NOT MUMPS_FORT_LIB )
       message(STATUS "Found MUMPS but did not find METIS 5 and or PARMETIS or SCALAPACK or MUMPS_FORT_LIB which are required - will not use MUMPS")
       set(HAVE_MUMPS FALSE)
@@ -309,7 +309,7 @@ endif( FALSE )
 ########################################
 # MKL_PARDISO Solver
 ########################################
-if( WITH_MKL_PARDISO ) 
+if( WITH_MKL_PARDISO )
    message(STATUS "Looking for MKL_PARDISO")
 
    if( IS_DIRECTORY $ENV{MKLROOT} )
@@ -317,7 +317,7 @@ if( WITH_MKL_PARDISO )
       find_library(MKL_CORE_LIBRARY NAME libmkl_core.a HINTS $ENV{MKLROOT}/lib/intel64)
       find_library(MKL_SEQUENTIAL_LIBRARY NAME libmkl_sequential.a HINTS $ENV{MKLROOT}/lib/intel64)
       find_path(MKL_INCLUDE_DIR $ENV{MKLROOT}/include)
-      
+
       if( !MKL_INTEL_LP64_LIBRARY OR !MKL_CORE_LIBRARY OR !MKL_SEQUENTIAL_LIBRARY OR !MKL_INCLUDE_DIR )
          message(STATUS "Did not find MKL_PARDISO" )
          set( HAVE_MKL_PARDISO FALSE )
@@ -365,7 +365,7 @@ else( NOT WITH_MKL_PARDISO )
    message(STATUS "NOT looking for Schenk PARDISO")
    set(HAVE_PARDISO FALSE)
 endif( NOT WITH_MKL_PARDISO )
-   
+
 
 ########################################
 # print solvers found or abort if none
@@ -382,7 +382,7 @@ endif( HAVE_MA27 )
 
 if( HAVE_MA57 )
    add_definitions( -DWITH_MA57 )
-endif( HAVE_MA57 ) 
+endif( HAVE_MA57 )
 
 if( HAVE_MUMPS )
    add_definitions( -DWITH_MUMPS )
@@ -408,7 +408,7 @@ if(WITH_MAKETEST)
 
    include(GoogleTest)
    add_subdirectory(PIPS-IPM/Test/)
-   
+
    #add_test(NAME PIPS-IPM-linkingConsTest COMMAND sh ${PROJECT_SOURCE_DIR}/PIPS-IPM/Test/pipsipmLinkConsTest.sh $<TARGET_FILE:pipsipmCallbackExample> )
 endif(WITH_MAKETEST)
 
@@ -428,4 +428,3 @@ get_property(inc_dirs DIRECTORY PROPERTY INCLUDE_DIRECTORIES)
 message(STATUS "${inc_dirs}")
 get_property(link_dirs DIRECTORY PROPERTY LINK_DIRECTORIES)
 message(STATUS "${link_dirs}")
-
