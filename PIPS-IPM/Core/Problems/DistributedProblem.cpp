@@ -671,7 +671,7 @@ std::vector<int> DistributedProblem::get2LinkLengthsVec(const std::vector<int>& 
 * [F_i           ] [K31 R + K32 A + K33 C  0  0  K31 FT  K31 GT]   [  F~   0  0  F K11 FT  F K11 GT ]
 * [G_i           ]                                                 [  G~   0  0  G K11 FT  G K11 GT ]
 *
-* with Xsym_i = RT K11 R + RT K12 A + RT K12 C + AT K21 R + AT K22 A + AT K23 C + CT K31 R + CT K32 A + CT K33 A.
+* with Xsym_i = RT K11 R + RT K12 A + RT K13 C + AT K21 R + AT K22 A + AT K23 C + CT K31 R + CT K32 A + CT K33 A.
 *          F~ = F K11 R + F K12 A + F K21 C
 *          G~ = G K11 R + G K12 A + G K21 C
 *
@@ -683,17 +683,47 @@ std::vector<int> DistributedProblem::get2LinkLengthsVec(const std::vector<int>& 
 * [F_0                                    ]         [  F_i~   0  0  F_i K11_i FT_i  F_i K11_i GT_i ]   [ X  0  0  ?  ? ]
 * [G_0                         \Sigma_N+1 ]         [  G_i~   0  0  G_i K11_i FT_i  G_i K11_i GT_i ]   [ X  0  0  ?  ? ]
 *
+* where X is a dense matrix, x a sparse matrix, D a diagonal matrix and ? the matrices associated with the 2 link structure exploitation.
 * Taking a closer look at FT_i~ and GT_i~ we can further see that for variables which only appear in A_0/C_0/F_0/G_0, splitting
 *
-* A_0 = [A_00 A_0], F_0 = [F_00 F_0], C_0 = [C_00 C0], G_0 = [G_00 G_0]
+* R_0 = [R_0 R_00], A_0 = [A_0 A_00], F_0 = [F_0 F_00], C_0 = [C_0 C_00], G_0 = [G_0 G_00]
+* R_i = [R_i   0 ], A_i = [A_i  0  ], F_i = [F_i   0 ], C_i = [C_i   0 ], G_i = [G_i   0 ]
 *
 * with the 00 part containing the 0-links and the 0 part (slightly ambiguous) the rest of the linking variables, we have
 *
-* F_0 + sum_i F_i~ = [F_0 F_00] + sum_i F_i K11_i R_i + F_i K12_i A_i + F_i K21_i C_i = [F_0 F_00] + sum_i F_i K11_i [R_i  0] + F_i K12_i [A_i  0] + F_i K21_i [C_i  0]
-*                  = [F_0 F_00] + sum_i F_i [K11_i R_i  0] + F_i [K12_i A_i  0] + F_i [K21_i C_i  0] = [F0 + sum_i F_i K11_i R_i + F_i K12_i A_i + F_i K21_i C_i  F_00]
+* F_0 + sum_i F_i~ = [F_0 F_00] + sum_i F_i K11_i R_i + F_i K12_i A_i + F_i K21_i C_i
+*                  = [F_0 F_00] + sum_i [F_i  0] K11_i [R_i  0] + [F_i  0] K12_i [A_i  0] + [F_i  0] K21_i [C_i  0]
+*                  = [F_0 F_00] + sum_i [F_i  0] [K11_i R_i  0] + [F_i  0] [K12_i A_i  0] + [F_i  0] [K21_i C_i  0]
+*                  = [F0 + sum_i F_i K11_i R_i + F_i K12_i A_i + F_i K21_i C_i  F_00]
 *
-* where X is a dense matrix, x a sparse matrix, D a diagonal matrix and ? the matrices associated with the 2 link structure exploitation.
+*
+* and
+*
+* Xsym_i = RT K11 R + RT K12 A + RT K13 C + AT K21 R + AT K22 A + AT K23 C + CT K31 R + CT K32 A + CT K33 A
+*        = [RT] K11 [R 0] + [RT] K12 [A 0] + [RT] K13 [C 0] + [AT] K21 [R 0] + [AT] K22 [A 0] + [AT] K23 [C 0] + [CT] K31 [R 0] + [CT] K32 [A 0] + [CT] K33 [C 0]
+*          [ 0]             [ 0]             [ 0]             [ 0]             [ 0]             [ 0]             [ 0]             [ 0]             [ 0]
+*
+*        = [Xsym_i 0]
+*          [  0    0]
+*
+* We get with exploiting the 0link structure
+*
+* [ Q_0   0    AT_0    CT_0     FT_0     GT_0    ]         [ Xsym_i    0   0  0       FT_i~            GT_i~     ]   [ X  0  x  x  X  X ]
+* [  0  Q_00  AT_00   CT_00    FT_00    GT_00    ]         [  0      Q_00  0  0        0                0        ]   [ 0  D  x  x  x  x ]
+* [ A_0 A_00                                     ]         [  0        0   0  0        0                0        ]   [ x  x  0  0  0  0 ]
+* [ C_0 C_00         \Sigma_0                    ] + sum_i [  0        0   0  0        0                0        ] = [ x  x  0  D  0  0 ]
+* [ F_0 F_00                                     ]         [  F_i~     0   0  0  F_i K11_i FT_i   F_i K11_i GT_i ]   [ X  x  0  0  ?  ? ]
+* [ G_0 G_00                          \Sigma_N+1 ]         [  G_i~     0   0  0  G_i K11_i FT_i   G_i K11_i GT_i ]   [ X  x  0  0  ?  ? ]
+*
+*
 * Using \Sigma_0 we can additionally eliminate the C_0 block and arrive at the final system.
+*
+* [C_0 C_00] [ x_0] + \Sigma_0 x_3 = b_3
+*            [x_00]
+*
+* x_3 = \Sigma_0^-1 (b_3 - [C_0 C_00] [ x_0])
+*                                     [x_00]
+*
 */
 std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::createSchurCompSymbSparseUpper() const {
    assert(!children.empty());
