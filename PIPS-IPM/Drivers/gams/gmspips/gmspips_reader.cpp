@@ -26,7 +26,6 @@ extern "C" {
 static int gms_rank{0};
 static bool allGDX{false};
 static char fileName[MAX_PATH_LENGHT];
-static char GDXDirectory[MAX_PATH_LENGHT];
 static int numBlocks = 0; // TODO make size_t?
 FILE* fLog;
 
@@ -41,10 +40,10 @@ FILE* fLog;
          char fname[MAX_PATH_LENGHT];                                                \
          int r = snprintf(fname, MAX_PATH_LENGHT, "%s%d.gdx", fileName, blk);        \
          if( r < 0 )  abort();                                                       \
-         rc = readBlock(numBlocks,blk,0,1,fname,&GDXDirectory[0],blocks[blk]);       \
+         rc = readBlock(numBlocks,blk,0,1,fname,blocks[blk]);       \
       }                                                                              \
       else                                                                           \
-         rc = readBlock(numBlocks,blk,0,1,fileName,&GDXDirectory[0],blocks[blk]);    \
+         rc = readBlock(numBlocks,blk,0,1,fileName,blocks[blk]);    \
       if (rc) {fprintf(fLog,"Block %d read on gms_rank %d failed rc=%d\n", blk, gms_rank, rc); return rc;} \
    }
 
@@ -173,8 +172,8 @@ int fmatQ(void* user_data, int id, int* krowM, int*, double*) {
 } /* extern C */
 
 
-gmspips_reader::gmspips_reader(std::string path_to_problem_, std::string path_to_gams_, size_t n_blocks_) :
-   pips_reader(std::move(path_to_problem_), n_blocks_), path_to_gams{std::move(path_to_gams_)} {
+gmspips_reader::gmspips_reader(std::string path_to_problem_, size_t n_blocks_) :
+   pips_reader(std::move(path_to_problem_), n_blocks_) {
    initGMSPIPSIO();
 
    blocks.resize(n_blocks);
@@ -187,10 +186,6 @@ gmspips_reader::gmspips_reader(std::string path_to_problem_, std::string path_to
 
    assert(path_to_problem.size() < MAX_PATH_LENGHT);
    strcpy(fileName, path_to_problem.c_str());
-
-   assert(path_to_gams.size() < MAX_PATH_LENGHT);
-   strcpy(GDXDirectory, path_to_gams.c_str());
-
 
    const std::string log_file = log_reading ? "log%d.txt" + gms_rank : "/dev/null";
    fLog = fopen(log_file.c_str(), "w+");
@@ -282,7 +277,7 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
    if (PIPS_MPIgetRank() == 0) {
       const int rc = writeSolution(file_name.c_str(), primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(),
          objective, primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(),
-         dualSolIneqVec.data(), path_to_gams.c_str());
+         dualSolIneqVec.data());
 
       if (0 == rc)
          std::cout << "Solution written to " << file_name << "_sol.gdx\n";

@@ -17,7 +17,7 @@
 
 class gmspips_reader : pips_reader {
 public:
-   gmspips_reader(std::string path_to_problem, std::string path_to_gams, size_t n_blocks);
+   gmspips_reader(std::string path_to_problem, size_t n_blocks);
    ~gmspips_reader() override;
 
    std::unique_ptr<DistributedInputTree> read_problem() override;
@@ -25,7 +25,6 @@ public:
 
 protected:
    std::vector<GMSPIPSBlockData_t*> blocks;
-   const std::string path_to_gams;
    bool log_reading{false};
 };
 

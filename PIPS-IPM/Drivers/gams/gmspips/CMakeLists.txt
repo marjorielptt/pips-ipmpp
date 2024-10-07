@@ -1,77 +1,44 @@
 
-set(GAMSDIR ..)
 set(GDXDIR ../../../../ThirdPartyLibs/gdx)
 
-if (BUILD_GDX_SOURCE)
-    add_library(statgdx
-            # P3 runtime library
-            ${GDXDIR}/src/rtl/dtoaLoc.h
-            ${GDXDIR}/src/rtl/dtoaLoc.c
-            ${GDXDIR}/src/rtl/p3io.h
-            ${GDXDIR}/src/rtl/p3io.cpp
-            ${GDXDIR}/src/rtl/p3utils.h
-            ${GDXDIR}/src/rtl/p3utils.cpp
-            ${GDXDIR}/src/rtl/sysutils_p3.h
-            ${GDXDIR}/src/rtl/sysutils_p3.cpp
-            ${GDXDIR}/src/rtl/p3platform.h
-            ${GDXDIR}/src/rtl/p3platform.cpp
-            ${GDXDIR}/src/rtl/math_p3.h
-            ${GDXDIR}/src/rtl/math_p3.cpp
+add_library(gdx
+    # P3 runtime library
+    ${GDXDIR}/src/rtl/dtoaLoc.h
+    ${GDXDIR}/src/rtl/dtoaLoc.c
+    ${GDXDIR}/src/rtl/p3io.h
+    ${GDXDIR}/src/rtl/p3io.cpp
+    ${GDXDIR}/src/rtl/p3utils.h
+    ${GDXDIR}/src/rtl/p3utils.cpp
+    ${GDXDIR}/src/rtl/sysutils_p3.h
+    ${GDXDIR}/src/rtl/sysutils_p3.cpp
+    ${GDXDIR}/src/rtl/p3platform.h
+    ${GDXDIR}/src/rtl/p3platform.cpp
+    ${GDXDIR}/src/rtl/math_p3.h
+    ${GDXDIR}/src/rtl/math_p3.cpp
 
-            # gdlib essential units
-            ${GDXDIR}/src/gdlib/gmsstrm.cpp
-            ${GDXDIR}/src/gdlib/gmsstrm.h
-            ${GDXDIR}/src/gdlib/utils.h
-            ${GDXDIR}/src/gdlib/utils.cpp
-            ${GDXDIR}/src/gdlib/strutilx.h
-            ${GDXDIR}/src/gdlib/strutilx.cpp
+    # gdlib essential units
+    ${GDXDIR}/src/gdlib/gmsstrm.cpp
+    ${GDXDIR}/src/gdlib/gmsstrm.h
+    ${GDXDIR}/src/gdlib/utils.h
+    ${GDXDIR}/src/gdlib/utils.cpp
+    ${GDXDIR}/src/gdlib/strutilx.h
+    ${GDXDIR}/src/gdlib/strutilx.cpp
 
-            # GDX specific units
-            ${GDXDIR}/src/gxfile.h
-            ${GDXDIR}/src/gxfile.cpp
-            ${GDXDIR}/src/gdx.h
-    )
+    # GDX specific units
+    ${GDXDIR}/src/gxfile.h
+    ${GDXDIR}/src/gxfile.cpp
+    ${GDXDIR}/src/gdx.h
+)
 
-    target_include_directories(statgdx
-            PRIVATE ${GDXDIR}/src ${GDXDIR}/generated
-            )
-    target_link_libraries(statgdx
-            PRIVATE ZLIB::ZLIB
-            )
+target_include_directories(gdx PRIVATE ${GDXDIR}/src ${GDXDIR}/generated)
 
-    add_library(gmspipsio gmspipsio.C)
+target_link_libraries(gdx PRIVATE ZLIB::ZLIB)
 
-    target_link_libraries(gmspipsio
-            PRIVATE statgdx
-            )
-    target_compile_definitions(gmspipsio
-            PRIVATE GDXSOURCE
-            )
-    target_include_directories(gmspipsio
-            PUBLIC ${GDXDIR}/src ${GDXDIR}/generated
-            )
-else (BUILD_GDX_SOURCE)
-    add_library(gmspipsio
-            gmspipsio.C
-            ${GAMSDIR}/apifiles/C/api/gmomcc.c
-            ${GAMSDIR}/apifiles/C/api/gevmcc.c
-            ${GAMSDIR}/apifiles/C/api/gdxcc.c
-            )
-    # GDX not threadsafe, but then without dependency on pthread
-    target_compile_definitions(gmspipsio
-            PRIVATE GC_NO_MUTEX
-            )
-    target_include_directories(gmspipsio
-            PUBLIC ${GAMSDIR}/apifiles/C/api/
-            )
-    target_link_libraries(gmspipsio
-            PRIVATE ${DL_LIBRARY}
-            )
-endif (BUILD_GDX_SOURCE)
+add_library(gmspipsio gmspipsio.C)
 
-target_include_directories(gmspipsio
-        PUBLIC .
-        )
+target_link_libraries(gmspipsio PRIVATE gdx)
+
+target_include_directories(gmspipsio PUBLIC ${GDXDIR}/src ${GDXDIR}/generated .)
 
 ########### gmpipsreader ###########
 add_library(gmspips_read_write gmspips_reader.cpp)
