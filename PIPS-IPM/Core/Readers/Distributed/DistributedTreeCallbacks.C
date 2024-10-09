@@ -832,7 +832,7 @@ DistributedTreeCallbacks::getMapChildrenToNthRootSubTrees(int& take_nth_root, st
    {
       assert(n_subroots > 0);
 
-      std::cout << "You have chosen to overwrite the default hierarchical sub-root detection!\nThis is potentially harmful and might lead to deadlocks or crashes. This feature is little tested and should only be used when you are sure what you are doing.\nIdeally, the amonut of processes " << n_procs << "is a multiple of the chosen sub-roots " << n_subroots << " which " << ((n_procs % n_subroots) == 0 ? "it is !" : "it is not! This might imbalance the tree.") << std::endl;
+      std::cout << "You have chosen to overwrite the default hierarchical sub-root detection!\nThis is potentially harmful and might lead to deadlocks or crashes. This feature is little tested and should only be used when you are sure what you are doing.\nIdeally, the amount of processes " << n_procs << " is a multiple of the chosen sub-roots " << n_subroots << " which " << ((n_procs % n_subroots) == 0 ? "it is!" : "it is not! This might imbalance the tree.") << std::endl;
 
       n_new_roots = static_cast<unsigned int>(n_subroots);
    }
