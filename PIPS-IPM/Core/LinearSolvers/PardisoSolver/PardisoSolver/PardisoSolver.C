@@ -22,7 +22,7 @@ PardisoSolver::PardisoSolver(const SparseSymmetricMatrix& sgm) : Msys{&sgm}, n{s
    msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
 }
 
-PardisoSolver::PardisoSolver(const DenseSymmetricMatrix& m) : Mdsys{&m}, n{static_cast<int>(Mdsys->size())}, verbose(verbose) {
+PardisoSolver::PardisoSolver(const DenseSymmetricMatrix& m) : Mdsys{&m}, n{static_cast<int>(Mdsys->size())} {
    assert(m.size() < std::numeric_limits<int>::max());
    nvec = new double[n];
 
