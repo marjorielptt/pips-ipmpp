@@ -1,5 +1,6 @@
 #include <AbstractOptions.h>
 #include "PIPSIPMppSolver.hpp"
+#include "PIPSIPMppOptions.h"
 #include "Variables.h"
 #include "Residuals.h"
 #include "AbstractLinearSystem.h"
@@ -10,20 +11,43 @@ int gLackOfAccuracy = 0;
 extern int print_level;
 
 PIPSIPMppSolver::PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, InteriorPointMethodType interior_point_method_type, const Scaler* scaler)
-: Solver(factory, problem), scaler(scaler), max_iterations(300), dnorm(problem.datanorm()), dnorm_orig(scaler ? scaler->getDnormOrig() : dnorm),
+: Solver(factory, problem), scaler(scaler), max_iterations(pipsipmpp_options::get_int_parameter("IPM_MAX_ITER")),
+      timelimit(pipsipmpp_options::get_double_parameter("IPM_TIMELIMIT")), dnorm(problem.datanorm()), dnorm_orig(scaler ? scaler->getDnormOrig() : dnorm),
       filter_line_search(factory, problem, dnorm, interior_point_method_type, scaler),
-      // allocate space to track the sequence problem_formulation complementarity gaps, residual norms, and merit functions.
-      mu_history(max_iterations), residual_norm_history(max_iterations), phi_history(max_iterations), phi_min_history(max_iterations)
+      print_timestamp(pipsipmpp_options::get_bool_parameter("IP_PRINT_TIMESTAMP"))
 {
-   if (abstract_options::get_bool_parameter("IP_PRINT_TIMESTAMP")) {
-      print_timestamp = true;
-      start_time = MPI_Wtime();
+   if (max_iterations < 0)
+   {
+      std::cout << "IPM_MAX_ITER was set to illegal value (< 0): " << max_iterations << "; resetting to default (300).\n";
+      max_iterations = 300;
    }
+
+   // allocate space to track the sequence problem_formulation complementarity gaps, residual norms, and merit functions.
+   mu_history.resize(max_iterations);
+   residual_norm_history.resize(max_iterations);
+   phi_history.resize(max_iterations);
+   phi_min_history.resize(max_iterations);
+
+   start_time = MPI_Wtime();
 
    if (abstract_options::get_bool_parameter("IP_ACCURACY_REDUCED")) {
       artol = 1.e-3;
       mutol = 1.e-5;
    }
+}
+
+bool PIPSIPMppSolver::should_terminate(TerminationStatus& status) const
+{
+   if (iteration >= max_iterations - 1)
+      status = TerminationStatus::MAX_ITS_EXCEEDED;
+
+   if (timelimit > 0.0 && (MPI_Wtime() - start_time > timelimit))
+      status = TerminationStatus::TIMELIMIT;
+
+   if (status != TerminationStatus::NOT_FINISHED)
+      return true;
+   else
+      return false;
 }
 
 TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, Residuals& residuals) {
@@ -41,41 +65,33 @@ TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, R
    this->solve_linear_system(iterate, problem, residuals, *step, *linear_system);
    this->factory.iterate_ended();
 
-   TerminationStatus status;
-   bool termination = false;
+   TerminationStatus status = TerminationStatus::NOT_FINISHED;
    this->iteration = 0;
-   while (!termination) {
-      if (iteration >= max_iterations - 1) {
-         status = TerminationStatus::MAX_ITS_EXCEEDED;
-         termination = true;
+   while (!should_terminate(status)) {
+      residuals.evaluate(problem, iterate);
+      const double mu = iterate.mu();
+      assert(!PIPSisZero(mu));
+
+      if (this->verbose) {
+         iterate.print_norms();
+      }
+
+      // termination test
+      const auto [duality_gap, residual_norm] = this->compute_unscaled_gap_and_residual_norm(problem, residuals);
+      this->update_history(duality_gap, residual_norm, this->iteration, mu);
+      status = this->compute_status(duality_gap, residual_norm, this->iteration, mu);
+
+      if (status == TerminationStatus::NOT_FINISHED) {
+         this->factory.iterate_started();
+         // generate a predictor step and perform a line search along it
+         this->filter_line_search.compute_acceptable_iterate(problem, iterate, residuals, *step, *linear_system, this->iteration);
+         this->factory.iterate_ended();
+         this->iteration++;
       }
       else {
          residuals.evaluate(problem, iterate);
-         const double mu = iterate.mu();
-         assert(!PIPSisZero(mu));
-
-         if (this->verbose) {
-            iterate.print_norms();
-         }
-
-         // termination test
-         const auto [duality_gap, residual_norm] = this->compute_unscaled_gap_and_residual_norm(problem, residuals);
-         this->update_history(duality_gap, residual_norm, this->iteration, mu);
-         status = this->compute_status(duality_gap, residual_norm, this->iteration, mu);
-
-         if (status == TerminationStatus::NOT_FINISHED) {
-            this->factory.iterate_started();
-            // generate a predictor step and perform a line search along it
-            this->filter_line_search.compute_acceptable_iterate(problem, iterate, residuals, *step, *linear_system, this->iteration);
-            this->factory.iterate_ended();
-            this->iteration++;
-         }
-         else {
-            termination = true;
-            residuals.evaluate(problem, iterate);
-            if (print_level >= 10) {
-               this->filter_line_search.print_statistics(problem, iterate, residuals, this->iteration, iterate.mu(), status, 1);
-            }
+         if (print_level >= 10) {
+            this->filter_line_search.print_statistics(problem, iterate, residuals, this->iteration, iterate.mu(), status, 1);
          }
       }
    }
