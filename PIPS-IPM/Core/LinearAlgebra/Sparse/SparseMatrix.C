@@ -790,6 +790,21 @@ void SparseMatrix::clear_matrix() {
    mStorageDynamic->clear_matrix();
 }
 
+int SparseMatrix::append_matrix_row(const std::vector<double>& values, const std::vector<int>& indices)
+{
+   assert(hasDynamicStorage());
+   assert(values.size() == indices.size());
+   // assert(!hasTransposed());
+
+   // TODO: deal with transposed.
+   if (values.size() == 0)
+      return -1;
+
+   mStorageDynamic->appendRow(values, indices);
+
+   return n_rows() - 1;
+}
+
 void SparseMatrix::append_matrix_rows(const SparseMatrix& other) {
    assert(hasDynamicStorage());
    assert(other.hasDynamicStorage());

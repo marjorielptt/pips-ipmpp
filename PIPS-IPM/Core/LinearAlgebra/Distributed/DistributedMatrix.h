@@ -234,7 +234,7 @@ protected:
 
 
 /**
- * Dummy Class 
+ * Dummy Class
  */
 
 class StochGenDummyMatrix : public DistributedMatrix {

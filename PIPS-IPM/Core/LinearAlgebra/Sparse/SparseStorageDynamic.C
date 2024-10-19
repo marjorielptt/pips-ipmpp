@@ -629,27 +629,10 @@ void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<int>
    }
 }
 
-void SparseStorageDynamic::appendRow(const SparseStorageDynamic& storage, int row) {
-   assert(storage.n_columns() <= n);
-   if (m_len == 0) {
-      rowptr[0].start = rowptr[0].end = 0;
-   }
-
-   /* extract nonzero entries from row */
-   std::vector<double> val;
-   std::vector<int> idx;
-   const int length_row_in_storage = storage.getRowPtr(row).end - storage.getRowPtr(row).start;
-
-   // todo: theoretically this copying is not necessary..
-   val.reserve(length_row_in_storage);
-   idx.reserve(length_row_in_storage);
-
-   for (int i = storage.getRowPtr(row).start; i < storage.getRowPtr(row).end; ++i) {
-      if (!PIPSisZero(storage.getMat(i))) {
-         val.push_back(storage.getMat(i));
-         idx.push_back(storage.getJcolM(i));
-      }
-   }
+void SparseStorageDynamic::appendRow(const std::vector<double>& values, const std::vector<int>& indices) {
+   assert(values.size() == indices.size());
+   assert_if_then(values.size() > 0, *std::min_element(indices.begin(), indices.end()) >= 0);
+   assert_if_then(values.size() > 0, *std::max_element(indices.begin(), indices.end()) < n);
 
    /* try to add a new row to the storage and extend the row ptr if necessary */
    if (m == m_len)
@@ -658,7 +641,7 @@ void SparseStorageDynamic::appendRow(const SparseStorageDynamic& storage, int ro
    assert(m_len > m);
 
    /* length of row that should be appended */
-   const int total_length_row = val.size() + int(val.size() * spareRatio);
+   const int total_length_row = values.size() + int(values.size() * spareRatio);
 
    /* check storage space */
    assert(rowptr[m].start == rowptr[m].end);
@@ -666,7 +649,7 @@ void SparseStorageDynamic::appendRow(const SparseStorageDynamic& storage, int ro
 
    bool extended = false;
    while (total_length_row > (len - rowptr[m].start)) {
-      if (((len_free - len * spareRatio) > static_cast<int>(val.size())) && !extended) {
+      if (((len_free - len * spareRatio) > static_cast<int>(values.size())) && !extended) {
          extended = true;
          rebuildSpareStructure();
       }
@@ -676,17 +659,42 @@ void SparseStorageDynamic::appendRow(const SparseStorageDynamic& storage, int ro
    assert(total_length_row <= (len - rowptr[m].start));
 
    // actually insert row
-   std::copy(val.begin(), val.end(), M + rowptr[m].start);
-   std::copy(idx.begin(), idx.end(), jcolM + rowptr[m].start);
+   std::copy(values.begin(), values.end(), M + rowptr[m].start);
+   std::copy(indices.begin(), indices.end(), jcolM + rowptr[m].start);
 
-   rowptr[m].end = rowptr[m].start + val.size();
+   rowptr[m].end = rowptr[m].start + values.size();
    rowptr[m + 1].start = rowptr[m + 1].end = rowptr[m].start + total_length_row;
    ++m;
 
-   len_free -= val.size();
+   len_free -= values.size();
 
    assert(len >= len_free);
    assert(len_free >= 0);
+}
+
+void SparseStorageDynamic::appendRow(const SparseStorageDynamic& storage, int row) {
+   assert(storage.n_columns() <= n);
+   if (m_len == 0) {
+      rowptr[0].start = rowptr[0].end = 0;
+   }
+
+   /* extract nonzero entries from row */
+   std::vector<double> values;
+   std::vector<int> indices;
+   const int length_row_in_storage = storage.getRowPtr(row).end - storage.getRowPtr(row).start;
+
+   // TODO: theoretically this copying is not necessary..
+   values.reserve(length_row_in_storage);
+   indices.reserve(length_row_in_storage);
+
+   for (int i = storage.getRowPtr(row).start; i < storage.getRowPtr(row).end; ++i) {
+      if (!PIPSisZero(storage.getMat(i))) {
+         values.push_back(storage.getMat(i));
+         indices.push_back(storage.getJcolM(i));
+      }
+   }
+
+   appendRow(values, indices);
 }
 
 void SparseStorageDynamic::scaleRow(int row, double factor) {
@@ -1006,4 +1014,3 @@ SparseStorageDynamic::~SparseStorageDynamic() {
 
    SparseStorageDynamic::instances--;
 }
-

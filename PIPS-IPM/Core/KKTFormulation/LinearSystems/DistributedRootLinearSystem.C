@@ -259,7 +259,6 @@ void DistributedRootLinearSystem::factor2() {
       if (is_hierarchy_root || data->isHierarchyInnerRoot())
          std::cout << "done\n\n";
    }
-
 }
 
 /* compute

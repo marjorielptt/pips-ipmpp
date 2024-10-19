@@ -237,6 +237,7 @@ public:
    void freeDynamicStorage();
 
    void clear_matrix();
+   int append_matrix_row(const std::vector<double>& vals, const std::vector<int>& inds);
    void append_matrix_rows(const SparseMatrix& other);
    void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
    void append_empty_columns(int n_columns);

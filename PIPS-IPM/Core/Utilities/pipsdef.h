@@ -29,6 +29,9 @@
 
 //#define PIPS_DEBUG
 
+#define assert_iff(prop1, prop2)               (assert((prop1) == (prop2)))
+#define assert_if_then(antecedent, consequent) (assert(!(antecedent) || (consequent)))
+
 using Permutation = std::vector<unsigned int>;
 
 const double pips_eps = 1e-13;
@@ -233,6 +236,7 @@ void inline _PIPS_MPIabortIf(bool cond, const std::string& message, const char* 
 }
 #define PIPS_MPIabortIf(cond, message) _PIPS_MPIabortIf( cond, message, __FILE__, __LINE__ )
 
+// TODO: make a proper template
 inline std::vector<int> PIPSallgathervInt(const std::vector<int>& vecLocal, MPI_Comm mpiComm) {
    int myrank;
    MPI_Comm_rank(mpiComm, &myrank);
@@ -701,6 +705,46 @@ inline void PIPS_MPIallgather(const T* vec, int n_vec, int& n_res, T*& res, MPI_
          recieve_offsets[i] = recieve_offsets[i - 1] + recieve_sizes[i - 1];
 
       n_res = recieve_offsets.back() + recieve_sizes.back();
+
+      if (n_res == 0)
+      {
+         res = NULL;
+         return;
+      }
+
+      res = new T[n_res];
+
+      MPI_Allgatherv(vec, n_vec, get_mpi_datatype(vec), res, recieve_sizes.data(), recieve_offsets.data(), get_mpi_datatype(res), mpiComm);
+   }
+   else {
+      n_res = n_vec;
+      res = new T[n_res];
+      std::uninitialized_copy(vec, vec + n_vec, res);
+   }
+}
+
+/** Like PIPS_MPIallgather but returns start position of own elements. */
+template<typename T>
+inline void PIPS_MPIallgatherMyPos(const T* vec, int n_vec, int& n_res, T*& res, int& my_pos, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   const int size = PIPS_MPIgetSize(mpiComm);
+   if (size > 1) {
+      std::vector<int> recieve_sizes(size);
+      std::vector<int> recieve_offsets(size);
+
+      MPI_Allgather(&n_vec, 1, MPI_INT, recieve_sizes.data(), 1, MPI_INT, mpiComm);
+
+      recieve_offsets[0] = 0;
+      for (int i = 1; i < size; ++i)
+         recieve_offsets[i] = recieve_offsets[i - 1] + recieve_sizes[i - 1];
+      my_pos = recieve_offsets[PIPS_MPIgetRank(mpiComm)];
+
+      n_res = recieve_offsets.back() + recieve_sizes.back();
+
+      if (n_res == 0)
+      {
+         res = NULL;
+         return;
+      }
 
       res = new T[n_res];
 

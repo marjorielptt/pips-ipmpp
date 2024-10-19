@@ -45,10 +45,9 @@ bool StochPresolverModelCleanup::applyPresolving() {
    int n_removed_entries_ineq = removeTinyEntriesFromSystem(INEQUALITY_SYSTEM);
    n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
 
-   int local_count_empty_brows = presolve_data.countEmptyRowsBDmat();
-   PIPS_MPIgetSumInPlace(local_count_empty_brows);
+   const int empty_b_and_d_rows = presolve_data.countEmptyRowsBDmat();
    if (my_rank == 0)
-      std::cout << "empty brows " << local_count_empty_brows << std::endl;
+      std::cout << "empty B_i and D_i rows " << empty_b_and_d_rows << std::endl;
 
    presolve_data.allreduceAndApplyNnzChanges();
 
@@ -434,5 +433,3 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
 
    return fixations;
 }
-
-

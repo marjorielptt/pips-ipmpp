@@ -55,7 +55,7 @@ private:
     * Activities will be computed once the amount of unbounded variables in upper or lower direction falls below 2 so
     * that bound strengthening becomes possible.
     */
-   /* StochVecs for upper and lower activities and unbounded entries */
+   /* StochVecs for upper and lower activities and unbounded entries per row. */
    std::unique_ptr<DistributedVector<double>> actmax_eq_part{};
    std::unique_ptr<DistributedVector<double>> actmin_eq_part{};
 
@@ -229,6 +229,7 @@ public :
    [[nodiscard]] bool hasLinking(SystemType system_type) const;
 
    /* compute and update activities */
+   void compute_row_activity(const INDEX& row);
    void recomputeActivities() { recomputeActivities(false); }
 
    bool varBoundImpliedFreeBy(bool upper, const INDEX& col, const INDEX& row);
@@ -275,6 +276,10 @@ private:
    void setUndefinedVarboundsTo(double value);
    void setUndefinedRowboundsTo(double value);
 
+   static void addRowActivityOfBlock(const SparseStorageDynamic& matrix, int row, double& min_partact, int& unbounded_min,
+      double& max_partact, int& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
+      const DenseVector<double>& xupp, const DenseVector<double>& ixupp);
+
    static void addActivityOfBlock(const SparseStorageDynamic& matrix, DenseVector<double>& min_partact, DenseVector<int>& unbounded_min,
          DenseVector<double>& max_partact, DenseVector<int>& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
          const DenseVector<double>& xupp, const DenseVector<double>& ixupp) ;
@@ -311,6 +316,8 @@ private:
    void removeColumnFromMatrix(const INDEX& row, const INDEX& col, double fixation);
    void removeRow(const INDEX& row);
    void removeRowFromMatrix(const INDEX& row, const INDEX& col);
+   int appendRow(SystemType system, const std::vector<double>& rowVal, const std::vector<int>& rowIdx, double lhs, double rhs);
+   int appendRowToMatrix(SystemType system, int node, BlockType block_type, const std::vector<double>& rowVal, const std::vector<int>& rowIdx);
 
    void reduceNnzCounterRowBy(const INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const INDEX& row, int amount, bool at_root);
@@ -343,7 +350,7 @@ private:
 public:
    void writeRowLocalToStreamDense(std::ostream& out, const INDEX& row) const;
    void printRowColStats() const;
-   [[nodiscard]] int countEmptyRowsBDmat() const;
+   [[nodiscard]] int countEmptyRowsBDmat();
 
 private:
    void writeMatrixRowToStreamDense(std::ostream& out, const SparseMatrix& mat, int node, int row, const DenseVector<double>& ixupp,
