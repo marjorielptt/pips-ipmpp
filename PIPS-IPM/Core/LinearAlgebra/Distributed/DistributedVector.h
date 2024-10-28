@@ -162,6 +162,8 @@ public:
    [[nodiscard]] std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a,
       const Vector<T>& b, const Vector<T>& select_ab, bool use_ab, const Vector<T>& c, const Vector<T>& d, const Vector<T>& select_cd, bool use_cd, bool find_min) const override;
 
+   void appendToBack(int node, bool linking, int n_append, const T& value);
+
 protected:
    DistributedVector() = default;
 

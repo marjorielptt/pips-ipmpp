@@ -251,6 +251,27 @@ void StochPostsolver::putLinkingRowEqSyncEvent() {
    finishNotify();
 }
 
+/* For a given source row (might be empty), mark that this row has been moved to the postion target (currently cannot be empty).
+ * In postsolve, make sure that the values of target get copied back to source. Target will not be part of the final solution vectors.
+ */
+void
+StochPostsolver::notifyRowMoved(const INDEX& source, const INDEX& target)
+{
+   assert(source.isRow() || target.isEmpty());
+   assert(target.isRow());
+
+   if (!source.isEmpty())
+      markRowRemoved(source);
+
+   markRowAppended(target);
+
+   reductions.push_back(ROW_MOVED);
+   indices.push_back(source);
+   indices.push_back(target);
+
+   finishNotify();
+}
+
 void
 StochPostsolver::notifyFreeColumnSingletonEquality(const INDEX& row, const INDEX& col, double rhs, double obj_coeff,
    double col_coeff, double xlow,
@@ -709,6 +730,27 @@ void StochPostsolver::markRowAdded(const INDEX& row) {
       getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = 1;
    else
       getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) = 1;
+}
+
+void StochPostsolver::markRowAppended(const INDEX& row) {
+   assert(row.isRow());
+   assert(row.getNode() == -1);
+
+   /* Set the correct padding for this row and extend all affected vectors and the column storage. */
+   if (row.inEqSys())
+   {
+      padding_origrow_equality->appendToBack(-1, false, 1, 2);
+      eq_row_marked_modified->appendToBack(-1, false, 1, 1);
+      eq_row_stored_last_at->appendToBack(-1, false, 1, -1);
+   }
+   else
+   {
+      padding_origrow_inequality->appendToBack(-1, false, 1, 2);
+      ineq_row_marked_modified->appendToBack(-1, false, 1, 1);
+      ineq_row_stored_last_at->appendToBack(-1, false, 1, -1);
+   }
+
+   col_storage.append_empty_rows(row.getSystemType(), -1, 1);
 }
 
 // todo : usage and check of padding origrow - can already be done - even without any dual postsolve stuff

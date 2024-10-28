@@ -85,6 +85,20 @@ void StochColumnStorage::createStorageMatrix(SystemType system_type, const Distr
    }
 }
 
+void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_rows)
+{
+   assert(node == -1);
+
+   if (system == SystemType::EQUALITY_SYSTEM)
+   {
+      B0_eq->append_empty_rows(1);
+   }
+   else
+   {
+      B0_ineq->append_empty_rows(1);
+   }
+}
+
 int StochColumnStorage::storeCol(const INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part) {
    assert(col.isCol());
    assert(matrix_eq_part.children.size() == matrix_ineq_part.children.size());
@@ -358,4 +372,3 @@ double StochColumnStorage::multiplyLocalColTimesVec(const INDEX& col, const Dist
 
    return res;
 }
-

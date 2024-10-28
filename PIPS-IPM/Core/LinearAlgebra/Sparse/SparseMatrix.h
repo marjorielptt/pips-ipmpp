@@ -241,7 +241,7 @@ public:
    void append_matrix_rows(const SparseMatrix& other);
    void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
    void append_empty_columns(int n_columns);
-   void append_empty_rows(int n_columns);
+   void append_empty_rows(int n_rows);
 
    int appendRow(const SparseMatrix& matrix_row, int row);
    int appendCol(const SparseMatrix& matrix_col, int col);

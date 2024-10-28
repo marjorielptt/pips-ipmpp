@@ -751,6 +751,7 @@ inline void PIPS_MPIallgatherMyPos(const T* vec, int n_vec, int& n_res, T*& res,
       MPI_Allgatherv(vec, n_vec, get_mpi_datatype(vec), res, recieve_sizes.data(), recieve_offsets.data(), get_mpi_datatype(res), mpiComm);
    }
    else {
+      my_pos = 0;
       n_res = n_vec;
       res = new T[n_res];
       std::uninitialized_copy(vec, vec + n_vec, res);

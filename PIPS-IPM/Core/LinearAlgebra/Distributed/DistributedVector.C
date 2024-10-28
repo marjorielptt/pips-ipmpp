@@ -1854,6 +1854,16 @@ void DistributedVector<T>::permuteLinkingEntries(const std::vector<unsigned int>
 }
 
 template<typename T>
+void DistributedVector<T>::appendToBack(int node, bool linking, int n_append, const T& value)
+{
+   assert(node == -1);
+   assert(linking == false);
+
+   dynamic_cast<DenseVector<T>&>(*first).appendToBack(n_append, value);
+   this->n += n_append;
+}
+
+template<typename T>
 std::vector<T> DistributedVector<T>::gatherStochVector() const {
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
       // TODO adapt for hier approach

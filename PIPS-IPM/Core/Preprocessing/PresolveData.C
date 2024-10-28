@@ -14,6 +14,7 @@
 #include "pipsdef.h"
 #include "DistributedVectorUtilities.h"
 #include "DenseVector.hpp"
+#include "StochPostsolver.h"
 
 #include <memory>
 #include <limits>
@@ -2723,29 +2724,29 @@ int PresolveData::appendRow(SystemType system, const std::vector<double>& rowVal
    /* set lhs rhs to zero */
    if (system == SystemType::EQUALITY_SYSTEM)
    {
-      getSimpleVecFromRowStochVec(*presProb->equality_rhs, -1, false).appendToBack(1, rhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).appendToBack(-1, false, 1, rhs);
 
-      getSimpleVecFromRowStochVec(*nnzs_row_A, -1, false).appendToBack(1, rowVal.size());
+      nnzs_row_A->appendToBack(-1, false, 1, rowVal.size());
 
-      getSimpleVecFromRowStochVec(*actmax_eq_part, -1, false).appendToBack(1, 0.0);
-      getSimpleVecFromRowStochVec(*actmin_eq_part, -1, false).appendToBack(1, 0.0);
-      getSimpleVecFromRowStochVec(*actmax_eq_ubndd, -1, false).appendToBack(1, 0.0);
-      getSimpleVecFromRowStochVec(*actmin_eq_ubndd, -1, false).appendToBack(1, 0.0);
+      actmax_eq_part->appendToBack(-1, false, 1, 0.0);
+      actmin_eq_part->appendToBack(-1, false, 1, 0.0);
+      actmax_eq_ubndd->appendToBack(-1, false, 1, 0.0);
+      actmin_eq_ubndd->appendToBack(-1, false, 1, 0.0);
    }
    else
    {
-      getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, -1, false).appendToBack(1, lhs != INF_NEG);
-      getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, -1, false).appendToBack(1, rhs != INF_POS);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).appendToBack(-1, false, 1, lhs != INF_NEG);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).appendToBack(-1, false, 1, rhs != INF_POS);
 
-      getSimpleVecFromRowStochVec(*nnzs_row_C, -1, false).appendToBack(1, rowVal.size());
+      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).appendToBack(-1, false, 1, rowVal.size());
 
-      getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, -1, false).appendToBack(1, lhs);
-      getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, -1, false).appendToBack(1, rhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).appendToBack(-1, false, 1, lhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).appendToBack(-1, false, 1, rhs);
 
-      getSimpleVecFromRowStochVec(*actmax_ineq_part, -1, false).appendToBack(1, 0.0);
-      getSimpleVecFromRowStochVec(*actmin_ineq_part, -1, false).appendToBack(1, 0.0);
-      getSimpleVecFromRowStochVec(*actmax_ineq_ubndd, -1, false).appendToBack(1, 0.0);
-      getSimpleVecFromRowStochVec(*actmin_ineq_ubndd, -1, false).appendToBack(1, 0.0);
+      actmax_ineq_part->appendToBack(-1, false, 1, 0.0);
+      actmin_ineq_part->appendToBack(-1, false, 1, 0.0);
+      actmax_ineq_ubndd->appendToBack(-1, false, 1, 0.0);
+      actmin_ineq_ubndd->appendToBack(-1, false, 1, 0.0);
    }
 
    compute_row_activity(INDEX(IndexType::ROW, -1, new_row, false, system));
@@ -4137,11 +4138,16 @@ int PresolveData::countEmptyRowsBDmat() {
       if (row_end == 0)
          continue;
 
+      const INDEX& source = my_a_rows[my_a_rows_appended];
+
       /* Append the row in row_beg...row_end. If this was one of our rows, then we will be required to postsolve this properly. */
       if (my_a_row_ptr_pos == row_ptr && my_a_rows_appended < n_empty_eqs_loc)
       {
+         INDEX target = INDEX(IndexType::ROW, -1, nnzs_row_A->first->length(), false, SystemType::EQUALITY_SYSTEM);
+
          /* Call postsolver and register that this row has been moved. */
-         removeRow(my_a_rows[my_a_rows_appended]);
+         postsolver->notifyRowMoved(source, target);
+         removeRow(source);
 
          /* The postsolve operation will take the reduced solution, got to this row in A0 and simply copy the values. Still, we need to mark this row as 'skip'
           * for padding.
@@ -4151,7 +4157,10 @@ int PresolveData::countEmptyRowsBDmat() {
       }
       else
       {
+         INDEX target = INDEX();
+
          /* Call postsolver and mark this row as appended. */
+         postsolver->notifyRowMoved(source, target);
       }
 
       assert(row_beg < row_end);
@@ -4204,11 +4213,16 @@ int PresolveData::countEmptyRowsBDmat() {
       if (row_end == 0)
          continue;
 
+      const INDEX& source = my_c_rows[my_c_rows_appended];
+
       /* Append the row in row_beg...row_end. If this was one of our rows, then we will be required to postsolve this properly. */
       if (my_c_row_ptr_pos == row_ptr && my_c_rows_appended < n_empty_ineqs_loc)
       {
+         INDEX target = INDEX(IndexType::ROW, -1, nnzs_row_C->first->length(), false, SystemType::INEQUALITY_SYSTEM);
+
          /* Call postsolver and register that this row has been moved. */
-         removeRow(my_c_rows[my_c_rows_appended]);
+         postsolver->notifyRowMoved(source, target);
+         removeRow(source);
          /* The postsolve operation will take the reduced solution, got to this row in A0 and simply copy the values. Still, we need to mark this row as 'skip'
           * for padding.
           */
@@ -4217,7 +4231,10 @@ int PresolveData::countEmptyRowsBDmat() {
       }
       else
       {
-         /* Call postsolver and mark this row as appended. */
+         INDEX target = INDEX();
+
+         /* Call postsolver and register that this row has been moved. */
+         postsolver->notifyRowMoved(source, target);
       }
 
       assert(row_beg < row_end);
@@ -4229,6 +4246,7 @@ int PresolveData::countEmptyRowsBDmat() {
       ++c_rows_appended;
    }
    assert(c_rows_appended == n_empty_ineqs);
+   std::cout << "MY C rows appended " << my_c_rows_appended << " n_empty_ineqs_loc is " << n_empty_ineqs_loc << " my pos " << my_c_row_ptr_pos << std::endl;
    assert(my_c_rows_appended == n_empty_ineqs_loc);
 
    if (n_empty_ineqs > 0)

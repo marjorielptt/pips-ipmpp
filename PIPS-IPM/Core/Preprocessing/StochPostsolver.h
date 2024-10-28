@@ -31,6 +31,8 @@ public:
    void notifySingletonEqualityRow(int node, int row, BlockType block_type, int col, double coeff, double rhs);
    void notifySingletonIneqalityRow(int node, int row, BlockType block_type, int col, double coeff, double lhs, double rhs);
 
+   void notifyRowMoved(const INDEX& source, const INDEX& target);
+
    void notifySingletonRowBoundsTightened(const INDEX& row, const INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new,
          double coeff);
    void notifyRedundantSide(const INDEX& row, bool is_upper_side, double lhs, double rhs);
@@ -78,6 +80,7 @@ private:
    void markColumnAdded(const INDEX& col);
    void markRowRemoved(const INDEX& row);
    void markRowAdded(const INDEX& row);
+   void markRowAppended(const INDEX& row);
 
    /// stores row in specified node and returns it's new row index
    int storeRow(const INDEX& row, const DistributedMatrix& matrix_row);
@@ -125,13 +128,15 @@ private:
       LINKIN_EQ_ROW_SYNC_EVENT = 17,
       LINKING_VARS_SYNC_EVENT = 18,
       BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 19,
+      ROW_MOVED = 20
    };
 
    const unsigned int n_rows_original;
    const unsigned int n_cols_original;
 
    /// for now mapping will contain a dummy value for columns that have not been fixed and the value the columns has been fixed to otherwise
-   /// 1 indicates that the row / col has not been removed from the problem - -1 indicates the row / col has been removed */
+   /// 1 indicates that the row / col has not been removed from the problem - -1 indicates the row / col has been removed, 2 indicates that the
+   /// row has been added to the problem (through reordering)
    std::unique_ptr<DistributedVector<int>> padding_origcol{};
    std::unique_ptr<DistributedVector<int>> padding_origrow_equality{};
    std::unique_ptr<DistributedVector<int>> padding_origrow_inequality{};
@@ -185,7 +190,7 @@ private:
    std::vector<double> array_eq_linking_row_changes;
    std::unique_ptr<DenseVector<double>> y_changes{};
 
-   /* local changes in inequality rows */
+   /* local changes in linking inequality rows */
    bool& outdated_inequality_linking_rows;
    std::vector<double> array_ineq_linking_row_changes;
    std::unique_ptr<DenseVector<double>> z_changes{};

@@ -28,6 +28,9 @@ public:
 
    [[nodiscard]] double multColTimesVec(const INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const;
 
+   /* Appends n empty rows to the back of a certain node. Only B0/D0 supported for now. */
+   void append_empty_rows(SystemType system, int node, int n_rows);
+
    // todo: delete Column from storage
 private:
    // todo : assert that transposed is initalized
