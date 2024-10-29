@@ -2717,8 +2717,9 @@ int PresolveData::appendRow(SystemType system, const std::vector<double>& rowVal
    if (rowVal.size() == 0)
       return -1;
 
-   /* Get A0 or C0 depending on the system type. */
+   /* Get A0 or C0 depending on the system type. We also need to modify B0/D0 (with empty rows) as the code assumes matching rownnz. */
    int new_row = appendRowToMatrix(system, -1, B_MAT, rowVal, rowIdx);
+   appendEmptyRowToMatrix(system, -1, A_MAT);
 
    /* Extend and set lhs/rhs. */
    /* set lhs rhs to zero */
@@ -2757,8 +2758,9 @@ int PresolveData::appendRow(SystemType system, const std::vector<double>& rowVal
 int PresolveData::appendRowToMatrix(SystemType system, int node, BlockType block_type, const std::vector<double>& rowVal, const std::vector<int>& rowIdx)
 {
    assert(rowVal.size() == rowIdx.size());
+   assert(block_type == BlockType::B_MAT);
 
-   SparseMatrix* mat = getSparseGenMatrixFromStochMat(getSystemMatrix(system), -1, B_MAT);
+   SparseMatrix* mat = getSparseGenMatrixFromStochMat(getSystemMatrix(system), -1, block_type);
 
    assert(mat);
    assert(mat->hasDynamicStorage());
@@ -2775,6 +2777,17 @@ int PresolveData::appendRowToMatrix(SystemType system, int node, BlockType block
    }
 
    return mat->append_matrix_row(rowVal, rowIdx);
+}
+
+void PresolveData::appendEmptyRowToMatrix(SystemType system, int node, BlockType block_type)
+{
+   assert(block_type == BlockType::A_MAT);
+   SparseMatrix* mat = dynamic_cast<SparseMatrix*>(getSystemMatrix(system).Amat.get());
+
+   assert(mat);
+   assert(mat->hasDynamicStorage());
+
+   mat->append_empty_rows(1);
 }
 
 void PresolveData::removeRowFromMatrix(const INDEX& row, const INDEX& col) {

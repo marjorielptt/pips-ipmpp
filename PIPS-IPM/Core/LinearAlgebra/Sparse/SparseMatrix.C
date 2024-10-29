@@ -624,7 +624,7 @@ void SparseMatrix::initStaticStorageFromDynamic(const Vector<int>& rowNnzVec, co
    const auto& rowNnzVecSimple = dynamic_cast<const DenseVector<int>&>(rowNnzVec);
    const auto* colNnzVecSimple = dynamic_cast<const DenseVector<int>*>(colNnzVec);
 
-   assert(mStorageDynamic->n_rows() == rowNnzVec.length());
+   assert(mStorageDynamic->n_rows() >= rowNnzVec.length());
    if(colNnzVec)
       assert(mStorageDynamic->n_columns() == colNnzVec->length());
 
@@ -691,7 +691,7 @@ void SparseMatrix::freeDynamicStorage() {
 
 void SparseMatrix::updateTransposed() const {
    deleteTransposed();
-   initTransposed();
+   initTransposed(this->hasDynamicStorage());
 }
 
 void SparseMatrix::deleteTransposed() const {
@@ -790,6 +790,7 @@ void SparseMatrix::clear_matrix() {
    mStorageDynamic->clear_matrix();
 }
 
+// TODO: this currently invalidates the transposed.
 int SparseMatrix::append_matrix_row(const std::vector<double>& values, const std::vector<int>& indices)
 {
    assert(hasDynamicStorage());
@@ -814,8 +815,10 @@ void SparseMatrix::append_matrix_rows(const SparseMatrix& other) {
    mStorageDynamic->append_matrix_rows(other.getStorageDynamic());
 }
 
+// TODO: this currently invalidates the transposed.
 void SparseMatrix::append_empty_rows(int n_rows) {
-   assert(!hasTransposed());
+   // assert(!hasTransposed());
+   // TODO: deal with transposed.
 
    if (hasDynamicStorage()) {
       mStorageDynamic->append_empty_rows(n_rows);

@@ -318,6 +318,7 @@ private:
    void removeRowFromMatrix(const INDEX& row, const INDEX& col);
    int appendRow(SystemType system, const std::vector<double>& rowVal, const std::vector<int>& rowIdx, double lhs, double rhs);
    int appendRowToMatrix(SystemType system, int node, BlockType block_type, const std::vector<double>& rowVal, const std::vector<int>& rowIdx);
+   void appendEmptyRowToMatrix(SystemType system, int node, BlockType block_type);
 
    void reduceNnzCounterRowBy(const INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const INDEX& row, int amount, bool at_root);
