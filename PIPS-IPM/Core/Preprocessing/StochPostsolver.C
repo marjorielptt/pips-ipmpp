@@ -257,7 +257,6 @@ void StochPostsolver::putLinkingRowEqSyncEvent() {
 void
 StochPostsolver::notifyRowMoved(const INDEX& source, const INDEX& target)
 {
-   assert(source.isRow() || target.isEmpty());
    assert(target.isRow());
 
    if (!source.isEmpty())

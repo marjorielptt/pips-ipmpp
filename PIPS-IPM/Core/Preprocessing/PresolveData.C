@@ -4151,12 +4151,12 @@ int PresolveData::countEmptyRowsBDmat() {
       if (row_end == 0)
          continue;
 
-      const INDEX& source = my_a_rows[my_a_rows_appended];
+      const INDEX target = INDEX(IndexType::ROW, -1, nnzs_row_A->first->length(), false, SystemType::EQUALITY_SYSTEM);
 
       /* Append the row in row_beg...row_end. If this was one of our rows, then we will be required to postsolve this properly. */
       if (my_a_row_ptr_pos == row_ptr && my_a_rows_appended < n_empty_eqs_loc)
       {
-         INDEX target = INDEX(IndexType::ROW, -1, nnzs_row_A->first->length(), false, SystemType::EQUALITY_SYSTEM);
+         const INDEX& source = my_a_rows[my_a_rows_appended];
 
          /* Call postsolver and register that this row has been moved. */
          postsolver->notifyRowMoved(source, target);
@@ -4170,8 +4170,7 @@ int PresolveData::countEmptyRowsBDmat() {
       }
       else
       {
-         INDEX target = INDEX();
-
+         const INDEX& source = INDEX();
          /* Call postsolver and mark this row as appended. */
          postsolver->notifyRowMoved(source, target);
       }
@@ -4226,12 +4225,12 @@ int PresolveData::countEmptyRowsBDmat() {
       if (row_end == 0)
          continue;
 
-      const INDEX& source = my_c_rows[my_c_rows_appended];
+      const INDEX target = INDEX(IndexType::ROW, -1, nnzs_row_C->first->length(), false, SystemType::INEQUALITY_SYSTEM);
 
       /* Append the row in row_beg...row_end. If this was one of our rows, then we will be required to postsolve this properly. */
       if (my_c_row_ptr_pos == row_ptr && my_c_rows_appended < n_empty_ineqs_loc)
       {
-         INDEX target = INDEX(IndexType::ROW, -1, nnzs_row_C->first->length(), false, SystemType::INEQUALITY_SYSTEM);
+         const INDEX& source = my_c_rows[my_c_rows_appended];
 
          /* Call postsolver and register that this row has been moved. */
          postsolver->notifyRowMoved(source, target);
@@ -4244,7 +4243,7 @@ int PresolveData::countEmptyRowsBDmat() {
       }
       else
       {
-         INDEX target = INDEX();
+         const INDEX source = INDEX();
 
          /* Call postsolver and register that this row has been moved. */
          postsolver->notifyRowMoved(source, target);
