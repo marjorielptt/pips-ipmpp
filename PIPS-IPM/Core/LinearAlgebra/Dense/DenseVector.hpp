@@ -151,6 +151,8 @@ public:
    void appendToBack(unsigned int n_to_add, const T& value);
    void appendToBack(const DenseVector<T>& other);
 
+   void removeFromBack(unsigned int n_to_remove);
+
    void jointCopyFrom(const Vector<T>& vx, const Vector<T>& vy, const Vector<T>& vz) override;
    void jointCopyTo(Vector<T>& vx, Vector<T>& vy, Vector<T>& vz) const override;
 

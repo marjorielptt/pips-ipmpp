@@ -214,6 +214,7 @@ private:
    bool postsolveParallelRowsBoundsTightened(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolveMovedRow(DistributedVariables& original_vars, int reduction_idx);
 
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);

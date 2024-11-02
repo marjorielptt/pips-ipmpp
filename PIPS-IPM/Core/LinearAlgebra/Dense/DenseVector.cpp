@@ -362,7 +362,7 @@ void DenseVector<double>::scale(double alpha) {
    dscal_(&this->n, &alpha, v, &one);
 }
 
-// generic implementation without boost 
+// generic implementation without boost
 template<typename T>
 void DenseVector<T>::scale(T) {
    assert(0 && "not implemented here");
@@ -934,6 +934,13 @@ void DenseVector<T>::appendToBack(unsigned int n_to_add, const T& value) {
 
    this->n = new_len;
    this->v = new_v;
+}
+
+template<typename T>
+void DenseVector<T>::removeFromBack(unsigned int n_to_remove) {
+   assert(!preserveVec);
+
+   this->n -= n_to_remove;
 }
 
 template<typename T>

@@ -870,6 +870,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          case STORE_BOUND_TIGHTENING_LINKING_ROWS: {
             break;
          }
+         case ROW_MOVED: {
+            const bool success = postsolveMovedRow(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
          default: {
             throw std::runtime_error("Tried to postsolve not supported reduction type");
             break;
@@ -1408,6 +1413,76 @@ StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVariable
 
    assert(complementarySlackVariablesMet(original_vars, col, postsolve_tol));
 
+   return true;
+}
+
+bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == ROW_MOVED);
+
+   const unsigned int first_index = start_idx_indices.at(reduction_idx);
+
+#ifndef NDEBUG
+   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
+   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
+   const unsigned int next_first_index = start_idx_indices.at(reduction_idx + 1);
+   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
+   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
+
+   assert(first_index + 2 == next_first_index);
+   assert(first_float_val == next_first_float_val);
+   assert(first_int_val == next_first_int_val);
+#endif
+
+   /* If source is not empty, simply copy all values from target to source. */
+   const INDEX source = indices.at(first_index);
+   const INDEX target = indices.at(first_index + 1);
+
+   assert(target.getNode() == -1);
+   assert(target.isRow());
+   assert(!wasRowRemoved(target));
+
+   /* Not our row. */
+   if (!source.isEmpty())
+   {
+      assert(target.getNode() == -1);
+      assert(wasRowRemoved(source));
+      assert(source.getSystemType() == target.getSystemType());
+
+      if (source.inEqSys())
+      {
+         /* The appended vector should be the last entry of the current original vector. We are going to delete this entry after copying it. */
+         assert(target.getIndex() == getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).length() - 1);
+
+         getSimpleVecFromRowStochVec(*original_vars.equality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.equality_duals, target);
+
+         getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).removeFromBack(1);
+      }
+      else
+      {
+         const int aaa=  getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).length() - 1;
+         assert(target.getIndex() == aaa);
+         getSimpleVecFromRowStochVec(*original_vars.inequality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, target);
+
+         getSimpleVecFromRowStochVec(*original_vars.slacks, source) = getSimpleVecFromRowStochVec(*original_vars.slacks, target);
+         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, source) = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, target);
+         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, source) = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, target);
+
+         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, source) = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, target);
+         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, source) = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, target);
+
+         /* Remove the appended row. */
+         getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).removeFromBack(1);
+         getSimpleVecFromRowStochVec(*original_vars.slacks, -1, false).removeFromBack(1);
+         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, -1, false).removeFromBack(1);
+         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, -1, false).removeFromBack(1);
+         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, -1, false).removeFromBack(1);
+         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, -1, false).removeFromBack(1);
+      }
+
+      markRowAdded(source);
+   }
+
+   markRowRemoved(target);
    return true;
 }
 
@@ -3187,6 +3262,7 @@ void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseV
    assert(original_last.length() == padding_original_last.length());
 
    int col_reduced = 0;
+   /* This automatically skips appended rows/columns. */
    for (int i = 0; i < padding_original_first.length(); ++i) {
       if (padding_original_first[i] == -1) {
          continue;
@@ -3196,6 +3272,8 @@ void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseV
          ++col_reduced;
       }
    }
+
+   /* This automatically skips appended rows/columns. */
    for (int i = 0; i < padding_original_last.length(); ++i) {
       if (padding_original_last[i] == -1) {
          continue;
@@ -3251,21 +3329,41 @@ template<typename T>
 void
 StochPostsolver::setOriginalValuesFromReduced(DenseVector<T>& original_vector, const DenseVector<T>& reduced_vector,
    const DenseVector<int>& padding_original) const {
-   assert(original_vector.length() == padding_original.length());
+   const int orig_length = original_vector.length();
+   /* There might be rows/columns appended. So the padded vector might be longer. The appened vectors however will be at the back of padding_original. */
+   assert(orig_length <= padding_original.length());
 
-   int col_reduced = 0;
+   int reduced = 0;
+   /* Iterate non-added rows/columns. */
    for (int i = 0; i < padding_original.length(); ++i) {
       if (padding_original[i] == -1) {
-         continue;
-      } else {
+         if (i >= orig_length)
+         {
+            /* An appended row was deleted later. */
+            original_vector.appendToBack(1, T{});
+         }
+      }
+      else if (padding_original[i] == 2)
+      {
+         /* This row has been appended. */
+         assert(i >= orig_length);
+         assert(reduced < reduced_vector.length());
+
+         original_vector.appendToBack(1, reduced_vector[reduced]);
+         ++reduced;
+      }
+       else {
          assert(padding_original[i] == 1);
-         original_vector[i] = reduced_vector[col_reduced];
-         ++col_reduced;
+         assert(reduced < reduced_vector.length());
+
+         original_vector[i] = reduced_vector[reduced];
+         ++reduced;
       }
    }
 
+   assert(original_vector.length() == padding_original.length());
    /* assert all entries are set */
-   assert(col_reduced == reduced_vector.length());
+   assert(reduced == reduced_vector.length());
 }
 
 

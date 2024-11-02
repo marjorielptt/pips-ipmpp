@@ -4000,7 +4000,6 @@ void PresolveData::printRowColStats() const {
 }
 
 int PresolveData::countEmptyRowsBDmat() {
-
    int n_empty_eqs_loc{};
    int n_empty_ineqs_loc{};
    int nnz_empyt_eqs{};
