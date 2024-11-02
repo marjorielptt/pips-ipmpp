@@ -89,13 +89,14 @@ void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_ro
 {
    assert(node == -1);
 
+   /* As we store the columns transposed, append columns instead of rows. */
    if (system == SystemType::EQUALITY_SYSTEM)
    {
-      B0_eq->append_empty_rows(1);
+      B0_eq->append_empty_columns(1);
    }
    else
    {
-      B0_ineq->append_empty_rows(1);
+      B0_ineq->append_empty_columns(1);
    }
 }
 
