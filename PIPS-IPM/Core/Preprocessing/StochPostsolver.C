@@ -1459,8 +1459,7 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
       }
       else
       {
-         const int aaa=  getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).length() - 1;
-         assert(target.getIndex() == aaa);
+         assert(target.getIndex() == getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).length() - 1);
          getSimpleVecFromRowStochVec(*original_vars.inequality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, target);
 
          getSimpleVecFromRowStochVec(*original_vars.slacks, source) = getSimpleVecFromRowStochVec(*original_vars.slacks, target);
