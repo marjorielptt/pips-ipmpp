@@ -1459,7 +1459,6 @@ bool PresolveData::rowPropagatedBounds(const INDEX& row, const INDEX& col, doubl
    if (xlow_new == INF_NEG && xupp_new == INF_POS)
       return false;
 
-
    if (row.isRow())
       assert(row.hasValidNode(nChildren));
 
@@ -4001,6 +4000,7 @@ void PresolveData::printRowColStats() const {
 }
 
 int PresolveData::countEmptyRowsBDmat() {
+
    int n_empty_eqs_loc{};
    int n_empty_ineqs_loc{};
    int nnz_empyt_eqs{};
@@ -4140,6 +4140,7 @@ int PresolveData::countEmptyRowsBDmat() {
       std::cout << "Gathered " << n_a_ptr_gathered - PIPS_MPIgetSize() << " new A0 rows.\n";
 
    /* Append rows to A_0. */
+   int offset = 0;
    int a_rows_appended{};
    int my_a_rows_appended{};
    for (int row_ptr = 0; row_ptr < n_a_ptr_gathered - 1; ++row_ptr)
@@ -4149,7 +4150,13 @@ int PresolveData::countEmptyRowsBDmat() {
 
       /* If we are starting from 0 again, then we are treating the row's of the next process. */
       if (row_end == 0)
+      {
+         offset += row_beg;
          continue;
+      }
+
+      row_beg += offset;
+      row_end += offset;
 
       const INDEX target = INDEX(IndexType::ROW, -1, nnzs_row_A->first->length(), false, SystemType::EQUALITY_SYSTEM);
 
@@ -4214,6 +4221,7 @@ int PresolveData::countEmptyRowsBDmat() {
       std::cout << "Gathered " << n_c_ptr_gathered - PIPS_MPIgetSize() << " new C0 rows.\n";
 
    /* Append rows to C_0. */
+   offset = 0;
    int c_rows_appended{};
    int my_c_rows_appended{};
    for (int row_ptr = 0; row_ptr < n_c_ptr_gathered - 1; ++row_ptr)
@@ -4223,7 +4231,13 @@ int PresolveData::countEmptyRowsBDmat() {
 
       /* If we are starting from 0 again, then we are treating the row's of the next process. */
       if (row_end == 0)
+      {
+         offset += row_beg;
          continue;
+      }
+
+      row_beg += offset;
+      row_end += offset;
 
       const INDEX target = INDEX(IndexType::ROW, -1, nnzs_row_C->first->length(), false, SystemType::INEQUALITY_SYSTEM);
 
