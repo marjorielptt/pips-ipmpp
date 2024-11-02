@@ -4271,7 +4271,6 @@ int PresolveData::countEmptyRowsBDmat() {
       ++c_rows_appended;
    }
    assert(c_rows_appended == n_empty_ineqs);
-   std::cout << "MY C rows appended " << my_c_rows_appended << " n_empty_ineqs_loc is " << n_empty_ineqs_loc << " my pos " << my_c_row_ptr_pos << std::endl;
    assert(my_c_rows_appended == n_empty_ineqs_loc);
 
    if (n_empty_ineqs > 0)

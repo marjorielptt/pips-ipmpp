@@ -1450,16 +1450,10 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
 
       if (source.inEqSys())
       {
-         /* The appended vector should be the last entry of the current original vector. We are going to delete this entry after copying it. */
-         assert(target.getIndex() == getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).length() - 1);
-
          getSimpleVecFromRowStochVec(*original_vars.equality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.equality_duals, target);
-
-         getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).removeFromBack(1);
       }
       else
       {
-         assert(target.getIndex() == getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).length() - 1);
          getSimpleVecFromRowStochVec(*original_vars.inequality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, target);
 
          getSimpleVecFromRowStochVec(*original_vars.slacks, source) = getSimpleVecFromRowStochVec(*original_vars.slacks, target);
@@ -1469,16 +1463,29 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
          getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, source) = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, target);
          getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, source) = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, target);
 
-         /* Remove the appended row. */
-         getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).removeFromBack(1);
-         getSimpleVecFromRowStochVec(*original_vars.slacks, -1, false).removeFromBack(1);
-         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, -1, false).removeFromBack(1);
-         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, -1, false).removeFromBack(1);
-         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, -1, false).removeFromBack(1);
-         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, -1, false).removeFromBack(1);
       }
 
       markRowAdded(source);
+   }
+
+   /* Remove the appended row. The appended vector should be the last entry of the current original vector. We are going to delete this entry after copying it. */
+   if (target.inEqSys())
+   {
+      assert(target.getIndex() == getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).length() - 1);
+
+      getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).removeFromBack(1);
+   }
+   else
+   {
+      assert(target.getIndex() == getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).length() - 1);
+
+      /* Remove the appended row. */
+      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).removeFromBack(1);
+      getSimpleVecFromRowStochVec(*original_vars.slacks, -1, false).removeFromBack(1);
+      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, -1, false).removeFromBack(1);
+      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, -1, false).removeFromBack(1);
+      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, -1, false).removeFromBack(1);
+      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, -1, false).removeFromBack(1);
    }
 
    markRowRemoved(target);
