@@ -31,7 +31,7 @@ case $i in
     ;;
     -STEPLP=*|--STEPLP=*)
     stepLp="${i#*=}"
-    shift # past argument=value 
+    shift # past argument=value
     ;;
     -PRESOLVE=*|--PRESOLVE=*)
     presolve="${i#*=}"
@@ -50,7 +50,7 @@ case $i in
     ;;
 esac
 done
-    
+
 gams_file=$(basename $gams_file_full)
 file_path=$(dirname $gams_file_full)
 if [ -f $gams_file_full.gms ]; then
@@ -72,9 +72,11 @@ if [ -f $file_path/PIPSIPMpp.opt ]; then
 fi
 
 cd run_$gams_file
-gams ../$gams_file --METHOD=PIPS > /dev/null
 
-$DIR/../../../../build_pips/gmschk -T -X $nblocks $gams_file.gdx > /dev/null
+echo "gams ../${gams_file} --METHOD=PIPS > /dev/null"
+gams ../$gams_file --METHOD=PIPS
+
+$DIR/../../../../build/gmschk -T -X $nblocks $gams_file.gdx > /dev/null
 
 if [ "${stepLp,,}" = "true" ]; then
   stepLp="stepLp"
@@ -105,6 +107,4 @@ if [ "${memcheck,,}" = "true" ]; then
 else
   memcheck=""
 fi
-mpirun -np $np $memcheck $debug $DIR/../../../../build_pips/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out
-
-
+mpirun -np $np $memcheck $debug $DIR/../../../../build/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out
