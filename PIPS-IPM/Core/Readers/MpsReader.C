@@ -376,7 +376,7 @@ void MpsReader::readRHSSection(double b[], double clow[], char iclow[], double c
                if (0 == strcmp(objectiveName, rowInfo[rownum].name)) {
                   objminus = val[i];
 
-                  if (!strncmp(this->objectiveSense, "MAX", 3))
+                  if (!strcmp(this->objectiveSense, "MAX"))
                      objminus *= -1.0;
                }
                break;
@@ -1174,8 +1174,9 @@ void MpsReader::readObjectiveSense(char line[], int& iErr, int kindOfLine) {
       // Field 1: "MAX" or "MIN"
       if (arrayOfTokens[0] != nullptr) {
          strncpy(objectiveSense, arrayOfTokens[0], 3);
+         objectiveSense[3] = '\0';
 
-         if (strncmp("MAX", objectiveSense, 3) && strncmp("MIN", objectiveSense, 3)) {
+         if (strcmp("MAX", objectiveSense) && strcmp("MIN", objectiveSense)) {
             fprintf(stderr, "Expected objective sense MAX or MIN on line %d, got %s.\n", iline, objectiveSense);
             iErr = mpssyntaxerr;
             return;
