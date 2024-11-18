@@ -167,7 +167,7 @@ public:
    /**
     * Objective sense is either MAX or MIN
     */
-   char objectiveSense[3]; /* MAX or MIN */
+   char objectiveSense[4]; /* MAX or MIN */
 
 
    /** Creates a new MpsReader that initializes itself from the data
