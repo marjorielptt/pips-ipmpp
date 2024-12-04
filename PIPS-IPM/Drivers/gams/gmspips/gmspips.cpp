@@ -51,8 +51,8 @@ int main(int argc, char** argv) {
    const size_t numBlocks = atoi(argv[1]);
    const std::string file_name{argv[2]};
 
-   for (int i = 5; i <= argc; ++i) {
-      setParams(scaler_type, primal_dual_step_length, presolve, printsol, hierarchical, argv[i - 1]);
+   for (int i = 3; i < argc; ++i) {
+      setParams(scaler_type, primal_dual_step_length, presolve, printsol, hierarchical, argv[i]);
    }
 
    if (my_rank == 0) {
