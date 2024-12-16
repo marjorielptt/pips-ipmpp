@@ -9,7 +9,6 @@
 extern int print_level;
 
 Ma57Solver::Ma57Solver(const SparseSymmetricMatrix& sgm, std::string name_) : mat_storage{&sgm.getStorage()},
-   print{print_level >= ooqp_print_level_warnings},
    n{mat_storage->n},
    nnz{mat_storage->numberOfNonZeros()}, lkeep{7 * n + nnz + 2 * std::max(n, nnz) + 42},
    n_threads{PIPSgetnOMPthreads()}, name(std::move(name_)) {
@@ -298,7 +297,7 @@ bool Ma57Solver::checkErrorsAndReact() {
       }
          break;
       case -8: {
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << "WARNING MA57 " << name << ": iterative refinement failed to converge\n";
          error = true;
       }

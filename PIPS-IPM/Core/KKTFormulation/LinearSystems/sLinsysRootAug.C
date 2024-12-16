@@ -11,6 +11,28 @@
 #include <unistd.h>
 #include <cmath>
 
+#include <iomanip>
+
+// Function to display the progress bar
+static void printProgressBar(int progress, int total, int barWidth) {
+    // Calculate percentage completion
+    double percentage = static_cast<double>(progress) / total;
+    int pos = static_cast<int>(percentage * barWidth);
+
+    // Print progress bar
+    std::cout << "[";
+    for (int i = 0; i < barWidth; ++i) {
+        if (i < pos)
+            std::cout << "=";
+        else if (i == pos)
+            std::cout << ">";
+        else
+            std::cout << " ";
+    }
+    std::cout << "] " << std::fixed << std::setprecision(1) << (percentage * 100.0) << " %\r";
+    std::cout.flush();
+}
+
 //#define DUMPKKT
 #ifdef DUMPKKT
 #include <iostream>
@@ -1887,14 +1909,23 @@ void sLinsysRootAug::addBlTKiInvBrToRes(AbstractMatrix& result, BorderLinsys& Bl
       assert(m_buffer == m_result);
    }
 
-   for (int i = 0; i < n_chunks; ++i) {
+   if (PIPS_MPIgetRank() == 0)
+      printProgressBar(0, n_chunks, 50);
+
+  for (int i = 0; i < n_chunks; ++i) {
       const int begin_chunk = i * m_buffer;
       const int end_chunk = std::min(m_result, (i + 1) * m_buffer);
 
       assert(end_chunk - begin_chunk <= m_buffer);
       addBlTKiInvBrToResBlockwise(result, Bl, Br, Br_mod_border, sym_res, sparse_res, *buffer_blocked_hierarchical,
          begin_chunk, end_chunk);
+
+      if (PIPS_MPIgetRank() == 0)
+         printProgressBar(i + 1, n_chunks, 50);
    }
+
+   if (PIPS_MPIgetRank() == 0)
+      std::cout << "\n";
 }
 
 //TODO: determine start and end of the two-links (exclusively on first and last process);
