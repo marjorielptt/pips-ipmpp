@@ -15,22 +15,25 @@
 
 // Function to display the progress bar
 static void printProgressBar(int progress, int total, int barWidth) {
-    // Calculate percentage completion
-    double percentage = static_cast<double>(progress) / total;
-    int pos = static_cast<int>(percentage * barWidth);
+   // Calculate percentage completion
+   double percentage = static_cast<double>(progress) / total;
+   int pos = static_cast<int>(percentage * barWidth);
 
-    // Print progress bar
-    std::cout << "[";
-    for (int i = 0; i < barWidth; ++i) {
-        if (i < pos)
-            std::cout << "=";
-        else if (i == pos)
-            std::cout << ">";
-        else
-            std::cout << " ";
-    }
-    std::cout << "] " << std::fixed << std::setprecision(1) << (percentage * 100.0) << " %\r";
-    std::cout.flush();
+   // Print progress bar
+   std::cout << "[";
+   for (int i = 0; i < barWidth; ++i) {
+      if (i < pos)
+         std::cout << "=";
+      else if (i == pos)
+         std::cout << ">";
+      else
+         std::cout << " ";
+   }
+   if (progress == total)
+      std::cout << "] " << std::fixed << std::setprecision(1) << (100.0) << " %\n\n";
+   else
+      std::cout << "] " << std::fixed << std::setprecision(1) << (percentage * 100.0) << " %\r";
+   std::cout.flush();
 }
 
 //#define DUMPKKT
@@ -1925,7 +1928,7 @@ void sLinsysRootAug::addBlTKiInvBrToRes(AbstractMatrix& result, BorderLinsys& Bl
    }
 
    if (PIPS_MPIgetRank() == 0)
-      std::cout << "\n";
+      printProgressBar(1, 1, 50);
 }
 
 //TODO: determine start and end of the two-links (exclusively on first and last process);
