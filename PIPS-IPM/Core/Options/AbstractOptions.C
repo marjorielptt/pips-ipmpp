@@ -10,10 +10,6 @@ namespace abstract_options {
    std::map<std::string, bool> AbstractOptions::bool_options;
 
    AbstractOptions::AbstractOptions() {
-      /// INTERIOR-POINT ALGORITHM
-      bool_options["IP_ACCURACY_REDUCED"] = false;
-      bool_options["IP_PRINT_TIMESTAMP"] = false;
-      bool_options["IP_STEPLENGTH_CONSERVATIVE"] = false;
    }
 
    int AbstractOptions::get_int_param(const std::string& identifier) {
@@ -111,23 +107,28 @@ namespace abstract_options {
                if (my_rank == 0)
                   std::cout << "Warning - unknown identifier - skipping it: " << identifier << "\n";
             }
-            else if (type == "int" || type == "integer") {
-               int_options[identifier] = std::stoi(value);
-            }
-            else if (type == "double") {
-               double_options[identifier] = std::stod(value);
-            }
-            else if (type == "bool" || type == "boolean") {
-               if (value == "true" || value == "TRUE" || value == "True")
-                  bool_options[identifier] = true;
-               else if (value == "false" || value == "FALSE" || value == "False")
-                  bool_options[identifier] = false;
-               else if (my_rank == 0)
-                  std::cout << "Unknown value \"" << value << "\" for bool parameter \"" << identifier << "\" in options file - skipping that line\n";
-            }
-            else {
+            else
+            {
                if (my_rank == 0)
-                  std::cout << "Unknown type \"" << type << "\" in options file (supported: bool/boolean, double, int/integer)- skipping that line\n";
+                  std::cout << "Setting " << identifier << " = " << value << "\n";
+               if (type == "int" || type == "integer") {
+                  int_options[identifier] = std::stoi(value);
+               }
+               else if (type == "double") {
+                  double_options[identifier] = std::stod(value);
+               }
+               else if (type == "bool" || type == "boolean") {
+                  if (value == "true" || value == "TRUE" || value == "True")
+                     bool_options[identifier] = true;
+                  else if (value == "false" || value == "FALSE" || value == "False")
+                     bool_options[identifier] = false;
+                  else if (my_rank == 0)
+                     std::cout << "Unknown value \"" << value << "\" for bool parameter \"" << identifier << "\" in options file - skipping that line\n";
+               }
+               else {
+                  if (my_rank == 0)
+                     std::cout << "Unknown type \"" << type << "\" in options file (supported: bool/boolean, double, int/integer)- skipping that line\n";
+               }
             }
          }
          catch (std::exception& e) {

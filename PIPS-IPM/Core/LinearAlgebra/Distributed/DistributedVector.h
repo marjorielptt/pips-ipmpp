@@ -201,8 +201,8 @@ public:
    void max(T&, int&) const override {};
    void absminVecUpdate(Vector<T>&) const override {};
    void absmaxVecUpdate(Vector<T>&) const override {};
-   void absmin(T& m) const override { m = std::numeric_limits<T>::infinity(); };
-   void absminNonZero(T& m, T) const override { m = std::numeric_limits<T>::infinity(); };
+   void absmin(T& m) const override { m = std::numeric_limits<T>::max(); };
+   void absminNonZero(T& m, T) const override { m = std::numeric_limits<T>::max(); };
    T fraction_to_boundary(const Vector<T>&, T fraction) const override { return T{1}; }
    T find_blocking(const Vector<T>&, const Vector<T>&, const Vector<T>&, T maxStep, T*, T*, T*, T*, int&) const override { return maxStep; };
    void

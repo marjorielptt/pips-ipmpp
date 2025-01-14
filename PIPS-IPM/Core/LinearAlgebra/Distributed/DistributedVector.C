@@ -571,7 +571,7 @@ void DistributedVector<T>::absmaxVecUpdate(Vector<T>& absmaxvec) const {
 
 template<typename T>
 void DistributedVector<T>::absmin(T& m) const {
-   T min_tmp = std::numeric_limits<T>::infinity();
+   T min_tmp = std::numeric_limits<T>::max();
 
    if (first) {
       first->absmin(min_tmp);
@@ -597,8 +597,8 @@ void DistributedVector<T>::absmin(T& m) const {
 template<typename T>
 void DistributedVector<T>::absminNonZero(T& m, T zero_eps) const {
    assert(zero_eps >= 0.0);
-   m = std::numeric_limits<T>::infinity();
-   T min_tmp = std::numeric_limits<T>::infinity();
+   m = std::numeric_limits<T>::max();
+   T min_tmp = std::numeric_limits<T>::max();
 
    if (first) {
       first->absminNonZero(min_tmp, zero_eps);
@@ -2209,11 +2209,10 @@ void DistributedDummyVector<T>::appendHierarchicalToThis(DenseVector<T>*, DenseV
       new_children.insert(new_children.end(), std::unique_ptr<DistributedDummyVector<T>>(new DistributedDummyVector<T>()));
 
    if (type == VectorType::DUAL_Y && !empty_vec)
-      new_vecl->appendToBack(tree_hier.getMYL(), -std::numeric_limits<T>::infinity());
+      new_vecl->appendToBack(tree_hier.getMYL(), -std::numeric_limits<T>::max());
    else if (type == VectorType::DUAL_Z && !empty_vec)
-      new_vecl->appendToBack(tree_hier.getMZL(), -std::numeric_limits<T>::infinity());
+      new_vecl->appendToBack(tree_hier.getMZL(), -std::numeric_limits<T>::max());
 }
-
 
 template<typename T>
 Vector<T>* DistributedVector<T>::getLinkingVecNotHierarchicalTop() const {

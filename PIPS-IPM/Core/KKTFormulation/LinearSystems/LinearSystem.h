@@ -13,6 +13,7 @@
 
 #include <functional>
 #include <memory>
+#include <cstdint>
 
 class Problem;
 

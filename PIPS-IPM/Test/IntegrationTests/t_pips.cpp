@@ -40,15 +40,7 @@ protected:
 
 public:
 
-   ScenarioTests() {
-      if (const char* gams_env = std::getenv("GAMSSYSDIR")) {
-         gams_path = std::string(gams_env);
-      } else {
-        std::cout << "For this test suite to run please set your environment variable GAMSSYSDIR pointing to the gams directory\n";
-      }
-   }
-
-   std::string gams_path;
+   ScenarioTests() { }
 
    void solveInstanceAndCheckResult(double expected_objective, int expected_iterations, const std::string& path, size_t n_blocks,
       PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type);
@@ -73,7 +65,7 @@ ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, 
       testing::internal::CaptureStdout();
    }
 
-   gmspips_reader reader(path_instance, gams_path, n_blocks);
+   gmspips_reader reader(path_instance, n_blocks);
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
 
    pipsipmpp_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", false);

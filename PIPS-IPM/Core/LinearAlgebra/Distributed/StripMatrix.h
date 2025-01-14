@@ -88,11 +88,9 @@ public:
 
    [[nodiscard]] std::unique_ptr<GeneralMatrix> shaveBottom(int n_rows) override;
 
+   [[nodiscard]] double abminnormNonZero(double) const override;
+
    /* methods not needed for Hierarchical approach */
-   [[nodiscard]] double abminnormNonZero(double) const override {
-      assert(false && "TODO: implement");
-      return 0.0;
-   };
    void atPutDiagonal(int, const Vector<double>&) override { assert("not implemented" && 0); };
    void atAddDiagonal(int, const Vector<double>&) override { assert("not implemented" && 0); };
    void fromGetDiagonal(int, Vector<double>&) const override { assert("not implemented" && 0); };

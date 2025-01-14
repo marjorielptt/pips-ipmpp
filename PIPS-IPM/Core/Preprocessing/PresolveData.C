@@ -925,7 +925,7 @@ long PresolveData::resetOriginallyFreeVarsBounds(const DenseVector<double>& ixlo
    DenseVector<int>& nnzs_col_vec = getSimpleVecFromColStochVec(*nnzs_col, node);
 
    /* check whether row that implied bound is still there - if so, and if the variable is still in that row we can remove the bound again
-    * since it should still be implied 
+    * since it should still be implied
     */
 
    /* todo: actually need to check whether a bound is still an implied one - if so we can reset it - this needs more mechanisms */
@@ -1303,7 +1303,7 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
    }
    /// set lower bound
    if (xlow_old < xlow_new) {
-      if (std::fabs(xlow_new) < limit_max_bound_accepted && min_impact_bound_change <= (xlow_old - xlow_new)) { 
+      if (std::fabs(xlow_new) < limit_max_bound_accepted && min_impact_bound_change <= (xlow_old - xlow_new)) {
          if (std::fabs(xlow_new) < 1e-8) {
             xlow_new = 0.0;
          }
@@ -2766,7 +2766,7 @@ bool PresolveData::hasLinking(SystemType system_type) const {
    return false;
 }
 
-/** adjusts unbounded counters of row as well as activity (if applicable) 
+/** adjusts unbounded counters of row as well as activity (if applicable)
  *  assumes col has been fixed to coeff
  */ // todo refactor
 void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff) {
@@ -3229,7 +3229,7 @@ void PresolveData::updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDE
 }
 
 /// returns known activity and unbounded counters for specified row
-/// +/- infinity if there are two or more unbouded entries in a row 
+/// +/- infinity if there are two or more unbouded entries in a row
 void PresolveData::getRowActivities(const ROW_INDEX& row, double& max_act, double& min_act, int& max_ubndd, int& min_ubndd) const {
    assert(!row.is_empty());
 
@@ -3476,7 +3476,7 @@ double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) con
 DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) const {
    if (system_type == SystemType::EQUALITY_SYSTEM)
       return dynamic_cast<DistributedMatrix&>(*presProb->equality_jacobian);
-   else 
+   else
    {
       assert(system_type == SystemType::INEQUALITY_SYSTEM);
       return dynamic_cast<DistributedMatrix&>(*presProb->inequality_jacobian);

@@ -26,7 +26,8 @@ public:
 protected:
    bool verbose{false};
    const Scaler* scaler{};
-   const int max_iterations{0};
+   int max_iterations{0};
+   const double timelimit{0.};
 
    /** norm of problem data */
    const double dnorm{0.};
@@ -49,7 +50,7 @@ protected:
    int iteration{-1};
 
 
-   bool print_timestamp{true};
+   const bool print_timestamp{true};
    double start_time{-1.};
 
    /** termination parameters */
@@ -60,6 +61,7 @@ protected:
    void update_history(double duality_gap, double residual_norm, int iteration, double mu);
    TerminationStatus compute_status(double duality_gap, double residual_norm, int iteration, double mu);
    static double barrier_directional_derivative(Problem& problem, Variables& iterate, Variables& direction, double mu);
+   bool should_terminate(TerminationStatus& status) const;
 };
 
 #endif /* PIPSIPMPPSOLVER_H */

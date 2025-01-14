@@ -1,6 +1,6 @@
 message(STATUS "Running google test")
 
-add_subdirectory("${PROJECT_SOURCE_DIR}/ThirdPartyLibs/googletest" "ThirdPartyLibs/googltest")
+add_subdirectory("${PROJECT_SOURCE_DIR}/ThirdPartyLibs/googletest" "ThirdPartyLibs/googletest")
 
 mark_as_advanced(
         BUILD_GMOCK BUILD_GTEST BUILD_SHARED_LIBS
