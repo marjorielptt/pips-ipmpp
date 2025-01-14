@@ -683,14 +683,14 @@ void InteriorPointMethod::check_numerical_troubles(Residuals* residuals, bool& n
 
 void
 PrimalInteriorPointMethod::print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals,
-      int i, double mu, TerminationStatus stop_code, int level) {
-   statistics.print(problem, iterate, residuals, dnorm, this->primal_step_length, i, mu, stop_code, level);
+      int i, double mu, TerminationStatus stop_code, bool print_status) {
+   statistics.print(problem, iterate, residuals, dnorm, this->primal_step_length, i, mu, stop_code, print_status);
 }
 
 void
 PrimalDualInteriorPointMethod::print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals,
-      int i, double mu, TerminationStatus stop_code, int level) {
-   statistics.print(problem, iterate, residuals, dnorm, this->primal_step_length, this->dual_step_length, i, mu, stop_code, level);
+      int i, double mu, TerminationStatus stop_code, bool print_status) {
+   statistics.print(problem, iterate, residuals, dnorm, this->primal_step_length, this->dual_step_length, i, mu, stop_code, print_status);
 }
 
 void PrimalInteriorPointMethod::mehrotra_step_length(Variables& iterate, Variables& step) {

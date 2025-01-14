@@ -29,13 +29,10 @@ void FilterLineSearch::compute_acceptable_iterate(Problem& problem, Variables& c
    double mu = current_iterate.mu();
    // compute the predictor direction
    if (print_level >= 10) {
-      this->print_statistics(problem, current_iterate, current_residuals, iteration, mu, TerminationStatus::NOT_FINISHED, 0);
+      this->print_statistics(problem, current_iterate, current_residuals, iteration, mu, TerminationStatus::NOT_FINISHED, false);
    }
    bool small_corr = this->interior_point_method->compute_predictor_step(current_iterate, current_residuals, step, linear_system, iteration);
    // compute the correctors
-   if (print_level >= 10) {
-      this->print_statistics(problem, current_iterate, current_residuals, iteration, mu, TerminationStatus::NOT_FINISHED, 2);
-   }
    this->interior_point_method->compute_corrector_step(problem, current_iterate, current_residuals, step, linear_system, iteration, small_corr);
    this->interior_point_method->take_step(current_iterate, step, 1.);
 
@@ -86,6 +83,6 @@ bool FilterLineSearch::termination(bool is_accepted) const {
 }
 
 void FilterLineSearch::print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals, int i, double mu,
-      TerminationStatus stop_code, int level) {
-   this->interior_point_method->print_statistics(problem, iterate, residuals, i, mu, stop_code, level);
+      TerminationStatus stop_code, bool print_status) {
+   this->interior_point_method->print_statistics(problem, iterate, residuals, i, mu, stop_code, print_status);
 }

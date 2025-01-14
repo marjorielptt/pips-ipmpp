@@ -34,7 +34,7 @@ public:
    virtual double compute_centering_parameter(const Variables& iterate, const Variables& step) = 0;
    virtual void
    print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals, int i, double mu,
-      TerminationStatus stop_code, int level) = 0;
+      TerminationStatus stop_code, bool print_status) = 0;
    virtual void take_step(Variables& iterate, const Variables& step, double step_length) = 0;
    virtual void
    gondzio_correction_loop(Variables& iterate, Residuals& residuals, Variables& step, AbstractLinearSystem& linear_system,
@@ -137,7 +137,7 @@ public:
    void compute_probing_step(Variables& probing_step, const Variables& iterate, const Variables& step) const override;
    [[nodiscard]] std::pair<double, double> get_step_lengths() const override;
    void print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals, int i, double mu,
-      TerminationStatus stop_code, int level) override;
+      TerminationStatus stop_code, bool print_status) override;
 
 protected:
    double primal_step_length;
@@ -160,7 +160,7 @@ public:
    void compute_probing_step(Variables& probing_step, const Variables& iterate, const Variables& step) const override;
    [[nodiscard]] std::pair<double, double> get_step_lengths() const override;
    void print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals, int i, double mu,
-      TerminationStatus stop_code, int level) override;
+      TerminationStatus stop_code, bool print_status) override;
 
 protected:
    double primal_step_length;

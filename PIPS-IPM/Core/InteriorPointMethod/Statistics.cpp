@@ -14,12 +14,12 @@ Statistics::Statistics(const DistributedFactory& factory, const Scaler* scaler) 
 }
 
 void Statistics::print(const Problem& problem, const Variables& variables, const Residuals& residuals, double dnorm, double alpha, int i,
-      double mu, TerminationStatus status_code, int level) const {
-   Statistics::print(problem, variables, residuals, dnorm, alpha, -1.0, i, mu, status_code, level);
+      double mu, TerminationStatus status_code, bool print_status) const {
+   Statistics::print(problem, variables, residuals, dnorm, alpha, -1.0, i, mu, status_code, print_status);
 }
 
 void Statistics::print(const Problem& problem, const Variables& variables, const Residuals& residuals, double dnorm, double alpha_primal, double
-alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
+alpha_dual, int i, double mu, TerminationStatus status_code, bool print_status) const {
    double objective = problem.evaluate_objective(variables);
 
    double residual_norm;
@@ -41,60 +41,26 @@ alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
    if (rank > 0)
       return;
 
-   switch (level) {
-      case 0:
-      case 1: {
-         std::cout << " --- Iteration " << i << " --- (rank " << global_rank << ")" << "\n";
-         if (i == 1)
-            printf(" mu = %16.12e  rel.res.norm=%16.12e  datanorm=%16.12e\n", mu, residual_norm / dnorm, dnorm);
-         else
-            printf(" mu = %16.12e  rel.res.norm=%16.12e\n", mu, residual_norm / dnorm);
-         //cout << " mu = " << mu << " relative residual norm = "
-         //cout << resids->residualNorm() / dnorm << "\n";
-         std::cout << " Duality Gap:  " << duality_gap << "\n";
-         if (i > 1) {
-            if (alpha_dual != -1.0) {
-               std::cout << " alpha primal = " << alpha_primal << "\n";
-               std::cout << " alpha dual = " << alpha_dual << "\n";
-            }
-            else
-               std::cout << " alpha = " << alpha_primal << "\n";
-         }
-         std::cout << " Objective: " << objective << "\n";
-         std::cout << "\n";
-         if (level == 1) {
-            // Termination has been detected by the status check; print appropriate message
-            switch (status_code) {
-               case TerminationStatus::SUCCESSFUL_TERMINATION:
-                  std::cout << "\n *** SUCCESSFUL TERMINATION ***\n";
-                  break;
-               case TerminationStatus::ITERLIMIT:
-                  std::cout << "\n *** MAXIMUM ITERATIONS REACHED ***\n";
-                  break;
-               case TerminationStatus::TIMELIMIT:
-                  std::cout << "\n *** TIMELIMT REACHED ***\n";
-                  break;
-               case TerminationStatus::INFEASIBLE:
-                  std::cout << "\n *** TERMINATION: PROBABLY INFEASIBLE ***\n";
-                  break;
-               case TerminationStatus::STALLING:
-                  std::cout << "\n *** TERMINATION: STALLING ***\n";
-                  break;
-               case TerminationStatus::NUMERICAL:
-                  std::cout << "\n *** TERMINATION: NUMERICAL TROUBLES ***\n";
-                  break;
-               case TerminationStatus::UNKNOWN:
-                  std::cout << "\n *** TERMINATION: STATUS UNKNOWN ***\n";
-                  break;
-               case TerminationStatus::DID_NOT_RUN:
-                  std::cout << "\n *** TERMINATION: DID NOT RUN ***\n";
-                  break;
-               case TerminationStatus::NOT_FINISHED:
-                  std::cout << "\n *** TERMINATION: NOT FINISHED YET ***\n";
-                  break;
-            }
-         }
+   std::cout << " --- Iteration " << i << " --- (rank " << global_rank << ")" << "\n";
+   if (i == 1)
+      printf(" mu = %16.12e  rel.res.norm=%16.12e  datanorm=%16.12e\n", mu, residual_norm / dnorm, dnorm);
+   else
+      printf(" mu = %16.12e  rel.res.norm=%16.12e\n", mu, residual_norm / dnorm);
+
+   //cout << " mu = " << mu << " relative residual norm = "
+   //cout << resids->residualNorm() / dnorm << "\n";
+   std::cout << " Duality Gap:  " << duality_gap << "\n";
+   if (i > 1) {
+      if (alpha_dual != -1.0) {
+         std::cout << " alpha primal = " << alpha_primal << "\n";
+         std::cout << " alpha dual = " << alpha_dual << "\n";
       }
-         break; // end case 0: case 1:
-   } // end switch(level)
+      else
+         std::cout << " alpha = " << alpha_primal << "\n";
+   }
+   std::cout << " Objective: " << objective << "\n\n";
+
+   if (print_status) {
+      std::cout << "\n *** " << status_code << " ***\n";
+   }
 }

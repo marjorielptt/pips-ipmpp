@@ -6,31 +6,31 @@
 std::ostream& operator<<(std::ostream& os, TerminationStatus status) {
    switch (status) {
       case TerminationStatus::SUCCESSFUL_TERMINATION:
-         os << "SUCCESSFUL_TERMINATION";
+         os << "SUCCESSFUL TERMINATION";
          break;
       case TerminationStatus::NOT_FINISHED:
-         os << "NOT_FINISHED";
+         os << "TERMINATION: NOT FINISHED YET";
          break;
       case TerminationStatus::ITERLIMIT:
-         os << "ITERLIMIT";
+         os << "TERMINATION: MAXIMUM ITERATIONS REACHED";
          break;
       case TerminationStatus::TIMELIMIT:
-         os << "TIMELIMIT";
+         os << "TERMINATION: TIMELIMT REACHED";
          break;
       case TerminationStatus::INFEASIBLE:
-         os << "INFEASIBLE";
+         os << "TERMINATION: PROBABLY INFEASIBLE";
          break;
       case TerminationStatus::STALLING:
-         os << "STALLING";
+         os << "TERMINATION: STALLING";
          break;
       case TerminationStatus::NUMERICAL:
-         os << "NUMERICAL";
+         os << "TERMINATION: NUMERICAL";
          break;
       case TerminationStatus::UNKNOWN:
-         os << "UNKNOWN";
+         os << "TERMINATION: STATUS UNKNOWN";
          break;
       case TerminationStatus::DID_NOT_RUN:
-         os << "DID_NOT_RUN";
+         os << "TERMINATION: DID NOT RUN";
          break;
    }
    return os;

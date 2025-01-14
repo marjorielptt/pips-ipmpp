@@ -84,12 +84,12 @@ TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, R
          this->factory.iterate_ended();
          this->iteration++;
       }
-      else {
-         residuals.evaluate(problem, iterate);
-         if (print_level >= 10) {
-            this->filter_line_search.print_statistics(problem, iterate, residuals, this->iteration, iterate.mu(), status, 1);
-         }
-      }
+   }
+
+   /* Evaluate final residuals and print final statistics. */
+   residuals.evaluate(problem, iterate);
+   if (print_level >= 10) {
+      this->filter_line_search.print_statistics(problem, iterate, residuals, this->iteration, iterate.mu(), status, true);
    }
    return status;
 }

@@ -167,9 +167,6 @@ TerminationStatus PIPSIPMppInterface::run() {
    //---------------------------------------------
 #endif
 
-   if (result != TerminationStatus::SUCCESSFUL_TERMINATION && my_rank == 0)
-      std::cout << "failed to solve instance, result code: " << result << "\n";
-
    ran_solver = true;
 
 #if !defined(NDEBUG) && defined(PRESOLVE_POSTSOLVE_ONLY)

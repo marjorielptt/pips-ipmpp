@@ -33,7 +33,7 @@ public:
    void compute_acceptable_iterate(Problem& problem, Variables& current_iterate, Residuals& current_residuals, Variables& step, AbstractLinearSystem& linear_system,
          int iteration);
    void print_statistics(const Problem& problem, const Variables& iterate, const Residuals& residuals, int i, double mu,
-         TerminationStatus stop_code, int level);
+         TerminationStatus stop_code, bool print_status);
 
 private:
    std::unique_ptr<InteriorPointMethod> interior_point_method;
