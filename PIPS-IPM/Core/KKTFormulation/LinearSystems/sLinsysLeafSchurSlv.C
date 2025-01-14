@@ -6,8 +6,6 @@
 #include "SparseSymmetricMatrix.h"
 #include "PardisoSchurSolver.h"
 
-extern int gLackOfAccuracy;
-
 /**
  * Computes U = Gi * inv(H_i) * Gi^T.
  *        [ R 0 0 ]

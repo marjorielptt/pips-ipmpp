@@ -379,8 +379,6 @@ sLinsysRootAug::LtsolveHierarchyBorder(AbstractMatrix& res, const DenseMatrix& X
    LtsolveHierarchyBorder(res, X0, Bl, Br, br_mod_border, sym_res, sparse_res, true, begin_cols, end_cols);
 }
 
-extern int gLackOfAccuracy;
-
 void sLinsysRootAug::solveReducedLinkCons(DenseVector<double>& b_vec) {
    assert(locmyl >= 0 && locmzl >= 0);
    assert(locnx + locmy + locmz + locmyl + locmzl == b_vec.length());
@@ -771,7 +769,6 @@ void sLinsysRootAug::SCmult(double beta, DenseVector<double>& rxy, double alpha,
 
 }
 
-
 void sLinsysRootAug::solveWithIterRef(DenseVector<double>& r) {
    assert(false && " TODO : not sure if working correctly...");
    DenseVector<double> r2(&r[locnx], locmy);
@@ -794,7 +791,8 @@ void sLinsysRootAug::solveWithIterRef(DenseVector<double>& r) {
    DenseVector<double> x_prev(locnx + locmy);
    int refinSteps = 0;
    std::vector<double> histResid;
-   int maxRefinSteps = (gLackOfAccuracy > 0 ? 9 : 8);
+   // int maxRefinSteps = (gLackOfAccuracy > 0 ? 9 : 8);
+   int maxRefinSteps = 8;
    do { //iterative refinement
 #ifdef TIMING
       taux=MPI_Wtime();
@@ -811,8 +809,8 @@ void sLinsysRootAug::solveWithIterRef(DenseVector<double>& r) {
       troot_total += (MPI_Wtime()-taux);
 #endif
 
-      if (gLackOfAccuracy < 0)
-         break;
+      // if (gLackOfAccuracy < 0)
+      //    break;
       if (refinSteps == maxRefinSteps)
          break;
 

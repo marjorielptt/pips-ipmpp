@@ -7,7 +7,6 @@
 #include "Problem.hpp"
 #include "DistributedFactory.hpp"
 
-int gLackOfAccuracy = 0;
 extern int print_level;
 
 PIPSIPMppSolver::PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, InteriorPointMethodType interior_point_method_type, const Scaler* scaler)
@@ -195,13 +194,6 @@ TerminationStatus PIPSIPMppSolver::compute_status(double duality_gap, double res
 
       if (my_rank == 0)
          printf("dnorm=%g rnorm=%g artol=%g\n", residual_norm, dnorm_orig, artol);
-   }
-
-   if (mu * dnorm_orig < 1e5 * residual_norm) {
-      gLackOfAccuracy = 1;
-   }
-   else {
-      gLackOfAccuracy = 1;
    }
    return status;
 }
