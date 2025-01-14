@@ -846,9 +846,6 @@ void DistributedMatrix::sum_transform_columns(Vector<double>& result_, const std
 }
 
 void DistributedMatrix::getNnzPerCol(Vector<int>& nnzVec, Vector<int>* linkParent) const {
-   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      assert(false && "TODO : hierarchical version");
-
    assert(hasSparseMatrices());
    auto& nnzVecStoch = dynamic_cast<DistributedVector<int>&>(nnzVec);
 

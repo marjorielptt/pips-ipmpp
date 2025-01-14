@@ -6,7 +6,7 @@ CC = gcc
 OPTFLAGS = -O3 
 
 # What options to be used by the compiler
-COPTIONS = -fPIC 
+COPTIONS = -fPIC -Wno-implicit-function-declaration -Wno-implicit-int
 
 # What options to be used by the loader
 LDOPTIONS = -fPIC

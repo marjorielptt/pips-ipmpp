@@ -1,3 +1,6 @@
 [submodule "ThirdPartyLibs/googletest"]
 	path = ThirdPartyLibs/googletest
 	url = https://github.com/google/googletest.git
+[submodule "ThirdPartyLibs/gdx"]
+	path = ThirdPartyLibs/gdx
+	url = https://github.com/GAMS-dev/gdx.git

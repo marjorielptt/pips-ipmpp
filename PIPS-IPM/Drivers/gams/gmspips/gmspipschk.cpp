@@ -8,12 +8,11 @@
 
 void printUsage(void)
 {
-   printf("Usage: [-dhtTwWx] [-b actBlock] [-g GAMSSysDir] [-o n] numBlocks file[Stem]\n");
+   printf("Usage: [-dhtTwWx] [-b actBlock] [-o n] numBlocks file[Stem]\n");
    printf("  -h          print usage\n\n");
    printf("  Splitting operation:\n");
    printf("    -t        split GDX file into multiple GDX files\n");
    printf("    -T        split GDX file into multiple GDX files without uels and strings\n");
-   printf("    -g        specify GAMS system directory\n");
    printf("    -b        specify single block\n");
    printf("    -o        specify stage offset (default 1)\n");
    printf("    numblocks total number of blocks\n");
@@ -39,7 +38,6 @@ int  readOneBlock(const int numBlocks,
                   const int offset, 
                   const int fType, 
                   const char* pDirStem,
-                  const char* pGAMSSysDir, 
                   GMSPIPSBlockData_t* block)
 {
    char fname[GMS_SSSIZE];
@@ -47,7 +45,7 @@ int  readOneBlock(const int numBlocks,
       sprintf(fname,"%s%d.gdx", pDirStem, actBlock);
    else
       strcpy(fname,pDirStem);
-   return readBlock(numBlocks,actBlock,debug,offset,fname,pGAMSSysDir,block);
+   return readBlock(numBlocks,actBlock,debug,offset,fname,block);
 }   
 
 int main(int argc, char* argv[])
@@ -61,7 +59,6 @@ int main(int argc, char* argv[])
    int gdxSplit = 0;
    int rc = 0;
    int fType = GDXFILE;
-   char* pGAMSSysDir = NULL;
    char* pFileStem = NULL;
    
    while ( --argc > 0 )
@@ -71,7 +68,6 @@ int main(int argc, char* argv[])
       {
          switch (*(p+1))
          {
-            case 'g': pGAMSSysDir = *++argv; argc--; break;
             case 'b': actBlock = atoi(*++argv); argc--; break;
             case 'o': offset = atoi(*++argv); argc--; break;
             case 'd': debug = 1; break;
@@ -104,7 +100,7 @@ int main(int argc, char* argv[])
    
    if ( gdxSplit && (fType == GDXFILE) )
    {
-      rc = gdxSplitting(numBlocks, actBlock, offset, gdxSplit==2, pFileStem, pGAMSSysDir);
+      rc = gdxSplitting(numBlocks, actBlock, offset, gdxSplit==2, pFileStem);
       if (rc)
          printf("gdxSplitting failed (rc=%d)\n", rc);
       return rc;
@@ -114,7 +110,7 @@ int main(int argc, char* argv[])
    {
       GMSPIPSBlockData_t block;
       
-      rc = readOneBlock(numBlocks, actBlock, debug, offset, fType, pFileStem, pGAMSSysDir, &block);
+      rc = readOneBlock(numBlocks, actBlock, debug, offset, fType, pFileStem, &block);
       if (rc)
       {
          printf("readOneBlock with actBlock=%d failed (rc=%d)\n", actBlock, rc);
@@ -140,7 +136,7 @@ int main(int argc, char* argv[])
       for (int blk=0; blk<numBlocks; blk++)
       {
          blocks[blk] = (GMSPIPSBlockData_t*) malloc(sizeof(GMSPIPSBlockData_t));
-         rc = readOneBlock(numBlocks, blk, debug, offset, fType, pFileStem, pGAMSSysDir, blocks[blk]);
+         rc = readOneBlock(numBlocks, blk, debug, offset, fType, pFileStem, blocks[blk]);
          if (rc)
          {
             printf("readOneBlock with blk=%d failed (rc=%d)\n", blk, rc);

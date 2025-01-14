@@ -88,6 +88,8 @@ public:
    /** Return mMat, an    */
    double** Mat() { return mStorage->M; };
 
+   const double* const* Mat() const { return mStorage->M; };
+
    DenseStorage& getStorageRef() { return *mStorage; }
    std::shared_ptr<DenseStorage> getStorageHandle() { return mStorage; }
 

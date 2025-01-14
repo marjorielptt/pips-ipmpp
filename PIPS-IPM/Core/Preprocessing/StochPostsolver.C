@@ -723,8 +723,8 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
       std::cout << "start postsolving...\n";
 
    if (result_code != TerminationStatus::SUCCESSFUL_TERMINATION) {
-      if (my_rank != 0)
-         std::cout << "prostsolving non-optimal solution - will not check tolerances\n";
+      if (my_rank == 0)
+         std::cout << "postsolving non-optimal solution - will not check tolerances\n";
 
       postsolve_tol = std::numeric_limits<double>::max();
    }

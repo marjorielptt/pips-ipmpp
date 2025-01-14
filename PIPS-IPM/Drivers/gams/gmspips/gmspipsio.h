@@ -59,6 +59,14 @@ typedef struct
   double*     valDL;             /**< coefficient value of DL, length: nnzDL */
 } GMSPIPSBlockData_t;
 
+/* A: equality constraints of block i
+ * B: equality constraints of block 0
+ * C: inequality constraints of block i
+ * D: inequality constraints of block 0
+ * BL: equality linking constraints
+ * DL: inequality linking constraints
+ */
+
 #if defined(__cplusplus)
 extern "C" {
 #endif
@@ -78,21 +86,18 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
                   double* equEl,            /** < equation =e= level (can be NULL) */
                   double* equIl,            /** < equation =lg= level (can be NULL) */
                   double* equEm,            /** < equation =e= marginals */
-                  double* equIm,            /** < equation =lg= marginals */
-                  const char* GAMSSysDir);  /** < GAMS system directory to locate shared libraries (can be NULL) */                  
+                  double* equIm);           /** < equation =lg= marginals */
 int readBlock(const int numBlocks,           /** < total number of blocks n in problem 0..n */
               const int actBlock,            /** < number of block to read 0..n */
               const int strict,              /** < indicator for clean blocks */
               const int offset,              /** < indicator for clean blocks */
               const char* gdxFilename,       /** < GDX file name with CONVERTD jacobian structure */
-              const char* GAMSSysDir,        /** < GAMS system directory to locate shared libraries (can be NULL) */
               GMSPIPSBlockData_t* blk);      /** < block structure to be filled */
 int gdxSplitting(const int numBlocks,        /** < total number of blocks n in problem 0..n */
               const int actBlock,            /** < block to split from big GDX file, -1 split all */
               const int offset,              /** < indicator for clean blocks */
               const int skipStrings,         /** < indicator for not registering uels and strings */
-              const char* gdxFilename,       /** < GDX file name with CONVERTD jacobian structure */
-              const char* GAMSSysDir);       /** < GAMS system directory to locate shared libraries (can be NULL) */
+              const char* gdxFilename);      /** < GDX file name with CONVERTD jacobian structure */
 void freeBlock(GMSPIPSBlockData_t* blk);
 #if defined(__cplusplus)
 }
