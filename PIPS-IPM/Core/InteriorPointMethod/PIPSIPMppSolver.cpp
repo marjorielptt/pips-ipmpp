@@ -39,15 +39,12 @@ PIPSIPMppSolver::PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, 
 bool PIPSIPMppSolver::should_terminate(TerminationStatus& status) const
 {
    if (iteration >= max_iterations - 1)
-      status = TerminationStatus::MAX_ITS_EXCEEDED;
+      status = TerminationStatus::ITERLIMIT;
 
    if (timelimit > 0.0 && (MPI_Wtime() - start_time > timelimit))
       status = TerminationStatus::TIMELIMIT;
 
-   if (status != TerminationStatus::NOT_FINISHED)
-      return true;
-   else
-      return false;
+   return (status != TerminationStatus::NOT_FINISHED);
 }
 
 TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, Residuals& residuals) {
@@ -157,14 +154,11 @@ void PIPSIPMppSolver::update_history(double duality_gap, double residual_norm, i
 }
 
 TerminationStatus PIPSIPMppSolver::compute_status(double duality_gap, double residual_norm, int iteration, double mu) {
-   const int myrank = PIPS_MPIgetRank();
    TerminationStatus status = TerminationStatus::NOT_FINISHED;
-   double phi = (residual_norm + duality_gap) / dnorm_orig;
+   const double phi = (residual_norm + duality_gap) / dnorm_orig;
+   const int my_rank = PIPS_MPIgetRank();
 
-   if (mu <= mutol && residual_norm <= artol * dnorm_orig)
-      status = TerminationStatus::SUCCESSFUL_TERMINATION;
-
-   if (myrank == 0) {
+   if (my_rank == 0) {
       std::cout << "mu/mutol: " << mu << "  " << mutol << "  ....   rnorm/limit: " << residual_norm << " " << artol * dnorm_orig << std::endl;
 
       if (print_timestamp) {
@@ -173,31 +167,34 @@ TerminationStatus PIPSIPMppSolver::compute_status(double duality_gap, double res
       }
    }
 
-   if (status != TerminationStatus::NOT_FINISHED)
-      return status;
 
-   // check infeasibility condition
-   if (iteration >= 10 && phi >= 1.e-8 && phi >= 1.e4 * phi_min_history[iteration]) {
-#ifdef TIMING
-      if( myrank == 0 )
-         std::cout << "possible INFEASIBLITY detected, phi: " << phi << std::endl;
-#endif
-      status = TerminationStatus::INFEASIBLE;
-   }
+   /* We have converged. */
+   if (mu <= mutol && residual_norm <= artol * dnorm_orig)
+      return TerminationStatus::SUCCESSFUL_TERMINATION;
 
-   if (status != TerminationStatus::NOT_FINISHED)
-      return status;
+   /* Check infeasibility condition. */
+   if (iteration >= 10 && phi >= 1.e-8 && phi >= 1.e4 * phi_min_history[iteration])
+      return TerminationStatus::INFEASIBLE;
 
-   // check for unknown status: slow convergence first
+
+   /* Check for slow convergence. With the last 50 iterates we were unable to sufficiently reduce phi := (norm_residual + gap) / norm_problem. */
    if (iteration >= 350 && phi_min_history[iteration] >= 0.5 * phi_min_history[iteration - 30]) {
-      status = TerminationStatus::UNKNOWN;
-      printf("dnorm=%g rnorm=%g artol=%g\n", residual_norm, dnorm_orig, artol);
+      status = TerminationStatus::STALLING;
+
+      if (my_rank == 0)
+         printf("dnorm=%g rnorm=%g artol=%g\n", residual_norm, dnorm_orig, artol);
    }
 
+   /* Check for primal/dual feasibility issues. We are not feasible (norm_residual[iter] is larger than tol), but still
+    *   mu[0] / norm_residual[0] >= 1.e8 mu[iter] / norm_residual[iter]
+    * and we have reduced the duality gap significantly.
+    */
    if (iteration >= 350 && residual_norm > artol * dnorm_orig &&
        residual_norm_history[iteration] * mu_history[0] >= 1.e8 * mu_history[iteration] * residual_norm_history[0]) {
-      status = TerminationStatus::UNKNOWN;
-      printf("dnorm=%g rnorm=%g artol=%g\n", residual_norm, dnorm_orig, artol);
+      status = TerminationStatus::NUMERICAL;
+
+      if (my_rank == 0)
+         printf("dnorm=%g rnorm=%g artol=%g\n", residual_norm, dnorm_orig, artol);
    }
 
    if (mu * dnorm_orig < 1e5 * residual_norm) {

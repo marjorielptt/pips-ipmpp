@@ -68,7 +68,7 @@ alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
                case TerminationStatus::SUCCESSFUL_TERMINATION:
                   std::cout << "\n *** SUCCESSFUL TERMINATION ***\n";
                   break;
-               case TerminationStatus::MAX_ITS_EXCEEDED:
+               case TerminationStatus::ITERLIMIT:
                   std::cout << "\n *** MAXIMUM ITERATIONS REACHED ***\n";
                   break;
                case TerminationStatus::TIMELIMIT:
@@ -76,6 +76,12 @@ alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
                   break;
                case TerminationStatus::INFEASIBLE:
                   std::cout << "\n *** TERMINATION: PROBABLY INFEASIBLE ***\n";
+                  break;
+               case TerminationStatus::STALLING:
+                  std::cout << "\n *** TERMINATION: STALLING ***\n";
+                  break;
+               case TerminationStatus::NUMERICAL:
+                  std::cout << "\n *** TERMINATION: NUMERICAL TROUBLES ***\n";
                   break;
                case TerminationStatus::UNKNOWN:
                   std::cout << "\n *** TERMINATION: STATUS UNKNOWN ***\n";
