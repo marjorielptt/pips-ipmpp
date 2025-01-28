@@ -1582,6 +1582,8 @@ void PresolveData::removeColumn(const COL_INDEX& col, double fixation) {
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
    assert(col.is_node_valid(nChildren));
 
+   ++ncols_deleted;
+
    // TODO : use BLOCK_INDEX instead
    if (col.is_linking_col()) {
       /* B0 */
@@ -2471,6 +2473,10 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
    assert(!nodeIsDummy(row.node()));
+
+   /* Only process 0 counts removed linking/B0 rows. */
+   if (row.node() != -1 || my_rank == 0)
+      ++nrows_deleted;
 
    /* the postsolver must have been notified before the actual removal of the row! */
    if (postsolver)

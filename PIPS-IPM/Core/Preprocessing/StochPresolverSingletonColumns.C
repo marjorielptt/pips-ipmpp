@@ -120,10 +120,10 @@ bool StochPresolverSingletonColumns::applyPresolving() {
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "--- After singleton columns presolving:\n";
-      std::cout << "\tRemoved columns during singleton column elimination: " << removed_cols << "\n";
+      std::cout << "\tTotal removed columns during singleton column elimination: " << removed_cols << "\n";
    }
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "SinCol:\t removed " << removed_cols << " cols\n";
+      std::cout << "SinCol:\t removed " << removed_cols_run << " cols\n";
 
    countRowsCols();
    if (my_rank == 0 && verbosity > 1)

@@ -159,9 +159,9 @@ bool StochPresolverParallelRows::applyPresolving() {
 
    n_rows_removed += n_removed_run;
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tRemoved rows during parallel row detection: " << n_rows_removed << "\n";
+      std::cout << "\tTotal removed rows during parallel row detection: " << n_rows_removed << "\n";
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "ParRow:\t removed " << n_rows_removed << " rows\n";
+      std::cout << "ParRow:\t removed " << n_removed_run << " rows\n";
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)

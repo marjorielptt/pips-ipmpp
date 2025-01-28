@@ -121,9 +121,9 @@ bool StochPresolverColumnFixation::applyPresolving() {
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tFixed columns during column fixation: " << fixed_columns << "\n";
+      std::cout << "\tTotal fixed columns during column fixation: " << fixed_columns << "\n";
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Colfix:\t removed " << fixed_columns << " columns" << "\n";
+      std::cout << "Colfix:\t removed " << fixed_columns_run << " columns" << "\n";
 
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After column fixation presolving:" << "\n";
