@@ -1423,8 +1423,7 @@ void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_
    assert(!row2.is_linking_row());
    assert(row1.is_inequality());
    assert(row2.is_inequality());
-   assert(INF_NEG < lhs_new);
-   assert(rhs_new < INF_POS);
+   assert(INF_NEG < lhs_new || rhs_new < INF_POS);
    assert(!wasRowRemoved(row1));
    assert(!wasRowRemoved(row2));
    assert(PIPSisLE(lhs_new, rhs_new));
