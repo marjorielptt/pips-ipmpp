@@ -1,4 +1,4 @@
-#include "StochIndex.hpp"
+#include "DistributedMatrixIndex.hpp"
 
 std::ostream &operator<<(std::ostream &out, const SystemType &sys)
 {

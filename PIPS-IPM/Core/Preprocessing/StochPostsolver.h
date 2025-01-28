@@ -11,7 +11,7 @@
 #include <vector>
 #include <memory>
 
-#include "StochIndex.hpp"
+#include "DistributedMatrixIndex.hpp"
 #include "Postsolver.hpp"
 #include "DistributedVector.h"
 #include "DistributedProblem.hpp"

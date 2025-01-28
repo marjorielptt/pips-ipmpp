@@ -108,7 +108,7 @@ class BLOCK_INDEX
 {
 
    // TODO: internally A0 is not A0 but Bmat B0..
-   /* matrices are defined as
+   /* Internally, matrices are defined as
     *
     * B-1
     * A0   B0
@@ -116,10 +116,20 @@ class BLOCK_INDEX
     * .             .
     * .                .
     * .                   .
-    * AN-1                      BN-1
-    * BL_-1 BL_0 BL_1  . . . . BL_N-1 BL_N
+    * AN-1                     BN-1
+    * BL_-1 BL_0 BL_1  . . . . BL_N-1
     *
-    * where indices are called the nodes of the matrix, ranging from -1 to N.
+    * where indices are called the nodes of the matrix, ranging from -1 to N. Often within pips, we refer to these matrices as
+    *
+    * B0
+    * A1   B1
+    * A2        B2
+    * .             .
+    * .                .
+    * .                   .
+    * AN1                      BN
+    * BL_0 BL_1 BL_2  . . . . BL_N
+    *
     */
 
 public:
