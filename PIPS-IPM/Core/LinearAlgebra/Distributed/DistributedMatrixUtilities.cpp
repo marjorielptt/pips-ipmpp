@@ -5,7 +5,7 @@
 #include "DistributedMatrixUtilities.h"
 
 SparseMatrix* getSparseGenMatrixFromStochMat(const DistributedMatrix& mat, int node, BlockType block) {
-   assert(-1 < node && node < static_cast<int>(mat.children.size()));
+   assert(-1 <= node && node < static_cast<int>(mat.children.size()));
 
    if (node == -1) {
       if (block == BlockType::BL_MAT) {
@@ -55,4 +55,3 @@ SparseMatrix& getSparseBorderFromStochMat(const DistributedSymmetricMatrix& mat,
    assert(mat.children[node]->border);
    return dynamic_cast<SparseMatrix&>(*mat.children[node]->border);
 }
-

@@ -8,10 +8,15 @@
 
 #include <ostream>
 
-enum class SystemType {
-   EQUALITY_SYSTEM, INEQUALITY_SYSTEM
+enum class SystemType
+{
+   EQUALITY_SYSTEM,
+   INEQUALITY_SYSTEM
 };
 
-enum class BlockType {
-   A_MAT, B_MAT, BL_MAT
+enum class BlockType
+{
+   A_MAT,
+   B_MAT,
+   BL_MAT
 };

@@ -284,9 +284,9 @@ private:
    /// set bounds if new bound is better than old bound
    void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
 
-   void updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
 
-   void updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double bound, double old_bound, bool upper);
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double bound, double old_bound, bool upper);
 
    /* computes all row activities and number of unbounded variables per row
     * If there is more than one unbounded variable in the min/max activity of a row
@@ -305,9 +305,9 @@ private:
    void computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper);
 
    void removeColumn(const COL_INDEX& col, double fixation);
-   void removeColumnFromMatrix(const ROW_INDEX& row, const COL_INDEX& col, double fixation);
+   void removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation);
    void removeRow(const ROW_INDEX& row);
-   void removeRowFromMatrix(const ROW_INDEX& row, const COL_INDEX& col);
+   void removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
@@ -321,6 +321,9 @@ private:
 
    /// methods for querying the problem in order to get certain structures etc.
    [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
+   /** Return the SparseMatrix defined by the given block index. */
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
+   /** Return the SparseMatrix defined by the intersection of row and col. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    void checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, double xupp_new) const;

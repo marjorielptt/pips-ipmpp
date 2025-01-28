@@ -171,7 +171,7 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
          }
       }
       else {
-         assert(row.is_equality());
+         assert(row.is_inequality());
 
          if ((has_clow && has_max_activitiy && PIPSisLTFeas(actmax_part, clow)) ||
              (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part)))
@@ -434,5 +434,3 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
 
    return fixations;
 }
-
-
