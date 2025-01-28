@@ -2337,8 +2337,8 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       assert(row.index() == col_mat_tp.getJcolM(col_mat_tp.getRowPtr(col.index()).start));
       assert(col_coeff == col_mat_tp.getMat(col_mat_tp.getRowPtr(col.index()).start));
       assert(obj_coeff == getSimpleVecFromColStochVec(*presProb->objective_gradient, col));
-#endif
    }
+#endif
 
    assert(!PIPSisZero(col_coeff));
 
