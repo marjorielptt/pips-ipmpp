@@ -152,7 +152,7 @@ int StochColumnStorage::storeLinkingCol(int col, const DistributedMatrix& matrix
 }
 
 int StochColumnStorage::storeLocalCol(const COL_INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part) {
-   const int node = col.is_linking_col();
+   const int node = col.node();
    const int col_index = col.index();
 
    assert(0 <= node && node < static_cast<int>(matrix_eq_part.children.size()));
@@ -237,12 +237,12 @@ void StochColumnStorage::axpyAtCol(DistributedVector<double>& vec, DenseVector<d
       }
    }
    else {
-      assert(!mat.children[col.is_linking_col()]->is_a(kStochGenDummyMatrix));
+      assert(!mat.children[col.node()]->is_a(kStochGenDummyMatrix));
 
-      const SparseMatrix& Bi_mat = *getSparseGenMatrixFromStochMat(mat, col.is_linking_col(), BlockType::B_MAT);
-      DenseVector<double>& bi_vec = getSimpleVecFromRowStochVec(vec, col.is_linking_col(), false);
+      const SparseMatrix& Bi_mat = *getSparseGenMatrixFromStochMat(mat, col.node(), BlockType::B_MAT);
+      DenseVector<double>& bi_vec = getSimpleVecFromRowStochVec(vec, col.node(), false);
 
-      const SparseMatrix& Bli_mat = *getSparseGenMatrixFromStochMat(mat, col.is_linking_col(), BlockType::A_MAT);
+      const SparseMatrix& Bli_mat = *getSparseGenMatrixFromStochMat(mat, col.node(), BlockType::A_MAT);
       DenseVector<double>& bli_vec = (vec_link == nullptr) ? getSimpleVecFromRowStochVec(vec, -1, true) : *vec_link;
 
       Bi_mat.axpyWithRowAt(alpha, bi_vec, col.index());
@@ -327,7 +327,7 @@ double StochColumnStorage::multiplyLinkingColTimesVecWithoutRootNode(int col, co
 
 double StochColumnStorage::multiplyLocalColTimesVec(const COL_INDEX& col, const DistributedVector<double>& vec_eq,
    const DistributedVector<double>& vec_ineq) const {
-   const int node = col.is_linking_col();
+   const int node = col.node();
    const int col_index = col.index();
    double res = 0.0;
 
@@ -353,4 +353,3 @@ double StochColumnStorage::multiplyLocalColTimesVec(const COL_INDEX& col, const 
 
    return res;
 }
-

@@ -294,7 +294,7 @@ void StochPostsolver::notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1,
    assert(row1.node() == row2.node());
 
    /* both rows must be in the same system */
-   assert((row1.is_equality() && row2.is_equality()) || (row1.is_inequality() && row2.is_inequality()));
+   assert_iff(row1.is_equality(), row2.is_equality());
    assert(!col2.is_empty());
    assert_if_then(row1.is_inequality(), !col1.is_empty());
    assert(!PIPSisZero(coeff_col2));
@@ -1276,7 +1276,7 @@ StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVariable
    assert(first_int_val == next_first_int_val);
 #endif
 
-   const COL_INDEX& col = col_indices.at(first_row_index);
+   const COL_INDEX& col = col_indices.at(first_col_index);
    const ROW_INDEX& row = row_indices.at(first_row_index);
    assert(!row.is_empty());
    assert(row.is_inequality());
