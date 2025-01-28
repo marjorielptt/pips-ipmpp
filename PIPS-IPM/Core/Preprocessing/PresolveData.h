@@ -139,8 +139,20 @@ public :
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
    void getRowActivities(const ROW_INDEX& row, double& max_act, double& min_act, int& max_ubndd, int& min_ubndd) const;
+
+   /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
+    * @note adds the current bound_chgs buffers to the returned bounds.
+    * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
+    */
    [[nodiscard]] std::pair<double,double> row_get_bounds(const ROW_INDEX& row) const;
-   [[nodiscard]] std::pair<double,double> getColBounds(const COL_INDEX& col) const;
+
+   /** Returns the lower/upper bound indicators for any row. Returns {1,1} for equality rows.
+    * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
+    */
+   [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
+
+   /** Returns {lb, ub} for given column. */
+   [[nodiscard]] std::pair<double,double> col_get_bounds(const COL_INDEX& col) const;
 
 
    [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
