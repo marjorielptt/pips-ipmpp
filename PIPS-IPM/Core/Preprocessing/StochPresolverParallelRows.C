@@ -739,7 +739,7 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
             continue;
 
          const int row2_id = row_data[r2].id;
-         const ROW_INDEX row2((row2_id < mA) ? SystemType::INEQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row2_id < mA) ? row2_id : row2_id - mA, false);
+         const ROW_INDEX row2((row2_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row2_id < mA) ? row2_id : row2_id - mA, false);
          assert(row2_id != row1_id);
 
          /* if row2 has been removed in the meanwhile do not continue with it */
@@ -756,16 +756,16 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
                else
                   removed = twoParallelEqualityRows(row1, row2);
             }
-            else if (row1.is_equality() && row2.is_equality()) {
+            else if (row1.is_inequality() && row2.is_inequality()) {
                if (rowContainsSingletonVariable(row1) && rowContainsSingletonVariable(row2))
                   removed = twoNearlyParallelInequalityRows(row1, row2);
                else if (!rowContainsSingletonVariable(row1) && !rowContainsSingletonVariable(row2))
                   removed = twoParallelInequalityRows(row1, row2);
             }
             else {
-               assert((row1.is_equality() && row2.is_equality()) || (row1.is_equality() && row2.is_equality()));
+               assert((row1.is_equality() && row2.is_inequality()) || (row1.is_inequality() && row2.is_equality()));
 
-               const ROW_INDEX& row_ineq = row1.is_equality() ? row1 : row2;
+               const ROW_INDEX& row_ineq = row1.is_inequality() ? row1 : row2;
                const ROW_INDEX& row_eq = row1.is_equality() ? row1 : row2;
 
                if (!rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
