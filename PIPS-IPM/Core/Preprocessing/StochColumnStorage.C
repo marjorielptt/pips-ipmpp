@@ -260,7 +260,7 @@ StochColumnStorage::multColTimesVec(const COL_INDEX& col, const DistributedVecto
    double res{ 0.0 };
 
    if (col.is_linking_col()) {
-      assert(PIPS_MPIisValueEqual(col.is_linking_col()));
+      assert(PIPS_MPIisValueEqual(col.node()));
       /* we need to synchronize the column times duals in this case */
       if (PIPS_MPIgetRank() == 0)
          res = multiplyLinkingColTimesVec(col.index(), vec_eq, vec_ineq);
