@@ -353,4 +353,3 @@ double StochColumnStorage::multiplyLocalColTimesVec(const COL_INDEX& col, const 
 
    return res;
 }
-

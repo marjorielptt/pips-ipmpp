@@ -99,7 +99,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
       return false;
 }
 
-/** Remove redundant/forcing rows. Compares the minimal and maximal row activit with the row bounds (lhs and rhs). 
+/** Remove redundant/forcing rows. Compares the minimal and maximal row activit with the row bounds (lhs and rhs).
  * If a row is found to be redundant, it is removed, if it is forcing, fix all columns in the row to their respective bounds.
  * If infeasiblity is detected, then abort.
  */
@@ -210,7 +210,7 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
       if (nnzs[row_index] <= 1)
          continue;
 
-      /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible); 
+      /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible);
        * TODO: make tolerance a macro */
       if (has_clow && has_max_activitiy && PIPSisEQ(clow, actmax_part, feastol * 0.01))
       {
@@ -463,5 +463,3 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
 
    return fixations;
 }
-
-

@@ -108,7 +108,7 @@ StochPostsolver::~StochPostsolver() {
 
 void StochPostsolver::notifyRowModified(const ROW_INDEX& row) {
    assert(!row.is_empty());
-   if (row.system() == SystemType::EQUALITY_SYSTEM)
+   if (row.is_equality())
       getSimpleVecFromRowStochVec(*eq_row_marked_modified, row) = 1;
    else
       getSimpleVecFromRowStochVec(*ineq_row_marked_modified, row) = 1;
@@ -121,7 +121,7 @@ void StochPostsolver::notifyColModified(const COL_INDEX& col) {
 
 bool StochPostsolver::isRowModified(const ROW_INDEX& row) const {
    assert(!row.is_empty());
-   if (row.system() == SystemType::EQUALITY_SYSTEM)
+   if (row.is_equality())
       return getSimpleVecFromRowStochVec(*eq_row_marked_modified, row) == 1;
    else
       return getSimpleVecFromRowStochVec(*ineq_row_marked_modified, row) == 1;
@@ -129,7 +129,7 @@ bool StochPostsolver::isRowModified(const ROW_INDEX& row) const {
 
 void StochPostsolver::markRowClean(const ROW_INDEX& row) {
    assert(!row.is_empty());
-   if (row.system() == SystemType::EQUALITY_SYSTEM)
+   if (row.is_equality())
       getSimpleVecFromRowStochVec(*eq_row_marked_modified, row) = -1;
    else
       getSimpleVecFromRowStochVec(*ineq_row_marked_modified, row) = -1;
@@ -296,7 +296,7 @@ void StochPostsolver::notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1,
    assert(row1.node() == row2.node());
 
    /* both rows must be in the same system */
-   assert((row1.is_equality() && row2.is_equality()) || (row1.is_inequality() && row2.is_inequality()));
+   assert_iff(row1.is_equality(), row2.is_equality());
    assert(!col2.is_empty());
    assert_if_then(row1.is_inequality(), !col1.is_empty());
    assert(!PIPSisZero(coeff_col2));
@@ -1434,7 +1434,7 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
    (void) get_int_values<0>(reduction_idx);
    // TODO remove dead
 
-   assert_if_then(!row.is_empty(), (row.system() == SystemType::EQUALITY_SYSTEM) && !wasRowRemoved(row));
+   assert_if_then(!row.is_empty(), (row.is_equality()) && !wasRowRemoved(row));
    assert(!wasColumnRemoved(col));
    assert(!PIPSisZero(coeff) || coeff == NAN);
 

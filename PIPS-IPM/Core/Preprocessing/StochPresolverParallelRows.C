@@ -1027,7 +1027,7 @@ COL_INDEX StochPresolverParallelRows::getRowSingletonVariable(const ROW_INDEX& r
       const int col_index = (*rowContainsSingletonVariableA)[row_index];
 
       if (col_index == -1)
-         return COL_INDEX();
+         return COL_INDEX::EMPTY_COL();
 
       if (col_index < nA)
          return COL_INDEX(-1, col_index);
@@ -1040,7 +1040,7 @@ COL_INDEX StochPresolverParallelRows::getRowSingletonVariable(const ROW_INDEX& r
       const int col_index = (*rowContainsSingletonVariableC)[row_index];
 
       if (col_index == -1)
-         return COL_INDEX();
+         return COL_INDEX::EMPTY_COL();
 
       if (col_index < nA)
          return COL_INDEX(-1, col_index);

@@ -140,13 +140,29 @@ public :
    [[nodiscard]] double getObjOffset() const { return objOffset; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
-   /* returns min_activitiy, max_activity, min_unbounded, max_unbounded */
+   /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
    [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row) const;
+
+   /** Returns {lower_implied, upper_implied} specifying whether col's lb/ub are implied by row. */
    [[nodiscard]] std::pair<bool, bool> is_varbound_implied_by_row(const COL_INDEX& col, const ROW_INDEX& row) const;
 
+   /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
+    * @note adds the current bound_chgs buffers to the returned bounds.
+    * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
+    */
    [[nodiscard]] std::pair<double,double> row_get_bounds(const ROW_INDEX& row) const;
-   [[nodiscard]] std::pair<double,double> getColBounds(const COL_INDEX& col) const;
-   [[nodiscard]] std::pair<double, double> get_original_col_bounds(const COL_INDEX& col) const;
+
+   /** Returns the lower/upper bound indicators for any row. Returns {1,1} for equality rows.
+    * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
+    */
+   [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
+
+   /** Returns {lb, ub} for given column. */
+   [[nodiscard]] std::pair<double, double> col_get_bounds(const COL_INDEX& col) const;
+
+   /** Returns {lb, ub} but from the original problem. */
+   [[nodiscard]] std::pair<double, double> col_get_original_bounds(const COL_INDEX& col) const;
+
 
    [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
 
@@ -232,7 +248,7 @@ public :
    [[nodiscard]] bool verifyActivities() const;
 
    [[nodiscard]] bool nodeIsDummy(int node) const;
-   [[nodiscard]] bool hasLinking(SystemType system) const;
+   [[nodiscard]] bool hasLinking(SystemType system_type) const;
 
    /* compute and update activities */
    void recomputeActivities() { recomputeActivities(false); }
@@ -296,9 +312,9 @@ private:
    void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity);
 
    void first_time_compute_row_activities(const ROW_INDEX& row, bool upper);
-   void updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
 
-   void updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double bound, double old_bound, bool upper);
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double bound, double old_bound, bool upper);
 
    /* computes all row activities and number of unbounded variables per row
     * If there is more than one unbounded variable in the min/max activity of a row
@@ -317,9 +333,9 @@ private:
    void computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper);
 
    void removeColumn(const COL_INDEX& col, double fixation);
-   void removeColumnFromMatrix(const ROW_INDEX& row, const COL_INDEX& col, double fixation);
+   void removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation);
    void removeRow(const ROW_INDEX& row);
-   void removeRowFromMatrix(const ROW_INDEX& row, const BLOCK_INDEX& block);
+   void removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
@@ -333,7 +349,9 @@ private:
 
    /// methods for querying the problem in order to get certain structures etc.
    [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
+   /** Return the SparseMatrix defined by the given block index. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
+   /** Return the SparseMatrix defined by the intersection of row and col. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    void checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, double xupp_new) const;

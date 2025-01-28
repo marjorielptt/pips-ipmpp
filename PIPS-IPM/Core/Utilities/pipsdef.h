@@ -644,7 +644,6 @@ inline void PIPS_MPIgetSumInPlace(T& sum, MPI_Comm mpiComm = MPI_COMM_WORLD) {
 }
 
 template<typename T>
-
 inline void PIPS_MPIsumArrayInPlace(T* elements, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(length >= 0);
 

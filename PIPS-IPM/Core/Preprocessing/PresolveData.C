@@ -124,7 +124,7 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
    initAbsminAbsmaxInCols(*absmin_col, *absmax_col);
 
    if (iTrackColumn()) {
-      const auto [xlow, xupp] = getColBounds(tracked_col);
+      const auto [xlow, xupp] = col_get_bounds(tracked_col);
 
       std::cout << "TRACKING_COLUMN: " << tracked_col << "\n";
       std::cout << "\tbound x € [" << xlow << ", " << xupp << "]\n";
@@ -919,7 +919,7 @@ long PresolveData::reset_implied_variable_bounds(int node) {
       const ROW_INDEX row_lower_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, true);
       const ROW_INDEX row_upper_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, false);
 
-      const auto[old_lower_bound, old_upper_bound] = getColBounds(col_INDEX);
+      const auto[old_lower_bound, old_upper_bound] = col_get_bounds(col_INDEX);
 
       bool lower_bound_implied = false;
       bool upper_bound_implied = false;
@@ -944,7 +944,7 @@ long PresolveData::reset_implied_variable_bounds(int node) {
       reset_bounds += reset_variable_bounds(col_INDEX, lower_bound_implied, upper_bound_implied, reset_further_than_original_bounds);
 
       if (postsolver) {
-         const auto [new_lower_bound, new_upper_bound] = getColBounds(col_INDEX);
+         const auto [new_lower_bound, new_upper_bound] = col_get_bounds(col_INDEX);
          if (lower_bound_implied)
             postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound, new_lower_bound);
 
@@ -971,7 +971,7 @@ void PresolveData::markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_
    auto& by_row = upper_bound ? upper_bound_implied_by_row : lower_bound_implied_by_row;
 
    getSimpleVecFromColStochVec(*by_node, col) = (row.is_linking_row()) ? -2 : row.node();
-   getSimpleVecFromColStochVec(*by_system, col) = (row.system() == SystemType::EQUALITY_SYSTEM ? 0 : 1);
+   getSimpleVecFromColStochVec(*by_system, col) = (row.is_equality() ? 0 : 1);
    getSimpleVecFromColStochVec(*by_row, col) = row.index();
 }
 
@@ -1019,7 +1019,7 @@ std::pair<double,double> PresolveData::row_compute_implied_varbounds(const COL_I
    if (column_coefficient == 0.0)
       return {lower_implied_bound, upper_implied_bound};
 
-   const auto [x_lower_bound, x_upper_bound] = getColBounds(col);
+   const auto [x_lower_bound, x_upper_bound] = col_get_bounds(col);
 
    assert(column_coefficient != 0.0);
    const bool coefficient_positive = 0.0 < column_coefficient;
@@ -1047,10 +1047,9 @@ std::pair<double,double> PresolveData::row_compute_implied_varbounds(const COL_I
          --max_unbounded;
    }
 
-   const auto lhs = presol_get_row_lhs(row);
-   const auto rhs = presol_get_row_rhs(row);
+   const auto [lhs, rhs] = row_get_bounds(row);
 
-   /* compute implied bounds */
+   /* calculate and check implied upper bound */
    if (max_unbounded == 0 && lhs != INF_NEG) {
       /* lhs <= ax + y */
       assert(presol_has_row_lhs(row));
@@ -1096,7 +1095,7 @@ std::pair<bool, bool> PresolveData::is_varbound_implied_by_row(const COL_INDEX& 
    bool is_upper_bound_implied = false;
    bool is_lower_bound_implied = false;
 
-   const auto [x_lower_bound, x_upper_bound] = getColBounds(col);
+   const auto [x_lower_bound, x_upper_bound] = col_get_bounds(col);
    const auto [implied_lower_bound, implied_upper_bound] = row_compute_implied_varbounds(col, row);
 
    if (x_lower_bound != INF_NEG && x_lower_bound <= implied_lower_bound) {
@@ -1117,7 +1116,7 @@ void PresolveData::fixEmptyColumn(const COL_INDEX& col, double val) {
 
    if (postsolver) {
       const double obj_value = presol_get_column_objective(col);
-      const auto [lb, ub] = getColBounds(col);
+      const auto [lb, ub] = col_get_bounds(col);
 
       assert(PIPSisLE(lb, val));
       assert(PIPSisLE(val, ub));
@@ -1169,13 +1168,13 @@ void PresolveData::removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col
 
    if (!col.is_empty()) {
       assert(xlow_new != INF_NEG || xupp_new != INF_POS);
-      assert((row.system() == SystemType::EQUALITY_SYSTEM && xlow_new == xupp_new) || (xlow_new == INF_NEG || xupp_new == INF_POS));
+      assert((row.is_equality() && xlow_new == xupp_new) || (xlow_new == INF_NEG || xupp_new == INF_POS));
 
       /* check for infeasibility of the newly found bounds */
       checkBoundsInfeasible(col, xlow_new, xupp_new);
 
       /* get old bounds BEFORE update */
-      const auto [xlow_old, xupp_old] = getColBounds(col);
+      const auto [xlow_old, xupp_old] = col_get_bounds(col);
 
       /* adjust bounds of column - singletons columns will always be used here since we want to remove the corresponding row */
       bool tightened = updateColBounds(col, xlow_new, xupp_new);
@@ -1211,7 +1210,7 @@ void PresolveData::removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDE
    /* check for infeasibility of the newly found bounds */
    checkBoundsInfeasible(col, xlow_new, xupp_new);
 
-   const auto [xlow_old, xupp_old] = getColBounds(col);
+   const auto [xlow_old, xupp_old] = col_get_bounds(col);
 
    /* adjust bounds of column - singletons columns will always be used here since we want to remove the corresponding row */
    bool tightened = updateColBounds(col, xlow_new, xupp_new);
@@ -1257,7 +1256,7 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
    if (xlow_new == INF_NEG && xupp_new == INF_POS)
       return false;
 
-   const auto [xlow_old, xupp_old] = getColBounds(col);
+   const auto [xlow_old, xupp_old] = col_get_bounds(col);
 
    if (track_col && tracked_col == col) {
       std::cout << "TRACKING_COLUMN: new bounds [" << xlow_new << ", " << xupp_new << "] propagated for column " << col << " from row " << row
@@ -1348,7 +1347,7 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
    outdated_linking_var_bounds = false;
 
 #ifndef NDEBUG
-   const auto [xlow_after, xupp_after] = getColBounds(col);
+   const auto [xlow_after, xupp_after] = col_get_bounds(col);
    assert(xlow_after <= xupp_after);
 #endif
    return (lower_bound_changed || upper_bound_changed);
@@ -1372,7 +1371,7 @@ void PresolveData::checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, 
    assert(!col.is_empty());
 
    /* get current bounds */
-   const auto [xlow, xupp] = getColBounds(col);
+   const auto [xlow, xupp] = col_get_bounds(col);
 
    if (!PIPSisLEFeas(std::max(xlow_new, xlow), std::min(xupp_new, xupp))) {
       std::cout << "[" << std::max(xlow_new, xlow) << ", " << std::min(xupp_new, xupp) << "] not in [" << xlow << ", " << xupp << "] for " << col
@@ -1586,35 +1585,58 @@ void PresolveData::removeColumn(const COL_INDEX& col, double fixation) {
    // TODO : use BLOCK_INDEX instead
    if (col.is_linking_col()) {
       /* B0 */
-      removeColumnFromMatrix(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, false), col, fixation);
+      const BLOCK_INDEX B0_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1);
+      removeColumnFromBlock(col, B0_block, fixation);
 
       /* D0 */
-      removeColumnFromMatrix(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, false), col, fixation);
+      const BLOCK_INDEX D0_block(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1);
+      removeColumnFromBlock(col, D0_block, fixation);
 
       /* Bl0 */
       if (hasLinking(SystemType::EQUALITY_SYSTEM))
-         removeColumnFromMatrix(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, true), col, fixation);
+      {
+         const BLOCK_INDEX BL0_block(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1);
+         removeColumnFromBlock(col, BL0_block, fixation);
+      }
 
       /* Dl0 */
       if (hasLinking(SystemType::INEQUALITY_SYSTEM))
-         removeColumnFromMatrix(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, true), col, fixation);
+      {
+         const BLOCK_INDEX DL0_block(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1);
+         removeColumnFromBlock(col, DL0_block, fixation);
+      }
 
       for (int i = 0; i < nChildren; ++i) {
          /* Ai, Ci */
          if (!nodeIsDummy(i)) {
-            removeColumnFromMatrix(ROW_INDEX(SystemType::EQUALITY_SYSTEM, i, -1, false), col, fixation);
-            removeColumnFromMatrix(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, i, -1, false), col, fixation);
+            const BLOCK_INDEX Ai_block(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i);
+            const BLOCK_INDEX Ci_block(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i);
+
+            removeColumnFromBlock(col, Ai_block, fixation);
+            removeColumnFromBlock(col, Ci_block, fixation);
          }
       }
    }
    else {
-      removeColumnFromMatrix(ROW_INDEX(SystemType::EQUALITY_SYSTEM, col.node(), -1, false), col, fixation);
-      removeColumnFromMatrix(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, col.node(), -1, false), col, fixation);
+      /* Bi and Di */
+      const BLOCK_INDEX Bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node());
+      const BLOCK_INDEX Di_block(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node());
+
+      removeColumnFromBlock(col, Bi_block, fixation);
+      removeColumnFromBlock(col, Di_block, fixation);
 
       if (hasLinking(SystemType::EQUALITY_SYSTEM))
-         removeColumnFromMatrix(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, true), col, fixation);
+      {
+         /* Bli */
+         const BLOCK_INDEX Bli_block(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node());
+         removeColumnFromBlock(col, Bli_block, fixation);
+      }
       if (hasLinking(SystemType::INEQUALITY_SYSTEM))
-         removeColumnFromMatrix(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, true), col, fixation);
+      {
+         /* Dli */
+         const BLOCK_INDEX Dli_block(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node());
+         removeColumnFromBlock(col, Dli_block, fixation);
+      }
    }
 
    /* adjust objective function */
@@ -1627,27 +1649,28 @@ void PresolveData::removeColumn(const COL_INDEX& col, double fixation) {
    markColumnRemoved(col);
 }
 
-// TODO use BLOCK_INDEX instead
 /** remove column - adjust lhs, rhs and activity as well as nnz_counters */
-void PresolveData::removeColumnFromMatrix(const ROW_INDEX& dummy_row, const COL_INDEX& col, double fixation) {
+void PresolveData::removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation) {
    assert(!col.is_empty());
-   assert(dummy_row.is_node_valid(nChildren));
    assert(col.is_node_valid(nChildren));
-   const bool at_root = (dummy_row.node() == -1 && col.is_linking_col());
+   assert(block.is_node_valid(nChildren));
+
+   const bool at_root = (block.node() == -1);
 
    assert_if_then(at_root, PIPS_MPIisValueEqual(col.index()));
 
-   SparseMatrix* mat = getSparseGenMatrix(dummy_row, col);
+   SparseMatrix* mat = getSparseGenMatrix(block);
    const SparseStorageDynamic& matrix_transp = mat->getStorageDynamicTransposed();
 
    assert(col.index() < matrix_transp.n_rows());
 
+   const bool linking_row = (block.block() == BlockType::BL_MAT);
    /* remove all entries in column from the sparse storage dynamic */
    for (int j = matrix_transp.getRowPtr(col.index()).start; j < matrix_transp.getRowPtr(col.index()).end; j++) {
       const int row_index = matrix_transp.getJcolM(j);
       const double coeff = matrix_transp.getMat(j);
 
-      const ROW_INDEX row = ROW_INDEX(dummy_row.system(), dummy_row.node(), row_index, dummy_row.is_linking_row());
+      const ROW_INDEX row = ROW_INDEX(block.system(), linking_row ? -1 : block.node(), row_index, linking_row);
       assert(!PIPSisEQ(0.0, coeff));
 
       if (track_row && tracked_row == row)
@@ -1753,23 +1776,16 @@ void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, c
    assert_if_then(row1.is_inequality(), PIPSisZero(translation));
 
    // TODO: track row
-
-   const double obj_col1 = !col1.is_empty() ? getSimpleVecFromColStochVec(*presProb->objective_gradient, col1) : INF_POS;
-   const double obj_col2 = getSimpleVecFromColStochVec(*presProb->objective_gradient, col2);
+   const double obj_col1 = !col1.is_empty() ? presol_get_column_objective(col1) : INF_POS;
+   const double obj_col2 = presol_get_column_objective(col2);
 
    if (postsolver) {
-      const double xlow_col2 = getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, col2);
-      const double xupp_col2 = getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, col2);
+      const auto [lb_col2, ub_col2] = col_get_bounds(col2);
 
       const double coeff_col1 = !col1.is_empty() ? getRowCoeff(row1, col1) : 0.0;
       const double coeff_col2 = getRowCoeff(row2, col2);
 
-      if (PIPSisZero(getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, col2)))
-         assert(xlow_col2 == INF_NEG);
-      if (PIPSisZero(getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, col2)))
-         assert(xupp_col2 == INF_POS);
-
-      postsolver->notifyNearlyParallelRowSubstitution(row1, row2, col1, col2, scalar, translation, obj_col1, obj_col2, xlow_col2, xupp_col2,
+      postsolver->notifyNearlyParallelRowSubstitution(row1, row2, col1, col2, scalar, translation, obj_col1, obj_col2, lb_col2, ub_col2,
             coeff_col1, coeff_col2, parallelity);
    }
 
@@ -1834,17 +1850,13 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
    assert(!wasRowRemoved(par_row));
 
    if (postsolver) {
-      const double cupp_row1 = rm_row.is_equality() ? getSimpleVecFromRowStochVec(*presProb->equality_rhs, rm_row) : getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds,
-            rm_row);
-      const double clow_row1 = rm_row.is_equality() ? cupp_row1 : getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, rm_row);
-      const int iclow_row1 = rm_row.is_equality() ? 1 : getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, rm_row);
-      const int icupp_row1 = rm_row.is_equality() ? 1 : getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, rm_row);
+      const auto [lhs_row1, rhs_row1] = row_get_bounds(rm_row);
+      const auto [lhs_ind_row1, rhs_ind_row1] = row_get_bound_indicators(rm_row);
 
 #ifndef NDEBUG
       // TODO : assert that rows are actually parallel...
 #endif
-      postsolver->notifyRedundantRow(rm_row, iclow_row1, icupp_row1, clow_row1, cupp_row1, getSystemMatrix(rm_row.system()));
-
+      postsolver->notifyRedundantRow(rm_row, lhs_ind_row1, rhs_ind_row1, lhs_row1, rhs_row1, getSystemMatrix(rm_row.system()));
       assert(wasRowRemoved(rm_row));
    }
 
@@ -1873,8 +1885,7 @@ void PresolveData::removeRedundantSide(const ROW_INDEX& row, bool is_rhs) {
 
    if (postsolver) {
       assert(!wasRowRemoved(row));
-      postsolver->notifyRedundantSide(row, is_rhs, getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row),
-            getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row));
+      postsolver->notifyRedundantSide(row, is_rhs, presol_get_row_lhs(row), presol_get_row_rhs(row));
    }
 
    if (is_rhs)
@@ -1992,11 +2003,7 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
       assert(!wasRowRemoved(row));
       assert(presol_has_row_lhs(row) || presol_has_row_rhs(row));
 
-      const double lhs = presol_get_row_lhs(row);
-      const double rhs = presol_get_row_rhs(row);
-
-      assert_if_then(!presol_has_row_lhs(row), lhs == INF_NEG);
-      assert_if_then(!presol_has_row_rhs(row), rhs == INF_POS);
+      const auto [lhs, rhs] = row_get_bounds(row);
 
 #ifndef NDEBUG
       /// singelton rows can get removed as redundant even when the bounds on x do not seem to match the current rhs/lhs
@@ -2041,11 +2048,8 @@ void PresolveData::fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_
    assert(!col.is_empty());
    assert(!row.is_empty());
 
-   const double lb = presol_get_column_lb(col);
-   const double ub = presol_get_column_ub(col);
+   const auto [lb, ub] = col_get_bounds(col);
 
-   assert_if_then(!presol_has_column_lb(col), lb == INF_NEG);
-   assert_if_then(!presol_has_column_ub(col), ub == INF_POS);
    assert(std::fabs(value) != INF_POS);
    assert(PIPSisLE(lb, value));
    assert(PIPSisLE(value, ub));
@@ -2065,14 +2069,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, 
    assert_if_then (row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
    const auto [clow, cupp] = row_get_bounds(row);
-   assert(clow != INF_NEG || cupp != INF_POS);
-
-   if (clow != INF_NEG)
-      assert(cupp == INF_POS);
-   if (cupp == INF_POS)
-      assert(clow == INF_NEG);
-
-   const double rhs = (clow != INF_NEG) ? -clow : cupp;
+   const double rhs = presol_has_row_lhs(row) ? -clow : cupp;
 
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: tracked column removed as free column singleton\n";
@@ -2333,25 +2330,22 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
 
    const BLOCK_INDEX block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
 
-   if (!col.is_empty()) {
 #ifndef NDEBUG
+   if (!col.is_empty()) {
       const SparseStorageDynamic& col_mat_tp = getSparseGenMatrix(row, col)->getStorageDynamicTransposed();
-#endif
       assert((col_mat_tp.getRowPtr(col.index()).end - col_mat_tp.getRowPtr(col.index()).start) == 1);
       assert(row.index() == col_mat_tp.getJcolM(col_mat_tp.getRowPtr(col.index()).start));
       assert(col_coeff == col_mat_tp.getMat(col_mat_tp.getRowPtr(col.index()).start));
       assert(obj_coeff == getSimpleVecFromColStochVec(*presProb->objective_gradient, col));
+#endif
    }
 
    assert(!PIPSisZero(col_coeff));
 
    if (!row.is_linking_row()) {
-      assert(block.block() == BlockType::B_MAT || block.block() == BlockType::A_MAT);
-
-      const COL_INDEX col_b_mat(row.node(), -1);
-
       /* Bmat */
-      const SparseStorageDynamic& b_mat = getSparseGenMatrix(row, col_b_mat)->getStorageDynamic();
+      const BLOCK_INDEX bmat_block(row.system(), BlockType::B_MAT, row.node());
+      const SparseStorageDynamic& b_mat = getSparseGenMatrix(bmat_block)->getStorageDynamic();
 
       for (int i = b_mat.getRowPtr(row.index()).start; i < b_mat.getRowPtr(row.index()).end; ++i) {
          const int col_idx = b_mat.getJcolM(i);
@@ -2361,9 +2355,9 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
 
       /* Amat */
       if (row.node() != -1) {
-         const COL_INDEX col_a_mat(-1, -1);
+         const BLOCK_INDEX amat_block(row.system(), BlockType::A_MAT, row.node());
 
-         const SparseStorageDynamic& a_mat = getSparseGenMatrix(row, col_a_mat)->getStorageDynamic();
+         const SparseStorageDynamic& a_mat = getSparseGenMatrix(amat_block)->getStorageDynamic();
 
          for (int i = a_mat.getRowPtr(row.index()).start; i < a_mat.getRowPtr(row.index()).end; ++i) {
             const int col_idx = a_mat.getJcolM(i);
@@ -2375,10 +2369,9 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       }
    }
    else {
-      assert(block.block() == BlockType::BL_MAT);
-      const COL_INDEX col_b0_mat(-1, -1);
       /* Bl0 */
-      const SparseStorageDynamic& bl0_mat = getSparseGenMatrix(row, col_b0_mat)->getStorageDynamic();
+      const BLOCK_INDEX b0mat_block(row.system(), BlockType::BL_MAT, -1);
+      const SparseStorageDynamic& bl0_mat = getSparseGenMatrix(b0mat_block)->getStorageDynamic();
 
       for (int i = bl0_mat.getRowPtr(row.index()).start; i < bl0_mat.getRowPtr(row.index()).end; ++i) {
          const int col_ptr = bl0_mat.getJcolM(i);
@@ -2393,8 +2386,8 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       /* Bl_i */
       for (int node = 0; node < nChildren; ++node) {
          if (!nodeIsDummy(node)) {
-            const COL_INDEX col_bli_mat(node, -1);
-            const SparseStorageDynamic& bli_mat = getSparseGenMatrix(row, col_bli_mat)->getStorageDynamic();
+            const BLOCK_INDEX blimat_block(row.system(), BlockType::BL_MAT, node);
+            const SparseStorageDynamic& bli_mat = getSparseGenMatrix(blimat_block)->getStorageDynamic();
 
             for (int i = bli_mat.getRowPtr(row.index()).start; i < bli_mat.getRowPtr(row.index()).end; ++i) {
                const int col_ptr = bli_mat.getJcolM(i);
@@ -2487,22 +2480,26 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
       assert(row.node() == -1);
 
       /* Bl0 */
-      removeRowFromMatrix(row, BLOCK_INDEX(row.system(), BlockType::BL_MAT, -1));
+      const BLOCK_INDEX bl0_mat(row.system(), BlockType::BL_MAT, -1);
+      removeRowFromBlock(row, bl0_mat);
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child) {
          if (!nodeIsDummy(child)) {
-            removeRowFromMatrix(row, BLOCK_INDEX(row.system(), BlockType::BL_MAT, child));
+            const BLOCK_INDEX bli_mat(row.system(), BlockType::BL_MAT, child);
+            removeRowFromBlock(row, bli_mat);
          }
       }
    }
    else {
       /* Bmat */
-      removeRowFromMatrix(row, BLOCK_INDEX(row.system(), BlockType::B_MAT, row.node()));
+      const BLOCK_INDEX b_mat(row.system(), BlockType::B_MAT, row.node());
+      removeRowFromBlock(row, b_mat);
 
       /* Amat */
       if (row.node() != -1) {
-         removeRowFromMatrix(row, BLOCK_INDEX(row.system(), BlockType::A_MAT, row.node()));
+         const BLOCK_INDEX a_mat(row.system(), BlockType::A_MAT, row.node());
+         removeRowFromBlock(row, a_mat);
       }
    }
 
@@ -2558,26 +2555,32 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
 #endif
 }
 
-void PresolveData::removeRowFromMatrix(const ROW_INDEX& row, const BLOCK_INDEX& block) {
+/** Removes row from the matrix block specified by block. */
+void PresolveData::removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block) {
+   assert(!nodeIsDummy(block.node()));
+   assert(!nodeIsDummy(row.node()));
 
    SparseMatrix* mat = getSparseGenMatrix(block);
+   int row_index = row.index();
 
    assert(mat);
    assert(mat->hasDynamicStorage());
+   assert(0 <= row_index && row_index < mat->n_rows());
 
    const SparseStorageDynamic& mat_storage = mat->getStorageDynamic();
 
    /* update non-zero counters and tell postsolver which rows/cols changed */
-   const int row_start = mat_storage.getRowPtr(row.index()).start;
-   const int row_end = mat_storage.getRowPtr(row.index()).end;
-
+   const int row_start = mat_storage.getRowPtr(row_index).start;
+   const int row_end = mat_storage.getRowPtr(row_index).end;
+   const int col_node = block.block() == BlockType::A_MAT ? -1 : block.node();
    const bool at_root = (block.node() == -1);
    reduceNnzCounterRowBy(row, row_end - row_start, at_root);
 
+   /* Update the non-zero counters and notify the postsolver about the changes. */
    for (int k = row_start; k < row_end; k++) {
       const int col_idx = mat_storage.getJcolM(k);
 
-      const COL_INDEX col_modified(block.col_node(), col_idx);
+      const COL_INDEX col_modified(col_node, col_idx);
       if (postsolver) {
          postsolver->notifyColModified(col_modified);
          postsolver->notifyRowModified(row);
@@ -2585,6 +2588,7 @@ void PresolveData::removeRowFromMatrix(const ROW_INDEX& row, const BLOCK_INDEX& 
       reduceNnzCounterColumnBy(col_modified, 1, at_root);
    }
 
+   /* Acutally remove the row form the block. */
    mat->removeRow(row.index());
 }
 
@@ -2838,18 +2842,15 @@ bool PresolveData::nodeIsDummy(int node) const {
    return false;
 }
 
-bool PresolveData::hasLinking(SystemType system) const {
-   const auto& smat = getSystemMatrix(system);
+bool PresolveData::hasLinking(SystemType system_type) const {
 
-   const SparseMatrix* mat = getSparseGenMatrixFromStochMat(smat, -1, BlockType::BL_MAT);
-   if (mat->n_rows() > 0) {
-      // todo: assert that all vectors and matrices have linking part
-      return true;
-   }
-   return false;
+   if (system_type == SystemType::EQUALITY_SYSTEM)
+      return nnzs_row_A->last && nnzs_row_A->last->length() > 0;
+   else
+      return nnzs_row_C->last && nnzs_row_C->last->length() > 0;
 }
 
-/** adjusts unbounded counters of row as well as activity (if applicable) 
+/** adjusts unbounded counters of row as well as activity (if applicable)
  *  assumes col has been fixed to coeff
  */ // todo refactor
 void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff) {
@@ -2863,7 +2864,7 @@ void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL
    const bool local_linking_row = (row.is_linking_row() && !col.is_linking_col());
 
    /* get upper and lower bound on variable */
-   const auto [xlow, xupp] = getColBounds(col);
+   const auto [xlow, xupp] = col_get_bounds(col);
 
    /* get unbounded counters */
    int* actmax_ubndd = row.is_equality() ? &getSimpleVecFromRowStochVec(*actmax_eq_ubndd, row) : &getSimpleVecFromRowStochVec(*actmax_ineq_ubndd, row);
@@ -2963,8 +2964,8 @@ double PresolveData::computeLocalLinkingRowMinOrMaxActivity(const ROW_INDEX& row
       const DenseVector<double>& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), node);
 
       /* get matrix */
-      const COL_INDEX dummy_col(node, -1);
-      const SparseStorageDynamic& mat = getSparseGenMatrix(row, dummy_col)->getStorageDynamic();
+      const BLOCK_INDEX blmat_block(row.system(), BlockType::BL_MAT, node);
+      const SparseStorageDynamic& mat = getSparseGenMatrix(blmat_block)->getStorageDynamic();
 
       for (int j = mat.getRowPtr(row.index()).start; j < mat.getRowPtr(row.index()).end; j++) {
          const int col = mat.getJcolM(j);
@@ -3023,7 +3024,8 @@ void PresolveData::computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) 
    const DenseVector<double>& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), row.node());
 
    /* get matrix */
-   const SparseStorageDynamic& Bmat = getSparseGenMatrix(row, COL_INDEX(row.node(), -1))->getStorageDynamic();
+   BLOCK_INDEX Bmat_block(row.system(), BlockType::B_MAT, row.node());
+   const SparseStorageDynamic& Bmat = getSparseGenMatrix(Bmat_block)->getStorageDynamic();
 
    /* get activity vector */
    DenseVector<double>* act_vec;
@@ -3063,7 +3065,8 @@ void PresolveData::computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) 
 
    /* Amat */
    if (row.node() != -1) {
-      const SparseStorageDynamic& Amat = getSparseGenMatrix(row, COL_INDEX(-1, -1))->getStorageDynamic();
+      BLOCK_INDEX Amat_block(row.system(), BlockType::A_MAT, row.node());
+      const SparseStorageDynamic& Amat = getSparseGenMatrix(Amat_block)->getStorageDynamic();
       for (int j = Amat.getRowPtr(row.index()).start; j < Amat.getRowPtr(row.index()).end; j++) {
          const int col = Amat.getJcolM(j);
          const double entry = Amat.getMat(j);
@@ -3113,19 +3116,19 @@ void PresolveData::updateRowActivities(const COL_INDEX& col, double xlow_new, do
    if (col.is_linking_col()) {
       if (track_col && tracked_col == col)
          std::cout << "TRACKING_COLUMN: the column is linking (root node)\n";
-      /* B0 and D0block */
-      updateRowActivitiesBlock(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, false), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
-      updateRowActivitiesBlock(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, false), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      /* B0 and D0 block */
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
 
       /* Bl0 and Dl0 */
-      updateRowActivitiesBlock(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, true), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
-      updateRowActivitiesBlock(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, true), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
 
       for (int child = 0; child < nChildren; ++child) {
          if (!nodeIsDummy(child)) {
             /* Ai and Ci */
-            updateRowActivitiesBlock(ROW_INDEX(SystemType::EQUALITY_SYSTEM, child, -1, false), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
-            updateRowActivitiesBlock(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, child, -1, false), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+            updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, child), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+            updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, child), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
          }
       }
    }
@@ -3134,23 +3137,22 @@ void PresolveData::updateRowActivities(const COL_INDEX& col, double xlow_new, do
          std::cout << "TRACKING_COLUMN: the column is non-linking (non-root)\n";
       /* Bmat, Blmat */
       /* Bmat */
-      updateRowActivitiesBlock(ROW_INDEX(SystemType::EQUALITY_SYSTEM, col.node(), -1, false), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
 
       /* Blmat */
-      updateRowActivitiesBlock(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, true), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
 
       /* Dmat Dlmat */
 
       /* Dmat */
-      updateRowActivitiesBlock(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, col.node(), -1, false), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
 
       /* Dlmat */
-      updateRowActivitiesBlock(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, true), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
    }
 }
 
 void PresolveData::first_time_compute_row_activities(const ROW_INDEX& row, bool upper) {
-
    const bool linking_row = row.is_linking_row();
 
    if (track_row && tracked_row == row) {
@@ -3168,57 +3170,67 @@ void PresolveData::first_time_compute_row_activities(const ROW_INDEX& row, bool 
       computeRowMinOrMaxActivity(row, upper);
 }
 
-void PresolveData::updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase) {
+void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase) {
+   assert(block.is_node_valid(nChildren));
    assert(!col.is_empty());
-   assert(row.is_empty());
 
    bool xlow_gets_updated = (xlow_new != INF_NEG && PIPSisLT(xlow_old, xlow_new)) || (allow_bound_increase && xlow_old != xlow_new && !PIPSisEQ(xlow_old, xlow_new));
    bool xupp_gets_updated = (xupp_new != INF_POS && PIPSisLT(xupp_new, xupp_old)) || (allow_bound_increase && xupp_old != xupp_new && !PIPSisEQ(xupp_new, xupp_old));
 
-   if (xlow_gets_updated) {
-      updateRowActivitiesBlock(row, col, xlow_new, xlow_old, false);
-   }
-   if (xupp_gets_updated) {
-      updateRowActivitiesBlock(row, col, xupp_new, xupp_old, true);
-   }
+   if (xlow_gets_updated)
+      updateRowActivitiesBlock(block, col, xlow_new, xlow_old, false);
+   if (xupp_gets_updated)
+      updateRowActivitiesBlock(block, col, xupp_new, xupp_old, true);
 }
 
-void PresolveData::updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDEX& col, double new_bound, double old_bound, bool upper) {
-   assert(row.is_empty());
-   assert(!col.is_empty());
-   assert(new_bound != old_bound && !PIPSisEQ(new_bound, old_bound));
-   assert(row.is_node_valid(nChildren));
-   assert(col.is_node_valid(nChildren));
-   assert(!nodeIsDummy(row.node()));
 
-   const SparseStorageDynamic& mat_transp = getSparseGenMatrix(row, col)->getStorageDynamicTransposed();
+void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, bool upper) {
+   assert(block.is_node_valid(nChildren));
+   assert(!col.is_empty());
+   assert(col.is_node_valid(nChildren));
+
+   /* dummies do not adjust anything */
+   if (nodeIsDummy(block.node()))
+      return;
+
+   /* we do not have to adjust activities if no new_bound was found */
+   if (new_bound == INF_NEG || new_bound == INF_POS)
+      return;
+
+   /* no changes if a worse bound has been found */
+   if ((upper && !PIPSisLT(new_bound, old_bound)) || (!upper && PIPSisLT(new_bound, old_bound)))
+      return;
+
+   const SparseStorageDynamic& mat_transp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
+   const bool is_equality = (block.system() == SystemType::EQUALITY_SYSTEM);
+   const bool is_linking_row = (block.block() == BlockType::BL_MAT);
 
    assert(col.index() < mat_transp.n_rows());
 
-   DenseVector<int>& actmax_ubndd = row.is_equality() ? getSimpleVecFromRowStochVec(*actmax_eq_ubndd, row.node(), row.is_linking_row())
-                                                   : getSimpleVecFromRowStochVec(*actmax_ineq_ubndd, row.node(), row.is_linking_row());
-   DenseVector<int>& actmin_ubndd = row.is_equality() ? getSimpleVecFromRowStochVec(*actmin_eq_ubndd, row.node(), row.is_linking_row())
-                                                   : getSimpleVecFromRowStochVec(*actmin_ineq_ubndd, row.node(), row.is_linking_row());
-   DenseVector<double>& actmax_part = row.is_equality() ? getSimpleVecFromRowStochVec(*actmax_eq_part, row.node(), row.is_linking_row())
-                                                     : getSimpleVecFromRowStochVec(*actmax_ineq_part, row.node(), row.is_linking_row());
-   DenseVector<double>& actmin_part = row.is_equality() ? getSimpleVecFromRowStochVec(*actmin_eq_part, row.node(), row.is_linking_row())
-                                                     : getSimpleVecFromRowStochVec(*actmin_ineq_part, row.node(), row.is_linking_row());
+   DenseVector<int>& actmax_ubndd = is_equality ? getSimpleVecFromRowStochVec(*actmax_eq_ubndd, block.node(), is_linking_row)
+                                                   : getSimpleVecFromRowStochVec(*actmax_ineq_ubndd, block.node(), is_linking_row);
+   DenseVector<int>& actmin_ubndd = is_equality ? getSimpleVecFromRowStochVec(*actmin_eq_ubndd, block.node(), is_linking_row)
+                                                   : getSimpleVecFromRowStochVec(*actmin_ineq_ubndd, block.node(), is_linking_row);
+   DenseVector<double>& actmax_part = is_equality ? getSimpleVecFromRowStochVec(*actmax_eq_part, block.node(), is_linking_row)
+                                                     : getSimpleVecFromRowStochVec(*actmax_ineq_part, block.node(), is_linking_row);
+   DenseVector<double>& actmin_part = is_equality ? getSimpleVecFromRowStochVec(*actmin_eq_part, block.node(), is_linking_row)
+                                                     : getSimpleVecFromRowStochVec(*actmin_ineq_part, block.node(), is_linking_row);
 
    /* we always set these variables but only use them in case an actual linking row gets it's activities updated */
-   DenseVector<int>& actmax_ubndd_chgs = row.is_equality() ? *actmax_eq_ubndd_chgs : *actmax_ineq_ubndd_chgs;
-   DenseVector<int>& actmin_ubndd_chgs = row.is_equality() ? *actmin_eq_ubndd_chgs : *actmin_ineq_ubndd_chgs;
-   DenseVector<double>& actmax_part_chgs = row.is_equality() ? *actmax_eq_chgs : *actmax_ineq_chgs;
-   DenseVector<double>& actmin_part_chgs = row.is_equality() ? *actmin_eq_chgs : *actmin_ineq_chgs;
+   DenseVector<int>& actmax_ubndd_chgs = is_equality ? *actmax_eq_ubndd_chgs : *actmax_ineq_ubndd_chgs;
+   DenseVector<int>& actmin_ubndd_chgs = is_equality ? *actmin_eq_ubndd_chgs : *actmin_ineq_ubndd_chgs;
+   DenseVector<double>& actmax_part_chgs = is_equality ? *actmax_eq_chgs : *actmax_ineq_chgs;
+   DenseVector<double>& actmin_part_chgs = is_equality ? *actmin_eq_chgs : *actmin_ineq_chgs;
 
    if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: updating activities of " << col << " in " << row << " with new " << (upper ? "upper" : "lower") << " bound " << new_bound << " from " << old_bound << "\n";
-
-   const bool is_linking_row = row.is_linking_row();
+      std::cout << "TRACKING_COLUMN: updating activities of " << col << " in " << block << " with new " << (upper ? "upper" : "lower") << " bound "
+                << new_bound << " from " << old_bound << "\n";
 
    for (int j = mat_transp.getRowPtr(col.index()).start; j < mat_transp.getRowPtr(col.index()).end; ++j) {
 
       const int row_index = mat_transp.getJcolM(j);
-      const ROW_INDEX row_INDEX(row.system(), row.node(), row_index, row.is_linking_row());
+      const int row_node = (block.block() == BlockType::BL_MAT) ? -1 : block.node();
+      const ROW_INDEX row_INDEX(block.system(), row_node, row_index, is_linking_row);
       const double entry = mat_transp.getMat(j);
 
       assert(!PIPSisZero(entry));
@@ -3355,8 +3367,7 @@ void PresolveData::updateRowActivitiesBlock(const ROW_INDEX& row, const COL_INDE
    }
 }
 
-/// returns known activity and unbounded counters for specified row
-/// +/- infinity if there are two or more unbouded entries in a row 
+/** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
 std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_INDEX& row) const {
    assert(!row.is_empty());
    assert(!nodeIsDummy(row.node()));
@@ -3396,13 +3407,17 @@ std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_IN
    return {min_act, max_act, min_ubndd, max_ubndd};
 }
 
+/** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
+ * @note adds the current bound_chgs buffers to the returned bounds.
+ * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
+ */
 std::pair<double,double> PresolveData::row_get_bounds(const ROW_INDEX& row) const {
    assert(!row.is_empty());
 
    double lhs, rhs;
 
    if (row.is_equality()) {
-      rhs = getSimpleVecFromRowStochVec(*presProb->equality_rhs, row);
+      rhs = presol_get_eq_rhs(row);
 
       if (row.is_linking_row() && outdated_lhsrhs) {
          rhs += (*bound_chgs_A)[row.index()];
@@ -3412,8 +3427,8 @@ std::pair<double,double> PresolveData::row_get_bounds(const ROW_INDEX& row) cons
       assert(std::fabs(rhs) != INF_POS);
    }
    else {
-      rhs = getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row);
-      lhs = getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row);
+      rhs = presol_get_ineq_rhs(row);
+      lhs = presol_get_ineq_lhs(row);
 
       if (row.is_linking_row() && outdated_lhsrhs) {
          rhs += (*bound_chgs_C)[row.index()];
@@ -3421,12 +3436,14 @@ std::pair<double,double> PresolveData::row_get_bounds(const ROW_INDEX& row) cons
       }
 
 #ifndef NDEBUG
-      if (PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row)))
+      assert(lhs != INF_NEG || rhs != INF_POS);
+
+      if (PIPSisZero(presol_get_ineq_lhs_ind(row)))
          assert(lhs == INF_NEG);
       else
          assert(std::fabs(lhs) != INF_POS);
 
-      if (PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row)))
+      if (PIPSisZero(presol_get_ineq_rhs_ind(row)))
          assert(rhs == INF_POS);
       else
          assert(std::fabs(rhs) != INF_POS);
@@ -3434,6 +3451,18 @@ std::pair<double,double> PresolveData::row_get_bounds(const ROW_INDEX& row) cons
    }
 
    return std::make_pair(lhs, rhs);
+}
+
+/** Returns the lower/upper bound indicators for any row. Returns {1,1} for equality rows.
+ * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
+ */
+std::pair<int, int> PresolveData::row_get_bound_indicators(const ROW_INDEX& row) const {
+   assert(!row.is_empty());
+
+   if (row.is_equality())
+      return std::make_pair(1,1);
+   else
+      return std::make_pair(presol_get_ineq_lhs_ind(row), presol_get_ineq_rhs_ind(row));
 }
 
 void PresolveData::setRowBounds(const ROW_INDEX& row, double clow, double cupp) {
@@ -3512,19 +3541,21 @@ void PresolveData::setRowBounds(const ROW_INDEX& row, double clow, double cupp) 
    }
 }
 
-std::pair<double,double> PresolveData::getColBounds(const COL_INDEX& col) const {
+/** Returns {lb, ub} for given column. */
+std::pair<double,double> PresolveData::col_get_bounds(const COL_INDEX& col) const {
    assert(!col.is_empty());
 
    const double lb = presol_get_column_lb(col);
    const double ub = presol_get_column_ub(col);
 
-   assert_iff(presol_has_column_ub(col), std::fabs(ub) != INF_POS);
-   assert_iff(presol_has_column_lb(col), std::fabs(lb) != INF_POS);
+   assert_iff(presol_has_column_ub(col), ub != INF_POS);
+   assert_iff(presol_has_column_lb(col), lb != INF_NEG);
 
    return std::make_pair(lb, ub);
 }
 
-std::pair<double, double> PresolveData::get_original_col_bounds(const COL_INDEX& col) const {
+ /** Returns {lb, ub} but from the original problem. */
+std::pair<double, double> PresolveData::col_get_original_bounds(const COL_INDEX& col) const {
    assert(!col.is_empty());
 
    double lower_bound = INF_NEG;
@@ -3549,8 +3580,8 @@ size_t PresolveData::reset_variable_bounds(const COL_INDEX& col, bool reset_lowe
       return 0;
    }
 
-   const auto [new_lower_bound, new_upper_bound] = further_than_original_bounds ? std::make_pair(INF_NEG, INF_POS) : get_original_col_bounds(col);
-   const auto [old_lower_bound, old_upper_bound] = getColBounds(col);
+   const auto [new_lower_bound, new_upper_bound] = further_than_original_bounds ? std::make_pair(INF_NEG, INF_POS) : col_get_original_bounds(col);
+   const auto [old_lower_bound, old_upper_bound] = col_get_bounds(col);
 
    size_t bounds_reset = 0;
 
@@ -3583,7 +3614,7 @@ bool PresolveData::updateColBounds(const COL_INDEX& col, double xlow, double xup
    assert(xlow != INF_NEG || xupp != INF_POS);
    assert(!col.is_empty());
 
-   const auto [xlow_old, xupp_old] = getColBounds(col);
+   const auto [xlow_old, xupp_old] = col_get_bounds(col);
 
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: updating column bounds from [" << xlow_old << ", " << xupp_old << "] for " << col << " to ["
@@ -3619,7 +3650,7 @@ bool PresolveData::updateColBounds(const COL_INDEX& col, double xlow, double xup
    }
 
 #ifndef NDEBUG
-   const auto [xlow_new, xupp_new] = getColBounds(col);
+   const auto [xlow_new, xupp_new] = col_get_bounds(col);
 
    if (xlow != INF_NEG)
       assert(xlow_new != INF_NEG);
@@ -3647,22 +3678,24 @@ double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) con
 DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) const {
    if (system_type == SystemType::EQUALITY_SYSTEM)
       return dynamic_cast<DistributedMatrix&>(*presProb->equality_jacobian);
-   else 
+   else
    {
       assert(system_type == SystemType::INEQUALITY_SYSTEM);
       return dynamic_cast<DistributedMatrix&>(*presProb->inequality_jacobian);
    }
 }
 
+/** Return the SparseMatrix defined by the given block index. */
 SparseMatrix* PresolveData::getSparseGenMatrix(const BLOCK_INDEX& block) const
 {
    assert(block.is_node_valid(nChildren));
    assert(!nodeIsDummy(block.node()));
 
    const DistributedMatrix& mat = getSystemMatrix(block.system());
-   return getSparseGenMatrixFromStochMat(mat, block.node(), block.block()); 
+   return getSparseGenMatrixFromStochMat(mat, block.node(), block.block());
 }
 
+/** Return the SparseMatrix defined by the intersection of row and col. */
 SparseMatrix* PresolveData::getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const {
    assert(row.is_node_valid(nChildren));
    assert(col.is_node_valid(nChildren));
@@ -3706,24 +3739,20 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX
 
    if (!row.is_linking_row()) {
       if (node != -1) {
-         writeMatrixRowToStreamDense(out, *getSparseGenMatrix(row, COL_INDEX(-1, -1)), -1, row_index,
+         writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system(), BlockType::A_MAT, row.node())), -1, row_index,
                getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, -1), getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, -1),
                getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, -1), getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, -1));
       }
 
-      writeMatrixRowToStreamDense(out, *getSparseGenMatrix(row, COL_INDEX(row.node(), -1)), node, row_index,
+      writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system(), BlockType::B_MAT, row.node())), node, row_index,
             getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, node), getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, node),
             getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, node), getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, node));
    }
    else if (row.is_linking_row()) {
       assert(node == -1);
-      writeMatrixRowToStreamDense(out, *getSparseGenMatrix(row, COL_INDEX(row.node(), -1)), node, row_index,
-            getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, node), getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, node),
-            getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, node), getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, node));
-
-      for (int child = 0; child < nChildren; ++child) {
+      for (int child = -1; child < nChildren; ++child) {
          if (!nodeIsDummy(child))
-            writeMatrixRowToStreamDense(out, *getSparseGenMatrix(row, COL_INDEX(row.node(), -1)), child, row_index,
+            writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system(), BlockType::BL_MAT, child)), child, row_index,
                   getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, child), getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, child),
                   getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, child), getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, child));
       }

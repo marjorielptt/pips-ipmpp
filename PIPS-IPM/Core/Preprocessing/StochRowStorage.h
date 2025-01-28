@@ -10,7 +10,7 @@
 
 #include "DistributedMatrix.h"
 #include "DistributedVector.h"
-#include "StochIndex.hpp"
+#include "DistributedMatrixIndex.hpp"
 
 #include <memory>
 

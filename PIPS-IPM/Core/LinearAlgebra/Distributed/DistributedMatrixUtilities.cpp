@@ -56,4 +56,3 @@ SparseMatrix& getSparseBorderFromStochMat(const DistributedSymmetricMatrix& mat,
    assert(mat.children[node]->border);
    return dynamic_cast<SparseMatrix&>(*mat.children[node]->border);
 }
-

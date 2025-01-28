@@ -2,6 +2,7 @@ target_include_directories(pips-ipmpp PRIVATE ./)
 
 target_sources(pips-ipmpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/CurtisReidScaler.cpp
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/DistributedMatrixIndex.cpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/EquilibriumScaler.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GeometricMeanScaler.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/PresolveData.C
@@ -9,7 +10,6 @@ target_sources(pips-ipmpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Presolver.cpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Scaler.cpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochColumnStorage.C
-        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochIndex.cpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPostsolver.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolver.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverBase.C
