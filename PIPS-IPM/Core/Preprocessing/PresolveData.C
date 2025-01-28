@@ -987,7 +987,7 @@ void PresolveData::markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_
    auto& by_row = upper_bound ? upper_bound_implied_by_row : lower_bound_implied_by_row;
 
    getSimpleVecFromColStochVec(*by_node, col) = (row.is_linking_row()) ? -2 : row.node();
-   getSimpleVecFromColStochVec(*by_system, col) = (row.system() == SystemType::EQUALITY_SYSTEM ? 0 : 1);
+   getSimpleVecFromColStochVec(*by_system, col) = (row.is_equality() ? 0 : 1);
    getSimpleVecFromColStochVec(*by_row, col) = row.index();
 }
 
@@ -1176,7 +1176,7 @@ void PresolveData::removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col
 
    if (!col.is_empty()) {
       assert(xlow_new != INF_NEG || xupp_new != INF_POS);
-      assert((row.system() == SystemType::EQUALITY_SYSTEM && xlow_new == xupp_new) || (xlow_new == INF_NEG || xupp_new == INF_POS));
+      assert((row.is_equality() && xlow_new == xupp_new) || (xlow_new == INF_NEG || xupp_new == INF_POS));
 
       /* check for infeasibility of the newly found bounds */
       checkBoundsInfeasible(col, xlow_new, xupp_new);

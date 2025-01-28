@@ -106,7 +106,7 @@ StochPostsolver::~StochPostsolver() {
 
 void StochPostsolver::notifyRowModified(const ROW_INDEX& row) {
    assert(!row.is_empty());
-   if (row.system() == SystemType::EQUALITY_SYSTEM)
+   if (row.is_equality())
       getSimpleVecFromRowStochVec(*eq_row_marked_modified, row) = 1;
    else
       getSimpleVecFromRowStochVec(*ineq_row_marked_modified, row) = 1;
@@ -119,7 +119,7 @@ void StochPostsolver::notifyColModified(const COL_INDEX& col) {
 
 bool StochPostsolver::isRowModified(const ROW_INDEX& row) const {
    assert(!row.is_empty());
-   if (row.system() == SystemType::EQUALITY_SYSTEM)
+   if (row.is_equality())
       return getSimpleVecFromRowStochVec(*eq_row_marked_modified, row) == 1;
    else
       return getSimpleVecFromRowStochVec(*ineq_row_marked_modified, row) == 1;
@@ -127,7 +127,7 @@ bool StochPostsolver::isRowModified(const ROW_INDEX& row) const {
 
 void StochPostsolver::markRowClean(const ROW_INDEX& row) {
    assert(!row.is_empty());
-   if (row.system() == SystemType::EQUALITY_SYSTEM)
+   if (row.is_equality())
       getSimpleVecFromRowStochVec(*eq_row_marked_modified, row) = -1;
    else
       getSimpleVecFromRowStochVec(*ineq_row_marked_modified, row) = -1;
@@ -1340,7 +1340,7 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
    const ROW_INDEX& row = row_indices.at(first_row_index);
    const COL_INDEX& col = col_indices.at(first_col_index);
 
-   assert_if_then(!row.is_empty(), (row.system() == SystemType::EQUALITY_SYSTEM) && !wasRowRemoved(row));
+   assert_if_then(!row.is_empty(), (row.is_equality()) && !wasRowRemoved(row));
    assert(!wasColumnRemoved(col));
 
    const double xlow_old = float_values.at(first_float_val);
