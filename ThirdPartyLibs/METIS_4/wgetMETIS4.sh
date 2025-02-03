@@ -10,9 +10,9 @@ if [ ! -f "metis-4.0.3.tar.gz" ]; then
   echo "### Downloading Metis:"
   if wget http://glaros.dtc.umn.edu/gkhome/fetch/sw/metis/OLD/${fn}
   then
-    printf "### Metis4: Download Successful.\n"
+    printf "### Metis4: Download Successful.\n\n"
   else
-    printf "### Metis4: Download Failed.\n"
+    printf "### Metis4: Download Failed.\n\n"
     exit 1
   fi
 fi
