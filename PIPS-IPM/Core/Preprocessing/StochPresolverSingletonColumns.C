@@ -147,7 +147,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
    updatePointersForCurrentNode(col.node(), SystemType::EQUALITY_SYSTEM);
    const DenseVector<int>& nnzs_col = col.is_linking_col() ? *currNnzColParent : *currNnzColChild;
 
-   if (nnzs_col[col.index()] == 0 || presolve_data.wasColumnRemoved(col))
+   if (nnzs_col[col.index()] == 0 || presolve_data.was_removed(col))
       return false;
 
    assert(nnzs_col[col.index()] == 1);

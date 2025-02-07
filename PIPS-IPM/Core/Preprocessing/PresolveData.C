@@ -123,7 +123,7 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
    initAbsminAbsmaxInCols(*absmin_col, *absmax_col);
 
    if (iTrackColumn()) {
-      const auto [xlow, xupp] = col_get_bounds(tracked_col);
+      const auto [xlow, xupp] = get_bounds(tracked_col);
 
       std::cout << "TRACKING_COLUMN: " << tracked_col << "\n";
       std::cout << "\tbound x € [" << xlow << ", " << xupp << "]\n";
@@ -193,23 +193,23 @@ DistributedProblem* PresolveData::finalize() {
    return presProb;
 }
 
-int PresolveData::getNnzsRow(const ROW_INDEX& row) const {
+int PresolveData::get_nnz(const ROW_INDEX& row) const {
    return presol_get_row_nnz(row) + presol_get_row_nnz_changes(row);
 }
 
-int PresolveData::getNnzsCol(const COL_INDEX& col) const {
+int PresolveData::get_nnz(const COL_INDEX& col) const {
    return presol_get_column_nnz(col) + presol_get_column_nnz_changes(col);
 }
 
-bool PresolveData::wasColumnRemoved(const COL_INDEX& col) const {
+bool PresolveData::was_removed(const COL_INDEX& col) const {
    if (postsolver)
-      return postsolver->wasColumnRemoved(col);
+      return postsolver->was_removed(col);
    else
       return false;
 }
 
 void PresolveData::markColumnRemoved(const COL_INDEX& col) {
-   assert(wasColumnRemoved(col));
+   assert(was_removed(col));
 
    presol_get_column_objective(col) = 0.0;
    presol_get_column_lb(col) = 0.0;
@@ -218,9 +218,9 @@ void PresolveData::markColumnRemoved(const COL_INDEX& col) {
    presol_has_column_ub(col) = 0.0;
 }
 
-bool PresolveData::wasRowRemoved(const ROW_INDEX& row) const {
+bool PresolveData::was_removed(const ROW_INDEX& row) const {
    if (postsolver)
-      return postsolver->wasRowRemoved(row);
+      return postsolver->was_removed(row);
    else
       return false;
 }
@@ -996,7 +996,7 @@ bool PresolveData::varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const
    assert(!row.is_empty());
    assert(!col.is_empty());
 
-   if (0 == getNnzsRow(row))
+   if (0 == get_nnz(row))
       return false;
 
    /* check whether bounds is actually still implied by the row -- also checks whether col is still in that row */
@@ -1046,7 +1046,7 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
    assert(!PIPSisZero(coeff));
 
    /* current bounds */
-   const auto [xlow, xupp] = col_get_bounds(col);
+   const auto [xlow, xupp] = get_bounds(col);
 
    if (coeff > 0) {
       if (xlow != INF_NEG)
@@ -1113,22 +1113,22 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
 void PresolveData::fixEmptyColumn(const COL_INDEX& col, double val) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
-   assert(!wasColumnRemoved(col));
+   assert(!was_removed(col));
 
    if (postsolver) {
       const double obj_value = presol_get_column_objective(col);
-      const auto [lb, ub] = col_get_bounds(col);
+      const auto [lb, ub] = get_bounds(col);
 
       assert(PIPSisLE(lb, val));
       assert(PIPSisLE(val, ub));
 
       postsolver->notifyFixedEmptyColumn(col, val, obj_value, lb, ub);
-      assert(postsolver->wasColumnRemoved(col));
+      assert(postsolver->was_removed(col));
    }
 
    removeColumn(col, val);
 
-   assert(getNnzsCol(col) == 0);
+   assert(get_nnz(col) == 0);
 }
 
 void PresolveData::startColumnFixation() {
@@ -1151,7 +1151,7 @@ void PresolveData::fixColumn(const COL_INDEX& col, double value) {
    }
 
 #ifndef NDEBUG
-   const auto [xlow, xupp] = col_get_bounds(col);
+   const auto [xlow, xupp] = get_bounds(col);
 
    assert(xlow != INF_NEG);
    assert(xupp != INF_POS);
@@ -1162,7 +1162,7 @@ void PresolveData::fixColumn(const COL_INDEX& col, double value) {
    removeColumn(col, value);
 
    if (!col.is_linking_col())
-      assert(getNnzsCol(col) == 0);
+      assert(get_nnz(col) == 0);
 }
 
 /* an empty col indicates that a singleton row is being removed that is not on this process for Ai and Ci call the synced method */
@@ -1172,7 +1172,7 @@ void PresolveData::removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col
    assert(col.is_node_valid(nChildren));
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
    assert_if_then(col.is_linking_col(), row.node() == -1);
-   assert(getNnzsRow(row) == 1);
+   assert(get_nnz(row) == 1);
 
    if (!col.is_empty()) {
       assert(xlow_new != INF_NEG || xupp_new != INF_POS);
@@ -1181,7 +1181,7 @@ void PresolveData::removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col
       /* check for infeasibility of the newly found bounds */
       checkBoundsInfeasible(col, xlow_new, xupp_new);
 
-      const auto [xlow_old, xupp_old] = col_get_bounds(col);
+      const auto [xlow_old, xupp_old] = get_bounds(col);
 
       /* adjust bounds of column - singletons columns will always be used here since we want to remove the corresponding row */
       bool tightened = updateColBounds(col, xlow_new, xupp_new);
@@ -1204,7 +1204,7 @@ void PresolveData::removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDE
    assert(PIPS_MPIisValueEqual(xupp_new));
 
    if (!row.is_empty()) {
-      assert(getNnzsRow(row) == 1);
+      assert(get_nnz(row) == 1);
       assert((row.is_equality() && xlow_new == xupp_new) || (xlow_new == INF_NEG || xupp_new == INF_POS));
    }
 
@@ -1216,7 +1216,7 @@ void PresolveData::removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDE
    /* check for infeasibility of the newly found bounds */
    checkBoundsInfeasible(col, xlow_new, xupp_new);
 
-   const auto [xlow_old, xupp_old] = col_get_bounds(col);
+   const auto [xlow_old, xupp_old] = get_bounds(col);
 
    /* adjust bounds of column - singletons columns will always be used here since we want to remove the corresponding row */
    bool tightened = updateColBounds(col, xlow_new, xupp_new);
@@ -1262,7 +1262,7 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
    if (xlow_new == INF_NEG && xupp_new == INF_POS)
       return false;
 
-   const auto [xlow_old, xupp_old] = col_get_bounds(col);
+   const auto [xlow_old, xupp_old] = get_bounds(col);
 
    if (track_col && tracked_col == col) {
       std::cout << "TRACKING_COLUMN: new bounds [" << xlow_new << ", " << xupp_new << "] propagated for column " << col << " from row " << row
@@ -1353,7 +1353,7 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
    outdated_linking_var_bounds = false;
 
 #ifndef NDEBUG
-   const auto [xlow_after, xupp_after] = col_get_bounds(col);
+   const auto [xlow_after, xupp_after] = get_bounds(col);
    assert(xlow_after <= xupp_after);
 #endif
    return (lower_bound_changed || upper_bound_changed);
@@ -1377,7 +1377,7 @@ void PresolveData::checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, 
    assert(!col.is_empty());
 
    /* get current bounds */
-   const auto [xlow, xupp] = col_get_bounds(col);
+   const auto [xlow, xupp] = get_bounds(col);
 
    if (!PIPSisLEFeas(std::max(xlow_new, xlow), std::min(xupp_new, xupp))) {
       std::cout << "[" << std::max(xlow_new, xlow) << ", " << std::min(xupp_new, xupp) << "] not in [" << xlow << ", " << xupp << "] for " << col
@@ -1424,8 +1424,8 @@ void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_
    assert(row1.is_inequality());
    assert(row2.is_inequality());
    assert(INF_NEG < lhs_new || rhs_new < INF_POS);
-   assert(!wasRowRemoved(row1));
-   assert(!wasRowRemoved(row2));
+   assert(!was_removed(row1));
+   assert(!was_removed(row2));
    assert(PIPSisLE(lhs_new, rhs_new));
 
    if (track_row && tracked_row == row1) {
@@ -1433,7 +1433,7 @@ void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_
       writeRowLocalToStreamDense(std::cout, row1);
    }
 
-   const auto [lhs, rhs] = row_get_bounds(row1);
+   const auto [lhs, rhs] = get_bounds(row1);
 
    assert(PIPSisLE(std::max(lhs, lhs_new), std::min(rhs, rhs_new)));
 
@@ -1526,7 +1526,7 @@ void PresolveData::changeNnzCounterRow(const ROW_INDEX& row, int amount, bool at
       chgs += amount;
       outdated_nnzs = true;
 
-      assert(0 <= getNnzsRow(row));
+      assert(0 <= get_nnz(row));
    }
    else {
       int& nnzs_row = presol_get_row_nnz(row);
@@ -1565,7 +1565,7 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
    if (col.is_linking_col() && !at_root) {
       int& chgs = (*nnzs_col_chgs)[col.index()];
       chgs += amount;
-      assert(0 <= getNnzsCol(col));
+      assert(0 <= get_nnz(col));
       outdated_nnzs = true;
    }
    else {
@@ -1585,7 +1585,7 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
 void PresolveData::removeColumn(const COL_INDEX& col, double fixation) {
    assert(!col.is_empty());
    /* have to tell the postsolver first if existent */
-   assert(wasColumnRemoved(col));
+   assert(was_removed(col));
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
    assert(col.is_node_valid(nChildren));
 
@@ -1726,13 +1726,13 @@ void PresolveData::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const 
    assert(!row1.is_linking_row());
    assert(!row2.is_linking_row());
    assert(row1.is_equality());
-   assert(!wasRowRemoved(row1));
-   assert(!wasRowRemoved(row2));
+   assert(!was_removed(row1));
+   assert(!was_removed(row2));
 
    assert_if_then(row2.is_inequality(), !col1.is_empty() && col2.is_empty() && scalar == INF_POS && translation == INF_POS);
    assert_if_then(row2.is_equality(), !col2.is_empty());
-   assert_if_then(!col1.is_empty(), !wasColumnRemoved(col1));
-   assert_if_then(!col2.is_empty(), !wasColumnRemoved(col2));
+   assert_if_then(!col1.is_empty(), !was_removed(col1));
+   assert_if_then(!col2.is_empty(), !was_removed(col2));
 
    if (lb_new == INF_NEG && ub_new == INF_POS)
       return;
@@ -1790,7 +1790,7 @@ void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, c
    const double obj_col2 = presol_get_column_objective(col2);
 
    if (postsolver) {
-      const auto [lb_col2, ub_col2] = col_get_bounds(col2);
+      const auto [lb_col2, ub_col2] = get_bounds(col2);
 
       const double coeff_col1 = !col1.is_empty() ? getRowCoeff(row1, col1) : 0.0;
       const double coeff_col2 = getRowCoeff(row2, col2);
@@ -1856,18 +1856,18 @@ void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, c
 void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row) {
    assert(!rm_row.is_empty());
    assert(!par_row.is_empty());
-   assert(!wasRowRemoved(rm_row));
-   assert(!wasRowRemoved(par_row));
+   assert(!was_removed(rm_row));
+   assert(!was_removed(par_row));
 
    if (postsolver) {
-      const auto [lhs_row1, rhs_row1] = row_get_bounds(rm_row);
+      const auto [lhs_row1, rhs_row1] = get_bounds(rm_row);
       const auto [lhs_ind_row1, rhs_ind_row1] = row_get_bound_indicators(rm_row);
 
 #ifndef NDEBUG
       // TODO : assert that rows are actually parallel...
 #endif
       postsolver->notifyRedundantRow(rm_row, lhs_ind_row1, rhs_ind_row1, lhs_row1, rhs_row1, getSystemMatrix(rm_row.system_type()));
-      assert(wasRowRemoved(rm_row));
+      assert(was_removed(rm_row));
    }
 
    if (track_row && tracked_row == rm_row)
@@ -1879,7 +1879,7 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
 void PresolveData::removeRedundantSide(const ROW_INDEX& row, bool is_upper_side) {
    assert(!row.is_empty());
    assert(row.is_inequality());
-   assert(!wasRowRemoved(row));
+   assert(!was_removed(row));
 
    /** The row should have two sides - elsewise removing its only bound makes it redundant. */
    assert(presol_has_row_lhs(row));
@@ -1895,15 +1895,15 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
    assert(!row.is_empty());
 
    if (postsolver) {
-      assert(!wasRowRemoved(row));
+      assert(!was_removed(row));
       assert(presol_has_row_lhs(row) || presol_has_row_rhs(row));
 
-      const auto [lhs, rhs] = row_get_bounds(row);
+      const auto [lhs, rhs] = get_bounds(row);
 
 #ifndef NDEBUG
       /// singelton rows can get removed as redundant even when the bounds on x do not seem to match the current rhs/lhs
       /// this is the case when we are first locally collect all singleton rows with linking variable entries
-      if (getNnzsRow(row) != 1) {
+      if (get_nnz(row) != 1) {
          double max_act = 0;
          double min_act = 0;
 
@@ -1928,7 +1928,7 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
 #endif
 
       postsolver->notifyRedundantRow(row, lhs != INF_NEG, rhs != INF_POS, lhs, rhs, getSystemMatrix(row.system_type()));
-      assert(postsolver->wasRowRemoved(row));
+      assert(postsolver->was_removed(row));
    }
 
    if (track_row && tracked_row == row)
@@ -1949,7 +1949,7 @@ void PresolveData::fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_
    assert(!col.is_empty());
    assert(!row.is_empty());
 
-   const auto [lb, ub] = col_get_bounds(col);
+   const auto [lb, ub] = get_bounds(col);
 
    assert(std::fabs(value) != INF_POS);
    assert(PIPSisLE(lb, value));
@@ -1965,11 +1965,11 @@ void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, 
    assert(!row.is_empty());
    assert(!col.is_empty());
    assert(row.is_inequality());
-   assert(!wasColumnRemoved(col));
-   assert(!wasRowRemoved(row));
+   assert(!was_removed(col));
+   assert(!was_removed(row));
    assert_if_then (row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
-   const auto [clow, cupp] = row_get_bounds(row);
+   const auto [clow, cupp] = get_bounds(row);
    const double rhs = presol_has_row_lhs(row) ? -clow : cupp;
 
    if (track_col && tracked_col == col)
@@ -1999,7 +1999,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, 
    if (col.node() == -1)
       outdated_linking_var_bounds = true;
 
-   assert(getNnzsCol(col) == 0);
+   assert(get_nnz(col) == 0);
    if (col.is_linking_col() && my_rank == 0)
       assert(PIPSisZero(getSimpleVecFromColStochVec(*presProb->objective_gradient, col) + (*objective_vec_chgs)[col.index()]));
    else if (!col.is_linking_col())
@@ -2016,8 +2016,8 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
    assert(PIPS_MPIisValueEqual(row.index()));
 
    if (!col.is_empty())
-      assert(!wasColumnRemoved(col));
-   assert(!wasRowRemoved(row));
+      assert(!was_removed(col));
+   assert(!was_removed(row));
    assert(row.is_linking_row());
    if (col.is_empty())
       assert(coeff == 0.0);
@@ -2078,8 +2078,8 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
 void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_INDEX& row, const COL_INDEX& col) {
    assert(!row.is_empty());
    assert(row.is_linking_row());
-   assert(!wasRowRemoved(row));
-   assert_if_then(!col.is_empty(), !col.is_linking_col() && !wasColumnRemoved(col));
+   assert(!was_removed(row));
+   assert_if_then(!col.is_empty(), !col.is_linking_col() && !was_removed(col));
 
 #ifndef NDEBUG
    /* only one process has a local linking column */
@@ -2165,8 +2165,8 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& 
    assert(!row.is_empty());
    assert(!col.is_empty());
    assert(!nodeIsDummy(row.node()));
-   assert(!wasRowRemoved(row));
-   assert(!wasColumnRemoved(col));
+   assert(!was_removed(row));
+   assert(!was_removed(col));
 
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: tracked column removed as (implied) free column singleton\n";
@@ -2213,7 +2213,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& 
    if (col.node() == -1)
       outdated_linking_var_bounds = true;
 
-   assert(getNnzsCol(col) == 0);
+   assert(get_nnz(col) == 0);
    if (col.is_linking_col() && my_rank == 0)
       assert(PIPSisZero(getSimpleVecFromColStochVec(*presProb->objective_gradient, col) + (*objective_vec_chgs)[col.index()]));
    else if (!col.is_linking_col())
@@ -2375,7 +2375,7 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
 
    /* the postsolver must have been notified before the actual removal of the row! */
    if (postsolver)
-      assert(wasRowRemoved(row));
+      assert(was_removed(row));
 
    if (row.is_linking_row()) {
       assert(row.node() == -1);
@@ -2765,7 +2765,7 @@ void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL
    const bool local_linking_row = (row.is_linking_row() && !col.is_linking_col());
 
    /* get upper and lower bound on variable */
-   const auto [xlow, xupp] = col_get_bounds(col);
+   const auto [xlow, xupp] = get_bounds(col);
 
    /* get unbounded counters */
    int* actmax_ubndd = row.is_equality() ? &getSimpleVecFromRowStochVec(*actmax_eq_ubndd, row) : &getSimpleVecFromRowStochVec(*actmax_ineq_ubndd, row);
@@ -3259,7 +3259,7 @@ void PresolveData::getRowActivities(const ROW_INDEX& row, double& max_act, doubl
  * @note adds the current bound_chgs buffers to the returned bounds.
  * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
  */
-std::pair<double,double> PresolveData::row_get_bounds(const ROW_INDEX& row) const {
+std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row) const {
    assert(!row.is_empty());
 
    double lhs, rhs;
@@ -3390,7 +3390,7 @@ void PresolveData::setRowBounds(const ROW_INDEX& row, double clow, double cupp) 
 }
 
 /** Returns {lb, ub} for given column. */
-std::pair<double,double> PresolveData::col_get_bounds(const COL_INDEX& col) const {
+std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
    assert(!col.is_empty());
 
    const double lb = presol_get_column_lb(col);
@@ -3407,7 +3407,7 @@ bool PresolveData::updateColBounds(const COL_INDEX& col, double xlow, double xup
    assert(xlow != INF_NEG || xupp != INF_POS);
    assert(!col.is_empty());
 
-   const auto [xlow_old, xupp_old] = col_get_bounds(col);
+   const auto [xlow_old, xupp_old] = get_bounds(col);
 
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: updating column bounds from [" << xlow_old << ", " << xupp_old << "] for " << col << " to ["
@@ -3443,7 +3443,7 @@ bool PresolveData::updateColBounds(const COL_INDEX& col, double xlow, double xup
    }
 
 #ifndef NDEBUG
-   const auto [xlow_new, xupp_new] = col_get_bounds(col);
+   const auto [xlow_new, xupp_new] = get_bounds(col);
 
    if (xlow != INF_NEG)
       assert(xlow_new != INF_NEG);
@@ -3658,9 +3658,9 @@ void PresolveData::printRowColStats() const {
    assert(nnzs_cols == nnzs_A + nnzs_C);
 #endif
 
-   const int cols = nnzs_col->getNnzs();
-   const int rows_A = nnzs_row_A->getNnzs();
-   const int rows_C = nnzs_row_C->getNnzs();
+   const int cols = nnzs_col->get_nnz();
+   const int rows_A = nnzs_row_A->get_nnz();
+   const int rows_C = nnzs_row_C->get_nnz();
 
    if (my_rank == 0) {
       std::cout << "Problem Dimensions:\n";
@@ -3679,13 +3679,13 @@ int PresolveData::countEmptyRowsBDmat() const {
 
       for (int row = 0; row < bmat.n_rows(); ++row) {
          const ROW_INDEX row_idx(SystemType::EQUALITY_SYSTEM, child, row, false);
-         if (bmat.getRowPtr(row).start == bmat.getRowPtr(row).end && getNnzsRow(row_idx) != 0)
+         if (bmat.getRowPtr(row).start == bmat.getRowPtr(row).end && get_nnz(row_idx) != 0)
             ++count;
       }
 
       for (int row = 0; row < dmat.n_rows(); ++row) {
          const ROW_INDEX row_idx(SystemType::INEQUALITY_SYSTEM, child, row, false);
-         if (dmat.getRowPtr(row).start == dmat.getRowPtr(row).end && getNnzsRow(row_idx) != 0)
+         if (dmat.getRowPtr(row).start == dmat.getRowPtr(row).end && get_nnz(row_idx) != 0)
             ++count;
       }
    }
@@ -3779,9 +3779,9 @@ void PresolveData::extend_q_matrix_by_new_variables(int node, int n_variables) {
 
 void PresolveData::adjust_nonzeros_after_inequalities_to_equalities_transformation(int node, bool linking, const DenseVector<int>& nonzero_pattern_slacks) {
    /* extend the non_zeros vectors and recompute non_zeros in the equality matrix - set inequalities to zero */
-   DenseVector<int>& nnzs_row_A = getSimpleVecFromRowStochVec(getNnzsRow(SystemType::EQUALITY_SYSTEM), node, linking);
-   DenseVector<int>& nnzs_row_C = getSimpleVecFromRowStochVec(getNnzsRow(SystemType::INEQUALITY_SYSTEM), node, linking);
-   DenseVector<int>& nnzs_col = getSimpleVecFromColStochVec(getNnzsCol(), node);
+   DenseVector<int>& nnzs_row_A = getSimpleVecFromRowStochVec(get_nnzRow(SystemType::EQUALITY_SYSTEM), node, linking);
+   DenseVector<int>& nnzs_row_C = getSimpleVecFromRowStochVec(get_nnzRow(SystemType::INEQUALITY_SYSTEM), node, linking);
+   DenseVector<int>& nnzs_col = getSimpleVecFromColStochVec(get_nnzCol(), node);
 
    nnzs_row_C.add_constant(1, nonzero_pattern_slacks);
    nnzs_row_A.appendToBack(nnzs_row_C);
@@ -3848,7 +3848,7 @@ std::vector<int> PresolveData::get_slack_diagonal_for_inequality_equality_tranfo
    assert(n_new_slack_variables >= 0);
    std::vector<int> diagonal_for_identity(n_new_slack_variables, 0);
    for (int i = 0; i < mat.n_rows(); ++i) {
-      if (!wasRowRemoved(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, node, i, linking))) {
+      if (!was_removed(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, node, i, linking))) {
          diagonal_for_identity[i] = -1;
       }
    }

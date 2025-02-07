@@ -96,7 +96,7 @@ bool StochPresolverSingletonRows::applyPresolving() {
 bool StochPresolverSingletonRows::removeSingletonRow(const ROW_INDEX& row) {
    assert(!presolve_data.nodeIsDummy(row.node()));
 
-   if (presolve_data.getNnzsRow(row) != 1)
+   if (presolve_data.get_nnz(row) != 1)
       return false;
 
    double xlow_new = INF_NEG;

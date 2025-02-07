@@ -42,7 +42,7 @@ bool StochPresolverColumnFixation::applyPresolving() {
    for (int col = 0; col < currgParent->length(); ++col) {
       const COL_INDEX col_index = COL_INDEX(-1, col);
 
-      if (presolve_data.wasColumnRemoved(col_index))
+      if (presolve_data.was_removed(col_index))
          continue;
 
       // TODO : make criterion numerically more stable

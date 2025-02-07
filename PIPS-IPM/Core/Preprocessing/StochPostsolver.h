@@ -70,8 +70,8 @@ public:
 
    void notifyTransformedInequalitiesIntoEqualties();
 
-   [[nodiscard]] bool wasColumnRemoved(const COL_INDEX& col) const;
-   [[nodiscard]] bool wasRowRemoved(const ROW_INDEX& row) const;
+   [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
+   [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
 private:
    void markColumnRemoved(const COL_INDEX& col);

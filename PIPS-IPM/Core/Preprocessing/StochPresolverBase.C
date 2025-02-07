@@ -396,7 +396,7 @@ void StochPresolverBase::setPointersObjective(int node) {
 void StochPresolverBase::setReductionPointers(SystemType system_type, int node) {
    assert(-1 <= node && node < nChildren);
 
-   const DistributedVector<int>& row_nnz = (system_type == SystemType::EQUALITY_SYSTEM) ? presolve_data.getNnzsRowA() : presolve_data.getNnzsRowC();
+   const DistributedVector<int>& row_nnz = (system_type == SystemType::EQUALITY_SYSTEM) ? presolve_data.get_nnzRowA() : presolve_data.get_nnzRowC();
 
    /* rows */
    currNnzRow = &getSimpleVecFromRowStochVec(row_nnz, node, false);
@@ -407,10 +407,10 @@ void StochPresolverBase::setReductionPointers(SystemType system_type, int node) 
       currNnzRowLink = nullptr;
 
    /* columns */
-   currNnzColParent = &getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), -1);
+   currNnzColParent = &getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), -1);
 
    if (node != -1)
-      currNnzColChild = &getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), node);
+      currNnzColChild = &getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), node);
    else
       currNnzColChild = nullptr;
 }
