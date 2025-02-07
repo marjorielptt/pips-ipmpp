@@ -868,7 +868,7 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
 
    getSparseGenMatrix(row, col)->removeEntryAtRowColIndex(row.index(), col_index);
 
-   double& xlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, col);
+   double& xlow = presol_get_column_lb(col);
 
    if (row.is_linking_row() || col.is_linking_col())
       outdated_nnzs = true;
@@ -1146,7 +1146,7 @@ void PresolveData::fixColumn(const COL_INDEX& col, double value) {
 
    /* current upper and lower bound as well as column - linking variables have to be done by all processes simultaneously because communication in postsolve is required */
    if (postsolver) {
-      const double obj_coeff = getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
+      const double obj_coeff = presol_get_column_objective(col);
       postsolver->notifyFixedColumn(col, value, obj_coeff, getSystemMatrix(SystemType::EQUALITY_SYSTEM), getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
    }
 
@@ -1161,8 +1161,7 @@ void PresolveData::fixColumn(const COL_INDEX& col, double value) {
 
    removeColumn(col, value);
 
-   if (!col.is_linking_col())
-      assert(get_nnz(col) == 0);
+   assert_if_then (!col.is_linking_col(), get_nnz(col) == 0);
 }
 
 /* an empty col indicates that a singleton row is being removed that is not on this process for Ai and Ci call the synced method */
@@ -1569,7 +1568,7 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
       outdated_nnzs = true;
    }
    else {
-      int& nnzs = getSimpleVecFromColStochVec(*nnzs_col, col);
+      int& nnzs = presol_get_column_nnz(col);
       nnzs += amount;
       assert(0 <= nnzs);
 
@@ -1648,7 +1647,7 @@ void PresolveData::removeColumn(const COL_INDEX& col, double fixation) {
 
    /* adjust objective function */
    if (!col.is_linking_col() || my_rank == 0) {
-      double objective_factor = getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
+      double objective_factor = presol_get_column_objective(col);
       obj_offset_chgs += objective_factor * fixation;
    }
 
@@ -1833,7 +1832,7 @@ void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, c
 
    if (!col1.is_empty()) {
       if (!col1.is_linking_col() || col1_at_root) {
-         getSimpleVecFromColStochVec(*presProb->objective_gradient, col1) += change_obj_var1;
+         presol_get_column_objective(col1) += change_obj_var1;
          objOffset += val_offset;
       }
       else {
@@ -1845,10 +1844,10 @@ void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, c
    }
 
    if (!col2.is_linking_col() || col2_at_root)
-      getSimpleVecFromColStochVec(*presProb->objective_gradient, col2) = 0.0;
+      presol_get_column_objective(col2) = 0.0;
    else {
-      (*objective_vec_chgs)[col2.index()] -= getSimpleVecFromColStochVec(*presProb->objective_gradient, col2);
-      assert(PIPSisZero((*objective_vec_chgs)[col2.index()] + getSimpleVecFromColStochVec(*presProb->objective_gradient, col2)));
+      (*objective_vec_chgs)[col2.index()] -= presol_get_column_objective(col2);
+      assert(PIPSisZero((*objective_vec_chgs)[col2.index()] + presol_get_column_objective(col2)));
       outdated_obj_vector = true;
    }
 }
@@ -1977,10 +1976,10 @@ void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, 
    if (track_row && tracked_row == row)
       std::cout << "TRACKING_ROW: removal of " << row << " since it contained a free column singleton\n";
 
-   double& ixlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bound_indicators), col);
-   double& xlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bounds), col);
-   double& ixupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bound_indicators), col);
-   double& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), col);
+   double& ixlow = presol_has_column_lb(col);
+   double& xlow = presol_get_column_lb(col);
+   double& ixupp = presol_has_column_ub(col);
+   double& xupp = presol_get_column_ub(col);
 
    if (PIPSisZero(ixlow))
       assert(xlow == INF_NEG);
@@ -2000,10 +1999,8 @@ void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, 
       outdated_linking_var_bounds = true;
 
    assert(get_nnz(col) == 0);
-   if (col.is_linking_col() && my_rank == 0)
-      assert(PIPSisZero(getSimpleVecFromColStochVec(*presProb->objective_gradient, col) + (*objective_vec_chgs)[col.index()]));
-   else if (!col.is_linking_col())
-      assert(PIPSisZero(getSimpleVecFromColStochVec(*presProb->objective_gradient, col)));
+   assert_if_then(col.is_linking_col() && my_rank == 0, PIPSisZero(presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]));
+   assert_if_then(!col.is_linking_col(), PIPSisZero(presol_get_column_objective(col)));
 }
 
 void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double coeff) {
@@ -2015,21 +2012,17 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
    MPI_Barrier(MPI_COMM_WORLD);
    assert(PIPS_MPIisValueEqual(row.index()));
 
-   if (!col.is_empty())
-      assert(!was_removed(col));
+   assert_if_then (!col.is_empty(), !was_removed(col));
    assert(!was_removed(row));
    assert(row.is_linking_row());
-   if (col.is_empty())
-      assert(coeff == 0.0);
+   assert_if_then(col.is_empty(), coeff == 0.0);
 
-   const double clow = getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row);
-   const double cupp = getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row);
+   const double clow = presol_get_ineq_lhs(row);
+   const double cupp = presol_get_ineq_rhs(row);
 
    assert(clow != INF_NEG || cupp != INF_POS);
-   if (clow != INF_NEG)
-      assert(cupp == INF_POS);
-   if (cupp != INF_POS)
-      assert(clow == INF_NEG);
+   assert_if_then(clow != INF_NEG, cupp == INF_POS);
+   assert_if_then(cupp != INF_POS, clow == INF_NEG);
 
    const double rhs = (clow != INF_NEG) ? -clow : cupp;
 
@@ -2043,15 +2036,14 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
    PIPS_MPIgetSumInPlace(coeff);
 
    if (!col.is_empty()) {
-      double& ixlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bound_indicators), col);
-      double& xlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bounds), col);
-      double& ixupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bound_indicators), col);
-      double& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), col);
+      double& ixlow = presol_has_column_lb(col);
+      double& xlow = presol_get_column_lb(col);
+      double& ixupp = presol_has_column_ub(col);
+      double& xupp = presol_get_column_ub(col);
 
-      if (PIPSisZero(ixlow))
-         assert(xlow == INF_NEG);
-      if (PIPSisZero(ixupp))
-         assert(xupp == INF_POS);
+      assert_iff(PIPSisZero(ixlow), xlow == INF_NEG);
+      assert_iff(PIPSisZero(ixupp), xupp == INF_POS);
+
       if (postsolver)
          postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
 
@@ -2060,8 +2052,8 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
       /* remove col and mark it for the fix empty columns presolver */
       ixlow = xlow = xupp = ixupp = 0;
 
-      assert(PIPSisZero(getSimpleVecFromColStochVec(*presProb->objective_gradient, col)));
-      assert(getSimpleVecFromColStochVec(*nnzs_col, col) == 0);
+      assert(PIPSisZero(presol_get_column_objective(col)));
+      assert(presol_get_column_nnz(col) == 0);
 
       if (col.is_linking_col())
          outdated_linking_var_bounds = true;
@@ -2089,7 +2081,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
    assert(PIPS_MPIisValueEqual(row.index()));
 
    if (!col.is_empty()) {
-      assert(getSimpleVecFromColStochVec(*nnzs_col, col) == 1);
+      assert(presol_get_column_nnz(col) == 1);
 
       if (track_col && tracked_col == col)
          std::cout << "TRACKING_COLUMN: tracked column removed as (implied) free column singleton\n";
@@ -2101,20 +2093,20 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
    }
 
    if (row.is_inequality()) {
-      assert(PIPSisEQ(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row), getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row)));
-      assert(!PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row)));
-      assert(!PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row)));
+      assert(PIPSisEQ(presol_get_ineq_lhs(row), presol_get_ineq_rhs(row)));
+      assert(!PIPSisZero(presol_has_ineq_lhs(row)));
+      assert(!PIPSisZero(presol_has_ineq_rhs(row)));
    }
 
-   const double rhs = row.is_equality() ? getSimpleVecFromRowStochVec(*presProb->equality_rhs, row) : getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row);
+   const double rhs = row.is_equality() ? presol_get_eq_rhs(row) : presol_get_ineq_lhs(row);
 
    double obj_coeff = 0.0;
    double col_coeff = 0.0;
 
    if (!col.is_empty()) {
       assert(!nodeIsDummy(col.node()));
-      obj_coeff = col.is_linking_col() ? getSimpleVecFromColStochVec(*presProb->objective_gradient, col) + (*objective_vec_chgs)[col.index()]
-                                     : getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
+      obj_coeff = col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]
+                                       : presol_get_column_objective(col);
       col_coeff = getRowCoeff(row, col);
    }
 
@@ -2123,15 +2115,11 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
    PIPS_MPIgetSumInPlace(obj_coeff);
 
    if (!col.is_empty()) {
-      const double& ixlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bound_indicators), col);
-      const double& xlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bounds), col);
-      const double& ixupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bound_indicators), col);
-      const double& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), col);
+      const double& xlow = presol_get_column_lb(col);
+      const double& xupp = presol_get_column_ub(col);
 
-      if (PIPSisZero(ixlow))
-         assert(xlow == INF_NEG);
-      if (PIPSisZero(ixupp))
-         assert(xupp == INF_POS);
+      assert_iff (PIPSisZero(presol_has_column_lb(col)), xlow == INF_NEG);
+      assert_iff (PIPSisZero(presol_has_column_ub(col)), xupp == INF_POS);
 
       postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, xlow, xupp, getSystemMatrix(row.system_type()));
    }
@@ -2145,16 +2133,13 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
    removeRow(row);
 
    if (!col.is_empty()) {
-      double& ixlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bound_indicators), col);
-      double& xlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bounds), col);
-      double& ixupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bound_indicators), col);
-      double& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), col);
 
       /* remove col and mark it for the fix empty columns presolver */
-      ixlow = xlow = xupp = ixupp = 0;
+      presol_has_column_lb(col) = presol_has_column_ub(col) = 0.0;
+      presol_get_column_lb(col) = presol_get_column_ub(col) = 0.0;
 
-      assert(PIPSisZero(getSimpleVecFromColStochVec(*presProb->objective_gradient, col)));
-      assert(getSimpleVecFromColStochVec(*nnzs_col, col) == 0);
+      assert(PIPSisZero(presol_get_column_objective(col)));
+      assert(presol_get_column_nnz(col) == 0);
    }
 }
 
@@ -2177,25 +2162,23 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& 
    }
 
    if (row.is_inequality()) {
-      assert(PIPSisEQ(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row), getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row)));
-      assert(!PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row)));
-      assert(!PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row)));
+      assert(PIPSisEQ(presol_get_ineq_lhs(row), presol_get_ineq_rhs(row)));
+      assert(!PIPSisZero(presol_has_ineq_lhs(row)));
+      assert(!PIPSisZero(presol_has_ineq_rhs(row)));
    }
 
-   const double rhs = row.is_equality() ? getSimpleVecFromRowStochVec(*presProb->equality_rhs, row) : getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row);
-   const double obj_coeff = col.is_linking_col() ? getSimpleVecFromColStochVec(*presProb->objective_gradient, col) + (*objective_vec_chgs)[col.index()]
-                                               : getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
+   const double rhs = row.is_equality() ? presol_get_eq_rhs(row) : presol_get_ineq_lhs(row);
+   const double obj_coeff = col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]
+                                               : presol_get_column_objective(col);
    const double col_coeff = getRowCoeff(row, col);
 
-   double& ixlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bound_indicators), col);
-   double& xlow = getSimpleVecFromColStochVec(*(presProb->primal_lower_bounds), col);
-   double& ixupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bound_indicators), col);
-   double& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), col);
+   double& ixlow = presol_has_column_lb(col);
+   double& xlow = presol_get_column_lb(col);
+   double& ixupp = presol_has_column_ub(col);
+   double& xupp = presol_get_column_ub(col);
 
-   if (PIPSisZero(ixlow))
-      assert(xlow == INF_NEG);
-   if (PIPSisZero(ixupp))
-      assert(xupp == INF_POS);
+   assert_iff(PIPSisZero(ixlow), xlow == INF_NEG);
+   assert_iff(PIPSisZero(ixupp), xupp == INF_POS);
 
    if (postsolver)
       postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, xlow, xupp, getSystemMatrix(row.system_type()));
@@ -2210,14 +2193,13 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& 
    ixlow = ixupp = 0.0;
    xlow = INF_NEG;
    xupp = INF_POS;
+
    if (col.node() == -1)
       outdated_linking_var_bounds = true;
 
    assert(get_nnz(col) == 0);
-   if (col.is_linking_col() && my_rank == 0)
-      assert(PIPSisZero(getSimpleVecFromColStochVec(*presProb->objective_gradient, col) + (*objective_vec_chgs)[col.index()]));
-   else if (!col.is_linking_col())
-      assert(PIPSisZero(getSimpleVecFromColStochVec(*presProb->objective_gradient, col)));
+   assert_if_then(col.is_linking_col() && my_rank == 0, PIPSisZero(presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]));
+   assert_if_then(!col.is_linking_col(), PIPSisZero(presol_get_column_objective(col)));
 }
 
 /* column col getting substituted with row - must be called simultaneously for linking rows */
@@ -2237,7 +2219,7 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       assert((col_mat_tp.getRowPtr(col.index()).end - col_mat_tp.getRowPtr(col.index()).start) == 1);
       assert(row.index() == col_mat_tp.getJcolM(col_mat_tp.getRowPtr(col.index()).start));
       assert(col_coeff == col_mat_tp.getMat(col_mat_tp.getRowPtr(col.index()).start));
-      assert(obj_coeff == getSimpleVecFromColStochVec(*presProb->objective_gradient, col));
+      assert(obj_coeff == presol_get_column_objective(col));
    }
 #endif
 
@@ -2250,8 +2232,12 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
 
       for (int i = b_mat.getRowPtr(row.index()).start; i < b_mat.getRowPtr(row.index()).end; ++i) {
          const int col_idx = b_mat.getJcolM(i);
+
          if (col_idx != col.index() || block.block_type() == BlockType::A_MAT)
-            getSimpleVecFromColStochVec(*presProb->objective_gradient, row.node())[col_idx] -= obj_coeff * b_mat.getMat(i) / col_coeff;
+         {
+            COL_INDEX col{row.node(), col_idx};
+            presol_get_column_objective(col) -= obj_coeff * b_mat.getMat(i) / col_coeff;
+         }
       }
 
       /* Amat */
@@ -2262,6 +2248,7 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
 
          for (int i = a_mat.getRowPtr(row.index()).start; i < a_mat.getRowPtr(row.index()).end; ++i) {
             const int col_idx = a_mat.getJcolM(i);
+
             if (col_idx != col.index() || block.block_type() == BlockType::B_MAT) {
                (*objective_vec_chgs)[col_idx] -= obj_coeff * a_mat.getMat(i) / col_coeff;
                outdated_obj_vector = true;
@@ -2277,11 +2264,12 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       for (int i = bl0_mat.getRowPtr(row.index()).start; i < bl0_mat.getRowPtr(row.index()).end; ++i) {
          const int col_ptr = bl0_mat.getJcolM(i);
          const double aij = bl0_mat.getMat(i);
+         COL_INDEX col_updated{-1, col_ptr};
 
          if (col.is_empty())
-            getSimpleVecFromColStochVec(*presProb->objective_gradient, -1)[col_ptr] -= obj_coeff * aij / col_coeff;
+            presol_get_column_objective(col_updated) -= obj_coeff * aij / col_coeff;
          else if (col_ptr != col.index() || !col.is_linking_col())
-            getSimpleVecFromColStochVec(*presProb->objective_gradient, -1)[col_ptr] -= obj_coeff * aij / col_coeff;
+            presol_get_column_objective(col_updated) -= obj_coeff * aij / col_coeff;
       }
 
       /* Bl_i */
@@ -2293,11 +2281,12 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
             for (int i = bli_mat.getRowPtr(row.index()).start; i < bli_mat.getRowPtr(row.index()).end; ++i) {
                const int col_ptr = bli_mat.getJcolM(i);
                const double aij = bli_mat.getMat(i);
+               COL_INDEX col_updated{node, col_ptr};
 
                if (col.is_empty())
-                  getSimpleVecFromColStochVec(*presProb->objective_gradient, node)[col_ptr] -= obj_coeff * aij / col_coeff;
+                  presol_get_column_objective(col_updated) -= obj_coeff * aij / col_coeff;
                else if (col_ptr != col.index() || col.node() != node)
-                  getSimpleVecFromColStochVec(*presProb->objective_gradient, node)[col_ptr] -= obj_coeff * aij / col_coeff;
+                  presol_get_column_objective(col_updated) -= obj_coeff * aij / col_coeff;
             }
          }
       }
@@ -2305,12 +2294,12 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
 
    /* rhs/clow == cupp */
    if (row.is_inequality()) {
-      assert(PIPSisEQ(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row), getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row)));
-      assert(!PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row)));
-      assert(!PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row)));
+      assert(PIPSisEQ(presol_get_ineq_lhs(row), presol_get_ineq_rhs(row)));
+      assert(!PIPSisZero(presol_has_ineq_lhs(row)));
+      assert(!PIPSisZero(presol_has_ineq_rhs(row)));
    }
 
-   const double rhs = row.is_equality() ? getSimpleVecFromRowStochVec(*presProb->equality_rhs, row) : getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row);
+   const double rhs = presol_get_row_rhs(row);
 
    /* this is the case where everyone removes the same row in parallel */
    if (!col.is_empty()) {
@@ -2323,11 +2312,11 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
 
       /* if a liking column in a local row gets removed we have to communicate the changes */
       if (!col.is_empty() && col.is_linking_col() && row.node() != -1) {
-         (*objective_vec_chgs)[col.index()] -= getSimpleVecFromColStochVec(*presProb->objective_gradient, col);
+         (*objective_vec_chgs)[col.index()] -= presol_get_column_objective(col);
          outdated_obj_vector = true;
       }
       else if (!col.is_empty())
-         getSimpleVecFromColStochVec(*presProb->objective_gradient, col) = 0.0;
+         presol_get_column_objective(col) = 0.0;
    }
 }
 
@@ -2374,8 +2363,7 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
    assert(!nodeIsDummy(row.node()));
 
    /* the postsolver must have been notified before the actual removal of the row! */
-   if (postsolver)
-      assert(was_removed(row));
+   assert_if_then(postsolver, was_removed(row));
 
    if (row.is_linking_row()) {
       assert(row.node() == -1);
@@ -2405,12 +2393,7 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
    }
 
    /* set lhs rhs to zero */
-   if (row.is_equality())
-      getSimpleVecFromRowStochVec(*presProb->equality_rhs, row) = 0.0;
-   else {
-      getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row) = 0.0;
-      getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row) = 0.0;
-   }
+   presol_get_row_rhs(row) = presol_get_row_lhs(row) = 0.0;
 
    /* set activities and unbounded counters to zero */
    if (row.is_equality()) {
@@ -2445,14 +2428,7 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
 
 #ifndef NDEBUG
    /* assert non-zero counters of row are zero - only works for non-linking rows */
-   if (row.is_equality()) {
-      if (!row.is_linking_row())
-         assert(getSimpleVecFromRowStochVec(*nnzs_row_A, row) == 0);
-   }
-   else {
-      if (!row.is_linking_row())
-         assert(getSimpleVecFromRowStochVec(*nnzs_row_C, row) == 0);
-   }
+   assert_if_then(!row.is_linking_row(), presol_get_row_nnz(row) == 0);
 #endif
 }
 
@@ -3322,27 +3298,27 @@ void PresolveData::setRowBounds(const ROW_INDEX& row, double clow, double cupp) 
       assert(clow == cupp);
       if (row.is_linking_row()) {
          const int row_index = row.index();
-         const double old_clow = getSimpleVecFromRowStochVec(*presProb->equality_rhs, row);
+         const double old_clow = presol_get_eq_rhs(row);
          double& clow_chgs = (*bound_chgs_A)[row_index];
 
          clow_chgs = clow - old_clow;
 
          outdated_lhsrhs = true;
-         assert(PIPSisEQ(getSimpleVecFromRowStochVec(*presProb->equality_rhs, row) + clow_chgs, clow));
+         assert(PIPSisEQ(presol_get_eq_rhs(row) + clow_chgs, clow));
       }
       else
-         getSimpleVecFromRowStochVec(*presProb->equality_rhs, row) = clow;
+         presol_get_eq_rhs(row) = clow;
    }
    else {
       if (row.is_linking_row()) {
          const int row_index = row.index();
          // TODO : this needs tow arrays for synchronization if it is supposed to work..
          if (clow != INF_NEG) {
-            const double old_clow = getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row);
+            const double old_clow = presol_get_ineq_lhs(row);
             double& clow_chgs = (*bound_chgs_C)[row_index];
 
             if (old_clow == INF_NEG) {
-               getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row) = 1;
+               presol_has_ineq_lhs(row) = 1.0;
                clow_chgs = clow;
             }
             else
@@ -3352,11 +3328,11 @@ void PresolveData::setRowBounds(const ROW_INDEX& row, double clow, double cupp) 
          }
 
          if (cupp != INF_POS) {
-            const double old_cupp = getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row);
+            const double old_cupp = presol_get_ineq_rhs(row);
             double& cupp_chgs = (*bound_chgs_C)[row_index];
 
             if (old_cupp == INF_NEG) {
-               getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row) = 1;
+               presol_has_ineq_rhs(row) = 1.0;
                cupp_chgs = cupp;
             }
             else
@@ -3365,25 +3341,21 @@ void PresolveData::setRowBounds(const ROW_INDEX& row, double clow, double cupp) 
             outdated_lhsrhs = true;
          }
 
-         if (getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row) != INF_NEG)
-            assert(PIPSisEQ(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row) + (*bound_chgs_C)[row_index], clow));
-         else
-            assert(PIPSisEQ((*bound_chgs_C)[row_index], clow));
+         assert_if_then_else (presol_get_ineq_lhs(row) != INF_NEG, PIPSisEQ(presol_get_ineq_lhs(row) + (*bound_chgs_C)[row_index], clow),
+            PIPSisEQ((*bound_chgs_C)[row_index], clow));
 
-         if (getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row) != INF_POS)
-            assert(PIPSisEQ(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row) + (*bound_chgs_C)[row_index], clow));
-         else
-            assert(PIPSisEQ((*bound_chgs_C)[row_index], cupp));
+         assert_if_then_else (presol_get_ineq_rhs(row) != INF_POS, PIPSisEQ(presol_get_ineq_lhs(row) + (*bound_chgs_C)[row_index], clow),
+            PIPSisEQ((*bound_chgs_C)[row_index], cupp));
       }
       else {
          if (clow != INF_NEG) {
-            getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row) = 1;
-            getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row) = clow;
+            presol_has_ineq_lhs(row) = 1.0;
+            presol_get_ineq_lhs(row) = clow;
          }
 
          if (cupp != INF_POS) {
-            getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row) = 1;
-            getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row) = cupp;
+            presol_has_ineq_rhs(row) = 1.0;
+            presol_get_ineq_rhs(row) = cupp;
          }
       }
    }
@@ -3419,15 +3391,15 @@ bool PresolveData::updateColBounds(const COL_INDEX& col, double xlow, double xup
    if (xupp < INF_POS && xupp < xupp_old) {
       updated = true;
 
-      getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, col) = xupp;
-      getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, col) = 1.0;
+      presol_get_column_ub(col) = xupp;
+      presol_has_column_ub(col) = 1.0;
    }
 
    if (INF_NEG < xlow && xlow_old < xlow) {
       updated = true;
 
-      getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, col) = xlow;
-      getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, col) = 1.0;
+      presol_get_column_lb(col) = xlow;
+      presol_has_column_lb(col) = 1.0;
    }
 
    if (updated) {
@@ -3533,12 +3505,10 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX
    out << "SystemType: " << system_type << "\tnode: " << node << "\tLinkingCons: " << linking << "\trow: " << row_index << "\n";
 
    if (row.is_equality())
-      out << getSimpleVecFromRowStochVec(*presProb->equality_rhs, row) << " = ";
+      out << presol_get_eq_rhs(row) << " = ";
    else {
-      double iclow = getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row);
-      double clow = PIPSisEQ(iclow, 1.0) ? getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, row) : INF_NEG;
-
-      out << clow << " <= ";
+      double lb = presol_get_ineq_lhs(row);
+      out << lb << " <= ";
    }
 
    if (!row.is_linking_row()) {
@@ -3563,10 +3533,8 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX
    }
 
    if (system_type == SystemType::INEQUALITY_SYSTEM) {
-      double icupp = getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row);
-      double cupp = PIPSisEQ(icupp, 1.0) ? getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, row) : INF_POS;
-
-      out << " <= " << cupp;
+      double ub = presol_get_ineq_rhs(row);
+      out << " <= " << ub;
    }
    out << "\n";
 }
