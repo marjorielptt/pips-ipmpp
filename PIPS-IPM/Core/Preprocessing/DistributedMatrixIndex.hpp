@@ -58,7 +58,7 @@ private:
    bool linking_;
 };
 
-/* index describing a specific row in the problem */
+/* index describing a specific column in the problem */
 struct COL_INDEX
 {
 public:
