@@ -201,7 +201,7 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDE
 
    const int node_row = row.node();
    const int row_index = row.index();
-   const SystemType system_type = row.system();
+   const SystemType system_type = row.system_type();
    const bool linking = row.is_linking_row();
 
    node_col = -2;

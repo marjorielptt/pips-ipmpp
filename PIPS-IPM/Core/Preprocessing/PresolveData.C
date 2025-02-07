@@ -1334,9 +1334,9 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
    /// linking rows require a different postsolve event since propagating linking rows need to be stored by every process and need to be postsolved at the same time
    if (postsolver) {
       if (lower_bound_changed)
-         postsolver->notifyRowPropagatedBound(row, col, xlow_old, xlow_new, false, getSystemMatrix(row.system()));
+         postsolver->notifyRowPropagatedBound(row, col, xlow_old, xlow_new, false, getSystemMatrix(row.system_type()));
       if (upper_bound_changed)
-         postsolver->notifyRowPropagatedBound(row, col, xupp_old, xupp_new, true, getSystemMatrix(row.system()));
+         postsolver->notifyRowPropagatedBound(row, col, xupp_old, xupp_new, true, getSystemMatrix(row.system_type()));
    }
 
    if (!row.is_empty()) {
@@ -1672,13 +1672,13 @@ void PresolveData::removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX
 
    assert(col.index() < matrix_transp.n_rows());
 
-   const bool linking_row = (block.block() == BlockType::BL_MAT);
+   const bool linking_row = (block.block_type() == BlockType::BL_MAT);
    /* remove all entries in column from the sparse storage dynamic */
    for (int j = matrix_transp.getRowPtr(col.index()).start; j < matrix_transp.getRowPtr(col.index()).end; j++) {
       const int row_index = matrix_transp.getJcolM(j);
       const double coeff = matrix_transp.getMat(j);
 
-      const ROW_INDEX row = ROW_INDEX(block.system(), linking_row ? -1 : block.node(), row_index, linking_row);
+      const ROW_INDEX row = ROW_INDEX(block.system_type(), linking_row ? -1 : block.node(), row_index, linking_row);
       assert(!PIPSisEQ(0.0, coeff));
 
       if (track_row && tracked_row == row)
@@ -1866,7 +1866,7 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
 #ifndef NDEBUG
       // TODO : assert that rows are actually parallel...
 #endif
-      postsolver->notifyRedundantRow(rm_row, lhs_ind_row1, rhs_ind_row1, lhs_row1, rhs_row1, getSystemMatrix(rm_row.system()));
+      postsolver->notifyRedundantRow(rm_row, lhs_ind_row1, rhs_ind_row1, lhs_row1, rhs_row1, getSystemMatrix(rm_row.system_type()));
       assert(wasRowRemoved(rm_row));
    }
 
@@ -1927,7 +1927,7 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
       }
 #endif
 
-      postsolver->notifyRedundantRow(row, lhs != INF_NEG, rhs != INF_POS, lhs, rhs, getSystemMatrix(row.system()));
+      postsolver->notifyRedundantRow(row, lhs != INF_NEG, rhs != INF_POS, lhs, rhs, getSystemMatrix(row.system_type()));
       assert(postsolver->wasRowRemoved(row));
    }
 
@@ -1988,7 +1988,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, 
       assert(xupp == INF_POS);
 
    if (postsolver)
-      postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system()));
+      postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
 
    removeRow(row);
 
@@ -2053,7 +2053,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
       if (PIPSisZero(ixupp))
          assert(xupp == INF_POS);
       if (postsolver)
-         postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system()));
+         postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
 
       removeRow(row);
 
@@ -2068,7 +2068,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
    }
    else {
       if (postsolver)
-         postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, INF_NEG, INF_POS, getSystemMatrix(row.system()));
+         postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, INF_NEG, INF_POS, getSystemMatrix(row.system_type()));
 
       removeRow(row);
    }
@@ -2133,10 +2133,10 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
       if (PIPSisZero(ixupp))
          assert(xupp == INF_POS);
 
-      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, xlow, xupp, getSystemMatrix(row.system()));
+      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, xlow, xupp, getSystemMatrix(row.system_type()));
    }
    else
-      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, INF_NEG, INF_POS, getSystemMatrix(row.system()));
+      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, INF_NEG, INF_POS, getSystemMatrix(row.system_type()));
 
    /* adapt objective from substitution */
    adaptObjectiveSubstitutedRow(row, col, obj_coeff, col_coeff);
@@ -2198,7 +2198,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& 
       assert(xupp == INF_POS);
 
    if (postsolver)
-      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, xlow, xupp, getSystemMatrix(row.system()));
+      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, xlow, xupp, getSystemMatrix(row.system_type()));
 
    /* adapt objective from substitution */
    adaptObjectiveSubstitutedRow(row, col, obj_coeff, col_coeff);
@@ -2245,24 +2245,24 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
 
    if (!row.is_linking_row()) {
       /* Bmat */
-      const BLOCK_INDEX bmat_block(row.system(), BlockType::B_MAT, row.node());
+      const BLOCK_INDEX bmat_block(row.system_type(), BlockType::B_MAT, row.node());
       const SparseStorageDynamic& b_mat = getSparseGenMatrix(bmat_block)->getStorageDynamic();
 
       for (int i = b_mat.getRowPtr(row.index()).start; i < b_mat.getRowPtr(row.index()).end; ++i) {
          const int col_idx = b_mat.getJcolM(i);
-         if (col_idx != col.index() || block.block() == BlockType::A_MAT)
+         if (col_idx != col.index() || block.block_type() == BlockType::A_MAT)
             getSimpleVecFromColStochVec(*presProb->objective_gradient, row.node())[col_idx] -= obj_coeff * b_mat.getMat(i) / col_coeff;
       }
 
       /* Amat */
       if (row.node() != -1) {
-         const BLOCK_INDEX amat_block(row.system(), BlockType::A_MAT, row.node());
+         const BLOCK_INDEX amat_block(row.system_type(), BlockType::A_MAT, row.node());
 
          const SparseStorageDynamic& a_mat = getSparseGenMatrix(amat_block)->getStorageDynamic();
 
          for (int i = a_mat.getRowPtr(row.index()).start; i < a_mat.getRowPtr(row.index()).end; ++i) {
             const int col_idx = a_mat.getJcolM(i);
-            if (col_idx != col.index() || block.block() == BlockType::B_MAT) {
+            if (col_idx != col.index() || block.block_type() == BlockType::B_MAT) {
                (*objective_vec_chgs)[col_idx] -= obj_coeff * a_mat.getMat(i) / col_coeff;
                outdated_obj_vector = true;
             }
@@ -2271,7 +2271,7 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
    }
    else {
       /* Bl0 */
-      const BLOCK_INDEX b0mat_block(row.system(), BlockType::BL_MAT, -1);
+      const BLOCK_INDEX b0mat_block(row.system_type(), BlockType::BL_MAT, -1);
       const SparseStorageDynamic& bl0_mat = getSparseGenMatrix(b0mat_block)->getStorageDynamic();
 
       for (int i = bl0_mat.getRowPtr(row.index()).start; i < bl0_mat.getRowPtr(row.index()).end; ++i) {
@@ -2287,7 +2287,7 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       /* Bl_i */
       for (int node = 0; node < nChildren; ++node) {
          if (!nodeIsDummy(node)) {
-            const BLOCK_INDEX blimat_block(row.system(), BlockType::BL_MAT, node);
+            const BLOCK_INDEX blimat_block(row.system_type(), BlockType::BL_MAT, node);
             const SparseStorageDynamic& bli_mat = getSparseGenMatrix(blimat_block)->getStorageDynamic();
 
             for (int i = bli_mat.getRowPtr(row.index()).start; i < bli_mat.getRowPtr(row.index()).end; ++i) {
@@ -2343,7 +2343,7 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
    BLOCK_INDEX block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
    const int node = row.is_linking_row() ? col.node() : row.node();
 
-   SparseMatrix* sparse_mat = getSparseGenMatrixFromStochMat(getSystemMatrix(row.system()), node, block.block());
+   SparseMatrix* sparse_mat = getSparseGenMatrixFromStochMat(getSystemMatrix(row.system_type()), node, block.block_type());
    assert(sparse_mat);
 
    const SparseStorageDynamic& mat = sparse_mat->getStorageDynamic();
@@ -2381,25 +2381,25 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
       assert(row.node() == -1);
 
       /* Bl0 */
-      const BLOCK_INDEX bl0_mat(row.system(), BlockType::BL_MAT, -1);
+      const BLOCK_INDEX bl0_mat(row.system_type(), BlockType::BL_MAT, -1);
       removeRowFromBlock(row, bl0_mat);
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child) {
          if (!nodeIsDummy(child)) {
-            const BLOCK_INDEX bli_mat(row.system(), BlockType::BL_MAT, child);
+            const BLOCK_INDEX bli_mat(row.system_type(), BlockType::BL_MAT, child);
             removeRowFromBlock(row, bli_mat);
          }
       }
    }
    else {
       /* Bmat */
-      const BLOCK_INDEX b_mat(row.system(), BlockType::B_MAT, row.node());
+      const BLOCK_INDEX b_mat(row.system_type(), BlockType::B_MAT, row.node());
       removeRowFromBlock(row, b_mat);
 
       /* Amat */
       if (row.node() != -1) {
-         const BLOCK_INDEX a_mat(row.system(), BlockType::A_MAT, row.node());
+         const BLOCK_INDEX a_mat(row.system_type(), BlockType::A_MAT, row.node());
          removeRowFromBlock(row, a_mat);
       }
    }
@@ -2473,7 +2473,7 @@ void PresolveData::removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& b
    /* update non-zero counters and tell postsolver which rows/cols changed */
    const int row_start = mat_storage.getRowPtr(row_index).start;
    const int row_end = mat_storage.getRowPtr(row_index).end;
-   const int col_node = block.block() == BlockType::A_MAT ? -1 : block.node();
+   const int col_node = block.block_type() == BlockType::A_MAT ? -1 : block.node();
    const bool at_root = (block.node() == -1);
    reduceNnzCounterRowBy(row, row_end - row_start, at_root);
 
@@ -2865,7 +2865,7 @@ double PresolveData::computeLocalLinkingRowMinOrMaxActivity(const ROW_INDEX& row
       const DenseVector<double>& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), node);
 
       /* get matrix */
-      const BLOCK_INDEX blmat_block(row.system(), BlockType::BL_MAT, node);
+      const BLOCK_INDEX blmat_block(row.system_type(), BlockType::BL_MAT, node);
       const SparseStorageDynamic& mat = getSparseGenMatrix(blmat_block)->getStorageDynamic();
 
       for (int j = mat.getRowPtr(row.index()).start; j < mat.getRowPtr(row.index()).end; j++) {
@@ -2925,7 +2925,7 @@ void PresolveData::computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) 
    const DenseVector<double>& xupp = getSimpleVecFromColStochVec(*(presProb->primal_upper_bounds), row.node());
 
    /* get matrix */
-   BLOCK_INDEX Bmat_block(row.system(), BlockType::B_MAT, row.node());
+   BLOCK_INDEX Bmat_block(row.system_type(), BlockType::B_MAT, row.node());
    const SparseStorageDynamic& Bmat = getSparseGenMatrix(Bmat_block)->getStorageDynamic();
 
    /* get activity vector */
@@ -2966,7 +2966,7 @@ void PresolveData::computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) 
 
    /* Amat */
    if (row.node() != -1) {
-      BLOCK_INDEX Amat_block(row.system(), BlockType::A_MAT, row.node());
+      BLOCK_INDEX Amat_block(row.system_type(), BlockType::A_MAT, row.node());
       const SparseStorageDynamic& Amat = getSparseGenMatrix(Amat_block)->getStorageDynamic();
       for (int j = Amat.getRowPtr(row.index()).start; j < Amat.getRowPtr(row.index()).end; j++) {
          const int col = Amat.getJcolM(j);
@@ -3076,8 +3076,8 @@ void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
       return;
 
    const SparseStorageDynamic& mat_transp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
-   const bool is_equality = (block.system() == SystemType::EQUALITY_SYSTEM);
-   const bool is_linking_row = (block.block() == BlockType::BL_MAT);
+   const bool is_equality = (block.system_type() == SystemType::EQUALITY_SYSTEM);
+   const bool is_linking_row = (block.block_type() == BlockType::BL_MAT);
 
    assert(col.index() < mat_transp.n_rows());
 
@@ -3102,8 +3102,8 @@ void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
 
    for (int j = mat_transp.getRowPtr(col.index()).start; j < mat_transp.getRowPtr(col.index()).end; ++j) {
       const int row_index = mat_transp.getJcolM(j);
-      const int row_node = (block.block() == BlockType::BL_MAT) ? -1 : block.node();
-      const ROW_INDEX row_INDEX(block.system(), row_node, row_index, is_linking_row);
+      const int row_node = (block.block_type() == BlockType::BL_MAT) ? -1 : block.node();
+      const ROW_INDEX row_INDEX(block.system_type(), row_node, row_index, is_linking_row);
       const double entry = mat_transp.getMat(j);
 
       assert(!PIPSisZero(entry));
@@ -3493,8 +3493,8 @@ DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) const {
 SparseMatrix* PresolveData::getSparseGenMatrix(const BLOCK_INDEX& block) const {
    assert(block.is_node_valid(nChildren));
 
-   const DistributedMatrix& sMat = getSystemMatrix(block.system());
-   SparseMatrix* res = getSparseGenMatrixFromStochMat(sMat, block.node(), block.block());
+   const DistributedMatrix& sMat = getSystemMatrix(block.system_type());
+   SparseMatrix* res = getSparseGenMatrixFromStochMat(sMat, block.node(), block.block_type());
 
    return res;
 }
@@ -3508,8 +3508,8 @@ SparseMatrix* PresolveData::getSparseGenMatrix(const ROW_INDEX& row, const COL_I
    const BLOCK_INDEX block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
    assert(!nodeIsDummy(mat_node));
 
-   const DistributedMatrix& sMat = getSystemMatrix(row.system());
-   SparseMatrix* res = getSparseGenMatrixFromStochMat(sMat, mat_node, block.block());
+   const DistributedMatrix& sMat = getSystemMatrix(row.system_type());
+   SparseMatrix* res = getSparseGenMatrixFromStochMat(sMat, mat_node, block.block_type());
 
    return res;
 }
@@ -3521,7 +3521,7 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX
 
    const int node = row.node();
    const int row_index = row.index();
-   const SystemType system_type = row.system();
+   const SystemType system_type = row.system_type();
    const bool linking = row.is_linking_row();
 
    if (nodeIsDummy(node))
@@ -3543,12 +3543,12 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX
 
    if (!row.is_linking_row()) {
       if (node != -1) {
-         writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system(), BlockType::A_MAT, row.node())), -1, row_index,
+         writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node())), -1, row_index,
                getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, -1), getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, -1),
                getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, -1), getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, -1));
       }
 
-      writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system(), BlockType::B_MAT, row.node())), node, row_index,
+      writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node())), node, row_index,
             getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, node), getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, node),
             getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, node), getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, node));
    }
@@ -3556,7 +3556,7 @@ void PresolveData::writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX
       assert(node == -1);
       for (int child = -1; child < nChildren; ++child) {
          if (!nodeIsDummy(child))
-            writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system(), BlockType::BL_MAT, child)), child, row_index,
+            writeMatrixRowToStreamDense(out, *getSparseGenMatrix(BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child)), child, row_index,
                   getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, child), getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, child),
                   getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, child), getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, child));
       }

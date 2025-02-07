@@ -80,7 +80,7 @@ double StochRowStorage::multLinkingRowTimesVecWithoutBl0(int row, const Distribu
 double StochRowStorage::getRowCoefficientAtColumn(const ROW_INDEX& row, const COL_INDEX& col) const {
 
    const auto& block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
-   const SparseStorageDynamic& mat = getSparseGenMatrixFromStochMat(*row_storage, block.node(), block.block())->getStorageDynamic();
+   const SparseStorageDynamic& mat = getSparseGenMatrixFromStochMat(*row_storage, block.node(), block.block_type())->getStorageDynamic();
 
    const int row_start = mat.getRowPtr(row.index()).start;
    const int row_end = mat.getRowPtr(row.index()).end;

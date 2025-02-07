@@ -505,7 +505,7 @@ void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int ic
    assert(!row.is_empty());
    assert(iclow == 1 || iclow == 0);
    assert(icupp == 1 || icupp == 0);
-   assert_if_then(row.system() == SystemType::INEQUALITY_SYSTEM, iclow + icupp > 0);
+   assert_if_then(row.system_type() == SystemType::INEQUALITY_SYSTEM, iclow + icupp > 0);
    assert(!wasRowRemoved(row));
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
@@ -1432,7 +1432,7 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
    const ROW_INDEX& row = row_indices.at(first_row_index);
    const COL_INDEX& col = col_indices.at(first_col_index);
 
-   assert_if_then(!row.is_empty(), (row.system() == SystemType::INEQUALITY_SYSTEM) && !wasRowRemoved(row));
+   assert_if_then(!row.is_empty(), (row.system_type() == SystemType::INEQUALITY_SYSTEM) && !wasRowRemoved(row));
    assert(!wasColumnRemoved(col));
 
    const double xlow_old = float_values.at(first_float_val);
@@ -1540,7 +1540,7 @@ bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables&
    const double xupp = float_values.at(first_float_val + 4);
 
    const int stored_row_idx = int_values.at(first_int_val);
-   const ROW_INDEX stored_row(row.system(), row.node(), stored_row_idx, row.is_linking_row());
+   const ROW_INDEX stored_row(row.system_type(), row.node(), stored_row_idx, row.is_linking_row());
 
    assert(!PIPSisZero(col_coeff));
    assert(wasRowRemoved(row));
@@ -2166,7 +2166,7 @@ StochPostsolver::postsolveFreeColumnSingletonInequalityRow(DistributedVariables&
    assert(row.is_inequality());
 
    const int index_stored_row = int_values.at(first_int_val);
-   const ROW_INDEX row_stored(row.system(), row.node(), index_stored_row, row.is_linking_row());
+   const ROW_INDEX row_stored(row.system_type(), row.node(), index_stored_row, row.is_linking_row());
 
    const double rhs = float_values.at(first_float_val);
    const double coeff = float_values.at(first_float_val + 1);

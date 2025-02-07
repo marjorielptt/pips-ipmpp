@@ -167,9 +167,9 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
    assert(row.is_node_valid(nChildren));
 
    if (row.is_linking_row())
-      updatePointersForCurrentNode(col.node(), row.system());
+      updatePointersForCurrentNode(col.node(), row.system_type());
    else
-      updatePointersForCurrentNode(row.node(), row.system());
+      updatePointersForCurrentNode(row.node(), row.system_type());
 
    /* check whether col is free/implied free */
    bool lb_implied_free = false;
@@ -423,9 +423,9 @@ void StochPresolverSingletonColumns::checkColImpliedFree(const COL_INDEX& col, c
    ub_implied_free = lb_implied_free = false;
 
    if (row.is_linking_row())
-      updatePointersForCurrentNode(col.node(), row.system());
+      updatePointersForCurrentNode(col.node(), row.system_type());
    else
-      updatePointersForCurrentNode(row.node(), row.system());
+      updatePointersForCurrentNode(row.node(), row.system_type());
 
    /* check whether free */
    const double ixupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bound_indicators, col);

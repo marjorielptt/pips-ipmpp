@@ -38,7 +38,7 @@ public:
 
    [[nodiscard]] inline int node() const { return node_; };
    [[nodiscard]] inline int index() const { return index_; };
-   [[nodiscard]] inline SystemType system() const { return system_; };
+   [[nodiscard]] inline SystemType system_type() const { return system_; };
    [[nodiscard]] inline bool is_linking_row() const { return linking_; }
    [[nodiscard]] inline bool is_node_valid(int nChildren) const { return -1 <= node_ && node_ < nChildren; };
    [[nodiscard]] inline bool is_equality() const { return system_ == SystemType::EQUALITY_SYSTEM; }
@@ -149,8 +149,8 @@ public:
       return node_ != block.node_ || block_ != block.block_ || node_ != block.node_;
    }
 
-   [[nodiscard]] inline SystemType system() const { return system_; };
-   [[nodiscard]] inline BlockType block() const { return block_; };
+   [[nodiscard]] inline SystemType system_type() const { return system_; };
+   [[nodiscard]] inline BlockType block_type() const { return block_; };
    [[nodiscard]] inline int node() const { return node_; };
    [[nodiscard]] inline bool is_node_valid(int nChildren) const { return -1 <= node_ && node_ < nChildren; };
 
@@ -159,7 +159,7 @@ public:
    {
       BlockType block = row.is_linking_row() ? BlockType::BL_MAT : ((col.is_linking_col() && row.node() != -1) ? BlockType::A_MAT : BlockType::B_MAT);
 
-      return BLOCK_INDEX(row.system(), block, row.is_linking_row() ? col.node() : row.node());
+      return BLOCK_INDEX(row.system_type(), block, row.is_linking_row() ? col.node() : row.node());
    }
 
    friend std::ostream &operator<<(std::ostream &out, const BLOCK_INDEX &block)
