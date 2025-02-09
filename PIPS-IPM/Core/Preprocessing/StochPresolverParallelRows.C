@@ -274,7 +274,7 @@ void StochPresolverParallelRows::updateExtendedPointersForCurrentNode(int node) 
       currIcupp = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bound_indicators)).first.get());
       currIclow = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bound_indicators)).first.get());
 
-      currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.getNnzsRowC().first.get());
+      currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.get_nnzRowC().first.get());
    }
    else {
 
@@ -290,7 +290,7 @@ void StochPresolverParallelRows::updateExtendedPointersForCurrentNode(int node) 
       currIcupp = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bound_indicators)).children[node]->first.get());
       currIclow = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bound_indicators)).children[node]->first.get());
 
-      currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.getNnzsRowC().children[node]->first.get());
+      currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.get_nnzRowC().children[node]->first.get());
    }
 
 }
@@ -312,9 +312,9 @@ void StochPresolverParallelRows::setNormalizedSingletonFlags(int node) {
    singletonCoeffsColParent.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, -1).clone()));
    singletonCoeffsColParent->setToZero();
 
-   rowContainsSingletonVariableA = std::make_unique<DenseVector<int>>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowA(), node, false).length());
+   rowContainsSingletonVariableA = std::make_unique<DenseVector<int>>(getSimpleVecFromRowStochVec(presolve_data.get_nnzRowA(), node, false).length());
    rowContainsSingletonVariableA->setToConstant(-1);
-   rowContainsSingletonVariableC = std::make_unique<DenseVector<int>>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowC(), node, false).length());
+   rowContainsSingletonVariableC = std::make_unique<DenseVector<int>>(getSimpleVecFromRowStochVec(presolve_data.get_nnzRowC(), node, false).length());
    rowContainsSingletonVariableC->setToConstant(-1);
 
    if (node == -1)
@@ -328,12 +328,12 @@ void StochPresolverParallelRows::setNormalizedSingletonFlags(int node) {
 void StochPresolverParallelRows::setNormalizedReductionPointers(int node) {
    assert(-1 <= node && node < nChildren);
 
-   normNnzColParent.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), -1).clone_full()));
+   normNnzColParent.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), -1).clone_full()));
    (node == -1) ? normNnzColChild.reset() : normNnzColChild.reset(
-         dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.getNnzsCol(), node).clone_full()));
+         dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), node).clone_full()));
 
-   normNnzRowA.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowA(), node, false).clone_full()));
-   normNnzRowC.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.getNnzsRowC(), node, false).clone_full()));
+   normNnzRowA.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.get_nnzRowA(), node, false).clone_full()));
+   normNnzRowC.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.get_nnzRowC(), node, false).clone_full()));
 }
 
 void StochPresolverParallelRows::setNormalizedPointers(int node) {
@@ -716,7 +716,7 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
       const ROW_INDEX row1((row1_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row1_id < mA) ? row1_id : row1_id - mA, false);
 
       /* if row1 has been removed in the meanwhile do not continue with it */
-      if (presolve_data.wasRowRemoved(row1))
+      if (presolve_data.was_removed(row1))
          continue;
 
       // either pairwise comparison OR lexicographical sorting and then compare only neighbors.
@@ -726,7 +726,7 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
       for (size_t j = i + 1; j < end; j++) {
          const int coeffidxj = j - start;
          /* if at some point row1 was removed we have to get a new row1 */
-         if (presolve_data.wasRowRemoved(row1))
+         if (presolve_data.was_removed(row1))
             break;
 
          const int r2 = row_index[j];
@@ -743,7 +743,7 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
          assert(row2_id != row1_id);
 
          /* if row2 has been removed in the meanwhile do not continue with it */
-         if (presolve_data.wasRowRemoved(row2))
+         if (presolve_data.was_removed(row2))
             continue;
 
          bool removed = false;
@@ -1194,8 +1194,8 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
    double xlow_new = INF_NEG;
    double xupp_new = INF_POS;
 
-   const auto [clow_curr, cupp_curr] = presolve_data.row_get_bounds(row_ineq);
-   const auto [rhs_curr, dummy] = presolve_data.row_get_bounds(row_eq);
+   const auto [clow_curr, cupp_curr] = presolve_data.get_bounds(row_ineq);
+   const auto [rhs_curr, dummy] = presolve_data.get_bounds(row_eq);
    (void) dummy;
 
    if (0 < faq) {

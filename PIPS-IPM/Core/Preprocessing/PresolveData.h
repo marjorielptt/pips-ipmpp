@@ -150,29 +150,28 @@ public :
     * @note adds the current bound_chgs buffers to the returned bounds.
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
     */
-   [[nodiscard]] std::pair<double,double> row_get_bounds(const ROW_INDEX& row) const;
+   [[nodiscard]] std::pair<double,double> get_bounds(const ROW_INDEX& row) const;
+   /** Returns {lb, ub} for given column. */
+   [[nodiscard]] std::pair<double,double> get_bounds(const COL_INDEX& col) const;
 
    /** Returns the lower/upper bound indicators for any row. Returns {1,1} for equality rows.
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
     */
    [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
 
-   /** Returns {lb, ub} for given column. */
-   [[nodiscard]] std::pair<double, double> col_get_bounds(const COL_INDEX& col) const;
-
    /** Returns {lb, ub} but from the original problem. */
-   [[nodiscard]] std::pair<double, double> col_get_original_bounds(const COL_INDEX& col) const;
-
+   [[nodiscard]] std::pair<double, double> get_original_bounds(const COL_INDEX& col) const;
 
    [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
 
-   [[nodiscard]] const DistributedVector<int>& getNnzsRow(SystemType system_type) const { return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
-   [[nodiscard]] const DistributedVector<int>& getNnzsRowA() const { return *nnzs_row_A; }; // todo maybe this is a problem - these counters might not be up to date
-   [[nodiscard]] const DistributedVector<int>& getNnzsRowC() const { return *nnzs_row_C; };
-   [[nodiscard]] const DistributedVector<int>& getNnzsCol() const { return *nnzs_col; };
+   /** Returns the row non-zero vector for either equalities or inequalities. */
+   [[nodiscard]] const DistributedVector<int>& get_nnzRow(SystemType system_type) const { return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
+   [[nodiscard]] const DistributedVector<int>& get_nnzRowA() const { return *nnzs_row_A; }; // todo maybe this is a problem - these counters might not be up to date
+   [[nodiscard]] const DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
+   [[nodiscard]] const DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
 
-   [[nodiscard]] int getNnzsRow(const ROW_INDEX& row) const;
-   [[nodiscard]] int getNnzsCol(const COL_INDEX& col) const;
+   [[nodiscard]] int get_nnz(const ROW_INDEX& row) const;
+   [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
 
    std::queue<ROW_INDEX>& getSingletonRows() { return singleton_rows; };
    std::queue<COL_INDEX>& getSingletonCols() { return singleton_cols; };
@@ -198,8 +197,8 @@ public :
    void allreduceAndApplyObjVecChanges();
    void allreduceObjOffset();
 
-   [[nodiscard]] bool wasColumnRemoved(const COL_INDEX& col) const;
-   [[nodiscard]] bool wasRowRemoved(const ROW_INDEX& row) const;
+   [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
+   [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();

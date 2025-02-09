@@ -154,13 +154,13 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
       const ROW_INDEX row(system_type, node, row_index, linking);
 
       /* skip deleted and singleton rows */
-      if (presolve_data.wasRowRemoved(row) /*|| nnzs[row_index] <= 1*/) {
-         assert_if_then(presolve_data.wasRowRemoved(row), nnzs[row_index] == 0);
+      if (presolve_data.was_removed(row)) {
+         assert(nnzs[row_index] == 0);
          continue;
       }
 
       const auto [actmin_part, actmax_part, actmin_ubndd, actmax_ubndd] = presolve_data.getRowActivities(row);
-      const auto [clow, cupp] = presolve_data.row_get_bounds(row);
+      const auto [clow, cupp] = presolve_data.get_bounds(row);
 
       const bool has_clow = clow != INF_NEG;
       const bool has_cupp = cupp != INF_POS;
@@ -415,7 +415,7 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
       for (int col_index = 0; col_index < nnzs_col.length(); ++col_index) {
          const COL_INDEX col(node, col_index);
 
-         if (presolve_data.wasColumnRemoved(col)) {
+         if (presolve_data.was_removed(col)) {
             assert(nnzs_col[col_index] == 0);
             assert(PIPSisZero(ixlow[col_index]));
             assert(PIPSisZero(ixupp[col_index]));

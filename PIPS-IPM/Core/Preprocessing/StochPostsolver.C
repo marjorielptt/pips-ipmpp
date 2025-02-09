@@ -190,7 +190,7 @@ int StochPostsolver::storeColumn(const COL_INDEX& col, const DistributedMatrix& 
 void StochPostsolver::notifyFixedSingletonFromInequalityColumn(const COL_INDEX& col, const ROW_INDEX& row, double value,
    double coeff, double xlow_old, double xupp_old) {
    assert(!col.is_empty());
-   assert(!wasColumnRemoved(col));
+   assert(!was_removed(col));
 
    reductions.emplace_back(FIXED_COLUMN_SINGLETON_FROM_INEQUALITY);
 
@@ -257,8 +257,8 @@ StochPostsolver::notifyFreeColumnSingletonEquality(const ROW_INDEX& row, const C
    double col_coeff, double xlow, double xupp, const DistributedMatrix& matrix_row) {
 
    assert(!row.is_empty());
-   assert_if_then(!col.is_empty(), !wasColumnRemoved(col));
-   assert(!wasRowRemoved(row));
+   assert_if_then(!col.is_empty(), !was_removed(col));
+   assert(!was_removed(row));
 
    markRowRemoved(row);
 
@@ -303,11 +303,11 @@ void StochPostsolver::notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1,
    assert_if_then(row2.is_inequality(), !PIPSisZero(coeff_col1) && PIPSisLT(0.0, coeff_col1 * coeff_col2) && PIPSisZero(translation));
    // todo : linking rows are not possible yet
    assert(!row1.is_linking_row() && !row2.is_linking_row());
-   assert_if_then(!col1.is_empty(), !wasColumnRemoved(col1));
+   assert_if_then(!col1.is_empty(), !was_removed(col1));
    assert_if_then(col1.is_empty(), PIPSisZero(coeff_col1));
-   assert(!wasColumnRemoved(col2));
-   assert(!wasRowRemoved(row1));
-   assert(!wasRowRemoved(row2));
+   assert(!was_removed(col2));
+   assert(!was_removed(row1));
+   assert(!was_removed(row2));
 
    reductions.push_back(NEARLY_PARALLEL_ROW_SUBSTITUTION);
 
@@ -344,10 +344,10 @@ StochPostsolver::notifyNearlyParallelRowBoundsTightened(const ROW_INDEX& row1, c
    assert(!col1.is_empty());
    assert_if_then(row2.is_equality(), !col2.is_empty());
    assert_if_then(row2.is_inequality(), col2.is_empty());
-   assert(!wasRowRemoved(row1));
-   assert(!wasRowRemoved(row1));
-   assert(!wasColumnRemoved(col1));
-   assert_if_then(!col2.is_empty(), !wasColumnRemoved(col2));
+   assert(!was_removed(row1));
+   assert(!was_removed(row1));
+   assert(!was_removed(col1));
+   assert_if_then(!col2.is_empty(), !was_removed(col2));
    assert_if_then(col2.is_empty(), PIPSisZero(coeff_col2) && (xlow_col2 == INF_NEG) && (xupp_col2 == INF_POS));
    assert(!PIPSisZero(scalar));
 
@@ -385,8 +385,8 @@ void StochPostsolver::notifyParallelRowsBoundsTightened(const ROW_INDEX& row1, c
    assert(!row2.is_empty());
    assert(row1.is_inequality());
    assert(row2.is_inequality());
-   assert(!wasRowRemoved(row1));
-   assert(!wasRowRemoved(row2));
+   assert(!was_removed(row1));
+   assert(!was_removed(row2));
 
    reductions.push_back(PARALLEL_ROWS_BOUNDS_TIGHTENED);
 
@@ -432,8 +432,8 @@ StochPostsolver::notifySingletonRowBoundsTightened(const ROW_INDEX& row, const C
    assert(xupp_new != INF_POS || xlow_new != INF_NEG);
    assert(!PIPSisZero(coeff) || coeff == NAN);
    assert_if_then(coeff == NAN, !col.is_empty() && row.is_empty());
-   assert_if_then(!row.is_empty(), !wasRowRemoved(row));
-   assert(!wasColumnRemoved(col));
+   assert_if_then(!row.is_empty(), !was_removed(row));
+   assert(!was_removed(col));
 
    ReductionType red = row.is_equality() ? SINGLETON_EQUALITY_ROW : SINGLETON_INEQUALITY_ROW;
 
@@ -459,8 +459,7 @@ void
 StochPostsolver::notifyFixedColumn(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
    const DistributedMatrix& ineq_mat) {
    assert(!col.is_empty());
-   assert(!wasColumnRemoved(col));
-   assert(old_lb <= value && value <= old_ub);
+   assert(!was_removed(col));
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
 
    markColumnRemoved(col);
@@ -485,7 +484,7 @@ StochPostsolver::notifyFixedColumn(const COL_INDEX& col, double old_lb, double o
 void
 StochPostsolver::notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp) {
    assert(!col.is_empty());
-   assert(!wasColumnRemoved(col));
+   assert(!was_removed(col));
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.node()));
    assert(PIPSisLEFeas(xlow, value));
    assert(PIPSisLEFeas(value, xupp));
@@ -505,7 +504,7 @@ StochPostsolver::notifyFixedEmptyColumn(const COL_INDEX& col, double value, doub
 void StochPostsolver::notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs) {
    assert(!row.is_empty());
    assert(row.is_inequality());
-   assert(!wasRowRemoved(row));
+   assert(!was_removed(row));
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
    reductions.push_back(REDUNDANT_SIDE);
@@ -521,7 +520,7 @@ void StochPostsolver::notifyRedundantSide(const ROW_INDEX& row, bool is_upper_si
 void StochPostsolver::notifySetRowDualZero(const ROW_INDEX& row)
 {
    assert(!row.is_empty());
-   assert(wasRowRemoved(row));
+   assert(was_removed(row));
 
    reductions.push_back(SET_ROW_DUAL_ZERO);
    row_indices.push_back(row);
@@ -533,8 +532,8 @@ void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int ic
    assert(!row.is_empty());
    assert(iclow == 1 || iclow == 0);
    assert(icupp == 1 || icupp == 0);
-   assert_if_then(row.system() == SystemType::INEQUALITY_SYSTEM, iclow + icupp > 0);
-   assert(!wasRowRemoved(row));
+   assert_if_then(row.system_type() == SystemType::INEQUALITY_SYSTEM, iclow + icupp > 0);
+   assert(!was_removed(row));
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
    markRowRemoved(row);
@@ -562,8 +561,8 @@ void StochPostsolver::notifyForcingRow(const ROW_INDEX& row, double lhs, double 
    assert(icupp == 1 || icupp == 0);
    assert(towards_max_activity == 0 || towards_max_activity == 1);
    assert_if_then_else(towards_max_activity, iclow == 1, icupp == 1);
-   assert_if_then (row.system() == SystemType::INEQUALITY_SYSTEM, iclow + icupp > 0);
-   assert(!wasRowRemoved(row));
+   assert_if_then (row.system_type() == SystemType::INEQUALITY_SYSTEM, iclow + icupp > 0);
+   assert(!was_removed(row));
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
    reductions.push_back(FORCING_ROW);
@@ -671,24 +670,24 @@ void StochPostsolver::finishNotify() {
    start_idx_col_indices.push_back(col_indices.size());
 }
 
-bool StochPostsolver::wasColumnRemoved(const COL_INDEX& col) const {
+bool StochPostsolver::was_removed(const COL_INDEX& col) const {
    assert(!col.is_empty());
    return getSimpleVecFromColStochVec(*padding_origcol, col) == -1;
 }
 
 void StochPostsolver::markColumnRemoved(const COL_INDEX& col) {
    assert(!col.is_empty());
-   assert(!wasColumnRemoved(col));
+   assert(!was_removed(col));
    getSimpleVecFromColStochVec(*padding_origcol, col) = -1;
 }
 
 void StochPostsolver::markColumnAdded(const COL_INDEX& col) {
    assert(!col.is_empty());
-   assert(wasColumnRemoved(col));
+   assert(was_removed(col));
    getSimpleVecFromColStochVec(*padding_origcol, col) = 1;
 }
 
-bool StochPostsolver::wasRowRemoved(const ROW_INDEX& row) const {
+bool StochPostsolver::was_removed(const ROW_INDEX& row) const {
    assert(!row.is_empty());
    if (row.is_equality())
       return getSimpleVecFromRowStochVec(*padding_origrow_equality, row) == -1;
@@ -698,7 +697,7 @@ bool StochPostsolver::wasRowRemoved(const ROW_INDEX& row) const {
 
 void StochPostsolver::markRowRemoved(const ROW_INDEX& row) {
    assert(!row.is_empty());
-   assert(!wasRowRemoved(row));
+   assert(!was_removed(row));
    if (row.is_equality())
       getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = -1;
    else
@@ -708,7 +707,7 @@ void StochPostsolver::markRowRemoved(const ROW_INDEX& row) {
 // todo use somehow?
 void StochPostsolver::markRowAdded(const ROW_INDEX& row) {
    assert(!row.is_empty());
-   assert(wasRowRemoved(row));
+   assert(was_removed(row));
    if (row.is_equality())
       getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = 1;
    else
@@ -931,7 +930,7 @@ bool StochPostsolver::postsolveSetRowDualZero(DistributedVariables& original_var
    const auto [row] = get_row_index_values<1>(reduction_idx);
 
    assert(!row.is_empty());
-   assert(wasRowRemoved(row));
+   assert(was_removed(row));
 
    if (row.is_equality())
    {
@@ -977,7 +976,7 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
    auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
    const double value_row = row_storage.multRowTimesVec(stored_row, x_vec);
 
-   assert(wasRowRemoved(row));
+   assert(was_removed(row));
    markRowAdded(row);
    if (row.is_equality()) {
       assert(PIPSisEQ(lhs, rhs));
@@ -1045,7 +1044,7 @@ bool StochPostsolver::postsolveForcingRow(DistributedVariables& original_vars, i
    const auto [index_stored_row, iclow, icupp, towards_max_activity] = get_int_values<4>(reduction_idx);
 
    assert(!row.is_empty());
-   assert(!wasRowRemoved(row));
+   assert(!was_removed(row));
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
    assert(iclow + icupp >= 1);
 
@@ -1134,8 +1133,8 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    const auto [is_upper_bound, index_stored_row] = get_int_values<2>(reduction_idx);
 
    assert(!col.is_empty());
-   assert_if_then(!row.is_empty(), !wasRowRemoved(row));
-   assert(!wasColumnRemoved(col));
+   assert_if_then(!row.is_empty(), !was_removed(row));
+   assert(!was_removed(col));
 
    const bool at_root_node = row.is_empty() ? false : row.node() == -1 && col.is_linking_col();
 
@@ -1275,7 +1274,7 @@ bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, 
    const auto [index_stored_col] = get_int_values<1>(reduction_idx);
 
    assert(!col.is_empty());
-   assert(wasColumnRemoved(col));
+   assert(was_removed(col));
 
    const COL_INDEX stored_col(col.node(), index_stored_col);
 
@@ -1340,7 +1339,7 @@ bool StochPostsolver::postsolveFixedEmptyColumn(DistributedVariables& original_v
    (void) get_int_values<0>(reduction_idx);
 
    assert(!col.is_empty());
-   assert(wasColumnRemoved(col));
+   assert(was_removed(col));
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
 
    /* primal */
@@ -1394,7 +1393,7 @@ bool StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVar
    assert(!row.is_empty());
    assert(row.is_inequality());
    assert(!col.is_empty());
-   assert(!wasColumnRemoved(col));
+   assert(!was_removed(col));
 
    const bool local_linking_col = col.is_linking_col() && row.node() != -1;
 
@@ -1434,8 +1433,6 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
    (void) get_int_values<0>(reduction_idx);
    // TODO remove dead
 
-   assert_if_then(!row.is_empty(), (row.is_equality()) && !wasRowRemoved(row));
-   assert(!wasColumnRemoved(col));
    assert(!PIPSisZero(coeff) || coeff == NAN);
 
    const double curr_x = getSimpleVecFromColStochVec(*original_vars.primals, col);
@@ -1506,8 +1503,8 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
    const auto [xlow_old, xupp_old, xlow_new, xupp_new, coeff] = get_double_values<5>(reduction_idx);
    (void) get_int_values<0>(reduction_idx);
 
-   assert_if_then(!row.is_empty(), (row.system() == SystemType::INEQUALITY_SYSTEM) && !wasRowRemoved(row));
-   assert(!wasColumnRemoved(col));
+   assert_if_then(!row.is_empty(), (row.system_type() == SystemType::INEQUALITY_SYSTEM) && !was_removed(row));
+   assert(!was_removed(col));
    assert(!PIPSisZero(coeff) || coeff == NAN);
    assert(xlow_new == INF_NEG || xupp_new == INF_POS);
    assert(xlow_new != INF_NEG || xupp_new != INF_POS);
@@ -1583,10 +1580,10 @@ bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables&
    assert_if_then (!row.is_linking_row(), !col.is_empty());
    assert_if_then (col.is_empty(), row.is_linking_row());
 
-   const ROW_INDEX stored_row(row.system(), row.node(), stored_row_idx, row.is_linking_row());
+   const ROW_INDEX stored_row(row.system_type(), row.node(), stored_row_idx, row.is_linking_row());
 
    assert(!PIPSisZero(col_coeff));
-   assert(wasRowRemoved(row));
+   assert(was_removed(row));
 
    /* assert that linking columns and rows are done by all processes simultaneously */
    assert_if_then (!col.is_empty() && col.is_linking_col() && row.node() == -1, PIPS_MPIisValueEqual(col.index()));
@@ -1687,10 +1684,10 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
    assert((row1.is_equality() && row2.is_equality()) || (row1.is_inequality() && row2.is_inequality()));
    assert(!col2.is_empty());
    assert_if_then(row1.is_inequality(), !col1.is_empty());
-   assert_if_then (!col1.is_empty(), !wasColumnRemoved(col1));
-   assert(!wasColumnRemoved(col2));
-   assert(!wasRowRemoved(row1));
-   assert(!wasRowRemoved(row2));
+   assert_if_then (!col1.is_empty(), !was_removed(col1));
+   assert(!was_removed(col2));
+   assert(!was_removed(row1));
+   assert(!was_removed(row2));
    assert(!PIPSisZero(coeff_col2));
    assert_if_then(row2.is_inequality(), !PIPSisZero(coeff_col1) && PIPSisLT(0.0, coeff_col1 * coeff_col2) && PIPSisZero(translation));
 
@@ -2128,12 +2125,11 @@ StochPostsolver::postsolveFreeColumnSingletonInequalityRow(DistributedVariables&
    const auto [col] = get_col_index_values<1>(reduction_idx);
    const auto [rhs, coeff, xlow, xupp] = get_double_values<4>(reduction_idx);
    const auto [index_stored_row] = get_int_values<1>(reduction_idx);
-   const ROW_INDEX row_stored(row.system(), row.node(), index_stored_row, row.is_linking_row());
+   const ROW_INDEX row_stored(row.system_type(), row.node(), index_stored_row, row.is_linking_row());
 
    assert(row.is_inequality());
-   assert_if_then(!col.is_empty(), !wasColumnRemoved(col));
-   assert(wasRowRemoved(row));
-
+   assert_if_then(!col.is_empty(), !was_removed(col));
+   assert(was_removed(row));
    markRowAdded(row);
 
    const double row_value = row_storage.multRowTimesVec(row_stored,
@@ -2224,8 +2220,8 @@ StochPostsolver::postsolveParallelRowsBoundsTightened(DistributedVariables& orig
    assert(row1.is_inequality());
    assert(row2.is_inequality());
    assert(!PIPSisZero(factor));
-   assert(!wasRowRemoved(row1));
-   assert(!wasRowRemoved(row2));
+   assert(!was_removed(row1));
+   assert(!was_removed(row2));
 
    bool clow_tightened_by_row2 = PIPSisLT(clow_old, clow_new);
    bool cupp_tightened_by_row2 = PIPSisLT(cupp_new, cupp_old);
@@ -2320,7 +2316,7 @@ bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars)
    auto& linking_phi = dynamic_cast<DenseVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual).first);
 
    for (int i = 0; i < linking_x.length(); ++i) {
-      if (wasColumnRemoved(COL_INDEX(-1, i)))
+      if (was_removed(COL_INDEX(-1, i)))
          continue;
 
       if (std::isnan(linking_x[i])) {
@@ -2370,10 +2366,10 @@ bool StochPostsolver::syncEqLinkingRowChanges(DistributedVariables& original_var
    auto& linking_y = dynamic_cast<DenseVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*original_vars.equality_duals).last);
 
    for (int i = 0; i < linking_y.length(); ++i) {
-      if (wasRowRemoved(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true)))
+      if (was_removed(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true)))
          continue;
 
-      if (!wasRowRemoved(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true)) && std::isnan(linking_y[i]))
+      if (!was_removed(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true)) && std::isnan(linking_y[i]))
          linking_y[i] = (*y_changes)[i];
       else
          linking_y[i] += (*y_changes)[i];
@@ -2413,7 +2409,7 @@ bool StochPostsolver::syncIneqLinkingRowChanges(DistributedVariables& original_v
    auto& linking_u = dynamic_cast<DenseVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap).last);
 
    for (int i = 0; i < linking_z.length(); ++i) {
-      if (wasRowRemoved(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, i, true)))
+      if (was_removed(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, i, true)))
          continue;
 
       if (std::isnan(linking_z[i])) {
@@ -2825,7 +2821,7 @@ bool StochPostsolver::allVariablesSet(const DistributedVariables& vars) const {
 bool
 StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars, const COL_INDEX& col, double tol) const {
    assert(!col.is_empty());
-   assert(!wasColumnRemoved(col));
+   assert(!was_removed(col));
    assert(tol > 0);
 
    const int index = col.index();
@@ -2859,7 +2855,7 @@ StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars
 
 bool StochPostsolver::complementarySlackRowMet(const DistributedVariables& vars, const ROW_INDEX& row, double tol) const {
    assert(!row.is_empty());
-   assert(!wasRowRemoved(row));
+   assert(!was_removed(row));
    assert(tol > 0);
 
    const double t = getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row);

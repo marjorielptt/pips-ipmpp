@@ -147,7 +147,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
    updatePointersForCurrentNode(col.node(), SystemType::EQUALITY_SYSTEM);
    const DenseVector<int>& nnzs_col = col.is_linking_col() ? *currNnzColParent : *currNnzColChild;
 
-   if (nnzs_col[col.index()] == 0 || presolve_data.wasColumnRemoved(col))
+   if (nnzs_col[col.index()] == 0 || presolve_data.was_removed(col))
       return false;
 
    assert(nnzs_col[col.index()] == 1);
@@ -167,9 +167,9 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
    assert(row.is_node_valid(nChildren));
 
    if (row.is_linking_row())
-      updatePointersForCurrentNode(col.node(), row.system());
+      updatePointersForCurrentNode(col.node(), row.system_type());
    else
-      updatePointersForCurrentNode(row.node(), row.system());
+      updatePointersForCurrentNode(row.node(), row.system_type());
 
    /* check whether col is free/implied free */
    // TODO : we should probably not do anything if the coefficient of the column we are looking at is too small
