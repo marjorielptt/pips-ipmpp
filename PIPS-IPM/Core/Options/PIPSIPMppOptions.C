@@ -391,12 +391,12 @@ namespace pipsipmpp_options {
       bool_options["PRESOLVE_TRACK_ROW"] = false;
       bool_options["PRESOLVE_TRACK_COL"] = false;
       /** the row */
-      int_options["PRESOLVE_TRACK_ROW_INDEX"] = 0;
+      int_options["PRESOLVE_TRACK_ROW_INDEX"] = -1;
       int_options["PRESOLVE_TRACK_ROW_NODE"] = -1;
       int_options["PRESOLVE_TRACK_ROW_SYSTEM"] = 0; // 0 -> EQ, 1 -> INEQ
       bool_options["PRESOLVE_TRACK_ROW_LINKING"] = false;
       /** the column */
-      int_options["PRESOLVE_TRACK_COL_INDEX"] = 0;
+      int_options["PRESOLVE_TRACK_COL_INDEX"] = -1;
       int_options["PRESOLVE_TRACK_COL_NODE"] = -1;
 
       /// POSTSOLVE

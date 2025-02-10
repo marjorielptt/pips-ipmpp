@@ -196,22 +196,22 @@ private:
       const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node);
    bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
-   void tightenOriginalBoundsOfRow1(const INDEX& row1, const INDEX& row2) const;
+   void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
 
-   double getSingletonCoefficient(const INDEX& col) const;
+   double getSingletonCoefficient(const COL_INDEX& col) const;
 
-   INDEX getRowSingletonVariable(const INDEX& row) const;
-   bool rowContainsSingletonVariable(const INDEX& row) const;
+   COL_INDEX getRowSingletonVariable(const ROW_INDEX& row) const;
+   bool rowContainsSingletonVariable(const ROW_INDEX& row) const;
 
    void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
 
-   bool twoParallelEqualityRows(const INDEX& row1, const INDEX& row2) const;
-   bool parallelEqualityAndInequalityRow(const INDEX& row_eq, const INDEX& row_ineq) const;
-   bool twoParallelInequalityRows(const INDEX& row1, const INDEX& row2) const;
+   bool twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
+   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
+   bool twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
 
-   bool twoNearlyParallelEqualityRows(const INDEX& row1, const INDEX& row2) const;
-   bool nearlyParallelEqualityAndInequalityRow(const INDEX& row_eq, const INDEX& row_ineq) const;
-   bool twoNearlyParallelInequalityRows(const INDEX& row1, const INDEX& row2) const;
+   bool twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
+   bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
+   bool twoNearlyParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
 
    void tightenLinkingVarsBounds();
 

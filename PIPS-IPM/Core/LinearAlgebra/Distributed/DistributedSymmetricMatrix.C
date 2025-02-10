@@ -15,9 +15,9 @@ DistributedSymmetricMatrix::DistributedSymmetricMatrix(std::unique_ptr<Symmetric
 /**
  * This the constructor is usually called for the root node. In this case
  * parent is set to nullptr; the cross Hessian does not exist, so
- * border is set up to be an empty matrix. 
+ * border is set up to be an empty matrix.
  *
- * If it is called to create a child, the calling code should call 
+ * If it is called to create a child, the calling code should call
  *   this->add_child(c)
  * 'add_child' method correctly sets the parent and (re)creates an EMPTY
  * border with correct sizes.
@@ -96,8 +96,8 @@ long long DistributedSymmetricMatrix::size() const {
    return n;
 }
 
-/** y = beta * y + alpha * this * x 
- * 
+/** y = beta * y + alpha * this * x
+ *
  *           [ Q0*x0+ sum(Ri^T*xi) ]
  *           [        .            ]
  * this * x =[        .            ]
@@ -385,7 +385,7 @@ void DistributedSymmetricMatrix::deleteEmptyRowsCols(const Vector<int>& nnzVec, 
    assert(diag->is_a(kSparseSymMatrix));
    dynamic_cast<SparseSymmetricMatrix&>(*diag).deleteEmptyRowsCols(*vec);
 
-   const int nnzs = vec->getNnzs();
+   const int nnzs = vec->get_nnz();
    const int length = vec->length();
 
    assert(nnzs <= length);

@@ -36,13 +36,13 @@ bool StochPresolverModelCleanup::applyPresolving() {
    int& n_removed_rows = counts[2];
 
    // removal of redundant constraints
-   int n_removed_rows_eq = removeRedundantRows(EQUALITY_SYSTEM);
-   int n_removed_rows_ineq = removeRedundantRows(INEQUALITY_SYSTEM);
+   int n_removed_rows_eq = removeRedundantRows(SystemType::EQUALITY_SYSTEM);
+   int n_removed_rows_ineq = removeRedundantRows(SystemType::INEQUALITY_SYSTEM);
    n_removed_rows = n_removed_rows_eq + n_removed_rows_ineq;
 
    /* remove entries from A and C matrices and updates transposed systems */
-   int n_removed_entries_eq = removeTinyEntriesFromSystem(EQUALITY_SYSTEM);
-   int n_removed_entries_ineq = removeTinyEntriesFromSystem(INEQUALITY_SYSTEM);
+   int n_removed_entries_eq = removeTinyEntriesFromSystem(SystemType::EQUALITY_SYSTEM);
+   int n_removed_entries_ineq = removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
    n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
 
    int local_count_empty_brows = presolve_data.countEmptyRowsBDmat();
@@ -138,9 +138,9 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
 
    for (int row_index = 0; row_index < nnzs.length(); ++row_index) {
 
-      const INDEX row(ROW, node, row_index, linking, system_type);
+      const ROW_INDEX row(system_type, node, row_index, linking);
 
-      if (presolve_data.wasRowRemoved(row)) {
+      if (presolve_data.was_removed(row)) {
          assert(nnzs[row_index] == 0);
          continue;
       }
@@ -148,14 +148,14 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
       double actmin_part, actmax_part;
       int actmin_ubndd, actmax_ubndd;
       presolve_data.getRowActivities(row, actmax_part, actmin_part, actmax_ubndd, actmin_ubndd);
-      const auto [clow, cupp] = presolve_data.getRowBounds(row);
+      const auto [clow, cupp] = presolve_data.get_bounds(row);
 
       const bool has_clow = clow != INF_NEG;
       const bool has_cupp = cupp != INF_POS;
       const bool has_max_activitiy = actmax_ubndd == 0;
       const bool has_min_activity = actmin_ubndd == 0;
 
-      if (row.inEqSys()) {
+      if (row.is_equality()) {
          assert(clow == cupp);
          if (actmin_ubndd != 0 || actmax_ubndd != 0)
             continue;
@@ -171,7 +171,7 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
          }
       }
       else {
-         assert(row.inInEqSys());
+         assert(row.is_inequality());
 
          if ((has_clow && has_max_activitiy && PIPSisLTFeas(actmax_part, clow)) ||
              (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part)))
@@ -215,9 +215,9 @@ int StochPresolverModelCleanup::removeTinyEntriesFromSystem(SystemType system_ty
 
    /* reductions in root node */
    /* process B0 and Bl0 */
-   n_elims += removeTinyInnerLoop(system_type, -1, B_MAT);
+   n_elims += removeTinyInnerLoop(system_type, -1, BlockType::B_MAT);
    if (presolve_data.hasLinking(system_type))
-      n_elims += removeTinyInnerLoop(system_type, -1, BL_MAT);
+      n_elims += removeTinyInnerLoop(system_type, -1, BlockType::BL_MAT);
 
    /* count eliminations in B0 and Bl0 only once */
    if (distributed && my_rank != 0)
@@ -227,15 +227,15 @@ int StochPresolverModelCleanup::removeTinyEntriesFromSystem(SystemType system_ty
    for (int node = 0; node < nChildren; node++) {
       if (!presolve_data.nodeIsDummy(node)) {
          /* Amat */
-         n_elims += removeTinyInnerLoop(system_type, node, A_MAT);
+         n_elims += removeTinyInnerLoop(system_type, node, BlockType::A_MAT);
 
          /* Bmat */
-         n_elims += removeTinyInnerLoop(system_type, node, B_MAT);
+         n_elims += removeTinyInnerLoop(system_type, node, BlockType::B_MAT);
 
          /* this has to be synchronized */
          /* Blmat */
          if (presolve_data.hasLinking(system_type))
-            n_elims += removeTinyInnerLoop(system_type, node, BL_MAT);
+            n_elims += removeTinyInnerLoop(system_type, node, BlockType::BL_MAT);
       }
    }
 
@@ -260,36 +260,36 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
    const DenseVector<int>* nnzRow = nullptr;
 
    /* set matrix */
-   if (block_type == B_MAT) {
+   if (block_type == BlockType::B_MAT) {
       mat = currBmat;
       assert(currBmatTrans);
    }
-   else if (block_type == A_MAT) {
+   else if (block_type == BlockType::A_MAT) {
       assert(node != -1);
       mat = currAmat;
       assert(currAmatTrans);
    }
-   else if (block_type == BL_MAT) {
+   else if (block_type == BlockType::BL_MAT) {
       mat = currBlmat;
       assert(currBlmatTrans);
    }
 
    /* set variables */
-   x_lower = (block_type == A_MAT || node == -1) ? currxlowParent : currxlowChild;
-   x_lower_idx = (block_type == A_MAT || node == -1) ? currIxlowParent : currIxlowChild;
-   x_upper = (block_type == A_MAT || node == -1) ? currxuppParent : currxuppChild;
-   x_upper_idx = (block_type == A_MAT || node == -1) ? currIxuppParent : currIxuppChild;
+   x_lower = (block_type == BlockType::A_MAT || node == -1) ? currxlowParent : currxlowChild;
+   x_lower_idx = (block_type == BlockType::A_MAT || node == -1) ? currIxlowParent : currIxlowChild;
+   x_upper = (block_type == BlockType::A_MAT || node == -1) ? currxuppParent : currxuppChild;
+   x_upper_idx = (block_type == BlockType::A_MAT || node == -1) ? currIxuppParent : currIxuppChild;
 
    /* set reduction vectors */
 
    /* set non-zero row vectors */
-   nnzRow = (block_type == BL_MAT) ? currNnzRowLink : currNnzRow;
+   nnzRow = (block_type == BlockType::BL_MAT) ? currNnzRowLink : currNnzRow;
 
    int n_elims = 0;
 
-   const bool linking_row = (block_type == BL_MAT);
+   const bool linking_row = (block_type == BlockType::BL_MAT);
    const int node_row = linking_row ? -1 : node;
-   const int node_col = (block_type == A_MAT) ? -1 : node;
+   const int node_col = (block_type == BlockType::A_MAT) ? -1 : node;
    const SparseStorageDynamic* storage = mat;
 
    /* for every row in row in matrix */
@@ -306,8 +306,8 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
 
          /* remove all small entries */
          if (mat_abs < limit_min_mat_entry) {
-            const INDEX row_INDEX(ROW, node_row, r, linking_row, system_type);
-            const INDEX col_INDEX(COL, node_col, col);
+            const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
+            const COL_INDEX col_INDEX(node_col, col);
             presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
 
             /* since the current entry got deleted we have to step back one entry */
@@ -329,8 +329,8 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
             assert(nnz != 0);
 
             if (mat_abs < limit_max_matrix_entry_impact && mat_abs * (bux - blx) * nnz < limit_matrix_entry_impact_feasdist * feastol) {
-               const INDEX row_INDEX(ROW, node_row, r, linking_row, system_type);
-               const INDEX col_INDEX(COL, node_col, col);
+               const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
+               const COL_INDEX col_INDEX(node_col, col);
                presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
 
                /* since the current entry got deleted we have to step back one entry */
@@ -342,11 +342,11 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
                /* for linking constraints this is a slight modification of criterion three that does not require communication but is only a slight relaxation to
                 * criterion two
                 */
-            else if ((block_type == BL_MAT && mat_abs * (bux - blx) * nnz < 1.0e-1 * feastol) ||
-                     (block_type != BL_MAT && total_sum_modifications_row + mat_abs * (bux - blx) < 1.0e-1 * feastol / 2.0)) {
+            else if ((block_type == BlockType::BL_MAT && mat_abs * (bux - blx) * nnz < 1.0e-1 * feastol) ||
+                     (block_type != BlockType::BL_MAT && total_sum_modifications_row + mat_abs * (bux - blx) < 1.0e-1 * feastol / 2.0)) {
                total_sum_modifications_row += mat_abs * (bux - blx);
-               const INDEX row_INDEX(ROW, node_row, r, linking_row, system_type);
-               const INDEX col_INDEX(COL, node_col, col);
+               const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
+               const COL_INDEX col_INDEX(node_col, col);
                presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
 
                /* since the current entry got deleted we have to step back one entry */
@@ -374,7 +374,7 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
       if (presolve_data.nodeIsDummy(node))
          continue;
 
-      updatePointersForCurrentNode(node, EQUALITY_SYSTEM);
+      updatePointersForCurrentNode(node, SystemType::EQUALITY_SYSTEM);
 
       const DenseVector<double>& g = (node == -1) ? *currgParent : *currgChild;
       const DenseVector<double>& ixupp = (node == -1) ? *currIxuppParent : *currIxuppChild;
@@ -384,9 +384,9 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
       const DenseVector<int>& nnzs_col = (node == -1) ? *currNnzColParent : *currNnzColChild;
 
       for (int col_index = 0; col_index < nnzs_col.length(); ++col_index) {
-         const INDEX col(COL, node, col_index);
+         const COL_INDEX col(node, col_index);
 
-         if (presolve_data.wasColumnRemoved(col)) {
+         if (presolve_data.was_removed(col)) {
             assert(nnzs_col[col_index] == 0);
             assert(PIPSisZero(ixlow[col_index]));
             assert(PIPSisZero(ixupp[col_index]));
@@ -426,7 +426,7 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
                   presolve_data.fixEmptyColumn(col, 0.0);
             }
 
-            if (my_rank == 0 || !col.isLinkingCol())
+            if (my_rank == 0 || !col.is_linking_col())
                ++fixations;
          }
       }
@@ -434,5 +434,3 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
 
    return fixations;
 }
-
-

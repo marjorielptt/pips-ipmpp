@@ -11,11 +11,11 @@
 #include <vector>
 #include <memory>
 
+#include "DistributedMatrixIndex.hpp"
 #include "Postsolver.hpp"
 #include "DistributedVector.h"
 #include "DistributedProblem.hpp"
 #include "DistributedVariables.h"
-#include "SystemType.h"
 #include "StochRowStorage.h"
 #include "StochColumnStorage.h"
 
@@ -25,18 +25,18 @@ public:
    StochPostsolver(const DistributedProblem& original_problem);
    ~StochPostsolver() override;
 
-   void notifyRowModified(const INDEX& row);
-   void notifyColModified(const INDEX& col);
+   void notifyRowModified(const ROW_INDEX& row);
+   void notifyColModified(const COL_INDEX& col);
 
    void notifySingletonEqualityRow(int node, int row, BlockType block_type, int col, double coeff, double rhs);
    void notifySingletonIneqalityRow(int node, int row, BlockType block_type, int col, double coeff, double lhs, double rhs);
 
-   void notifySingletonRowBoundsTightened(const INDEX& row, const INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new,
-         double coeff);
-   void notifyRedundantSide(const INDEX& row, bool is_upper_side, double lhs, double rhs);
-   void notifyRedundantRow(const INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
-   void notifyFixedColumn(const INDEX& col, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
-   void notifyFixedEmptyColumn(const INDEX& col, double value, double obj_coeff, double xlow, double xupp);
+   void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new,
+      double coeff);
+   void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
+   void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
+   void notifyFixedColumn(const COL_INDEX& col, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
+   void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
 
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
@@ -44,50 +44,50 @@ public:
    void putBoundTighteningLinkingRowSyncEvent();
 
    void
-   notifyFreeColumnSingletonEquality(const INDEX& row, const INDEX& col, double rhs, double obj_coeff, double col_coeff, double xlow, double xupp,
+      notifyFreeColumnSingletonEquality(const ROW_INDEX& row, const COL_INDEX& col, double rhs, double obj_coeff, double col_coeff, double xlow, double xupp,
          const DistributedMatrix& matrix_row);
-   void notifyFixedSingletonFromInequalityColumn(const INDEX& col, const INDEX& row, double value, double coeff, double xlow_old, double xupp_old);
-   void notifyFreeColumnSingletonInequalityRow(const INDEX& row, const INDEX& col, double rhs, double coeff, double xlow, double xupp,
-         const DistributedMatrix& matrix_row);
+   void notifyFixedSingletonFromInequalityColumn(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, double xlow_old, double xupp_old);
+   void notifyFreeColumnSingletonInequalityRow(const ROW_INDEX& row, const COL_INDEX& col, double rhs, double coeff, double xlow, double xupp,
+      const DistributedMatrix& matrix_row);
 
    void beginBoundTightening();
-   void notifyRowPropagatedBound(const INDEX& row, const INDEX& col, double old_bound, double new_bound, bool is_upper_bound,
-         const DistributedMatrix& matrix_row);
+   void notifyRowPropagatedBound(const ROW_INDEX& row, const COL_INDEX& col, double old_bound, double new_bound, bool is_upper_bound,
+      const DistributedMatrix& matrix_row);
    void endBoundTightening(const std::vector<int>& store_linking_rows_A, const std::vector<int>& store_linking_rows_C, const DistributedMatrix& mat_A,
-         const DistributedMatrix& mat_C);
+      const DistributedMatrix& mat_C);
    void notifyDeletedRow(SystemType system_type, int node, int row, bool linking_constraint);
    void notifyParallelColumns();
 
    void
-   notifyNearlyParallelRowSubstitution(const INDEX& row1, const INDEX& row2, const INDEX& col1, const INDEX& col2, double scalar, double translation,
+      notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double translation,
          double obj_col1, double obj_col2, double xlow_col2, double xupp_col2, double coeff_col1, double coeff_col2, double parallel_factor);
-   void notifyNearlyParallelRowBoundsTightened(const INDEX& row1, const INDEX& row2, const INDEX& col1, const INDEX& col2, double xlow_col1,
-         double xupp_col1, double xlow_col2, double xupp_col2, double coeff_col1, double coeff_col2, double scalar, double translation,
-         double parallel_factor, double rhs, double clow, double cupp);
+   void notifyNearlyParallelRowBoundsTightened(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double xlow_col1,
+      double xupp_col1, double xlow_col2, double xupp_col2, double coeff_col1, double coeff_col2, double scalar, double translation,
+      double parallel_factor, double rhs, double clow, double cupp);
 
-   void notifyParallelRowsBoundsTightened(const INDEX& row1, const INDEX& row2, double clow_old, double cupp_old, double clow_new, double cupp_new,
-         double factor);
+   void notifyParallelRowsBoundsTightened(const ROW_INDEX& row1, const ROW_INDEX& row2, double clow_old, double cupp_old, double clow_new, double cupp_new,
+      double factor);
 
    void notifyTransformedInequalitiesIntoEqualties();
 
-   [[nodiscard]] bool wasColumnRemoved(const INDEX& col) const;
-   [[nodiscard]] bool wasRowRemoved(const INDEX& row) const;
+   [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
+   [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
 private:
-   void markColumnRemoved(const INDEX& col);
-   void markColumnAdded(const INDEX& col);
-   void markRowRemoved(const INDEX& row);
-   void markRowAdded(const INDEX& row);
+   void markColumnRemoved(const COL_INDEX& col);
+   void markColumnAdded(const COL_INDEX& col);
+   void markRowRemoved(const ROW_INDEX& row);
+   void markRowAdded(const ROW_INDEX& row);
 
    /// stores row in specified node and returns it's new row index
-   int storeRow(const INDEX& row, const DistributedMatrix& matrix_row);
+   int storeRow(const ROW_INDEX& row, const DistributedMatrix& matrix_row);
    /// stores col in specified node and returns it's new col index
-   int storeColumn(const INDEX& col, const DistributedMatrix& matrix_col_eq, const DistributedMatrix& matrix_col_ineq);
+   int storeColumn(const COL_INDEX& col, const DistributedMatrix& matrix_col_eq, const DistributedMatrix& matrix_col_ineq);
 
-   [[nodiscard]] bool isRowModified(const INDEX& row) const;
-   void markRowClean(const INDEX& row);
-   void markColClean(const INDEX& col);
-   [[nodiscard]] bool isColModified(const INDEX& col) const;
+   [[nodiscard]] bool isRowModified(const ROW_INDEX& row) const;
+   void markRowClean(const ROW_INDEX& row);
+   void markColClean(const COL_INDEX& col);
+   [[nodiscard]] bool isColModified(const COL_INDEX& col) const;
 
 public:
    /// synchronization events
@@ -95,14 +95,14 @@ public:
    PostsolveStatus postsolve(const Variables& reduced_solution, Variables& original_solution, TerminationStatus result_code) override;
 private:
 
-   const int my_rank{PIPS_MPIgetRank()};
-   const bool distributed{PIPS_MPIgetDistributed()};
+   const int my_rank{ PIPS_MPIgetRank() };
+   const bool distributed{ PIPS_MPIgetDistributed() };
 
    double postsolve_tol;
    const double INF_NEG;
    const double INF_POS;
 
-   bool transformed_inequalities_to_equalities{false};
+   bool transformed_inequalities_to_equalities{ false };
 
    enum ReductionType {
       FIXED_COLUMN = 0,
@@ -145,8 +145,11 @@ private:
 
    /// vectors for storing ints and doubles containting information needed by postsolve
    std::vector<ReductionType> reductions;
-   std::vector<INDEX> indices;
-   std::vector<unsigned int> start_idx_indices;
+   std::vector<ROW_INDEX> row_indices;
+   std::vector<unsigned int> start_idx_row_indices;
+
+   std::vector<COL_INDEX> col_indices;
+   std::vector<unsigned int> start_idx_col_indices;
 
    std::vector<double> float_values;
    std::vector<int> int_values;
@@ -214,25 +217,25 @@ private:
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);
    bool syncIneqLinkingRowChanges(DistributedVariables& original_vars);
    bool syncLinkingRowsAfterBoundTightening(DistributedVariables& original_vars, int i);
-   int findNextRowInStored(int pos_reduction, unsigned int& start, const INDEX& row) const;
+   int findNextRowInStored(int pos_reduction, unsigned int& start, const ROW_INDEX& row) const;
 
    void addIneqRowDual(double& z, double& lambda, double& pi, double value) const;
 
    void setOriginalVarsFromReduced(const DistributedVariables& reduced_vars, DistributedVariables& original_vars) const;
    [[nodiscard]] bool allVariablesSet(const DistributedVariables& vars) const;
-   [[nodiscard]] bool complementarySlackVariablesMet(const DistributedVariables& vars, const INDEX& col, double tol) const;
-   [[nodiscard]] bool complementarySlackRowMet(const DistributedVariables& vars, const INDEX& row, double tol) const;
+   [[nodiscard]] bool complementarySlackVariablesMet(const DistributedVariables& vars, const COL_INDEX& col, double tol) const;
+   [[nodiscard]] bool complementarySlackRowMet(const DistributedVariables& vars, const ROW_INDEX& row, double tol) const;
 
    [[nodiscard]] bool sameNonZeroPatternDistributed(const DistributedVector<double>& svec) const; // TODO: move
-   static bool sameNonZeroPatternDistributed(const DenseVector<double>& vec) ; // TODO: move
+   static bool sameNonZeroPatternDistributed(const DenseVector<double>& vec); // TODO: move
 
    template<typename T>
    void setOriginalValuesFromReduced(DistributedVector<T>& original_vector, const DistributedVector<T>& reduced_vector,
-         const DistributedVector<int>& padding_original) const;
+      const DistributedVector<int>& padding_original) const;
 
    template<typename T>
    void setOriginalValuesFromReduced(DenseVector<T>& original_vector, const DenseVector<T>& reduced_vector,
-         const DenseVector<int>& padding_original) const;
+      const DenseVector<int>& padding_original) const;
 
    template<typename T>
    void set_original_ineq_eq_tranformed_values_from_reduced(DistributedVector<T>& original_first, DistributedVector<T>& original_last,
