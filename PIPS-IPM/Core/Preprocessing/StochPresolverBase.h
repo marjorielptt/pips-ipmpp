@@ -12,7 +12,6 @@
 #include "DistributedMatrix.h"
 #include "PresolveData.h"
 #include "DistributedProblem.hpp"
-#include "SystemType.h"
 #include "StochPostsolver.h"
 #include <vector>
 

@@ -54,7 +54,7 @@ public:
    virtual T one_norm() const = 0;
 
    /** Return number of elements in this vector not considered zero */
-   [[nodiscard]] virtual int getNnzs() const = 0;
+   [[nodiscard]] virtual int get_nnz() const = 0;
 
    /** Multiply the components of this Vector<double> by the components of v. */
    virtual void componentMult(const Vector<T>& v) = 0;
