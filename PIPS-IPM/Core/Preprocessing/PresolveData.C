@@ -1490,6 +1490,7 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
 void PresolveData::reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root) {
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
+   assert_if_then(at_root, row.node() == -1);
    assert(0 <= amount);
 
    changeNnzCounterRow(row, -amount, at_root);

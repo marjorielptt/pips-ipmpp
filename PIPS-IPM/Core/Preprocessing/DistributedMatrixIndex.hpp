@@ -66,6 +66,7 @@ public:
    {
       assert(node >= -1);
       assert(index >= -1);
+      assert_if_then(index == -1, node == -1 && is_empty());
    }
 
    COL_INDEX() : node_(-1), index_(-1) {};
