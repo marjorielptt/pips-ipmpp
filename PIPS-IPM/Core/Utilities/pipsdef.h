@@ -599,21 +599,6 @@ inline void PIPS_MPIgetLogicAndInPlace(T& localval, MPI_Comm mpiComm = MPI_COMM_
 }
 
 template<typename T>
-inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   std::vector<T> minmax{val, -val};
-   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
-
-   return (minmax[0] == -minmax[1]);
-}
-
-template<>
-inline bool PIPS_MPIisValueEqual(const bool& val, MPI_Comm mpiComm) {
-   bool val_copy = val;
-   PIPS_MPIgetLogicAndInPlace(val_copy, mpiComm);
-   return val_copy;
-}
-
-template<typename T>
 inline T PIPS_MPIgetLogicAnd(const T& localval, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    T land;
    MPI_Allreduce(&localval, &land, 1, get_mpi_datatype(localval), MPI_LAND, mpiComm);
@@ -636,6 +621,21 @@ inline void PIPS_MPIlogicOrArrayInPlace(std::vector<T>& elements, MPI_Comm mpiCo
       return;
 
    MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_LOR, mpiComm);
+}
+
+template<typename T>
+inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   std::vector<T> minmax{val, -val};
+   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
+
+   return (minmax[0] == -minmax[1]);
+}
+
+template<>
+inline bool PIPS_MPIisValueEqual(const bool& val, MPI_Comm mpiComm) {
+   bool val_copy = val;
+   PIPS_MPIgetLogicAndInPlace(val_copy, mpiComm);
+   return val_copy;
 }
 
 template<typename T>
