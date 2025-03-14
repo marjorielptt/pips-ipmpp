@@ -35,14 +35,12 @@ bool StochPresolverModelCleanup::applyPresolving() {
    countRowsCols();
 #endif
 
-   /* put sync events on postsolve stack as this presolver might fix columns */
-   presolve_data.startColumnFixation();
-
    std::vector<int> counts(3, 0);
    int& n_removed_entries = counts[0];
    int& n_fixed_empty_columns = counts[1];
    int& n_removed_rows = counts[2];
 
+   presolve_data.postsolver->putLinkingVarsSyncEvent();
    // removal of redundant constraints
    int n_removed_rows_eq = removeRedundantAndForcingRows(SystemType::EQUALITY_SYSTEM);
    int n_removed_rows_ineq = removeRedundantAndForcingRows(SystemType::INEQUALITY_SYSTEM);
@@ -59,6 +57,10 @@ bool StochPresolverModelCleanup::applyPresolving() {
       std::cout << "empty dddbrows " << local_count_empty_brows << std::endl;
 
    presolve_data.allreduceAndApplyNnzChanges();
+   presolve_data.allreduceLinkingVarBounds(true);
+
+   /* put sync events on postsolve stack as this presolver might fix columns */
+   presolve_data.startColumnFixation();
 
    n_fixed_empty_columns = fixEmptyColumns();
 
@@ -66,7 +68,6 @@ bool StochPresolverModelCleanup::applyPresolving() {
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceAndApplyLinkingRowActivities();
-   presolve_data.allreduceLinkingVarBounds();
 
    if (distributed)
       PIPS_MPIsumArrayInPlace(counts, MPI_COMM_WORLD);
@@ -211,7 +212,7 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
          continue;
 
       /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible);
-       * TODO: make tolerance a macro */
+       * TODO: make tolerance a macro? */
       if (has_clow && has_max_activitiy && PIPSisEQ(clow, actmax_part, feastol * 0.01))
       {
          /* remove forcing row by fixing it to its max activity */

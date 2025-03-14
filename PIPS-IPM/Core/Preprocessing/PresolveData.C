@@ -501,7 +501,7 @@ void PresolveData::addActivityOfBlock(const SparseStorageDynamic& matrix, DenseV
    }
 }
 
-void PresolveData::allreduceLinkingVarBounds() {
+void PresolveData::allreduceLinkingVarBounds(bool postsolve) {
    PIPS_MPIgetLogicOrInPlace(outdated_linking_var_bounds);
 
    if (!outdated_linking_var_bounds)
@@ -513,7 +513,7 @@ void PresolveData::allreduceLinkingVarBounds() {
       DenseVector<double>& ixlow_new_vec = getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, -1);
       DenseVector<double>& ixupp_new_vec = getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, -1);
 
-      /* copy old values for later compairson */
+      /* copy old values for later comparison */
       std::unique_ptr<DenseVector<double>> xlow_old_vec{dynamic_cast<DenseVector<double>*>(xlow_new_vec.clone_full())};
       std::unique_ptr<DenseVector<double>> xupp_old_vec{dynamic_cast<DenseVector<double>*>(xupp_new_vec.clone_full())};
       std::unique_ptr<DenseVector<double>> ixlow_old_vec{dynamic_cast<DenseVector<double>*>(ixlow_new_vec.clone_full())};
@@ -524,7 +524,6 @@ void PresolveData::allreduceLinkingVarBounds() {
       PIPS_MPIminArrayInPlace(xupp_new_vec.elements(), xupp_new_vec.length());
       PIPS_MPImaxArrayInPlace(ixupp_new_vec.elements(), ixupp_new_vec.length());
 
-      // this will affect the activities of basically all rows - use with care
       for (int col = 0; col < xlow_new_vec.length(); ++col) {
          double xupp_old = INF_POS;
          double xlow_old = INF_NEG;
@@ -543,7 +542,15 @@ void PresolveData::allreduceLinkingVarBounds() {
          const COL_INDEX col_idx(-1, col);
 
          if (xupp_new != INF_POS || xlow_new != INF_NEG)
+         {
+            if (xupp_new < xupp_old)
+               postsolver->notify_column_bound_changed(col_idx, xupp_old, true);
+            if (xlow_new > xlow_old)
+               postsolver->notify_column_bound_changed(col_idx, xlow_old, false);
+
+            checkBoundsInfeasible(col_idx, xlow_new, xupp_new);
             updateRowActivities(col_idx, xlow_new, xupp_new, xlow_old, xupp_old, false);
+         }
       }
    }
    outdated_linking_var_bounds = false;
@@ -1149,7 +1156,7 @@ void PresolveData::fixColumn(const COL_INDEX& col, double value) {
    /* current upper and lower bound as well as column - linking variables have to be done by all processes simultaneously because communication in postsolve is required */
    if (postsolver) {
       const double obj_coeff = presol_get_column_objective(col);
-      postsolver->notifyFixedColumn(col, presol_get_column_lb(col), presol_get_column_ub(col), value, obj_coeff, getSystemMatrix(SystemType::EQUALITY_SYSTEM), getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+      postsolver->notify_fixed_column(col, presol_get_column_lb(col), presol_get_column_ub(col), value, obj_coeff, getSystemMatrix(SystemType::EQUALITY_SYSTEM), getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
    }
 
    updateColBounds(col, value, value);
@@ -1764,8 +1771,7 @@ void PresolveData::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const 
 }
 
 void PresolveData::startParallelRowPresolve() {
-   if (postsolver)
-      postsolver->putLinkingVarsSyncEvent();
+   postsolver->putLinkingVarsSyncEvent();
 }
 
 /* a singleton variable is substituted out of the problem and then it's original row can be removed from the problem */
@@ -1903,100 +1909,97 @@ void PresolveData::removeRedundantSide(const ROW_INDEX& row, bool is_rhs) {
    }
 }
 
-/* remove a forcing row by fixing all its columns in forcing direction */
-void PresolveData::fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity)
+/** For a given matrix and forcing row, iterate the partial row and change the column bounds towards their lb/ub, depending on the fixing direction. */
+void PresolveData::change_column_bounds_of_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity)
 {
-
    const auto& matrix = getSparseGenMatrix(block)->getStorageDynamic();
 
    for (int iNz = matrix.getRowPtr(row).start; iNz < matrix.getRowPtr(row).end; ++iNz)
    {
       const COL_INDEX colIdx{block.col_node(), matrix.getJcolM(iNz)};
 
-      double colVal = matrix.getMat(iNz);
+      double val = matrix.getMat(iNz);
+      auto [lb, ub] = get_bounds(colIdx);
 
       /* continue if the column is fixed already */
-      if (presol_get_column_lb(colIdx) == presol_get_column_ub(colIdx))
+      if (lb == ub)
          continue;
 
       double fixVal = INF_POS;
 
       /* fix column to its upper bound */
-      if ((colVal > 0.0 && towards_max_activity) || (colVal < 0.0 && !towards_max_activity))
+      if ((val > 0.0 && towards_max_activity) || (val < 0.0 && !towards_max_activity))
       {
-         fixVal = presol_get_column_ub(colIdx);
+         assert(presol_has_column_ub(colIdx));
+         fixVal = ub;
+
+         /* The lower bound will be changed. */
+         postsolver->notify_column_bound_changed(colIdx, lb, false);
       }
       /* fix column to its lower bound */
       else
       {
-         assert((colVal > 0.0 && !towards_max_activity) || (colVal < 0.0 && towards_max_activity));
-         fixVal = presol_get_column_lb(colIdx);
+         assert((val > 0.0 && !towards_max_activity) || (val < 0.0 && towards_max_activity));
+         assert(presol_has_column_lb(colIdx));
+         fixVal = lb;
+
+         /* The upper bound will be changed. */
+         postsolver->notify_column_bound_changed(colIdx, ub, true);
       }
       assert(fixVal != INF_POS);
-
-      /* set bounds to become zero of close to zero */
-      if (std::fabs(fixVal) < 1e-8)
-         fixVal = 0.0;
-
-      assert_if_then (colIdx.is_linking_col(), PIPS_MPIisValueEqual(fixVal));
-
-      fixColumn(colIdx, fixVal);
+      updateColBounds(colIdx, fixVal, fixVal);
    }
 }
 
-void PresolveData::fix_columns_in_forcing_row(const ROW_INDEX& row, bool towards_max_activity)
+/** Iterate the forcing row's blocks and change the column bounds towards their lb/ub, depending on the fixing direction. */
+void PresolveData::change_column_bounds_of_forcing_row(const ROW_INDEX& row, bool towards_max_activity)
 {
    /* iterate the row and fix all columns to their upper/lower bound */
    if (row.is_linking_row()) {
       assert(row.node() == -1);
 
       /* Bl0 */
-      fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1), towards_max_activity);
+      change_column_bounds_of_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1), towards_max_activity);
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child) {
          if (!nodeIsDummy(child)) {
-            fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child), towards_max_activity);
+            change_column_bounds_of_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child), towards_max_activity);
          }
       }
    }
    else {
       /* Bmat */
-      fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()), towards_max_activity);
+      change_column_bounds_of_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()), towards_max_activity);
 
       /* Amat */
       if (row.node() != -1) {
-         fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()), towards_max_activity);
+         change_column_bounds_of_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()), towards_max_activity);
       }
    }
 }
 
-/* remove a forcing row by fixing all its columns in maximum/minimum activity direction */
+/* Remove a forcing row by fixing all its columns in maximum/minimum activity direction and removing the row.
+ * We let the fixed column presolver remove the columns and redundant row afterwards as removing the columns here would
+ * require synchronization and MPI communication.
+ */
 void PresolveData::remove_forcing_row(const ROW_INDEX& row, bool towards_max_activity)
 {
    assert(!row.is_empty());
    assert(!was_removed(row));
    assert(postsolver);
 
-   std::cout << "REMOVAL of forcing row!" << std::endl;
-
-   double lhs = row.is_equality() ? presol_get_eq_rhs(row) : presol_get_ineq_lhs(row);
-   double rhs = row.is_equality() ? presol_get_eq_rhs(row) : presol_get_ineq_rhs(row);
-   int iclow = row.is_equality() ? 1 : presol_get_ineq_lhs_ind(row);
-   int icupp = row.is_equality() ? 1 : presol_get_ineq_rhs_ind(row);
-
-   postsolver->notifyForcingRow(row, lhs, rhs, iclow, icupp, towards_max_activity, getSystemMatrix(row.system_type()));
-   postsolver->notifyRedundantRow(row, iclow, icupp, lhs, rhs, getSystemMatrix(row.system_type()));
-
    if (track_row && tracked_row == row) {
       std::cout << "TRACKING_ROW: remove row as forcing\n";
       writeRowLocalToStreamDense(std::cout, row);
    }
 
-   fix_columns_in_forcing_row(row, towards_max_activity);
-   postsolver->notifySetRowDualZero(row);
+   const auto [lhs, rhs] = get_bounds(row);
+   const auto [has_lhs, has_rhs] = row_get_bound_indicators(row);
 
-   removeRow(row);
+   /* Change bounds of each column in the forcing row. */
+   postsolver->notify_forcing_row(row, lhs, rhs, has_lhs, has_rhs, towards_max_activity, getSystemMatrix(row.system_type()));
+   change_column_bounds_of_forcing_row(row, towards_max_activity);
 }
 
 void PresolveData::removeRedundantRow(const ROW_INDEX& row) {

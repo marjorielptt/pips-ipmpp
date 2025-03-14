@@ -19,10 +19,11 @@
 #include <memory>
 
 class PresolveData {
+public:
+   StochPostsolver* const postsolver;
+
 private:
    DistributedProblem* presProb;
-
-   StochPostsolver* const postsolver;
 
    const DistributedProblem& original_problem;
 
@@ -187,7 +188,7 @@ public :
 
    /// synchronizing the problem over all mpi processes if necessary
    // TODO : add a allreduceEverything method that simply calls all the others
-   void allreduceLinkingVarBounds();
+   void allreduceLinkingVarBounds(bool postsolve = false);
    void allreduceAndApplyLinkingRowActivities();
    void allreduceAndApplyNnzChanges();
    void allreduceAndApplyBoundChanges();
@@ -304,8 +305,8 @@ private:
    /// set bounds if new bound is better than old bound
    void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
 
-   void fix_columns_in_forcing_row(const ROW_INDEX& row, bool towards_max_activity);
-   void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity);
+   void change_column_bounds_of_forcing_row(const ROW_INDEX& row, bool towards_max_activity);
+   void change_column_bounds_of_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity);
 
    void first_time_compute_row_activities(const ROW_INDEX& row, bool upper);
 

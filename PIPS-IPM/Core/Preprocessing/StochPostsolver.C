@@ -451,9 +451,24 @@ StochPostsolver::notifySingletonRowBoundsTightened(const ROW_INDEX& row, const C
    finishNotify();
 }
 
-/* postsolve has to compute the optimal dual multipliers here and set the primal value accordingly */
+/** Notifies the postsolver, that a column bound has changed.
+ * In postsolve, this will only recompute the slack. A different postsolve operation has to take care of the bound dual adjustment! */
 void
-StochPostsolver::notifyFixedColumn(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
+StochPostsolver::notify_column_bound_changed(const COL_INDEX& col, double bound_old, int is_upper_bound)
+{
+   assert(!col.is_empty());
+
+   reductions.push_back(COLUMN_BOUND_CHANGED);
+
+   col_indices.push_back(col);
+   float_values.push_back(bound_old);
+   int_values.push_back(is_upper_bound);
+
+   finishNotify();
+}
+
+void
+StochPostsolver::notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
    const DistributedMatrix& ineq_mat) {
    assert(!col.is_empty());
    assert(!was_removed(col));
@@ -461,7 +476,7 @@ StochPostsolver::notifyFixedColumn(const COL_INDEX& col, double old_lb, double o
 
    markColumnRemoved(col);
 
-   /* store the column's values */
+   /* Neet to store the column's values to be able to compute its multiplier later on. */
    const int col_index = col_storage.storeCol(col, eq_mat, ineq_mat);
 
    reductions.push_back(FIXED_COLUMN);
@@ -550,15 +565,11 @@ void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int ic
    finishNotify();
 }
 
-void StochPostsolver::notifyForcingRow(const ROW_INDEX& row, double lhs, double rhs, int iclow, int icupp, int towards_max_activity,
+void StochPostsolver::notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, int has_lhs, int has_rhs, int towards_max_activity,
   const DistributedMatrix& matrix_row)
 {
    assert(!row.is_empty());
-   assert(iclow == 1 || iclow == 0);
-   assert(icupp == 1 || icupp == 0);
-   assert(towards_max_activity == 0 || towards_max_activity == 1);
-   assert_if_then_else(towards_max_activity, iclow == 1, icupp == 1);
-   assert_if_then (row.system_type() == SystemType::INEQUALITY_SYSTEM, iclow + icupp > 0);
+   assert_if_then (row.system_type() == SystemType::INEQUALITY_SYSTEM, has_lhs + has_rhs > 0);
    assert(!was_removed(row));
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
@@ -572,8 +583,8 @@ void StochPostsolver::notifyForcingRow(const ROW_INDEX& row, double lhs, double 
    int index_stored_row = storeRow(row, matrix_row);
    int_values.push_back(index_stored_row);
 
-   int_values.push_back(iclow);
-   int_values.push_back(icupp);
+   int_values.push_back(has_lhs);
+   int_values.push_back(has_rhs);
    int_values.push_back(towards_max_activity);
 
    finishNotify();
@@ -741,6 +752,12 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          case DELETED: {
             break;
          }
+         case COLUMN_BOUND_CHANGED: {
+            const bool success = postsolve_change_column_bound(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+
+         }
          case COLUMN_BOUND_REMOVED: {
             const bool success = postsolve_reset_column_bound(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
@@ -882,12 +899,37 @@ bool StochPostsolver::postsolve_reset_column_bound(DistributedVariables& origina
 
    if (upper_bound) {
       assert(PIPSisLTFeas(primal, old_bound));
-      slack_lower.get() = old_bound - primal;
+      slack_upper.get() = (old_bound == INF_POS) ? 0.0 : old_bound - primal;
       dual_lower.get() = 0.0;
    } else {
       assert(PIPSisLTFeas(old_bound, primal));
-      slack_upper.get() = primal - old_bound;
+      slack_lower.get() = (old_bound == INF_NEG) ? 0.0 : primal - old_bound;
       dual_upper.get() = 0.0;
+   }
+
+   return true;
+}
+
+/** Changes a column bound by adjusting the column's slack.
+ *
+ * Does not modify the dual of the column!
+ */
+bool StochPostsolver::postsolve_change_column_bound(DistributedVariables& original_vars, int reduction_idx) const {
+   assert(reductions.at(reduction_idx) == COLUMN_BOUND_CHANGED);
+
+   const auto [old_bound] = get_double_values<1>(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [upper_bound] = get_int_values<1>(reduction_idx);
+
+   auto& primal = get_primal(original_vars, col);
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+
+   if (upper_bound) {
+      assert(PIPSisLTFeas(primal, old_bound));
+      slack_upper.get() = (old_bound == INF_POS) ? 0.0 : old_bound - primal;
+   } else {
+      assert(PIPSisLTFeas(old_bound, primal));
+      slack_lower.get() = (old_bound == INF_NEG) ? 0.0 : primal - old_bound;
    }
 
    return true;
@@ -942,12 +984,15 @@ bool StochPostsolver::postsolveSetRowDualZero(DistributedVariables& original_var
    return true;
 }
 
-/*
- * postsolve for a redundant row is to set all dual variables to zero - the row itself has no primal impact
- * for linking rows:
- *    all processes should have removed them in the same order
+/** Postsolve a redundant row.
+ * Set its dual zero and compute the slacks.
+ * For linking rows:
+ *   - all processes should have removed all linking rows in the same order
  *       -> assert in place to check this
- *    the current activity gets synchronized for slack computation
+ *   - the current activity needs to be synchronized for slack computation
+ *
+ * TODO: this could be optimized (should it prove too slow). All linking rows will removed after each other.
+ * We could compute partial activities and allreduce them at the end.
  */
 bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == REDUNDANT_ROW);
@@ -956,27 +1001,24 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
    const auto [lhs, rhs] = get_double_values<2>(reduction_idx);
    const auto [index_stored_row, iclow, icupp] = get_int_values<3>(reduction_idx);
 
+   /* redundant linking rows have to lie on the stack in the same order for each process */
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
    assert(!row.is_empty());
    assert(iclow + icupp >= 1);
 
    const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
 
-   // TODO: this could be optimized - all linking rows will be after each other - we could wait with allreduce --- actually not sure whether this would ever happen or not - multiple redundant linking rows...
-   // until the current boost of linking rows is processed and then allreduce all activities at once and unpate the slacks then only
-   /* get current row activity - redundant linking rows have to lie on the stack in the same order */
-
    /* primal values */
    auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
    const double value_row = row_storage.multRowTimesVec(stored_row, x_vec);
 
-   assert(was_removed(row));
    markRowAdded(row);
+
    if (row.is_equality()) {
       assert(PIPSisEQ(lhs, rhs));
       if (!PIPSisEQ(value_row, rhs, postsolve_tol))
          PIPSdebugMessage(
-               "Postsolve Warning: when reintroducing a redundant equality row it did not meet its rhs with feastol: %f != %f",
+               "Postsolve Warning: when reintroducing a redundant equality row it did not meet its rhs with feastol: %f != %f\n",
                value_row,
                rhs);
       assert(PIPSisEQ(value_row, rhs, postsolve_tol * 10));
@@ -1026,8 +1068,10 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
    return true;
 }
 
-/* Postsolve a forcing row. All columns in the row are, depending on the forcing direction and their coefficient, either
- * at their upper or at their lower bound. We know that the given forcing row is tight. Thus, we increase its dual so much, that every column
+/** Postsolve a forcing row.
+ *
+ * All columns in the row are, depending on the forcing direction and their coefficient, either at their upper or at their lower bound.
+ * We also know that the given forcing row is tight. Thus, we increase its dual so much, that every column
  * it contains has a zero dual value in its non-tight column direction.
  */
 bool StochPostsolver::postsolveForcingRow(DistributedVariables& original_vars, int reduction_idx) {
@@ -1260,6 +1304,16 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    return true;
 }
 
+/** Reintroduce a fixed colum.
+ *
+ * Reintroduce the column, compute the column's slacks and update the column's duals (according to its reduced costs).
+ * As we store the activity of inequalities explicitly, update the inequality slacks as well.
+ *
+ * For any non-linking columns, the slack updates need to be communicated, so we set outdated_inequality_linking_rows.
+ * For linking columns, all processes compute the same updates to the slacks of linking inequality rows.AbstractMatrix
+ *
+ * @todo In theory, only columns which actually appear in linking inequality rows tritter the setting of outdated_inequality_linking_rows.
+ */
 bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == FIXED_COLUMN);
 
@@ -1302,19 +1356,17 @@ bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, 
    }
 
    /* set duals of bounds of x */
-   double& gamma = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col);
-   double& phi = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col);
-   gamma = 0.0;
-   phi = 0.0;
+   auto [gamma, phi] = get_varbound_duals(original_vars, col);
+   gamma.get() = 0.0;
+   phi.get() = 0.0;
 
    if (PIPSisLT(reduced_costs, 0.0))
-      phi = -reduced_costs;
+      phi.get() = -reduced_costs;
    else if (PIPSisLT(0.0, reduced_costs))
-      gamma = reduced_costs;
+      gamma.get() = reduced_costs;
 
    assert(PIPSisZeroFeas(reduced_costs - gamma + phi));
-   /* at this point the complementary slackness condition for gamma and phi, the duals for the column slacks might not be fulfilled;
-    * this must be compensated up by a following postsolve step (e.g., forcing row) */
+
    return true;
 }
 

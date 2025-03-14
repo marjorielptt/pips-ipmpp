@@ -50,12 +50,13 @@ public:
    void notifyColModified(const COL_INDEX& col);
 
    void notifyColBoundRemoved(const COL_INDEX& col, double bound_old, bool is_upper_bound);
+   void notify_column_bound_changed(const COL_INDEX& col, double bound_old, int is_upper_bound);
    void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
-   void notifyForcingRow(const ROW_INDEX& row, double lhs, double rhs, int iclow, int icupp, int towards_max_activity,
+   void notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, int iclow, int icupp, int towards_max_activity,
      const DistributedMatrix& matrix_row);
-   void notifyFixedColumn(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
+   void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
    void notifySetRowDualZero(const ROW_INDEX& row);
 
@@ -149,6 +150,7 @@ private:
       COLUMN_BOUND_REMOVED = 20,
       FORCING_ROW = 21,
       SET_ROW_DUAL_ZERO = 22,
+      COLUMN_BOUND_CHANGED = 23,
    };
 
    const unsigned int n_rows_original;
@@ -224,6 +226,7 @@ private:
    void finishNotify();
 
    /// postsolve operations
+   bool postsolve_change_column_bound(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolve_reset_column_bound(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);
