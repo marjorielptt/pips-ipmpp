@@ -901,10 +901,10 @@ void PresolveData::reset_implied_variable_bounds() {
 }
 
 long PresolveData::reset_implied_variable_bounds(int node) {
-   long reset_bounds = 0;
+   long reset_bounds_total = 0;
 
    if (nodeIsDummy(node))
-      return reset_bounds;
+      return reset_bounds_total;
 
    const auto& nnzs_vec = getSimpleVecFromColStochVec(*nnzs_col, node);
 
@@ -915,11 +915,9 @@ long PresolveData::reset_implied_variable_bounds(int node) {
       }
 
       const auto col_INDEX = COL_INDEX(node, col);
-
-      const ROW_INDEX row_lower_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, true);
-      const ROW_INDEX row_upper_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, false);
-
-      const auto[old_lower_bound, old_upper_bound] = get_bounds(col_INDEX);
+      const auto row_lower_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, true);
+      const auto row_upper_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, false);
+      const auto [old_lower_bound, old_upper_bound] = get_bounds(col_INDEX);
 
       bool lower_bound_implied = false;
       bool upper_bound_implied = false;
@@ -940,23 +938,23 @@ long PresolveData::reset_implied_variable_bounds(int node) {
          upper_bound_implied = upper_bound_implied || upper_implied;
       }
 
-      const bool reset_further_than_original_bounds = true;
-      reset_bounds += reset_variable_bounds(col_INDEX, lower_bound_implied, upper_bound_implied, reset_further_than_original_bounds);
+      const auto n_bounds_reset = reset_variable_bounds(col_INDEX, lower_bound_implied, upper_bound_implied);
+      reset_bounds_total += n_bounds_reset;
 
-      if (postsolver) {
-         const auto [new_lower_bound, new_upper_bound] = get_bounds(col_INDEX);
-         if (lower_bound_implied)
-            postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound, new_lower_bound);
+      assert(n_bounds_reset == static_cast<size_t>(lower_bound_implied + upper_bound_implied));
 
-         if (upper_bound_implied)
-            postsolver->notifyColBoundRemoved(col_INDEX, true, old_upper_bound, new_upper_bound);
-      }
+      const auto [new_lower_bound, new_upper_bound] = get_bounds(col_INDEX);
+      if (lower_bound_implied)
+         postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound, new_lower_bound);
+
+      if (upper_bound_implied)
+         postsolver->notifyColBoundRemoved(col_INDEX, true, old_upper_bound, new_upper_bound);
    }
 
    /* back hack? TODO */
    outdated_activities = false;
 
-   return reset_bounds;
+   return reset_bounds_total;
 }
 
 void PresolveData::markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound) {
@@ -3528,52 +3526,37 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
    return std::make_pair(lb, ub);
 }
 
- /** Returns {lb, ub} but from the original problem. */
-std::pair<double, double> PresolveData::get_original_bounds(const COL_INDEX& col) const {
-   assert(!col.is_empty());
+/** Reset a variable's lower and or upper bound to -INF/+INF.
+ *
+ * @return number of bounds reset (0 indicats nothing was changed)
+ */
+size_t PresolveData::reset_variable_bounds(const COL_INDEX& col, bool reset_lower, bool reset_upper) {
 
-   double lower_bound = INF_NEG;
-   double upper_bound = INF_POS;
-
-   const double x_lower_bound_indicator = getSimpleVecFromColStochVec(*original_problem.primal_lower_bound_indicators, col);
-   const double x_upper_bound_indicator = getSimpleVecFromColStochVec(*original_problem.primal_upper_bound_indicators, col);
-
-   if (x_lower_bound_indicator != 0.0) {
-      lower_bound = getSimpleVecFromColStochVec(*original_problem.primal_lower_bounds, col);
-   }
-
-   if (x_upper_bound_indicator != 0.0) {
-      upper_bound = getSimpleVecFromColStochVec(*original_problem.primal_upper_bounds, col);
-   }
-
-   return {lower_bound, upper_bound};
-}
-
-size_t PresolveData::reset_variable_bounds(const COL_INDEX& col, bool reset_lower, bool reset_upper, bool further_than_original_bounds) {
    if (!reset_lower && !reset_upper) {
       return 0;
    }
 
-   const auto [new_lower_bound, new_upper_bound] = further_than_original_bounds ? std::make_pair(INF_NEG, INF_POS) : get_original_bounds(col);
    const auto [old_lower_bound, old_upper_bound] = get_bounds(col);
-
    size_t bounds_reset = 0;
 
-   if (reset_lower && !PIPSisEQ(old_lower_bound, new_lower_bound)) {
+   if (reset_lower && !PIPSisEQ(old_lower_bound, INF_NEG)) {
       ++bounds_reset;
 
-      getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, col) = new_lower_bound;
-      getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, col) = new_lower_bound != INF_NEG;
+      getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, col) = INF_NEG;
+      getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, col) = 0;
    }
 
-   if (reset_upper && !PIPSisEQ(old_upper_bound, new_upper_bound)) {
+   if (reset_upper && !PIPSisEQ(old_upper_bound, INF_POS)) {
       ++bounds_reset;
 
-      getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, col) = new_upper_bound;
-      getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, col) = new_upper_bound != INF_POS;
+      getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, col) = INF_POS;
+      getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, col) = 0;
    }
+
+   const auto [new_lower_bound, new_upper_bound] = get_bounds(col);
 
    if (track_col && col == tracked_col) {
+
       std::cout << "TRACKING_COLUMN: bounds are now [" << new_lower_bound << ", " << new_upper_bound << "] - reset from [" <<
          old_lower_bound << ", " << old_upper_bound << "]\n";
       std::cout << "TRACKING_COLUMN: moving on to update activities\n";

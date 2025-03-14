@@ -159,9 +159,6 @@ public :
     */
    [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
 
-   /** Returns {lb, ub} but from the original problem. */
-   [[nodiscard]] std::pair<double, double> get_original_bounds(const COL_INDEX& col) const;
-
    [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Returns the row non-zero vector for either equalities or inequalities. */
@@ -258,7 +255,7 @@ private:
 
    void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
    bool updateColBounds(const COL_INDEX& col, double xlow, double xupp);
-   size_t reset_variable_bounds(const COL_INDEX& col, bool reset_lower, bool reset_upper, bool further_than_original_bounds);
+   size_t reset_variable_bounds(const COL_INDEX& col, bool reset_lower, bool reset_upper);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
