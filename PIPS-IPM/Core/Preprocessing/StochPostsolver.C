@@ -3063,7 +3063,6 @@ StochPostsolver::setOriginalValuesFromReduced(DenseVector<T>& original_vector, c
    assert(col_reduced == reduced_vector.length());
 }
 
-
 template<typename T>
 void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseVector<T>& original_first, DenseVector<T>& original_second, DenseVector<T>& original_third,
    const DenseVector<T>& reduced, const DenseVector<int>& padding_original_first, const DenseVector<int>& padding_original_second, const DenseVector<int>& padding_original_third) const{
@@ -3159,38 +3158,46 @@ tuple_of<I, COL_INDEX> StochPostsolver::get_col_index_values(size_t reduction_in
    return create_tuple<COL_INDEX, I>(it);
 }
 
+/** Return primal value of column. */
 double& StochPostsolver::get_primal(DistributedVariables& vars, const COL_INDEX& col) {
    assert(!col.is_empty());
    return getSimpleVecFromColStochVec(*vars.primals, col);
 }
 
+/** Return references to lower and upper column slacks (v and w in old pips notation). */
 std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_primal_slacks(DistributedVariables& vars, const COL_INDEX& col) {
    assert(!col.is_empty());
    return {getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap, col), getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, col)};
 }
 
+/** Return references to lower and upper variable bound duals (gamma and phi in old pips notation). */
 std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_varbound_duals(DistributedVariables& vars, const COL_INDEX& col) {
    assert(!col.is_empty());
    return {getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap_dual, col), getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap_dual, col)};
 }
 
-double& StochPostsolver::get_constraint_dual(DistributedVariables& vars, const ROW_INDEX& row) {
+/** Return reference to equality constraint dual (y in old pips notation). */
+double& StochPostsolver::get_equality_dual(DistributedVariables& vars, const ROW_INDEX& row) {
    assert(!row.is_empty());
-   if (row.is_equality())
-      return getSimpleVecFromRowStochVec(*vars.equality_duals, row);
-   else
-      return getSimpleVecFromRowStochVec(*vars.inequality_duals, row);
+   assert(row.is_equality());
+
+   return getSimpleVecFromRowStochVec(*vars.equality_duals, row);
 }
 
+/** Return references to lower and upper inequality constraint slack as well as constaint value (Cx) (t, u, and s in old pips notation). */
 std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_inequality_slacks(DistributedVariables& vars, const ROW_INDEX& row) {
    assert(!row.is_empty());
    assert(row.is_inequality());
+
    return {getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row),
       getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, row), getSimpleVecFromRowStochVec(*vars.slacks, row)};
 }
 
-std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_inequality_duals(DistributedVariables& vars, const ROW_INDEX& row) {
+/** Return references to inequality constraint duals; returns lower bound dual, upper bound dual and lower - upper dual (lambda, pi and z = lambda - pi in old pips notation). */
+std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_inequality_duals(DistributedVariables& vars, const ROW_INDEX& row) {
    assert(!row.is_empty());
    assert(row.is_inequality());
-   return {getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row), getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row)};
+
+   return {getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row), getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row),
+      getSimpleVecFromRowStochVec(*vars.inequality_duals, row)};
 }

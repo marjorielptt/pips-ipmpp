@@ -286,13 +286,23 @@ private:
    template<size_t I>
    [[nodiscard]] tuple_of<I, COL_INDEX> get_col_index_values(size_t reduction_index) const;
 
+   /** Return primal value of column. */
    static double& get_primal(DistributedVariables& vars, const COL_INDEX& col);
+
+   /** Return references to lower and upper column slacks (v and w in old pips notation). */
    static std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> get_primal_slacks(DistributedVariables& vars, const COL_INDEX& col);
+
+   /** Return references to lower and upper variable bound duals (gamma and phi in old pips notation). */
    static std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> get_varbound_duals(DistributedVariables& vars, const COL_INDEX& col);
 
-   static double& get_constraint_dual(DistributedVariables& vars, const ROW_INDEX& row);
+   /** Return reference to equality constraint dual (y in old pips notation). */
+   static double& get_equality_dual(DistributedVariables& vars, const ROW_INDEX& row);
+
+   /** Return references to lower and upper inequality constraint slack as well as constaint value (Cx) (t, u, and s in old pips notation). */
    static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_slacks(DistributedVariables& vars, const ROW_INDEX& row);
-   static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_duals(DistributedVariables& vars, const ROW_INDEX& row);
+
+   /** Return references to inequality constraint duals; returns lower bound dual, upper bound dual and lower - upper dual (lambda, pi and z = lambda - pi in old pips notation). */
+   static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_duals(DistributedVariables& vars, const ROW_INDEX& row);
 };
 
 
