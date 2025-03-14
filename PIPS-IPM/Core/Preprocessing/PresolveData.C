@@ -939,16 +939,20 @@ long PresolveData::reset_implied_variable_bounds(int node) {
       }
 
       const auto n_bounds_reset = reset_variable_bounds(col_INDEX, lower_bound_implied, upper_bound_implied);
+      assert(n_bounds_reset == static_cast<size_t>(lower_bound_implied + upper_bound_implied));
       reset_bounds_total += n_bounds_reset;
 
-      assert(n_bounds_reset == static_cast<size_t>(lower_bound_implied + upper_bound_implied));
-
-      const auto [new_lower_bound, new_upper_bound] = get_bounds(col_INDEX);
       if (lower_bound_implied)
-         postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound, new_lower_bound);
+      {
+         assert(presol_get_column_lb(col_INDEX) == INF_NEG);
+         postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound);
+      }
 
       if (upper_bound_implied)
-         postsolver->notifyColBoundRemoved(col_INDEX, true, old_upper_bound, new_upper_bound);
+      {
+         assert(presol_get_column_ub(col_INDEX) == INF_POS);
+         postsolver->notifyColBoundRemoved(col_INDEX, true, old_upper_bound);
+      }
    }
 
    /* back hack? TODO */

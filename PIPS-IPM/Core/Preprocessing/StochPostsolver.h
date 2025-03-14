@@ -49,7 +49,7 @@ public:
    void notifyRowModified(const ROW_INDEX& row);
    void notifyColModified(const COL_INDEX& col);
 
-   void notifyColBoundRemoved(const COL_INDEX& col, bool upper_bound, double bound_old, double bound_new);
+   void notifyColBoundRemoved(const COL_INDEX& col, double bound_old, bool is_upper_bound);
    void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);

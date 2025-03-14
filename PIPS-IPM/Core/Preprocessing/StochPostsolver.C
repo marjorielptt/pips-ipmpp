@@ -406,17 +406,14 @@ void StochPostsolver::notifyTransformedInequalitiesIntoEqualties() {
    transformed_inequalities_to_equalities = true;
 }
 
-void StochPostsolver::notifyColBoundRemoved(const COL_INDEX& col, bool upper_bound, double bound_old, double bound_new) {
+void StochPostsolver::notifyColBoundRemoved(const COL_INDEX& col, double bound_old, bool is_upper_bound) {
    assert(!col.is_empty());
 
    reductions.push_back(COLUMN_BOUND_REMOVED);
 
    col_indices.push_back(col);
-
    float_values.push_back(bound_old);
-   float_values.push_back(bound_new);
-
-   int_values.push_back(upper_bound);
+   int_values.push_back(is_upper_bound);
 
    finishNotify();
 }
@@ -868,12 +865,14 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
       return PRESOLVE_FAIL;
 }
 
-/* Reintroduces a column bound. This operation is used to postsolve the lifting of implied column bounds at the end of presolve. */
+/** Reintroduces a column bound implied by the problem indirectly.
+ *
+ * Adding a column bound forces the computation of the column's slacks and setting its dual to zero.
+ */
 bool StochPostsolver::postsolve_reset_column_bound(DistributedVariables& original_vars, int reduction_idx) const {
    assert(reductions.at(reduction_idx) == COLUMN_BOUND_REMOVED);
 
-   const auto [old_bound, new_bound] = get_double_values<2>(reduction_idx);
-   (void) old_bound; (void) (new_bound);
+   const auto [old_bound] = get_double_values<1>(reduction_idx);
    const auto [col] = get_col_index_values<1>(reduction_idx);
    const auto [upper_bound] = get_int_values<1>(reduction_idx);
 
@@ -883,18 +882,12 @@ bool StochPostsolver::postsolve_reset_column_bound(DistributedVariables& origina
 
    if (upper_bound) {
       assert(PIPSisLTFeas(primal, old_bound));
-      const double complementarity_gap_before = dual_lower * slack_lower;
       slack_lower.get() = old_bound - primal;
-
-      assert(slack_lower != 0.0);
-      dual_lower.get() = complementarity_gap_before / slack_lower;
+      dual_lower.get() = 0.0;
    } else {
       assert(PIPSisLTFeas(old_bound, primal));
-      const double complementarity_gap_before = dual_upper * slack_upper;
       slack_upper.get() = primal - old_bound;
-
-      assert(slack_upper != 0.0);
-      dual_upper.get() = complementarity_gap_before / slack_upper;
+      dual_upper.get() = 0.0;
    }
 
    return true;
