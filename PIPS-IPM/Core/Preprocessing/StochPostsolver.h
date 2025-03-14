@@ -224,7 +224,7 @@ private:
    void finishNotify();
 
    /// postsolve operations
-   bool postsolveResetColumnBound(DistributedVariables& original_vars, int reduction_idx) const;
+   bool postsolve_reset_column_bound(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx);

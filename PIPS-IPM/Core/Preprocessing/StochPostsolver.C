@@ -745,7 +745,7 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
             break;
          }
          case COLUMN_BOUND_REMOVED: {
-            const bool success = postsolveResetColumnBound(stoch_original_sol, i);
+            const bool success = postsolve_reset_column_bound(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -868,7 +868,8 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
       return PRESOLVE_FAIL;
 }
 
-bool StochPostsolver::postsolveResetColumnBound(DistributedVariables& original_vars, int reduction_idx) const {
+/* Reintroduces a column bound. This operation is used to postsolve the lifting of implied column bounds at the end of presolve. */
+bool StochPostsolver::postsolve_reset_column_bound(DistributedVariables& original_vars, int reduction_idx) const {
    assert(reductions.at(reduction_idx) == COLUMN_BOUND_REMOVED);
 
    const auto [old_bound, new_bound] = get_double_values<2>(reduction_idx);
