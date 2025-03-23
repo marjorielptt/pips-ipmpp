@@ -102,18 +102,26 @@ bool StochPresolverModelCleanup::applyPresolving() {
 
 /** Remove redundant/forcing rows. Compares the minimal and maximal row activity with the row bounds (lhs and rhs).
  * If a row is found to be redundant, it is removed, if it is forcing, fix all columns in the row to their respective bounds.
+ *
+ * As forcing rows potentially fix linking variables we need to be a bit more careful. In postsolve, unfixing the linking variable
+ * will transfer its dual to the forcing row. If two processes find a forcing row which fixes the same linking column, only one of these
+ * processes should do the postsolve operation.
+ *
+ * We first collect all forcing rows and the linking variables within. We then communicate the to be fixed column among all processes.
+ * The process with the lowest rank will be the one fixing and postsolving the column.
+ *
  * If infeasiblity is detected, then abort.
  */
 int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type) {
    int nRemovedRows = 0;
 
-   // root:
+   /* root: */
    int nRemovedRowsRoot = removeRedundantAndForcingRows(system_type, -1);
 
    if (my_rank == 0)
       nRemovedRows += nRemovedRowsRoot;
 
-   // children:
+   /* children: */
    for (int node = 0; node < nChildren; node++)
    {
       if (!presolve_data.nodeIsDummy(node))
