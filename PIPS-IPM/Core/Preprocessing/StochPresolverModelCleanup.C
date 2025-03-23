@@ -100,7 +100,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
       return false;
 }
 
-/** Remove redundant/forcing rows. Compares the minimal and maximal row activit with the row bounds (lhs and rhs).
+/** Remove redundant/forcing rows. Compares the minimal and maximal row activity with the row bounds (lhs and rhs).
  * If a row is found to be redundant, it is removed, if it is forcing, fix all columns in the row to their respective bounds.
  * If infeasiblity is detected, then abort.
  */
