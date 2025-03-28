@@ -74,7 +74,7 @@ fi
 cd run_$gams_file
 gams ../$gams_file --METHOD=PIPS > /dev/null
 
-$DIR/../../../../build_pips/gmschk -T -X $nblocks $gams_file.gdx > /dev/null
+$DIR/../../../../build/gmschk -T -X $nblocks $gams_file.gdx
 
 if [ "${stepLp,,}" = "true" ]; then
   stepLp="stepLp"
@@ -105,4 +105,4 @@ if [ "${memcheck,,}" = "true" ]; then
 else
   memcheck=""
 fi
-mpirun -np $np $memcheck $debug $DIR/../../../../build_pips/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out
+mpirun -np $np $memcheck $debug $DIR/../../../../build/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out
