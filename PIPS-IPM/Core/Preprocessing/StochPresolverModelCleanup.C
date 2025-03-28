@@ -68,6 +68,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceAndApplyLinkingRowActivities();
+   presolve_data.allreduceLinkingVarBounds();
 
    if (distributed)
       PIPS_MPIsumArrayInPlace(counts, MPI_COMM_WORLD);

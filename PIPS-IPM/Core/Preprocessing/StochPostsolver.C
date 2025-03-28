@@ -529,16 +529,6 @@ void StochPostsolver::notifyRedundantSide(const ROW_INDEX& row, bool is_upper_si
    finishNotify();
 }
 
-void StochPostsolver::notifySetRowDualZero(const ROW_INDEX& row)
-{
-   assert(!row.is_empty());
-   assert(was_removed(row));
-
-   reductions.push_back(SET_ROW_DUAL_ZERO);
-   row_indices.push_back(row);
-   finishNotify();
-}
-
 void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs,
    const DistributedMatrix& matrix_row) {
    assert(!row.is_empty());
@@ -768,11 +758,6 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
             postsolve_success = postsolve_success && success;
             break;
          }
-         case SET_ROW_DUAL_ZERO : {
-            const bool success = postsolveSetRowDualZero(stoch_original_sol, i);
-            postsolve_success = postsolve_success && success;
-            break;
-         }
          case REDUNDANT_ROW: {
             const bool success = postsolveRedundantRow(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
@@ -961,29 +946,6 @@ bool StochPostsolver::postsolveRedundantSide(DistributedVariables& original_vars
    return true;
 }
 
-bool StochPostsolver::postsolveSetRowDualZero(DistributedVariables& original_vars, int reduction_idx) const {
-   assert(reductions.at(reduction_idx) == SET_ROW_DUAL_ZERO);
-   const auto [row] = get_row_index_values<1>(reduction_idx);
-
-   assert(!row.is_empty());
-   assert(was_removed(row));
-
-   if (row.is_equality())
-   {
-      getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = 0.0;
-   }
-   else
-   {
-      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row) = 0.0;
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row) = 0.0;
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = 0.0;
-
-      getSimpleVecFromRowStochVec(*original_vars.slacks, row) = 0.0;
-   }
-
-   return true;
-}
-
 /** Postsolve a redundant row.
  * Set its dual zero and compute the slacks.
  * For linking rows:
@@ -1070,7 +1032,9 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
 
 /** Postsolve a forcing row.
  *
- * All columns in the row are, depending on the forcing direction and their coefficient, either at their upper or at their lower bound.
+ * When reintroducing a forcing row, we are lifting bound restrictions on columns with potentially non-zero dual values.
+ * The forcing row needs to compensate for this. All columns in the row are, depending on the forcing direction and their coefficient, either at their upper or at their lower bound, so the
+ * column bound duals are zero.
  * We also know that the given forcing row is tight. Thus, we increase its dual so much, that every column
  * it contains has a zero dual value in its non-tight column direction.
  */
@@ -1094,7 +1058,13 @@ bool StochPostsolver::postsolveForcingRow(DistributedVariables& original_vars, i
 
    double row_dual = row_storage.get_forcing_row_dual(stored_row, gamma, phi, towards_max_activity);
 
-   row_storage.axpyAtRowPosNeg(1.0, &phi, nullptr, &gamma, nullptr, row_dual, stored_row);
+   if (row.node() == -1)
+      row_storage.axpyAtRowPosNeg(1.0, &phi, nullptr, &gamma, nullptr, row_dual, stored_row);
+   else
+   {
+      row_storage.axpyAtRowPosNeg(1.0, &phi, &(*phi_changes), &gamma, &(*gamma_changes), row_dual, stored_row);
+      outdated_linking_vars = true;
+   }
 
    /* primal values */
    auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
@@ -1330,7 +1300,7 @@ bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, 
    markColumnAdded(col);
 
    /* set x value */
-   getSimpleVecFromColStochVec(*original_vars.primals, col) = value;
+   get_primal(original_vars, col) = value;
 
    /* set slacks for x' bounds */
    getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col) = (old_lb == INF_NEG) ? 0.0 : value - old_lb;
