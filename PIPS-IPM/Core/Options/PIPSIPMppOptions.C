@@ -54,11 +54,11 @@ std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver) {
 
 namespace pipsipmpp_options {
    const std::vector<SolverType> solvers_available{
-#ifdef WITH_PARDISO
-         SolverType::SOLVER_PARDISO,
-#endif
 #ifdef WITH_MA57
          SolverType::SOLVER_MA57,
+#endif
+#ifdef WITH_PARDISO
+         SolverType::SOLVER_PARDISO,
 #endif
 #ifdef WITH_MKL_PARDISO
          SolverType::SOLVER_MKL_PARDISO,
