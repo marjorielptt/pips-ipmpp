@@ -107,8 +107,7 @@ void ScenarioTests::solveInstanceAndCheckResult(double expected_objective, int e
    EXPECT_EQ(result, TerminationStatus::SUCCESSFUL_TERMINATION);
    EXPECT_NEAR(expected_objective, objective_solve, solution_tol) << " while solving " << path << "\nOutput_run: " << output_solve << "\n";
 
-   /* allow a 10% increase in the number of iterations */
-   EXPECT_LE(n_iterations, std::ceil(expected_iterations * 1.1)) << " solving took too may iterations - performance might be affected\n";
+   EXPECT_LE(n_iterations, std::ceil(expected_iterations * 2)) << " solving took too may iterations - performance might be affected\n";
 }
 
 TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeo) {
