@@ -1,4 +1,3 @@
-* if you wanna use this example please hack in useLinkStructure = true; in sData.C
 Set i rows    / i1*i14 /
 * subset of linking rows
     linkRows(i) / i13, i14 /
@@ -51,13 +50,11 @@ i14  1
 Variables          x(j) / j1.lo -4, j1.up 1, j2.lo -5, j2.up -2, j3.lo -2, j3.up 10 /
 Variable           z      objective variable
 Equations          e(i)   equality equations
-*                   ge(i)  greater than inequality equations
                    le(i)  less than inequality equations
                    defobj objective function;
 
 defobj.. z =e= sum(j, g(j)*x(j));
 e(i)..   sum(j, A(i,j)*x(j)) =e= bA(i);
-*ge(i)..  sum(j, C(i,j)*x(j)) =g= clow(i);
 le(i)..  sum(j, C(i,j)*x(j)) =l= cupp(i);
 
 Model m /all/ ;
@@ -89,20 +86,6 @@ $ifthen %METHOD%==PIPS
   e.stage('i12') = 4;
   e.stage('i13') = 5;
   e.stage('i14') = 5;
-*  ge.stage('i1') = 1;
-*  ge.stage('i2') = 1;
-*  ge.stage('i3') = 1;
-*  ge.stage('i4') = 2;
-*  ge.stage('i5') = 2;
-*  ge.stage('i6') = 2;
-*  ge.stage('i7') = 3;
-*  ge.stage('i8') = 3;
-*  ge.stage('i9') = 3;
-*  ge.stage('i10') = 4;
-*  ge.stage('i11') = 4;
-*  ge.stage('i12') = 4;
-*  ge.stage('i13') = 5;
-*  ge.stage('i14') = 5;
   le.stage('i1') = 1;
   le.stage('i2') = 1;
   le.stage('i3') = 1;

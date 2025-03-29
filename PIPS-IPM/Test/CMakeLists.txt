@@ -17,8 +17,8 @@ target_link_libraries(customMain MPI::MPI_CXX gtest gmock)
 macro(package_add_test TESTNAME)
     # create an exectuable in which the tests will be stored
     add_executable(${TESTNAME} ${ARGN})
-    # link the Google test infrastructure, mocking library, and a default main fuction to
-    # the test executable.  Remove g_test_main if writing your own main function.
+    # link the Google test infrastructure, mocking library, and a default main function to
+    # the test executable. Remove g_test_main if writing your own main function.
     target_link_libraries(${TESTNAME}
             PRIVATE gmspips_read_write
             PRIVATE pips-ipmpp

@@ -1,4 +1,3 @@
-* if you wanna use this example please hack in useLinkStructure = true; in sData.C
 Set i rows    / i1*i14 /
 * subset of linking rows
     linkRows(i) / i13, i14 /
@@ -57,7 +56,6 @@ Equations          e(i)   equality equations
 
 defobj.. z =e= sum(j, g(j)*x(j));
 e(i)..   sum(j, A(i,j)*x(j)) =e= bA(i);
-*ge(i)..  sum(j, C(i,j)*x(j)) =g= clow(i);
 le(i)..  sum(j, C(i,j)*x(j)) =l= cupp(i);
 
 Model m /all/ ;
