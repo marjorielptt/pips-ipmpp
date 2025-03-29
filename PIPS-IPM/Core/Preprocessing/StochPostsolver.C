@@ -2375,8 +2375,14 @@ bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars)
          linking_w[i] += (*w_changes)[i];
          linking_gamma[i] += (*gamma_changes)[i];
          linking_phi[i] += (*phi_changes)[i];
-
          printf("%g %g\n", linking_gamma[i], linking_phi[i]);
+      }
+
+      if (linking_gamma[i] > 0.0 && linking_phi[i] > 0.0)
+      {
+         const auto min_dual = std::min(linking_gamma[i], linking_phi[i]);
+         linking_gamma[i] -= min_dual;
+         linking_phi[i] -= min_dual;
       }
    }
 
