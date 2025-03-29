@@ -877,13 +877,14 @@ double SparseMatrix::localRowTimesVec(const DenseVector<double>& vec, int row) c
    return mStorageDynamic->rowTimesVec(vec.elements(), vec.length(), row);
 }
 
-double SparseMatrix::get_forcing_row_dual(int row, const DenseVector<double>& duals_lower_bound, const DenseVector<double>& duals_upper_bound, bool towards_max_activity) const
+double SparseMatrix::get_forcing_row_dual(int row, const DenseVector<double>& duals_lower_bound, const DenseVector<double>* duals_lower_chgs, const DenseVector<double>& duals_upper_bound, const DenseVector<double>* duals_upper_chgs, bool towards_max_activity) const
 {
    assert(hasDynamicStorage());
    assert(duals_lower_bound.length() == duals_upper_bound.length());
    assert(mStorageDynamic->n_columns() == duals_lower_bound.length());
+   assert_iff(duals_lower_chgs == nullptr, duals_upper_chgs == nullptr);
 
-   return mStorageDynamic->get_forcing_row_dual(row, duals_lower_bound.elements(), duals_upper_bound.elements(), towards_max_activity);
+   return mStorageDynamic->get_forcing_row_dual(row, duals_lower_bound.elements(), duals_lower_chgs ? duals_lower_chgs->elements() : nullptr, duals_upper_bound.elements(), duals_upper_chgs ? duals_upper_chgs->elements() : nullptr, towards_max_activity);
 }
 
 void SparseMatrix::removeRow(int row) {

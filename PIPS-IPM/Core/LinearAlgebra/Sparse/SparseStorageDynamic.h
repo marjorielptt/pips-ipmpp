@@ -115,7 +115,7 @@ public:
    double rowTimesVec(const double* vec, int length, int row) const;
    void axpyWithRowAt(double alpha, double* y, int length, int row) const;
    void axpyWithRowAtPosNeg(double alpha, double* y_pos, double* y_neg, int length, int row) const;
-   double get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_upper_bound, bool towards_max_activity) const;
+   double get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_lower_chgs, double* duals_upper_bound, double* duals_upper_chgs, bool towards_max_activity) const;
 
    void scaleRow(int row, double factor);
 

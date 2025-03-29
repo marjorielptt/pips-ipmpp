@@ -237,6 +237,11 @@ void StochPostsolver::putBoundTighteningLinkingRowSyncEvent() {
    finishNotify();
 }
 
+void StochPostsolver::notify_reduce_linking_vars() {
+   reductions.push_back(REDUCE_LINKING_VARS);
+   finishNotify();
+}
+
 void StochPostsolver::putLinkingVarsSyncEvent() {
    reductions.push_back(LINKING_VARS_SYNC_EVENT);
    finishNotify();
@@ -843,6 +848,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
             postsolve_success = postsolve_success && success;
             break;
          }
+         case REDUCE_LINKING_VARS: {
+            const bool success = reduce_linking_vars(stoch_original_sol);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
          case STORE_BOUND_TIGHTENING_LINKING_ROWS: {
             break;
          }
@@ -1056,7 +1066,9 @@ bool StochPostsolver::postsolveForcingRow(DistributedVariables& original_vars, i
    auto& gamma = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
    auto& phi = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
 
-   double row_dual = row_storage.get_forcing_row_dual(stored_row, gamma, phi, towards_max_activity);
+   double row_dual = row_storage.get_forcing_row_dual(stored_row, gamma, &(*gamma_changes), phi, &(*phi_changes), towards_max_activity);
+
+   std::cout << "Dual : " << row_dual << std::endl;
 
    if (row.node() == -1)
       row_storage.axpyAtRowPosNeg(1.0, &phi, nullptr, &gamma, nullptr, row_dual, stored_row);
@@ -2306,6 +2318,17 @@ StochPostsolver::postsolveParallelRowsBoundsTightened(DistributedVariables& orig
    return true;
 }
 
+bool StochPostsolver::reduce_linking_vars(DistributedVariables& original_vars)
+{
+   auto& linking_gamma = dynamic_cast<DenseVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual).first);
+   auto& linking_phi = dynamic_cast<DenseVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual).first);
+
+   PIPS_MPImaxArrayInPlace(linking_gamma.elements(), linking_gamma.length());
+   PIPS_MPImaxArrayInPlace(linking_phi.elements(), linking_phi.length());
+
+   return true;
+}
+
 /* sync linking variables - either the variables are not set everywhere or on some procs they are set to something non-zero while on others they are zero */
 bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars) {
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primals).isRootNodeInSync());
@@ -2352,6 +2375,8 @@ bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars)
          linking_w[i] += (*w_changes)[i];
          linking_gamma[i] += (*gamma_changes)[i];
          linking_phi[i] += (*phi_changes)[i];
+
+         printf("%g %g\n", linking_gamma[i], linking_phi[i]);
       }
    }
 
@@ -3126,7 +3151,7 @@ tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) c
    assert(reduction_index + 1 < start_idx_float_values.size());
 
    const size_t first_float_val = start_idx_float_values[reduction_index];
-   assert(start_idx_float_values[reduction_index + 1] == I + first_float_val);
+   assert(start_idx_float_values[reduction_index + 1] >= I + first_float_val);
 
    auto it = float_values.cbegin();
    std::advance(it, first_float_val);
@@ -3139,7 +3164,7 @@ tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_int_values.size());
 
    const size_t first_int_val = start_idx_int_values[reduction_index];
-   assert(start_idx_int_values[reduction_index + 1] == I + first_int_val);
+   assert(start_idx_int_values[reduction_index + 1] >= I + first_int_val);
 
    auto it = int_values.begin();
    std::advance(it, first_int_val);
@@ -3147,12 +3172,26 @@ tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
    return create_tuple<int, I>(it);
 }
 
+std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t n_values, size_t offset) const
+{
+   assert(reduction_index + 1 < start_idx_int_values.size());
+   const size_t first_int_val = start_idx_int_values[reduction_index] + offset;
+
+   assert(start_idx_int_values[reduction_index + 1] >= n_values);
+
+   std::vector<int> values;
+   values.reserve(n_values);
+
+   values.insert(values.begin(), int_values.begin() + first_int_val, int_values.begin() + first_int_val + n_values);
+   return values;
+}
+
 template<size_t I>
 tuple_of<I, ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_row_indices.size());
 
    const size_t first_row_index = start_idx_row_indices[reduction_index];
-   assert(start_idx_row_indices[reduction_index + 1] == I + first_row_index);
+   assert(start_idx_row_indices[reduction_index + 1] >= I + first_row_index);
 
    auto it = row_indices.begin();
    std::advance(it, first_row_index);
@@ -3165,7 +3204,7 @@ tuple_of<I, COL_INDEX> StochPostsolver::get_col_index_values(size_t reduction_in
    assert(reduction_index + 1 < start_idx_col_indices.size());
 
    const size_t first_col_index = start_idx_col_indices[reduction_index];
-   assert(start_idx_col_indices[reduction_index + 1] == I + first_col_index);
+   assert(start_idx_col_indices[reduction_index + 1] >= I + first_col_index);
 
    auto it = col_indices.begin();
    std::advance(it, first_col_index);

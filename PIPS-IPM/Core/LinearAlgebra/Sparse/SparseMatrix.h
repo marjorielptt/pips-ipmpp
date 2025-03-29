@@ -248,7 +248,7 @@ public:
    double localRowTimesVec(const DenseVector<double>& vec, int row) const;
    void axpyWithRowAt(double alpha, DenseVector<double>& y, int row) const;
    void axpyWithRowAtPosNeg(double alpha, DenseVector<double>& y_pos, DenseVector<double>& y_neg, int row) const;
-   double get_forcing_row_dual(int row, const DenseVector<double>& duals_lower_bound, const DenseVector<double>& duals_upper_bound, bool towards_max_activity) const;
+   double get_forcing_row_dual(int row, const DenseVector<double>& duals_lower_bound, const DenseVector<double>* duals_lower_chgs, const DenseVector<double>& duals_upper_bound, const DenseVector<double>* duals_upper_chgs, bool towards_max_activity) const;
 
    void removeRow(int row);
    void removeCol(int col);

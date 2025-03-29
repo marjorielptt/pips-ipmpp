@@ -30,7 +30,7 @@ public:
    double getRowCoefficientAtColumn(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /* Compte */
-   double get_forcing_row_dual(const ROW_INDEX& row, const DistributedVector<double>& duals_lower_bound, const DistributedVector<double>& duals_upper_bound, bool towards_max_activity) const;
+   double get_forcing_row_dual(const ROW_INDEX& row, const DistributedVector<double>& duals_lower_bound, const DenseVector<double>* duals_lower_chgs, const DistributedVector<double>& duals_upper_bound, const DenseVector<double>* duals_upper_chgs, bool towards_max_activity) const;
 
    // todo : deleteRowFromStorage
 private:

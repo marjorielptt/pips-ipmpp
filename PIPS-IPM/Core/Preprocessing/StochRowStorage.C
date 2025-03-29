@@ -92,7 +92,7 @@ double StochRowStorage::getRowCoefficientAtColumn(const ROW_INDEX& row, const CO
    return 0.0;
 }
 
-double StochRowStorage::get_forcing_row_dual(const ROW_INDEX& row, const DistributedVector<double>& duals_lower_bound, const DistributedVector<double>& duals_upper_bound, bool towards_max_activity) const
+double StochRowStorage::get_forcing_row_dual(const ROW_INDEX& row, const DistributedVector<double>& duals_lower_bound, const DenseVector<double>* duals_lower_chgs, const DistributedVector<double>& duals_upper_bound, const DenseVector<double>* duals_upper_chgs, bool towards_max_activity) const
 {
    assert(!row.is_empty());
    double res{0.0};
@@ -101,7 +101,7 @@ double StochRowStorage::get_forcing_row_dual(const ROW_INDEX& row, const Distrib
    {
       assert(PIPS_MPIisValueEqual(row.node()));
 
-      res = row_storage->get_forcing_row_dual(row.node(), row.index(), row.is_linking_row(), duals_lower_bound, duals_upper_bound, towards_max_activity);
+      res = row_storage->get_forcing_row_dual(row.node(), row.index(), row.is_linking_row(), duals_lower_bound, duals_lower_chgs, duals_upper_bound, duals_upper_chgs, towards_max_activity);
 
       if (towards_max_activity)
          PIPS_MPIgetMaxInPlace(res);
@@ -109,7 +109,7 @@ double StochRowStorage::get_forcing_row_dual(const ROW_INDEX& row, const Distrib
          PIPS_MPIgetMinInPlace(res);
    }
    else
-      res = row_storage->get_forcing_row_dual(row.node(), row.index(), row.is_linking_row(), duals_lower_bound, duals_upper_bound, towards_max_activity);
+      res = row_storage->get_forcing_row_dual(row.node(), row.index(), row.is_linking_row(), duals_lower_bound, duals_lower_chgs, duals_upper_bound, duals_upper_chgs, towards_max_activity);
 
    return res;
 }

@@ -943,11 +943,12 @@ void SparseStorageDynamic::axpyWithRowAtPosNeg(double alpha, double* y_pos, doub
    }
 }
 
-double SparseStorageDynamic::get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_upper_bound, bool towards_max_activity) const
+double SparseStorageDynamic::get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_lower_chgs, double* duals_upper_bound, double* duals_upper_chgs, bool towards_max_activity) const
 {
    assert(0 <= row && row < m);
    assert(duals_lower_bound);
    assert(duals_upper_bound);
+   assert_iff(duals_lower_chgs, duals_upper_chgs);
 
    double res{0.0};
 
@@ -960,7 +961,10 @@ double SparseStorageDynamic::get_forcing_row_dual(int row, double* duals_lower_b
       {
          /* if we fixed towards the max activity of the row, then columns with positive coefficients get their lower bound un-fixed, columns with
           * negative coefficients their upper bound */
-         const double dual = coef > 0.0 ? duals_lower_bound[jCol] : -duals_upper_bound[jCol];
+         double dual = coef > 0.0 ? duals_lower_bound[jCol] : -duals_upper_bound[jCol];
+
+         if (duals_lower_chgs)
+            dual += (coef > 0.0 ? duals_lower_chgs[jCol] : -duals_upper_chgs[jCol]);
 
          if (!PIPSisZero(dual))
          {
@@ -971,7 +975,10 @@ double SparseStorageDynamic::get_forcing_row_dual(int row, double* duals_lower_b
       {
          /* if we fixed towards the min activity of the row, then columns with positive coefficients get their upper bound un-fixed, columns with
           * negative coefficients their lower bound */
-         const double dual = coef > 0.0 ? -duals_upper_bound[jCol] : duals_lower_bound[jCol];
+         double dual = coef > 0.0 ? -duals_upper_bound[jCol] : duals_lower_bound[jCol];
+
+         if (duals_upper_chgs)
+            dual += (coef > 0.0 ? -duals_upper_chgs[jCol] : duals_lower_chgs[jCol]);
 
          if (!PIPSisZero(dual))
          {
@@ -1069,4 +1076,3 @@ SparseStorageDynamic::~SparseStorageDynamic() {
 
    SparseStorageDynamic::instances--;
 }
-

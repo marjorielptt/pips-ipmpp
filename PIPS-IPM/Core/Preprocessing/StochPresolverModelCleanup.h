@@ -30,10 +30,11 @@ private:
    int removed_entries_total;
    int fixed_empty_cols_total;
    int removed_rows_total;
-
-   int removeRedundantAndForcingRows(SystemType system_type);
-   int removeRedundantAndForcingRows(SystemType system_type, int node);
-   int removeRedundantAndForcingRows(SystemType system_type, int node, bool linking);
+   bool is_row_marked(const SparseStorageDynamic* mat, int row, const std::vector<int>& marker);
+   void mark_linking_variables_in_forcing_rows(SystemType system_type, std::vector<int>& linking_vars_forcing_rows);
+   void mark_linking_variables_in_forcing_rows(SystemType system_type, int node, std::vector<int>& linking_vars_forcing_rows);
+   int removeRedundantAndForcingRows(SystemType system_type, const std::vector<int>& linking_vars_forcing_rows);
+   int removeRedundantAndForcingRows(SystemType system_type, int node, bool linking, const std::vector<int>& linking_vars_forcing_rows);
    int removeTinyEntriesFromSystem(SystemType system_type);
    int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
    int fixEmptyColumns();

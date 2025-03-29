@@ -59,6 +59,7 @@ public:
    void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
 
+   void notify_reduce_linking_vars();
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
    void putLinkingRowEqSyncEvent();
@@ -149,6 +150,7 @@ private:
       COLUMN_BOUND_REMOVED = 20,
       FORCING_ROW = 21,
       COLUMN_BOUND_CHANGED = 22,
+      REDUCE_LINKING_VARS = 23,
    };
 
    const unsigned int n_rows_original;
@@ -241,6 +243,7 @@ private:
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveForcingRow(DistributedVariables& original_vars, int reduction_idx);
 
+   bool reduce_linking_vars(DistributedVariables& original_vars);
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);
    bool syncIneqLinkingRowChanges(DistributedVariables& original_vars);
@@ -279,6 +282,8 @@ private:
 
    template<size_t I>
    [[nodiscard]] tuple_of<I, int> get_int_values(size_t reduction_index) const;
+
+   [[nodiscard]] std::vector<int> get_int_values(size_t reduction_index, size_t n_values, size_t offset) const;
 
    template<size_t I>
    [[nodiscard]] tuple_of<I, ROW_INDEX> get_row_index_values(size_t reduction_index) const;
