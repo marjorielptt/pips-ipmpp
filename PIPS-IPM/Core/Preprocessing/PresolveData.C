@@ -1834,6 +1834,11 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
    removeRow(row);
 }
 
+void PresolveData::startParallelColumnPresolve() {
+   if (postsolver)
+      postsolver->putLinkingVarsSyncEvent();
+}
+
 void PresolveData::startSingletonColumnPresolve() {
    if (postsolver) {
       postsolver->putLinkingVarsSyncEvent();

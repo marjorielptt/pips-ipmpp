@@ -1,127 +1,187 @@
 /*
- * StochPresolverParallelRows.h
+ * StochPresolverParallelColumns.h
  *
  *  Created on: 02.05.2018
  *      Author: bzfuslus
  */
 
-#ifndef PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELROWS_H_
-#define PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELROWS_H_
+#ifndef PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_
+#define PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_
 
 #include "Hashing.h"
 #include "StochPresolverBase.h"
 
+#include <algorithm>
 #include <functional>
 #include <unordered_set>
 
-namespace rowlib {
-   struct rowData {
+namespace collib {
+   struct colData {
       const int id;
       int supportid;
-      const int offset_nA;
-      const int lengthA;
-      const int* const colIndicesA;
-      const double* const entriesA;
+      const int offset_nB;
+      const double costcoeff;
       const int lengthB;
-      const int* const colIndicesB;
+      const int* const rowIndicesB;
       const double* const entriesB;
+      const int lengthBl;
+      const int* const rowIndicesBl;
+      const double* const entriesBl;
+      const int lengthD;
+      const int* const rowIndicesD;
+      const double* const entriesD;
+      const int lengthDl;
+      const int* const rowIndicesDl;
+      const double* const entriesDl;
 
-      rowData(int id, int offset_nA, int lengthA, const int* const colIndicesA,
-            const double* const entriesA, const int lengthB, const int* const colIndicesB,
-            const double* const entriesB)
+      colData(int id, int offset_nB, double costcoeff, int lengthB, const int* const rowIndicesB,
+            const double* const entriesB, const int lengthBl, const int* const rowIndicesBl,
+            const double* const entriesBl, int lengthD, const int* const rowIndicesD,
+            const double* const entriesD, const int lengthDl, const int* const rowIndicesDl,
+            const double* const entriesDl)
          :  id(id),
             supportid(id),
-            offset_nA(offset_nA),
-            lengthA(lengthA),
-            colIndicesA(colIndicesA),
-            entriesA(entriesA),
+            offset_nB(offset_nB),
+            costcoeff(costcoeff),
             lengthB(lengthB),
-            colIndicesB(colIndicesB),
-            entriesB(entriesB)
+            rowIndicesB(rowIndicesB),
+            entriesB(entriesB),
+            lengthBl(lengthBl),
+            rowIndicesBl(rowIndicesBl),
+            entriesBl(entriesBl),
+            lengthD(lengthD),
+            rowIndicesD(rowIndicesD),
+            entriesD(entriesD),
+            lengthDl(lengthDl),
+            rowIndicesDl(rowIndicesDl),
+            entriesDl(entriesDl)
       {
       }
 
-      friend std::ostream& operator<<(std::ostream& out, const rowData& row) {
-         out << "ID: " << row.id << ",offset_nA: " << row.offset_nA << ", A_col[";
-         for (int i = 0; i < row.lengthA; ++i) {
+      friend std::ostream& operator<<(std::ostream& out, const colData& col) {
+         out << "ID: " << col.id << ",offset_nB: " << col.offset_nB << ", B_row[";
+         for (int i = 0; i < col.lengthB; ++i) {
             if (i != 0)
                out << ",";
-            out << row.colIndicesA[i];
+            out << col.rowIndicesB[i];
          }
-         out << "], B_col[";
-         for (int i = 0; i < row.lengthB; ++i) {
+         out << "], Bl_row[";
+         for (int i = 0; i < col.lengthBl; ++i) {
             if (i != 0)
                out << ",";
-            out << row.colIndicesB[i];
+            out << col.rowIndicesBl[i];
+         }
+         out << "], D_row[";
+         for (int i = 0; i < col.lengthD; ++i) {
+            if (i != 0)
+               out << ",";
+            out << col.rowIndicesD[i];
+         }
+         out << "], Dl_row[";
+         for (int i = 0; i < col.lengthDl; ++i) {
+            if (i != 0)
+               out << ",";
+            out << col.rowIndicesDl[i];
          }
          out << "]";
          return out;
       }
 
       size_t hash_value() const {
-         HashUtils hash(lengthA + lengthB);
-         for (int i = 0; i < lengthA; i++) {
-            hash.combine(colIndicesA[i]);
+         HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
+         for (int i = 0; i < lengthB; i++) {
+            hash.combine(rowIndicesB[i]);
          }
-         for(int i = 0; i < lengthB; i++) {
-            hash.combine(colIndicesB[i] + offset_nA);
+         for(int i = 0; i < lengthBl; i++) {
+            hash.combine(rowIndicesBl[i] + offset_nB);
+         }
+         for (int i = 0; i < lengthD; i++) {
+            hash.combine(rowIndicesD[i] + 2*offset_nB);
+         }
+         for(int i = 0; i < lengthDl; i++) {
+            hash.combine(rowIndicesDl[i] + 3*offset_nB);
          }
 
          return hash.getHash();
       }
 
       size_t coeff_hash_value() const {
-         HashUtils hash(lengthA + lengthB);
+         HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
 
-         for (int i = 0; i < lengthA; i++) {
-            hash.combine(entriesA[i]);
-         }
-         for(int i = 0; i < lengthB; i++) {
+         for (int i = 0; i < lengthB; i++) {
             hash.combine(entriesB[i]);
          }
+         for(int i = 0; i < lengthBl; i++) {
+            hash.combine(entriesBl[i]);
+         }
+         for (int i = 0; i < lengthD; i++) {
+            hash.combine(entriesD[i]);
+         }
+         for(int i = 0; i < lengthDl; i++) {
+            hash.combine(entriesDl[i]);
+         }
+         hash.combine(costcoeff);
 
          return hash.getHash();
       }
 
-      /* the comparison operator is used to determine if two rows have the same column indices */
-      bool operator==(rowData const& other) const {
-         if (lengthA != other.lengthA)
-            return false;
-
+      /* the comparison operator is used to determine if two cols have the same row indices */
+      bool operator==(colData const& other) const {
          if (lengthB != other.lengthB)
             return false;
 
-         if (memcmp(static_cast<const void*>(colIndicesA),
-               static_cast<const void*>(other.colIndicesA),
-               lengthA * sizeof(int)))
+         if (lengthBl != other.lengthBl)
             return false;
 
-         return !memcmp(static_cast<const void*>(colIndicesB),
-               static_cast<const void*>(other.colIndicesB),
-               lengthB * sizeof(int));
+         if (lengthD != other.lengthD)
+            return false;
+
+         if (lengthDl != other.lengthDl)
+            return false;
+
+         if (costcoeff != other.costcoeff)
+            return false;
+
+         if (memcmp(static_cast<const void*>(rowIndicesB),
+               static_cast<const void*>(other.rowIndicesB),
+               lengthB * sizeof(int)))
+            return false;
+
+         return !memcmp(static_cast<const void*>(rowIndicesBl),
+               static_cast<const void*>(other.rowIndicesBl),
+               lengthBl * sizeof(int));
+
+         if (memcmp(static_cast<const void*>(rowIndicesD),
+               static_cast<const void*>(other.rowIndicesD),
+               lengthD * sizeof(int)))
+            return false;
+
+         return !memcmp(static_cast<const void*>(rowIndicesDl),
+               static_cast<const void*>(other.rowIndicesDl),
+               lengthDl * sizeof(int));
       }
    };
 
    struct supportHash {
-      size_t operator()(const rowData& row) const {
-         return row.hash_value();
+      size_t operator()(const colData& col) const {
+         return col.hash_value();
       }
    };
 
    struct supportEqual {
-      bool operator()(const rowData& row1, const rowData& row2) const {
-         return (row1 == row2);
+      bool operator()(const colData& col1, const colData& col2) const {
+         return (col1 == col2);
       }
    };
 }
 
-class StochPresolverParallelRows : public StochPresolverBase {
+class StochPresolverParallelColumns : public StochPresolverBase {
 public:
-   using row_hashtable = std::unordered_map<rowlib::rowData, int, rowlib::supportHash, rowlib::supportEqual>;
+   using col_hashtable = std::unordered_map<collib::colData, int, collib::supportHash, collib::supportEqual>;
 
-   StochPresolverParallelRows(PresolveData& presolve_data, const DistributedProblem& origProb);
+   StochPresolverParallelColumns(PresolveData& presolve_data, const DistributedProblem& origProb);
 
-   ~StochPresolverParallelRows();
+   ~StochPresolverParallelColumns();
 
    // remove parallel rows
    bool applyPresolving() override;
@@ -134,38 +194,31 @@ private:
 
    /// extension to the pointer set from StochPresolverBase to point to C and A at the same moment rather than
    /// distinguishing between EQUALITY and INEQUALITY constraints
-   const SparseStorageDynamic* currCmat{};
-   const SparseStorageDynamic* currCmatTrans{};
    const SparseStorageDynamic* currDmat{};
    const SparseStorageDynamic* currDmatTrans{};
-   const DenseVector<int>* currNnzRowC{};
+   const SparseStorageDynamic* currDlmat{};
+   const SparseStorageDynamic* currDlmatTrans{};
 
    // pointers to the normalized and copied matrix blocks
-   std::unique_ptr<SparseStorageDynamic> norm_Amat{};
    std::unique_ptr<SparseStorageDynamic> norm_Bmat{};
-   std::unique_ptr<SparseStorageDynamic> norm_Cmat{};
+   std::unique_ptr<SparseStorageDynamic> norm_Blmat{};
    std::unique_ptr<SparseStorageDynamic> norm_Dmat{};
-   std::unique_ptr<DenseVector<double>> norm_b{};
-   std::unique_ptr<DenseVector<double>> norm_clow{};
-   std::unique_ptr<DenseVector<double>> norm_cupp{};
-   std::unique_ptr<DenseVector<double>> norm_iclow{};
-   std::unique_ptr<DenseVector<double>> norm_icupp{};
-   std::unique_ptr<DenseVector<double>> norm_factorC{};
-   std::unique_ptr<DenseVector<double>> norm_factorA{};
+   std::unique_ptr<SparseStorageDynamic> norm_Dlmat{};
+   std::unique_ptr<DenseVector<double>> norm_gParent{};
+   std::unique_ptr<DenseVector<double>> norm_gChild{};
+   std::unique_ptr<DenseVector<double>> norm_factor{};
 
    // data for the nearly parallel row case
    std::unique_ptr<DenseVector<int>> rowContainsSingletonVariableA{};
    std::unique_ptr<DenseVector<int>> rowContainsSingletonVariableC{};
    std::unique_ptr<DenseVector<double>> singletonCoeffsColParent{};
    std::unique_ptr<DenseVector<double>> singletonCoeffsColChild{};
-   std::unique_ptr<DenseVector<int>> normNnzRowA{};
-   std::unique_ptr<DenseVector<int>> normNnzRowC{};
    std::unique_ptr<DenseVector<int>> normNnzColParent{};
    std::unique_ptr<DenseVector<int>> normNnzColChild{};
-   std::unique_ptr<SparseStorageDynamic> norm_AmatTrans{};
    std::unique_ptr<SparseStorageDynamic> norm_BmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> norm_CmatTrans{};
+   std::unique_ptr<SparseStorageDynamic> norm_BlmatTrans{};
    std::unique_ptr<SparseStorageDynamic> norm_DmatTrans{};
+   std::unique_ptr<SparseStorageDynamic> norm_DlmatTrans{};
 
    // number of rows of the A or B block
    int mA{0};
@@ -174,7 +227,7 @@ private:
 
    void setNormalizedPointers(int node);
    void setNormalizedPointersMatrices(int node);
-   void setNormalizedPointersMatrixBounds(int node);
+   void setNormalizedPointersObjective(int node);
    void setNormalizedNormFactors(int node);
    void setNormalizedSingletonFlags(int node);
    void setNormalizedReductionPointers(int node);
@@ -185,16 +238,18 @@ private:
          DenseVector<int>& nnzRow, DenseVector<int>& nnzCol, bool parent);
    double removeEntryInDynamicStorage(SparseStorageDynamic& storage, int row, int col) const;
 
-   void normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
-         DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const;
-   void insertRowsIntoHashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data,
-      std::vector<int>& row_index, const SparseStorageDynamic* Ablock,
-      const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_norm,
-      const DenseVector<int>* nnz_row_orig);
-   size_t getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
-   void compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index,
-      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node);
-   bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
+   void normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat,
+      SparseStorageDynamic* d_mat, SparseStorageDynamic* dl_mat, DenseVector<double>* grad,
+      DenseVector<double>* factor) const;
+   void insertColumnsIntoHashtable(col_hashtable& cols, std::vector<collib::colData>& col_data,
+      std::vector<int>& col_index, const SparseStorageDynamic* BblockTrans,
+      const SparseStorageDynamic* BlblockTrans, const SparseStorageDynamic* DblockTrans,
+      const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_norm,
+      const DenseVector<int>* nnz_col_orig, const DenseVector<double>* norm_grad);
+   size_t getBucketEnd(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start);
+   void compareColumnsInBucket(size_t start, size_t end, const std::vector<int>& col_index,
+      const std::vector<collib::colData>& col_data, int& nRowElims, int node);
+   bool checkRowsAreParallel(const collib::colData& row1, const collib::colData& row2) const;
 
    void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
 
@@ -217,4 +272,4 @@ private:
 
 };
 
-#endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELROWS_H_ */
+#endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_ */
