@@ -9,4 +9,4 @@ include_directories(../../Core/Utilities)
 include_directories(../../Core/LinearAlgebra/Sparse)
 include_directories(../../Core/Problems)
 
-package_add_test(DistributedMatrixTest t_DistributedMatrix.cpp)
+package_add_test(DistributedMatrixTest SOURCES t_DistributedMatrix.cpp)

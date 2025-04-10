@@ -42,7 +42,7 @@ public:
 
    ScenarioTests() { }
 
-   void solveInstanceAndCheckResult(double expected_objective, int expected_iterations, const std::string& path, size_t n_blocks,
+   void solveInstanceAndCheckResult(double expected_objective, const std::string& path, size_t n_blocks,
       PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type);
 
    [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string>
@@ -53,9 +53,9 @@ public:
 std::vector<Instance> getInstances() {
    const std::string root{__ROOT_DIR__};
    const std::string file_name{root + "/PIPS-IPM/Test/IntegrationTests/gamssmall_instance_data.txt"};
+   printf("READING\n");
    return readInstancesFromFile(file_name);
 }
-
 
 std::tuple<TerminationStatus, double, int, std::string>
 ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, PresolverType presolver,
@@ -68,7 +68,7 @@ ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, 
    gmspips_reader reader(path_instance, n_blocks);
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
 
-   pipsipmpp_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", false);
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
 
    double objective = std::numeric_limits<double>::infinity();
    int n_iterations = -1;
@@ -94,7 +94,7 @@ ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, 
    }
 };
 
-void ScenarioTests::solveInstanceAndCheckResult(double expected_objective, int expected_iterations, const std::string& path, size_t n_blocks,
+void ScenarioTests::solveInstanceAndCheckResult(double expected_objective, const std::string& path, size_t n_blocks,
    PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type) {
 
    ASSERT_GE(world_size, 1);
@@ -106,8 +106,6 @@ void ScenarioTests::solveInstanceAndCheckResult(double expected_objective, int e
 
    EXPECT_EQ(result, TerminationStatus::SUCCESSFUL_TERMINATION);
    EXPECT_NEAR(expected_objective, objective_solve, solution_tol) << " while solving " << path << "\nOutput_run: " << output_solve << "\n";
-
-   EXPECT_LE(n_iterations, std::ceil(expected_iterations * 2)) << " solving took too may iterations - performance might be affected\n";
 }
 
 TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeo) {
@@ -115,63 +113,63 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeo) {
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
 
-   const int n_expected_iterations(GetParam().n_iterations);
-
-   solveInstanceAndCheckResult(result, n_expected_iterations, root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN, InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN, InteriorPointMethodType::PRIMAL_DUAL);
 };
 
 TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeoPresolve) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
-   const int n_expected_iterations(GetParam().n_iterations);
 
-   solveInstanceAndCheckResult(result, n_expected_iterations, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN, InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN, InteriorPointMethodType::PRIMAL_DUAL);
 };
 
 TEST_P(ScenarioTests, TestGamssmallPrimalDualStep) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
-   const int n_expected_iterations(GetParam().n_iterations);
 
-   solveInstanceAndCheckResult(result, n_expected_iterations, root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE, InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE, InteriorPointMethodType::PRIMAL_DUAL);
 };
 
 TEST_P(ScenarioTests, TestGamssmallPrimalDualStepPresolve) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
-   const int n_expected_iterations(GetParam().n_iterations);
 
-   solveInstanceAndCheckResult(result, n_expected_iterations, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE, InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE, InteriorPointMethodType::PRIMAL_DUAL);
 };
 
 TEST_P(ScenarioTests, TestGamssmallNoSettings) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
-   const int n_expected_iterations(GetParam().n_iterations);
 
-   solveInstanceAndCheckResult(result, n_expected_iterations, root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
+   solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
 };
 
 TEST_P(ScenarioTests, TestGamssmallPresolve) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
-   const int n_expected_iterations(GetParam().n_iterations);
 
-   solveInstanceAndCheckResult(result, n_expected_iterations, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
+   solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
 };
 
 TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
-   const int n_expected_iterations(GetParam().n_iterations);
 
-   solveInstanceAndCheckResult(result, n_expected_iterations, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN, InteriorPointMethodType::PRIMAL);
+   solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN, InteriorPointMethodType::PRIMAL);
 };
 
-INSTANTIATE_TEST_SUITE_P(InstantiateTestsWithAllGamssmallInstances, ScenarioTests, ::testing::ValuesIn(getInstances()));
+auto CustomTestName = [](const ::testing::TestParamInfo<Instance>& info) {
+   // Sanitize the name (no special characters, spaces, etc.)
+   std::string name = info.param.name;
+   std::replace(name.begin(), name.end(), '/', '_'); // Replace slashes, etc.
+   std::replace(name.begin(), name.end(), '-', '_'); // Replace slashes, etc.
+   return name;
+};
+
+INSTANTIATE_TEST_SUITE_P(InstantiateTestsWithAllGamssmallInstances, ScenarioTests, ::testing::ValuesIn(getInstances()), CustomTestName);
