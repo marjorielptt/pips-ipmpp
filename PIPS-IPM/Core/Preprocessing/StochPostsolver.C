@@ -1068,8 +1068,6 @@ bool StochPostsolver::postsolveForcingRow(DistributedVariables& original_vars, i
 
    double row_dual = row_storage.get_forcing_row_dual(stored_row, gamma, &(*gamma_changes), phi, &(*phi_changes), towards_max_activity);
 
-   std::cout << "Dual : " << row_dual << std::endl;
-
    if (row.node() == -1)
       row_storage.axpyAtRowPosNeg(1.0, &phi, nullptr, &gamma, nullptr, row_dual, stored_row);
    else

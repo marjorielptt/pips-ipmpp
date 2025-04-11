@@ -43,7 +43,7 @@ private:
    const int my_rank{-1};
    /** limit for max rounds to apply all presolvers */
    const int limit_max_rounds{-1};
-   /** should free variables' bounds be reset after presolve (given the row implying these bounds was not removed */
+   /** should free variable bounds be reset after presolve (given the row implying these bounds was not removed) */
    const bool reset_implied_variable_bounds_after_presolve{false};
    /** should the problem be written to std::cout before and after presolve */
    const bool print_problem{false};
@@ -53,6 +53,8 @@ private:
    const bool transform_inequalities_to_equalities{false};
 
    void run_presolve_loop();
+
+   /** Tries to reset as many variable bounds as possible that are still implied by problem rows. */
    void reset_implied_variable_bounds();
    void write_presolved_problem_to_file() const;
 public:

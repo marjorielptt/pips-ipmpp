@@ -902,6 +902,7 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
 /** reset variable bounds to +-INFINITY if they are implied by problem rows; adjusts row activities */
 void PresolveData::reset_implied_variable_bounds() {
    long long n = 0;
+
    for (int node = -1; node < nChildren; ++node) {
       n += reset_implied_variable_bounds(node);
 
@@ -930,29 +931,31 @@ long PresolveData::reset_implied_variable_bounds(int node) {
       }
 
       const auto col_INDEX = COL_INDEX(node, col);
-      const auto row_lower_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, true);
-      const auto row_upper_implying = getRowMarkedAsImplyingColumnBound(col_INDEX, false);
+      const auto row_lower_implying = get_row_marked_as_implying_col_bound(col_INDEX, true);
+      const auto row_upper_implying = get_row_marked_as_implying_col_bound(col_INDEX, false);
       const auto [old_lower_bound, old_upper_bound] = get_bounds(col_INDEX);
 
       bool lower_bound_implied = false;
       bool upper_bound_implied = false;
 
-      // TODO : a bit too restrictive - one can use the Bl0 block of a linking row to reset the bound of a linking variable
-      const bool dont_use_row_lower_implying = row_lower_implying.is_empty() || row_lower_implying.is_linking_row() || (node == -1 && row_lower_implying.node() != -1);
-      const bool dont_use_row_upper_implying = row_upper_implying.is_empty() || row_upper_implying.is_linking_row() || (node == -1 && row_upper_implying.node() != -1) ||
-         row_lower_implying == row_upper_implying;
-
-      if (!dont_use_row_lower_implying) {
-         std::tie(lower_bound_implied, upper_bound_implied) = is_varbound_implied_by_row(col_INDEX, row_lower_implying);
+      /* Check both rows whether they still imply the lower/upper variable bound. We skip linking rows as these would require MPI communication as
+       * well, to keep their activites up to date. For the linking variables (node == -1), we use only B0/C0 matrices (node == -1 && !is_linking_row).
+       * Using rows from other matrices that are not shared among the processes would require communication among the MPI processes again.
+       * TODO: in theory, we could also use linking rows for linking variables, as the BL0/CL0 blocks are know by all processes.
+       */
+      if (!row_lower_implying.is_empty() && !row_lower_implying.is_linking_row() && (node != -1 || row_lower_implying.node() == -1))
+      {
+         const auto [lower_implied, _] = is_varbound_implied_by_row(col_INDEX, row_lower_implying);
+         lower_bound_implied = lower_bound_implied || lower_implied;
       }
 
-      if ((!lower_bound_implied || !upper_bound_implied) && !dont_use_row_upper_implying) {
-         const auto [lower_implied, upper_implied] = is_varbound_implied_by_row(col_INDEX, row_upper_implying);
-
-         lower_bound_implied = lower_bound_implied || lower_implied;
+      if (!row_upper_implying.is_empty() && !row_upper_implying.is_linking_row() && (node != -1 || row_upper_implying.node() == -1))
+      {
+         const auto [_, upper_implied] = is_varbound_implied_by_row(col_INDEX, row_upper_implying);
          upper_bound_implied = upper_bound_implied || upper_implied;
       }
 
+      /* Reset the implied bounds and notify the postsolver. */
       const auto n_bounds_reset = reset_variable_bounds(col_INDEX, lower_bound_implied, upper_bound_implied);
       assert(n_bounds_reset == static_cast<size_t>(lower_bound_implied + upper_bound_implied));
       reset_bounds_total += n_bounds_reset;
@@ -978,12 +981,18 @@ long PresolveData::reset_implied_variable_bounds(int node) {
    return reset_bounds_total;
 }
 
-void PresolveData::markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound) {
-   // if row.is_empty() the row is sitting on another process and we cannot do much with the info that the bound is implied
-   // TODO row.is_empty() - should the node just be invalid?
-   if (row.is_empty())
-      return;
+/** Mark a row as implying a columns bound. This is used to potentially lift the variable's bounds again, after presolve and can be queried
+ * in get_row_marked_as_implying_col_bound. */
+void PresolveData::mark_row_as_implying_col_bound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound) {
    assert(!col.is_empty());
+   assert_if_then(row.is_empty(), col.is_linking_col());
+
+   /* The row can only be empty, if the row lies on another process and all MPI processes mark the column. */
+   if (col.is_linking_col())
+   {
+      assert(PIPS_MPIisValueEqual(col.index()));
+      return;
+   }
 
    auto& by_node = upper_bound ? upper_bound_implied_by_node : lower_bound_implied_by_node;
    auto& by_system = upper_bound ? upper_bound_implied_by_system : lower_bound_implied_by_system;
@@ -994,7 +1003,8 @@ void PresolveData::markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_
    getSimpleVecFromColStochVec(*by_row, col) = row.index();
 }
 
-ROW_INDEX PresolveData::getRowMarkedAsImplyingColumnBound(const COL_INDEX& col, bool upper_bound) {
+/** Return the row which was marked to imply this column's upper/lower bound. Returns EMPTY_ROW if none was marked. */
+ROW_INDEX PresolveData::get_row_marked_as_implying_col_bound(const COL_INDEX& col, bool upper_bound) {
    assert(!col.is_empty());
 
    const auto& by_node = upper_bound ? upper_bound_implied_by_node : lower_bound_implied_by_node;
@@ -1005,19 +1015,18 @@ ROW_INDEX PresolveData::getRowMarkedAsImplyingColumnBound(const COL_INDEX& col, 
    const int system_type_int = getSimpleVecFromColStochVec(*by_system, col);
    const int row_index = getSimpleVecFromColStochVec(*by_row, col);
 
+   /* If nothing has been set as implying this col's bound, then return an empty row. We set all vectors to -10 in the constructor of PresolveData. */
    if (row_node_int == -10) {
       assert(system_type_int == -10);
       assert(row_index == -10);
-      return ROW_INDEX();
+      return ROW_INDEX::EMPTY_ROW();
    }
 
    assert(0 <= row_index);
    assert(-2 <= row_node_int && row_node_int < nChildren);
-
-   const int row_node = (row_node_int == -2) ? -1 : row_node_int;
-
    assert(0 <= system_type_int && system_type_int <= 1);
 
+   const int row_node = (row_node_int == -2) ? -1 : row_node_int;
    const SystemType system_type = (system_type_int == 0) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
    const bool linking = (row_node_int == -2) ? true : false;
 
@@ -1308,7 +1317,7 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
 
          if (updateColUpperBound(col, xupp_new)) {
             /* store node and row that implied the bound (necessary for resetting bounds later on) */
-            markRowAsImplyingColumnBound(col, row, true);
+            mark_row_as_implying_col_bound(col, row, true);
             upper_bound_changed = true;
          }
       }
@@ -1329,7 +1338,7 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
 
          if (updateColLowerBound(col, xlow_new)) {
             /* store node and row that implied the bound (necessary for resetting bounds later on) */
-            markRowAsImplyingColumnBound(col, row, false);
+            mark_row_as_implying_col_bound(col, row, false);
             lower_bound_changed = true;
          }
       }
@@ -3089,16 +3098,18 @@ void PresolveData::computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) 
  *  If the variable previously was unbounded in upper/lower direction unbounded_counters
  *  get adjusted and the row activity is computed for the first time if necessary
  */
-void PresolveData::updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase) {
+void PresolveData::updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool bound_is_reset) {
    assert(col.is_node_valid(nChildren));
    assert(xlow_new != INF_NEG || xupp_new != INF_POS);
-   assert(allow_bound_increase || (xlow_new != INF_NEG || xupp_new != INF_POS));
+   assert_if_then(!bound_is_reset, (xlow_new != INF_NEG || xupp_new != INF_POS));
+   assert_if_then(bound_is_reset, xlow_new == INF_NEG || xlow_new == xlow_old);
+   assert_if_then(bound_is_reset, xupp_new == INF_POS || xupp_new == xupp_old);
 
    if (track_col && tracked_col == col) {
       std::cout << "TRACKING_COLUMN: " << col << " gets it's activities updated\n";
 
-      const double xlow_new_print = allow_bound_increase ? xlow_new : std::max(xlow_new, xlow_old);
-      const double xupp_new_print = allow_bound_increase ? xupp_new : std::min(xupp_new, xupp_old);
+      const double xlow_new_print = bound_is_reset ? xlow_new : std::max(xlow_new, xlow_old);
+      const double xupp_new_print = bound_is_reset ? xupp_new : std::min(xupp_new, xupp_old);
 
       std::cout << "\t bounds changed from [" << xlow_old << ", " << xupp_old << "] to [" << xlow_new_print << ", "
                 << xupp_new_print << "]\n";
@@ -3109,18 +3120,18 @@ void PresolveData::updateRowActivities(const COL_INDEX& col, double xlow_new, do
       if (track_col && tracked_col == col)
          std::cout << "TRACKING_COLUMN: the column is linking (root node)\n";
       /* B0 and D0 block */
-      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
-      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
 
       /* Bl0 and Dl0 */
-      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
-      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
 
       for (int child = 0; child < nChildren; ++child) {
          if (!nodeIsDummy(child)) {
             /* Ai and Ci */
-            updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, child), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
-            updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, child), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+            updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, child), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
+            updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, child), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
          }
       }
    }
@@ -3129,18 +3140,17 @@ void PresolveData::updateRowActivities(const COL_INDEX& col, double xlow_new, do
          std::cout << "TRACKING_COLUMN: the column is non-linking (non-root)\n";
       /* Bmat, Blmat */
       /* Bmat */
-      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
 
       /* Blmat */
-      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
 
       /* Dmat Dlmat */
-
       /* Dmat */
-      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
 
       /* Dlmat */
-      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, allow_bound_increase);
+      updateRowActivitiesBlock(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, xlow_new, xupp_new, xlow_old, xupp_old, bound_is_reset);
    }
 }
 
@@ -3162,12 +3172,13 @@ void PresolveData::first_time_compute_row_activities(const ROW_INDEX& row, bool 
       computeRowMinOrMaxActivity(row, upper);
 }
 
-void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase) {
+void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool bound_is_reset) {
    assert(block.is_node_valid(nChildren));
    assert(!col.is_empty());
 
-   bool xlow_gets_updated = (xlow_new != INF_NEG && PIPSisLT(xlow_old, xlow_new)) || (allow_bound_increase && xlow_old != xlow_new && !PIPSisEQ(xlow_old, xlow_new));
-   bool xupp_gets_updated = (xupp_new != INF_POS && PIPSisLT(xupp_new, xupp_old)) || (allow_bound_increase && xupp_old != xupp_new && !PIPSisEQ(xupp_new, xupp_old));
+   /* Update bounds only if a better bound was found, or we are */
+   bool xlow_gets_updated = (xlow_new != INF_NEG && PIPSisLT(xlow_old, xlow_new)) || (bound_is_reset && xlow_old != xlow_new);
+   bool xupp_gets_updated = (xupp_new != INF_POS && PIPSisLT(xupp_new, xupp_old)) || (bound_is_reset && xupp_old != xupp_new);
 
    if (xlow_gets_updated)
       updateRowActivitiesBlock(block, col, xlow_new, xlow_old, false);
@@ -3180,17 +3191,12 @@ void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
    assert(block.is_node_valid(nChildren));
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
+   assert(new_bound != old_bound);
+   assert_if_then(upper, new_bound < old_bound || new_bound == INF_POS);
+   assert_if_then(!upper, new_bound > old_bound || new_bound == INF_NEG);
 
    /* dummies do not adjust anything */
    if (nodeIsDummy(block.node()))
-      return;
-
-   /* we do not have to adjust activities if no new_bound was found */
-   if (new_bound == INF_NEG || new_bound == INF_POS)
-      return;
-
-   /* no changes if a worse bound has been found */
-   if ((upper && !PIPSisLT(new_bound, old_bound)) || (!upper && PIPSisLT(new_bound, old_bound)))
       return;
 
    const SparseStorageDynamic& mat_transp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
@@ -3218,6 +3224,7 @@ void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
       std::cout << "TRACKING_COLUMN: updating activities of " << col << " in " << block << " with new " << (upper ? "upper" : "lower") << " bound "
                 << new_bound << " from " << old_bound << "\n";
 
+   /* Iterate the column in this matrix and update each activity. */
    for (int j = mat_transp.getRowPtr(col.index()).start; j < mat_transp.getRowPtr(col.index()).end; ++j) {
 
       const int row_index = mat_transp.getJcolM(j);
@@ -3552,32 +3559,34 @@ size_t PresolveData::reset_variable_bounds(const COL_INDEX& col, bool reset_lowe
       return 0;
    }
 
-   const auto [old_lower_bound, old_upper_bound] = get_bounds(col);
+   const double lb_old = presol_get_column_lb(col);
+   const double ub_old = presol_get_column_ub(col);
+
+   if (track_col && col == tracked_col)
+      std::cout << "TRACKING_COLUMN: column bounds are being reset [" << lb_old << ", " << ub_old << "]\n";
+
    size_t bounds_reset = 0;
-
-   if (reset_lower && !PIPSisEQ(old_lower_bound, INF_NEG)) {
+   if (reset_lower && lb_old != INF_NEG) {
       ++bounds_reset;
 
-      getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, col) = INF_NEG;
-      getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, col) = 0;
+      presol_get_column_lb(col) = INF_NEG;
+      presol_has_column_lb(col) = 0;
    }
 
-   if (reset_upper && !PIPSisEQ(old_upper_bound, INF_POS)) {
+   if (reset_upper && ub_old != INF_POS) {
       ++bounds_reset;
 
-      getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, col) = INF_POS;
-      getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, col) = 0;
+      presol_get_column_ub(col) = INF_POS;
+      presol_has_column_ub(col) = 0;
    }
 
-   const auto [new_lower_bound, new_upper_bound] = get_bounds(col);
+   const double lb_new = presol_get_column_lb(col);
+   const double ub_new = presol_get_column_ub(col);
 
-   if (track_col && col == tracked_col) {
+   if (track_col && col == tracked_col)
+      std::cout << "TRACKING_COLUMN: after reset [" << lb_new << ", " << ub_new << "]\n";
 
-      std::cout << "TRACKING_COLUMN: bounds are now [" << new_lower_bound << ", " << new_upper_bound << "] - reset from [" <<
-         old_lower_bound << ", " << old_upper_bound << "]\n";
-      std::cout << "TRACKING_COLUMN: moving on to update activities\n";
-   }
-   updateRowActivities(col, new_lower_bound, new_upper_bound, old_lower_bound, old_upper_bound, true);
+   updateRowActivities(col, lb_new, ub_new, lb_old, ub_old, true);
 
    return bounds_reset;
 }

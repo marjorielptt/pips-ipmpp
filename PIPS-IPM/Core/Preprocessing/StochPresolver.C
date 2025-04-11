@@ -116,6 +116,7 @@ Problem* StochPresolver::presolve() {
    return finalPreDistributedQP;
 }
 
+/** Tries to reset as many variable bounds as possible that are still implied by problem rows. */
 void StochPresolver::reset_implied_variable_bounds() {
    if (my_rank == 0)
       std::cout << "Resetting bounds found in bound strengthening which are still implied\n";

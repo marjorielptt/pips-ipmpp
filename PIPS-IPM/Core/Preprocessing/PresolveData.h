@@ -114,7 +114,7 @@ private:
    std::unique_ptr<DenseVector<double>> objective_vec_chgs{};
 
    // store row that was used to find bound
-   // TODO a vector of INDEX would be nicer
+   // TODO a vector of ROW_INDEX would be nicer
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_system{};
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_row{};
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_node{};
@@ -283,8 +283,12 @@ private:
 
    void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
    void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
-   void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
-   ROW_INDEX getRowMarkedAsImplyingColumnBound(const COL_INDEX& col, bool upper_bound);
+
+   /** Mark a row as implying a columns bound. This is used to potentially lift the variable's bounds again, after presolve and can be queried
+    * in get_row_marked_as_implying_col_bound. */
+   void mark_row_as_implying_col_bound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
+   /** Return the row which was marked to imply this column's upper/lower bound. Returns EMPTY_ROW if none was marked. */
+   ROW_INDEX get_row_marked_as_implying_col_bound(const COL_INDEX& col, bool upper_bound);
 
    void markColumnRemoved(const COL_INDEX& col);
 
@@ -311,14 +315,14 @@ private:
    /// methods for modifying the problem
    void adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
    /// set bounds if new bound is better than old bound
-   void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
+   void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool bound_is_reset);
 
    void change_column_bounds_of_forcing_row(const ROW_INDEX& row, bool towards_max_activity);
    void change_column_bounds_of_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity);
 
    void first_time_compute_row_activities(const ROW_INDEX& row, bool upper);
 
-   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool allow_bound_increase);
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool bound_is_reset);
    void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double bound, double old_bound, bool upper);
 
    /* computes all row activities and number of unbounded variables per row
