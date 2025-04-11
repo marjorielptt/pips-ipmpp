@@ -895,11 +895,11 @@ bool StochPostsolver::postsolve_reset_column_bound(DistributedVariables& origina
    if (upper_bound) {
       assert(PIPSisLTFeas(primal, old_bound));
       slack_upper.get() = (old_bound == INF_POS) ? 0.0 : old_bound - primal;
-      dual_lower.get() = 0.0;
+      dual_upper.get() = 0.0;
    } else {
       assert(PIPSisLTFeas(old_bound, primal));
       slack_lower.get() = (old_bound == INF_NEG) ? 0.0 : primal - old_bound;
-      dual_upper.get() = 0.0;
+      dual_lower.get() = 0.0;
    }
 
    return true;
