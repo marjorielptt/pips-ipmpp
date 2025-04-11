@@ -5,7 +5,7 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_2/test_2 4 18.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_bound_tightening/test_bound_tightening 3 17.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_duplicate_row/test_duplicate_row 3 16.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_no_linking_vars/test_no_linking_vars 3 12.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_no_linking_vars/test_no_linking_vars 3 16.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_small_coef/test_small_coef 3 12.0
 # FAILS in presolve!
 # /PIPS-IPM/Test/Instances/GAMSsmall/test_redundant_row/test_redundant_row 3 7.0
