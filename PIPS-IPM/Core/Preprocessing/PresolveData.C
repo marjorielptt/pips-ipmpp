@@ -543,10 +543,13 @@ void PresolveData::allreduceLinkingVarBounds(bool postsolve) {
 
          if (xupp_new != INF_POS || xlow_new != INF_NEG)
          {
-            if (xupp_new < xupp_old)
-               postsolver->notify_column_bound_changed(col_idx, xupp_old, true);
-            if (xlow_new > xlow_old)
-               postsolver->notify_column_bound_changed(col_idx, xlow_old, false);
+            if (postsolve)
+            {
+               if (xupp_new < xupp_old)
+                  postsolver->notify_column_bound_changed(col_idx, xupp_old, true);
+               if (xlow_new > xlow_old)
+                  postsolver->notify_column_bound_changed(col_idx, xlow_old, false);
+            }
 
             checkBoundsInfeasible(col_idx, xlow_new, xupp_new);
             updateRowActivities(col_idx, xlow_new, xupp_new, xlow_old, xupp_old, false);

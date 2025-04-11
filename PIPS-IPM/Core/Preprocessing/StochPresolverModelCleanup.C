@@ -50,12 +50,6 @@ bool StochPresolverModelCleanup::applyPresolving() {
 
    PIPS_MPIminArrayInPlace(linking_vars_forcing_rows);
 
-   if (my_rank == 0)
-   {
-      for (auto i : linking_vars_forcing_rows)
-         std::cout << i << std::endl;
-   }
-
    int n_removed_rows_eq = removeRedundantAndForcingRows(SystemType::EQUALITY_SYSTEM, linking_vars_forcing_rows);
    int n_removed_rows_ineq = removeRedundantAndForcingRows(SystemType::INEQUALITY_SYSTEM, linking_vars_forcing_rows);
    n_removed_rows = n_removed_rows_eq + n_removed_rows_ineq;
@@ -68,7 +62,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
    int local_count_empty_brows = presolve_data.countEmptyRowsBDmat();
    PIPS_MPIgetSumInPlace(local_count_empty_brows);
    if (my_rank == 0)
-      std::cout << "empty dddbrows " << local_count_empty_brows << std::endl;
+      std::cout << "empty b/d-rows " << local_count_empty_brows << std::endl;
 
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceLinkingVarBounds(true);
@@ -163,7 +157,6 @@ void StochPresolverModelCleanup::mark_linking_variables_in_forcing_rows(SystemTy
             int jcol = row_idx[inz];
 
             assert(0 <= jcol && jcol < n_linking_vars);
-            std::cout << my_rank << " marking " << jcol << "\n";
             linking_vars_forcing_rows[jcol] = my_rank;
          }
       }
