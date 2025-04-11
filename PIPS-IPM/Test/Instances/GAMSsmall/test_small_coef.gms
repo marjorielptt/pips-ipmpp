@@ -8,11 +8,11 @@ parameter c(j) obj coefficients / j1 2, j2 2, j3 2, j4 2, j5 2, j6 2, j7 2, j8 2
 
 Table A(i,j)
     j1      j2       j3     j4    j5     j6      j7    j8
-i1   2                                          
-i2           7                                  
-i3   2                1                         
-i4           5               2                  
-i5           4                        0.4e-10   
+i1   2
+i2           7
+i3   2                1
+i4           5               2
+i5           4                        0.4e-10
 i6   1       1        1      1            1             1
 i7   1                1                          1      1
 ;
@@ -44,7 +44,7 @@ $ifthen %METHOD%==PIPS
 
 
 *For creation of gdx files:
-$ echo jacobian eps.gdx > convertd.opt
+$ echo jacobian test_small_coef.gdx > convertd.opt
   option lp=convertd;
   m.optfile = 1;
   solve m use lp min z;
@@ -57,8 +57,3 @@ $ offecho
   m.optfile = 1;
   solve m use lp min z;
 $endif
-
-
-
-
-

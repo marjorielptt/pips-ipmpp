@@ -47,7 +47,7 @@ $ifthen %METHOD%==PIPS
   defobj.stage  = 4;
 
 *For creation of gdx files:
-$ echo jacobian exampleAC_withoutLinkingVars.gdx > convertd.opt
+$ echo jacobian test_no_linking_vars.gdx > convertd.opt
   option lp=convertd;
   m.optfile = 1;
   solve m use lp min z;
@@ -60,5 +60,3 @@ $ offecho
   m.optfile = 1;
   solve m use lp min z;
 $endif
-
-
