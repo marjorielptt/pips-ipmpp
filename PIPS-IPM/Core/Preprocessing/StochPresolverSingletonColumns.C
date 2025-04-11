@@ -219,7 +219,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
          assert(!PIPSisEQ(iclow, icupp));
 
          const double obj_coeff = getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, col);
-         const double coeff = presolve_data.getRowCoeff(row, col);
+         const double coeff = presolve_data.get_coefficient(row, col);
 
          assert(!PIPSisZero(coeff));
 

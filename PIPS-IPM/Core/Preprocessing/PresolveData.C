@@ -1749,8 +1749,8 @@ void PresolveData::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const 
       /* one of the bounds has to be a tightening one */
       assert(PIPSisLE(lb1, lb_new) || PIPSisLE(ub_new, ub1));
 
-      const double coef1 = !col1.is_empty() ? getRowCoeff(row1, col1) : 0.0;
-      const double coef2 = !col2.is_empty() ? getRowCoeff(row2, col2) : 0.0;
+      const double coef1 = !col1.is_empty() ? get_coefficient(row1, col1) : 0.0;
+      const double coef2 = !col2.is_empty() ? get_coefficient(row2, col2) : 0.0;
 
       assert_if_then(!col2.is_empty(), !PIPSisZero(coef2));
 
@@ -1790,8 +1790,8 @@ void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, c
    if (postsolver) {
       const auto [lb_col2, ub_col2] = get_bounds(col2);
 
-      const double coeff_col1 = !col1.is_empty() ? getRowCoeff(row1, col1) : 0.0;
-      const double coeff_col2 = getRowCoeff(row2, col2);
+      const double coeff_col1 = !col1.is_empty() ? get_coefficient(row1, col1) : 0.0;
+      const double coeff_col2 = get_coefficient(row2, col2);
 
       postsolver->notifyNearlyParallelRowSubstitution(row1, row2, col1, col2, scalar, translation, obj_col1, obj_col2, lb_col2, ub_col2,
             coeff_col1, coeff_col2, parallelity);
@@ -1804,7 +1804,7 @@ void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, c
    bool col1_at_root = col1.is_empty() ? false : (col1.is_linking_col() && row1.node() == -1);
    bool col2_at_root = (col2.is_linking_col() && row1.node() == -1);
 
-   const double coeff_col2 = getRowCoeff(row2, col2);
+   const double coeff_col2 = get_coefficient(row2, col2);
 
    /* add col1 with coefficient scalar * coeff_col2 to row */
    if (!col1.is_empty()) {
@@ -2213,7 +2213,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
       assert(!nodeIsDummy(col.node()));
       obj_coeff = col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]
                                        : presol_get_column_objective(col);
-      col_coeff = getRowCoeff(row, col);
+      col_coeff = get_coefficient(row, col);
    }
 
    // TODO: make more efficient
@@ -2276,7 +2276,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& 
    const double rhs = row.is_equality() ? presol_get_eq_rhs(row) : presol_get_ineq_lhs(row);
    const double obj_coeff = col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]
                                                : presol_get_column_objective(col);
-   const double col_coeff = getRowCoeff(row, col);
+   const double col_coeff = get_coefficient(row, col);
 
    double& ixlow = presol_has_column_lb(col);
    double& xlow = presol_get_column_lb(col);
@@ -3628,8 +3628,8 @@ bool PresolveData::updateColBounds(const COL_INDEX& col, double xlow, double xup
    return updated;
 }
 
-
-double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const {
+/** Returns the coefficient as (row, col); returns 0.0 if there is none. */
+double PresolveData::get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const {
    assert(!row.is_empty());
    assert(!col.is_empty());
    assert(!nodeIsDummy(col.node()));

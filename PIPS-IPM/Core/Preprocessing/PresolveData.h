@@ -160,7 +160,8 @@ public :
     */
    [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
 
-   [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
+   /** Returns the coefficient as (row, col); returns 0.0 if there is none. */
+   [[nodiscard]] double get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Returns the row non-zero vector for either equalities or inequalities. */
    [[nodiscard]] const DistributedVector<int>& get_nnzRow(SystemType system_type) const { return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
