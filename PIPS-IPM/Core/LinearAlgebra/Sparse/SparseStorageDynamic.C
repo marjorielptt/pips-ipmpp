@@ -178,7 +178,6 @@ double SparseStorageDynamic::get_coefficient(int row, int col) const {
    }
 }
 
-
 std::unique_ptr<SparseStorage> SparseStorageDynamic::getStaticStorage(const int* rowNnz, const int* colNnz) const {
    int m_static = 0;
 

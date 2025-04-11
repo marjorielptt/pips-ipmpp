@@ -1919,7 +1919,7 @@ void PresolveData::change_column_bounds_of_forcing_row_block(int row, const BLOC
 
    for (int iNz = matrix.getRowPtr(row).start; iNz < matrix.getRowPtr(row).end; ++iNz)
    {
-      const COL_INDEX colIdx{block.col_node(), matrix.getJcolM(iNz)};
+      const COL_INDEX colIdx = block.col_from_block(matrix.getJcolM(iNz));
 
       double val = matrix.getMat(iNz);
       auto [lb, ub] = get_bounds(colIdx);
@@ -2558,7 +2558,6 @@ void PresolveData::removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& b
    /* update non-zero counters and tell postsolver which rows/cols changed */
    const int row_start = mat_storage.getRowPtr(row_index).start;
    const int row_end = mat_storage.getRowPtr(row_index).end;
-   const int col_node = block.block_type() == BlockType::A_MAT ? -1 : block.node();
    const bool at_root = (block.node() == -1);
    reduceNnzCounterRowBy(row, row_end - row_start, at_root);
 
@@ -2566,7 +2565,7 @@ void PresolveData::removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& b
    for (int k = row_start; k < row_end; k++) {
       const int col_idx = mat_storage.getJcolM(k);
 
-      const COL_INDEX col_modified(col_node, col_idx);
+      const COL_INDEX col_modified = block.col_from_block(col_idx);
       if (postsolver) {
          postsolver->notifyColModified(col_modified);
          postsolver->notifyRowModified(row);
