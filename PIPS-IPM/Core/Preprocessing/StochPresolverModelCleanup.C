@@ -134,13 +134,13 @@ void StochPresolverModelCleanup::mark_linking_variables_in_forcing_rows(SystemTy
       if (nnzs[row_index] <= 1)
          continue;
 
-      const auto [actmin_part, actmax_part, actmin_ubndd, actmax_ubndd] = presolve_data.getRowActivities(row);
+      const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
       const auto [clow, cupp] = presolve_data.get_bounds(row);
 
       const bool has_clow = clow != INF_NEG;
       const bool has_cupp = cupp != INF_POS;
-      const bool has_max_activitiy = actmax_ubndd == 0;
-      const bool has_min_activity = actmin_ubndd == 0;
+      const bool has_max_activitiy = actmin_unbounded == 0;
+      const bool has_min_activity = actmax_unbounded == 0;
 
       /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible);
        * TODO: make tolerance a macro? */
@@ -240,13 +240,13 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
          continue;
       }
 
-      const auto [actmin_part, actmax_part, actmin_ubndd, actmax_ubndd] = presolve_data.getRowActivities(row);
+      const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
       const auto [clow, cupp] = presolve_data.get_bounds(row);
 
       const bool has_clow = clow != INF_NEG;
       const bool has_cupp = cupp != INF_POS;
-      const bool has_max_activitiy = actmax_ubndd == 0;
-      const bool has_min_activity = actmin_ubndd == 0;
+      const bool has_max_activitiy = actmax_unbounded == 0;
+      const bool has_min_activity = actmin_unbounded == 0;
 
       if (row.is_equality()) {
          assert(clow == cupp);
