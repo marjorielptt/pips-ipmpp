@@ -1910,6 +1910,15 @@ DistributedMatrix::localRowTimesVec(const DistributedVector<double>& vec, int ch
    return res;
 }
 
+/** Computes the row dual change needed for a forcing row to compensate all dual changes of its forced variables.
+ *
+ * This is given as max_i{d_i / abs(a_i)} where a_i is a row coefficient and d_i the dual of the changed variable bound.
+ *
+ * Which dual should be used is determined by the forcing direction 'towards_max_activity', e.g., whether the row was fixing all variables at the rows
+ * maximum or minimum activity, as well as the column's row coefficient.
+ *
+ * If forcing towards its maximum activity, the ratio of dual/coefficient is positive, towards the negative activity, the ratio is negative.
+ */
 double
 DistributedMatrix::get_forcing_row_dual(int child, int row, bool linking, const DistributedVector<double>& duals_lower_bound,  const DenseVector<double>* duals_lower_chgs, const DistributedVector<double>& duals_upper_bound, const DenseVector<double>* duals_upper_chgs, bool towards_max_activity) const {
 
@@ -1920,7 +1929,6 @@ DistributedMatrix::get_forcing_row_dual(int child, int row, bool linking, const 
 
    double res = 0.0;
 
-   /* go through all available children and multiply the first times row in submatrix */
    if (linking) {
       assert(Blmat);
       assert(duals_lower_bound.first);
@@ -1928,7 +1936,7 @@ DistributedMatrix::get_forcing_row_dual(int child, int row, bool linking, const 
 
       double tmpRes = dynamic_cast<const SparseMatrix&>(*Blmat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.first), duals_lower_chgs, dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.first), duals_upper_chgs, towards_max_activity);
 
-      res = towards_max_activity ? std::max(res, tmpRes) : std::min(res, tmpRes);
+      res = std::max(res, tmpRes);
 
       for (unsigned int i = 0; i < children.size(); ++i) {
          if (!children[i]->is_a(kStochGenDummyMatrix)) {
@@ -1938,7 +1946,7 @@ DistributedMatrix::get_forcing_row_dual(int child, int row, bool linking, const 
 
             double tmpRes = dynamic_cast<const SparseMatrix&>(*children[i]->Blmat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.children[i]->first), nullptr, dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.children[i]->first), nullptr, towards_max_activity);
 
-            res = towards_max_activity ? std::max(res, tmpRes) : std::min(res, tmpRes);
+            res = std::max(res, tmpRes);
          }
       }
    } else {
@@ -1958,18 +1966,13 @@ DistributedMatrix::get_forcing_row_dual(int child, int row, bool linking, const 
 
          double tmpRes = dynamic_cast<const SparseMatrix&>(*children[child]->Amat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.first), duals_lower_chgs, dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.first), duals_upper_chgs, towards_max_activity);
 
-         res = towards_max_activity ? std::max(res, tmpRes) : std::min(res, tmpRes);
+         res = std::max(res, tmpRes);
 
          tmpRes = dynamic_cast<const SparseMatrix&>(*children[child]->Bmat).get_forcing_row_dual(row, dynamic_cast<const DenseVector<double>&>(*duals_lower_bound.children[child]->first), nullptr, dynamic_cast<const DenseVector<double>&>(*duals_upper_bound.children[child]->first), nullptr, towards_max_activity);
 
-         res = towards_max_activity ? std::max(res, tmpRes) : std::min(res, tmpRes);
+         res = std::max(res, tmpRes);
       }
    }
-
-   if (towards_max_activity)
-      assert(res >= 0.0);
-   else
-      assert(res <= 0.0);
 
    return res;
 }

@@ -1040,13 +1040,13 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
    return true;
 }
 
-/** Postsolve a forcing row.
+/** Postsolve operation for notify_forcing row.
  *
- * When reintroducing a forcing row, we are lifting bound restrictions on columns with potentially non-zero dual values.
- * The forcing row needs to compensate for this. All columns in the row are, depending on the forcing direction and their coefficient, either at their upper or at their lower bound, so the
- * column bound duals are zero.
- * We also know that the given forcing row is tight. Thus, we increase its dual so much, that every column
- * it contains has a zero dual value in its non-tight column direction.
+ * When reintroducing a forcing row, we are lifting bound restrictions on columns with potentially non-zero dual values. The forcing row needs
+ * to compensate for this. All columns in the row are, depending on the forcing direction and their coefficient, either at their upper or at their
+ * lower bound, so the column bound duals are zero.
+ * We also know that the given forcing row is tight, and its dual can be changed. Thus, we increase its dual so much, that every column it contains
+ * has a zero dual value in its non-tight column direction (we will overcompensate for some columns as we need to compenate the max dual).
  */
 bool StochPostsolver::postsolveForcingRow(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == FORCING_ROW);
@@ -1057,16 +1057,19 @@ bool StochPostsolver::postsolveForcingRow(DistributedVariables& original_vars, i
 
    assert(!row.is_empty());
    assert(!was_removed(row));
+   /* A forcing linking row must be removed and added at the same time by all MPI processes. */
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
    assert(iclow + icupp >= 1);
 
    const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
 
-   /* determine the row's dual; it is set to the maximum column dual in non-forcing direction divided by the column's coefficient */
+   /* Determine the row's dual; it is set to the maximum column dual in non-forcing direction divided by the column's coefficient. */
    auto& gamma = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
    auto& phi = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
-
    double row_dual = row_storage.get_forcing_row_dual(stored_row, gamma, &(*gamma_changes), phi, &(*phi_changes), towards_max_activity);
+
+   if (!towards_max_activity)
+      row_dual = -row_dual;
 
    if (row.node() == -1)
       row_storage.axpyAtRowPosNeg(1.0, &phi, nullptr, &gamma, nullptr, row_dual, stored_row);

@@ -877,14 +877,25 @@ double SparseMatrix::localRowTimesVec(const DenseVector<double>& vec, int row) c
    return mStorageDynamic->rowTimesVec(vec.elements(), vec.length(), row);
 }
 
+/** Computes the row dual change needed for a forcing row to compensate all dual changes of its forced variables.
+ *
+ * This is given as max_i{d_i / abs(a_i)} where a_i is a row coefficient and d_i the dual of the changed variable bound.
+ *
+ * Which dual should be used is determined by the forcing direction 'towards_max_activity', e.g., whether the row was fixing all variables at the rows
+ * maximum or minimum activity, as well as the column's row coefficient.
+ *
+ * If forcing towards its maximum activity, the ratio of dual/coefficient is positive, towards the negative activity, the ratio is negative.
+ */
 double SparseMatrix::get_forcing_row_dual(int row, const DenseVector<double>& duals_lower_bound, const DenseVector<double>* duals_lower_chgs, const DenseVector<double>& duals_upper_bound, const DenseVector<double>* duals_upper_chgs, bool towards_max_activity) const
 {
+   /* This method is only used by the row_storage of postsolve, so no sparseStorage implementation exists and we require a dynamic storage. */
    assert(hasDynamicStorage());
    assert(duals_lower_bound.length() == duals_upper_bound.length());
    assert(mStorageDynamic->n_columns() == duals_lower_bound.length());
    assert_iff(duals_lower_chgs == nullptr, duals_upper_chgs == nullptr);
 
-   return mStorageDynamic->get_forcing_row_dual(row, duals_lower_bound.elements(), duals_lower_chgs ? duals_lower_chgs->elements() : nullptr, duals_upper_bound.elements(), duals_upper_chgs ? duals_upper_chgs->elements() : nullptr, towards_max_activity);
+   return mStorageDynamic->get_forcing_row_dual(row, duals_lower_bound.elements(), duals_lower_chgs ? duals_lower_chgs->elements() : nullptr,
+      duals_upper_bound.elements(), duals_upper_chgs ? duals_upper_chgs->elements() : nullptr, towards_max_activity);
 }
 
 void SparseMatrix::removeRow(int row) {

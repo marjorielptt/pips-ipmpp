@@ -86,24 +86,27 @@ double StochRowStorage::get_coefficient(const ROW_INDEX& row, const COL_INDEX& c
    return mat.get_coefficient(row.index(), col.index());
 }
 
+/** Computes the row dual change needed for a forcing row to compensate all dual changes of its forced variables.
+ *
+ * This is given as max_i{d_i / abs(a_i)} where a_i is a row coefficient and d_i the dual of the changed variable bound.
+ *
+ * Which dual should be used is determined by the forcing direction 'towards_max_activity', e.g., whether the row was fixing all variables at the rows
+ * maximum or minimum activity, as well as the column's row coefficient.
+ *
+ * If forcing towards its maximum activity, the ratio of dual/coefficient is positive, towards the negative activity, the ratio is negative.
+ */
 double StochRowStorage::get_forcing_row_dual(const ROW_INDEX& row, const DistributedVector<double>& duals_lower_bound, const DenseVector<double>* duals_lower_chgs, const DistributedVector<double>& duals_upper_bound, const DenseVector<double>* duals_upper_chgs, bool towards_max_activity) const
 {
    assert(!row.is_empty());
-   double res{0.0};
+   /* Linking row computations required MPI communication and need to be done a the same time. */
+   assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.node()));
+
+   double res = row_storage->get_forcing_row_dual(row.node(), row.index(), row.is_linking_row(), duals_lower_bound, duals_lower_chgs, duals_upper_bound,
+      duals_upper_chgs, towards_max_activity);
 
    if (row.is_linking_row())
-   {
-      assert(PIPS_MPIisValueEqual(row.node()));
+      PIPS_MPIgetMaxInPlace(res);
 
-      res = row_storage->get_forcing_row_dual(row.node(), row.index(), row.is_linking_row(), duals_lower_bound, duals_lower_chgs, duals_upper_bound, duals_upper_chgs, towards_max_activity);
-
-      if (towards_max_activity)
-         PIPS_MPIgetMaxInPlace(res);
-      else
-         PIPS_MPIgetMinInPlace(res);
-   }
-   else
-      res = row_storage->get_forcing_row_dual(row.node(), row.index(), row.is_linking_row(), duals_lower_bound, duals_lower_chgs, duals_upper_bound, duals_upper_chgs, towards_max_activity);
-
+   assert(res >= 0.0);
    return res;
 }
