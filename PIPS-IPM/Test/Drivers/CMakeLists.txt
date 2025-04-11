@@ -10,4 +10,4 @@ include_directories(../../Core/Utilities)
 include_directories(../../Core/LinearAlgebra/Sparse)
 include_directories(../../Drivers/gams/gmspips)
 
-package_add_test(gmspipsReaderTest t_gmspips_reader.cpp)
+package_add_test(gmspipsReaderTest SOURCES t_gmspips_reader.cpp)

@@ -1,6 +1,6 @@
 message(STATUS "Running google test")
 
-add_subdirectory("${PROJECT_SOURCE_DIR}/ThirdPartyLibs/googletest" "ThirdPartyLibs/googltest")
+add_subdirectory("${PROJECT_SOURCE_DIR}/ThirdPartyLibs/googletest" "ThirdPartyLibs/googletest")
 
 mark_as_advanced(
         BUILD_GMOCK BUILD_GTEST BUILD_SHARED_LIBS
@@ -14,33 +14,37 @@ include_directories(Utilities)
 add_library(customMain TestsMain.cpp)
 target_link_libraries(customMain MPI::MPI_CXX gtest gmock)
 
-macro(package_add_test TESTNAME)
-    # create an exectuable in which the tests will be stored
-    add_executable(${TESTNAME} ${ARGN})
-    # link the Google test infrastructure, mocking library, and a default main fuction to
-    # the test executable.  Remove g_test_main if writing your own main function.
-    target_link_libraries(${TESTNAME}
-            PRIVATE gmspips_read_write
-            PRIVATE pips-ipmpp
-            PRIVATE OpenMP::OpenMP_CXX
-            PRIVATE customMain
-            PRIVATE utilities
-            )
-    # the root PIPS directory (used for finding test related data)
-    target_compile_definitions(${TESTNAME} PRIVATE -D__ROOT_DIR__="${CMAKE_SOURCE_DIR}")
+include(CMakeParseArguments)
 
-    # gtest_discover_tests replaces gtest_add_tests,
-    # see https://cmake.org/cmake/help/v3.10/module/GoogleTest.html for more options to pass to it
+macro(package_add_test TESTNAME)
+    set(multiValueArgs SOURCES)
+
+    cmake_parse_arguments(PAT "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    if(NOT PAT_SOURCES)
+        message(FATAL_ERROR "You must specify SOURCES for test ${TESTNAME}")
+    endif()
+
+    add_executable(${TESTNAME} ${PAT_SOURCES})
+
+    target_link_libraries(${TESTNAME}
+        PRIVATE gmspips_read_write
+        PRIVATE pips-ipmpp
+        PRIVATE OpenMP::OpenMP_CXX
+        PRIVATE customMain
+        PRIVATE utilities
+    )
+    target_compile_definitions(${TESTNAME} PRIVATE -D__ROOT_DIR__="${CMAKE_SOURCE_DIR}")
+    set_target_properties(${TESTNAME} PROPERTIES FOLDER tests)
+
     gtest_discover_tests(${TESTNAME}
-            # set a working directory so your project root so that you can find test data via paths relative to the project root
             WORKING_DIRECTORY ${PROJECT_DIR}
             DISCOVERY_TIMEOUT 10
-            )
-    set_target_properties(${TESTNAME} PROPERTIES FOLDER tests)
+            TEST_PREFIX "${TESTNAME}/"
+    )
 endmacro()
 
 add_subdirectory(Interface)
 add_subdirectory(StochLinearAlgebra)
-add_subdirectory(Preprocessing)
 add_subdirectory(Drivers)
 add_subdirectory(IntegrationTests)

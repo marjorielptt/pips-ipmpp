@@ -21,9 +21,11 @@ namespace options {
 
       /// INTERIOR-POINT ALGORITHM
       bool_options["IP_ACCURACY_REDUCED"] = false;
-      bool_options["IP_PRINT_TIMESTAMP"] = false;
+      bool_options["IP_PRINT_TIMESTAMP"] = true;
       bool_options["IP_STEPLENGTH_CONSERVATIVE"] = false;
       bool_options["IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS"] = false;
+      int_options["IPM_MAX_ITER"] = 300;
+      double_options["IPM_TIMELIMIT"] = -1.0;
 
       /// GONDZIO SOLVER
       /** maximum of Gondzio correctors computed */
@@ -62,7 +64,7 @@ namespace options {
       bool_options["XYZS_SOLVE_PRINT_RESISDUAL"] = false;
 
       /// REGULARIZATION FOR LINEAR SYSTEM
-      bool_options["REGULARIZATION"] = true;
+      bool_options["REGULARIZATION"] = false;
 
       double_options["REGULARIZATION_INITIAL_PRIMAL"] = 1e-10;
       double_options["REGULARIZATION_INITIAL_DUAL_Y"] = -1e-10;

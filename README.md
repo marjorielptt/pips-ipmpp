@@ -22,7 +22,7 @@ To cite PIPS-IPM++, please use [this article](https://www.sciencedirect.com/scie
 Note that at this point we only support installation on Linux systems.
 
 ## General installation instructions
-1. Install the packages **wget**, **cmake**, **mpich2**, and **boost**.
+1. Install the packages **wget**, **cmake** and **mpich2**.
 You can get them via the following command (xxxx stands for the name of the package):
 In Linux (Ubuntu):\
    ```
@@ -140,7 +140,7 @@ We thank for their work on interfaces/testing/bug reoprting and general support
   * Thomas Breuer (FZ Juelich)
   * Michael Bussieck (GAMS)
   * Henrik Büsing (FZ Juelich)
-  * Frederick Fiand (GAMS)
+  * Frederik Fiand (GAMS)
   * Theresa Groß (FZ Juelich)
   * Maximilian Hoffmann (FZ Juelich)
   * Manuel Wetzel (DLR)
@@ -169,6 +169,7 @@ PIPS-IPM++ has been developed under the financial support of:
 - UNSEEN (BMWi project, ID: 03EI1004-C)
 - Gauss Centre for Supercomputing e.V. (www.gauss-centre.eu) and the John von Neumann Institute for Computing (NIC) on the GCS Supercomputer JUWELS at Jülich Supercomputing Centre (JSC)
 - Research Campus MODAL (BMBF grant numbers 05M14ZAM, 05M20ZBM)
+- PEREGRINE (BMWK project, ID: 03EI1082A-B)
 
 PIPS has been developed under the financial support of: 
 - Department of Energy, Office of Advanced Scientific Computing Research

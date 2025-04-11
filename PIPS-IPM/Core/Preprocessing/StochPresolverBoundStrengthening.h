@@ -23,7 +23,7 @@ private:
    const int limit_iter;
    /** min entry to devide by in order to derive a bound */
    const double limit_entry;
-   /** max activity to be devided */
+   /** max activity to be divided */
    const double limit_partial_activity;
    /** max bounds proposed from bounds strengthening presolver */
    const double limit_bounds;
@@ -38,8 +38,8 @@ private:
    /// vectors for syncing linking variable tightenings
    std::vector<double> ub_linking_var;
    std::vector<double> lb_linking_var;
-   std::vector<INDEX> rows_ub;
-   std::vector<INDEX> rows_lb;
+   std::vector<ROW_INDEX> rows_ub;
+   std::vector<ROW_INDEX> rows_lb;
 
    std::vector<bool> used_linking_eq_row;
    std::vector<bool> used_linking_ineq_row;

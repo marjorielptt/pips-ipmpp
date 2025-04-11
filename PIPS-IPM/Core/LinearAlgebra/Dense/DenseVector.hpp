@@ -75,7 +75,7 @@ public:
    void absmaxVecUpdate(Vector<T>& absmaxvec) const override;
    void absmin(T& m) const override;
    void absminNonZero(T& m, T zero_eps) const override;
-   int getNnzs() const override;
+   int get_nnz() const override;
 
    void componentMult(const Vector<T>& v) override;
    void scalarMult(T num) override;

@@ -71,6 +71,9 @@ alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
                case TerminationStatus::MAX_ITS_EXCEEDED:
                   std::cout << "\n *** MAXIMUM ITERATIONS REACHED ***\n";
                   break;
+               case TerminationStatus::TIMELIMIT:
+                  std::cout << "\n *** TIMELIMT REACHED ***\n";
+                  break;
                case TerminationStatus::INFEASIBLE:
                   std::cout << "\n *** TERMINATION: PROBABLY INFEASIBLE ***\n";
                   break;

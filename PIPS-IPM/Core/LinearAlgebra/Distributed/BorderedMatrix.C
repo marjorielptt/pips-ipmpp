@@ -256,6 +256,18 @@ void BorderedMatrix::addColSums(Vector<double>& vec_) const {
    border_bottom->addColSums(*vec.children[0]);
 }
 
+double BorderedMatrix::abminnormNonZero(double tol) const {
+   double nrm = border_left->abminnormNonZero(tol);
+   nrm = std::min(nrm, bottom_left_block->abminnormNonZero(tol));
+
+   nrm = std::min(nrm, inner_matrix->abminnormNonZero(tol));
+   nrm = std::min(nrm, border_bottom->abminnormNonZero(tol));
+
+   assert(nrm > tol);
+
+   return nrm;
+};
+
 template<typename T>
 bool BorderedMatrix::hasVecStructureForBorderedMat(const Vector<T>& vec, bool row_vec) const {
    const auto& vecs = dynamic_cast<const DistributedVector<T>&>(vec);

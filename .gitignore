@@ -55,6 +55,7 @@ build
 # Jetbrains .idea...
 .idea
 .clion
+.vscode
 
 # Ignore Eclipse files
 .metadata*

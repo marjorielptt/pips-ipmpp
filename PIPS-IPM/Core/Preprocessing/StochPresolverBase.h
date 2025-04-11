@@ -12,7 +12,6 @@
 #include "DistributedMatrix.h"
 #include "PresolveData.h"
 #include "DistributedProblem.hpp"
-#include "SystemType.h"
 #include "StochPostsolver.h"
 #include <vector>
 
@@ -25,11 +24,11 @@ public:
    void countRowsCols(); // theoretically const but sets pointers
 
    const DenseVector<double>& getRowVector( const DenseVector<double>* parent, const DenseVector<double>* child, int node, BlockType block_type );
-   const DenseVector<double>& getObjective( int node, BlockType block_type = B_MAT );
-   const DenseVector<double>& getIxlow( int node, BlockType block_type = B_MAT );
-   const DenseVector<double>& getXlow( int node, BlockType block_type = B_MAT );
-   const DenseVector<double>& getIxupp( int node, BlockType block_type = B_MAT );
-   const DenseVector<double>& getXupp( int node, BlockType block_type = B_MAT );
+   const DenseVector<double>& getObjective(int node, BlockType block_type);
+   const DenseVector<double>& getIxlow(int node, BlockType block_type);
+   const DenseVector<double>& getXlow(int node, BlockType block_type);
+   const DenseVector<double>& getIxupp(int node, BlockType block_type);
+   const DenseVector<double>& getXupp(int node, BlockType block_type);
 
    const DenseVector<double>& getColVector( const DenseVector<double>* vec, const DenseVector<double>* vec_link, BlockType block_type, int node );
    const DenseVector<double>& getB( BlockType block_type, int node );

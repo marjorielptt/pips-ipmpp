@@ -34,13 +34,13 @@ bool StochPresolverColumnFixation::applyPresolving() {
    int fixed_columns_run = 0;
 
    /* remove fixed columns from system */
-   updatePointersForCurrentNode(-1, EQUALITY_SYSTEM);
+   updatePointersForCurrentNode(-1, SystemType::EQUALITY_SYSTEM);
 
    /* linking variables */
    for (int col = 0; col < currgParent->length(); ++col) {
-      const INDEX col_index = INDEX(COL, -1, col);
+      const COL_INDEX col_index = COL_INDEX(-1, col);
 
-      if (presolve_data.wasColumnRemoved(col_index))
+      if (presolve_data.was_removed(col_index))
          continue;
 
       // TODO : make criterion numerically more stable
@@ -77,7 +77,7 @@ bool StochPresolverColumnFixation::applyPresolving() {
       if (presolve_data.nodeIsDummy(node))
          continue;
 
-      updatePointersForCurrentNode(node, EQUALITY_SYSTEM);
+      updatePointersForCurrentNode(node, SystemType::EQUALITY_SYSTEM);
 
       /* linking variables */
       for (int col = 0; col < currgChild->length(); ++col) {
@@ -101,7 +101,7 @@ bool StochPresolverColumnFixation::applyPresolving() {
                   value = (*currxuppChild)[col];
                else  // set the variable to the arithmetic mean:
                   value = ((*currxlowChild)[col] + (*currxuppChild)[col]) / 2.0;
-               presolve_data.fixColumn(INDEX(COL, node, col), value);
+               presolve_data.fixColumn(COL_INDEX(node, col), value);
                ++fixed_columns_run;
             }
          }

@@ -70,6 +70,7 @@ public:
    [[nodiscard]] const double* getMat() const { return M; };
    [[nodiscard]] double getMat(int i) const;
 
+   /** Returns the coefficient at (row, col); returns 0.0 if there is none. */
    [[nodiscard]] double get_coefficient(int row, int col) const;
 
    void setMat(int i, double val);
@@ -115,7 +116,17 @@ public:
    double rowTimesVec(const double* vec, int length, int row) const;
    void axpyWithRowAt(double alpha, double* y, int length, int row) const;
    void axpyWithRowAtPosNeg(double alpha, double* y_pos, double* y_neg, int length, int row) const;
-   double get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_upper_bound, bool towards_max_activity) const;
+
+   /** Computes the row dual change needed for a forcing row to compensate all dual changes of its forced variables.
+    *
+    * This is given as max_i{d_i / abs(a_i)} where a_i is a row coefficient and d_i the dual of the changed variable bound.
+    *
+    * Which dual should be used is determined by the forcing direction 'towards_max_activity', e.g., whether the row was fixing all variables at the rows
+    * maximum or minimum activity, as well as the column's row coefficient.
+    *
+    * If forcing towards its maximum activity, the ratio of dual/coefficient is positive, towards the negative activity, the ratio is negative.
+    */
+   double get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_lower_chgs, double* duals_upper_bound, double* duals_upper_chgs, bool towards_max_activity) const;
 
    void scaleRow(int row, double factor);
 

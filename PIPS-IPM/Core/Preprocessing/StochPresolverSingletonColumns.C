@@ -44,7 +44,7 @@ bool StochPresolverSingletonColumns::applyPresolving() {
 
    // main loop:
    while (!presolve_data.getSingletonCols().empty()) {
-      const INDEX& col = presolve_data.getSingletonCols().front();
+      const COL_INDEX& col = presolve_data.getSingletonCols().front();
       const bool removed = removeSingletonColumn(col);
 
       if (removed)
@@ -54,13 +54,13 @@ bool StochPresolverSingletonColumns::applyPresolving() {
    }
 
    /* check for local singletons and communicate */
-   PIPS_MPIgetLogicOrInPlace(local_singletons, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(local_singletons);
    if (local_singletons) {
       /* allreduce local singleton columns and coeffs */
 
       // TODO: change this - it should be the process that provides most numerical stability..
       /* allreduce the procs that found a local singleton column in a linking row - the lowest ranking one will get to remove the column */
-      PIPS_MPImaxArrayInPlace(local_linking_column_for_row_in_proc, MPI_COMM_WORLD);
+      PIPS_MPImaxArrayInPlace(local_linking_column_for_row_in_proc);
 
       /* remove local singleton columns */
       for (unsigned int i = 0; i < local_linking_column_for_row_in_proc.size(); ++i) {
@@ -69,12 +69,12 @@ bool StochPresolverSingletonColumns::applyPresolving() {
          if (proc_that_removes == -1)
             continue;
 
-         const SystemType system_type = (i < n_linking_rows_eq) ? EQUALITY_SYSTEM : INEQUALITY_SYSTEM;
+         const SystemType system_type = (i < n_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
          const int row_index = (i < n_linking_rows_eq) ? i : i - n_linking_rows_eq;
-         const INDEX row(ROW, -1, row_index, true, system_type);
+         const ROW_INDEX row(system_type, -1, row_index, true);
          if (my_rank == proc_that_removes) {
-            assert(!cols[i].isLinkingCol());
-            if (row.inEqSys())
+            assert(!cols[i].is_linking_col());
+            if (row.is_equality())
                presolve_data.removeImpliedFreeColumnSingletonEqualityRowSynced(row, cols[i]);
             else {
                const double iclow = getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, row);
@@ -90,8 +90,8 @@ bool StochPresolverSingletonColumns::applyPresolving() {
             ++removed_cols_run;
          }
          else {
-            if (row.inEqSys())
-               presolve_data.removeImpliedFreeColumnSingletonEqualityRowSynced(row, INDEX());
+            if (row.is_equality())
+               presolve_data.removeImpliedFreeColumnSingletonEqualityRowSynced(row, COL_INDEX());
             else {
                const double iclow = getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, row);
                const double icupp = getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, row);
@@ -99,9 +99,9 @@ bool StochPresolverSingletonColumns::applyPresolving() {
                const double cupp = getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, row);
 
                if (!PIPSisZero(iclow) && !PIPSisZero(icupp) && PIPSisEQ(clow, cupp))
-                  presolve_data.removeImpliedFreeColumnSingletonEqualityRowSynced(row, INDEX());
+                  presolve_data.removeImpliedFreeColumnSingletonEqualityRowSynced(row, COL_INDEX());
                else
-                  presolve_data.removeFreeColumnSingletonInequalityRowSynced(row, INDEX(), 0.0);
+                  presolve_data.removeFreeColumnSingletonInequalityRowSynced(row, COL_INDEX(), 0.0);
             }
          }
       }
@@ -139,53 +139,50 @@ bool StochPresolverSingletonColumns::applyPresolving() {
       return false;
 }
 
-bool StochPresolverSingletonColumns::removeSingletonColumn(const INDEX& col) {
-   assert(col.isCol());
-   assert(col.hasValidNode(nChildren));
-   assert(!presolve_data.nodeIsDummy(col.getNode()));
+bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col) {
+   assert(!col.is_empty());
+   assert(col.is_node_valid(nChildren));
+   assert(!presolve_data.nodeIsDummy(col.node()));
 
-   updatePointersForCurrentNode(col.getNode(), EQUALITY_SYSTEM);
-   const DenseVector<int>& nnzs_col = col.isLinkingCol() ? *currNnzColParent : *currNnzColChild;
+   updatePointersForCurrentNode(col.node(), SystemType::EQUALITY_SYSTEM);
+   const DenseVector<int>& nnzs_col = col.is_linking_col() ? *currNnzColParent : *currNnzColChild;
 
-   if (nnzs_col[col.getIndex()] == 0 || presolve_data.wasColumnRemoved(col))
+   if (nnzs_col[col.index()] == 0 || presolve_data.was_removed(col))
       return false;
 
-   assert(nnzs_col[col.getIndex()] == 1);
+   assert(nnzs_col[col.index()] == 1);
 
    bool found = false;
    /* find the associated row via checking transposed matrices */
-   INDEX row = findRowForColumnSingleton(col, found);
+   ROW_INDEX row = findRowForColumnSingleton(col, found);
 
    /* the singleton is a linking variable located on another process */
    if (!found) {
-      assert(row.isEmpty());
-      assert(col.isLinkingCol());
+      assert(row.is_empty());
+      assert(col.is_linking_col());
       return false;
    }
 
-   assert(row.isRow());
-   assert(row.hasValidNode(nChildren));
+   assert(!row.is_empty());
+   assert(row.is_node_valid(nChildren));
 
-   if (row.isLinkingRow())
-      updatePointersForCurrentNode(col.getNode(), row.getSystemType());
+   if (row.is_linking_row())
+      updatePointersForCurrentNode(col.node(), row.system_type());
    else
-      updatePointersForCurrentNode(row.getNode(), row.getSystemType());
+      updatePointersForCurrentNode(row.node(), row.system_type());
 
    /* check whether col is free/implied free */
-   bool lb_implied_free = false;
-   bool ub_implied_free = false;
-
    // TODO : we should probably not do anything if the coefficient of the column we are looking at is too small
-   checkColImpliedFree(col, row, lb_implied_free, ub_implied_free);
+   const auto [lb_implied_free, ub_implied_free] = presolve_data.is_varbound_implied_by_row(col, row);
    bool implied_free = lb_implied_free && ub_implied_free;
 
    /* equality singleton variables */
-   if (row.inEqSys() && implied_free) {
+   if (row.is_equality() && implied_free) {
       /* store local singleton cols for later */
-      if (row.isLinkingRow() && !col.isLinkingCol()) {
+      if (row.is_linking_row() && !col.is_linking_col()) {
          local_singletons = true;
 
-         const int index_row = row.getIndex();
+         const int index_row = row.index();
          local_linking_column_for_row_in_proc.at(index_row) = my_rank;
          cols.at(index_row) = col;
 
@@ -194,7 +191,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const INDEX& col) {
       else
          presolve_data.removeImpliedFreeColumnSingletonEqualityRow(row, col);
    }
-   else if (row.inInEqSys()) {
+   else if (row.is_inequality()) {
       /* inequality singleton variables */
       const double iclow = getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, row);
       const double icupp = getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, row);
@@ -202,10 +199,10 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const INDEX& col) {
       const double cupp = getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, row);
 
       if (!PIPSisZero(iclow) && !PIPSisZero(icupp) && PIPSisEQ(clow, cupp)) {
-         if (row.isLinkingRow() && !col.isLinkingCol()) {
+         if (row.is_linking_row() && !col.is_linking_col()) {
             local_singletons = true;
 
-            const int index_row = n_linking_rows_eq + row.getIndex();
+            const int index_row = n_linking_rows_eq + row.index();
             local_linking_column_for_row_in_proc.at(index_row) = my_rank;
             cols.at(index_row) = col;
             return false;
@@ -222,7 +219,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const INDEX& col) {
          assert(!PIPSisEQ(iclow, icupp));
 
          const double obj_coeff = getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, col);
-         const double coeff = presolve_data.getRowCoeff(row, col);
+         const double coeff = presolve_data.get_coefficient(row, col);
 
          assert(!PIPSisZero(coeff));
 
@@ -237,13 +234,13 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const INDEX& col) {
                PIPS_MPIabortInfeasible("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
 
             if (PIPSisZero(ixlow) && PIPSisZero(obj_coeff)) {
-               if (row.isLinkingRow() && !col.isLinkingCol()) {
+               if (row.is_linking_row() && !col.is_linking_col()) {
                   local_singletons = true;
 
-                  const int index_row = n_linking_rows_eq + row.getIndex();
+                  const int index_row = n_linking_rows_eq + row.index();
                   local_linking_column_for_row_in_proc.at(index_row) = my_rank;
                   cols.at(index_row) = col;
-                  coeffs.at(row.getIndex()) = coeff;
+                  coeffs.at(row.index()) = coeff;
                   return false;
                }
                else
@@ -264,13 +261,13 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const INDEX& col) {
                PIPS_MPIabortInfeasible("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
 
             if (PIPSisZero(ixupp) && PIPSisZero(obj_coeff)) {
-               if (row.isLinkingRow() && !col.isLinkingCol()) {
+               if (row.is_linking_row() && !col.is_linking_col()) {
                   local_singletons = true;
 
-                  const int index_row = n_linking_rows_eq + row.getIndex();
+                  const int index_row = n_linking_rows_eq + row.index();
                   local_linking_column_for_row_in_proc.at(index_row) = my_rank;
                   cols.at(index_row) = col;
-                  coeffs.at(row.getIndex()) = coeff;
+                  coeffs.at(row.index()) = coeff;
                   return false;
                }
                else
@@ -288,7 +285,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const INDEX& col) {
    else
       return false;
 
-   const bool at_root = (row.getNode() == -1 && col.isLinkingCol());
+   const bool at_root = (row.node() == -1 && col.is_linking_col());
    if (!at_root || my_rank == 0)
       return true;
    else
@@ -296,41 +293,41 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const INDEX& col) {
 
 }
 
-INDEX StochPresolverSingletonColumns::findRowForColumnSingleton(const INDEX& col, bool& found) {
-   assert(col.isCol());
-   assert(-1 <= col.getNode() && col.getNode() < nChildren);
+ROW_INDEX StochPresolverSingletonColumns::findRowForColumnSingleton(const COL_INDEX& col, bool& found) {
+   assert(!col.is_empty());
+   assert(-1 <= col.node() && col.node() < nChildren);
 
-   if (col.getNode() == -1)
-      return findRowForLinkingSingleton(col.getIndex(), found);
+   if (col.node() == -1)
+      return findRowForLinkingSingleton(col.index(), found);
    else
       return findRowForNonlinkingSingelton(col, found);
 }
 
-INDEX StochPresolverSingletonColumns::findRowForLinkingSingleton(int col, bool& found) {
+ROW_INDEX StochPresolverSingletonColumns::findRowForLinkingSingleton(int col, bool& found) {
    /* go through all children and check linking variables for the singleton row */
 
    /* equality part */
-   INDEX row = findRowForLinkingSingletonInSystem(col, EQUALITY_SYSTEM, found);
+   ROW_INDEX row = findRowForLinkingSingletonInSystem(col, SystemType::EQUALITY_SYSTEM, found);
    if (found)
       return row;
 
    /* inequality part */
-   return findRowForLinkingSingletonInSystem(col, INEQUALITY_SYSTEM, found);
+   return findRowForLinkingSingletonInSystem(col, SystemType::INEQUALITY_SYSTEM, found);
 }
 
-INDEX StochPresolverSingletonColumns::findRowForNonlinkingSingelton(const INDEX& col, bool& found) {
-   assert(col.isCol());
-   assert(col.getNode() != -1);
+ROW_INDEX StochPresolverSingletonColumns::findRowForNonlinkingSingelton(const COL_INDEX& col, bool& found) {
+   assert(!col.is_empty());
+   assert(col.node() != -1);
 
-   if (presolve_data.nodeIsDummy(col.getNode())) {
+   if (presolve_data.nodeIsDummy(col.node())) {
       found = false;
-      return INDEX();
+      return ROW_INDEX();
    }
 
    /* check Bmat and Blmat for the singleton row */
-   SystemType row_system_type = EQUALITY_SYSTEM;
+   SystemType row_system_type = SystemType::EQUALITY_SYSTEM;
    bool row_linking = false;
-   const int row_node = col.getNode();
+   const int row_node = col.node();
    int row_index = -1;
 
    /* equality part */
@@ -339,40 +336,40 @@ INDEX StochPresolverSingletonColumns::findRowForNonlinkingSingelton(const INDEX&
    /* Bmat */
    assert(currBmatTrans);
 
-   found = findRowForSingletonColumnInMatrix(*currBmatTrans, row_index, col.getIndex());
+   found = findRowForSingletonColumnInMatrix(*currBmatTrans, row_index, col.index());
    if (found)
-      return INDEX(ROW, row_node, row_index, row_linking, row_system_type);
+      return ROW_INDEX(row_system_type, row_node, row_index, row_linking);
 
    /* Blmat */
    assert(currBlmatTrans);
-   found = findRowForSingletonColumnInMatrix(*currBlmatTrans, row_index, col.getIndex());
+   found = findRowForSingletonColumnInMatrix(*currBlmatTrans, row_index, col.index());
    if (found) {
       row_linking = true;
-      return INDEX(ROW, -1, row_index, row_linking, row_system_type);
+      return ROW_INDEX(row_system_type, -1, row_index, row_linking);
    }
 
    /* inequality part */
-   row_system_type = INEQUALITY_SYSTEM;
+   row_system_type = SystemType::INEQUALITY_SYSTEM;
    updatePointersForCurrentNode(row_node, row_system_type);
 
    /* Bmat */
    assert(currBmatTrans);
-   found = findRowForSingletonColumnInMatrix(*currBmatTrans, row_index, col.getIndex());
+   found = findRowForSingletonColumnInMatrix(*currBmatTrans, row_index, col.index());
    if (found)
-      return INDEX(ROW, row_node, row_index, row_linking, row_system_type);
+      return ROW_INDEX(row_system_type, row_node, row_index, row_linking);
 
    /* Blmat */
    assert(currBlmatTrans);
-   found = findRowForSingletonColumnInMatrix(*currBlmatTrans, row_index, col.getIndex());
+   found = findRowForSingletonColumnInMatrix(*currBlmatTrans, row_index, col.index());
    if (found) {
       row_linking = true;
-      return INDEX(ROW, -1, row_index, row_linking, row_system_type);
+      return ROW_INDEX(row_system_type, -1, row_index, row_linking);
    }
 
-   return INDEX();
+   return ROW_INDEX();
 }
 
-INDEX StochPresolverSingletonColumns::findRowForLinkingSingletonInSystem(int col, SystemType system_type, bool& found) {
+ROW_INDEX StochPresolverSingletonColumns::findRowForLinkingSingletonInSystem(int col, SystemType system_type, bool& found) {
 
    for (int row_node = -1; row_node < nChildren; ++row_node) {
       if (!presolve_data.nodeIsDummy(row_node)) {
@@ -385,25 +382,25 @@ INDEX StochPresolverSingletonColumns::findRowForLinkingSingletonInSystem(int col
             assert(currBmatTrans);
             found = findRowForSingletonColumnInMatrix(*currBmatTrans, row_index, col);
             if (found)
-               return INDEX(ROW, row_node, row_index, false, system_type);
+               return ROW_INDEX(system_type, row_node, row_index, false);
 
             /* Blmat */
             assert(currBlmatTrans);
             found = findRowForSingletonColumnInMatrix(*currBlmatTrans, row_index, col);
             if (found)
-               return INDEX(ROW, row_node, row_index, true, system_type);
+               return ROW_INDEX(system_type, row_node, row_index, true);
          }
          else {
             /* Amat */
             assert(currAmatTrans);
             found = findRowForSingletonColumnInMatrix(*currAmatTrans, row_index, col);
             if (found)
-               return INDEX(ROW, row_node, row_index, false, system_type);
+               return ROW_INDEX(system_type, row_node, row_index, false);
          }
       }
    }
    assert(found == false);
-   return INDEX();
+   return ROW_INDEX();
 }
 
 bool StochPresolverSingletonColumns::findRowForSingletonColumnInMatrix(const SparseStorageDynamic& mat, int& row, const int& col) {
@@ -416,26 +413,8 @@ bool StochPresolverSingletonColumns::findRowForSingletonColumnInMatrix(const Spa
    return false;
 }
 
-void StochPresolverSingletonColumns::checkColImpliedFree(const INDEX& col, const INDEX& row, bool& lb_implied_free, bool& ub_implied_free) {
-   assert(col.isCol());
-   assert(row.isRow());
-
-   std::tie(lb_implied_free, ub_implied_free) = presolve_data.is_varbound_implied_by_row(col, row);
-
-   /* check whether free */
-   const auto [x_lower_bound, x_upper_bound] = presolve_data.getColBounds(col);
-
-   if (x_lower_bound == INF_NEG) {
-      lb_implied_free = true;
-   }
-
-   if (x_upper_bound == INF_POS) {
-      ub_implied_free = true;
-   }
-}
-
 void StochPresolverSingletonColumns::resetArrays() {
    std::fill(local_linking_column_for_row_in_proc.begin(), local_linking_column_for_row_in_proc.end(), -1);
-   std::fill(cols.begin(), cols.end(), INDEX());
+   std::fill(cols.begin(), cols.end(), COL_INDEX());
    std::fill(coeffs.begin(), coeffs.end(), INF_POS);
 }

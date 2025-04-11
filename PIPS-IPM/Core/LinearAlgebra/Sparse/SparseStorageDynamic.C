@@ -160,6 +160,7 @@ void SparseStorageDynamic::setMat(int i, double val) {
    M[i] = val;
 }
 
+/** Returns the coefficient at (row, col); returns 0.0 if there is none. */
 double SparseStorageDynamic::get_coefficient(int row, int col) const {
    assert(0 <= row && row < m);
    assert(0 <= col && col < n);
@@ -176,7 +177,6 @@ double SparseStorageDynamic::get_coefficient(int row, int col) const {
       return M[res - jcolM];
    }
 }
-
 
 std::unique_ptr<SparseStorage> SparseStorageDynamic::getStaticStorage(const int* rowNnz, const int* colNnz) const {
    int m_static = 0;
@@ -943,48 +943,52 @@ void SparseStorageDynamic::axpyWithRowAtPosNeg(double alpha, double* y_pos, doub
    }
 }
 
-double SparseStorageDynamic::get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_upper_bound, bool towards_max_activity) const
+/** Computes the row dual change needed for a forcing row to compensate all dual changes of its forced variables.
+ *
+ * This is given as max_i{d_i / abs(a_i)} where a_i is a row coefficient and d_i the dual of the changed variable bound.
+ *
+ * Which dual should be used is determined by the forcing direction 'towards_max_activity', e.g., whether the row was fixing all variables at the rows
+ * maximum or minimum activity, as well as the column's row coefficient.
+ *
+ * If forcing towards its maximum activity, the ratio of dual/coefficient is positive, towards the negative activity, the ratio is negative.
+ */
+double SparseStorageDynamic::get_forcing_row_dual(int row, double* duals_lower_bound, double* duals_lower_chgs, double* duals_upper_bound, double* duals_upper_chgs, bool towards_max_activity) const
 {
    assert(0 <= row && row < m);
    assert(duals_lower_bound);
    assert(duals_upper_bound);
+   assert_iff(duals_lower_chgs, duals_upper_chgs);
 
    double res{0.0};
 
+   /* Swap for minimum activity to avoid an if-else structure. */
+   if (!towards_max_activity)
+   {
+      std::swap(duals_lower_bound, duals_upper_bound);
+      std::swap(duals_lower_chgs, duals_upper_chgs);
+   }
+
+   /* For each non-zero in the row, compute the ratio of pushed dual / coefficient. */
    for (int iNz = rowptr[row].start; iNz < rowptr[row].end; ++iNz)
    {
       const double coef = M[iNz];
+      const double abs_coef = std::abs(M[iNz]);
       const int jCol = jcolM[iNz];
+      double dual;
 
-      if (towards_max_activity)
-      {
-         /* if we fixed towards the max activity of the row, then columns with positive coefficients get their lower bound un-fixed, columns with
-          * negative coefficients their upper bound */
-         const double dual = coef > 0.0 ? duals_lower_bound[jCol] : -duals_upper_bound[jCol];
+      /* If we fixed towards the max activity of the row, then columns with positive coefficients get their lower bound pushed, columns with
+       * negative coefficients their upper bound. The swap for negative activity fixing is done before the loop. */
+      dual = coef > 0.0 ? duals_lower_bound[jCol] : duals_upper_bound[jCol];
 
-         if (!PIPSisZero(dual))
-         {
-            res = towards_max_activity ? std::max(res, coef * dual) : std::min(res, coef * dual);
-         }
-      }
-      else
-      {
-         /* if we fixed towards the min activity of the row, then columns with positive coefficients get their upper bound un-fixed, columns with
-          * negative coefficients their lower bound */
-         const double dual = coef > 0.0 ? -duals_upper_bound[jCol] : duals_lower_bound[jCol];
+      if (duals_lower_chgs)
+         dual += (coef > 0.0 ? duals_lower_chgs[jCol] : duals_upper_chgs[jCol]);
 
-         if (!PIPSisZero(dual))
-         {
-            res = towards_max_activity ? std::max(res, coef * dual) : std::min(res, coef * dual);
-         }
-      }
+      assert(dual >= 0.0);
+
+      if (!PIPSisZero(dual))
+         res = std::max(res, abs_coef * dual);
    }
 
-   /* fixing towards the max activity means the <= side of the inequality is active */
-   if (towards_max_activity)
-      assert(res >= 0.0);
-   else
-      assert(res <= 0.0);
    return res;
 }
 
@@ -1075,4 +1079,3 @@ SparseStorageDynamic::~SparseStorageDynamic() {
 
    SparseStorageDynamic::instances--;
 }
-

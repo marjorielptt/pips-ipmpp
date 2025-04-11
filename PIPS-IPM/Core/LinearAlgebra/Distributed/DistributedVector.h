@@ -137,7 +137,7 @@ public:
    void removeEntries(const Vector<int>& select) override;
 
    [[nodiscard]] virtual int getSize() const { return this->n; };
-   [[nodiscard]] int getNnzs() const override;
+   [[nodiscard]] int get_nnz() const override;
 
    virtual void recomputeSize();
 
@@ -268,7 +268,7 @@ public:
    [[nodiscard]] std::vector<T> gatherStochVector() const override { return std::vector<T>(0); };
 
    [[nodiscard]] int getSize() const override { return 0; };
-   [[nodiscard]] int getNnzs() const override { return 0; };
+   [[nodiscard]] int get_nnz() const override { return 0; };
 
    void recomputeSize() override {};
 

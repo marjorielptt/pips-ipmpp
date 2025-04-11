@@ -35,30 +35,40 @@ bool StochPresolverModelCleanup::applyPresolving() {
    countRowsCols();
 #endif
 
-   /* put sync events on postsolve stack as this presolver might fix columns */
-   presolve_data.startColumnFixation();
-
    std::vector<int> counts(3, 0);
    int& n_removed_entries = counts[0];
    int& n_fixed_empty_columns = counts[1];
    int& n_removed_rows = counts[2];
 
-   /* remove redundant/forcing constraints */
-   int n_removed_rows_eq = removeRedundantAndForcingRows(EQUALITY_SYSTEM);
-   int n_removed_rows_ineq = removeRedundantAndForcingRows(INEQUALITY_SYSTEM);
+   presolve_data.putLinkingVarsSyncEvent();
+
+   const int n_ranks_plus_one = PIPS_MPIgetSize() + 1;
+   std::vector<int> linking_vars_forcing_rows(n_linking_vars, n_ranks_plus_one);
+
+   mark_linking_variables_in_forcing_rows(SystemType::EQUALITY_SYSTEM, linking_vars_forcing_rows);
+   mark_linking_variables_in_forcing_rows(SystemType::INEQUALITY_SYSTEM, linking_vars_forcing_rows);
+
+   PIPS_MPIminArrayInPlace(linking_vars_forcing_rows);
+
+   int n_removed_rows_eq = removeRedundantAndForcingRows(SystemType::EQUALITY_SYSTEM, linking_vars_forcing_rows);
+   int n_removed_rows_ineq = removeRedundantAndForcingRows(SystemType::INEQUALITY_SYSTEM, linking_vars_forcing_rows);
    n_removed_rows = n_removed_rows_eq + n_removed_rows_ineq;
 
    /* remove entries from A and C matrices and updates transposed systems */
-   int n_removed_entries_eq = removeTinyEntriesFromSystem(EQUALITY_SYSTEM);
-   int n_removed_entries_ineq = removeTinyEntriesFromSystem(INEQUALITY_SYSTEM);
+   int n_removed_entries_eq = removeTinyEntriesFromSystem(SystemType::EQUALITY_SYSTEM);
+   int n_removed_entries_ineq = removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
    n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
 
    int local_count_empty_brows = presolve_data.countEmptyRowsBDmat();
    PIPS_MPIgetSumInPlace(local_count_empty_brows);
    if (my_rank == 0)
-      std::cout << "empty dddbrows " << local_count_empty_brows << std::endl;
+      std::cout << "empty b/d-rows " << local_count_empty_brows << std::endl;
 
    presolve_data.allreduceAndApplyNnzChanges();
+   presolve_data.allreduceLinkingVarBounds(true);
+
+   /* put sync events on postsolve stack as this presolver might fix columns */
+   presolve_data.startColumnFixation();
 
    n_fixed_empty_columns = fixEmptyColumns();
 
@@ -99,42 +109,113 @@ bool StochPresolverModelCleanup::applyPresolving() {
       return false;
 }
 
-/** Remove redundant/forcing rows. Compares the minimal and maximal row activit with the row bounds (lhs and rhs). 
+void StochPresolverModelCleanup::mark_linking_variables_in_forcing_rows(SystemType system_type, std::vector<int>& linking_vars_forcing_rows)
+{
+   /* children: */
+   for (int node = 0; node < nChildren; node++)
+   {
+      if (!presolve_data.nodeIsDummy(node))
+         mark_linking_variables_in_forcing_rows(system_type, node, linking_vars_forcing_rows);
+   }
+}
+
+void StochPresolverModelCleanup::mark_linking_variables_in_forcing_rows(SystemType system_type, int node, std::vector<int>& linking_vars_forcing_rows) {
+   assert(0 <= node && node < nChildren);
+
+   updatePointersForCurrentNode(node, system_type);
+
+   const DenseVector<int>& nnzs = *currNnzRow;
+
+   for (int row_index = 0; row_index < nnzs.length(); ++row_index) {
+
+      const ROW_INDEX row(system_type, node, row_index, false);
+
+      /* skip deleted and singleton rows */
+      if (nnzs[row_index] <= 1)
+         continue;
+
+      const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
+      const auto [clow, cupp] = presolve_data.get_bounds(row);
+
+      const bool has_clow = clow != INF_NEG;
+      const bool has_cupp = cupp != INF_POS;
+      const bool has_max_activitiy = actmin_unbounded == 0;
+      const bool has_min_activity = actmax_unbounded == 0;
+
+      /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible);
+       * TODO: make tolerance a macro? */
+      if ((has_clow && has_max_activitiy && PIPSisEQ(clow, actmax_part, feastol * 0.01)) ||
+          (has_cupp && has_min_activity && PIPSisEQ(cupp, actmin_part, feastol * 0.01)))
+      {
+         /* Mark each linking variable with this process' rank. */
+         assert(currAmat != nullptr);
+         auto row_ptr = currAmat->getRowPtr(row_index);
+         const auto* row_idx = currAmat->getJcolM();
+
+         for (int inz = row_ptr.start; inz < row_ptr.end; ++inz)
+         {
+            int jcol = row_idx[inz];
+
+            assert(0 <= jcol && jcol < n_linking_vars);
+            linking_vars_forcing_rows[jcol] = my_rank;
+         }
+      }
+   }
+}
+
+
+/** Remove redundant/forcing rows. Compares the minimal and maximal row activity with the row bounds (lhs and rhs).
  * If a row is found to be redundant, it is removed, if it is forcing, fix all columns in the row to their respective bounds.
+ *
+ * As forcing rows potentially fix linking variables we need to be a bit more careful. In postsolve, unfixing the linking variable
+ * will transfer its dual to the forcing row. If two processes find a forcing row which fixes the same linking column, only one of these
+ * processes should do the postsolve operation.
+ *
+ * We first collect all forcing rows and the linking variables within. We then communicate the to be fixed column among all processes.
+ * The process with the lowest rank will be the one fixing and postsolving the column.
+ *
  * If infeasiblity is detected, then abort.
  */
-int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type) {
+int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type, const std::vector<int>& linking_vars_forcing_rows) {
    int nRemovedRows = 0;
 
-   // root:
-   int nRemovedRowsRoot = removeRedundantAndForcingRows(system_type, -1);
+   /* root: */
+   int nRemovedRowsRoot = removeRedundantAndForcingRows(system_type, -1, true, linking_vars_forcing_rows);
+   nRemovedRowsRoot += removeRedundantAndForcingRows(system_type, -1, false, linking_vars_forcing_rows);
 
    if (my_rank == 0)
       nRemovedRows += nRemovedRowsRoot;
 
-   // children:
+   /* children: */
    for (int node = 0; node < nChildren; node++)
    {
       if (!presolve_data.nodeIsDummy(node))
-         nRemovedRows += removeRedundantAndForcingRows(system_type, node);
+         nRemovedRows += removeRedundantAndForcingRows(system_type, node, false, linking_vars_forcing_rows);
    }
 
    return nRemovedRows;
 }
 
-int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type, int node) {
-   assert(!presolve_data.nodeIsDummy(node));
-   int n_removed_rows = 0;
-   int n_removed_rows_link = 0;
-   if (node == -1)
-      n_removed_rows_link = removeRedundantAndForcingRows(system_type, node, true);
+bool StochPresolverModelCleanup::is_row_marked(const SparseStorageDynamic* mat, int row, const std::vector<int>& marker)
+{
+   assert(currAmat != nullptr);
+   const int n_ranks_plus_one = PIPS_MPIgetSize() + 1;
 
-   n_removed_rows += removeRedundantAndForcingRows(system_type, node, false);
+   auto row_ptr = currAmat->getRowPtr(row);
+   const auto* row_idx = currAmat->getJcolM();
 
-   return n_removed_rows + n_removed_rows_link;
+   for (int inz = row_ptr.start; inz < row_ptr.end; ++inz)
+   {
+      int jcol = row_idx[inz];
+
+      assert(0 <= jcol && jcol < n_linking_vars);
+      if (marker[jcol] != my_rank && marker[jcol] != n_ranks_plus_one)
+         return true;
+   }
+   return false;
 }
 
-int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type, int node, bool linking) {
+int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_type, int node, bool linking, const std::vector<int>& linking_vars_forcing_rows) {
    assert(-1 <= node && node < nChildren);
    assert((linking && node == -1) || !linking);
 
@@ -151,23 +232,23 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
 
    for (int row_index = 0; row_index < nnzs.length(); ++row_index) {
 
-      const INDEX row(ROW, node, row_index, linking, system_type);
+      const ROW_INDEX row(system_type, node, row_index, linking);
 
       /* skip deleted and singleton rows */
-      if (presolve_data.wasRowRemoved(row) /*|| nnzs[row_index] <= 1*/) {
-         assert_if_then(presolve_data.wasRowRemoved(row), nnzs[row_index] == 0);
+      if (presolve_data.was_removed(row)) {
+         assert(nnzs[row_index] == 0);
          continue;
       }
 
-      const auto [actmin_part, actmax_part, actmin_ubndd, actmax_ubndd] = presolve_data.getRowActivities(row);
-      const auto [clow, cupp] = presolve_data.getRowBounds(row);
+      const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
+      const auto [clow, cupp] = presolve_data.get_bounds(row);
 
       const bool has_clow = clow != INF_NEG;
       const bool has_cupp = cupp != INF_POS;
-      const bool has_max_activitiy = actmax_ubndd == 0;
-      const bool has_min_activity = actmin_ubndd == 0;
+      const bool has_max_activitiy = actmax_unbounded == 0;
+      const bool has_min_activity = actmin_unbounded == 0;
 
-      if (row.inEqSys()) {
+      if (row.is_equality()) {
          assert(clow == cupp);
          assert(has_clow && has_cupp);
       }
@@ -186,7 +267,7 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
       /* if the row is fully redundant, remove it */
       if (lhs_redundant && rhs_redundant)
       {
-         if (row.inEqSys())
+         if (row.is_equality())
             assert(PIPSisEQFeas(actmin_part, actmax_part));
 
          presolve_data.removeRedundantRow(row);
@@ -195,12 +276,12 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
       }
 
       /* TOOD: currently we cannot reorder rows into the inequality block, so we cannot remove one side of an equality row */
-      if (row.inInEqSys() && has_clow && lhs_redundant)
+      if (row.is_inequality() && has_clow && lhs_redundant)
       {
          assert(has_cupp && !rhs_redundant);
          presolve_data.removeRedundantSide(row, false);
       }
-      if (row.inInEqSys() && has_cupp && rhs_redundant)
+      if (row.is_inequality() && has_cupp && rhs_redundant)
       {
          assert(has_clow && !lhs_redundant);
          presolve_data.removeRedundantSide(row, true);
@@ -210,15 +291,31 @@ int StochPresolverModelCleanup::removeRedundantAndForcingRows(SystemType system_
       if (nnzs[row_index] <= 1)
          continue;
 
-      /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible); 
-       * TODO: make tolerance a macro */
+      /* check whether the row is forcing; this is the case if either min{a'x} == rhs or lhs == max{a'x} (since we are not infeasible);
+       * TODO: make tolerance a macro? */
       if (has_clow && has_max_activitiy && PIPSisEQ(clow, actmax_part, feastol * 0.01))
       {
+         if (node != -1 && is_row_marked(currAmat, row_index, linking_vars_forcing_rows))
+         {
+            std::cout << my_rank << " skipping " << row << "\n";
+            continue;
+         }
+
+         std::cout << my_rank << " removing " << row << "\n";
+
          /* remove forcing row by fixing it to its max activity */
          presolve_data.remove_forcing_row(row, true);
          ++n_removed_rows;
       } else if (has_cupp && has_min_activity && PIPSisEQ(cupp, actmin_part, feastol * 0.01))
       {
+         if (node != -1 && is_row_marked(currAmat, row_index, linking_vars_forcing_rows))
+         {
+            std::cout << my_rank << " skipping " << row << "\n";
+            continue;
+         }
+
+         std::cout << my_rank << " removing " << row << "\n";
+
          /* remove forcing row by fixing it to its max activity */
          presolve_data.remove_forcing_row(row, false);
          ++n_removed_rows;
@@ -244,9 +341,9 @@ int StochPresolverModelCleanup::removeTinyEntriesFromSystem(SystemType system_ty
 
    /* reductions in root node */
    /* process B0 and Bl0 */
-   n_elims += removeTinyInnerLoop(system_type, -1, B_MAT);
+   n_elims += removeTinyInnerLoop(system_type, -1, BlockType::B_MAT);
    if (presolve_data.hasLinking(system_type))
-      n_elims += removeTinyInnerLoop(system_type, -1, BL_MAT);
+      n_elims += removeTinyInnerLoop(system_type, -1, BlockType::BL_MAT);
 
    /* count eliminations in B0 and Bl0 only once */
    if (distributed && my_rank != 0)
@@ -256,15 +353,15 @@ int StochPresolverModelCleanup::removeTinyEntriesFromSystem(SystemType system_ty
    for (int node = 0; node < nChildren; node++) {
       if (!presolve_data.nodeIsDummy(node)) {
          /* Amat */
-         n_elims += removeTinyInnerLoop(system_type, node, A_MAT);
+         n_elims += removeTinyInnerLoop(system_type, node, BlockType::A_MAT);
 
          /* Bmat */
-         n_elims += removeTinyInnerLoop(system_type, node, B_MAT);
+         n_elims += removeTinyInnerLoop(system_type, node, BlockType::B_MAT);
 
          /* this has to be synchronized */
          /* Blmat */
          if (presolve_data.hasLinking(system_type))
-            n_elims += removeTinyInnerLoop(system_type, node, BL_MAT);
+            n_elims += removeTinyInnerLoop(system_type, node, BlockType::BL_MAT);
       }
    }
 
@@ -289,36 +386,36 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
    const DenseVector<int>* nnzRow = nullptr;
 
    /* set matrix */
-   if (block_type == B_MAT) {
+   if (block_type == BlockType::B_MAT) {
       mat = currBmat;
       assert(currBmatTrans);
    }
-   else if (block_type == A_MAT) {
+   else if (block_type == BlockType::A_MAT) {
       assert(node != -1);
       mat = currAmat;
       assert(currAmatTrans);
    }
-   else if (block_type == BL_MAT) {
+   else if (block_type == BlockType::BL_MAT) {
       mat = currBlmat;
       assert(currBlmatTrans);
    }
 
    /* set variables */
-   x_lower = (block_type == A_MAT || node == -1) ? currxlowParent : currxlowChild;
-   x_lower_idx = (block_type == A_MAT || node == -1) ? currIxlowParent : currIxlowChild;
-   x_upper = (block_type == A_MAT || node == -1) ? currxuppParent : currxuppChild;
-   x_upper_idx = (block_type == A_MAT || node == -1) ? currIxuppParent : currIxuppChild;
+   x_lower = (block_type == BlockType::A_MAT || node == -1) ? currxlowParent : currxlowChild;
+   x_lower_idx = (block_type == BlockType::A_MAT || node == -1) ? currIxlowParent : currIxlowChild;
+   x_upper = (block_type == BlockType::A_MAT || node == -1) ? currxuppParent : currxuppChild;
+   x_upper_idx = (block_type == BlockType::A_MAT || node == -1) ? currIxuppParent : currIxuppChild;
 
    /* set reduction vectors */
 
    /* set non-zero row vectors */
-   nnzRow = (block_type == BL_MAT) ? currNnzRowLink : currNnzRow;
+   nnzRow = (block_type == BlockType::BL_MAT) ? currNnzRowLink : currNnzRow;
 
    int n_elims = 0;
 
-   const bool linking_row = (block_type == BL_MAT);
+   const bool linking_row = (block_type == BlockType::BL_MAT);
    const int node_row = linking_row ? -1 : node;
-   const int node_col = (block_type == A_MAT) ? -1 : node;
+   const int node_col = (block_type == BlockType::A_MAT) ? -1 : node;
    const SparseStorageDynamic* storage = mat;
 
    /* for every row in row in matrix */
@@ -335,8 +432,8 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
 
          /* remove all small entries */
          if (mat_abs < limit_min_mat_entry) {
-            const INDEX row_INDEX(ROW, node_row, r, linking_row, system_type);
-            const INDEX col_INDEX(COL, node_col, col);
+            const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
+            const COL_INDEX col_INDEX(node_col, col);
             presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
 
             /* since the current entry got deleted we have to step back one entry */
@@ -358,8 +455,8 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
             assert(nnz != 0);
 
             if (mat_abs < limit_max_matrix_entry_impact && mat_abs * (bux - blx) * nnz < limit_matrix_entry_impact_feasdist * feastol) {
-               const INDEX row_INDEX(ROW, node_row, r, linking_row, system_type);
-               const INDEX col_INDEX(COL, node_col, col);
+               const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
+               const COL_INDEX col_INDEX(node_col, col);
                presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
 
                /* since the current entry got deleted we have to step back one entry */
@@ -371,11 +468,11 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
                /* for linking constraints this is a slight modification of criterion three that does not require communication but is only a slight relaxation to
                 * criterion two
                 */
-            else if ((block_type == BL_MAT && mat_abs * (bux - blx) * nnz < 1.0e-1 * feastol) ||
-                     (block_type != BL_MAT && total_sum_modifications_row + mat_abs * (bux - blx) < 1.0e-1 * feastol / 2.0)) {
+            else if ((block_type == BlockType::BL_MAT && mat_abs * (bux - blx) * nnz < 1.0e-1 * feastol) ||
+                     (block_type != BlockType::BL_MAT && total_sum_modifications_row + mat_abs * (bux - blx) < 1.0e-1 * feastol / 2.0)) {
                total_sum_modifications_row += mat_abs * (bux - blx);
-               const INDEX row_INDEX(ROW, node_row, r, linking_row, system_type);
-               const INDEX col_INDEX(COL, node_col, col);
+               const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
+               const COL_INDEX col_INDEX(node_col, col);
                presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
 
                /* since the current entry got deleted we have to step back one entry */
@@ -403,7 +500,7 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
       if (presolve_data.nodeIsDummy(node))
          continue;
 
-      updatePointersForCurrentNode(node, EQUALITY_SYSTEM);
+      updatePointersForCurrentNode(node, SystemType::EQUALITY_SYSTEM);
 
       const DenseVector<double>& g = (node == -1) ? *currgParent : *currgChild;
       const DenseVector<double>& ixupp = (node == -1) ? *currIxuppParent : *currIxuppChild;
@@ -413,9 +510,9 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
       const DenseVector<int>& nnzs_col = (node == -1) ? *currNnzColParent : *currNnzColChild;
 
       for (int col_index = 0; col_index < nnzs_col.length(); ++col_index) {
-         const INDEX col(COL, node, col_index);
+         const COL_INDEX col(node, col_index);
 
-         if (presolve_data.wasColumnRemoved(col)) {
+         if (presolve_data.was_removed(col)) {
             assert(nnzs_col[col_index] == 0);
             assert(PIPSisZero(ixlow[col_index]));
             assert(PIPSisZero(ixupp[col_index]));
@@ -455,7 +552,7 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
                   presolve_data.fixEmptyColumn(col, 0.0);
             }
 
-            if (my_rank == 0 || !col.isLinkingCol())
+            if (my_rank == 0 || !col.is_linking_col())
                ++fixations;
          }
       }
@@ -463,5 +560,3 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
 
    return fixations;
 }
-
-

@@ -104,7 +104,7 @@ void DenseVector<T>::absminNonZero(T& m, T zero_eps) const {
 }
 
 template<typename T>
-int DenseVector<T>::getNnzs() const {
+int DenseVector<T>::get_nnz() const {
    int non_zeros = 0;
    for (int i = 0; i < this->n; i++) {
       if (!PIPSisZero(v[i]))
@@ -239,7 +239,7 @@ template<typename T>
 T DenseVector<T>::inf_norm() const {
 
    if (this->n == 0)
-      return -std::numeric_limits<T>::max();
+      return 0.0;
 
    T temp, norm = 0;
    for (int i = 0; i < this->n; i++) {
@@ -255,7 +255,7 @@ T DenseVector<T>::inf_norm() const {
 template<>
 double DenseVector<double>::inf_norm() const {
    if (this->n == 0)
-      return -std::numeric_limits<double>::max();
+      return 0.0;
 
    const int one = 1;
    return std::fabs(v[idamax_(&this->n, v, &one) - 1]);
@@ -362,7 +362,7 @@ void DenseVector<double>::scale(double alpha) {
    dscal_(&this->n, &alpha, v, &one);
 }
 
-// generic implementation without boost 
+// generic implementation without boost
 template<typename T>
 void DenseVector<T>::scale(T) {
    assert(0 && "not implemented here");

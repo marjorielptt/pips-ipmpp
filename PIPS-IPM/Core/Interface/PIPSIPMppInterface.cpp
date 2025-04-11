@@ -526,6 +526,11 @@ void PIPSIPMppInterface::printComplementarityResiduals(const Variables& svars) {
       std::cout << " rf norm = " << rphi_infnorm << "\n";
       std::cout << "\n";
    }
+
+   assert(rlambda_infnorm <= 1e-5);
+   assert(rpi_infnorm <= 1e-5);
+   assert(rgamma_infnorm <= 1e-5);
+   assert(rphi_infnorm <= 1e-5);
 }
 
 void PIPSIPMppInterface::postsolveComputedSolution() {

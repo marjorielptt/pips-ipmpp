@@ -722,6 +722,26 @@ void StripMatrix::addColSums(Vector<double>& vec) const {
       addColSumsHorizontal(vec);
 }
 
+
+double StripMatrix::abminnormNonZero(double tol) const {
+   double nrm = std::numeric_limits<double>::infinity();
+
+   for (const auto& child : children)
+      nrm = std::min(nrm, child->abminnormNonZero(tol));
+
+   if (distributed)
+      nrm = PIPS_MPIgetMin(nrm, mpi_comm);
+
+   if (first)
+      nrm = std::min(nrm, first->abminnormNonZero(tol));
+
+   if (last)
+      nrm = std::min(nrm, last->abminnormNonZero(tol));
+
+   assert(nrm > tol);
+   return nrm;
+};
+
 void StripMatrix::combineChildrenInNewChildren(const std::vector<unsigned int>& map_child_subchild,
    const std::vector<MPI_Comm>& child_comms) {
 

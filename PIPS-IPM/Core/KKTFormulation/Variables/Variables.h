@@ -37,6 +37,35 @@ enum {
 class Variables {
 public:
 
+   /* In original PIPS notation:
+    * The problem represented by the given variables is
+    *
+    * min 1/2 xT Q x + cTx
+    *
+    * s.t.        Ax  = b
+    *        d <= Cx <= f
+    *      l_x <= x  <= u_x
+    *
+    * The primal-dual optimality conditions as they are represented internally (with explicit slacks!) are given as
+    * ('.*' should be understood as the element-wise multiplication of 2 vectors)
+    *
+    * Qx + c - ATy - CTz - gamma + phi = 0
+    *                           Ax - b = 0
+    *                               Cx = s
+    *                            s - d = t             <- inequality lower slack
+    *                            f - s = u             <- inequality upper slack
+    *                          x - l_x = v             <- variable lower slack
+    *                          u_x - x = w             <- variable upper slack
+    *                                z = lambda - pi
+    *                      t .* lambda = 0             ]
+    *                          u .* pi = 0             ]___ complementary slackness conditions
+    *                       v .* gamma = 0             ]
+    *                         w .* phi = 0             ]
+    * gamma, phi, lambda, pi, t, u, v, w >= 0.
+    *
+    * Further down, these variables are renamed.
+    */
+
    /** number of complementary primal-dual variables. */
    long long number_complementarity_pairs;
 
@@ -49,22 +78,23 @@ public:
    std::shared_ptr<Vector<double>> inequality_lower_bound_indicators;
    std::shared_ptr<Vector<double>> inequality_upper_bound_indicators;
 
-   std::unique_ptr<Vector<double>> primals; // x
-   std::unique_ptr<Vector<double>> slacks; // s
-   std::unique_ptr<Vector<double>> equality_duals; // y
-   std::unique_ptr<Vector<double>> inequality_duals; // z
+   std::unique_ptr<Vector<double>> primals; /* x */
+   std::unique_ptr<Vector<double>> slacks; /* s */
+   std::unique_ptr<Vector<double>> equality_duals; /* y */
+   std::unique_ptr<Vector<double>> inequality_duals; /* z */
 
-   std::unique_ptr<Vector<double>> primal_lower_bound_gap; // v
-   std::unique_ptr<Vector<double>> primal_lower_bound_gap_dual; // gamma
+   std::unique_ptr<Vector<double>> primal_lower_bound_gap; /* v */
+   std::unique_ptr<Vector<double>> primal_lower_bound_gap_dual; /* gamma */
 
-   std::unique_ptr<Vector<double>> primal_upper_bound_gap; // w
-   std::unique_ptr<Vector<double>> primal_upper_bound_gap_dual; // phi
+   /* upper bound slacks: w = u_x - x */
+   std::unique_ptr<Vector<double>> primal_upper_bound_gap; /* w */
+   std::unique_ptr<Vector<double>> primal_upper_bound_gap_dual; /* phi */
 
-   std::unique_ptr<Vector<double>> slack_lower_bound_gap; // t
-   std::unique_ptr<Vector<double>> slack_lower_bound_gap_dual; // lambda
+   std::unique_ptr<Vector<double>> slack_lower_bound_gap; /* t */
+   std::unique_ptr<Vector<double>> slack_lower_bound_gap_dual; /* lambda */
 
-   std::unique_ptr<Vector<double>> slack_upper_bound_gap; // u
-   std::unique_ptr<Vector<double>> slack_upper_bound_gap_dual; // pi
+   std::unique_ptr<Vector<double>> slack_upper_bound_gap; /* u */
+   std::unique_ptr<Vector<double>> slack_upper_bound_gap_dual; /* pi */
 
    /** constructor in which the data and variable pointers are set to point to the given arguments */
    Variables(std::unique_ptr<Vector<double>> x_in, std::unique_ptr<Vector<double>> s_in, std::unique_ptr<Vector<double>> y_in, std::unique_ptr<Vector<double>> z_in, std::unique_ptr<Vector<double>> v_in,
@@ -163,5 +193,3 @@ public:
 };
 
 #endif
-
-

@@ -158,6 +158,26 @@ void DistributedRootLinearSystem::createDenseSolver() {
 }
 
 
+/* Create the root level Schur complement. Will be formed as K_0 - sum_i=1..N BT_i K_i^-1 Bi, where
+*
+*        [Q_0  AT_0    CT_0    FT_0      GT_0    ]
+*        [A_0                                    ]
+*  K_0 = [C_0       \Sigma_0                     ]
+*        [F_0                                    ]
+*        [G_0                         \Sigma_N+1 ]
+*
+* with Sigma the duals for the C0 and linking inequalities.
+*
+* As
+*       [RT_i AT_i CT_i]
+*       [              ]
+* B_i = [              ]
+*       [F_i           ]
+*       [G_i           ]
+*
+* we can eliminate C_0 with \Sigma_0. Thus the SC has size
+*   locnx + locmy + locmyl + locmzl = colums(A0) + rows(A0) + rows(F0) + rows(G0).
+*/
 std::unique_ptr<SymmetricMatrix> DistributedRootLinearSystem::createKKT() const {
    const int n = locnx + locmy + locmyl + locmzl;
 
@@ -261,7 +281,6 @@ void DistributedRootLinearSystem::factor2() {
 // TODO : move to aug..
 void DistributedRootLinearSystem::finalizeZ0Hierarchical(DenseMatrix& buffer, BorderLinsys& Br,
    std::vector<BorderMod>& Br_mod_border, int begin_rows, int end_rows) {
-   assert(!distributed_tree->isHierarchicalRoot());
    assert(0 <= begin_rows && begin_rows <= end_rows);
    // TODO : parallelize over MPI procs?
    finalizeDenseBorderModBlocked(Br_mod_border, buffer, begin_rows, end_rows);
@@ -526,6 +545,19 @@ DistributedRootLinearSystem::finalizeInnerSchurComplementContributionSparse(Abst
    const SparseMatrix* G0cons_border, int begin_rows, int end_rows) {
    assert(F0vec_border);
    assert(G0vec_border);
+
+   if (X0.Mat() == NULL)
+   {
+      assert(A0_border->isEmpty());
+      assert(C0_border->isEmpty());
+      assert(F0vec_border->isEmpty());
+      assert(G0vec_border->isEmpty());
+      assert(A00_border->isEmpty());
+      assert(F0cons_border->isEmpty());
+      assert(G0cons_border->isEmpty());
+
+      return;
+   }
 
    auto& SC = dynamic_cast<SparseSymmetricMatrix&>(SC_);
 
@@ -1724,11 +1756,11 @@ void sLinsysRoot::dumpMatrix(int scen, int proc, const char* nameToken, DenseSym
   char szFilename[256];
   if(scen==-1)
     sprintf(szFilename, "%s_%d__%d.mat", nameToken, n, iter);
-  else 
+  else
     sprintf(szFilename, "%s_%03d_%d__%d.mat", nameToken, scen+1, n, iter);
   FILE* file = fopen(szFilename, "w");
   assert(file);
-  
+
 
   for(int j=0; j<n; j++) {
     for(int i=0; i<n; i++) {
@@ -1736,7 +1768,7 @@ void sLinsysRoot::dumpMatrix(int scen, int proc, const char* nameToken, DenseSym
       strBuffer += szNumber;
     }
     strBuffer += "\n";
-    
+
     if(strBuffer.length()>1250000) {
       fwrite(strBuffer.c_str(), 1, strBuffer.length(), file);
       strBuffer = "";
@@ -1746,7 +1778,7 @@ void sLinsysRoot::dumpMatrix(int scen, int proc, const char* nameToken, DenseSym
   if(strBuffer.length()>0) {
     fwrite(strBuffer.c_str(), 1, strBuffer.length(), file);
   }
-  
+
   fclose(file);
 }
 
