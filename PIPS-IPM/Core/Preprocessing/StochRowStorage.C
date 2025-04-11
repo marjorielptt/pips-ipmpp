@@ -77,19 +77,13 @@ double StochRowStorage::multLinkingRowTimesVecWithoutBl0(int row, const Distribu
    return res_full - res_bl0;
 }
 
-double StochRowStorage::getRowCoefficientAtColumn(const ROW_INDEX& row, const COL_INDEX& col) const {
+/** Returns the coefficient as (row, col); returns 0.0 if there is none. */
+double StochRowStorage::get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const {
 
    const auto& block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
    const SparseStorageDynamic& mat = getSparseGenMatrixFromStochMat(*row_storage, block.node(), block.block_type())->getStorageDynamic();
 
-   const int row_start = mat.getRowPtr(row.index()).start;
-   const int row_end = mat.getRowPtr(row.index()).end;
-
-   for (int i = row_start; i < row_end; ++i) {
-      if (mat.getJcolM(i) == col.index())
-         return mat.getMat(i);
-   }
-   return 0.0;
+   return mat.get_coefficient(row.index(), col.index());
 }
 
 double StochRowStorage::get_forcing_row_dual(const ROW_INDEX& row, const DistributedVector<double>& duals_lower_bound, const DenseVector<double>* duals_lower_chgs, const DistributedVector<double>& duals_upper_bound, const DenseVector<double>* duals_upper_chgs, bool towards_max_activity) const

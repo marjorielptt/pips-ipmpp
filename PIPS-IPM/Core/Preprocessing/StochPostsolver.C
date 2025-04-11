@@ -1243,7 +1243,7 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
 
    /* at this point we want to adjust the dual_bound by diff_dual_bound introducing an error in the reduced costs which we need to compensate */
    const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
-   const double coeff = row_storage.getRowCoefficientAtColumn(stored_row, col);
+   const double coeff = row_storage.get_coefficient(stored_row, col);
 
    /* set z/y of corresponding row such that c_i * delta_z // a_i * delta_y = +- diff_dual_bound */
    assert(!PIPSisZero(coeff));
