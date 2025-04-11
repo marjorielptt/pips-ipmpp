@@ -160,7 +160,7 @@ void SparseStorageDynamic::setMat(int i, double val) {
    M[i] = val;
 }
 
-/** Returns the coefficient as (row, col); returns 0.0 if there is none. */
+/** Returns the coefficient at (row, col); returns 0.0 if there is none. */
 double SparseStorageDynamic::get_coefficient(int row, int col) const {
    assert(0 <= row && row < m);
    assert(0 <= col && col < n);

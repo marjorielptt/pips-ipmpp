@@ -77,7 +77,7 @@ double StochRowStorage::multLinkingRowTimesVecWithoutBl0(int row, const Distribu
    return res_full - res_bl0;
 }
 
-/** Returns the coefficient as (row, col); returns 0.0 if there is none. */
+/** Returns the coefficient at (row, col); returns 0.0 if there is none. */
 double StochRowStorage::get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const {
 
    const auto& block = BLOCK_INDEX::get_block_index_from_row_col(row, col);

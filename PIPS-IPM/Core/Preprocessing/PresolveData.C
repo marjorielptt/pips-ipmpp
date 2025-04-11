@@ -3628,7 +3628,7 @@ bool PresolveData::updateColBounds(const COL_INDEX& col, double xlow, double xup
    return updated;
 }
 
-/** Returns the coefficient as (row, col); returns 0.0 if there is none. */
+/** Returns the coefficient at (row, col); returns 0.0 if there is none. */
 double PresolveData::get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const {
    assert(!row.is_empty());
    assert(!col.is_empty());

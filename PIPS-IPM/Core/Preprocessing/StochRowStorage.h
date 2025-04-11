@@ -28,7 +28,7 @@ public:
 
    double multRowTimesVec(const ROW_INDEX& row, const DistributedVector<double>& vec) const;
 
-   /** Returns the coefficient as (row, col); returns 0.0 if there is none. */
+   /** Returns the coefficient at (row, col); returns 0.0 if there is none. */
    double get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /* Compte */

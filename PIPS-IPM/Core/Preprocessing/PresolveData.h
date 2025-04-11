@@ -160,7 +160,7 @@ public :
     */
    [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
 
-   /** Returns the coefficient as (row, col); returns 0.0 if there is none. */
+   /** Returns the coefficient at (row, col); returns 0.0 if there is none. */
    [[nodiscard]] double get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Returns the row non-zero vector for either equalities or inequalities. */
