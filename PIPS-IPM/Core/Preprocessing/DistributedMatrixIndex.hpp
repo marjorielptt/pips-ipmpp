@@ -127,7 +127,7 @@ class BLOCK_INDEX
     * .             .
     * .                .
     * .                   .
-    * AN1                      BN
+    * AN                       BN
     * BL_0 BL_1 BL_2  . . . . BL_N
     *
     */
@@ -153,6 +153,27 @@ public:
    [[nodiscard]] inline BlockType block_type() const { return block_; };
    [[nodiscard]] inline int node() const { return node_; };
    [[nodiscard]] inline bool is_node_valid(int nChildren) const { return -1 <= node_ && node_ < nChildren; };
+
+   /** Return the COLUMN_INDEX of column in this block:
+    *  - For Ai, node_ == i but the column is a linking column, so use col_node = -1;
+    *  - For Bi/BL_i i=1..N, node_ = i, so use col_node = node_.
+    *  - For B0 and BL_0, the column is a linking column and node_ = -1, so use col_node = node_.
+    */
+   [[nodiscard]] inline COL_INDEX col_from_block(int col) const {
+      return COL_INDEX(block_ == BlockType::A_MAT ? -1 : node_, col);
+   };
+
+   /** Return the ROW_INDEX a row in this block is associated with:
+    *  - For B0, BL_0, node_ = -1, so row_node = node_;
+    *  - For Ai/Bi i=1..N, node_ = i, so row_node = node_;
+    *  - For BL_i i=1..N, node_ = i, so set row_node = -1;
+    * linking is true for all BL_i
+    */
+   [[nodiscard]] inline ROW_INDEX row_from_block(SystemType system, int row) const
+   {
+      return ROW_INDEX(system, block_ == BlockType::BL_MAT ? -1 : node_, row, block_ == BlockType::BL_MAT);
+   };
+
 
    /* return the unique BLOCK_INDEX in which row and column intersect */
    [[nodiscard]] static BLOCK_INDEX get_block_index_from_row_col(const ROW_INDEX &row, const COL_INDEX &col)
