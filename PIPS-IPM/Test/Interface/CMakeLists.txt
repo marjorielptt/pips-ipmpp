@@ -11,5 +11,5 @@ include_directories(../../Core/LinearAlgebra/Abstract)
 include_directories(../../Core/Base)
 include_directories(../../Core/Utilities)
 
-package_add_test(DistributedTreeCallbacksTest t_DistributedTreeCallbacks.cpp)
-package_add_test(sDataTest t_sData.cpp)
+package_add_test(DistributedTreeCallbacksTest SOURCES t_DistributedTreeCallbacks.cpp)
+package_add_test(sDataTest SOURCES t_sData.cpp)
