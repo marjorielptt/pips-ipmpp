@@ -501,6 +501,11 @@ void PresolveData::addActivityOfBlock(const SparseStorageDynamic& matrix, DenseV
    }
 }
 
+/** Allreduce the linking variable bounds, e.g., get the min upper and max lower bounds of all linking variables over all MPI processes.
+ * Updates activities and checks for infeasibility afterwards.
+ *
+ * If postsolver == true, also puts postsolve events for changes column bounds on the poststack. These will adjust the column slacks in postsolve.
+ */
 void PresolveData::allreduceLinkingVarBounds(bool postsolve) {
    PIPS_MPIgetLogicOrInPlace(outdated_linking_var_bounds);
 
@@ -894,9 +899,8 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
    reduceNnzCounterColumnBy(col, 1, at_root);
 }
 
+/** reset variable bounds to +-INFINITY if they are implied by problem rows; adjusts row activities */
 void PresolveData::reset_implied_variable_bounds() {
-   // todo : tell postsolver about released variables
-//   assert(0 && "not yet properly implemented");
    long long n = 0;
    for (int node = -1; node < nChildren; ++node) {
       n += reset_implied_variable_bounds(node);
@@ -910,6 +914,7 @@ void PresolveData::reset_implied_variable_bounds() {
       std::cout << "Reset " << n << " bounds\n";
 }
 
+/** reset variable bounds in the given node to +-INFINITY if they are implied by problem rows; adjusts row activities */
 long PresolveData::reset_implied_variable_bounds(int node) {
    long reset_bounds_total = 0;
 
@@ -952,16 +957,18 @@ long PresolveData::reset_implied_variable_bounds(int node) {
       assert(n_bounds_reset == static_cast<size_t>(lower_bound_implied + upper_bound_implied));
       reset_bounds_total += n_bounds_reset;
 
+      /* Notify the postsolver. A lifted bound will have zero dual but when reintroducing it into the problem, its slack needs to be computed
+       * and its dual needs to be set to zero. */
       if (lower_bound_implied)
       {
          assert(presol_get_column_lb(col_INDEX) == INF_NEG);
-         postsolver->notifyColBoundRemoved(col_INDEX, false, old_lower_bound);
+         postsolver->notify_col_bound_removed(col_INDEX, false, old_lower_bound);
       }
 
       if (upper_bound_implied)
       {
          assert(presol_get_column_ub(col_INDEX) == INF_POS);
-         postsolver->notifyColBoundRemoved(col_INDEX, true, old_upper_bound);
+         postsolver->notify_col_bound_removed(col_INDEX, true, old_upper_bound);
       }
    }
 

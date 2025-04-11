@@ -49,7 +49,7 @@ public:
    void notifyRowModified(const ROW_INDEX& row);
    void notifyColModified(const COL_INDEX& col);
 
-   void notifyColBoundRemoved(const COL_INDEX& col, double bound_old, bool is_upper_bound);
+   void notify_col_bound_removed(const COL_INDEX& col, double bound_old, bool is_upper_bound);
    void notify_column_bound_changed(const COL_INDEX& col, double bound_old, int is_upper_bound);
    void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
@@ -227,6 +227,10 @@ private:
 
    /// postsolve operations
    bool postsolve_change_column_bound(DistributedVariables& original_vars, int reduction_idx) const;
+   /** Postsolve operation for notify_col_bound_removed.
+    * Reintroduces a column bound which is assumed to be implied by the problem indirectly.
+    * Adding a column bound forces the computation of the column's slacks and setting its dual to zero.
+    */
    bool postsolve_reset_column_bound(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);

@@ -178,7 +178,7 @@ public :
    void delete_transposed();
    DistributedProblem* finalize();
 
-   /* reset originally free variables' bounds to +- inf iff their current bounds are still implied by the problem */
+   /** reset variable bounds to +-INFINITY if they are implied by problem rows; adjusts row activities */
    void reset_implied_variable_bounds();
 
    /* whether or not there is currently changes buffered that need synchronization among all procs */
@@ -188,9 +188,15 @@ public :
    [[nodiscard]] bool presolve_dataInSync() const;
 
    /// synchronizing the problem over all mpi processes if necessary
-   // TODO : add a allreduceEverything method that simply calls all the others
+
+   /** Allreduce the linking variable bounds, e.g., get the min upper and max lower bounds of all linking variables over all MPI processes.
+    * Updates activities and checks for infeasibility afterwards.
+    *
+    * If postsolver == true, also puts postsolve events for changes column bounds on the poststack. These will adjust the column slacks in postsolve.
+    */
    void allreduceLinkingVarBounds(bool postsolve = false);
    void allreduceAndApplyLinkingRowActivities();
+
    void allreduceAndApplyNnzChanges();
    void allreduceAndApplyBoundChanges();
    void allreduceAndApplyObjVecChanges();
@@ -298,6 +304,7 @@ private:
          DenseVector<double>& max_partact, DenseVector<int>& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
          const DenseVector<double>& xupp, const DenseVector<double>& ixupp) ;
 
+   /** reset variable bounds in the given node to +-INFINITY if they are implied by problem rows; adjusts row activities */
    long reset_implied_variable_bounds(int node);
 
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);

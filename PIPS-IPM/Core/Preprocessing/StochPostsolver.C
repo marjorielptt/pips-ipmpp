@@ -411,7 +411,7 @@ void StochPostsolver::notifyTransformedInequalitiesIntoEqualties() {
    transformed_inequalities_to_equalities = true;
 }
 
-void StochPostsolver::notifyColBoundRemoved(const COL_INDEX& col, double bound_old, bool is_upper_bound) {
+void StochPostsolver::notify_col_bound_removed(const COL_INDEX& col, double bound_old, bool is_upper_bound) {
    assert(!col.is_empty());
 
    reductions.push_back(COLUMN_BOUND_REMOVED);
@@ -877,8 +877,8 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
       return PRESOLVE_FAIL;
 }
 
-/** Reintroduces a column bound implied by the problem indirectly.
- *
+/** Postsolve operation for notify_col_bound_removed.
+ * Reintroduces a column bound which is assumed to be implied by the problem indirectly.
  * Adding a column bound forces the computation of the column's slacks and setting its dual to zero.
  */
 bool StochPostsolver::postsolve_reset_column_bound(DistributedVariables& original_vars, int reduction_idx) const {
