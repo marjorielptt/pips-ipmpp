@@ -343,7 +343,7 @@ namespace pipsipmpp_options {
       /** should the presolved problem be written out in MPS format */
       bool_options["PRESOLVE_WRITE_PRESOLVED_PROBLEM_MPS"] = false;
       /** should free variables' bounds be reset after presolve (given the row implying these bounds was not removed */
-      bool_options["PRESOLVE_RESET_FREE_VARIABLES"] = false;
+      bool_options["PRESOLVE_RESET_IMPLIED_BOUNDS"] = false;
       /** should inequalities be transformed into euqalities at the end of presolve */
       bool_options["PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES"] = false;
 
