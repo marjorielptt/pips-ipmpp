@@ -53,7 +53,6 @@ public:
 std::vector<Instance> getInstances() {
    const std::string root{__ROOT_DIR__};
    const std::string file_name{root + "/PIPS-IPM/Test/IntegrationTests/gamssmall_instance_data.txt"};
-   printf("READING\n");
    return readInstancesFromFile(file_name);
 }
 
