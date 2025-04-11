@@ -19,12 +19,10 @@
 #include <memory>
 
 class PresolveData {
-public:
-   StochPostsolver* const postsolver;
-
 private:
    DistributedProblem* presProb;
 
+   StochPostsolver* const postsolver;
    const DistributedProblem& original_problem;
 
    const double limit_max_bound_accepted;
