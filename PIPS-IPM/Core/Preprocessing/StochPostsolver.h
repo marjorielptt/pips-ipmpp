@@ -49,11 +49,8 @@ public:
    void notifyRowModified(const ROW_INDEX& row);
    void notifyColModified(const COL_INDEX& col);
 
-   void notifySingletonEqualityRow(int node, int row, BlockType block_type, int col, double coeff, double rhs);
-   void notifySingletonIneqalityRow(int node, int row, BlockType block_type, int col, double coeff, double lhs, double rhs);
-
-   void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new,
-      double coeff);
+   void notify_col_bound_removed(const COL_INDEX& col, double bound_old, bool is_upper_bound);
+   void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
    void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
@@ -146,6 +143,7 @@ private:
       LINKIN_EQ_ROW_SYNC_EVENT = 17,
       LINKING_VARS_SYNC_EVENT = 18,
       BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 19,
+      COLUMN_BOUND_REMOVED = 20,
    };
 
    const unsigned int n_rows_original;
@@ -166,6 +164,7 @@ private:
 
    /// vectors for storing ints and doubles containting information needed by postsolve
    std::vector<ReductionType> reductions;
+
    std::vector<ROW_INDEX> row_indices;
    std::vector<size_t> start_idx_row_indices;
 
@@ -219,7 +218,12 @@ private:
 
    void finishNotify();
 
-/// postsolve operations
+   /// postsolve operations
+   /** Postsolve operation for notify_col_bound_removed.
+    * Reintroduces a column bound which is assumed to be implied by the problem indirectly.
+    * Adding a column bound forces the computation of the column's slacks and setting its dual to zero.
+    */
+   bool postsolve_reset_column_bound(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
@@ -246,9 +250,6 @@ private:
    [[nodiscard]] bool allVariablesSet(const DistributedVariables& vars) const;
    [[nodiscard]] bool complementarySlackVariablesMet(const DistributedVariables& vars, const COL_INDEX& col, double tol) const;
    [[nodiscard]] bool complementarySlackRowMet(const DistributedVariables& vars, const ROW_INDEX& row, double tol) const;
-
-   [[nodiscard]] bool sameNonZeroPatternDistributed(const DistributedVector<double>& svec) const; // TODO: move
-   static bool sameNonZeroPatternDistributed(const DenseVector<double>& vec); // TODO: move
 
    template<typename T>
    void setOriginalValuesFromReduced(DistributedVector<T>& original_vector, const DistributedVector<T>& reduced_vector,

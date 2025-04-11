@@ -172,11 +172,8 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
       updatePointersForCurrentNode(row.node(), row.system_type());
 
    /* check whether col is free/implied free */
-   bool lb_implied_free = false;
-   bool ub_implied_free = false;
-
    // TODO : we should probably not do anything if the coefficient of the column we are looking at is too small
-   checkColImpliedFree(col, row, lb_implied_free, ub_implied_free);
+   const auto [lb_implied_free, ub_implied_free] = presolve_data.is_varbound_implied_by_row(col, row);
    bool implied_free = lb_implied_free && ub_implied_free;
 
    /* equality singleton variables */
@@ -222,7 +219,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
          assert(!PIPSisEQ(iclow, icupp));
 
          const double obj_coeff = getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, col);
-         const double coeff = presolve_data.getRowCoeff(row, col);
+         const double coeff = presolve_data.get_coefficient(row, col);
 
          assert(!PIPSisZero(coeff));
 
@@ -414,31 +411,6 @@ bool StochPresolverSingletonColumns::findRowForSingletonColumnInMatrix(const Spa
       return true;
    }
    return false;
-}
-
-void StochPresolverSingletonColumns::checkColImpliedFree(const COL_INDEX& col, const ROW_INDEX& row, bool& lb_implied_free, bool& ub_implied_free) {
-   assert(!col.is_empty());
-   assert(!row.is_empty());
-
-   ub_implied_free = lb_implied_free = false;
-
-   if (row.is_linking_row())
-      updatePointersForCurrentNode(col.node(), row.system_type());
-   else
-      updatePointersForCurrentNode(row.node(), row.system_type());
-
-   /* check whether free */
-   const double ixupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bound_indicators, col);
-   const double ixlow = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bound_indicators, col);
-
-   if (PIPSisZero(ixupp))
-      ub_implied_free = true;
-   if (PIPSisZero(ixlow))
-      lb_implied_free = true;
-
-   /* check whether bound tightening found bounds from the variables row that make it implied free */
-   ub_implied_free = ub_implied_free || presolve_data.varBoundImpliedFreeBy(true, col, row);
-   lb_implied_free = lb_implied_free || presolve_data.varBoundImpliedFreeBy(false, col, row);
 }
 
 void StochPresolverSingletonColumns::resetArrays() {

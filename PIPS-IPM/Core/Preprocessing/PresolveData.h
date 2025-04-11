@@ -23,6 +23,7 @@ private:
    DistributedProblem* presProb;
 
    StochPostsolver* const postsolver;
+   const DistributedProblem& original_problem;
 
    const double limit_max_bound_accepted;
 
@@ -141,6 +142,9 @@ public :
    /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
    [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row) const;
 
+   /** Returns {lower_implied, upper_implied} specifying whether col's lb/ub are implied by row. */
+   [[nodiscard]] std::pair<bool, bool> is_varbound_implied_by_row(const COL_INDEX& col, const ROW_INDEX& row) const;
+
    /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
     * @note adds the current bound_chgs buffers to the returned bounds.
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
@@ -154,7 +158,8 @@ public :
     */
    [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
 
-   [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
+   /** Returns the coefficient at (row, col); returns 0.0 if there is none. */
+   [[nodiscard]] double get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Returns the row non-zero vector for either equalities or inequalities. */
    [[nodiscard]] const DistributedVector<int>& get_nnzRow(SystemType system_type) const { return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
@@ -171,8 +176,8 @@ public :
    void delete_transposed();
    DistributedProblem* finalize();
 
-   /* reset originally free variables' bounds to +- inf iff their current bounds are still implied by the problem */
-   void resetOriginallyFreeVarsBounds(const DistributedProblem& orig_prob);
+   /** reset variable bounds to +-INFINITY if they are implied by problem rows; adjusts row activities */
+   void reset_implied_variable_bounds();
 
    /* whether or not there is currently changes buffered that need synchronization among all procs */
    bool reductionsEmpty();
@@ -242,13 +247,13 @@ public :
    /* compute and update activities */
    void recomputeActivities() { recomputeActivities(false); }
 
-   bool varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const ROW_INDEX& row);
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
 
    void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
    bool updateColBounds(const COL_INDEX& col, double xlow, double xupp);
+   size_t reset_variable_bounds(const COL_INDEX& col, bool reset_lower, bool reset_upper);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
@@ -268,11 +273,16 @@ private:
 
    void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
    void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
-   void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
+
+   /** Mark a row as implying a columns bound. This is used to potentially lift the variable's bounds again, after presolve and can be queried
+    * in get_row_marked_as_implying_col_bound. */
+   void mark_row_as_implying_col_bound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
+   /** Return the row which was marked to imply this column's upper/lower bound. Returns EMPTY_ROW if none was marked. */
+   ROW_INDEX get_row_marked_as_implying_col_bound(const COL_INDEX& col, bool upper_bound);
 
    void markColumnRemoved(const COL_INDEX& col);
 
-   void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
+   [[nodiscard]] std::pair<double,double> row_compute_implied_varbounds(const COL_INDEX& col, const ROW_INDEX& row) const;
 
    /// methods for printing debug information
    // initialize row and column nnz counter
@@ -288,16 +298,17 @@ private:
          DenseVector<double>& max_partact, DenseVector<int>& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
          const DenseVector<double>& xupp, const DenseVector<double>& ixupp) ;
 
-   long resetOriginallyFreeVarsBounds(const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig, int node);
+   /** reset variable bounds in the given node to +-INFINITY if they are implied by problem rows; adjusts row activities */
+   long reset_implied_variable_bounds(int node);
 
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
    /// methods for modifying the problem
    void adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
    /// set bounds if new bound is better than old bound
-   void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
+   void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool bound_is_reset);
+   void first_time_compute_row_activities(const ROW_INDEX& row, bool upper);
 
-   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
-
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool bound_is_reset);
    void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double bound, double old_bound, bool upper);
 
    /* computes all row activities and number of unbounded variables per row

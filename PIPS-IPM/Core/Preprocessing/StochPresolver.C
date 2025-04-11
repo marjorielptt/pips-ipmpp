@@ -23,30 +23,30 @@
 #include "StochPresolverSingletonColumns.h"
 #include "StochPresolverParallelRows.h"
 
-StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Postsolver* postsolver = nullptr) : Presolver(prob, postsolver),
-      my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)), limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
-      reset_free_variables_after_presolve(pipsipmpp_options::get_bool_parameter("PRESOLVE_RESET_FREE_VARIABLES")),
-      print_problem(pipsipmpp_options::get_bool_parameter("PRESOLVE_PRINT_PROBLEM")),
-      write_presolved_problem(pipsipmpp_options::get_bool_parameter("PRESOLVE_WRITE_PRESOLVED_PROBLEM_MPS")),
-      transform_inequalities_to_equalities{pipsipmpp_options::get_bool_parameter("PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES")},
-      verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")), tree(tree_), original_problem(dynamic_cast<const DistributedProblem&>(prob)),
-      presolve_data(dynamic_cast<const DistributedProblem&>(original_problem), dynamic_cast<StochPostsolver*>(postsolver)) {
-   const auto& sorigprob = dynamic_cast<const DistributedProblem&>(original_problem);
+StochPresolver::StochPresolver(DistributedTree& tree_, const DistributedProblem& prob, Postsolver* postsolver = nullptr) : Presolver(prob, postsolver),
+   presolve_data(prob, dynamic_cast<StochPostsolver*>(postsolver)), tree(tree_), original_problem(prob),
+   verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")),
+   my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)),
+   limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
+   reset_implied_variable_bounds_after_presolve(pipsipmpp_options::get_bool_parameter("PRESOLVE_RESET_IMPLIED_BOUNDS")),
+   print_problem(pipsipmpp_options::get_bool_parameter("PRESOLVE_PRINT_PROBLEM")),
+   write_presolved_problem(pipsipmpp_options::get_bool_parameter("PRESOLVE_WRITE_PRESOLVED_PROBLEM_MPS")),
+   transform_inequalities_to_equalities{pipsipmpp_options::get_bool_parameter("PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES")} {
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_SINGLETON_ROWS"))
-      presolvers.emplace_back(std::make_unique<StochPresolverSingletonRows>(presolve_data, sorigprob));
+      presolvers.emplace_back(std::make_unique<StochPresolverSingletonRows>(presolve_data, original_problem));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_COLUMN_FIXATION"))
-      presolvers.emplace_back(std::make_unique<StochPresolverColumnFixation>(presolve_data, sorigprob));
+      presolvers.emplace_back(std::make_unique<StochPresolverColumnFixation>(presolve_data, original_problem));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PARALLEL_ROWS"))
-      presolvers.emplace_back(std::make_unique<StochPresolverParallelRows>(presolve_data, sorigprob));
+      presolvers.emplace_back(std::make_unique<StochPresolverParallelRows>(presolve_data, original_problem));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_SINGLETON_COLUMNS"))
-      presolvers.emplace_back(std::make_unique<StochPresolverSingletonColumns>(presolve_data, sorigprob));
+      presolvers.emplace_back(std::make_unique<StochPresolverSingletonColumns>(presolve_data, original_problem));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_BOUND_STRENGTHENING"))
-      presolvers.emplace_back(std::make_unique<StochPresolverBoundStrengthening>(presolve_data, sorigprob));
+      presolvers.emplace_back(std::make_unique<StochPresolverBoundStrengthening>(presolve_data, original_problem));
 }
 
 Problem* StochPresolver::presolve() {
@@ -62,8 +62,8 @@ Problem* StochPresolver::presolve() {
 
    run_presolve_loop();
 
-   if (reset_free_variables_after_presolve) {
-      resetFreeVariables();
+   if (reset_implied_variable_bounds_after_presolve) {
+      reset_implied_variable_bounds();
    }
 
    if (transform_inequalities_to_equalities) {
@@ -75,7 +75,7 @@ Problem* StochPresolver::presolve() {
    }
 
    /* finalize data and switch tree to new presolved data */
-   auto* finalPreDistributedQP = dynamic_cast<DistributedProblem*>(presolve_data.finalize());
+   auto* finalPreDistributedQP = presolve_data.finalize();
 
    assert(&tree == finalPreDistributedQP->stochNode);
 
@@ -116,13 +116,12 @@ Problem* StochPresolver::presolve() {
    return finalPreDistributedQP;
 }
 
-void StochPresolver::resetFreeVariables() {
+/** Tries to reset as many variable bounds as possible that are still implied by problem rows. */
+void StochPresolver::reset_implied_variable_bounds() {
    if (my_rank == 0)
-      std::cout << "Resetting bounds found in bound strengthening\n";
+      std::cout << "Resetting bounds found in bound strengthening which are still implied\n";
 
-   const auto& sorigprob = dynamic_cast<const DistributedProblem&>(original_problem);
-
-   presolve_data.resetOriginallyFreeVarsBounds(sorigprob);
+   presolve_data.reset_implied_variable_bounds();
 }
 
 void StochPresolver::write_presolved_problem_to_file() const {

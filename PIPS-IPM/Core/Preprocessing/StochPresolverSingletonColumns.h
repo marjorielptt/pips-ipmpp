@@ -37,8 +37,6 @@ private:
    ROW_INDEX findRowForLinkingSingletonInSystem(int col, SystemType system_type, bool& found);
    ROW_INDEX findRowForNonlinkingSingelton(const COL_INDEX& col, bool& found);
    bool findRowForSingletonColumnInMatrix(const SparseStorageDynamic& mat, int& row, const int& col);
-
-   void checkColImpliedFree(const COL_INDEX& col, const ROW_INDEX& row, bool& lb_implied_free, bool& ub_implied_free);
    void resetArrays();
 };
 

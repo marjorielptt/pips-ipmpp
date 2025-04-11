@@ -39,10 +39,11 @@ public:
    };
 
    static std::unique_ptr<Presolver> make_presolver(DistributedTree& tree, const Problem* data, PresolverType type, Postsolver* postsolver = nullptr) {
-      assert(data);
+      assert(dynamic_cast<const DistributedProblem*>(data));
+
       switch (type) {
          case PresolverType::PRESOLVE:
-            return std::make_unique<StochPresolver>(tree, *data, postsolver);
+            return std::make_unique<StochPresolver>(tree, dynamic_cast<const DistributedProblem&>(*data), postsolver);
          default:
             return nullptr;
       }

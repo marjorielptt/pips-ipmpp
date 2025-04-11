@@ -43,11 +43,16 @@ public:
    ScenarioTests() { }
 
    void solveInstanceAndCheckResult(double expected_objective, const std::string& path, size_t n_blocks,
-      PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type);
+      PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type,
+      std::vector<std::pair<std::string, bool>> bool_options = {},
+      std::vector<std::pair<std::string, int>> int_options = {},
+      std::vector<std::pair<std::string, double>> double_options = {});
 
    [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string>
    solveInstance(const std::string& path_instance, size_t n_blocks, PresolverType presolver, ScalerType scaler,
-      InteriorPointMethodType primal_dual_type) const;
+      InteriorPointMethodType primal_dual_type, std::vector<std::pair<std::string, bool>> bool_options,
+      std::vector<std::pair<std::string, int>> int_options,
+      std::vector<std::pair<std::string, double>> double_options) const;
 };
 
 std::vector<Instance> getInstances() {
@@ -58,7 +63,9 @@ std::vector<Instance> getInstances() {
 
 std::tuple<TerminationStatus, double, int, std::string>
 ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, PresolverType presolver,
-   ScalerType scaler, InteriorPointMethodType primal_dual_type) const {
+   ScalerType scaler, InteriorPointMethodType primal_dual_type, std::vector<std::pair<std::string, bool>> bool_options,
+   std::vector<std::pair<std::string, int>> int_options,
+   std::vector<std::pair<std::string, double>> double_options) const {
 
    if (!verbose) {
       testing::internal::CaptureStdout();
@@ -68,6 +75,14 @@ ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, 
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
 
    pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+
+   /* Set all options. */
+   for (const auto& bool_opt : bool_options)
+      pipsipmpp_options::set_bool_parameter(bool_opt.first, bool_opt.second);
+   for (const auto& int_opt : int_options)
+      pipsipmpp_options::set_int_parameter(int_opt.first, int_opt.second);
+   for (const auto& double_opt : double_options)
+      pipsipmpp_options::set_double_parameter(double_opt.first, double_opt.second);
 
    double objective = std::numeric_limits<double>::infinity();
    int n_iterations = -1;
@@ -94,14 +109,17 @@ ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, 
 };
 
 void ScenarioTests::solveInstanceAndCheckResult(double expected_objective, const std::string& path, size_t n_blocks,
-   PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type) {
+   PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type, std::vector<std::pair<std::string, bool>> bool_options,
+   std::vector<std::pair<std::string, int>> int_options,
+   std::vector<std::pair<std::string, double>> double_options) {
 
    ASSERT_GE(world_size, 1);
 
    if (static_cast<size_t>(world_size) >= n_blocks)
       GTEST_SKIP();
 
-   const auto[result, objective_solve, n_iterations, output_solve] = solveInstance(path, n_blocks, presolver_type, scaler_type, primal_dual_type);
+   const auto[result, objective_solve, n_iterations, output_solve] = solveInstance(path, n_blocks, presolver_type, scaler_type, primal_dual_type,
+      bool_options, int_options, double_options);
 
    EXPECT_EQ(result, TerminationStatus::SUCCESSFUL_TERMINATION);
    EXPECT_NEAR(expected_objective, objective_solve, solution_tol) << " while solving " << path << "\nOutput_run: " << output_solve << "\n";
@@ -153,6 +171,14 @@ TEST_P(ScenarioTests, TestGamssmallPresolve) {
    const double result(GetParam().result);
 
    solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
+};
+
+TEST_P(ScenarioTests, TestGamssmallPresolveResetBounds) {
+   const std::string& problem_paths(GetParam().name);
+   const size_t n_blocks(GetParam().n_blocks);
+   const double result(GetParam().result);
+
+   solveInstanceAndCheckResult(result, root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE, InteriorPointMethodType::PRIMAL, {{"PRESOLVE_RESET_IMPLIED_BOUNDS", true}});
 };
 
 TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {

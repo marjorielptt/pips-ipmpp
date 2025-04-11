@@ -192,7 +192,7 @@ void StochPostsolver::notifyFixedSingletonFromInequalityColumn(const COL_INDEX& 
    assert(!col.is_empty());
    assert(!was_removed(col));
 
-   reductions.push_back(FIXED_COLUMN_SINGLETON_FROM_INEQUALITY);
+   reductions.emplace_back(FIXED_COLUMN_SINGLETON_FROM_INEQUALITY);
 
    col_indices.push_back(col);
    row_indices.push_back(row);
@@ -406,6 +406,17 @@ void StochPostsolver::notifyTransformedInequalitiesIntoEqualties() {
    transformed_inequalities_to_equalities = true;
 }
 
+void StochPostsolver::notify_col_bound_removed(const COL_INDEX& col, double bound_old, bool is_upper_bound) {
+   assert(!col.is_empty());
+
+   reductions.push_back(COLUMN_BOUND_REMOVED);
+
+   col_indices.push_back(col);
+   float_values.push_back(bound_old);
+   int_values.push_back(is_upper_bound);
+
+   finishNotify();
+}
 
 /* bounds got tightened by propagating a singleton row - not necessary to store whole row */
 void
@@ -691,6 +702,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          case DELETED: {
             break;
          }
+         case COLUMN_BOUND_REMOVED: {
+            const bool success = postsolve_reset_column_bound(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
          case REDUNDANT_SIDE: {
             const bool success = postsolveRedundantSide(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
@@ -798,6 +814,34 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
       return PRESOLVE_OK;
    else
       return PRESOLVE_FAIL;
+}
+
+/** Postsolve operation for notify_col_bound_removed.
+ * Reintroduces a column bound which is assumed to be implied by the problem indirectly.
+ * Adding a column bound forces the computation of the column's slacks and setting its dual to zero.
+ */
+bool StochPostsolver::postsolve_reset_column_bound(DistributedVariables& original_vars, int reduction_idx) const {
+   assert(reductions.at(reduction_idx) == COLUMN_BOUND_REMOVED);
+
+   const auto [old_bound] = get_double_values<1>(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [upper_bound] = get_int_values<1>(reduction_idx);
+
+   auto& primal = get_primal(original_vars, col);
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+   auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
+
+   if (upper_bound) {
+      assert(PIPSisLTFeas(primal, old_bound));
+      slack_upper.get() = (old_bound == INF_POS) ? 0.0 : old_bound - primal;
+      dual_upper.get() = 0.0;
+   } else {
+      assert(PIPSisLTFeas(old_bound, primal));
+      slack_lower.get() = (old_bound == INF_NEG) ? 0.0 : primal - old_bound;
+      dual_lower.get() = 0.0;
+   }
+
+   return true;
 }
 
 bool StochPostsolver::postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const {
@@ -2370,43 +2414,6 @@ void StochPostsolver::addIneqRowDual(double& z, double& lambda, double& pi, doub
 
    assert(PIPSisEQ(z, lambda - pi, postsolve_tol));
 }
-
-bool StochPostsolver::sameNonZeroPatternDistributed(const DistributedVector<double>& vec) const {
-   assert(vec.first);
-
-   if (!sameNonZeroPatternDistributed(dynamic_cast<const DenseVector<double>&>(*vec.first)))
-      return false;
-
-   if (vec.last) {
-      if (!sameNonZeroPatternDistributed(dynamic_cast<const DenseVector<double>&>(*vec.last)))
-         return false;
-   }
-   return true;
-}
-
-bool StochPostsolver::sameNonZeroPatternDistributed(const DenseVector<double>& vec) {
-   std::vector<double> v(vec.elements(), vec.elements() + vec.length());
-
-   bool result = true;
-
-   for (double& i : v) {
-      if (!PIPSisZero(i))
-         i = 1.0;
-   }
-
-   const std::vector<double> ref_vec(v.begin(), v.end());
-
-   PIPS_MPIminArrayInPlace(v);
-
-   for (unsigned i = 0; i < v.size(); ++i) {
-      if (v[i] != ref_vec[i]) {
-         result = false;
-      }
-   }
-
-   return PIPS_MPIgetLogicAnd(result);
-}
-
 
 void StochPostsolver::setOriginalVarsFromReduced(const DistributedVariables& reduced_vars,
    DistributedVariables& original_vars) const {
