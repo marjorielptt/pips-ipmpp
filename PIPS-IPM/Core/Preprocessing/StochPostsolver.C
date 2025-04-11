@@ -13,6 +13,8 @@
 #include <memory>
 #include <stdexcept>
 #include <iostream>
+#include <iterator>
+#include <numeric>
 
 StochPostsolver::StochPostsolver(const DistributedProblem& original_problem) : Postsolver(original_problem),
    postsolve_tol(pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE")),
@@ -438,9 +440,8 @@ StochPostsolver::notifySingletonRowBoundsTightened(const ROW_INDEX& row, const C
    finishNotify();
 }
 
-/* postsolve has to compute the optimal dual multipliers here and set the primal value accordingly */
 void
-StochPostsolver::notifyFixedColumn(const COL_INDEX& col, double value, double obj_coeff, const DistributedMatrix& eq_mat,
+StochPostsolver::notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
    const DistributedMatrix& ineq_mat) {
    assert(!col.is_empty());
    assert(!was_removed(col));
@@ -448,7 +449,7 @@ StochPostsolver::notifyFixedColumn(const COL_INDEX& col, double value, double ob
 
    markColumnRemoved(col);
 
-   /* store current upper and lower bounds of x and the local column */
+   /* Need to store the column's values to be able to compute its multiplier later on. */
    const int col_index = col_storage.storeCol(col, eq_mat, ineq_mat);
 
    reductions.push_back(FIXED_COLUMN);
@@ -457,6 +458,8 @@ StochPostsolver::notifyFixedColumn(const COL_INDEX& col, double value, double ob
 
    int_values.push_back(col_index);
 
+   float_values.push_back(old_lb);
+   float_values.push_back(old_ub);
    float_values.push_back(value);
    float_values.push_back(obj_coeff);
 
@@ -800,25 +803,9 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
 bool StochPostsolver::postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const {
    assert(reductions.at(reduction_idx) == REDUNDANT_SIDE);
 
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-
-   assert(first_row_index + 1 == next_first_row_index);
-   assert(first_float_val + 2 == next_first_float_val);
-   assert(first_int_val + 1 == next_first_int_val);
-   assert(start_idx_col_indices.at(reduction_idx) == start_idx_col_indices.at(reduction_idx + 1));
-#endif
-
-   const ROW_INDEX& row = row_indices.at(first_row_index);
-   const bool is_upper_side = int_values.at(first_int_val);
-   const double lhs = float_values.at(first_float_val);
-   const double rhs = float_values.at(first_float_val + 1);
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [lhs, rhs] = get_double_values<2>(reduction_idx);
+   const auto [is_upper_side] = get_int_values<1>(reduction_idx);
 
    assert(row.is_inequality());
 
@@ -839,73 +826,53 @@ bool StochPostsolver::postsolveRedundantSide(DistributedVariables& original_vars
    return true;
 }
 
-/*
- * postsolve for a redundant row is to set all dual variables to zero - the row itself has no primal impact
- * for linking rows:
- *    all processes should have removed them in the same order
+/** Postsolve a redundant row.
+ * Set its dual zero and compute the slacks.
+ * For linking rows:
+ *   - all processes should have removed all linking rows in the same order
  *       -> assert in place to check this
- *    the current activity gets synchronized for slack computation
+ *   - the current activity needs to be synchronized for slack computation
+ *
+ * TODO: this could be optimized (should it prove too slow). All linking rows will removed after each other.
+ * We could compute partial activities and allreduce them at the end.
  */
 bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == REDUNDANT_ROW);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [lhs, rhs] = get_double_values<2>(reduction_idx);
+   const auto [index_stored_row, iclow, icupp] = get_int_values<3>(reduction_idx);
 
-#ifndef NDEBUG
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-
-   assert(first_row_index + 1 == next_first_row_index);
-   assert(first_float_val + 2 == next_first_float_val);
-   assert(first_int_val + 3 == next_first_int_val);
-   assert(start_idx_col_indices.at(reduction_idx) == start_idx_col_indices.at(reduction_idx + 1));
-#endif
-
-   /* get stored data for postsolve */
-   const ROW_INDEX& row = row_indices.at(first_row_index);
-   assert(!row.is_empty());
+   /* redundant linking rows have to lie on the stack in the same order for each process */
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
-
-   const double lhs = float_values.at(first_float_val);
-   const double rhs = float_values.at(first_float_val + 1);
-
-   const int index_stored_row = int_values.at(first_int_val);
-   const int iclow = int_values.at(first_int_val + 1);
-   const int icupp = int_values.at(first_int_val + 2);
+   assert(!row.is_empty());
    assert(iclow + icupp >= 1);
 
    const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
-
-   // TODO: this could be optimized - all linking rows will be after each other - we could wait with allreduce --- actually not sure whether this would ever happen or not - multiple redundant linking rows...
-   // until the current boost of linking rows is processed and then allreduce all activities at once and unpate the slacks then only
-   /* get current row activity - redundant linking rows have to lie on the stack in the same order */
 
    /* primal values */
    auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
    const double value_row = row_storage.multRowTimesVec(stored_row, x_vec);
 
-   assert(was_removed(row));
    markRowAdded(row);
+
    if (row.is_equality()) {
       assert(PIPSisEQ(lhs, rhs));
       if (!PIPSisEQ(value_row, rhs, postsolve_tol))
          PIPSdebugMessage(
-               "Postsolve Warning: when reintroducing a redundant equality row it did not meet its rhs with feastol: %f != %f",
+               "Postsolve Warning: when reintroducing a redundant equality row it did not meet its rhs with feastol: %f != %f\n",
                value_row,
                rhs);
       assert(PIPSisEQ(value_row, rhs, postsolve_tol * 10));
 
       /* set dual multiplier to zero and mark row as added */
-      getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = 0;
+      getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = 0.0;
    } else {
       /* set dual multipliers to zero and mark row as added */
       /* dual of row is zero */
-      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row) = 0;
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row) = 0;
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = 0;
+      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row) = 0.0;
+      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row) = 0.0;
+      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = 0.0;
       getSimpleVecFromRowStochVec(*original_vars.slacks, row) = value_row;
 
       if (iclow == 1) {
@@ -946,25 +913,11 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
 bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == BOUNDS_TIGHTENED);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_row_index + 1 == next_first_row_index);
-   assert(first_col_index + 1 == next_first_col_index);
-   assert(first_float_val + 2 == next_first_float_val);
-   assert(first_int_val + 2 == next_first_int_val);
-#endif
-
-   const ROW_INDEX& row = row_indices.at(first_row_index);
-   const COL_INDEX& col = col_indices.at(first_col_index);
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [old_bound, new_bound] = get_double_values<2>(reduction_idx);
+   (void) new_bound;
+   const auto [is_upper_bound, index_stored_row] = get_int_values<2>(reduction_idx);
 
    assert(!col.is_empty());
    assert_if_then(!row.is_empty(), !was_removed(row));
@@ -978,14 +931,6 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
       const int my_tightening = row.is_empty() ? 0 : 1;
       assert(PIPS_MPIgetSum(my_tightening) == 1);
    }
-#endif
-
-   const bool is_upper_bound = (int_values[first_int_val] == 1) ? true : false;
-   const int index_stored_row = int_values[first_int_val + 1];
-
-   const double old_bound = float_values[first_float_val];
-#ifndef NDEBUG
-   const double new_bound = float_values[first_float_val + 1];
 #endif
 
    const double curr_x = getSimpleVecFromColStochVec(*original_vars.primals, col);
@@ -1108,43 +1053,37 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    return true;
 }
 
+/** Reintroduce a fixed colum.
+ *
+ * Reintroduce the column, compute the column's slacks and update the column's duals (according to its reduced costs).
+ * As we store the activity of inequalities explicitly, update the inequality slacks as well.
+ *
+ * For any non-linking columns, the slack updates need to be communicated, so we set outdated_inequality_linking_rows.
+ * For linking columns, all processes compute the same updates to the slacks of linking inequality rows.AbstractMatrix
+ *
+ * @todo In theory, only columns which actually appear in linking inequality rows tritter the setting of outdated_inequality_linking_rows.
+ */
 bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == FIXED_COLUMN);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [old_lb, old_ub, value, obj_coeff] = get_double_values<4>(reduction_idx);
+   const auto [index_stored_col] = get_int_values<1>(reduction_idx);
 
-#ifndef NDEBUG
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 1 == next_first_col_index);
-   assert(first_float_val + 2 == next_first_float_val);
-   assert(first_int_val + 1 == next_first_int_val);
-   assert(start_idx_row_indices.at(reduction_idx) == start_idx_row_indices.at(reduction_idx + 1));
-#endif
-
-   const COL_INDEX& col = col_indices.at(first_col_index);
    assert(!col.is_empty());
    assert(was_removed(col));
 
-   const int index_stored_col = int_values.at(first_int_val);
    const COL_INDEX stored_col(col.node(), index_stored_col);
-
-   const double value = float_values.at(first_float_val);
-   const double obj_coeff = float_values.at(first_float_val + 1);
 
    /* mark entry as set and set x value to fixation */
    markColumnAdded(col);
 
    /* set x value */
-   getSimpleVecFromColStochVec(*original_vars.primals, col) = value;
+   get_primal(original_vars, col) = value;
 
-   /* set slacks for x bounds to zero (bounds were tight) */
-   getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col) = 0.0;
-   getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, col) = 0.0;
+   /* set slacks for x' bounds */
+   getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col) = (old_lb == INF_NEG) ? 0.0 : value - old_lb;
+   getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, col) = (old_ub == INF_POS) ? 0.0 : old_ub - value;
 
    /* set duals for bounds to satisfy reduced costs of reintroduced column times x */
    const double col_times_duals = col_storage.multColTimesVec(stored_col,
@@ -1166,17 +1105,17 @@ bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, 
    }
 
    /* set duals of bounds of x */
-   double& gamma = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col);
-   double& phi = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col);
-   gamma = 0.0;
-   phi = 0.0;
+   auto [gamma, phi] = get_varbound_duals(original_vars, col);
+   gamma.get() = 0.0;
+   phi.get() = 0.0;
 
    if (PIPSisLT(reduced_costs, 0.0))
-      phi = -reduced_costs;
+      phi.get() = -reduced_costs;
    else if (PIPSisLT(0.0, reduced_costs))
-      gamma = reduced_costs;
+      gamma.get() = reduced_costs;
 
    assert(PIPSisZeroFeas(reduced_costs - gamma + phi));
+
    return true;
 }
 
@@ -1190,31 +1129,13 @@ bool StochPostsolver::postsolveFixedColumn(DistributedVariables& original_vars, 
 bool StochPostsolver::postsolveFixedEmptyColumn(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == FIXED_EMPTY_COLUMN);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [value, obj_coeff, xlow, xupp] = get_double_values<4>(reduction_idx);
+   (void) get_int_values<0>(reduction_idx);
 
-#ifndef NDEBUG
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 1 == next_first_col_index);
-   assert(first_float_val + 4 == next_first_float_val);
-   assert(first_int_val == next_first_int_val);
-   assert(start_idx_row_indices.at(reduction_idx) == start_idx_row_indices.at(reduction_idx + 1));
-#endif
-
-   const COL_INDEX& col = col_indices.at(first_col_index);
    assert(!col.is_empty());
    assert(was_removed(col));
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
-
-   const double value = float_values.at(first_float_val);
-   const double obj_coeff = float_values.at(first_float_val + 1);
-   const double xlow = float_values.at(first_float_val + 2);
-   const double xupp = float_values.at(first_float_val + 3);
 
    /* primal */
    /* mark entry as set and set x value to fixation */
@@ -1255,38 +1176,19 @@ bool StochPostsolver::postsolveFixedEmptyColumn(DistributedVariables& original_v
    return true;
 }
 
-bool
-StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVariables& original_vars, int reduction_idx) {
+bool StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == FIXED_COLUMN_SINGLETON_FROM_INEQUALITY);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [value, dead, xlow_old, xupp_old] = get_double_values<4>(reduction_idx);
+   (void) get_int_values<0>(reduction_idx);
+   // TODO : remove dead
 
-#ifndef NDEBUG
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 1 == next_first_col_index);
-   assert(first_row_index + 1 == next_first_row_index);
-   assert(first_float_val + 4 == next_first_float_val);
-   assert(first_int_val == next_first_int_val);
-#endif
-
-   const COL_INDEX& col = col_indices.at(first_col_index);
-   const ROW_INDEX& row = row_indices.at(first_row_index);
    assert(!row.is_empty());
    assert(row.is_inequality());
    assert(!col.is_empty());
    assert(!was_removed(col));
-
-   const double value = float_values.at(first_float_val);
-//   const double coeff = float_values.at(first_float_val + 1); // TODO : remove
-   const double xlow_old = float_values.at(first_float_val + 2);
-   const double xupp_old = float_values.at(first_float_val + 3);
 
    const bool local_linking_col = col.is_linking_col() && row.node() != -1;
 
@@ -1320,32 +1222,11 @@ StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVariable
 bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& original_vars, int reduction_idx) const {
    assert(reductions.at(reduction_idx) == SINGLETON_EQUALITY_ROW);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 1 == next_first_col_index);
-   assert(first_row_index + 1 == next_first_row_index);
-   assert(first_float_val + 5 == next_first_float_val);
-   assert(first_int_val == next_first_int_val);
-#endif
-
-   const ROW_INDEX& row = row_indices.at(first_row_index);
-   const COL_INDEX& col = col_indices.at(first_col_index);
-
-   assert_if_then(!row.is_empty(), (row.is_equality()) && !was_removed(row));
-   assert(!was_removed(col));
-
-   const double xlow_old = float_values.at(first_float_val);
-   const double xupp_old = float_values.at(first_float_val + 1);
-   const double coeff = float_values.at(first_float_val + 4);
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [xlow_old, xupp_old, dead1, dead2, coeff] = get_double_values<5>(reduction_idx);
+   (void) get_int_values<0>(reduction_idx);
+   // TODO remove dead
 
    assert(!PIPSisZero(coeff) || coeff == NAN);
 
@@ -1412,37 +1293,13 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
 bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx) const {
    assert(reductions.at(reduction_idx) == SINGLETON_INEQUALITY_ROW);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 1 == next_first_col_index);
-   assert(first_row_index + 1 == next_first_row_index);
-   assert(first_float_val + 5 == next_first_float_val);
-   assert(first_int_val == next_first_int_val);
-#endif
-
-   const ROW_INDEX& row = row_indices.at(first_row_index);
-   const COL_INDEX& col = col_indices.at(first_col_index);
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [xlow_old, xupp_old, xlow_new, xupp_new, coeff] = get_double_values<5>(reduction_idx);
+   (void) get_int_values<0>(reduction_idx);
 
    assert_if_then(!row.is_empty(), (row.system_type() == SystemType::INEQUALITY_SYSTEM) && !was_removed(row));
    assert(!was_removed(col));
-
-   const double xlow_old = float_values.at(first_float_val);
-   const double xupp_old = float_values.at(first_float_val + 1);
-   const double xlow_new = float_values.at(first_float_val + 2);
-#ifndef NDEBUG
-   const double xupp_new = float_values.at(first_float_val + 3);
-#endif
-   const double coeff = float_values.at(first_float_val + 4);
-
    assert(!PIPSisZero(coeff) || coeff == NAN);
    assert(xlow_new == INF_NEG || xupp_new == INF_POS);
    assert(xlow_new != INF_NEG || xupp_new != INF_POS);
@@ -1509,37 +1366,15 @@ bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables&
    /* row can be an equality row but then it must have clow == cupp */
    assert(reductions.at(reduction_idx) == FREE_COLUMN_SINGLETON_EQUALITY);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 1 == next_first_col_index);
-   assert(first_row_index + 1 == next_first_row_index);
-   assert(first_float_val + 5 == next_first_float_val);
-   assert(first_int_val + 1 == next_first_int_val);
-#endif
-
-   const COL_INDEX& col = col_indices.at(first_col_index);
-   const ROW_INDEX& row = row_indices.at(first_row_index);
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [rhs, obj_coeff, col_coeff, xlow, xupp] = get_double_values<5>(reduction_idx);
+   const auto [stored_row_idx] = get_int_values<1>(reduction_idx);
 
    assert(!row.is_empty());
    assert_if_then (!row.is_linking_row(), !col.is_empty());
    assert_if_then (col.is_empty(), row.is_linking_row());
 
-   const double rhs = float_values.at(first_float_val);
-   const double obj_coeff = float_values.at(first_float_val + 1);
-   const double col_coeff = float_values.at(first_float_val + 2);
-   const double xlow = float_values.at(first_float_val + 3);
-   const double xupp = float_values.at(first_float_val + 4);
-
-   const int stored_row_idx = int_values.at(first_int_val);
    const ROW_INDEX stored_row(row.system_type(), row.node(), stored_row_idx, row.is_linking_row());
 
    assert(!PIPSisZero(col_coeff));
@@ -1630,28 +1465,13 @@ bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables&
 bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == NEARLY_PARALLEL_ROW_SUBSTITUTION);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 2 == next_first_col_index);
-   assert(first_row_index + 2 == next_first_row_index);
-   assert(first_float_val + 9 == next_first_float_val);
-   assert(first_int_val == next_first_int_val);
-#endif
-
    /* col2 was substituted by col1 via col2 = t * col1 + d */
-   const COL_INDEX& col1 = col_indices.at(first_col_index);
-   const COL_INDEX& col2 = col_indices.at(first_col_index + 1);
-   const ROW_INDEX& row1 = row_indices.at(first_row_index);
-   const ROW_INDEX& row2 = row_indices.at(first_row_index + 1);
+   /* row1 = parallel_factor * row2 */
+
+   const auto [row1, row2] = get_row_index_values<2>(reduction_idx);
+   const auto [col1, col2] = get_col_index_values<2>(reduction_idx);
+   const auto [scalar, translation, obj_col1, obj_col2, xlow_col2, xupp_col2, coeff_col1, coeff_col2, parallel_factor] = get_double_values<9>(reduction_idx);
+   (void) (coeff_col1);
 
    assert(!row1.is_empty());
    assert(!row2.is_empty());
@@ -1663,27 +1483,11 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
    assert(!was_removed(col2));
    assert(!was_removed(row1));
    assert(!was_removed(row2));
+   assert(!PIPSisZero(coeff_col2));
+   assert_if_then(row2.is_inequality(), !PIPSisZero(coeff_col1) && PIPSisLT(0.0, coeff_col1 * coeff_col2) && PIPSisZero(translation));
 
    const bool local_linking_col1 = !col1.is_empty() ? (col1.is_linking_col() && row1.node() != -1) : false;
    const bool local_linking_col2 = col2.is_linking_col() && row2.node() != -1;
-
-   const double scalar = float_values.at(first_float_val);
-   const double translation = float_values.at(first_float_val + 1);
-   const double obj_col1 = float_values.at(first_float_val + 2);
-   const double obj_col2 = float_values.at(first_float_val + 3);
-
-   const double xlow_col2 = float_values.at(first_float_val + 4);
-   const double xupp_col2 = float_values.at(first_float_val + 5);
-#ifndef NDEBUG
-   const double coeff_col1 = float_values.at(first_float_val + 6);
-#endif
-   const double coeff_col2 = float_values.at(first_float_val + 7);
-
-   /* row1 = parallel_factor * row2 */
-   const double parallel_factor = float_values.at(first_float_val + 8);
-
-   assert(!PIPSisZero(coeff_col2));
-   assert_if_then(row2.is_inequality(), !PIPSisZero(coeff_col1) && PIPSisLT(0.0, coeff_col1 * coeff_col2) && PIPSisZero(translation));
 
    const double val_col1 = !col1.is_empty() ? getSimpleVecFromColStochVec(*original_vars.primals, col1) : 0.0;
    const double val_col2 = scalar * val_col1 + translation;
@@ -1844,29 +1648,13 @@ bool
 StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == NEARLY_PARALLEL_ROW_BOUNDS_TIGHTENED);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 2 == next_first_col_index);
-   assert(first_row_index + 2 == next_first_row_index);
-   assert(first_float_val + 12 == next_first_float_val);
-   assert(first_int_val == next_first_int_val);
-#endif
-
    /* col2 was substituted by col1 via col2 = t * col1 + d */
    /* dual postsolve implied bounds */
-   const ROW_INDEX& row1 = row_indices.at(first_row_index);
-   const ROW_INDEX& row2 = row_indices.at(first_row_index + 1);
-   const COL_INDEX& col1 = col_indices.at(first_col_index);
-   const COL_INDEX& col2 = col_indices.at(first_col_index + 1);
+   const auto [row1, row2] = get_row_index_values<2>(reduction_idx);
+   const auto [col1, col2] = get_col_index_values<2>(reduction_idx);
+   const auto [xlow_col1, xupp_col1, xlow_col2, xupp_col2, coeff_col1, coeff_col2, scalar, translation, parallel_factor, rhs, clow, cupp] =
+      get_double_values<12>(reduction_idx);
+   (void) get_int_values<0>(reduction_idx);
 
    assert(!row1.is_empty());
    assert(!row2.is_empty());
@@ -1875,22 +1663,6 @@ StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables&
 
    const bool local_linking_col1 = col1.is_linking_col() && row1.node() != -1;
    const bool local_linking_col2 = !col2.is_empty() ? (col2.is_linking_col() && row2.node() != -1) : false;
-
-   const double xlow_col1 = float_values.at(first_float_val);
-   const double xupp_col1 = float_values.at(first_float_val + 1);
-   const double xlow_col2 = float_values.at(first_float_val + 2);
-   const double xupp_col2 = float_values.at(first_float_val + 3);
-
-   const double coeff_col1 = float_values.at(first_float_val + 4);
-   const double coeff_col2 = float_values.at(first_float_val + 5);
-
-   const double scalar = float_values.at(first_float_val + 6);
-   const double translation = float_values.at(first_float_val + 7);
-   const double parallel_factor = float_values.at(first_float_val + 8);
-
-   const double rhs = float_values.at(first_float_val + 9);
-   const double clow = float_values.at(first_float_val + 10);
-   const double cupp = float_values.at(first_float_val + 11);
 
    assert(!PIPSisZero(scalar));
 #ifndef NDEBUG
@@ -2144,35 +1916,13 @@ bool
 StochPostsolver::postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == FREE_COLUMN_SINGLETON_INEQUALITY_ROW);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_row_index + 1 == next_first_row_index);
-   assert(first_col_index + 1 == next_first_col_index);
-   assert(first_float_val + 4 == next_first_float_val);
-   assert(first_int_val + 1 == next_first_int_val);
-#endif
-
-   const ROW_INDEX& row = row_indices.at(first_row_index);
-   const COL_INDEX& col = col_indices.at(first_col_index);
-   assert(row.is_inequality());
-
-   const int index_stored_row = int_values.at(first_int_val);
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [rhs, coeff, xlow, xupp] = get_double_values<4>(reduction_idx);
+   const auto [index_stored_row] = get_int_values<1>(reduction_idx);
    const ROW_INDEX row_stored(row.system_type(), row.node(), index_stored_row, row.is_linking_row());
 
-   const double rhs = float_values.at(first_float_val);
-   const double coeff = float_values.at(first_float_val + 1);
-   const double xlow = float_values.at(first_float_val + 2);
-   const double xupp = float_values.at(first_float_val + 3);
-
+   assert(row.is_inequality());
    assert_if_then(!col.is_empty(), !was_removed(col));
    assert(was_removed(row));
    markRowAdded(row);
@@ -2256,36 +2006,15 @@ bool
 StochPostsolver::postsolveParallelRowsBoundsTightened(DistributedVariables& original_vars, int reduction_idx) const {
    assert(reductions.at(reduction_idx) == PARALLEL_ROWS_BOUNDS_TIGHTENED);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_row_index = start_idx_row_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_row_index = start_idx_row_indices.at(reduction_idx + 1);
-
-   assert(first_row_index + 2 == next_first_row_index);
-   assert(first_float_val + 5 == next_first_float_val);
-   assert(first_int_val == next_first_int_val);
-   assert(start_idx_col_indices.at(reduction_idx) == start_idx_col_indices.at(reduction_idx + 1));
-#endif
-
-   const ROW_INDEX& row1 = row_indices.at(first_row_index);
-   const ROW_INDEX& row2 = row_indices.at(first_row_index + 1);
+   const auto [row1, row2] = get_row_index_values<2>(reduction_idx);
+   const auto [clow_old, cupp_old, clow_new, cupp_new, factor] = get_double_values<5>(reduction_idx);
+   (void) get_int_values<0>(reduction_idx);
 
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_inequality());
    assert(row2.is_inequality());
-
-   const double clow_old = float_values.at(first_float_val);
-   const double cupp_old = float_values.at(first_float_val + 1);
-   const double clow_new = float_values.at(first_float_val + 2);
-   const double cupp_new = float_values.at(first_float_val + 3);
-   const double factor = float_values.at(first_float_val + 4);
-
-   assert (!PIPSisZero(factor));
+   assert(!PIPSisZero(factor));
    assert(!was_removed(row1));
    assert(!was_removed(row2));
 
@@ -2760,73 +2489,73 @@ void StochPostsolver::setOriginalVarsFromReduced(const DistributedVariables& red
       const auto& x_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primals);
       auto& x_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
       x_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(x_orig, x_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(x_orig, x_reduced, *padding_origcol, initial_const);
 
       /* s */
       const auto& s_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slacks);
       auto& s_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slacks);
       s_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(s_orig, s_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(s_orig, s_reduced, *padding_origrow_inequality, initial_const);
 
       /* y */
       const auto& y_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.equality_duals);
       auto& y_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.equality_duals);
       y_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(y_orig, y_reduced, *padding_origrow_equality);
+      setOriginalValuesFromReduced(y_orig, y_reduced, *padding_origrow_equality, initial_const);
 
       /* z */
       const auto& z_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.inequality_duals);
       auto& z_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.inequality_duals);
       z_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(z_orig, z_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(z_orig, z_reduced, *padding_origrow_inequality, initial_const);
 
       /* v */
       const auto& v_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap);
       auto& v_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap);
       v_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(v_orig, v_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(v_orig, v_reduced, *padding_origcol, initial_const);
 
       /* gamma */
       const auto& gamma_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap_dual);
       auto& gamma_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
       gamma_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(gamma_orig, gamma_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(gamma_orig, gamma_reduced, *padding_origcol, initial_const);
 
       /* w */
       const auto& w_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap);
       auto& w_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap);
       w_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(w_orig, w_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(w_orig, w_reduced, *padding_origcol, initial_const);
 
       /* phi */
       const auto& phi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap_dual);
       auto& phi_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
       phi_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(phi_orig, phi_reduced, *padding_origcol);
+      setOriginalValuesFromReduced(phi_orig, phi_reduced, *padding_origcol, initial_const);
 
       /* t */
       const auto& t_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_lower_bound_gap);
       auto& t_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_lower_bound_gap);
       t_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(t_orig, t_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(t_orig, t_reduced, *padding_origrow_inequality, initial_const);
 
       /* lambda */
       const auto& lambda_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_lower_bound_gap_dual);
       auto& lambda_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_lower_bound_gap_dual);
       lambda_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(lambda_orig, lambda_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(lambda_orig, lambda_reduced, *padding_origrow_inequality, initial_const);
 
       /* u */
       const auto& u_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_upper_bound_gap);
       auto& u_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap);
       u_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(u_orig, u_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(u_orig, u_reduced, *padding_origrow_inequality, initial_const);
 
       /* pi */
       const auto& pi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_upper_bound_gap_dual);
       auto& pi_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap_dual);
       pi_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(pi_orig, pi_reduced, *padding_origrow_inequality);
+      setOriginalValuesFromReduced(pi_orig, pi_reduced, *padding_origrow_inequality, initial_const);
    }
 }
 
@@ -3108,7 +2837,8 @@ void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseV
 template<typename T>
 void StochPostsolver::setOriginalValuesFromReduced(DistributedVector<T>& original_vector,
    const DistributedVector<T>& reduced_vector,
-   const DistributedVector<int>& padding_original) const {
+   const DistributedVector<int>& padding_original, double initial_value) const {
+
    assert(reduced_vector.children.size() == original_vector.children.size());
    assert(padding_original.children.size() == reduced_vector.children.size());
    assert(reduced_vector.first && original_vector.first && padding_original.first);
@@ -3120,14 +2850,17 @@ void StochPostsolver::setOriginalValuesFromReduced(DistributedVector<T>& origina
       return;
    }
 
+
    /* root node */
    /* first */
+   original_vector.first->setToConstant(initial_value);
    setOriginalValuesFromReduced(dynamic_cast<DenseVector<T>&>(*original_vector.first),
       dynamic_cast<const DenseVector<T>&>(*reduced_vector.first),
       dynamic_cast<const DenseVector<int>&>(*padding_original.first));
 
    /* last */
    if (reduced_vector.last) {
+      original_vector.last->setToConstant(initial_value);
       setOriginalValuesFromReduced(dynamic_cast<DenseVector<T>&>(*original_vector.last),
          dynamic_cast<const DenseVector<T>&>(*reduced_vector.last),
          dynamic_cast<const DenseVector<int>&>(*padding_original.last));
@@ -3136,7 +2869,7 @@ void StochPostsolver::setOriginalValuesFromReduced(DistributedVector<T>& origina
    /* child nodes */
    for (int i = 0; i < static_cast<int>(reduced_vector.children.size()); ++i) {
       setOriginalValuesFromReduced(*original_vector.children[i], *reduced_vector.children[i],
-         *padding_original.children[i]);
+         *padding_original.children[i], initial_value);
    }
 }
 
@@ -3160,7 +2893,6 @@ StochPostsolver::setOriginalValuesFromReduced(DenseVector<T>& original_vector, c
    /* assert all entries are set */
    assert(col_reduced == reduced_vector.length());
 }
-
 
 template<typename T>
 void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseVector<T>& original_first, DenseVector<T>& original_second, DenseVector<T>& original_third,
@@ -3203,4 +2935,114 @@ void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseV
 
    /* assert all entries are set */
    assert(col_reduced == reduced.length());
+}
+
+template<size_t I>
+tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) const {
+   assert(reduction_index + 1 < start_idx_float_values.size());
+
+   const size_t first_float_val = start_idx_float_values[reduction_index];
+   assert(start_idx_float_values[reduction_index + 1] >= I + first_float_val);
+
+   auto it = float_values.cbegin();
+   std::advance(it, first_float_val);
+
+   return create_tuple<double, I>(it);
+}
+
+template<size_t I>
+tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
+   assert(reduction_index + 1 < start_idx_int_values.size());
+
+   const size_t first_int_val = start_idx_int_values[reduction_index];
+   assert(start_idx_int_values[reduction_index + 1] >= I + first_int_val);
+
+   auto it = int_values.begin();
+   std::advance(it, first_int_val);
+
+   return create_tuple<int, I>(it);
+}
+
+std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t n_values, size_t offset) const
+{
+   assert(reduction_index + 1 < start_idx_int_values.size());
+   const size_t first_int_val = start_idx_int_values[reduction_index] + offset;
+
+   assert(start_idx_int_values[reduction_index + 1] >= n_values);
+
+   std::vector<int> values;
+   values.reserve(n_values);
+
+   values.insert(values.begin(), int_values.begin() + first_int_val, int_values.begin() + first_int_val + n_values);
+   return values;
+}
+
+template<size_t I>
+tuple_of<I, ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_index) const {
+   assert(reduction_index + 1 < start_idx_row_indices.size());
+
+   const size_t first_row_index = start_idx_row_indices[reduction_index];
+   assert(start_idx_row_indices[reduction_index + 1] >= I + first_row_index);
+
+   auto it = row_indices.begin();
+   std::advance(it, first_row_index);
+
+   return create_tuple<ROW_INDEX, I>(it);
+}
+
+template<size_t I>
+tuple_of<I, COL_INDEX> StochPostsolver::get_col_index_values(size_t reduction_index) const {
+   assert(reduction_index + 1 < start_idx_col_indices.size());
+
+   const size_t first_col_index = start_idx_col_indices[reduction_index];
+   assert(start_idx_col_indices[reduction_index + 1] >= I + first_col_index);
+
+   auto it = col_indices.begin();
+   std::advance(it, first_col_index);
+
+   return create_tuple<COL_INDEX, I>(it);
+}
+
+/** Return primal value of column. */
+double& StochPostsolver::get_primal(DistributedVariables& vars, const COL_INDEX& col) {
+   assert(!col.is_empty());
+   return getSimpleVecFromColStochVec(*vars.primals, col);
+}
+
+/** Return references to lower and upper column slacks (v and w in old pips notation). */
+std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_primal_slacks(DistributedVariables& vars, const COL_INDEX& col) {
+   assert(!col.is_empty());
+   return {getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap, col), getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, col)};
+}
+
+/** Return references to lower and upper variable bound duals (gamma and phi in old pips notation). */
+std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_varbound_duals(DistributedVariables& vars, const COL_INDEX& col) {
+   assert(!col.is_empty());
+   return {getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap_dual, col), getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap_dual, col)};
+}
+
+/** Return reference to equality constraint dual (y in old pips notation). */
+double& StochPostsolver::get_equality_dual(DistributedVariables& vars, const ROW_INDEX& row) {
+   assert(!row.is_empty());
+   assert(row.is_equality());
+
+   return getSimpleVecFromRowStochVec(*vars.equality_duals, row);
+}
+
+/** Return references to lower and upper inequality constraint slack as well as constaint value (Cx) (t, u, and s in old pips notation). */
+std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_inequality_slacks(DistributedVariables& vars, const ROW_INDEX& row) {
+   assert(!row.is_empty());
+   assert(row.is_inequality());
+
+   return {getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row),
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, row), getSimpleVecFromRowStochVec(*vars.slacks, row)};
+}
+
+/** Return references to inequality constraint duals; returns lower bound dual, upper bound dual and lower - upper dual (lambda, pi and z = lambda - pi in old pips notation). */
+std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> StochPostsolver::get_inequality_duals(DistributedVariables& vars, const ROW_INDEX& row) {
+   assert(!row.is_empty());
+   assert(row.is_inequality());
+
+   return {getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row), getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row),
+      getSimpleVecFromRowStochVec(*vars.inequality_duals, row)};
 }

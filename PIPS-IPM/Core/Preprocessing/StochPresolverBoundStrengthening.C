@@ -215,10 +215,7 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
    for (int row = 0; row < mat->n_rows(); ++row) {
       const ROW_INDEX row_INDEX(system_type, linking ? -1 : node, row, linking);
 
-      double actmin_part, actmax_part;
-      int actmin_ubndd, actmax_ubndd;
-
-      presolve_data.getRowActivities(row_INDEX, actmax_part, actmin_part, actmax_ubndd, actmin_ubndd);
+      const auto [actmin_part, actmax_part, actmin_ubndd, actmax_ubndd] = presolve_data.getRowActivities(row_INDEX);
 
       /* two or more unbounded variables make it impossible to derive new bounds so skip the row completely */
       if (actmin_ubndd >= 2 && actmax_ubndd >= 2)
