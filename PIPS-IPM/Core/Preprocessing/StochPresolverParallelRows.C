@@ -40,7 +40,7 @@ bool StochPresolverParallelRows::applyPresolving() {
    countRowsCols();
 #endif
 
-   presolve_data.startParallelRowPresolve();
+   presolve_data.putLinkingVarsSyncEvent();
 
    /// first hash support of all rows then per hashbucket hash coeffs to find (nearly) parallel rows
    int n_removed_run = 0;

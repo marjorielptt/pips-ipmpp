@@ -1789,7 +1789,7 @@ void PresolveData::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const 
    updateColBounds(col1, lb_new, ub_new);
 }
 
-void PresolveData::startParallelRowPresolve() {
+void PresolveData::putLinkingVarsSyncEvent() {
    postsolver->putLinkingVarsSyncEvent();
 }
 

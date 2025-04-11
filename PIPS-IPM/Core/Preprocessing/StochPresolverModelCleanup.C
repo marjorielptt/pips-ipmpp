@@ -40,7 +40,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
    int& n_fixed_empty_columns = counts[1];
    int& n_removed_rows = counts[2];
 
-   presolve_data.postsolver->putLinkingVarsSyncEvent();
+   presolve_data.putLinkingVarsSyncEvent();
 
    const int n_ranks_plus_one = PIPS_MPIgetSize() + 1;
    std::vector<int> linking_vars_forcing_rows(n_linking_vars, n_ranks_plus_one);

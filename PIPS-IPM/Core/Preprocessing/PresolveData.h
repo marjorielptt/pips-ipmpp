@@ -217,7 +217,8 @@ public :
    bool rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double ubx, double lbx);
    void endBoundTightening();
 
-   void startParallelRowPresolve();
+   /** Put a linking variable sync event on the poststack. Necessary for presolvers that might change linking variable bounds without notifying the other presolvers. */
+   void putLinkingVarsSyncEvent();
    void
    substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double translation,
          double parallelity);
