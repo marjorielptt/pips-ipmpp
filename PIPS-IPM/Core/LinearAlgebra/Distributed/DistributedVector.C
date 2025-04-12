@@ -1853,14 +1853,15 @@ void DistributedVector<T>::permuteLinkingEntries(const std::vector<unsigned int>
       dynamic_cast<DenseVector<T>&>(*last).permuteEntries(permvec);
 }
 
+/** Append n_to_add times value to the back of the vector specifid by (node, linking). */
 template<typename T>
-void DistributedVector<T>::appendToBack(int node, bool linking, int n_append, const T& value)
+void DistributedVector<T>::append_to_back(int node, bool linking, int n_to_add, const T& value)
 {
    assert(node == -1);
    assert(linking == false);
 
-   dynamic_cast<DenseVector<T>&>(*first).appendToBack(n_append, value);
-   this->n += n_append;
+   dynamic_cast<DenseVector<T>&>(*first).append_to_back(n_to_add, value);
+   this->n += n_to_add;
 }
 
 template<typename T>
@@ -2138,9 +2139,9 @@ void DistributedVector<T>::collapseFromHierarchical(const DistributedProblem& da
    children.clear();
 
    if (first && !empty_vec)
-      new_first->appendToFront(dynamic_cast<DenseVector<T>&>(*first));
+      new_first->append_to_front(dynamic_cast<DenseVector<T>&>(*first));
    if (last && !empty_vec)
-      new_last->appendToBack(dynamic_cast<DenseVector<T>&>(*last));
+      new_last->append_to_back(dynamic_cast<DenseVector<T>&>(*last));
 
    this->n = new_first->length();
    if (new_last)
@@ -2191,10 +2192,10 @@ DistributedVector<T>::appendHierarchicalToThis(DenseVector<T>* new_vec, DenseVec
    }
 
    if (first && !empty_vec)
-      new_vec->appendToFront(dynamic_cast<DenseVector<T>&>(*first));
+      new_vec->append_to_front(dynamic_cast<DenseVector<T>&>(*first));
 
    if (last && !empty_vec)
-      new_vecl->appendToBack(dynamic_cast<DenseVector<T>&>(*last));
+      new_vecl->append_to_back(dynamic_cast<DenseVector<T>&>(*last));
 
    if (!empty_vec && !data_hier.isHierarchyInnerRoot() && data_hier.isHierarchyInnerLeaf() && type != VectorType::PRIMAL) {
       Permutation link_vec_perm;
@@ -2205,7 +2206,7 @@ DistributedVector<T>::appendHierarchicalToThis(DenseVector<T>* new_vec, DenseVec
          link_vec_perm = data_hier.getLinkConsIneqPermInv();
 
       assert(static_cast<unsigned int>(new_vecl->length()) >= link_vec_perm.size());
-      DenseVector<T> new_vecl_curr_part = DenseVector<T>(new_vecl->elements() + new_vecl->length() - link_vec_perm.size(), link_vec_perm.size());
+      DenseVector<T> new_vecl_curr_part = DenseVector<T>(new_vecl->elements() + new_vecl->length() - link_vec_perm.size(), link_vec_perm.size(), true);
       new_vecl_curr_part.permuteEntries(link_vec_perm);
    }
 }
@@ -2220,9 +2221,9 @@ void DistributedDummyVector<T>::appendHierarchicalToThis(DenseVector<T>*, DenseV
       new_children.insert(new_children.end(), std::unique_ptr<DistributedDummyVector<T>>(new DistributedDummyVector<T>()));
 
    if (type == VectorType::DUAL_Y && !empty_vec)
-      new_vecl->appendToBack(tree_hier.getMYL(), -std::numeric_limits<T>::max());
+      new_vecl->append_to_back(tree_hier.getMYL(), -std::numeric_limits<T>::max());
    else if (type == VectorType::DUAL_Z && !empty_vec)
-      new_vecl->appendToBack(tree_hier.getMZL(), -std::numeric_limits<T>::max());
+      new_vecl->append_to_back(tree_hier.getMZL(), -std::numeric_limits<T>::max());
 }
 
 template<typename T>

@@ -19,13 +19,13 @@
 template<typename T>
 class DenseVector : public Vector<T> {
 protected:
-   int preserveVec;
-   T* v;
-   std::vector<T> test;
+   T* v{};
+   int n_alloc{0};
+   bool is_view{false};
 
 public:
    explicit DenseVector(int nx = 0);
-   DenseVector(T* v, int nx);
+   DenseVector(T* v, int nx, bool is_view);
    DenseVector(const DenseVector<T>& other);
    //@{
    /**
@@ -145,13 +145,18 @@ public:
    /** Returns a pointer to the elements of this vector. */
    T* elements() const { return v; };
 
-   void appendToFront(unsigned int n_to_add, const T& value);
-   void appendToFront(const DenseVector<T>& other);
+   /* Appending/removing to/from vectors is not allowed for views. */
 
-   void appendToBack(unsigned int n_to_add, const T& value);
-   void appendToBack(const DenseVector<T>& other);
-
-   void removeFromBack(unsigned int n_to_remove);
+   /** Append n_to_add elements 'value' to the front of the vector. */
+   void append_to_front(unsigned int n_to_add, const T& value);
+   /** Append other to the front of the vector. */
+   void append_to_front(const DenseVector<T>& other);
+   /** Append n_to_add elements 'value' to the back of the vector. */
+   void append_to_back(unsigned int n_to_add, const T& value);
+   /** Append other to the back of the vector. */
+   void append_to_back(const DenseVector<T>& other);
+   /** Remove n_to_remove entries from the back of the vector. Does not change the allocated size. */
+   void remove_from_back(unsigned int n_to_remove);
 
    void jointCopyFrom(const Vector<T>& vx, const Vector<T>& vy, const Vector<T>& vz) override;
    void jointCopyTo(Vector<T>& vx, Vector<T>& vy, Vector<T>& vz) const override;

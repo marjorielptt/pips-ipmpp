@@ -50,32 +50,32 @@ StochPostsolver::StochPostsolver(const DistributedProblem& original_problem) : P
    const int length_array_linking_var_changes = 5 * n_linking_vars;
    array_linking_var_changes.resize(length_array_linking_var_changes, 0.0);
 
-   x_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data(), n_linking_vars);
+   x_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data(), n_linking_vars, true);
    v_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data() + n_linking_vars,
-      n_linking_vars);
+      n_linking_vars, true);
    w_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data() + 2 * n_linking_vars,
-      n_linking_vars);
+      n_linking_vars, true);
    gamma_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data() + 3 * n_linking_vars,
-      n_linking_vars);
+      n_linking_vars, true);
    phi_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data() + 4 * n_linking_vars,
-      n_linking_vars);
+      n_linking_vars, true);
 
    const int length_array_eq_linking_row_changes = n_linking_A;
    array_eq_linking_row_changes.resize(length_array_eq_linking_row_changes, 0.0);
 
-   y_changes = std::make_unique<DenseVector<double>>(array_eq_linking_row_changes.data(), n_linking_A);
+   y_changes = std::make_unique<DenseVector<double>>(array_eq_linking_row_changes.data(), n_linking_A, true);
 
    assert(4.0 * n_linking_C < std::numeric_limits<int>::max());
 
    const int length_array_ineq_linking_row_changes = 4 * n_linking_C;
    array_ineq_linking_row_changes.resize(length_array_ineq_linking_row_changes, 0.0);
 
-   z_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data(), n_linking_C);
-   s_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data() + n_linking_C, n_linking_C);
+   z_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data(), n_linking_C, true);
+   s_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data() + n_linking_C, n_linking_C, true);
    t_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data() + 2 * n_linking_C,
-      n_linking_C);
+      n_linking_C, true);
    u_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data() + 3 * n_linking_C,
-      n_linking_C);
+      n_linking_C, true);
 
    padding_origcol->setToConstant(1);
    padding_origrow_equality->setToConstant(1);
@@ -684,15 +684,15 @@ void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
    /* Set the correct padding for this row and extend all affected vectors and the column storage. */
    if (row.is_equality())
    {
-      padding_origrow_equality->appendToBack(-1, false, 1, 2);
-      eq_row_marked_modified->appendToBack(-1, false, 1, 1);
-      eq_row_stored_last_at->appendToBack(-1, false, 1, -1);
+      padding_origrow_equality->append_to_back(-1, false, 1, 2);
+      eq_row_marked_modified->append_to_back(-1, false, 1, 1);
+      eq_row_stored_last_at->append_to_back(-1, false, 1, -1);
    }
    else
    {
-      padding_origrow_inequality->appendToBack(-1, false, 1, 2);
-      ineq_row_marked_modified->appendToBack(-1, false, 1, 1);
-      ineq_row_stored_last_at->appendToBack(-1, false, 1, -1);
+      padding_origrow_inequality->append_to_back(-1, false, 1, 2);
+      ineq_row_marked_modified->append_to_back(-1, false, 1, 1);
+      ineq_row_stored_last_at->append_to_back(-1, false, 1, -1);
    }
 
    col_storage.append_empty_rows(row.system_type(), -1, 1);
@@ -1387,49 +1387,47 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
    assert(!was_removed(target));
 
    /* Not our row. */
-   if (!source.is_empty())
-   {
+   if (!source.is_empty()) {
       assert(was_removed(source));
       assert(source.system_type() == target.system_type());
 
-      if (source.is_equality())
-      {
+      if (source.is_equality()) {
          getSimpleVecFromRowStochVec(*original_vars.equality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.equality_duals, target);
       }
-      else
-      {
+      else {
          getSimpleVecFromRowStochVec(*original_vars.inequality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, target);
 
          getSimpleVecFromRowStochVec(*original_vars.slacks, source) = getSimpleVecFromRowStochVec(*original_vars.slacks, target);
-         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, source) = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, target);
-         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, source) = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, target);
+         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, source) =
+               getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, target);
+         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, source) =
+               getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, target);
 
-         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, source) = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, target);
-         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, source) = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, target);
-
+         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, source) =
+               getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, target);
+         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, source) =
+               getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, target);
       }
 
       markRowAdded(source);
    }
 
    /* Remove the appended row. The appended vector should be the last entry of the current original vector. We are going to delete this entry after copying it. */
-   if (target.is_inequality())
-   {
+   if (target.is_inequality()) {
       assert(target.index() == getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).length() - 1);
 
-      getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).removeFromBack(1);
+      getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).remove_from_back(1);
    }
-   else
-   {
+   else {
       assert(target.index() == getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).length() - 1);
 
       /* Remove the appended row. */
-      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).removeFromBack(1);
-      getSimpleVecFromRowStochVec(*original_vars.slacks, -1, false).removeFromBack(1);
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, -1, false).removeFromBack(1);
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, -1, false).removeFromBack(1);
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, -1, false).removeFromBack(1);
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, -1, false).removeFromBack(1);
+      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*original_vars.slacks, -1, false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, -1, false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, -1, false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, -1, false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, -1, false).remove_from_back(1);
    }
 
    markRowRemoved(target);
@@ -3277,7 +3275,7 @@ StochPostsolver::setOriginalValuesFromReduced(DenseVector<T>& original_vector, c
          if (i >= orig_length)
          {
             /* An appended row was deleted later. */
-            original_vector.appendToBack(1, T{});
+            original_vector.append_to_back(1, T{});
          }
       }
       else if (padding_original[i] == 2)
@@ -3286,7 +3284,7 @@ StochPostsolver::setOriginalValuesFromReduced(DenseVector<T>& original_vector, c
          assert(i >= orig_length);
          assert(reduced < reduced_vector.length());
 
-         original_vector.appendToBack(1, reduced_vector[reduced]);
+         original_vector.append_to_back(1, reduced_vector[reduced]);
          ++reduced;
       }
        else {

@@ -435,8 +435,8 @@ void sLinsysRootAug::solveReducedLinkCons(DenseVector<double>& b_vec) {
    // rhs_reduced now : [ b1; b2; b4; b5; b3]
 
    // alias to r1 part (no mem allocations)
-   DenseVector<double> rhs1(rhs_reduced, locnx);
-   DenseVector<double> rhs_reduced_b3(rhs_reduced + locnx + locmy + locmyl + locmzl, locmz);
+   DenseVector<double> rhs1(rhs_reduced, locnx, true);
+   DenseVector<double> rhs_reduced_b3(rhs_reduced + locnx + locmy + locmyl + locmzl, locmz, true);
 
    ///////////////////////////////////////////////////////////////////////
    // compute r1 = b1 - C^T * (zDiag + regularization)^{-1} * rhs_reduced_b3
@@ -455,7 +455,7 @@ void sLinsysRootAug::solveReducedLinkCons(DenseVector<double>& b_vec) {
    ///////////////////////////////////////////////////////////////////////
 
    // we do not need the last locmz elements of r since they were buffer only
-   DenseVector<double> rhs_short(rhs_reduced, locnx + locmy + locmyl + locmzl);
+   DenseVector<double> rhs_short(rhs_reduced, locnx + locmy + locmyl + locmzl, true);
 
    if (innerSCSolve == 0) {
       // Option 1. - solve with the factors
@@ -480,7 +480,7 @@ void sLinsysRootAug::solveReducedLinkCons(DenseVector<double>& b_vec) {
    std::copy(rhs_reduced, rhs_reduced + locnx + locmy, b);
    // compute x3
    if (locmz > 0) {
-      DenseVector<double> b3(b + locnx + locmy, locmz);
+      DenseVector<double> b3(b + locnx + locmy, locmz, true);
       C.mult(1.0, b3, -1.0, rhs1);
 
       b3.componentDiv(*dual_inequality_diagonal_regularized);
@@ -511,7 +511,7 @@ void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, in
 
       double* rhs_reduced = reduced_rhss_blocked.data() + (rhs_i - rhs_start) * length_reduced;
 
-      DenseVector<double> b_vec(rhs_mat_transp[rhs_i], length_rhs);
+      DenseVector<double> b_vec(rhs_mat_transp[rhs_i], length_rhs, true);
 
       double* b = b_vec.elements();
 
@@ -531,8 +531,8 @@ void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, in
       // rhs_reduced now : [ b1; b2; b4; b5 ]
 
       // alias to r1 part (no mem allocations)
-      DenseVector<double> rhs1(rhs_reduced, locnx);
-      DenseVector<double> b3(b + locnx + locmy, locmz);
+      DenseVector<double> rhs1(rhs_reduced, locnx, true);
+      DenseVector<double> b3(b + locnx + locmy, locmz, true);
 
       ///////////////////////////////////////////////////////////////////////
       // compute r1 = b1 - C^T * (zDiag + regularization)^{-1} * b3
@@ -568,14 +568,14 @@ void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, in
    for (int rhs_i = rhs_start; rhs_i < rhs_start + n_rhs; ++rhs_i) {
       double* rhs_reduced = reduced_rhss_blocked.data() + (rhs_i - rhs_start) * length_reduced;
 
-      DenseVector<double> b_vec(rhs_mat_transp[rhs_i], length_rhs);
+      DenseVector<double> b_vec(rhs_mat_transp[rhs_i], length_rhs, true);
       double* b = b_vec.elements();
 
       std::copy(rhs_reduced, rhs_reduced + locnx + locmy, b);
       // compute x3
       if (locmz > 0) {
-         DenseVector<double> rhs1(rhs_reduced, locnx);
-         DenseVector<double> b3(b + locnx + locmy, locmz);
+         DenseVector<double> rhs1(rhs_reduced, locnx, true);
+         DenseVector<double> b3(b + locnx + locmy, locmz, true);
          C.mult(1.0, b3, -1.0, rhs1);
          b3.componentDiv(*dual_inequality_diagonal_regularized);
       }
@@ -799,8 +799,8 @@ void sLinsysRootAug::SCmult(double beta, DenseVector<double>& rxy, double alpha,
 
 void sLinsysRootAug::solveWithIterRef(DenseVector<double>& r) {
    assert(false && " TODO : not sure if working correctly...");
-   DenseVector<double> r2(&r[locnx], locmy);
-   DenseVector<double> r1(&r[0], locnx);
+   DenseVector<double> r2(&r[locnx], locmy, true);
+   DenseVector<double> r1(&r[0], locnx, true);
 
    //DenseVector<double> realRhs(&r[0], locnx+locmy);
 #ifdef TIMING
@@ -875,7 +875,7 @@ void sLinsysRootAug::solveWithIterRef(DenseVector<double>& r) {
       taux=MPI_Wtime();
 #endif
       // now children add [0 A^T C^T ]*inv(KKT)*[0;A;C] x
-      DenseVector<double> xx(&x[0], locnx);
+      DenseVector<double> xx(&x[0], locnx, true);
       for (auto & it : children) {
          it->addTermToSchurResidual(rxy, xx);
       }
@@ -1543,16 +1543,16 @@ void sLinsysRootAug::addBorderTimesRhsToB0(DistributedVector<double>& rhs, Dense
 
       auto& zi = dynamic_cast<DenseVector<double>&>(*rhs.first);
 
-      DenseVector<double> zi1(&zi[0], nF0C);
-      DenseVector<double> zi2(&zi[nF0C], mA0);
-      DenseVector<double> zi3(&zi[nF0C + mA0], mC0);
-      DenseVector<double> zi4(&zi[nF0C + mA0 + mC0], mF0V);
-      DenseVector<double> zi5(&zi[nF0C + mA0 + mC0 + mF0V], mG0V);
+      DenseVector<double> zi1(&zi[0], nF0C, true);
+      DenseVector<double> zi2(&zi[nF0C], mA0, true);
+      DenseVector<double> zi3(&zi[nF0C + mA0], mC0, true);
+      DenseVector<double> zi4(&zi[nF0C + mA0 + mC0], mF0V, true);
+      DenseVector<double> zi5(&zi[nF0C + mA0 + mC0 + mF0V], mG0V, true);
 
-      DenseVector<double> b1(&b0[0], nF0V);
-      DenseVector<double> b2(&b0[nF0V], mA00);
-      DenseVector<double> b3(&b0[nF0V + mA00], mF0C);
-      DenseVector<double> b4(&b0[nF0V + mA00 + mF0C], mG0C);
+      DenseVector<double> b1(&b0[0], nF0V, true);
+      DenseVector<double> b2(&b0[nF0V], mA00, true);
+      DenseVector<double> b3(&b0[nF0V + mA00], mF0C, true);
+      DenseVector<double> b4(&b0[nF0V + mA00 + mF0C], mG0C, true);
 
       if (A0_border)
          A0_border->transpose_mult(1.0, b1, -1.0, zi2);
@@ -1873,7 +1873,7 @@ void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_co
    for (int rhs_i = 0; rhs_i < n_cols; ++rhs_i) {
       if (rhs_start <= rhs_i && rhs_i < rhs_start + n_rhs)
          continue;
-      DenseVector<double> b(rhs_mat_transp[rhs_i], n);
+      DenseVector<double> b(rhs_mat_transp[rhs_i], n, true);
       b.setToZero();
    }
 

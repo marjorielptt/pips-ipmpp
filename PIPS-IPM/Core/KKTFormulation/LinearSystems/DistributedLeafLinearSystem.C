@@ -176,16 +176,16 @@ void DistributedLeafLinearSystem::addLniziLinkCons(Vector<double>& z0_, Vector<d
 
    const int nx0 = data->hasRAC() ? data->getLocalA().n_columns() : 0;
 
-   DenseVector<double> z01(&z0[0], nx0);
-   DenseVector<double> zi1(&zi[0], locnx);
+   DenseVector<double> z01(&z0[0], nx0, true);
+   DenseVector<double> zi1(&zi[0], locnx, true);
 
    if (data->hasRAC()) {
       const SparseMatrix& A = data->getLocalA();
       const SparseMatrix& C = data->getLocalC();
       const SparseMatrix& R = data->getLocalCrossHessian();
 
-      DenseVector<double> zi2(&zi[locnx], locmy);
-      DenseVector<double> zi3(&zi[locnx + locmy], locmz);
+      DenseVector<double> zi2(&zi[locnx], locmy, true);
+      DenseVector<double> zi3(&zi[locnx + locmy], locmz, true);
 
       R.transpose_mult(1.0, z01, -1.0, zi1);
       A.transpose_mult(1.0, z01, -1.0, zi2);
@@ -196,7 +196,7 @@ void DistributedLeafLinearSystem::addLniziLinkCons(Vector<double>& z0_, Vector<d
       assert(locmyl >= 0);
       const int nxMyMz = z0.length() - locmyl - locmzl;
 
-      DenseVector<double> z0myl(&z0[nxMyMz], locmyl);
+      DenseVector<double> z0myl(&z0[nxMyMz], locmyl, true);
       const SparseMatrix& F = data->getLocalF();
       F.mult(1.0, z0myl, -1.0, zi1);
    }
@@ -205,7 +205,7 @@ void DistributedLeafLinearSystem::addLniziLinkCons(Vector<double>& z0_, Vector<d
       assert(locmyl >= 0);
       const int nxMyMzMyl = z0.length() - locmzl;
 
-      DenseVector<double> z0mzl(&z0[nxMyMzMyl], locmzl);
+      DenseVector<double> z0mzl(&z0[nxMyMzMyl], locmzl, true);
       const SparseMatrix& G = data->getLocalG();
       G.mult(1.0, z0mzl, -1.0, zi1);
    }
@@ -496,21 +496,21 @@ void DistributedLeafLinearSystem::addBorderTimesRhsToB0(DenseVector<double>& rhs
    const int nb0 = b0.length();
 
    auto& zi = dynamic_cast<DenseVector<double>&>(rhs);
-   DenseVector<double> zi1(&zi[0], nFi);
+   DenseVector<double> zi1(&zi[0], nFi, true);
 
    if (border.has_RAC) {
-      DenseVector<double> zi2(&zi[mRi], mAi);
-      DenseVector<double> zi3(&zi[mRi + mAi], mCi);
+      DenseVector<double> zi2(&zi[mRi], mAi, true);
+      DenseVector<double> zi3(&zi[mRi + mAi], mCi, true);
 
-      DenseVector<double> b1(&b0[0], nRi);
+      DenseVector<double> b1(&b0[0], nRi, true);
 
       border.R.transpose_mult(1.0, b1, -1.0, zi1);
       border.A.transpose_mult(1.0, b1, -1.0, zi2);
       border.C.transpose_mult(1.0, b1, -1.0, zi3);
    }
 
-   DenseVector<double> b2(&b0[nb0 - mFi - mGi], mFi);
-   DenseVector<double> b3(&b0[nb0 - mGi], mGi);
+   DenseVector<double> b2(&b0[nb0 - mFi - mGi], mFi, true);
+   DenseVector<double> b3(&b0[nb0 - mGi], mGi, true);
 
    border.F.mult(1.0, b2, -1.0, zi1);
    border.G.mult(1.0, b3, -1.0, zi1);

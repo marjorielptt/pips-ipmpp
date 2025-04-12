@@ -85,30 +85,30 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
    const int length_array_nnz_chgs = n_linking_vars + n_linking_A + n_linking_C;
    array_nnz_chgs.resize(length_array_nnz_chgs, 0);
 
-   nnzs_col_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data(), n_linking_vars);
-   nnzs_row_A_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data() + n_linking_vars, n_linking_A);
-   nnzs_row_C_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data() + n_linking_vars + n_linking_A, n_linking_C);
+   nnzs_col_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data(), n_linking_vars, true);
+   nnzs_row_A_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data() + n_linking_vars, n_linking_A, true);
+   nnzs_row_C_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data() + n_linking_vars + n_linking_A, n_linking_C, true);
 
    const int lenght_array_act_chgs = n_linking_A * 2 + n_linking_C * 2;
    array_act_chgs.resize(lenght_array_act_chgs, 0.0);
 
-   actmax_eq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data(), n_linking_A);
-   actmin_eq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + n_linking_A, n_linking_A);
-   actmax_ineq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + 2 * n_linking_A, n_linking_C);
-   actmin_ineq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + 2 * n_linking_A + n_linking_C, n_linking_C);
+   actmax_eq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data(), n_linking_A, true);
+   actmin_eq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + n_linking_A, n_linking_A, true);
+   actmax_ineq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + 2 * n_linking_A, n_linking_C, true);
+   actmin_ineq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + 2 * n_linking_A + n_linking_C, n_linking_C, true);
 
    array_act_unbounded_chgs.resize(lenght_array_act_chgs, 0);
 
-   actmax_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data(), n_linking_A);
-   actmin_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + n_linking_A, n_linking_A);
-   actmax_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + 2 * n_linking_A, n_linking_C);
-   actmin_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + 2 * n_linking_A + n_linking_C, n_linking_C);
+   actmax_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data(), n_linking_A, true);
+   actmin_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + n_linking_A, n_linking_A, true);
+   actmax_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + 2 * n_linking_A, n_linking_C, true);
+   actmin_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + 2 * n_linking_A + n_linking_C, n_linking_C, true);
 
    const int lenght_array_bound_chgs = n_linking_A + n_linking_C;
    array_bound_chgs.resize(lenght_array_bound_chgs, 0.0);
 
-   bound_chgs_A = std::make_unique<DenseVector<double>>(array_bound_chgs.data(), n_linking_A);
-   bound_chgs_C = std::make_unique<DenseVector<double>>(array_bound_chgs.data() + n_linking_A, n_linking_C);
+   bound_chgs_A = std::make_unique<DenseVector<double>>(array_bound_chgs.data(), n_linking_A, true);
+   bound_chgs_C = std::make_unique<DenseVector<double>>(array_bound_chgs.data() + n_linking_A, n_linking_C, true);
 
    // initialize all dynamic transposed sub matrices
    getSystemMatrix(SystemType::EQUALITY_SYSTEM).initTransposed(true);
@@ -2583,29 +2583,29 @@ int PresolveData::appendRow(SystemType system, const std::vector<double>& rowVal
    /* set lhs rhs to zero */
    if (system == SystemType::EQUALITY_SYSTEM)
    {
-      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).appendToBack(-1, false, 1, rhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).append_to_back(-1, false, 1, rhs);
 
-      nnzs_row_A->appendToBack(-1, false, 1, rowVal.size());
+      nnzs_row_A->append_to_back(-1, false, 1, rowVal.size());
 
-      actmax_eq_part->appendToBack(-1, false, 1, 0.0);
-      actmin_eq_part->appendToBack(-1, false, 1, 0.0);
-      actmax_eq_ubndd->appendToBack(-1, false, 1, 0.0);
-      actmin_eq_ubndd->appendToBack(-1, false, 1, 0.0);
+      actmax_eq_part->append_to_back(-1, false, 1, 0.0);
+      actmin_eq_part->append_to_back(-1, false, 1, 0.0);
+      actmax_eq_ubndd->append_to_back(-1, false, 1, 0.0);
+      actmin_eq_ubndd->append_to_back(-1, false, 1, 0.0);
    }
    else
    {
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).appendToBack(-1, false, 1, lhs != INF_NEG);
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).appendToBack(-1, false, 1, rhs != INF_POS);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).append_to_back(-1, false, 1, lhs != INF_NEG);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).append_to_back(-1, false, 1, rhs != INF_POS);
 
-      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).appendToBack(-1, false, 1, rowVal.size());
+      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).append_to_back(-1, false, 1, rowVal.size());
 
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).appendToBack(-1, false, 1, lhs);
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).appendToBack(-1, false, 1, rhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).append_to_back(-1, false, 1, lhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).append_to_back(-1, false, 1, rhs);
 
-      actmax_ineq_part->appendToBack(-1, false, 1, 0.0);
-      actmin_ineq_part->appendToBack(-1, false, 1, 0.0);
-      actmax_ineq_ubndd->appendToBack(-1, false, 1, 0.0);
-      actmin_ineq_ubndd->appendToBack(-1, false, 1, 0.0);
+      actmax_ineq_part->append_to_back(-1, false, 1, 0.0);
+      actmin_ineq_part->append_to_back(-1, false, 1, 0.0);
+      actmax_ineq_ubndd->append_to_back(-1, false, 1, 0.0);
+      actmin_ineq_ubndd->append_to_back(-1, false, 1, 0.0);
    }
 
    compute_row_activity(ROW_INDEX(system, -1, new_row, false));
@@ -4173,7 +4173,7 @@ void PresolveData::transform_inequalities_into_equalities(int node, bool linking
    }
 
    std::transform(diagonal_for_identity.begin(), diagonal_for_identity.end(), diagonal_for_identity.begin(), static_cast<double (*)(double)>(&std::abs));
-   DenseVector<int> nonzero_pattern_slacks(diagonal_for_identity.data(), diagonal_for_identity.size());
+   DenseVector<int> nonzero_pattern_slacks(diagonal_for_identity.data(), diagonal_for_identity.size(), true);
 
    adjust_nonzeros_after_inequalities_to_equalities_transformation(node, linking, nonzero_pattern_slacks);
 
@@ -4187,7 +4187,7 @@ void PresolveData::transform_inequalities_into_equalities(int node, bool linking
 void PresolveData::append_bounds_inequalities_to_equalities_transformation(int node, bool linking, int n_slack_variables) {
    /* extend variable bounds and row bounds */
    DenseVector<double>& bA = getSimpleVecFromRowStochVec(*presProb->equality_rhs, node, linking);
-   bA.appendToBack(n_slack_variables, 0.0);
+   bA.append_to_back(n_slack_variables, 0.0);
 
    DenseVector<double>& ixlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, node);
    DenseVector<double>& ixupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, node);
@@ -4199,15 +4199,15 @@ void PresolveData::append_bounds_inequalities_to_equalities_transformation(int n
    DenseVector<double>& clow = getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, node, linking);
    DenseVector<double>& cupp = getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, node, linking);
 
-   ixlow.appendToBack(iclow);
-   xlow.appendToBack(clow);
-   ixupp.appendToBack(icupp);
-   xupp.appendToBack(cupp);
+   ixlow.append_to_back(iclow);
+   xlow.append_to_back(clow);
+   ixupp.append_to_back(icupp);
+   xupp.append_to_back(cupp);
 }
 
 void PresolveData::append_new_slacks_to_objective_vector(int node, int n_slack_variables) {
    DenseVector<double>& obj = getSimpleVecFromColStochVec(*presProb->objective_gradient, node);
-   obj.appendToBack(n_slack_variables, 0.0);
+   obj.append_to_back(n_slack_variables, 0.0);
 }
 
 void PresolveData::extend_q_matrix_by_new_variables(int node, int n_variables) {
@@ -4233,10 +4233,10 @@ void PresolveData::adjust_nonzeros_after_inequalities_to_equalities_transformati
    DenseVector<int>& nnzs_col = getSimpleVecFromColStochVec(get_nnzCol(), node);
 
    nnzs_row_C.add_constant(1, nonzero_pattern_slacks);
-   nnzs_row_A.appendToBack(nnzs_row_C);
+   nnzs_row_A.append_to_back(nnzs_row_C);
    nnzs_row_C.setToZero();
 
-   nnzs_col.appendToBack(nonzero_pattern_slacks);
+   nnzs_col.append_to_back(nonzero_pattern_slacks);
 }
 
 void PresolveData::transform_linking_matrices_inequalities_into_equalities(int n_new_slack_variables, const std::vector<int>& diagonal_for_identity){
