@@ -13,5 +13,5 @@ include_directories(../../Core/Base)
 include_directories(../../Core/Utilities)
 include_directories(../../Drivers/gams/gmspips)
 
-package_add_test(pipsTest t_pips.cpp)
-package_add_test(presolveTest t_presolvers.cpp)
+package_add_test(pipsTest SOURCES t_pips.cpp)
+package_add_test(presolveTest SOURCES t_presolvers.cpp)

@@ -1,0 +1,6 @@
+# Ignore everything
+/*
+
+# Un-ignore all .gms/.sh files in this folder.
+!*.gms
+!*.sh

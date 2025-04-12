@@ -31,7 +31,7 @@ case $i in
     ;;
     -STEPLP=*|--STEPLP=*)
     stepLp="${i#*=}"
-    shift # past argument=value 
+    shift # past argument=value
     ;;
     -PRESOLVE=*|--PRESOLVE=*)
     presolve="${i#*=}"
@@ -50,31 +50,31 @@ case $i in
     ;;
 esac
 done
-    
+
 gams_file=$(basename $gams_file_full)
 file_path=$(dirname $gams_file_full)
 if [ -f $gams_file_full.gms ]; then
    echo "File $FILE exists."
 else
-   echo "File $gams_file.gms does not exist. Please give a valid .gms file without the .gms extention. Exiting script."
+   echo "File $gams_file.gms does not exist. Please give a valid .gms file without the .gms extension. Exiting script."
    exit
 fi
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 
 cd $file_path
-if [ -d "run_$gams_file" ]; then
-   rm -r run_$gams_file
+if [ -d "$gams_file" ]; then
+   rm -r $gams_file
 fi
-mkdir run_$gams_file
+mkdir $gams_file
 if [ -f $file_path/PIPSIPMpp.opt ]; then
-   cp $file_path/PIPSIPMpp.opt run_$gams_file/
+   cp $file_path/PIPSIPMpp.opt $gams_file/
 fi
 
-cd run_$gams_file
+cd $gams_file
 gams ../$gams_file --METHOD=PIPS > /dev/null
 
-$DIR/../../../../build_pips/gmschk -T -X $nblocks $gams_file.gdx > /dev/null
+$DIR/../../../../build/gmschk -T -X $nblocks $gams_file.gdx
 
 if [ "${stepLp,,}" = "true" ]; then
   stepLp="stepLp"
@@ -105,6 +105,4 @@ if [ "${memcheck,,}" = "true" ]; then
 else
   memcheck=""
 fi
-mpirun -np $np $memcheck $debug $DIR/../../../../build_pips/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out
-
-
+mpirun -np $np $memcheck $debug $DIR/../../../../build/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out

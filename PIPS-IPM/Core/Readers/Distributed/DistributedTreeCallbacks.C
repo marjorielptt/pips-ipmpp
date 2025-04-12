@@ -198,14 +198,6 @@ DistributedTreeCallbacks::initPresolvedData(const DistributedSymmetricMatrix& Q,
       mzl_inactive = mzlParent;
    }
 
-   // empty child?
-   if (N_INACTIVE == 0 && MY_INACTIVE == 0 && MZ_INACTIVE == 0 && np != -1) {
-      MYL_INACTIVE = 0;
-      MZL_INACTIVE = 0;
-      myl_inactive = 0;
-      mzl_inactive = 0;
-   }
-
    // are we at the root?
    if (np == -1) {
       assert(mylParent == -1);
@@ -347,15 +339,9 @@ void DistributedTreeCallbacks::assertTreeStructureIsNotMyNode() const {
    assert(nx_active == 0);
    assert(my_active == 0);
    assert(mz_active == 0);
-   assert(myl_active == 0);
-   assert(mzl_active == 0);
    assert(N == 0);
    assert(MY == 0);
    assert(MZ == 0);
-
-// might be non-zero in case of hierarchical approach
-//   assert( MYL == 0 );
-//   assert( MZL == 0 );
 }
 
 void DistributedTreeCallbacks::assertTreeStructureIsMyNodeChildren() const {
