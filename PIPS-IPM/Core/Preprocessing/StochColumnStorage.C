@@ -27,21 +27,20 @@
 
 #include "StochColumnStorage.h"
 #include "DoubleMatrixTypes.h"
-#include "SystemType.h"
 #include "DistributedMatrixUtilities.h"
 #include "DistributedVectorUtilities.h"
 
 StochColumnStorage::StochColumnStorage(const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part) : nChildren(
-      matrix_eq_part.children.size()) {
+   matrix_eq_part.children.size()) {
    assert(matrix_ineq_part.children.size() == nChildren);
 
-   createStorageMatrix(EQUALITY_SYSTEM, matrix_eq_part);
-   createStorageMatrix(INEQUALITY_SYSTEM, matrix_ineq_part);
+   createStorageMatrix(SystemType::EQUALITY_SYSTEM, matrix_eq_part);
+   createStorageMatrix(SystemType::INEQUALITY_SYSTEM, matrix_ineq_part);
 }
 
 void StochColumnStorage::createStorageMatrix(SystemType system_type, const DistributedMatrix& sys_matrix) {
-   std::unique_ptr<SparseMatrix>& b0_block_storage = (system_type == EQUALITY_SYSTEM) ? B0_eq : B0_ineq;
-   std::unique_ptr<DistributedMatrix>& col_storage = (system_type == EQUALITY_SYSTEM) ? stored_cols_eq : stored_cols_ineq;
+   std::unique_ptr<SparseMatrix>& b0_block_storage = (system_type == SystemType::EQUALITY_SYSTEM) ? B0_eq : B0_ineq;
+   std::unique_ptr<DistributedMatrix>& col_storage = (system_type == SystemType::EQUALITY_SYSTEM) ? stored_cols_eq : stored_cols_ineq;
 
    /* extra storage for b0mat entries in linking variable column we want to store */
    assert(sys_matrix.Bmat);
@@ -66,7 +65,7 @@ void StochColumnStorage::createStorageMatrix(SystemType system_type, const Distr
 
    col_storage = std::make_unique<DistributedMatrix>(std::move(Amat_clone), std::move(Bmat_clone), std::move(Blmat_clone), sys_matrix.mpiComm);
 
-   for (const auto & it : sys_matrix.children) {
+   for (const auto& it : sys_matrix.children) {
       const DistributedMatrix& child = *it;
 
       /* clone submatrices */
@@ -100,12 +99,11 @@ void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_ro
    }
 }
 
-int StochColumnStorage::storeCol(const INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part) {
-   assert(col.isCol());
+int StochColumnStorage::storeCol(const COL_INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part) {
    assert(matrix_eq_part.children.size() == matrix_ineq_part.children.size());
 
-   if (col.getNode() == -1)
-      return storeLinkingCol(col.getIndex(), matrix_eq_part, matrix_ineq_part);
+   if (col.is_linking_col())
+      return storeLinkingCol(col.index(), matrix_eq_part, matrix_ineq_part);
    else
       return storeLocalCol(col, matrix_eq_part, matrix_ineq_part);
 }
@@ -117,13 +115,13 @@ int StochColumnStorage::storeLinkingCol(int col, const DistributedMatrix& matrix
    assert(!matrix_eq_part.is_a(kStochGenDummyMatrix));
    assert(!matrix_eq_part.is_a(kStochGenDummyMatrix));
 
-   const SparseMatrix& B0 = *getSparseGenMatrixFromStochMat(matrix_eq_part, -1, B_MAT);
-   const SparseMatrix& D0 = *getSparseGenMatrixFromStochMat(matrix_ineq_part, -1, B_MAT);
-   const SparseMatrix& Bl0 = *getSparseGenMatrixFromStochMat(matrix_eq_part, -1, BL_MAT);
-   const SparseMatrix& Dl0 = *getSparseGenMatrixFromStochMat(matrix_ineq_part, -1, BL_MAT);
+   const SparseMatrix& B0 = *getSparseGenMatrixFromStochMat(matrix_eq_part, -1, BlockType::B_MAT);
+   const SparseMatrix& D0 = *getSparseGenMatrixFromStochMat(matrix_ineq_part, -1, BlockType::B_MAT);
+   const SparseMatrix& Bl0 = *getSparseGenMatrixFromStochMat(matrix_eq_part, -1, BlockType::BL_MAT);
+   const SparseMatrix& Dl0 = *getSparseGenMatrixFromStochMat(matrix_ineq_part, -1, BlockType::BL_MAT);
 
-   SparseMatrix& Bl0_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, -1, BL_MAT);
-   SparseMatrix& Dl0_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, -1, BL_MAT);
+   SparseMatrix& Bl0_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, -1, BlockType::BL_MAT);
+   SparseMatrix& Dl0_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, -1, BlockType::BL_MAT);
 
    const int B0_index = B0_eq->appendCol(B0, col);
 #ifndef NDEBUG
@@ -139,7 +137,7 @@ int StochColumnStorage::storeLinkingCol(int col, const DistributedMatrix& matrix
    Dl0_storage.appendCol(Dl0, col);
 #endif
 
-   for (unsigned int i = 0; i < nChildren; ++i) {
+   for (size_t i = 0; i < nChildren; ++i) {
       if (matrix_eq_part.children[i]->is_a(kStochGenDummyMatrix)) {
          assert(matrix_ineq_part.children[i]->is_a(kStochGenDummyMatrix));
          continue;
@@ -148,11 +146,11 @@ int StochColumnStorage::storeLinkingCol(int col, const DistributedMatrix& matrix
          assert(!matrix_ineq_part.children[i]->is_a(kStochGenDummyMatrix));
       }
 
-      const SparseMatrix& Ai = *getSparseGenMatrixFromStochMat(matrix_eq_part, i, A_MAT);
-      const SparseMatrix& Ci = *getSparseGenMatrixFromStochMat(matrix_ineq_part, i, A_MAT);
+      const SparseMatrix& Ai = *getSparseGenMatrixFromStochMat(matrix_eq_part, i, BlockType::A_MAT);
+      const SparseMatrix& Ci = *getSparseGenMatrixFromStochMat(matrix_ineq_part, i, BlockType::A_MAT);
 
-      SparseMatrix& Ai_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, i, BL_MAT);
-      SparseMatrix& Ci_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, i, BL_MAT);
+      SparseMatrix& Ai_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, i, BlockType::BL_MAT);
+      SparseMatrix& Ci_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, i, BlockType::BL_MAT);
 
 #ifndef NDEBUG
       const int Ai_index = Ai_storage.appendCol(Ai, col);
@@ -168,9 +166,9 @@ int StochColumnStorage::storeLinkingCol(int col, const DistributedMatrix& matrix
    return B0_index;
 }
 
-int StochColumnStorage::storeLocalCol(const INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part) {
-   const int node = col.getNode();
-   const int col_index = col.getIndex();
+int StochColumnStorage::storeLocalCol(const COL_INDEX& col, const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part) {
+   const int node = col.node();
+   const int col_index = col.index();
 
    assert(0 <= node && node < static_cast<int>(matrix_eq_part.children.size()));
    assert(matrix_eq_part.children.size() == matrix_ineq_part.children.size());
@@ -179,15 +177,15 @@ int StochColumnStorage::storeLocalCol(const INDEX& col, const DistributedMatrix&
    assert(!matrix_eq_part.children[node]->is_a(kStochGenDummyMatrix));
    assert(!matrix_ineq_part.children[node]->is_a(kStochGenDummyMatrix));
 
-   const SparseMatrix& Bi = *getSparseGenMatrixFromStochMat(matrix_eq_part, node, B_MAT);
-   const SparseMatrix& Di = *getSparseGenMatrixFromStochMat(matrix_ineq_part, node, B_MAT);
-   const SparseMatrix& Bli = *getSparseGenMatrixFromStochMat(matrix_eq_part, node, BL_MAT);
-   const SparseMatrix& Dli = *getSparseGenMatrixFromStochMat(matrix_ineq_part, node, BL_MAT);
+   const SparseMatrix& Bi = *getSparseGenMatrixFromStochMat(matrix_eq_part, node, BlockType::B_MAT);
+   const SparseMatrix& Di = *getSparseGenMatrixFromStochMat(matrix_ineq_part, node, BlockType::B_MAT);
+   const SparseMatrix& Bli = *getSparseGenMatrixFromStochMat(matrix_eq_part, node, BlockType::BL_MAT);
+   const SparseMatrix& Dli = *getSparseGenMatrixFromStochMat(matrix_ineq_part, node, BlockType::BL_MAT);
 
-   SparseMatrix& Bi_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, B_MAT);
-   SparseMatrix& Di_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, B_MAT);
-   SparseMatrix& Bli_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, A_MAT);
-   SparseMatrix& Dli_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, A_MAT);
+   SparseMatrix& Bi_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::B_MAT);
+   SparseMatrix& Di_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::B_MAT);
+   SparseMatrix& Bli_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::A_MAT);
+   SparseMatrix& Dli_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::A_MAT);
 
    const int Bi_index = Bi_storage.appendCol(Bi, col_index);
 #ifndef NDEBUG
@@ -208,8 +206,7 @@ int StochColumnStorage::storeLocalCol(const INDEX& col, const DistributedMatrix&
 }
 
 void StochColumnStorage::axpyAtCol(double beta, DistributedVector<double>* eq_vec, DistributedVector<double>* ineq_vec, DenseVector<double>* eq_link,
-      DenseVector<double>* ineq_link, double alpha, const INDEX& col) const {
-   assert(col.isCol());
+   DenseVector<double>* ineq_link, double alpha, const COL_INDEX& col) const {
 
    if (!PIPSisEQ(1.0, beta)) {
       if (eq_vec)
@@ -219,73 +216,71 @@ void StochColumnStorage::axpyAtCol(double beta, DistributedVector<double>* eq_ve
    }
 
    if (eq_vec)
-      axpyAtCol(*eq_vec, eq_link, alpha, col, EQUALITY_SYSTEM);
+      axpyAtCol(*eq_vec, eq_link, alpha, col, SystemType::EQUALITY_SYSTEM);
 
    if (ineq_vec)
-      axpyAtCol(*ineq_vec, ineq_link, alpha, col, INEQUALITY_SYSTEM);
+      axpyAtCol(*ineq_vec, ineq_link, alpha, col, SystemType::INEQUALITY_SYSTEM);
 }
 
-void StochColumnStorage::axpyAtCol(DistributedVector<double>& vec, DenseVector<double>* vec_link, double alpha, const INDEX& col,
-      SystemType system_type) const {
-   assert(col.isCol());
+void StochColumnStorage::axpyAtCol(DistributedVector<double>& vec, DenseVector<double>* vec_link, double alpha, const COL_INDEX& col,
+   SystemType system_type) const {
    assert(!vec.isKindOf(kStochDummy));
 
-   const SparseMatrix& B0_mat = (system_type == EQUALITY_SYSTEM) ? *B0_eq : *B0_ineq;
-   const DistributedMatrix& mat = (system_type == EQUALITY_SYSTEM) ? *stored_cols_eq : *stored_cols_ineq;
+   const SparseMatrix& B0_mat = (system_type == SystemType::EQUALITY_SYSTEM) ? *B0_eq : *B0_ineq;
+   const DistributedMatrix& mat = (system_type == SystemType::EQUALITY_SYSTEM) ? *stored_cols_eq : *stored_cols_ineq;
 
-   if (col.isLinkingCol()) {
+   if (col.is_linking_col()) {
       /* B0 */
       DenseVector<double>& b0_vec = getSimpleVecFromRowStochVec(vec, -1, false);
-      B0_mat.axpyWithRowAt(alpha, b0_vec, col.getIndex());
+      B0_mat.axpyWithRowAt(alpha, b0_vec, col.index());
 
       /* Bl0 */
-      const SparseMatrix& Bl0_mat = *getSparseGenMatrixFromStochMat(mat, -1, BL_MAT);
+      const SparseMatrix& Bl0_mat = *getSparseGenMatrixFromStochMat(mat, -1, BlockType::BL_MAT);
       DenseVector<double>& bl0_vec = (vec_link == nullptr) ? getSimpleVecFromRowStochVec(vec, -1, true) : *vec_link;
-      Bl0_mat.axpyWithRowAt(alpha, bl0_vec, col.getIndex());
+      Bl0_mat.axpyWithRowAt(alpha, bl0_vec, col.index());
 
       /* Amats */
-      for (unsigned int node = 0; node < nChildren; ++node) {
+      for (size_t node = 0; node < nChildren; ++node) {
          if (!vec.children[node]->isKindOf(kStochDummy)) {
             assert(!mat.children[node]->is_a(kStochGenDummyMatrix));
 
-            const SparseMatrix& A_mat = *getSparseGenMatrixFromStochMat(mat, node, BL_MAT);
+            const SparseMatrix& A_mat = *getSparseGenMatrixFromStochMat(mat, node, BlockType::BL_MAT);
             DenseVector<double>& a_vec = getSimpleVecFromRowStochVec(vec, node, false);
 
-            A_mat.axpyWithRowAt(alpha, a_vec, col.getIndex());
+            A_mat.axpyWithRowAt(alpha, a_vec, col.index());
          }
       }
    }
    else {
-      assert(!mat.children[col.getNode()]->is_a(kStochGenDummyMatrix));
+      assert(!mat.children[col.node()]->is_a(kStochGenDummyMatrix));
 
-      const SparseMatrix& Bi_mat = *getSparseGenMatrixFromStochMat(mat, col.getNode(), B_MAT);
-      DenseVector<double>& bi_vec = getSimpleVecFromRowStochVec(vec, col.getNode(), false);
+      const SparseMatrix& Bi_mat = *getSparseGenMatrixFromStochMat(mat, col.node(), BlockType::B_MAT);
+      DenseVector<double>& bi_vec = getSimpleVecFromRowStochVec(vec, col.node(), false);
 
-      const SparseMatrix& Bli_mat = *getSparseGenMatrixFromStochMat(mat, col.getNode(), A_MAT);
+      const SparseMatrix& Bli_mat = *getSparseGenMatrixFromStochMat(mat, col.node(), BlockType::A_MAT);
       DenseVector<double>& bli_vec = (vec_link == nullptr) ? getSimpleVecFromRowStochVec(vec, -1, true) : *vec_link;
 
-      Bi_mat.axpyWithRowAt(alpha, bi_vec, col.getIndex());
-      Bli_mat.axpyWithRowAt(alpha, bli_vec, col.getIndex());
+      Bi_mat.axpyWithRowAt(alpha, bi_vec, col.index());
+      Bli_mat.axpyWithRowAt(alpha, bli_vec, col.index());
    }
 }
 
 
 double
-StochColumnStorage::multColTimesVec(const INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const {
-   assert(col.isCol());
-   assert(col.hasValidNode(nChildren));
+StochColumnStorage::multColTimesVec(const COL_INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const {
+   assert(col.is_node_valid(nChildren));
    assert(nChildren == vec_eq.children.size());
    assert(nChildren == vec_ineq.children.size());
 
-   double res{0.0};
+   double res{ 0.0 };
 
-   if (col.isLinkingCol()) {
-      assert(PIPS_MPIisValueEqual(col.getNode()));
+   if (col.is_linking_col()) {
+      assert(PIPS_MPIisValueEqual(col.node()));
       /* we need to synchronize the column times duals in this case */
       if (PIPS_MPIgetRank() == 0)
-         res = multiplyLinkingColTimesVec(col.getIndex(), vec_eq, vec_ineq);
+         res = multiplyLinkingColTimesVec(col.index(), vec_eq, vec_ineq);
       else
-         res = multiplyLinkingColTimesVecWithoutRootNode(col.getIndex(), vec_eq, vec_ineq);
+         res = multiplyLinkingColTimesVecWithoutRootNode(col.index(), vec_eq, vec_ineq);
 
       PIPS_MPIgetSumInPlace(res);
    }
@@ -301,13 +296,13 @@ StochColumnStorage::multiplyLinkingColTimesVec(int col, const DistributedVector<
 
    double res = 0.0;
    /* equality system */
-   const SparseMatrix& Bl0_mat = *getSparseGenMatrixFromStochMat(*stored_cols_eq, -1, BL_MAT);
+   const SparseMatrix& Bl0_mat = *getSparseGenMatrixFromStochMat(*stored_cols_eq, -1, BlockType::BL_MAT);
 
    res += B0_eq->localRowTimesVec(getSimpleVecFromRowStochVec(vec_eq, -1, false), col);
    res += Bl0_mat.localRowTimesVec(getSimpleVecFromRowStochVec(vec_eq, -1, true), col);
 
    /* inequality system */
-   const SparseMatrix& Dl0_mat = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, -1, BL_MAT);
+   const SparseMatrix& Dl0_mat = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, -1, BlockType::BL_MAT);
 
    res += B0_ineq->localRowTimesVec(getSimpleVecFromRowStochVec(vec_ineq, -1, false), col);
    res += Dl0_mat.localRowTimesVec(getSimpleVecFromRowStochVec(vec_ineq, -1, true), col);
@@ -318,23 +313,23 @@ StochColumnStorage::multiplyLinkingColTimesVec(int col, const DistributedVector<
 }
 
 double StochColumnStorage::multiplyLinkingColTimesVecWithoutRootNode(int col, const DistributedVector<double>& vec_eq,
-      const DistributedVector<double>& vec_ineq) const {
+   const DistributedVector<double>& vec_ineq) const {
    double res = 0.0;
 
    /* Amat equality and inequality */
-   for (unsigned int node = 0; node < nChildren; ++node) {
+   for (size_t node = 0; node < nChildren; ++node) {
       if (!vec_eq.children[node]->isKindOf(kStochDummy)) {
          assert(!vec_ineq.children[node]->isKindOf(kStochDummy));
          assert(!stored_cols_eq->children[node]->is_a(kStochGenDummyMatrix));
          assert(!stored_cols_ineq->children[node]->is_a(kStochGenDummyMatrix));
 
-         const SparseMatrix& A_mat = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BL_MAT);
+         const SparseMatrix& A_mat = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::BL_MAT);
          assert(vec_eq.children[node]->first);
 
          const DenseVector<double>& a_vec = getSimpleVecFromRowStochVec(vec_eq, node, false);
          res += A_mat.localRowTimesVec(a_vec, col);
 
-         const SparseMatrix& C_mat = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BL_MAT);
+         const SparseMatrix& C_mat = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::BL_MAT);
          assert(vec_ineq.children[node]->first);
 
          const DenseVector<double>& c_vec = getSimpleVecFromRowStochVec(vec_ineq, node, false);
@@ -345,10 +340,10 @@ double StochColumnStorage::multiplyLinkingColTimesVecWithoutRootNode(int col, co
    return res;
 }
 
-double StochColumnStorage::multiplyLocalColTimesVec(const INDEX& col, const DistributedVector<double>& vec_eq,
-      const DistributedVector<double>& vec_ineq) const {
-   const int node = col.getNode();
-   const int col_index = col.getIndex();
+double StochColumnStorage::multiplyLocalColTimesVec(const COL_INDEX& col, const DistributedVector<double>& vec_eq,
+   const DistributedVector<double>& vec_ineq) const {
+   const int node = col.node();
+   const int col_index = col.index();
    double res = 0.0;
 
    assert(0 <= node && node < static_cast<int>(nChildren));
@@ -358,15 +353,15 @@ double StochColumnStorage::multiplyLocalColTimesVec(const INDEX& col, const Dist
    assert(!stored_cols_ineq->children[node]->is_a(kStochGenDummyMatrix));
 
    /* equality system */
-   const SparseMatrix& Bi_mat = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, B_MAT);
-   const SparseMatrix& Bli_mat = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, A_MAT);
+   const SparseMatrix& Bi_mat = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::B_MAT);
+   const SparseMatrix& Bli_mat = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::A_MAT);
 
    res += Bi_mat.localRowTimesVec(getSimpleVecFromRowStochVec(vec_eq, node, false), col_index);
    res += Bli_mat.localRowTimesVec(getSimpleVecFromRowStochVec(vec_eq, -1, true), col_index);
 
    /* inequality system */
-   const SparseMatrix& Di_mat = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, B_MAT);
-   const SparseMatrix& Dli_mat = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, A_MAT);
+   const SparseMatrix& Di_mat = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::B_MAT);
+   const SparseMatrix& Dli_mat = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::A_MAT);
 
    res += Di_mat.localRowTimesVec(getSimpleVecFromRowStochVec(vec_ineq, node, false), col_index);
    res += Dli_mat.localRowTimesVec(getSimpleVecFromRowStochVec(vec_ineq, -1, true), col_index);

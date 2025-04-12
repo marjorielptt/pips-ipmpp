@@ -1804,17 +1804,17 @@ void DistributedVector<T>::removeEntries(const Vector<int>& select_) {
 
 /* uses PIPSisZero() as check instead of == 0.0 */
 template<typename T>
-int DistributedVector<T>::getNnzs() const {
+int DistributedVector<T>::get_nnz() const {
    int non_zeros = 0;
 
    for (size_t it = 0; it < children.size(); it++)
-      non_zeros += children[it]->getNnzs();
+      non_zeros += children[it]->get_nnz();
 
    if (first && (iAmSpecial || first->isKindOf(kStochVector)))
-      non_zeros += first->getNnzs();
+      non_zeros += first->get_nnz();
 
    if (iAmSpecial && last)
-      non_zeros += last->getNnzs();
+      non_zeros += last->get_nnz();
 
    if (iAmDistrib && parent == nullptr)
       PIPS_MPIgetSumInPlace(non_zeros, mpiComm);

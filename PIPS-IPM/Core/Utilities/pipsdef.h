@@ -29,9 +29,6 @@
 
 //#define PIPS_DEBUG
 
-#define assert_iff(prop1, prop2)               (assert((prop1) == (prop2)))
-#define assert_if_then(antecedent, consequent) (assert(!(antecedent) || (consequent)))
-
 using Permutation = std::vector<unsigned int>;
 
 const double pips_eps = 1e-13;
@@ -53,6 +50,10 @@ static inline double relativeDiff(double val1, double val2) {
 #else
 #define PIPSdebugMessage      while( 0 ) /*lint -e{530}*/ printf
 #endif
+
+#define assert_if_then_else(antecedent, consequent1, consequent2) assert((!(antecedent) || (consequent1)) && ((antecedent) || (consequent2)))
+#define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent))
+#define assert_iff(a, b) assert(((a) && b) || (!(a) && !(b)))
 
 inline bool PIPSisEQFeas(double val1, double val2) {
    return (std::fabs(val1 - val2) <= feastol);
@@ -573,14 +574,6 @@ inline void PIPS_MPIminArrayInPlace(std::vector<T>& elements, MPI_Comm mpiComm =
 }
 
 template<typename T>
-inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   std::vector<T> minmax{val, -val};
-   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
-
-   return (minmax[0] == -minmax[1]);
-}
-
-template<typename T>
 inline T PIPS_MPIgetSum(const T& localsummand, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    T sum;
    MPI_Allreduce(&localsummand, &sum, 1, get_mpi_datatype(localsummand), MPI_SUM, mpiComm);
@@ -632,12 +625,26 @@ inline void PIPS_MPIlogicOrArrayInPlace(std::vector<T>& elements, MPI_Comm mpiCo
 }
 
 template<typename T>
+inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   std::vector<T> minmax{val, -val};
+   PIPS_MPImaxArrayInPlace(minmax, mpiComm);
+
+   return (minmax[0] == -minmax[1]);
+}
+
+template<>
+inline bool PIPS_MPIisValueEqual(const bool& val, MPI_Comm mpiComm) {
+   bool val_copy = val;
+   PIPS_MPIgetLogicAndInPlace(val_copy, mpiComm);
+   return val_copy;
+}
+
+template<typename T>
 inline void PIPS_MPIgetSumInPlace(T& sum, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    MPI_Allreduce(MPI_IN_PLACE, &sum, 1, get_mpi_datatype(sum), MPI_SUM, mpiComm);
 }
 
 template<typename T>
-
 inline void PIPS_MPIsumArrayInPlace(T* elements, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(length >= 0);
 
