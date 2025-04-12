@@ -31,5 +31,6 @@ AlignAfterOpenBracket: DontAlign
 AllowShortFunctionsOnASingleLine: InlineOnly
 AllowShortIfStatementsOnASingleLine: false
 IncludeBlocks: Preserve
+BreakTemplateDeclarations: Yes
 SortIncludes: false
 ReflowComments: false
