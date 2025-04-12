@@ -25,7 +25,7 @@ Ma57Solver::Ma57Solver(const SparseSymmetricMatrix& sgm, std::string name_) : ma
 
 void Ma57Solver::init() {
    assert(mat_storage->n == mat_storage->m);
-   assert(n > 0);
+   assert(n >= 0);
 
    FNAME(ma57id)(cntl.data(), icntl.data());
 
@@ -53,6 +53,9 @@ void Ma57Solver::init() {
 }
 
 void Ma57Solver::firstCall() {
+   if (n == 0)
+      return;
+
    irowM.resize(nnz);
    jcolM.resize(nnz);
    getIndices(irowM, jcolM);
@@ -81,6 +84,9 @@ void Ma57Solver::diagonalChanged(int /* idiag */, int /* extent */) {
 }
 
 void Ma57Solver::matrixChanged() {
+   if (n == 0)
+      return;
+
    if (keep.empty())
       firstCall();
 
@@ -105,6 +111,9 @@ void Ma57Solver::matrixChanged() {
 }
 
 void Ma57Solver::solve(Vector<double>& rhs_in) {
+   if (n == 0)
+      return;
+
    const int my_id = omp_get_thread_num();
    assert(my_id < n_threads);
 

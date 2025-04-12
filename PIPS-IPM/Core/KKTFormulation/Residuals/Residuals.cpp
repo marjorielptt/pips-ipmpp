@@ -50,6 +50,9 @@ double compute_inf_norm(const Vector<double>& vec, bool print, std::string&& nam
 
       if (0 == PIPS_MPIgetRank())
          std::cout << name << " inf_norm = " << infnorm << " | two_norm = " << twonorm << "\n";
+
+      assert(infnorm <= 1e-5);
+      assert(twonorm <= 1e-5);
    }
 
    return infnorm;
