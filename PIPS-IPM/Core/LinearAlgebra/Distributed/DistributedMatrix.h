@@ -194,7 +194,7 @@ public:
 
    [[nodiscard]] virtual bool isRootNodeInSync() const;
 
-   virtual int appendRow(const DistributedMatrix& matrix_row, int child, int row, bool linking);
+   virtual int append_row(const DistributedMatrix& matrix_row, int child, int row, bool linking);
 
    /** calculate first^T * row where row is linking or not in child child and with row index row
     *  for a linking row only the available blocks will be multiplied - currently only possible for dynamic storage! (since
@@ -356,7 +356,7 @@ public:
 
    [[nodiscard]] bool isRootNodeInSync() const override { return true; };
 
-   int appendRow(const DistributedMatrix&, int, int, bool) override {
+   int append_row(const DistributedMatrix&, int, int, bool) override {
       assert(0 && "CANNOT APPEND ROW TO DUMMY MATRIX");
       return -1;
    };

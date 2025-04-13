@@ -28,6 +28,8 @@ DenseVector<T>::DenseVector(const DenseVector<T>& other) : DenseVector<T>(other.
    std::copy(other.v, other.v + this->n, v);
 }
 
+/** Construct new DenseVector using v. If is_view, then v is not copied but used as the vector's internal storage. It will not be released when
+ * the vector is destroyed. */
 template <typename T>
 DenseVector<T>::DenseVector(T* v_, int n_, bool is_view_) : Vector<T>(n_), is_view(is_view_) {
 

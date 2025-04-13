@@ -19,10 +19,11 @@
 #include <memory>
 
 class PresolveData {
+public:
+   StochPostsolver* const postsolver;
+
 private:
    DistributedProblem* presProb;
-
-   StochPostsolver* const postsolver;
 
    const double limit_max_bound_accepted;
 
@@ -128,8 +129,7 @@ private:
    std::vector<int> store_linking_row_boundTightening_A;
    std::vector<int> store_linking_row_boundTightening_C;
 
-public :
-
+public:
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
 
@@ -191,6 +191,21 @@ public :
    [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
    [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
+   /// Interface methods for modifying the problem. No postsolve called.
+
+   /** Given a non-linking row, append it to the system and node specified. Returns index of the newly appended row.
+    *
+    * Can only append rows to B_0 (node == -1) or [A_i B_i] (node != -1). If appending to the equality system, lhs needs to be equal to rhs.
+    * For either operation, val_b/idx_b/nnz_b are appended to B_i. When appending to [A_i B_i], val_a/idx_a/nnz_a are appended to A_i.
+    *
+    * It is always required that val_b/idx_b != nullptr, nnz_b > 0.
+    */
+   ROW_INDEX append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a, const int* idx_a,
+         int nnz_a, double lhs, double rhs);
+
+   /** Remove a row from the problem. No postsolve called. */
+   void removeRow(const ROW_INDEX& row);
+
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
    void fixColumn(const COL_INDEX& col, double value);
@@ -243,6 +258,7 @@ public :
    void recomputeActivities() { recomputeActivities(false); }
 
    bool varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const ROW_INDEX& row);
+
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
@@ -322,11 +338,11 @@ private:
 
    void removeColumn(const COL_INDEX& col, double fixation);
    void removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation);
-   void removeRow(const ROW_INDEX& row);
    void removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block);
-   int appendRow(SystemType system, const std::vector<double>& rowVal, const std::vector<int>& rowIdx, double lhs, double rhs);
-   int appendRowToMatrix(SystemType system, int node, BlockType block_type, const std::vector<double>& rowVal, const std::vector<int>& rowIdx);
-   void appendEmptyRowToMatrix(SystemType system, int node, BlockType block_type);
+
+   /** Append val, idx, nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of
+    * appended row in block. */
+   int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
 
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
@@ -362,7 +378,6 @@ private:
 public:
    void writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX& row) const;
    void printRowColStats() const;
-   [[nodiscard]] int countEmptyRowsBDmat();
 
 private:
    void writeMatrixRowToStreamDense(std::ostream& out, const SparseMatrix& mat, int node, int row, const DenseVector<double>& ixupp,

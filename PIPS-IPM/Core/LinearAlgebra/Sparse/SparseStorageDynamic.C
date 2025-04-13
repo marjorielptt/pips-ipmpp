@@ -145,6 +145,11 @@ ROWPTRS SparseStorageDynamic::getRowPtr(int i) const {
    return rowptr[i];
 }
 
+int SparseStorageDynamic::get_row_nnz(int i) const {
+   assert(0 <= i && i < m);
+   return rowptr[i].end - rowptr[i].start;
+}
+
 int SparseStorageDynamic::getJcolM(int i) const {
    assert(0 <= i && i < len);
    return jcolM[i];
@@ -593,15 +598,6 @@ void SparseStorageDynamic::append_empty_columns(int n_columns){
    this->n += n_columns;
 }
 
-void SparseStorageDynamic::append_empty_rows(int n_rows) {
-   extend_at_end_by_n_rows(n_rows);
-   assert(m <= m_len);
-
-   assert(rowptr[m].start == rowptr[m].end);
-   std::fill(rowptr + m + 1, rowptr + m + n_rows + 1, rowptr[m]);
-   this->m += n_rows;
-}
-
 void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<int>& diagonal) {
    assert(static_cast<size_t>(this->n_rows()) == diagonal.size());
    int col = this->n;
@@ -629,72 +625,67 @@ void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<int>
    }
 }
 
-void SparseStorageDynamic::appendRow(const std::vector<double>& values, const std::vector<int>& indices) {
-   assert(values.size() == indices.size());
-   assert_if_then(values.size() > 0, *std::min_element(indices.begin(), indices.end()) >= 0);
-   assert_if_then(values.size() > 0, *std::max_element(indices.begin(), indices.end()) < n);
+/** Append a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the index
+ * of the appended row. */
+int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz) {
+   assert_if_then(nnz == 0, val == nullptr && idx == nullptr);
+   assert_if_then(nnz > 0, *std::min_element(idx, idx + nnz) >= 0);
+   assert_if_then(nnz > 0, *std::max_element(idx, idx + nnz) < n_columns());
 
-   /* try to add a new row to the storage and extend the row ptr if necessary */
    if (m == m_len)
       extendStorageRows();
-
    assert(m_len > m);
 
-   /* length of row that should be appended */
-   const int total_length_row = values.size() + int(values.size() * spareRatio);
+   /* Append the row with the default spare ratio. */
+   const int last_row_end = rowptr[m].start;
 
-   /* check storage space */
    assert(rowptr[m].start == rowptr[m].end);
-   assert((len - rowptr[m].start) >= 0);
+   assert((len - last_row_end) >= 0);
 
-   bool extended = false;
-   while (total_length_row > (len - rowptr[m].start)) {
-      if (((len_free - len * spareRatio) > static_cast<int>(values.size())) && !extended) {
-         extended = true;
-         rebuildSpareStructure();
-      }
+   /* If the row does not fit to the end, but we can potentially reorganize the matrix and make some more space, try that first. */
+   if ((nnz > len - last_row_end) && len_free - static_cast<int>(len * spareRatio) > nnz)
+      rebuildSpareStructure();
+
+   /* If we still do not have enough space, extend the storage. */
+   while (nnz > len - last_row_end)
       extendStorageValues();
-   }
 
-   assert(total_length_row <= (len - rowptr[m].start));
+   /* Append the row. */
+   std::copy(val, val + nnz, M + rowptr[m].start);
+   std::copy(idx, idx + nnz, jcolM + rowptr[m].start);
+   len_free -= nnz;
+   assert(len_free >= 0);
 
-   // actually insert row
-   std::copy(values.begin(), values.end(), M + rowptr[m].start);
-   std::copy(indices.begin(), indices.end(), jcolM + rowptr[m].start);
+   rowptr[m].end = rowptr[m].start + nnz;
 
-   rowptr[m].end = rowptr[m].start + values.size();
-   rowptr[m + 1].start = rowptr[m + 1].end = rowptr[m].start + total_length_row;
+   /* Add a new sentinel rowptr and leave some spare values for the row we just added (if possible). */
+   const int added_row_spare = std::min(len - rowptr[m].end, static_cast<int>(spareRatio * nnz));
+   rowptr[m + 1].start = rowptr[m + 1].end = rowptr[m].start + added_row_spare;
    ++m;
 
-   len_free -= values.size();
-
-   assert(len >= len_free);
-   assert(len_free >= 0);
+   return m - 1;
 }
 
-void SparseStorageDynamic::appendRow(const SparseStorageDynamic& storage, int row) {
+/** Append row from storage to this matrix. Returns the index of the appended row. */
+int SparseStorageDynamic::append_row(const SparseStorageDynamic& storage, int row) {
    assert(storage.n_columns() <= n);
-   if (m_len == 0) {
-      rowptr[0].start = rowptr[0].end = 0;
-   }
 
-   /* extract nonzero entries from row */
-   std::vector<double> values;
-   std::vector<int> indices;
-   const int length_row_in_storage = storage.getRowPtr(row).end - storage.getRowPtr(row).start;
+   const int row_start = storage.getRowPtr(row).start;
+   const int row_nnz = storage.get_row_nnz(row);
+   return append_row(storage.getMat() + row_start, storage.getJcolM() + row_start, row_nnz);
+}
 
-   // TODO: theoretically this copying is not necessary..
-   values.reserve(length_row_in_storage);
-   indices.reserve(length_row_in_storage);
+/** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
+ * index of the appended column. */
+int SparseStorageDynamic::append_col(const double* val, const int* idx, int nnz) {
+   const int j_col = n;
+   /* 'Add' the column. */
+   ++n;
 
-   for (int i = storage.getRowPtr(row).start; i < storage.getRowPtr(row).end; ++i) {
-      if (!PIPSisZero(storage.getMat(i))) {
-         values.push_back(storage.getMat(i));
-         indices.push_back(storage.getJcolM(i));
-      }
-   }
-
-   appendRow(values, indices);
+   /* This is done by individually adding all coefficients to their respective rows. */
+   for (int inz = 0; inz < nnz; ++inz)
+      addColToRow(val[inz], j_col, idx[inz]);
+   return j_col;
 }
 
 void SparseStorageDynamic::scaleRow(int row, double factor) {

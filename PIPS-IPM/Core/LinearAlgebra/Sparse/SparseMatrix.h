@@ -237,14 +237,25 @@ public:
    void freeDynamicStorage();
 
    void clear_matrix();
-   int append_matrix_row(const std::vector<double>& vals, const std::vector<int>& inds);
+
+   /** Append a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the index
+    * of the appended row. */
+   int append_row(const double* val, const int* idx, int nnz);
+
+   /** Append row from matrix to this matrix. */
+   int append_row(const SparseMatrix& matrix, int row);
+
+   /** Append the column col in matrix as a row to this matrix. Requires that matrix has its transposed initialized. */
+   int append_col_as_row(const SparseMatrix& matrix, int col);
+
+   /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
+    * index of the appended column. */
+   int append_col(const double* val, const int* idx, int nnz);
+
    void append_matrix_rows(const SparseMatrix& other);
    void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
    void append_empty_columns(int n_columns);
    void append_empty_rows(int n_rows);
-
-   int appendRow(const SparseMatrix& matrix_row, int row);
-   int appendCol(const SparseMatrix& matrix_col, int col);
 
    double localRowTimesVec(const DenseVector<double>& vec, int row) const;
    void axpyWithRowAt(double alpha, DenseVector<double>& y, int row) const;

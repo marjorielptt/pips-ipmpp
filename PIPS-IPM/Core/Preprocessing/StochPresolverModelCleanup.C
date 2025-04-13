@@ -45,10 +45,6 @@ bool StochPresolverModelCleanup::applyPresolving() {
    int n_removed_entries_ineq = removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
    n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
 
-   const int empty_b_and_d_rows = presolve_data.countEmptyRowsBDmat();
-   if (my_rank == 0)
-      std::cout << "empty B_i and D_i rows " << empty_b_and_d_rows << std::endl;
-
    presolve_data.allreduceAndApplyNnzChanges();
 
    n_fixed_empty_columns = fixEmptyColumns();

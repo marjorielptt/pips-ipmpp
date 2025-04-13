@@ -1898,7 +1898,7 @@ std::vector<T> DistributedVector<T>::gatherStochVector() const {
 
       int mylength = int(gatheredVecLocal.size());
 
-      // TODO: can all this be replaced by the other PIPS_MPIallgather overload?
+      // TODO: make this a PIPS_MPIallgather overload.
       PIPS_MPIallgather(&mylength, 1, &recvcounts[0], 1, mpiComm);
 
       // all-gather local components

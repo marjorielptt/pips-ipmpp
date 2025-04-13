@@ -25,6 +25,8 @@ protected:
 
 public:
    explicit DenseVector(int nx = 0);
+   /** Construct new DenseVector using v. If is_view, then v is not copied but used as the vector's internal storage. It will not be released when
+    * the vector is destroyed. */
    DenseVector(T* v, int nx, bool is_view);
    DenseVector(const DenseVector<T>& other);
    //@{

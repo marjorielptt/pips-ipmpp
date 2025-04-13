@@ -2486,7 +2486,7 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
    sparse_mat->addColToRow(coeff, col.index(), row.index());
 }
 
-/* removes row from local system - sets rhs lhs and activities to zero */
+/** Remove a row from the problem. No postsolve called. */
 void PresolveData::removeRow(const ROW_INDEX& row) {
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
@@ -2562,90 +2562,78 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
 #endif
 }
 
-/** Appends row to system A0 or C0 block and returns its index in the block (e.g. nRowsOld);
+/** Given a non-linking row, append it to the system and node specified. Returns index of the newly appended row.
  *
- * Appending a row to A0/C0 must be done by all processes at once!
- * TODO: allow append to A_i B_i blocks as well.
+ * Can only append rows to B_0 (node == -1) or [A_i B_i] (node != -1). If appending to the equality system, lhs needs to be equal to rhs.
+ * For either operation, val_b/idx_b/nnz_b are appended to B_i. When appending to [A_i B_i], val_a/idx_a/nnz_a are appended to A_i.
+ *
+ * It is always required that val_b/idx_b != nullptr, nnz_b > 0.
  */
-int PresolveData::appendRow(SystemType system, const std::vector<double>& rowVal, const std::vector<int>& rowIdx, double lhs, double rhs) {
-   assert(rowVal.size() == rowIdx.size());
-   assert(lhs != INF_NEG || rhs != INF_POS);
-   assert_if_then(system == SystemType::EQUALITY_SYSTEM, lhs == rhs);
+ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a,
+      const int* idx_a, int nnz_a, double lhs, double rhs) {
+   assert(val_b != nullptr && idx_b != nullptr && nnz_b > 0);
+   assert_iff(nnz_a == 0, val_a == nullptr && idx_a == nullptr);
+   assert_if_then(nnz_a > 0, node != -1);
 
-   if (rowVal.size() == 0)
-      return -1;
+   /* Append the b part to B_MAT. */
+   BLOCK_INDEX b_mat(system, BlockType::B_MAT, node);
+   int new_row_idx = append_row_to_block(b_mat, val_b, idx_b, nnz_b);
 
-   /* Get A0 or C0 depending on the system type. We also need to modify B0/D0 (with empty rows) as the code assumes matching rownnz. */
-   int new_row = appendRowToMatrix(system, -1, BlockType::B_MAT, rowVal, rowIdx);
-   appendEmptyRowToMatrix(system, -1, BlockType::A_MAT);
+   /* Append the a part to A_MAT. */
+   BLOCK_INDEX a_mat(system, BlockType::A_MAT, node);
+   append_row_to_block(a_mat, val_a, idx_a, nnz_a);
 
-   /* Extend and set lhs/rhs. */
-   /* set lhs rhs to zero */
-   if (system == SystemType::EQUALITY_SYSTEM)
-   {
-      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).append_to_back(-1, false, 1, rhs);
+   /* Now, extend the vector data. This is lhs/rhs, non-zero counters, and arrays associated with activities. */
+   if (system == SystemType::EQUALITY_SYSTEM) {
+      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).append_to_back(node, false, 1, rhs);
 
-      nnzs_row_A->append_to_back(-1, false, 1, rowVal.size());
+      nnzs_row_A->append_to_back(node, false, 1, nnz_a + nnz_b);
 
-      actmax_eq_part->append_to_back(-1, false, 1, 0.0);
-      actmin_eq_part->append_to_back(-1, false, 1, 0.0);
-      actmax_eq_ubndd->append_to_back(-1, false, 1, 0.0);
-      actmin_eq_ubndd->append_to_back(-1, false, 1, 0.0);
+      actmax_eq_part->append_to_back(node, false, 1, 0.0);
+      actmin_eq_part->append_to_back(node, false, 1, 0.0);
+      actmax_eq_ubndd->append_to_back(node, false, 1, 0.0);
+      actmin_eq_ubndd->append_to_back(node, false, 1, 0.0);
    }
-   else
-   {
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).append_to_back(-1, false, 1, lhs != INF_NEG);
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).append_to_back(-1, false, 1, rhs != INF_POS);
+   else {
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).append_to_back(node, false, 1, lhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).append_to_back(node, false, 1, rhs);
 
-      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).append_to_back(-1, false, 1, rowVal.size());
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).append_to_back(node, false, 1, lhs != INF_NEG);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).append_to_back(node, false, 1, rhs != INF_POS);
 
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).append_to_back(-1, false, 1, lhs);
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).append_to_back(-1, false, 1, rhs);
+      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).append_to_back(node, false, 1, nnz_a + nnz_b);
 
-      actmax_ineq_part->append_to_back(-1, false, 1, 0.0);
-      actmin_ineq_part->append_to_back(-1, false, 1, 0.0);
-      actmax_ineq_ubndd->append_to_back(-1, false, 1, 0.0);
-      actmin_ineq_ubndd->append_to_back(-1, false, 1, 0.0);
+      actmax_ineq_part->append_to_back(node, false, 1, 0.0);
+      actmin_ineq_part->append_to_back(node, false, 1, 0.0);
+      actmax_ineq_ubndd->append_to_back(node, false, 1, 0.0);
+      actmin_ineq_ubndd->append_to_back(node, false, 1, 0.0);
    }
 
-   compute_row_activity(ROW_INDEX(system, -1, new_row, false));
+   const ROW_INDEX new_row(system, node, new_row_idx, false);
+   compute_row_activity(new_row);
 
    return new_row;
 }
 
-int PresolveData::appendRowToMatrix(SystemType system, int node, BlockType block_type, const std::vector<double>& rowVal, const std::vector<int>& rowIdx)
-{
-   assert(rowVal.size() == rowIdx.size());
-   assert(block_type == BlockType::B_MAT);
+/** Append val, idx, nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of appended
+ * row in block. */
+int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
+   assert_if_then(nnz == 0, val == nullptr && idx == nullptr);
 
-   SparseMatrix* mat = getSparseGenMatrixFromStochMat(getSystemMatrix(system), -1, block_type);
-
-   assert(mat);
-   assert(mat->hasDynamicStorage());
+   SparseMatrix* mat = getSparseGenMatrix(block);
+   assert(mat != nullptr);
 
    /* Change non-zero counters and mark the columns modified. */
-   for (auto col : rowIdx)
-   {
-      const COL_INDEX col_modified(-1, col);
+   for (int inz = 0; inz < nnz; ++inz) {
+      const int j_col = idx[inz];
+      const auto col_modified = block.col_from_block(j_col);
 
       if (postsolver)
          postsolver->notifyColModified(col_modified);
-
-      increaseNnzCounterColumnBy(col_modified, 1, true);
+      increaseNnzCounterColumnBy(col_modified, 1, block.node() == -1);
    }
 
-   return mat->append_matrix_row(rowVal, rowIdx);
-}
-
-void PresolveData::appendEmptyRowToMatrix(SystemType system, int node, BlockType block_type)
-{
-   assert(block_type == BlockType::A_MAT);
-   SparseMatrix* mat = dynamic_cast<SparseMatrix*>(getSystemMatrix(system).Amat.get());
-
-   assert(mat);
-   assert(mat->hasDynamicStorage());
-
-   mat->append_empty_rows(1);
+   return mat->append_row(val, idx, nnz);
 }
 
 /** Removes row from the matrix block specified by block. */
@@ -3851,295 +3839,6 @@ void PresolveData::printRowColStats() const {
       std::cout << nnzs_cols << " non-zeros\n";
       std::cout << cols << " cols\t" << rows_A << " rows A\t" << rows_C << " rows C\n";
    }
-}
-
-int PresolveData::countEmptyRowsBDmat() {
-   int n_empty_eqs_loc{};
-   int n_empty_ineqs_loc{};
-   int nnz_empyt_eqs{};
-   int nnz_empty_ineqs{};
-
-   /* Count empty Bmat rows and Dmat rows. */
-   for (int child = 0; child < nChildren; ++child) {
-      if (nodeIsDummy(child))
-         continue;
-      const SparseStorageDynamic& bmat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::EQUALITY_SYSTEM), child, BlockType::B_MAT)->getStorageDynamic();
-      const SparseStorageDynamic& dmat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::INEQUALITY_SYSTEM), child, BlockType::B_MAT)->getStorageDynamic();
-
-      for (int row = 0; row < bmat.n_rows(); ++row) {
-         const ROW_INDEX row_INDEX(SystemType::EQUALITY_SYSTEM, child, row, false);
-         if (bmat.getRowPtr(row).start == bmat.getRowPtr(row).end && get_nnz(row_INDEX) != 0)
-         {
-            nnz_empyt_eqs += get_nnz(row_INDEX);
-            ++n_empty_eqs_loc;
-         }
-      }
-
-      for (int row = 0; row < dmat.n_rows(); ++row) {
-         const ROW_INDEX row_INDEX(SystemType::INEQUALITY_SYSTEM, child, row, false);
-         if (dmat.getRowPtr(row).start == dmat.getRowPtr(row).end && get_nnz(row_INDEX) != 0)
-         {
-            nnz_empty_ineqs += get_nnz(row_INDEX);
-            ++n_empty_ineqs_loc;
-         }
-      }
-   }
-
-   int n_empty_eqs = PIPS_MPIgetSum(n_empty_eqs_loc);
-   int n_empty_ineqs = PIPS_MPIgetSum(n_empty_ineqs_loc);
-
-   if (n_empty_eqs + n_empty_ineqs == 0)
-      return 0;
-
-   /* Initialize storaged for moving the rows to the A0 block. */
-   std::vector<double> a_row_val;
-   std::vector<double> a_row_rhs;
-   std::vector<int> a_row_idx;
-   std::vector<int> a_row_ptr;
-   std::vector<ROW_INDEX> my_a_rows;
-
-   a_row_val.reserve(nnz_empyt_eqs);
-   a_row_rhs.reserve(n_empty_eqs_loc);
-   a_row_idx.reserve(nnz_empyt_eqs);
-   a_row_ptr.reserve(n_empty_eqs_loc + 1);
-   my_a_rows.reserve(n_empty_eqs_loc);
-
-   std::vector<double> c_row_val;
-   std::vector<double> c_row_lhs;
-   std::vector<double> c_row_rhs;
-   std::vector<int> c_row_idx;
-   std::vector<int> c_row_ptr;
-   std::vector<ROW_INDEX> my_c_rows;
-
-   c_row_val.reserve(nnz_empty_ineqs);
-   c_row_lhs.reserve(n_empty_ineqs_loc);
-   c_row_rhs.reserve(n_empty_ineqs_loc);
-   c_row_idx.reserve(nnz_empty_ineqs);
-   c_row_ptr.reserve(n_empty_ineqs_loc + 1);
-   my_c_rows.reserve(n_empty_ineqs_loc);
-
-   /* Repeat the above loop and collect the A_i/C_i part of the empty B_i/D_i rows in CSR. Directly delete the rows from this process. */
-   a_row_ptr.push_back(0);
-   c_row_ptr.push_back(0);
-
-   for (int child = 0; child < nChildren; ++child) {
-      if (nodeIsDummy(child))
-         continue;
-      const SparseStorageDynamic& amat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::EQUALITY_SYSTEM), child, BlockType::A_MAT)->getStorageDynamic();
-      const SparseStorageDynamic& bmat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::EQUALITY_SYSTEM), child, BlockType::B_MAT)->getStorageDynamic();
-
-      for (int row = 0; row < bmat.n_rows(); ++row) {
-         const ROW_INDEX row_INDEX(SystemType::EQUALITY_SYSTEM, child, row, false);
-         if (bmat.getRowPtr(row).start == bmat.getRowPtr(row).end && get_nnz(row_INDEX) != 0)
-         {
-            auto row_ptr = amat.getRowPtr(row);
-            const auto* mat = amat.getMat();
-            const auto* idx = amat.getJcolM();
-
-            /* Push back A's elements into the buffers. */
-            a_row_val.insert(a_row_val.end(), mat + row_ptr.start, mat + row_ptr.end);
-            a_row_idx.insert(a_row_idx.end(), idx + row_ptr.start, idx + row_ptr.end);
-            a_row_ptr.push_back(a_row_ptr.back() + row_ptr.end - row_ptr.start);
-
-            my_a_rows.push_back(row_INDEX);
-
-            const auto [lhs, rhs] = get_bounds(row_INDEX);
-            assert(lhs == rhs);
-            a_row_rhs.push_back(rhs);
-         }
-      }
-
-      const SparseStorageDynamic& cmat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::INEQUALITY_SYSTEM), child, BlockType::A_MAT)->getStorageDynamic();
-      const SparseStorageDynamic& dmat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::INEQUALITY_SYSTEM), child, BlockType::B_MAT)->getStorageDynamic();
-
-      for (int row = 0; row < dmat.n_rows(); ++row) {
-         const ROW_INDEX row_INDEX(SystemType::INEQUALITY_SYSTEM, child, row, false);
-         if (dmat.getRowPtr(row).start == dmat.getRowPtr(row).end && get_nnz(row_INDEX) != 0)
-         {
-            auto row_ptr = cmat.getRowPtr(row);
-            const auto* mat = cmat.getMat();
-            const auto* idx = cmat.getJcolM();
-
-            /* Push back C's elements into the buffers. */
-            c_row_val.insert(c_row_val.end(), mat + row_ptr.start, mat + row_ptr.end);
-            c_row_idx.insert(c_row_idx.end(), idx + row_ptr.start, idx + row_ptr.end);
-            c_row_ptr.push_back(c_row_ptr.back() + row_ptr.end - row_ptr.start);
-
-            my_c_rows.push_back(row_INDEX);
-
-            const auto [lhs, rhs] = get_bounds(row_INDEX);
-            assert(lhs <= rhs);
-            c_row_lhs.push_back(lhs);
-            c_row_rhs.push_back(rhs);
-         }
-      }
-   }
-
-   /* Allreduce the local vectors. */
-   double* a_row_val_gathered;
-   double* a_row_rhs_gathered;
-   int* a_row_idx_gathered;
-   int* a_row_ptr_gathered;
-   int n_a_ptr_gathered;
-   int a_nnz_gathered;
-   int my_a_row_ptr_pos;
-
-   PIPS_MPIallgather(a_row_val.data(), a_row_val.size(), a_nnz_gathered, a_row_val_gathered);
-   PIPS_MPIallgather(a_row_rhs.data(), a_row_rhs.size(), n_empty_eqs, a_row_rhs_gathered);
-   PIPS_MPIallgather(a_row_idx.data(), a_row_idx.size(), a_nnz_gathered, a_row_idx_gathered);
-   PIPS_MPIallgatherMyPos(a_row_ptr.data(), a_row_ptr.size(), n_a_ptr_gathered, a_row_ptr_gathered, my_a_row_ptr_pos);
-
-   if (PIPS_MPIgetRank() == 0)
-      std::cout << "Gathered " << n_a_ptr_gathered - PIPS_MPIgetSize() << " new A0 rows.\n";
-
-   /* Append rows to A_0. */
-   int offset = 0;
-   int a_rows_appended{};
-   int my_a_rows_appended{};
-   for (int row_ptr = 0; row_ptr < n_a_ptr_gathered - 1; ++row_ptr)
-   {
-      int row_beg = a_row_ptr_gathered[row_ptr];
-      int row_end = a_row_ptr_gathered[row_ptr + 1];
-
-      /* If we are starting from 0 again, then we are treating the row's of the next process. */
-      if (row_end == 0)
-      {
-         offset += row_beg;
-         continue;
-      }
-
-      row_beg += offset;
-      row_end += offset;
-
-      const ROW_INDEX target(SystemType::EQUALITY_SYSTEM, -1, nnzs_row_A->first->length(), false);
-
-      /* Append the row in row_beg...row_end. If this was one of our rows, then we will be required to postsolve this properly. */
-      if (my_a_row_ptr_pos == row_ptr && my_a_rows_appended < n_empty_eqs_loc)
-      {
-         const ROW_INDEX& source = my_a_rows[my_a_rows_appended];
-
-         /* Call postsolver and register that this row has been moved. */
-         postsolver->notifyRowMoved(source, target);
-         removeRow(source);
-
-         /* The postsolve operation will take the reduced solution, got to this row in A0 and simply copy the values. Still, we need to mark this row as 'skip'
-          * for padding.
-          */
-         ++my_a_rows_appended;
-         my_a_row_ptr_pos = row_ptr + 1;
-      }
-      else
-      {
-         const ROW_INDEX& source = ROW_INDEX::EMPTY_ROW();
-         /* Call postsolver and mark this row as appended. */
-         postsolver->notifyRowMoved(source, target);
-      }
-
-      assert(row_beg < row_end);
-      std::vector<double> vals(a_row_val_gathered + row_beg, a_row_val_gathered + row_end);
-      std::vector<int> ind(a_row_idx_gathered + row_beg, a_row_idx_gathered + row_end);
-      /* Append row to A_0. */
-      appendRow(SystemType::EQUALITY_SYSTEM, vals, ind, a_row_rhs_gathered[a_rows_appended], a_row_rhs_gathered[a_rows_appended]);
-      ++a_rows_appended;
-   }
-   assert(a_rows_appended == n_empty_eqs);
-   assert(my_a_rows_appended == n_empty_eqs_loc);
-
-   if (n_empty_eqs > 0)
-   {
-      dynamic_cast<SparseMatrix&>(*getSystemMatrix(SystemType::EQUALITY_SYSTEM).Bmat).updateTransposed();
-   }
-
-   /* These have been allocated in PIPS_MPIallgather. */
-   free(a_row_val_gathered);
-   free(a_row_rhs_gathered);
-   free(a_row_idx_gathered);
-   free(a_row_ptr_gathered);
-
-   double* c_row_val_gathered;
-   double* c_row_lhs_gathered;
-   double* c_row_rhs_gathered;
-   int* c_row_idx_gathered;
-   int* c_row_ptr_gathered;
-   int n_c_ptr_gathered;
-   int c_nnz_gathered;
-   int my_c_row_ptr_pos;
-
-   PIPS_MPIallgather(c_row_val.data(), c_row_val.size(), c_nnz_gathered, c_row_val_gathered);
-   PIPS_MPIallgather(c_row_lhs.data(), c_row_lhs.size(), n_empty_ineqs, c_row_lhs_gathered);
-   PIPS_MPIallgather(c_row_rhs.data(), c_row_rhs.size(), n_empty_ineqs, c_row_rhs_gathered);
-   PIPS_MPIallgather(c_row_idx.data(), c_row_idx.size(), c_nnz_gathered, c_row_idx_gathered);
-   PIPS_MPIallgatherMyPos(c_row_ptr.data(), c_row_ptr.size(), n_c_ptr_gathered, c_row_ptr_gathered, my_c_row_ptr_pos);
-   if (PIPS_MPIgetRank() == 0)
-      std::cout << "Gathered " << n_c_ptr_gathered - PIPS_MPIgetSize() << " new C0 rows.\n";
-
-   /* Append rows to C_0. */
-   offset = 0;
-   int c_rows_appended{};
-   int my_c_rows_appended{};
-   for (int row_ptr = 0; row_ptr < n_c_ptr_gathered - 1; ++row_ptr)
-   {
-      int row_beg = c_row_ptr_gathered[row_ptr];
-      int row_end = c_row_ptr_gathered[row_ptr + 1];
-
-      /* If we are starting from 0 again, then we are treating the row's of the next process. */
-      if (row_end == 0)
-      {
-         offset += row_beg;
-         continue;
-      }
-
-      row_beg += offset;
-      row_end += offset;
-
-      const ROW_INDEX target(SystemType::INEQUALITY_SYSTEM, -1, nnzs_row_C->first->length(), false);
-
-      /* Append the row in row_beg...row_end. If this was one of our rows, then we will be required to postsolve this properly. */
-      if (my_c_row_ptr_pos == row_ptr && my_c_rows_appended < n_empty_ineqs_loc)
-      {
-         const ROW_INDEX& source = my_c_rows[my_c_rows_appended];
-
-         /* Call postsolver and register that this row has been moved. */
-         postsolver->notifyRowMoved(source, target);
-         removeRow(source);
-         /* The postsolve operation will take the reduced solution, got to this row in A0 and simply copy the values. Still, we need to mark this row as 'skip'
-          * for padding.
-          */
-         ++my_c_rows_appended;
-         my_c_row_ptr_pos = row_ptr + 1;
-      }
-      else
-      {
-         const ROW_INDEX source = ROW_INDEX::EMPTY_ROW();
-
-         /* Call postsolver and register that this row has been moved. */
-         postsolver->notifyRowMoved(source, target);
-      }
-
-      assert(row_beg < row_end);
-
-      std::vector<double> vals(c_row_val_gathered + row_beg, c_row_val_gathered + row_end);
-      std::vector<int> ind(c_row_idx_gathered + row_beg, c_row_idx_gathered + row_end);
-      /* Append row to C_0. */
-      appendRow(SystemType::INEQUALITY_SYSTEM, vals, ind, c_row_lhs_gathered[c_rows_appended], c_row_rhs_gathered[c_rows_appended]);
-      ++c_rows_appended;
-   }
-   assert(c_rows_appended == n_empty_ineqs);
-   assert(my_c_rows_appended == n_empty_ineqs_loc);
-
-   if (n_empty_ineqs > 0)
-   {
-      dynamic_cast<SparseMatrix&>(*getSystemMatrix(SystemType::INEQUALITY_SYSTEM).Bmat).updateTransposed();
-   }
-
-   /* These have been allocated in PIPS_MPIallgather. */
-   free(c_row_val_gathered);
-   free(c_row_lhs_gathered);
-   free(c_row_rhs_gathered);
-   free(c_row_idx_gathered);
-   free(c_row_ptr_gathered);
-
-   return n_empty_eqs + n_empty_ineqs;
 }
 
 void PresolveData::transform_inequalities_into_equalities(int node)
