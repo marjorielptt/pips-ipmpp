@@ -165,6 +165,8 @@ public:
    /** Append n_to_add times value to the back of the vector specifid by (node, linking). */
    void append_to_back(int node, bool linking, int n_to_add, const T& value);
 
+   void extend_vector_to(const Vector<int>& other) override;
+
 protected:
    DistributedVector() = default;
 
@@ -307,6 +309,10 @@ public:
          return {0.0, 1.0, 0.0, 1.0};
       }
    }
+
+   void extend_vector_to(const Vector<int>& other) override {
+      assert(other.isKindOf(kStochDummy));
+   };
 };
 
 #endif

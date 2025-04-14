@@ -31,6 +31,11 @@ public:
    void notifySingletonEqualityRow(int node, int row, BlockType block_type, int col, double coeff, double rhs);
    void notifySingletonIneqalityRow(int node, int row, BlockType block_type, int col, double coeff, double lhs, double rhs);
 
+   /** Notify postsolver, that a row was moved. There are 3 cases:
+    *  - source == EMPTY && target != EMPTY: a local row was moved to the B/D_0 block from another MPI process.
+    *  - source != EMPTY && target != EMPTY: a linking row was moved to either the B/D_0 block on all processes or to a local [A/C_i B/D_i] block.
+    *  - source != EMPTY && target == EMPTY: a lining row was moved to a local row on another MPI process.
+    */
    void notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target);
 
    void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new,

@@ -250,18 +250,18 @@ void StochPostsolver::putLinkingRowEqSyncEvent() {
    finishNotify();
 }
 
-/* For a given source row (might be empty), mark that this row has been moved to the postion target (currently cannot be empty).
- * In postsolve, make sure that the values of target get copied back to source. Target will not be part of the final solution vectors.
+/** Notify postsolver, that a row was moved. There are 3 cases:
+ *  - source == EMPTY && target != EMPTY: a local row was moved to the B/D_0 block from another MPI process.
+ *  - source != EMPTY && target != EMPTY: a linking row was moved to either the B/D_0 block on all processes or to a local [A/C_i B/D_i] block.
+ *  - source != EMPTY && target == EMPTY: a lining row was moved to a local row on another MPI process.
  */
-void
-StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target)
+void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target)
 {
-   assert(!target.is_empty());
-
    if (!source.is_empty())
       markRowRemoved(source);
 
-   markRowAppended(target);
+   if (!target.is_empty())
+      markRowAppended(target);
 
    reductions.push_back(ROW_MOVED);
    row_indices.push_back(source);

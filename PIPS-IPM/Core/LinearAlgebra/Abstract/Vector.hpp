@@ -264,6 +264,9 @@ public:
    /*** find and the return the set a[i] b[i] c[i] d[i] where a[i]/b[i] + c[i]/d[i] is min/max ***/
    [[nodiscard]] virtual std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a,
       const Vector<T>& b, const Vector<T>& select_ab, bool use_ab, const Vector<T>& c, const Vector<T>& d, const Vector<T>& select_cd, bool use_cd, bool find_min) const = 0;
+
+   /** Extend vector to same length and structure as other. Does only extend. */
+   void virtual extend_vector_to(const Vector<int>& other) = 0;
 };
 
 // TODO : should be a proper enum class..

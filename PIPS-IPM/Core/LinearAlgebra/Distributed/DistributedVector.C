@@ -2426,6 +2426,11 @@ std::tuple<double, double, double, double> DistributedVector<T>::find_abs_nonzer
    return {a_val, b_val, c_val, d_val};
 }
 
+template<typename T>
+void DistributedVector<T>::extend_vector_to(const Vector<int>& other)
+{
+
+}
 
 template
 class DistributedVector<int>;
