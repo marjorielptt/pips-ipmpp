@@ -2572,8 +2572,7 @@ void PresolveData::removeRow(const ROW_INDEX& row) {
 ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a,
       const int* idx_a, int nnz_a, double lhs, double rhs) {
    assert(val_b != nullptr && idx_b != nullptr && nnz_b > 0);
-   assert_iff(nnz_a == 0, val_a == nullptr && idx_a == nullptr);
-   assert_if_then(nnz_a > 0, node != -1);
+   assert_if_then(nnz_a > 0, val_a != nullptr && idx_a != nullptr && node != -1);
 
    /* Append the b part to B_MAT. */
    BLOCK_INDEX b_mat(system, BlockType::B_MAT, node);

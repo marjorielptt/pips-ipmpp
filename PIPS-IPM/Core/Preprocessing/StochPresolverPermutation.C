@@ -5,8 +5,7 @@ StochPresolverPermutation::StochPresolverPermutation(PresolveData& presolve_data
 }
 
 /** Collect rows k in [A/C_i B/D_i] with (B/D_i)k. is empty (and which can be permuted into B/D_0). */
-std::vector<ROW_INDEX> StochPresolverPermutation::collect_nonlink_rows_with_empty_bmat(SystemType system) {
-   std::vector<ROW_INDEX> rows_with_empty_bmat;
+void StochPresolverPermutation::collect_nonlink_rows_with_empty_bmat(SystemType system, std::vector<ROW_INDEX>& rows_with_empty_bmat, int& nnz_rows) {
 
    for (int child = 0; child < nChildren; ++child) {
       if (presolve_data.nodeIsDummy(child))
@@ -23,17 +22,21 @@ std::vector<ROW_INDEX> StochPresolverPermutation::collect_nonlink_rows_with_empt
             continue;
 
          /* If B_MAT is empty, remember this row. */
-         if (currBmat->get_row_nnz(i_row) == 0)
+         if (currBmat->get_row_nnz(i_row) == 0) {
+            assert(currAmat->get_row_nnz(i_row) != 0);
+
             rows_with_empty_bmat.emplace_back(std::move(row));
+            nnz_rows += currAmat->get_row_nnz(i_row);
+         }
       }
    }
-   return rows_with_empty_bmat;
 }
 
 /** Collect linking rows k which can either be permuted to B/D_0, e.g., all (BL_i/DL_i)k. are empty for i > 0. Or, collect linking rows k which can be
- * permuted to a local linking row. This would mean that for (BL_i/DL_i)k. are empty for all but one i, i > 0. */
+ * permuted to a local linking row. This would mean that for (BL_i/DL_i)k. are empty for all but one i, i > 0. For these, we also remember the node
+ * they can be permuted to. */
 void StochPresolverPermutation::collect_permutable_linking_rows(
-      SystemType system, std::vector<int>& linking_to_b0, std::vector<ROW_INDEX>& linking_to_local) {
+      SystemType system, std::vector<int>& linking_to_b0, std::vector<int>& linking_to_local, std::vector<int>& linking_to_local_node) {
 
    const int n_linking = system == SystemType::EQUALITY_SYSTEM ? n_linking_rows_eq : n_linking_rows_ineq;
 
@@ -81,7 +84,8 @@ void StochPresolverPermutation::collect_permutable_linking_rows(
          if (nnz_without_bl0[i_row] == currBlmat->get_row_nnz(i_row)) {
             /* If all remaining non-zeros are in this matrix, the row can become a local row. */
             is_candidate[i_row] = false;
-            linking_to_local.emplace_back(system, -1, i_row, true);
+            linking_to_local.emplace_back(i_row);
+            linking_to_local_node.emplace_back(child);
          }
          else {
             /* This is a proper linking row and cannot be moved.*/
@@ -119,6 +123,141 @@ void StochPresolverPermutation::move_linking_rows_to_b0(SystemType system, const
    }
 }
 
+/** Append row which is non-zero only in A_MAT to the given arrays. If row is an equality, lhs and rhs will be equal. */
+void StochPresolverPermutation::append_local_amat_row_to_arrays(const ROW_INDEX& row, std::vector<double>& val, std::vector<int>& idx,
+      std::vector<double>& lhs, std::vector<double>& rhs, std::vector<int>& nnz) {
+   assert(row.node() != -1);
+
+   updatePointersForCurrentNode(row.node(), row.system_type());
+
+   int i_row = row.index();
+   auto row_ptr = currAmat->getRowPtr(i_row);
+
+   /* arrays must be pre-allocated properly */
+   assert(val.capacity() >= val.size() + (row_ptr.end - row_ptr.start));
+
+   val.insert(val.end(), currAmat->getMat() + row_ptr.start, currAmat->getMat() + row_ptr.end);
+   idx.insert(idx.end(), currAmat->getJcolM() + row_ptr.start, currAmat->getJcolM() + row_ptr.end);
+   nnz.push_back(row_ptr.end - row_ptr.start);
+
+   if (row.is_equality()) {
+      lhs.push_back((*currEqRhs)[i_row]);
+      rhs.push_back((*currEqRhs)[i_row]);
+   }
+   else {
+      lhs.push_back((*currIneqLhs)[i_row]);
+      rhs.push_back((*currIneqRhs)[i_row]);
+   }
+}
+
+/** Given on each MPI process the local_rows array, consisting of rows local to this MPI process and only non-zero in A_i, allreduce these rows and
+ * append them to the B/D_0 block. Returns true, if any rows were moved. */
+bool StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, const std::vector<ROW_INDEX>& local_rows, int nnz_local_rows) {
+
+   /* Don't do anything if there are no local_rows to move. */
+   if (PIPS_MPIgetSum(local_rows.size()) == 0)
+      return false;
+
+   std::vector<double> row_val;
+   std::vector<int> row_idx;
+   std::vector<double> row_lhs;
+   std::vector<double> row_rhs;
+   std::vector<int> row_nnz;
+
+   row_val.reserve(nnz_local_rows);
+   row_idx.reserve(nnz_local_rows);
+   row_lhs.reserve(local_rows.size());
+   row_rhs.reserve(local_rows.size());
+   row_nnz.reserve(local_rows.size());
+
+   /* First, gather values, indices, and lhs/rhs of all local rows into long arrays. */
+   for (auto& row : local_rows) {
+      assert(row.system_type() == system);
+      append_local_amat_row_to_arrays(row, row_val, row_idx, row_lhs, row_rhs, row_nnz);
+   }
+
+   /* Allreduce the gathered rows. Remember, which ones are 'our' rows. */
+   int my_nnz_beg, my_nnz_end;
+   auto row_val_gathered = PIPS_MPIallgather(row_val);
+   auto row_idx_gathered = PIPS_MPIallgather(row_idx);
+   auto row_lhs_gathered = PIPS_MPIallgather(row_lhs);
+   auto row_rhs_gathered = PIPS_MPIallgather(row_rhs);
+   auto row_nnz_gathered = PIPS_MPIallgather(row_nnz, my_nnz_beg, my_nnz_end);
+
+   if (PIPS_MPIgetRank() == 0)
+      std::cout << "Gathered " << row_nnz_gathered.size() << " new " << system << " A0 rows.\n";
+
+   /* Append the rows to A_0/D_0. */
+   updatePointersForCurrentNode(-1, system);
+
+   int row_pos = 0;
+   for (int i_row_gathered = 0; i_row_gathered < static_cast<int>(row_nnz_gathered.size()); ++i_row_gathered) {
+      ROW_INDEX old_row;
+      if (my_nnz_beg <= i_row_gathered && i_row_gathered < my_nnz_end)
+         old_row = local_rows[i_row_gathered - my_nnz_beg];
+      else
+         old_row = ROW_INDEX::EMPTY_ROW();
+
+      auto new_row = presolve_data.append_row(system, -1, row_val_gathered.data() + row_pos, row_idx_gathered.data() + row_pos,
+            row_nnz_gathered[i_row_gathered], nullptr, nullptr, 0, row_lhs_gathered[i_row_gathered], row_rhs_gathered[i_row_gathered]);
+
+      // TODO: is the order important here?
+      presolve_data.postsolver->notifyRowMoved(old_row, new_row);
+
+      if (old_row != ROW_INDEX::EMPTY_ROW())
+         presolve_data.removeRow(old_row);
+   }
+
+   return true;
+}
+
+/** Given a set of linking rows that can become local rows, notify all other MPI processes and move the rows from the linking part to the local
+ * [A_i B_i]. Returns true, if any rows were moved. */
+bool StochPresolverPermutation::allreduce_and_append_to_local_rows(
+      SystemType system, const std::vector<int>& linking_to_local, const std::vector<int>& linking_to_local_node) {
+
+   if (PIPS_MPIgetSum(linking_to_local.size()) == 0)
+      return false;
+
+   /* Allreduce the linking rows that can become local rows. Remember the postion of rows that this process will need to move. */
+   int my_linking_beg, my_linking_end;
+   const auto linking_to_local_gathered = PIPS_MPIallgather(linking_to_local, my_linking_beg, my_linking_end);
+
+   /* We will need BL0 when moving rows to local rows. */
+   updatePointersForCurrentNode(-1, system);
+   const auto& bl0_mat = *currBlmat;
+
+   /* Remove all linking rows and append ours to the nodes specified in linking_to_local_node. */
+   for (int i_row_gathered = 0; i_row_gathered < static_cast<int>(linking_to_local_gathered.size()); ++i_row_gathered) {
+      ROW_INDEX old_row(system, -1, linking_to_local_gathered[i_row_gathered], true);
+      ROW_INDEX new_row;
+      int i_link_row = linking_to_local_gathered[i_row_gathered];
+
+      if (my_linking_beg <= i_row_gathered && i_row_gathered < my_linking_end) {
+         const int new_node = linking_to_local_node[i_row_gathered - my_linking_beg];
+         updatePointersForCurrentNode(new_node, system);
+
+         const auto row_ptr_bli = currBlmat->getRowPtr(i_link_row);
+         const auto row_ptr_bl0 = bl0_mat.getRowPtr(i_link_row);
+
+         const double lhs = (system == SystemType::EQUALITY_SYSTEM) ? (*currEqRhsLink)[i_link_row] : (*currIneqLhs)[i_link_row];
+         const double rhs = (system == SystemType::EQUALITY_SYSTEM) ? (*currEqRhsLink)[i_link_row] : (*currIneqRhs)[i_link_row];
+
+         /* Our row, append it to the local B_MAT. */
+         new_row = presolve_data.append_row(system, new_node, currBlmat->getMat() + row_ptr_bli.start, currBlmat->getJcolM() + row_ptr_bli.start,
+               row_ptr_bli.end - row_ptr_bli.start, bl0_mat.getMat() + row_ptr_bl0.start, bl0_mat.getJcolM() + row_ptr_bl0.start,
+               row_ptr_bl0.end - row_ptr_bl0.start, lhs, rhs);
+      }
+      else
+         new_row = ROW_INDEX::EMPTY_ROW();
+
+      // TODO: is the order important here?
+      presolve_data.postsolver->notifyRowMoved(old_row, new_row);
+      presolve_data.removeRow(old_row);
+   }
+   return true;
+}
+
 bool StochPresolverPermutation::applyPresolving() {
    bool applied = false;
 
@@ -126,19 +265,26 @@ bool StochPresolverPermutation::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
 
    /* Detect rows in [A/C_i B/D_i] which this process wants to move to B/D_0. */
-   std::vector<ROW_INDEX> local_rows_to_b0 = collect_nonlink_rows_with_empty_bmat(SystemType::EQUALITY_SYSTEM);
-   std::vector<ROW_INDEX> local_rows_to_d0 = collect_nonlink_rows_with_empty_bmat(SystemType::INEQUALITY_SYSTEM);
+   std::vector<ROW_INDEX> local_rows_to_b0;
+   int nnz_local_rows_to_b0;
+   collect_nonlink_rows_with_empty_bmat(SystemType::EQUALITY_SYSTEM, local_rows_to_b0, nnz_local_rows_to_b0);
+
+   std::vector<ROW_INDEX> local_rows_to_d0;
+   int nnz_local_rows_to_d0;
+   collect_nonlink_rows_with_empty_bmat(SystemType::INEQUALITY_SYSTEM, local_rows_to_d0, nnz_local_rows_to_d0);
 
    /* Detect rows in [BL/DL_0 BL/DL_1 .. BL/DL_N] which go into B/D_0 or [A/C_i B/D_i].
     * Rows that go into B/D_0 are detected by all processes at once and don't require any MPI communication later one.
     * Rows that are local linking rows only need to be communicated to the other processes as 'moved'. */
    std::vector<int> linking_to_b0;
-   std::vector<ROW_INDEX> linking_to_local_eq;
-   collect_permutable_linking_rows(SystemType::EQUALITY_SYSTEM, linking_to_b0, linking_to_local_eq);
+   std::vector<int> linking_to_local_eq;
+   std::vector<int> linking_to_local_node_eq;
+   collect_permutable_linking_rows(SystemType::EQUALITY_SYSTEM, linking_to_b0, linking_to_local_eq, linking_to_local_node_eq);
 
    std::vector<int> linking_to_d0;
-   std::vector<ROW_INDEX> linking_to_local_ineq;
-   collect_permutable_linking_rows(SystemType::INEQUALITY_SYSTEM, linking_to_d0, linking_to_local_ineq);
+   std::vector<int> linking_to_local_ineq;
+   std::vector<int> linking_to_local_node_ineq;
+   collect_permutable_linking_rows(SystemType::INEQUALITY_SYSTEM, linking_to_d0, linking_to_local_ineq, linking_to_local_node_ineq);
 
    /* Now, communicate the findings. Linking rows going into B/D_0 can be moved right away. Linking rows becoming local rows need to be communicated
     * to the other processes, before they actually get moved. Finally, local rows that go into B/D_0 need to be communicated and all their data needs
@@ -149,279 +295,21 @@ bool StochPresolverPermutation::applyPresolving() {
    if (linking_to_b0.size() > 0 || linking_to_d0.size() > 0)
       applied = true;
 
-   //    allreduce_and_append_to_b0(SystemType::EQUALITY_SYSTEM, local_rows_to_b0);
-   //    allreduce_and_append_to_b0(SystemType::INEQUALITY_SYSTEM, local_rows_to_d0);
+   /* Communicate and move local rows into B/D_0. */
+   const bool moved_local_to_b0 = allreduce_and_append_to_b0(SystemType::EQUALITY_SYSTEM, local_rows_to_b0, nnz_local_rows_to_b0);
+   const bool moved_local_to_d0 = allreduce_and_append_to_b0(SystemType::INEQUALITY_SYSTEM, local_rows_to_d0, nnz_local_rows_to_d0);
+
+   if (moved_local_to_b0 || moved_local_to_d0)
+      applied = true;
+
+   /* Finally, communicate linking rows that will become local rows. */
+   const bool moved_linking_to_local_eq =
+         allreduce_and_append_to_local_rows(SystemType::EQUALITY_SYSTEM, linking_to_local_eq, linking_to_local_node_eq);
+   const bool moved_linking_to_local_ineq =
+         allreduce_and_append_to_local_rows(SystemType::INEQUALITY_SYSTEM, linking_to_local_ineq, linking_to_local_node_ineq);
+
+   if (moved_linking_to_local_eq || moved_linking_to_local_ineq)
+      applied = true;
+
    return applied;
 }
-
-// int PresolveData::countEmptyRowsBDmat() {
-//     int n_empty_eqs_loc{};
-//     int n_empty_ineqs_loc{};
-//     int nnz_empyt_eqs{};
-//     int nnz_empty_ineqs{};
-
-//     /* Count empty Bmat rows and Dmat rows. */
-//     for (int child = 0; child < nChildren; ++child) {
-//        if (nodeIsDummy(child))
-//           continue;
-//        const SparseStorageDynamic& bmat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::EQUALITY_SYSTEM), child,
-//        BlockType::B_MAT)->getStorageDynamic(); const SparseStorageDynamic& dmat =
-//        getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::INEQUALITY_SYSTEM), child, BlockType::B_MAT)->getStorageDynamic();
-
-//        for (int row = 0; row < bmat.n_rows(); ++row) {
-//           const ROW_INDEX row_INDEX(SystemType::EQUALITY_SYSTEM, child, row, false);
-//           if (bmat.getRowPtr(row).start == bmat.getRowPtr(row).end && get_nnz(row_INDEX) != 0)
-//           {
-//              nnz_empyt_eqs += get_nnz(row_INDEX);
-//              ++n_empty_eqs_loc;
-//           }
-//        }
-
-//        for (int row = 0; row < dmat.n_rows(); ++row) {
-//           const ROW_INDEX row_INDEX(SystemType::INEQUALITY_SYSTEM, child, row, false);
-//           if (dmat.getRowPtr(row).start == dmat.getRowPtr(row).end && get_nnz(row_INDEX) != 0)
-//           {
-//              nnz_empty_ineqs += get_nnz(row_INDEX);
-//              ++n_empty_ineqs_loc;
-//           }
-//        }
-//     }
-
-//     int n_empty_eqs = PIPS_MPIgetSum(n_empty_eqs_loc);
-//     int n_empty_ineqs = PIPS_MPIgetSum(n_empty_ineqs_loc);
-
-//     if (n_empty_eqs + n_empty_ineqs == 0)
-//        return 0;
-
-//     /* Initialize storaged for moving the rows to the A0 block. */
-//     std::vector<double> a_row_val;
-//     std::vector<double> a_row_rhs;
-//     std::vector<int> a_row_idx;
-//     std::vector<int> a_row_ptr;
-//     std::vector<ROW_INDEX> my_a_rows;
-
-//     a_row_val.reserve(nnz_empyt_eqs);
-//     a_row_rhs.reserve(n_empty_eqs_loc);
-//     a_row_idx.reserve(nnz_empyt_eqs);
-//     a_row_ptr.reserve(n_empty_eqs_loc + 1);
-//     my_a_rows.reserve(n_empty_eqs_loc);
-
-//     std::vector<double> c_row_val;
-//     std::vector<double> c_row_lhs;
-//     std::vector<double> c_row_rhs;
-//     std::vector<int> c_row_idx;
-//     std::vector<int> c_row_ptr;
-//     std::vector<ROW_INDEX> my_c_rows;
-
-//     c_row_val.reserve(nnz_empty_ineqs);
-//     c_row_lhs.reserve(n_empty_ineqs_loc);
-//     c_row_rhs.reserve(n_empty_ineqs_loc);
-//     c_row_idx.reserve(nnz_empty_ineqs);
-//     c_row_ptr.reserve(n_empty_ineqs_loc + 1);
-//     my_c_rows.reserve(n_empty_ineqs_loc);
-
-//     /* Repeat the above loop and collect the A_i/C_i part of the empty B_i/D_i rows in CSR. Directly delete the rows from this process. */
-//     a_row_ptr.push_back(0);
-//     c_row_ptr.push_back(0);
-
-//     for (int child = 0; child < nChildren; ++child) {
-//        if (nodeIsDummy(child))
-//           continue;
-//        const SparseStorageDynamic& amat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::EQUALITY_SYSTEM), child,
-//        BlockType::A_MAT)->getStorageDynamic(); const SparseStorageDynamic& bmat =
-//        getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::EQUALITY_SYSTEM), child, BlockType::B_MAT)->getStorageDynamic();
-
-//        for (int row = 0; row < bmat.n_rows(); ++row) {
-//           const ROW_INDEX row_INDEX(SystemType::EQUALITY_SYSTEM, child, row, false);
-//           if (bmat.getRowPtr(row).start == bmat.getRowPtr(row).end && get_nnz(row_INDEX) != 0)
-//           {
-//              auto row_ptr = amat.getRowPtr(row);
-//              const auto* mat = amat.getMat();
-//              const auto* idx = amat.getJcolM();
-
-//              /* Push back A's elements into the buffers. */
-//              a_row_val.insert(a_row_val.end(), mat + row_ptr.start, mat + row_ptr.end);
-//              a_row_idx.insert(a_row_idx.end(), idx + row_ptr.start, idx + row_ptr.end);
-//              a_row_ptr.push_back(a_row_ptr.back() + row_ptr.end - row_ptr.start);
-
-//              my_a_rows.push_back(row_INDEX);
-
-//              const auto [lhs, rhs] = get_bounds(row_INDEX);
-//              assert(lhs == rhs);
-//              a_row_rhs.push_back(rhs);
-//           }
-//        }
-
-//        const SparseStorageDynamic& cmat = getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::INEQUALITY_SYSTEM), child,
-//        BlockType::A_MAT)->getStorageDynamic(); const SparseStorageDynamic& dmat =
-//        getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::INEQUALITY_SYSTEM), child, BlockType::B_MAT)->getStorageDynamic();
-
-//        for (int row = 0; row < dmat.n_rows(); ++row) {
-//           const ROW_INDEX row_INDEX(SystemType::INEQUALITY_SYSTEM, child, row, false);
-//           if (dmat.getRowPtr(row).start == dmat.getRowPtr(row).end && get_nnz(row_INDEX) != 0)
-//           {
-//              auto row_ptr = cmat.getRowPtr(row);
-//              const auto* mat = cmat.getMat();
-//              const auto* idx = cmat.getJcolM();
-
-//              /* Push back C's elements into the buffers. */
-//              c_row_val.insert(c_row_val.end(), mat + row_ptr.start, mat + row_ptr.end);
-//              c_row_idx.insert(c_row_idx.end(), idx + row_ptr.start, idx + row_ptr.end);
-//              c_row_ptr.push_back(c_row_ptr.back() + row_ptr.end - row_ptr.start);
-
-//              my_c_rows.push_back(row_INDEX);
-
-//              const auto [lhs, rhs] = get_bounds(row_INDEX);
-//              assert(lhs <= rhs);
-//              c_row_lhs.push_back(lhs);
-//              c_row_rhs.push_back(rhs);
-//           }
-//        }
-//     }
-
-//     /* Allreduce the local vectors. */
-//     int my_a_row_ptr_beg;
-//     int my_a_row_ptr_end;
-
-//     auto a_row_val_gathered = PIPS_MPIallgather(a_row_val);
-//     auto a_row_rhs_gathered = PIPS_MPIallgather(a_row_rhs);
-//     auto a_row_idx_gathered = PIPS_MPIallgather(a_row_idx);
-//     auto a_row_ptr_gathered = PIPS_MPIallgather(a_row_ptr, my_a_row_ptr_beg, my_a_row_ptr_end);
-
-//     if (PIPS_MPIgetRank() == 0)
-//        std::cout << "Gathered " << a_row_ptr_gathered.size() - PIPS_MPIgetSize() << " new A0 rows.\n";
-
-//     /* Append rows to A_0. */
-//     int offset = 0;
-//     int a_rows_appended{};
-//     int my_a_rows_appended{};
-//     for (int row_ptr = 0; row_ptr < n_a_ptr_gathered - 1; ++row_ptr)
-//     {
-//        int row_beg = a_row_ptr_gathered[row_ptr];
-//        int row_end = a_row_ptr_gathered[row_ptr + 1];
-
-//        /* If we are starting from 0 again, then we are treating the row's of the next process. */
-//        if (row_end == 0)
-//        {
-//           offset += row_beg;
-//           continue;
-//        }
-
-//        row_beg += offset;
-//        row_end += offset;
-
-//        const ROW_INDEX target(SystemType::EQUALITY_SYSTEM, -1, nnzs_row_A->first->length(), false);
-
-//        /* Append the row in row_beg...row_end. If this was one of our rows, then we will be required to postsolve this properly. */
-//        if (my_a_row_ptr_pos == row_ptr && my_a_rows_appended < n_empty_eqs_loc)
-//        {
-//           const ROW_INDEX& source = my_a_rows[my_a_rows_appended];
-
-//           /* Call postsolver and register that this row has been moved. */
-//           postsolver->notifyRowMoved(source, target);
-//           removeRow(source);
-
-//           /* The postsolve operation will take the reduced solution, got to this row in A0 and simply copy the values. Still, we need to mark this
-//           row as 'skip'
-//            * for padding.
-//            */
-//           ++my_a_rows_appended;
-//           my_a_row_ptr_pos = row_ptr + 1;
-//        }
-//        else
-//        {
-//           const ROW_INDEX& source = ROW_INDEX::EMPTY_ROW();
-//           /* Call postsolver and mark this row as appended. */
-//           postsolver->notifyRowMoved(source, target);
-//        }
-
-//        assert(row_beg < row_end);
-//        std::vector<double> vals(a_row_val_gathered + row_beg, a_row_val_gathered + row_end);
-//        std::vector<int> ind(a_row_idx_gathered + row_beg, a_row_idx_gathered + row_end);
-//        /* Append row to A_0. */
-//        appendRow(SystemType::EQUALITY_SYSTEM, vals, ind, a_row_rhs_gathered[a_rows_appended], a_row_rhs_gathered[a_rows_appended]);
-//        ++a_rows_appended;
-//     }
-//     assert(a_rows_appended == n_empty_eqs);
-//     assert(my_a_rows_appended == n_empty_eqs_loc);
-
-//     if (n_empty_eqs > 0)
-//     {
-//        dynamic_cast<SparseMatrix&>(*getSystemMatrix(SystemType::EQUALITY_SYSTEM).Bmat).updateTransposed();
-//     }
-
-//     /* These have been allocated in PIPS_MPIallgather. */
-//     int my_c_row_ptr_beg;
-//     int my_c_row_ptr_end;
-
-//     auto c_row_val_gathered = PIPS_MPIallgather(c_row_val);
-//     auto c_row_lhs_gathered = PIPS_MPIallgather(c_row_lhs);
-//     auto c_row_rhs_gathered = PIPS_MPIallgather(c_row_rhs);
-//     auto c_row_idx_gathered = PIPS_MPIallgather(c_row_idx);
-//     auto c_row_ptr_gathered = PIPS_MPIallgather(c_row_ptr, my_c_row_ptr_beg, my_c_row_ptr_end);
-
-//     if (PIPS_MPIgetRank() == 0)
-//        std::cout << "Gathered " << n_c_ptr_gathered - PIPS_MPIgetSize() << " new C0 rows.\n";
-
-//     /* Append rows to C_0. */
-//     offset = 0;
-//     int c_rows_appended{};
-//     int my_c_rows_appended{};
-//     for (int row_ptr = 0; row_ptr < n_c_ptr_gathered - 1; ++row_ptr)
-//     {
-//        int row_beg = c_row_ptr_gathered[row_ptr];
-//        int row_end = c_row_ptr_gathered[row_ptr + 1];
-
-//        /* If we are starting from 0 again, then we are treating the row's of the next process. */
-//        if (row_end == 0)
-//        {
-//           offset += row_beg;
-//           continue;
-//        }
-
-//        row_beg += offset;
-//        row_end += offset;
-
-//        const ROW_INDEX target(SystemType::INEQUALITY_SYSTEM, -1, nnzs_row_C->first->length(), false);
-
-//        /* Append the row in row_beg...row_end. If this was one of our rows, then we will be required to postsolve this properly. */
-//        if (my_c_row_ptr_pos == row_ptr && my_c_rows_appended < n_empty_ineqs_loc)
-//        {
-//           const ROW_INDEX& source = my_c_rows[my_c_rows_appended];
-
-//           /* Call postsolver and register that this row has been moved. */
-//           postsolver->notifyRowMoved(source, target);
-//           removeRow(source);
-//           /* The postsolve operation will take the reduced solution, got to this row in A0 and simply copy the values. Still, we need to mark this
-//           row as 'skip'
-//            * for padding.
-//            */
-//           ++my_c_rows_appended;
-//           my_c_row_ptr_pos = row_ptr + 1;
-//        }
-//        else
-//        {
-//           const ROW_INDEX source = ROW_INDEX::EMPTY_ROW();
-
-//           /* Call postsolver and register that this row has been moved. */
-//           postsolver->notifyRowMoved(source, target);
-//        }
-
-//        assert(row_beg < row_end);
-
-//        std::vector<double> vals(c_row_val_gathered + row_beg, c_row_val_gathered + row_end);
-//        std::vector<int> ind(c_row_idx_gathered + row_beg, c_row_idx_gathered + row_end);
-//        /* Append row to C_0. */
-//        appendRow(SystemType::INEQUALITY_SYSTEM, vals, ind, c_row_lhs_gathered[c_rows_appended], c_row_rhs_gathered[c_rows_appended]);
-//        ++c_rows_appended;
-//     }
-//     assert(c_rows_appended == n_empty_ineqs);
-//     assert(my_c_rows_appended == n_empty_ineqs_loc);
-
-//     if (n_empty_ineqs > 0)
-//     {
-//        dynamic_cast<SparseMatrix&>(*getSystemMatrix(SystemType::INEQUALITY_SYSTEM).Bmat).updateTransposed();
-//     }
-
-//     return n_empty_eqs + n_empty_ineqs;
-//  }
