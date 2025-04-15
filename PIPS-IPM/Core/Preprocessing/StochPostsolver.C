@@ -715,6 +715,10 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
    const auto& stoch_reduced_sol = dynamic_cast<const DistributedVariables&>(reduced_solution);
    auto& stoch_original_sol = dynamic_cast<DistributedVariables&>(original_solution);
 
+   /* Presolve might have added/removed rows/columns from the problem. Resize the original_solution to match the post presolve size. */
+   stoch_original_sol.resize_columns_to(*padding_origcol);
+   stoch_original_sol.resize_rows_to(*padding_origrow_equality, *padding_origrow_inequality);
+
    /* original variables are now reduced vars padded with zeros */
    setOriginalVarsFromReduced(stoch_reduced_sol, stoch_original_sol);
 
@@ -828,7 +832,14 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
       }
    }
 
-   /* compute all s, t and u that have not yet been computed */
+   /* This is more of a hack. As C++ does not support virtual templates we need to pass either always a Vector<int> or a Vector<double> to resize the variables. To not duplicate the code, we instead create int vectors of the original problem here which we can use for resizing. */
+   std::unique_ptr<DistributedVector<int>> orig_col_pattern{cloneStochVector<double, int>(*original_problem.objective_gradient)};
+
+   std::unique_ptr<DistributedVector<int>> orig_eq_pattern{cloneStochVector<double, int>(*original_problem.equality_rhs)};
+   std::unique_ptr<DistributedVector<int>> orig_ineq_pattern{cloneStochVector<double, int>(*original_problem.inequality_lower_bounds)};
+
+   stoch_original_sol.resize_columns_to(*orig_col_pattern);
+   stoch_original_sol.resize_rows_to(*orig_eq_pattern, *orig_ineq_pattern);
 
    /* assert that all variables have been set */
    assert(stoch_original_sol.isRootNodeInSync());

@@ -171,7 +171,7 @@ public:
    [[nodiscard]] std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a_in, const Vector<T>& b_in,
       const Vector<T>& select_ab_in, bool use_ab, const Vector<T>& c_in, const Vector<T>& d_in, const Vector<T>& select_cd_in, bool use_cd, bool find_min) const override;
 
-   /** Extend vector to same length and structure as other. Does only extend. */
+   /** Make vector match size of other. This method either adds or removes entries from the back of the vector. */
    void resize_to(const Vector<int>& other) override;
 };
 

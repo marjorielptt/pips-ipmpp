@@ -185,8 +185,7 @@ bool DistributedVariables::isRootNodeInSync() const {
  * @note: this potentially invalidates mcupp, mclow, and so the number of upper and lower bounds (and thus indirectly
  * number_complementarity_pairs). They are not changed by this method.
  */
-template <typename T>
-void DistributedVariables::resize_rows_to(const DistributedVector<T>& row_vector_eq, const DistributedVector<T>& row_vector_ineq) {
+void DistributedVariables::resize_rows_to(const DistributedVector<int>& row_vector_eq, const DistributedVector<int>& row_vector_ineq) {
 
    /* Extend
     * - equality_duals
@@ -212,8 +211,8 @@ void DistributedVariables::resize_rows_to(const DistributedVector<T>& row_vector
    my = equality_duals->length();
    mz = inequality_duals->length();
 
-   assert(equality_duals->length() == row_vector_eq->length());
-   assert(inequality_duals->length() == row_vector_ineq->length());
+   assert(equality_duals->length() == row_vector_eq.length());
+   assert(inequality_duals->length() == row_vector_ineq.length());
 }
 
 /** Resize all variable vectors associated with problem columns, to be equal to the given row vectors. Extends/shrinks vectors
@@ -221,8 +220,7 @@ void DistributedVariables::resize_rows_to(const DistributedVector<T>& row_vector
  * @note: this potentially invalidates nxupp, nxlow, and so the number of upper and lower bounds (and thus indirectly
  * number_complementarity_pairs). They are not changed by this method.
  */
-template <typename T>
-void DistributedVariables::resize_columns_to(const DistributedVector<T>& column_vector) {
+void DistributedVariables::resize_columns_to(const DistributedVector<int>& column_vector) {
    /* Extend
     * - primals
     * - primal_lower_bound_indicators
@@ -243,5 +241,5 @@ void DistributedVariables::resize_columns_to(const DistributedVector<T>& column_
 
    nx = primals->length();
 
-   assert(primals->length() == column_vector->length());
+   assert(primals->length() == column_vector.length());
 }
