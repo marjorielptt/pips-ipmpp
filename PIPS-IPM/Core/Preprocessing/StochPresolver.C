@@ -22,6 +22,7 @@
 #include "StochPresolverSingletonRows.h"
 #include "StochPresolverSingletonColumns.h"
 #include "StochPresolverParallelRows.h"
+#include "StochPresolverParallelColumns.h"
 
 StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Postsolver* postsolver = nullptr) : Presolver(prob, postsolver),
       my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)), limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
@@ -41,6 +42,9 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PARALLEL_ROWS"))
       presolvers.emplace_back(std::make_unique<StochPresolverParallelRows>(presolve_data, sorigprob));
+
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PARALLEL_COLUMNS"))
+      presolvers.emplace_back(std::make_unique<StochPresolverParallelColumns>(presolve_data, sorigprob));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_SINGLETON_COLUMNS"))
       presolvers.emplace_back(std::make_unique<StochPresolverSingletonColumns>(presolve_data, sorigprob));
