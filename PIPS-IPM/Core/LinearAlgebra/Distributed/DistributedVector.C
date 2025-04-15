@@ -2426,10 +2426,25 @@ std::tuple<double, double, double, double> DistributedVector<T>::find_abs_nonzer
    return {a_val, b_val, c_val, d_val};
 }
 
-template<typename T>
-void DistributedVector<T>::extend_vector_to(const Vector<int>& other)
-{
+template <typename T>
+void DistributedVector<T>::extend_vector_to(const Vector<int>& other) {
+   const auto& other_dist = dynamic_cast<const DistributedVector<int>&>(other);
 
+   if (first != nullptr) {
+      assert(other_dist.first != nullptr);
+      first->extend_vector_to(*other_dist.first);
+   }
+
+   if (last != nullptr) {
+      assert(other_dist.last != nullptr);
+      last->extend_vector_to(*other_dist.last);
+   }
+
+   for (size_t i_child = 0; i_child < children.size(); ++i_child) {
+      children[i_child]->extend_vector_to(*other_dist.children[i_child]);
+   }
+
+   recomputeSize();
 }
 
 template
