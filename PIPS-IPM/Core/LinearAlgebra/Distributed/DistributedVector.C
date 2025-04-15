@@ -1012,39 +1012,41 @@ bool DistributedVector<T>::componentEqual(const Vector<T>& v_, T tol) const {
    return component_equal;
 }
 
-template<typename T>
-bool DistributedVector<T>::componentNotEqual(const T val, const T tol) const {
-   bool not_equal = true;
+/** Return whether for any of the vectors elements std::is_nan() == true. */
+template <typename T>
+bool DistributedVector<T>::isnan() const {
+   bool isnan = false;
 
    if (first) {
-      const bool not_equal_tmp = first->componentNotEqual(val, tol);
-      not_equal = not_equal_tmp && not_equal;
-   }
+      const bool isnan_tmp = first->isnan();
 
-   if (!not_equal)
-      if (parent == nullptr)
-         std::cout << "equal in root node non-link" << std::endl;
+      if (isnan_tmp && parent == nullptr)
+         std::cout << "isnan in root node non-link" << std::endl;
+
+      isnan = isnan_tmp || isnan;
+   }
 
    if (last) {
-      const bool not_equal_tmp = last->componentNotEqual(val, tol);
-      not_equal = not_equal_tmp && not_equal;
+      const bool isnan_tmp = last->isnan();
+
+      if (isnan_tmp)
+         std::cout << "isnan in root node link" << std::endl;
+
+      isnan = isnan_tmp || isnan;
    }
 
-   if (!not_equal)
-      std::cout << "equal in root node link" << std::endl;
-
    for (size_t child = 0; child < children.size(); child++) {
-      const bool not_equal_tmp = children[child]->componentNotEqual(val, tol);
-      not_equal = not_equal && not_equal_tmp;
+      const bool isnan_tmp = children[child]->isnan();
 
-      if (!not_equal)
-         std::cout << "equal in root child node " << child << std::endl;
+      if (isnan_tmp)
+         std::cout << "isnan in child node " << child << std::endl;
+      isnan = isnan_tmp || isnan;
    }
 
    if (iAmDistrib)
-      PIPS_MPIgetLogicAndInPlace(not_equal, mpiComm);
+      PIPS_MPIgetLogicOrInPlace(isnan, mpiComm);
 
-   return not_equal;
+   return isnan;
 }
 
 template<typename T>

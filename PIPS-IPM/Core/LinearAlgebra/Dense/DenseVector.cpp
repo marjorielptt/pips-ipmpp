@@ -310,15 +310,14 @@ bool DenseVector<T>::componentEqual(const Vector<T>& vec, T tol) const {
    return true;
 }
 
+/** Return whether for any of the vectors elements std::is_nan() == true. */
 template<typename T>
-bool DenseVector<T>::componentNotEqual(const T val, const T tol) const {
+bool DenseVector<T>::isnan() const {
    for (int i = 0; i < this->n; ++i) {
-      /* two comparisons - a numerical one and one for stuff like infinity/nan/max/min */
-      if (PIPSisRelEQ(v[i], val, tol) || v[i] == val) {
-         return false;
-      }
+      if (std::isnan(v[i]))
+         return true;
    }
-   return true;
+   return false;
 }
 
 template<typename T>

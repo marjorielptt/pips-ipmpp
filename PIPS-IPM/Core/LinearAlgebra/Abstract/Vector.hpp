@@ -62,8 +62,8 @@ public:
    virtual void componentDiv(const Vector<T>& v) = 0;
    /** Compare two vectors with tolerance tol and tell if the are different */
    virtual bool componentEqual(const Vector<T>& v, T tol) const = 0;
-   /** Assert that elements in the vector are unequal value */
-   virtual bool componentNotEqual(const T val, const T tol = pips_eps0) const = 0;
+   /** Return whether for any of the vectors elements std::is_nan() == true. */
+   [[nodiscard]] virtual bool isnan() const = 0;
    /** Multiply the components of this Vector<double> by num. */
    virtual void scalarMult(T num) = 0;
 

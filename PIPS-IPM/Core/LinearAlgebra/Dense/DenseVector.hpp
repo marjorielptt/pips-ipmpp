@@ -77,7 +77,9 @@ public:
    void scalarMult(T num) override;
    void componentDiv(const Vector<T>& v) override;
    bool componentEqual(const Vector<T>& vec, T tol) const override;
-   bool componentNotEqual(const T val, const T tol) const override;
+   /** Return whether for any of the vectors elements std::is_nan() == true. */
+   [[nodiscard]] bool isnan() const override;
+
    void setNotIndicatedEntriesToVal(const T val, const Vector<T>& ind) override;
 
    void write_to_stream(std::ostream& out, int offset = 0) const override;

@@ -2960,87 +2960,86 @@ void StochPostsolver::setOriginalVarsFromReduced(const DistributedVariables& red
 
 bool StochPostsolver::allVariablesSet(const DistributedVariables& vars) const {
    bool all_set = true;
-   const double initial_const = std::nan("not set"); // TODO not working
 
    /* x */
-   if (!vars.primals->componentNotEqual(initial_const)) {
+   if (vars.primals->isnan()) {
       if (my_rank == 0)
          std::cout << "x not all set" << "\n";
       all_set = false;
    }
 
    /* s */
-   if (!vars.slacks->componentNotEqual(initial_const)) {
+   if (!vars.slacks->isnan()) {
       if (my_rank == 0)
          std::cout << "s not all set" << "\n";
       all_set = false;
    }
 
    /* y */
-   if (!vars.equality_duals->componentNotEqual(initial_const)) {
+   if (!vars.equality_duals->isnan()) {
       if (my_rank == 0)
          std::cout << "y not all set" << "\n";
       all_set = false;
    }
 
    /* z */
-   if (!vars.inequality_duals->componentNotEqual(initial_const)) {
+   if (!vars.inequality_duals->isnan()) {
       if (my_rank == 0)
          std::cout << "z not all set" << "\n";
       all_set = false;
    }
 
    /* v */
-   if (!vars.primal_lower_bound_gap->componentNotEqual(initial_const)) {
+   if (!vars.primal_lower_bound_gap->isnan()) {
       if (my_rank == 0)
          std::cout << "v not all set" << "\n";
       all_set = false;
    }
 
    /* gamma */
-   if (!vars.primal_lower_bound_gap_dual->componentNotEqual(initial_const)) {
+   if (!vars.primal_lower_bound_gap_dual->isnan()) {
       if (my_rank == 0)
          std::cout << "gamma not all set" << "\n";
       all_set = false;
    }
 
    /* w */
-   if (!vars.primal_upper_bound_gap->componentNotEqual(initial_const)) {
+   if (!vars.primal_upper_bound_gap->isnan()) {
       if (my_rank == 0)
          std::cout << "w not all set" << "\n";
       all_set = false;
    }
 
    /* phi */
-   if (!vars.primal_upper_bound_gap_dual->componentNotEqual(initial_const)) {
+   if (!vars.primal_upper_bound_gap_dual->isnan()) {
       if (my_rank == 0)
          std::cout << "phi not all set" << "\n";
       all_set = false;
    }
 
    /* t */
-   if (!vars.slack_lower_bound_gap->componentNotEqual(initial_const)) {
+   if (!vars.slack_lower_bound_gap->isnan()) {
       if (my_rank == 0)
          std::cout << "t not all set" << "\n";
       all_set = false;
    }
 
    /* lambda */
-   if (!vars.primal_upper_bound_gap_dual->componentNotEqual(initial_const)) {
+   if (!vars.primal_upper_bound_gap_dual->isnan()) {
       if (my_rank == 0)
          std::cout << "phi not all set" << "\n";
       all_set = false;
    }
 
    /* u */
-   if (!vars.slack_upper_bound_gap->componentNotEqual(initial_const)) {
+   if (!vars.slack_upper_bound_gap->isnan()) {
       if (my_rank == 0)
          std::cout << "u not all set" << "\n";
       all_set = false;
    }
 
    /* pi */
-   if (!vars.slack_upper_bound_gap_dual->componentNotEqual(initial_const)) {
+   if (!vars.slack_upper_bound_gap_dual->isnan()) {
       if (my_rank == 0)
          std::cout << "pi not all set" << "\n";
       all_set = false;

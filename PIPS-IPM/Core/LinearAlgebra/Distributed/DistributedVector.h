@@ -79,7 +79,8 @@ public:
    void componentMult(const Vector<T>& v) override;
    void componentDiv(const Vector<T>& v) override;
    [[nodiscard]] bool componentEqual(const Vector<T>& v, T tol) const override;
-   [[nodiscard]] bool componentNotEqual(const T val, T const tol) const override;
+   /** Return whether for any of the vectors elements std::is_nan() == true. */
+   [[nodiscard]] bool isnan() const override;
 
    void setNotIndicatedEntriesToVal(const T val, const Vector<T>& ind) override;
 
@@ -222,7 +223,8 @@ public:
          std::cout << "one should never end up here" << std::endl;
       return v.isKindOf(kStochDummy);
    };
-   bool componentNotEqual(const T, const T) const override { return true; };
+
+   [[nodiscard]] bool isnan() const override { return false; };
    void setNotIndicatedEntriesToVal(T, const Vector<T>&) override {};
 
    void scalarMult(T) override {};
