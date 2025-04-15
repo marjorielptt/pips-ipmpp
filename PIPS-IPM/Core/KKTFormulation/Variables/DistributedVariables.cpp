@@ -180,13 +180,13 @@ bool DistributedVariables::isRootNodeInSync() const {
    return in_sync;
 }
 
-/** Extend the row structure of all variable vectors associated with problem rows, to be longer/equal to the given row vectors. Extends all vectors
- * by appending T{}.
+/** Resize all variable vectors associated with problem rows, to be equal to the given row vectors. Extends/shrinks vectors
+ * at the back.
  * @note: this potentially invalidates mcupp, mclow, and so the number of upper and lower bounds (and thus indirectly
  * number_complementarity_pairs). They are not changed by this method.
  */
 template <typename T>
-void DistributedVariables::extend_rows_to_match(const DistributedVector<T>& row_vector_eq, const DistributedVector<T>& row_vector_ineq) {
+void DistributedVariables::resize_rows_to(const DistributedVector<T>& row_vector_eq, const DistributedVector<T>& row_vector_ineq) {
 
    /* Extend
     * - equality_duals
@@ -199,15 +199,15 @@ void DistributedVariables::extend_rows_to_match(const DistributedVector<T>& row_
     * - slack_upper_bound_gap
     * - slack_upper_bound_gap_dual
     */
-   equality_duals->extend_vector_to(row_vector_eq);
-   inequality_duals->extend_vector_to(row_vector_ineq);
-   inequality_lower_bound_indicators->extend_vector_to(row_vector_ineq);
-   inequality_upper_bound_indicators->extend_vector_to(row_vector_ineq);
-   slacks->extend_vector_to(row_vector_ineq);
-   slack_lower_bound_gap->extend_vector_to(row_vector_ineq);
-   slack_lower_bound_gap_dual->extend_vector_to(row_vector_ineq);
-   slack_upper_bound_gap->extend_vector_to(row_vector_ineq);
-   slack_upper_bound_gap_dual->extend_vector_to(row_vector_ineq);
+   equality_duals->resize_to(row_vector_eq);
+   inequality_duals->resize_to(row_vector_ineq);
+   inequality_lower_bound_indicators->resize_to(row_vector_ineq);
+   inequality_upper_bound_indicators->resize_to(row_vector_ineq);
+   slacks->resize_to(row_vector_ineq);
+   slack_lower_bound_gap->resize_to(row_vector_ineq);
+   slack_lower_bound_gap_dual->resize_to(row_vector_ineq);
+   slack_upper_bound_gap->resize_to(row_vector_ineq);
+   slack_upper_bound_gap_dual->resize_to(row_vector_ineq);
 
    my = equality_duals->length();
    mz = inequality_duals->length();
@@ -216,13 +216,13 @@ void DistributedVariables::extend_rows_to_match(const DistributedVector<T>& row_
    assert(inequality_duals->length() == row_vector_ineq->length());
 }
 
-/** Extend the column structure of all variable vectors associated with problem columns, to be longer/equal the given column vector. Extends all
- * vectors by appending T{}.
- * @note: this potentially invalidates nxupp, nxlow, so the number of upper and lower bounds (and thus indirectly number_complementarity_pairs).
- * They are not changed by this method.
+/** Resize all variable vectors associated with problem columns, to be equal to the given row vectors. Extends/shrinks vectors
+ * at the back.
+ * @note: this potentially invalidates nxupp, nxlow, and so the number of upper and lower bounds (and thus indirectly
+ * number_complementarity_pairs). They are not changed by this method.
  */
 template <typename T>
-void DistributedVariables::extend_columns_to_match(const DistributedVector<T>& column_vector) {
+void DistributedVariables::resize_columns_to(const DistributedVector<T>& column_vector) {
    /* Extend
     * - primals
     * - primal_lower_bound_indicators
@@ -233,13 +233,13 @@ void DistributedVariables::extend_columns_to_match(const DistributedVector<T>& c
     * - primal_upper_bound_gap_dual
     */
 
-   primals->extend_vector_to(column_vector);
-   primal_lower_bound_indicators->extend_vector_to(column_vector);
-   primal_upper_bound_indicators->extend_vector_to(column_vector);
-   primal_lower_bound_gap->extend_vector_to(column_vector);
-   primal_lower_bound_gap_dual->extend_vector_to(column_vector);
-   primal_upper_bound_gap->extend_vector_to(column_vector);
-   primal_upper_bound_gap_dual->extend_vector_to(column_vector);
+   primals->resize_to(column_vector);
+   primal_lower_bound_indicators->resize_to(column_vector);
+   primal_upper_bound_indicators->resize_to(column_vector);
+   primal_lower_bound_gap->resize_to(column_vector);
+   primal_lower_bound_gap_dual->resize_to(column_vector);
+   primal_upper_bound_gap->resize_to(column_vector);
+   primal_upper_bound_gap_dual->resize_to(column_vector);
 
    nx = primals->length();
 

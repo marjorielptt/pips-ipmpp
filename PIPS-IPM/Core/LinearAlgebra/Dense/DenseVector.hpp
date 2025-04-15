@@ -172,7 +172,7 @@ public:
       const Vector<T>& select_ab_in, bool use_ab, const Vector<T>& c_in, const Vector<T>& d_in, const Vector<T>& select_cd_in, bool use_cd, bool find_min) const override;
 
    /** Extend vector to same length and structure as other. Does only extend. */
-   void extend_vector_to(const Vector<int>& other) override;
+   void resize_to(const Vector<int>& other) override;
 };
 
 #endif

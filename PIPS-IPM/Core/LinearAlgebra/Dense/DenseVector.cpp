@@ -1151,9 +1151,14 @@ std::tuple<double, double, double, double> DenseVector<T>::find_abs_nonzero_max_
 
 /** Extend vector to same length and structure as other. Does only extend. */
 template <typename T>
-void DenseVector<T>::extend_vector_to(const Vector<int>& other)
+void DenseVector<T>::resize_to(const Vector<int>& other)
 {
+   if (other.length() > this->length())
+      append_to_back(other.length() - this->length(), T{});
+   else if (other.length() < this->length())
+      remove_from_back(this->length() - other.length());
 
+   assert(this->length() == other.length());
 }
 
 template

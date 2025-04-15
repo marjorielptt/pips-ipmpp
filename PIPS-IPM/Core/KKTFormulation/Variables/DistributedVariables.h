@@ -38,21 +38,21 @@ public:
    void permuteEqLinkingEntries(const std::vector<unsigned int>& perm);
    void permuteIneqLinkingEntries(const std::vector<unsigned int>& perm, bool vars_only = false);
 
-   /** Extend the row structure of all variable vectors associated with problem rows, to be longer/equal to the given row vectors. Extends all vectors
-    * by appending T{}.
+   /** Resize all variable vectors associated with problem rows, to be equal to the given row vectors. Extends/shrinks vectors
+    * at the back.
     * @note: this potentially invalidates mcupp, mclow, and so the number of upper and lower bounds (and thus indirectly
     * number_complementarity_pairs). They are not changed by this method.
     */
    template <typename T>
-   void extend_rows_to_match(const DistributedVector<T>& row_vector_eq, const DistributedVector<T>& row_vector_ineq);
+   void resize_rows_to(const DistributedVector<T>& row_vector_eq, const DistributedVector<T>& row_vector_ineq);
 
-   /** Extend the column structure of all variable vectors associated with problem columns, to be longer/equal the given column vector. Extends all
-    * vectors by appending T{}.
-    * @note: this potentially invalidates nxupp, nxlow, so the number of upper and lower bounds (and thus indirectly number_complementarity_pairs).
-    * They are not changed by this method.
+   /** Resize all variable vectors associated with problem columns, to be equal to the given row vectors. Extends/shrinks vectors
+    * at the back.
+    * @note: this potentially invalidates nxupp, nxlow, and so the number of upper and lower bounds (and thus indirectly
+    * number_complementarity_pairs). They are not changed by this method.
     */
    template <typename T>
-   void extend_columns_to_match(const DistributedVector<T>& column_vector);
+   void resize_columns_to(const DistributedVector<T>& column_vector);
 
 protected:
    const DistributedTree* stochNode;

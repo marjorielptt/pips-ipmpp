@@ -165,7 +165,9 @@ public:
    /** Append n_to_add times value to the back of the vector specifid by (node, linking). */
    void append_to_back(int node, bool linking, int n_to_add, const T& value);
 
-   void extend_vector_to(const Vector<int>& other) override;
+   /** Make vector match size of other. This method either adds or removes entries from the back of the vector. Does not change the structure of the
+    * distributed vector. */
+   void resize_to(const Vector<int>& other) override;
 
 protected:
    DistributedVector() = default;
@@ -310,7 +312,7 @@ public:
       }
    }
 
-   void extend_vector_to(const Vector<int>& other) override {
+   void resize_to(const Vector<int>& other) override {
       assert(other.isKindOf(kStochDummy));
    };
 };
