@@ -529,6 +529,32 @@ void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int ic
    finishNotify();
 }
 
+void StochPostsolver::notifyDuplicateColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj,
+   const double xuppj, const double xlowk, const double xuppk, const double new_xlowk, const double new_xuppk,
+   const double factor) {
+   assert(!colj.is_empty());
+   assert(!colk.is_empty());
+   assert(!was_removed(colj));
+   assert(!was_removed(colk));
+
+   markColumnRemoved(colj);
+
+   /* save column for postsolve */
+   reductions.push_back(DUPLICATE_COLUMN);
+
+   col_indices.push_back(colj);
+   col_indices.push_back(colk);
+   float_values.push_back(xlowj);
+   float_values.push_back(xuppj);
+   float_values.push_back(xlowk);
+   float_values.push_back(xuppk);
+   float_values.push_back(new_xlowk);
+   float_values.push_back(new_xuppk);
+   float_values.push_back(factor);
+
+   finishNotify();
+}
+
 void StochPostsolver::beginBoundTightening() {
    putBoundTighteningLinkingRowSyncEvent();
    putLinkingVarsSyncEvent();
@@ -698,6 +724,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case REDUNDANT_ROW: {
             const bool success = postsolveRedundantRow(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case DUPLICATE_COLUMN: {
+            const bool success = postsolveDuplicateColumn(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -906,6 +937,233 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
       assert(complementarySlackRowMet(original_vars, row, postsolve_tol));
    }
 
+
+   return true;
+}
+
+/** postsolve for the duplicate column reduction
+ *
+ *  This routine must set the value of the removed duplicate column. Additionally, the optimal dual multiplier for the
+ *  variable bounds is updated.
+ */
+bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == DUPLICATE_COLUMN);
+
+   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
+   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
+
+#ifndef NDEBUG
+   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
+   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
+
+   assert(first_col_index + 2 == next_first_col_index);
+   assert(first_float_val + 7 == next_first_float_val);
+   assert(start_idx_col_indices.at(reduction_idx) == start_idx_col_indices.at(reduction_idx + 1));
+#endif
+
+   /* get stored data for postsolve */
+   const COL_INDEX& colj = col_indices.at(first_col_index);
+   const COL_INDEX& colk = col_indices.at(first_col_index + 1);
+   assert(!colj.is_empty());
+   assert(was_removed(colj));
+   assert(!colk.is_empty());
+
+   const double xlowj = float_values.at(first_float_val + 1);
+   const double xuppj = float_values.at(first_float_val + 2);
+   const double xlowk = float_values.at(first_float_val + 3);
+   const double xuppk = float_values.at(first_float_val + 4);
+   const double new_xlowk = float_values.at(first_float_val + 5);
+   const double new_xuppk = float_values.at(first_float_val + 6);
+   const double factor = float_values.at(first_float_val + 7);
+
+   /* getting the solution value of the column that remained in the problem */
+   const double solk = getSimpleVecFromColStochVec(*original_vars.primals, colk);
+
+   /* mark entry as set and set x value to fixation */
+   markColumnAdded(colj);
+
+   /* we need to check all cases of basis status. */
+   if (PIPSisZero(solk)) // non-basic, 
+   {
+      /* it is assumed that the 0.0 is within the bounds of the variables */
+      assert(PIPSisLE(xlowj, 0.0));
+      assert(PIPSisLE(0.0, xuppj));
+      assert(PIPSisLE(xlowk, 0.0));
+      assert(PIPSisLE(0.0, xuppk));
+
+      /* setting the value of the deleted variable */
+      getSimpleVecFromColStochVec(*original_vars.primals, colk) = 0.0;
+      getSimpleVecFromColStochVec(*original_vars.primals, colj) = 0.0;
+   }
+   else if (PIPSisLE(solk, new_xlowk)) // non-basic, but on lower bound
+   {
+      getSimpleVecFromColStochVec(*original_vars.primals, colk) = xlowk;
+
+      if (factor > 0)
+         getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
+      else
+         getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
+   }
+   else if (PIPSisLE(solk, new_xuppk)) // non-basic, but on upper bound
+   {
+      getSimpleVecFromColStochVec(*original_vars.primals, colk) = xuppk;
+
+      if (factor > 0)
+         getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
+      else
+         getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
+   }
+   else
+   {
+      /* if the variable is a free variable, then k takes the current solution and j is set to 0.0 */
+      if (xlowj <= INF_NEG && xuppj >= INF_POS && xlowk <= INF_NEG && xuppk >= INF_POS)
+      {
+         getSimpleVecFromColStochVec(*original_vars.primals, colj) = 0.0;
+         getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk;
+      }
+      else if (factor > 0)
+      {
+         if (PIPSisLE(xuppk + factor*xuppj, solk)) // this should be the upper bound of kprime
+         {
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
+            assert(PIPSisEQ(solk - xuppj*factor, xuppk));
+            std::cout << "Duplicate variable is on upper bound: " << solk << " " << xuppk + factor*xuppj << std::endl;
+         }
+         else if (PIPSisLE(xlowk + factor*xuppj, solk) && xuppj < INF_POS)
+         {
+            // can set xj to upperj, because xk will be at least as large as lowerk
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
+            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+         }
+         else if (PIPSisLE(xuppk + factor*xlowj, solk) && xuppk < INF_POS)
+         {
+            // we set xk to its upper bound, since we need to ensure that it is within its bound.
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = xuppk;
+
+            // xj is set to (solk - xuppk)/factor, since this guarantees that xj is greater than lowerj.
+            // We need to perform scaling to deal with numerics
+            const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
+            double jval = solk/scale - xuppk/scale;
+            if (PIPSisZero(jval))
+               jval = 0.0;
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
+            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xuppk + factor*xlowj << std::endl;
+         }
+         else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowj > INF_NEG)
+         {
+            // can set xj to its lower bound, because solk - xlowj*factor >= xlowk.
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
+            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+         }
+         else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowk > INF_NEG)
+         {
+            // we set xk to its lower bound, since we need to ensure that it is within its bound.
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = xlowk;
+
+            // xj is set to (solk - xlowk)/factor, since this guarantees that xj is greater than lowerj.
+            // We need to perform scaling to deal with numerics
+            const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
+            double jval = solk/scale - xlowk/scale;
+            if (PIPSisZero(jval))
+               jval = 0.0;
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
+            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+         }
+         else if (PIPSisLT(solk, xlowk + factor*xlowj)) // this should be the lower bound of kprime
+         {
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
+            assert(PIPSisEQ(solk - xlowj*factor, xlowk));
+            std::cout << "Duplicate variable is on lower bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+         }
+         else
+         {
+            // this shouldn't happen!!!
+            assert(false);
+         }
+      }
+      else
+      {
+         assert(factor < 0);
+         if (PIPSisLE(xuppk + factor*xlowj, solk)) // this should be the upper bound of kprime
+         {
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
+            assert(PIPSisEQ(solk - xlowj*factor, xuppk));
+            std::cout << "Duplicate variable is on upper bound: " << solk << " " << xuppk + factor*xlowj << std::endl;
+         }
+         else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowj > INF_NEG)
+         {
+            // can set xj to lowerj, because xk will be at least as large as lowerk
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
+            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+         }
+         else if (PIPSisLE(xuppk + factor*xuppj, solk) && xuppk < INF_POS)
+         {
+            // we set xk to its upper bound, since we need to ensure that it is within its bound.
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = xuppk;
+
+            // xj is set to (solk - xuppk)/factor, since this guarantees that xj is less that upperj.
+            // We need to perform scaling to deal with numerics
+            const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
+            double jval = solk/scale - xuppk/scale;
+            if (PIPSisZero(jval))
+               jval = 0.0;
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
+            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xuppk + factor*xuppj << std::endl;
+         }
+         else if (PIPSisLE(xlowk + factor*xuppj, solk) && xuppj < INF_POS)
+         {
+            // can set xj to its upper bound, because solk - xuppj*factor >= xlowk.
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
+            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+         }
+         else if (PIPSisLE(xlowk + factor*xuppj, solk) && xlowk > INF_NEG)
+         {
+            // we set xk to its lower bound, since we need to ensure that it is within its bound.
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = xlowk;
+
+            // xj is set to (solk - xlowk)/factor, since this guarantees that xj is less than upperj.
+            // We need to perform scaling to deal with numerics
+            const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
+            double jval = solk/scale - xlowk/scale;
+            if (PIPSisZero(jval))
+               jval = 0.0;
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
+            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+         }
+         else if (PIPSisLT(solk, xlowk + factor*xuppj)) // this should be the lower bound of kprime
+         {
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
+            assert(PIPSisEQ(solk - xuppj*factor, xlowk));
+            std::cout << "Duplicate variable is on lower bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+         }
+         else
+         {
+            // this shouldn't happen!!!
+            assert(false);
+         }
+      }
+   }
+
+   /* updating the dual solution for the removed column. The dual for column k is the same as column k', the dual for
+    * column j is computed using the factor.
+    */
+   double& gammaj = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, colj);
+   double& phij = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colj);
+   double& gammak = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, colk);
+   double& phik = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colk);
+   gammaj = gammak*factor;
+   phij = phik*factor;
+
+   assert(complementarySlackVariablesMet(original_vars, colj, postsolve_tol));
+   assert(complementarySlackVariablesMet(original_vars, colk, postsolve_tol));
 
    return true;
 }

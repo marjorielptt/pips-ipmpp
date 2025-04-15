@@ -58,6 +58,9 @@ public:
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
    void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
+   void notifyDuplicateColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj,
+      const double xuppj, const double xlowk, const double xuppk, const double new_xlowk, const double new_xuppk,
+      const double factor);
 
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
@@ -131,21 +134,22 @@ private:
       STORE_BOUND_TIGHTENING_LINKING_ROWS = 2,
       REDUNDANT_SIDE = 3,
       REDUNDANT_ROW = 4,
-      BOUNDS_TIGHTENED = 5,
-      SINGLETON_EQUALITY_ROW = 6,
-      SINGLETON_INEQUALITY_ROW = 7,
-      FIXED_EMPTY_COLUMN = 8,
-      FREE_COLUMN_SINGLETON_EQUALITY = 9,
-      NEARLY_PARALLEL_ROW_SUBSTITUTION = 10,
-      DELETED = 11,
-      FIXED_COLUMN_SINGLETON_FROM_INEQUALITY = 12,
-      FREE_COLUMN_SINGLETON_INEQUALITY_ROW = 13,
-      PARALLEL_ROWS_BOUNDS_TIGHTENED = 14,
-      NEARLY_PARALLEL_ROW_BOUNDS_TIGHTENED = 15,
-      LINKING_INEQ_ROW_SYNC_EVENT = 16,
-      LINKIN_EQ_ROW_SYNC_EVENT = 17,
-      LINKING_VARS_SYNC_EVENT = 18,
-      BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 19,
+      DUPLICATE_COLUMN = 5,
+      BOUNDS_TIGHTENED = 6,
+      SINGLETON_EQUALITY_ROW = 7,
+      SINGLETON_INEQUALITY_ROW = 8,
+      FIXED_EMPTY_COLUMN = 9,
+      FREE_COLUMN_SINGLETON_EQUALITY = 10,
+      NEARLY_PARALLEL_ROW_SUBSTITUTION = 11,
+      DELETED = 12,
+      FIXED_COLUMN_SINGLETON_FROM_INEQUALITY = 13,
+      FREE_COLUMN_SINGLETON_INEQUALITY_ROW = 14,
+      PARALLEL_ROWS_BOUNDS_TIGHTENED = 15,
+      NEARLY_PARALLEL_ROW_BOUNDS_TIGHTENED = 16,
+      LINKING_INEQ_ROW_SYNC_EVENT = 17,
+      LINKIN_EQ_ROW_SYNC_EVENT = 18,
+      LINKING_VARS_SYNC_EVENT = 19,
+      BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 20,
    };
 
    const unsigned int n_rows_original;
@@ -222,6 +226,7 @@ private:
 /// postsolve operations
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolveDuplicateColumn(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFixedColumn(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFixedEmptyColumn(DistributedVariables& original_vars, int reduction_idx);
