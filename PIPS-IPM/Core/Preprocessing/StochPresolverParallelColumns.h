@@ -59,29 +59,30 @@ namespace collib {
       }
 
       friend std::ostream& operator<<(std::ostream& out, const colData& col) {
-         out << "ID: " << col.id << ",offset_nB: " << col.offset_nB << ", B_row[";
+         out << "ID: " << col.id << ",offset_nB: " << col.offset_nB;
+         out << ", objcoeff: " << col.costcoeff << ", B_row[";
          for (int i = 0; i < col.lengthB; ++i) {
             if (i != 0)
                out << ",";
-            out << col.rowIndicesB[i];
+            out << "(" << col.rowIndicesB[i] << "," << col.entriesB[i] << ")";
          }
          out << "], Bl_row[";
          for (int i = 0; i < col.lengthBl; ++i) {
             if (i != 0)
                out << ",";
-            out << col.rowIndicesBl[i];
+            out << "(" << col.rowIndicesBl[i] << "," << col.entriesBl[i] << ")";
          }
          out << "], D_row[";
          for (int i = 0; i < col.lengthD; ++i) {
             if (i != 0)
                out << ",";
-            out << col.rowIndicesD[i];
+            out << "(" << col.rowIndicesD[i] << "," << col.entriesD[i] << ")";
          }
          out << "], Dl_row[";
          for (int i = 0; i < col.lengthDl; ++i) {
             if (i != 0)
                out << ",";
-            out << col.rowIndicesDl[i];
+            out << "(" << col.rowIndicesDl[i] << "," << col.entriesDl[i] << ")";
          }
          out << "]";
          return out;
@@ -120,7 +121,8 @@ namespace collib {
          for(int i = 0; i < lengthDl; i++) {
             hash.combine(entriesDl[i]);
          }
-         hash.combine(costcoeff);
+         hash.combine(costcoeff); // TODO: remove the costcoeff to find columns that are duplicates with different
+                                  // objectives
 
          return hash.getHash();
       }
@@ -198,6 +200,7 @@ private:
    const SparseStorageDynamic* currDmatTrans{};
    const SparseStorageDynamic* currDlmat{};
    const SparseStorageDynamic* currDlmatTrans{};
+   const DenseVector<int>* currNnzRowC{};
 
    // pointers to the normalized and copied matrix blocks
    std::unique_ptr<SparseStorageDynamic> norm_Bmat{};
@@ -209,10 +212,9 @@ private:
    std::unique_ptr<DenseVector<double>> norm_factor{};
 
    // data for the nearly parallel row case
-   std::unique_ptr<DenseVector<int>> rowContainsSingletonVariableA{};
-   std::unique_ptr<DenseVector<int>> rowContainsSingletonVariableC{};
    std::unique_ptr<DenseVector<double>> singletonCoeffsColParent{};
    std::unique_ptr<DenseVector<double>> singletonCoeffsColChild{};
+   std::unique_ptr<DenseVector<int>> normNnzRowC{};
    std::unique_ptr<DenseVector<int>> normNnzColParent{};
    std::unique_ptr<DenseVector<int>> normNnzColChild{};
    std::unique_ptr<SparseStorageDynamic> norm_BmatTrans{};
@@ -233,9 +235,9 @@ private:
    void setNormalizedReductionPointers(int node);
    void updateExtendedPointersForCurrentNode(int node);
 
-   void removeSingletonVars();
-   void removeEntry(int colIdx, DenseVector<int>& rowContainsSingletonVar, SparseStorageDynamic& matrix, SparseStorageDynamic& matrixTrans,
-         DenseVector<int>& nnzRow, DenseVector<int>& nnzCol, bool parent);
+   void removeSingletonRows();
+   void removeEntry(int row, SparseStorageDynamic& matrix, SparseStorageDynamic& matrixTrans,
+         DenseVector<int>& nnzRow, DenseVector<int>& nnzCol);
    double removeEntryInDynamicStorage(SparseStorageDynamic& storage, int row, int col) const;
 
    void normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat,
@@ -249,7 +251,7 @@ private:
    size_t getBucketEnd(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start);
    void compareColumnsInBucket(size_t start, size_t end, const std::vector<int>& col_index,
       const std::vector<collib::colData>& col_data, int& nRowElims, int node);
-   bool checkRowsAreParallel(const collib::colData& row1, const collib::colData& row2) const;
+   bool checkColumnsAreParallel(const collib::colData& col1, const collib::colData& col2) const;
 
    void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
 
@@ -260,16 +262,7 @@ private:
 
    void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
 
-   bool twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
-   bool twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-
-   bool twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-   bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
-   bool twoNearlyParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-
-   void tightenLinkingVarsBounds();
-
+   bool twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) const;
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_ */
