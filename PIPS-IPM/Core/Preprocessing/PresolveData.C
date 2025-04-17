@@ -3087,7 +3087,7 @@ void PresolveData::update_bound(
 
    if (is_infeasible)
       return;
-
+      if (newbound < INF_POS && newbound < oldbound) {
    updated = true;
 
    if (type == BoundChangeType::LOWER) {
