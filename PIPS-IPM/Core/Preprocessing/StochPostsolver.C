@@ -958,7 +958,7 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
 
    assert(first_col_index + 2 == next_first_col_index);
    assert(first_float_val + 7 == next_first_float_val);
-   assert(start_idx_col_indices.at(reduction_idx) == start_idx_col_indices.at(reduction_idx + 1));
+   assert(start_idx_row_indices.at(reduction_idx) == start_idx_row_indices.at(reduction_idx + 1));
 #endif
 
    /* get stored data for postsolve */
@@ -968,13 +968,13 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
    assert(was_removed(colj));
    assert(!colk.is_empty());
 
-   const double xlowj = float_values.at(first_float_val + 1);
-   const double xuppj = float_values.at(first_float_val + 2);
-   const double xlowk = float_values.at(first_float_val + 3);
-   const double xuppk = float_values.at(first_float_val + 4);
-   const double new_xlowk = float_values.at(first_float_val + 5);
-   const double new_xuppk = float_values.at(first_float_val + 6);
-   const double factor = float_values.at(first_float_val + 7);
+   const double xlowj = float_values.at(first_float_val);
+   const double xuppj = float_values.at(first_float_val + 1);
+   const double xlowk = float_values.at(first_float_val + 2);
+   const double xuppk = float_values.at(first_float_val + 3);
+   const double new_xlowk = float_values.at(first_float_val + 4);
+   const double new_xuppk = float_values.at(first_float_val + 5);
+   const double factor = float_values.at(first_float_val + 6);
 
    /* getting the solution value of the column that remained in the problem */
    const double solk = getSimpleVecFromColStochVec(*original_vars.primals, colk);
@@ -1004,7 +1004,7 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
       else
          getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
    }
-   else if (PIPSisLE(solk, new_xuppk)) // non-basic, but on upper bound
+   else if (PIPSisLE(new_xuppk, solk)) // non-basic, but on upper bound
    {
       getSimpleVecFromColStochVec(*original_vars.primals, colk) = xuppk;
 
@@ -1161,6 +1161,27 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
    double& phik = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colk);
    gammaj = gammak*factor;
    phij = phik*factor;
+
+   /* setting the upper and lower bound gaps for the duplicate columns */
+   double new_solj = getSimpleVecFromColStochVec(*original_vars.primals, colj);
+   double new_solk = getSimpleVecFromColStochVec(*original_vars.primals, colk);
+   if (xlowj != INF_NEG)
+      getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, colj) = new_solj - xlowj;
+   else
+      getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, colj) = 0.0;
+   if (xuppj != INF_POS)
+      getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, colj) = xuppj - new_solj;
+   else
+      getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, colj) = 0.0;
+   if (xlowk != INF_NEG)
+      getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, colk) = new_solk - xlowk;
+   else
+      getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, colk) = 0.0;
+
+   if (xuppk != INF_POS)
+      getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, colk) = xuppk - new_solk;
+   else
+      getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, colk) = 0.0;
 
    assert(complementarySlackVariablesMet(original_vars, colj, postsolve_tol));
    assert(complementarySlackVariablesMet(original_vars, colk, postsolve_tol));
