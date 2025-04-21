@@ -226,6 +226,7 @@ public :
    void removeRedundantSide(const ROW_INDEX& row, bool is_rhs);
 
    void startParallelColumnPresolve();
+   void removeRedundantDuplicateColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double factor);
 
    void startSingletonColumnPresolve();
    void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, bool& is_infeasible);
