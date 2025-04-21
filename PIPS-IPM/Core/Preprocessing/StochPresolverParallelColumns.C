@@ -712,7 +712,7 @@ bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, co
    assert(col2.is_node_valid(nChildren));
    assert(col1.index() < nA && col2.index() < nA);
 
-   const double factor = (*norm_factor)[col2.index()]/(*norm_factor)[col1.index()];
+   const double factor = (*norm_factor)[col1.index()]/(*norm_factor)[col2.index()];
 
    /* one of the cols can be discarded */
    presolve_data.removeRedundantDuplicateColumn(col1, col2, factor);
