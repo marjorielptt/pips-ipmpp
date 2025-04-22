@@ -16,161 +16,132 @@
 #include <unordered_set>
 
 namespace collib {
-   struct colData {
-      const int id;
-      int supportid;
-      const int offset_nB;
-      const double cost_coeff;
-      const int lengthB;
-      const int* const rowIndicesB;
-      const double* const entriesB;
-      const int lengthBl;
-      const int* const rowIndicesBl;
-      const double* const entriesBl;
-      const int lengthD;
-      const int* const rowIndicesD;
-      const double* const entriesD;
-      const int lengthDl;
-      const int* const rowIndicesDl;
-      const double* const entriesDl;
+struct colData {
+   const int id;
+   int supportid;
+   const int offset_nB;
+   const double cost_coeff;
+   const int lengthB;
+   const int* const rowIndicesB;
+   const double* const entriesB;
+   const int lengthBl;
+   const int* const rowIndicesBl;
+   const double* const entriesBl;
+   const int lengthD;
+   const int* const rowIndicesD;
+   const double* const entriesD;
+   const int lengthDl;
+   const int* const rowIndicesDl;
+   const double* const entriesDl;
 
-      colData(int id, int offset_nB, double cost_coeff, int lengthB, const int* const rowIndicesB,
-            const double* const entriesB, const int lengthBl, const int* const rowIndicesBl,
-            const double* const entriesBl, int lengthD, const int* const rowIndicesD,
-            const double* const entriesD, const int lengthDl, const int* const rowIndicesDl,
-            const double* const entriesDl)
-         :  id(id),
-            supportid(id),
-            offset_nB(offset_nB),
-            cost_coeff(cost_coeff),
-            lengthB(lengthB),
-            rowIndicesB(rowIndicesB),
-            entriesB(entriesB),
-            lengthBl(lengthBl),
-            rowIndicesBl(rowIndicesBl),
-            entriesBl(entriesBl),
-            lengthD(lengthD),
-            rowIndicesD(rowIndicesD),
-            entriesD(entriesD),
-            lengthDl(lengthDl),
-            rowIndicesDl(rowIndicesDl),
-            entriesDl(entriesDl)
-      {
+   colData(int id, int offset_nB, double cost_coeff, int lengthB, const int* const rowIndicesB, const double* const entriesB, const int lengthBl,
+         const int* const rowIndicesBl, const double* const entriesBl, int lengthD, const int* const rowIndicesD, const double* const entriesD,
+         const int lengthDl, const int* const rowIndicesDl, const double* const entriesDl)
+       : id(id), supportid(id), offset_nB(offset_nB), cost_coeff(cost_coeff), lengthB(lengthB), rowIndicesB(rowIndicesB), entriesB(entriesB),
+         lengthBl(lengthBl), rowIndicesBl(rowIndicesBl), entriesBl(entriesBl), lengthD(lengthD), rowIndicesD(rowIndicesD), entriesD(entriesD),
+         lengthDl(lengthDl), rowIndicesDl(rowIndicesDl), entriesDl(entriesDl) {}
+
+   friend std::ostream& operator<<(std::ostream& out, const colData& col) {
+      out << "ID: " << col.id << ",offset_nB: " << col.offset_nB;
+      out << ", objcoeff: " << col.cost_coeff << ", B_row[";
+      for (int i = 0; i < col.lengthB; ++i) {
+         if (i != 0)
+            out << ",";
+         out << "(" << col.rowIndicesB[i] << "," << col.entriesB[i] << ")";
+      }
+      out << "], Bl_row[";
+      for (int i = 0; i < col.lengthBl; ++i) {
+         if (i != 0)
+            out << ",";
+         out << "(" << col.rowIndicesBl[i] << "," << col.entriesBl[i] << ")";
+      }
+      out << "], D_row[";
+      for (int i = 0; i < col.lengthD; ++i) {
+         if (i != 0)
+            out << ",";
+         out << "(" << col.rowIndicesD[i] << "," << col.entriesD[i] << ")";
+      }
+      out << "], Dl_row[";
+      for (int i = 0; i < col.lengthDl; ++i) {
+         if (i != 0)
+            out << ",";
+         out << "(" << col.rowIndicesDl[i] << "," << col.entriesDl[i] << ")";
+      }
+      out << "]";
+      return out;
+   }
+
+   size_t hash_value() const {
+      HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
+      for (int i = 0; i < lengthB; i++) {
+         hash.combine(rowIndicesB[i]);
+      }
+      for (int i = 0; i < lengthBl; i++) {
+         hash.combine(rowIndicesBl[i] + offset_nB);
+      }
+      for (int i = 0; i < lengthD; i++) {
+         hash.combine(rowIndicesD[i] + 2 * offset_nB);
+      }
+      for (int i = 0; i < lengthDl; i++) {
+         hash.combine(rowIndicesDl[i] + 3 * offset_nB);
       }
 
-      friend std::ostream& operator<<(std::ostream& out, const colData& col) {
-         out << "ID: " << col.id << ",offset_nB: " << col.offset_nB;
-         out << ", objcoeff: " << col.cost_coeff << ", B_row[";
-         for (int i = 0; i < col.lengthB; ++i) {
-            if (i != 0)
-               out << ",";
-            out << "(" << col.rowIndicesB[i] << "," << col.entriesB[i] << ")";
-         }
-         out << "], Bl_row[";
-         for (int i = 0; i < col.lengthBl; ++i) {
-            if (i != 0)
-               out << ",";
-            out << "(" << col.rowIndicesBl[i] << "," << col.entriesBl[i] << ")";
-         }
-         out << "], D_row[";
-         for (int i = 0; i < col.lengthD; ++i) {
-            if (i != 0)
-               out << ",";
-            out << "(" << col.rowIndicesD[i] << "," << col.entriesD[i] << ")";
-         }
-         out << "], Dl_row[";
-         for (int i = 0; i < col.lengthDl; ++i) {
-            if (i != 0)
-               out << ",";
-            out << "(" << col.rowIndicesDl[i] << "," << col.entriesDl[i] << ")";
-         }
-         out << "]";
-         return out;
+      return hash.getHash();
+   }
+
+   size_t coeff_hash_value() const {
+      HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
+
+      for (int i = 0; i < lengthB; i++) {
+         hash.combine(entriesB[i]);
+      }
+      for (int i = 0; i < lengthBl; i++) {
+         hash.combine(entriesBl[i]);
+      }
+      for (int i = 0; i < lengthD; i++) {
+         hash.combine(entriesD[i]);
+      }
+      for (int i = 0; i < lengthDl; i++) {
+         hash.combine(entriesDl[i]);
       }
 
-      size_t hash_value() const {
-         HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
-         for (int i = 0; i < lengthB; i++) {
-            hash.combine(rowIndicesB[i]);
-         }
-         for(int i = 0; i < lengthBl; i++) {
-            hash.combine(rowIndicesBl[i] + offset_nB);
-         }
-         for (int i = 0; i < lengthD; i++) {
-            hash.combine(rowIndicesD[i] + 2*offset_nB);
-         }
-         for(int i = 0; i < lengthDl; i++) {
-            hash.combine(rowIndicesDl[i] + 3*offset_nB);
-         }
+      return hash.getHash();
+   }
 
-         return hash.getHash();
-      }
+   /* the comparison operator is used to determine if two cols have the same row indices */
+   bool operator==(colData const& other) const {
+      if (lengthB != other.lengthB)
+         return false;
 
-      size_t coeff_hash_value() const {
-         HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
+      if (lengthBl != other.lengthBl)
+         return false;
 
-         for (int i = 0; i < lengthB; i++) {
-            hash.combine(entriesB[i]);
-         }
-         for(int i = 0; i < lengthBl; i++) {
-            hash.combine(entriesBl[i]);
-         }
-         for (int i = 0; i < lengthD; i++) {
-            hash.combine(entriesD[i]);
-         }
-         for(int i = 0; i < lengthDl; i++) {
-            hash.combine(entriesDl[i]);
-         }
+      if (lengthD != other.lengthD)
+         return false;
 
-         return hash.getHash();
-      }
+      if (lengthDl != other.lengthDl)
+         return false;
 
-      /* the comparison operator is used to determine if two cols have the same row indices */
-      bool operator==(colData const& other) const {
-         if (lengthB != other.lengthB)
-            return false;
+      if (memcmp(static_cast<const void*>(rowIndicesB), static_cast<const void*>(other.rowIndicesB), lengthB * sizeof(int)))
+         return false;
 
-         if (lengthBl != other.lengthBl)
-            return false;
+      return !memcmp(static_cast<const void*>(rowIndicesBl), static_cast<const void*>(other.rowIndicesBl), lengthBl * sizeof(int));
 
-         if (lengthD != other.lengthD)
-            return false;
+      if (memcmp(static_cast<const void*>(rowIndicesD), static_cast<const void*>(other.rowIndicesD), lengthD * sizeof(int)))
+         return false;
 
-         if (lengthDl != other.lengthDl)
-            return false;
+      return !memcmp(static_cast<const void*>(rowIndicesDl), static_cast<const void*>(other.rowIndicesDl), lengthDl * sizeof(int));
+   }
+};
 
-         if (memcmp(static_cast<const void*>(rowIndicesB),
-               static_cast<const void*>(other.rowIndicesB),
-               lengthB * sizeof(int)))
-            return false;
+struct supportHash {
+   size_t operator()(const colData& col) const { return col.hash_value(); }
+};
 
-         return !memcmp(static_cast<const void*>(rowIndicesBl),
-               static_cast<const void*>(other.rowIndicesBl),
-               lengthBl * sizeof(int));
-
-         if (memcmp(static_cast<const void*>(rowIndicesD),
-               static_cast<const void*>(other.rowIndicesD),
-               lengthD * sizeof(int)))
-            return false;
-
-         return !memcmp(static_cast<const void*>(rowIndicesDl),
-               static_cast<const void*>(other.rowIndicesDl),
-               lengthDl * sizeof(int));
-      }
-   };
-
-   struct supportHash {
-      size_t operator()(const colData& col) const {
-         return col.hash_value();
-      }
-   };
-
-   struct supportEqual {
-      bool operator()(const colData& col1, const colData& col2) const {
-         return (col1 == col2);
-      }
-   };
-}
+struct supportEqual {
+   bool operator()(const colData& col1, const colData& col2) const { return (col1 == col2); }
+};
+} // namespace collib
 
 class StochPresolverParallelColumns : public StochPresolverBase {
 public:
@@ -184,7 +155,6 @@ public:
    bool applyPresolving() override;
 
 private:
-
    /** tolerance for comparing two double values in two different rows and for them being considered equal */
    const double limit_tol_compare_entries;
    int n_cols_removed{0};
@@ -231,21 +201,18 @@ private:
    void updateExtendedPointersForCurrentNode(int node);
 
    void removeSingletonRows();
-   void removeEntry(int row, SparseStorageDynamic& matrix, SparseStorageDynamic& matrixTrans,
-         DenseVector<int>& nnzRow, DenseVector<int>& nnzCol);
+   void removeEntry(int row, SparseStorageDynamic& matrix, SparseStorageDynamic& matrixTrans, DenseVector<int>& nnzRow, DenseVector<int>& nnzCol);
    double removeEntryInDynamicStorage(SparseStorageDynamic& storage, int row, int col) const;
 
-   void normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat,
-      SparseStorageDynamic* d_mat, SparseStorageDynamic* dl_mat, DenseVector<double>* grad,
-      DenseVector<double>* factor) const;
-   void insertColumnsIntoHashtable(col_hashtable& cols, std::vector<collib::colData>& col_data,
-      std::vector<int>& col_index, const SparseStorageDynamic* BblockTrans,
-      const SparseStorageDynamic* BlblockTrans, const SparseStorageDynamic* DblockTrans,
-      const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_norm,
-      const DenseVector<int>* nnz_col_orig, const DenseVector<double>* norm_grad);
+   void normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat, SparseStorageDynamic* d_mat,
+         SparseStorageDynamic* dl_mat, DenseVector<double>* grad, DenseVector<double>* factor) const;
+   void insertColumnsIntoHashtable(col_hashtable& cols, std::vector<collib::colData>& col_data, std::vector<int>& col_index,
+         const SparseStorageDynamic* BblockTrans, const SparseStorageDynamic* BlblockTrans, const SparseStorageDynamic* DblockTrans,
+         const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_norm, const DenseVector<int>* nnz_col_orig,
+         const DenseVector<double>* norm_grad);
    size_t getBucketEnd(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start);
-   void compareColumnsInBucket(size_t start, size_t end, const std::vector<int>& col_index,
-      const std::vector<collib::colData>& col_data, int& nRowElims, int node);
+   void compareColumnsInBucket(
+         size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, int& nRowElims, int node);
    bool checkColumnsAreParallel(const collib::colData& col1, const collib::colData& col2) const;
 
    void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
@@ -258,8 +225,8 @@ private:
    void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
 
    bool twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) const;
-   bool twoNearlyParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2,
-      const collib::colData& col_data1, const collib::colData& col_data2) const;
+   bool twoNearlyParallelColumns(
+         const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const;
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_ */
