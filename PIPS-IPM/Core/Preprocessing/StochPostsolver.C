@@ -529,7 +529,7 @@ void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int ic
    finishNotify();
 }
 
-void StochPostsolver::notifyDuplicateColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj,
+void StochPostsolver::notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj,
    const double xuppj, const double xlowk, const double xuppk, const double new_xlowk, const double new_xuppk,
    const double factor) {
    assert(!colj.is_empty());
@@ -540,7 +540,7 @@ void StochPostsolver::notifyDuplicateColumn(const COL_INDEX& colj, const COL_IND
    markColumnRemoved(colj);
 
    /* save column for postsolve */
-   reductions.push_back(DUPLICATE_COLUMN);
+   reductions.push_back(PARALLEL_COLUMN);
 
    col_indices.push_back(colj);
    col_indices.push_back(colk);
@@ -727,8 +727,8 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
             postsolve_success = postsolve_success && success;
             break;
          }
-         case DUPLICATE_COLUMN: {
-            const bool success = postsolveDuplicateColumn(stoch_original_sol, i);
+         case PARALLEL_COLUMN: {
+            const bool success = postsolveParallelColumn(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -941,13 +941,13 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
    return true;
 }
 
-/** postsolve for the duplicate column reduction
+/** postsolve for the parallel column reduction
  *
- *  This routine must set the value of the removed duplicate column. Additionally, the optimal dual multiplier for the
+ *  This routine must set the value of the removed parallel column. Additionally, the optimal dual multiplier for the
  *  variable bounds is updated.
  */
-bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_vars, int reduction_idx) {
-   assert(reductions.at(reduction_idx) == DUPLICATE_COLUMN);
+bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
 
    const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
    const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
@@ -1028,14 +1028,14 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
             assert(PIPSisEQ(solk - xuppj*factor, xuppk));
-            std::cout << "Duplicate variable is on upper bound: " << solk << " " << xuppk + factor*xuppj << std::endl;
+            std::cout << "Parallel column is on upper bound: " << solk << " " << xuppk + factor*xuppj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor*xuppj, solk) && xuppj < INF_POS)
          {
             // can set xj to upperj, because xk will be at least as large as lowerk
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
-            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
          }
          else if (PIPSisLE(xuppk + factor*xlowj, solk) && xuppk < INF_POS)
          {
@@ -1049,14 +1049,14 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
             if (PIPSisZero(jval))
                jval = 0.0;
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
-            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xuppk + factor*xlowj << std::endl;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xuppk + factor*xlowj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowj > INF_NEG)
          {
             // can set xj to its lower bound, because solk - xlowj*factor >= xlowk.
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
-            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowk > INF_NEG)
          {
@@ -1070,14 +1070,14 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
             if (PIPSisZero(jval))
                jval = 0.0;
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
-            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
          }
          else if (PIPSisLT(solk, xlowk + factor*xlowj)) // this should be the lower bound of kprime
          {
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
             assert(PIPSisEQ(solk - xlowj*factor, xlowk));
-            std::cout << "Duplicate variable is on lower bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+            std::cout << "Parallel column is on lower bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
          }
          else
          {
@@ -1093,14 +1093,14 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
             assert(PIPSisEQ(solk - xlowj*factor, xuppk));
-            std::cout << "Duplicate variable is on upper bound: " << solk << " " << xuppk + factor*xlowj << std::endl;
+            std::cout << "Parallel column is on upper bound: " << solk << " " << xuppk + factor*xlowj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowj > INF_NEG)
          {
             // can set xj to lowerj, because xk will be at least as large as lowerk
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
-            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
          }
          else if (PIPSisLE(xuppk + factor*xuppj, solk) && xuppk < INF_POS)
          {
@@ -1114,14 +1114,14 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
             if (PIPSisZero(jval))
                jval = 0.0;
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
-            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xuppk + factor*xuppj << std::endl;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xuppk + factor*xuppj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor*xuppj, solk) && xuppj < INF_POS)
          {
             // can set xj to its upper bound, because solk - xuppj*factor >= xlowk.
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
-            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor*xuppj, solk) && xlowk > INF_NEG)
          {
@@ -1135,14 +1135,14 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
             if (PIPSisZero(jval))
                jval = 0.0;
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
-            std::cout << "Duplicate variable is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
          }
          else if (PIPSisLT(solk, xlowk + factor*xuppj)) // this should be the lower bound of kprime
          {
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
             assert(PIPSisEQ(solk - xuppj*factor, xlowk));
-            std::cout << "Duplicate variable is on lower bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+            std::cout << "Parallel column is on lower bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
          }
          else
          {
@@ -1162,7 +1162,7 @@ bool StochPostsolver::postsolveDuplicateColumn(DistributedVariables& original_va
    gammaj = gammak*factor;
    phij = phik*factor;
 
-   /* setting the upper and lower bound gaps for the duplicate columns */
+   /* setting the upper and lower bound gaps for the parallel columns */
    double new_solj = getSimpleVecFromColStochVec(*original_vars.primals, colj);
    double new_solk = getSimpleVecFromColStochVec(*original_vars.primals, colk);
    if (xlowj != INF_NEG)

@@ -723,7 +723,7 @@ bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, co
    const double factor = (*norm_factor)[col1.index()]/(*norm_factor)[col2.index()];
 
    /* one of the cols can be discarded */
-   presolve_data.removeRedundantDuplicateColumn(col1, col2, factor);
+   presolve_data.removeRedundantParallelColumn(col1, col2, factor);
    return true;
 }
 
@@ -818,7 +818,7 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(const COL_INDEX& co
    }
 
    if (unbounded) {
-      PIPS_MPIabortInfeasible("Dual infeasibility identified in duplicate columns",
+      PIPS_MPIabortInfeasible("Dual infeasibility identified in parallel columns",
          "StochPresolverParallelColumns.C", "twoNearlyParallelColumns");
    }
    return fixed;
