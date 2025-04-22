@@ -58,9 +58,8 @@ public:
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
    void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
-   void notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj,
-      const double xuppj, const double xlowk, const double xuppk, const double new_xlowk, const double new_xuppk,
-      const double factor);
+   void notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj, const double xuppj, const double xlowk,
+         const double xuppk, const double new_xlowk, const double new_xuppk, const double factor);
 
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();

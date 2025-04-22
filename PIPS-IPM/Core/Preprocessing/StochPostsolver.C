@@ -529,9 +529,8 @@ void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int ic
    finishNotify();
 }
 
-void StochPostsolver::notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj,
-   const double xuppj, const double xlowk, const double xuppk, const double new_xlowk, const double new_xuppk,
-   const double factor) {
+void StochPostsolver::notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj, const double xuppj, const double xlowk,
+      const double xuppk, const double new_xlowk, const double new_xuppk, const double factor) {
    assert(!colj.is_empty());
    assert(!colk.is_empty());
    assert(!was_removed(colj));
@@ -983,7 +982,7 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
    markColumnAdded(colj);
 
    /* we need to check all cases of basis status. */
-   if (PIPSisZero(solk)) // non-basic, 
+   if (PIPSisZero(solk)) // non-basic,
    {
       /* it is assumed that the 0.0 is within the bounds of the variables */
       assert(PIPSisLE(xlowj, 0.0));
@@ -1013,139 +1012,125 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
       else
          getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
    }
-   else
-   {
+   else {
       /* if the variable is a free variable, then k takes the current solution and j is set to 0.0 */
-      if (xlowj <= INF_NEG && xuppj >= INF_POS && xlowk <= INF_NEG && xuppk >= INF_POS)
-      {
+      if (xlowj <= INF_NEG && xuppj >= INF_POS && xlowk <= INF_NEG && xuppk >= INF_POS) {
          getSimpleVecFromColStochVec(*original_vars.primals, colj) = 0.0;
          getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk;
       }
-      else if (factor > 0)
-      {
-         if (PIPSisLE(xuppk + factor*xuppj, solk)) // this should be the upper bound of kprime
+      else if (factor > 0) {
+         if (PIPSisLE(xuppk + factor * xuppj, solk)) // this should be the upper bound of kprime
          {
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
-            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
-            assert(PIPSisEQ(solk - xuppj*factor, xuppk));
-            std::cout << "Parallel column is on upper bound: " << solk << " " << xuppk + factor*xuppj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj * factor;
+            assert(PIPSisEQ(solk - xuppj * factor, xuppk));
+            std::cout << "Parallel column is on upper bound: " << solk << " " << xuppk + factor * xuppj << std::endl;
          }
-         else if (PIPSisLE(xlowk + factor*xuppj, solk) && xuppj < INF_POS)
-         {
+         else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
             // can set xj to upperj, because xk will be at least as large as lowerk
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
-            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj * factor;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xuppj << std::endl;
          }
-         else if (PIPSisLE(xuppk + factor*xlowj, solk) && xuppk < INF_POS)
-         {
+         else if (PIPSisLE(xuppk + factor * xlowj, solk) && xuppk < INF_POS) {
             // we set xk to its upper bound, since we need to ensure that it is within its bound.
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = xuppk;
 
             // xj is set to (solk - xuppk)/factor, since this guarantees that xj is greater than lowerj.
             // We need to perform scaling to deal with numerics
             const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
-            double jval = solk/scale - xuppk/scale;
+            double jval = solk / scale - xuppk / scale;
             if (PIPSisZero(jval))
                jval = 0.0;
-            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xuppk + factor*xlowj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval * scale / factor;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xuppk + factor * xlowj << std::endl;
          }
-         else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowj > INF_NEG)
-         {
+         else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
             // can set xj to its lower bound, because solk - xlowj*factor >= xlowk.
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
-            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj * factor;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xlowj << std::endl;
          }
-         else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowk > INF_NEG)
-         {
+         else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowk > INF_NEG) {
             // we set xk to its lower bound, since we need to ensure that it is within its bound.
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = xlowk;
 
             // xj is set to (solk - xlowk)/factor, since this guarantees that xj is greater than lowerj.
             // We need to perform scaling to deal with numerics
             const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
-            double jval = solk/scale - xlowk/scale;
+            double jval = solk / scale - xlowk / scale;
             if (PIPSisZero(jval))
                jval = 0.0;
-            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval * scale / factor;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xlowj << std::endl;
          }
-         else if (PIPSisLT(solk, xlowk + factor*xlowj)) // this should be the lower bound of kprime
+         else if (PIPSisLT(solk, xlowk + factor * xlowj)) // this should be the lower bound of kprime
          {
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
-            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
-            assert(PIPSisEQ(solk - xlowj*factor, xlowk));
-            std::cout << "Parallel column is on lower bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj * factor;
+            assert(PIPSisEQ(solk - xlowj * factor, xlowk));
+            std::cout << "Parallel column is on lower bound: " << solk << " " << xlowk + factor * xlowj << std::endl;
          }
-         else
-         {
+         else {
             // this shouldn't happen!!!
             assert(false);
          }
       }
-      else
-      {
+      else {
          assert(factor < 0);
-         if (PIPSisLE(xuppk + factor*xlowj, solk)) // this should be the upper bound of kprime
+         if (PIPSisLE(xuppk + factor * xlowj, solk)) // this should be the upper bound of kprime
          {
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
-            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
-            assert(PIPSisEQ(solk - xlowj*factor, xuppk));
-            std::cout << "Parallel column is on upper bound: " << solk << " " << xuppk + factor*xlowj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj * factor;
+            assert(PIPSisEQ(solk - xlowj * factor, xuppk));
+            std::cout << "Parallel column is on upper bound: " << solk << " " << xuppk + factor * xlowj << std::endl;
          }
-         else if (PIPSisLE(xlowk + factor*xlowj, solk) && xlowj > INF_NEG)
-         {
+         else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
             // can set xj to lowerj, because xk will be at least as large as lowerk
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xlowj;
-            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj*factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xlowj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xlowj * factor;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xlowj << std::endl;
          }
-         else if (PIPSisLE(xuppk + factor*xuppj, solk) && xuppk < INF_POS)
-         {
+         else if (PIPSisLE(xuppk + factor * xuppj, solk) && xuppk < INF_POS) {
             // we set xk to its upper bound, since we need to ensure that it is within its bound.
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = xuppk;
 
             // xj is set to (solk - xuppk)/factor, since this guarantees that xj is less that upperj.
             // We need to perform scaling to deal with numerics
             const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
-            double jval = solk/scale - xuppk/scale;
+            double jval = solk / scale - xuppk / scale;
             if (PIPSisZero(jval))
                jval = 0.0;
-            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xuppk + factor*xuppj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval * scale / factor;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xuppk + factor * xuppj << std::endl;
          }
-         else if (PIPSisLE(xlowk + factor*xuppj, solk) && xuppj < INF_POS)
-         {
+         else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
             // can set xj to its upper bound, because solk - xuppj*factor >= xlowk.
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
-            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj * factor;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xuppj << std::endl;
          }
-         else if (PIPSisLE(xlowk + factor*xuppj, solk) && xlowk > INF_NEG)
-         {
+         else if (PIPSisLE(xlowk + factor * xuppj, solk) && xlowk > INF_NEG) {
             // we set xk to its lower bound, since we need to ensure that it is within its bound.
             getSimpleVecFromColStochVec(*original_vars.primals, colk) = xlowk;
 
             // xj is set to (solk - xlowk)/factor, since this guarantees that xj is less than upperj.
             // We need to perform scaling to deal with numerics
             const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
-            double jval = solk/scale - xlowk/scale;
+            double jval = solk / scale - xlowk / scale;
             if (PIPSisZero(jval))
                jval = 0.0;
-            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval*scale/factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colj) = jval * scale / factor;
+            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xuppj << std::endl;
          }
-         else if (PIPSisLT(solk, xlowk + factor*xuppj)) // this should be the lower bound of kprime
+         else if (PIPSisLT(solk, xlowk + factor * xuppj)) // this should be the lower bound of kprime
          {
             getSimpleVecFromColStochVec(*original_vars.primals, colj) = xuppj;
-            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj*factor;
-            assert(PIPSisEQ(solk - xuppj*factor, xlowk));
-            std::cout << "Parallel column is on lower bound: " << solk << " " << xlowk + factor*xuppj << std::endl;
+            getSimpleVecFromColStochVec(*original_vars.primals, colk) = solk - xuppj * factor;
+            assert(PIPSisEQ(solk - xuppj * factor, xlowk));
+            std::cout << "Parallel column is on lower bound: " << solk << " " << xlowk + factor * xuppj << std::endl;
          }
-         else
-         {
+         else {
             // this shouldn't happen!!!
             assert(false);
          }
@@ -1159,8 +1144,8 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
    double& phij = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colj);
    double& gammak = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, colk);
    double& phik = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colk);
-   gammaj = gammak*factor;
-   phij = phik*factor;
+   gammaj = gammak * factor;
+   phij = phik * factor;
 
    /* setting the upper and lower bound gaps for the parallel columns */
    double new_solj = getSimpleVecFromColStochVec(*original_vars.primals, colj);
