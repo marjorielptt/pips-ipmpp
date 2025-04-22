@@ -85,4 +85,8 @@ INSTANTIATE_TEST_CASE_P
             std::make_tuple(GmspipsReaderTest::examples_path + "test_singleton_row_1/test_singleton_row_1", 3 ),
             std::make_tuple(GmspipsReaderTest::examples_path + "test_singleton_row_2/test_singleton_row_2", 3 ),
             std::make_tuple(GmspipsReaderTest::examples_path + "test_singleton_row_3/test_singleton_row_3", 4 ),
-            std::make_tuple(GmspipsReaderTest::examples_path + "test_singleton_row_4/test_singleton_row_4", 3 )));
+            std::make_tuple(GmspipsReaderTest::examples_path + "test_singleton_row_4/test_singleton_row_4", 3 ),
+            std::make_tuple(GmspipsReaderTest::examples_path + "test_parallel_cols_eq_1/test_parallel_cols_eq_1", 4 ),
+            std::make_tuple(GmspipsReaderTest::examples_path + "test_parallel_cols_eq_2/test_parallel_cols_eq_2", 4 ),
+            std::make_tuple(GmspipsReaderTest::examples_path + "test_parallel_cols_eq_3/test_parallel_cols_eq_3", 4 )
+            ));

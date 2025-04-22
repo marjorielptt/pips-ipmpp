@@ -58,4 +58,6 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_3/test_singleton_row_3 4 -12.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_4/test_singleton_row_4 3 18.0
 ### Tests parallel columns
-#/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq 4 -12.0 4
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_1 4 -12.0 4
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_2 4 -12.0 4
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_3 4 -12.0 4
