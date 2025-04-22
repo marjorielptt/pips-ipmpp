@@ -105,15 +105,15 @@ bool StochPresolverParallelColumns::applyPresolving() {
 
    PIPS_MPIgetSumInPlace(n_removed_run, MPI_COMM_WORLD);
 
-   n_rows_removed += n_removed_run;
+   n_cols_removed += n_removed_run;
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tRemoved rows during parallel row detection: " << n_rows_removed << "\n";
+      std::cout << "\tRemoved columns during parallel columns detection: " << n_cols_removed << "\n";
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "ParRow:\t removed " << n_rows_removed << " rows\n";
+      std::cout << "ParCol:\t removed " << n_cols_removed << " columns\n";
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- After parallel row presolving:\n";
+      std::cout << "--- After parallel column presolving:\n";
    countRowsCols();
    if (my_rank == 0 && verbosity > 1)
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
