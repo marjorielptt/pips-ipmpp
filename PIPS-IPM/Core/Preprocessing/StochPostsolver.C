@@ -720,7 +720,7 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
    stoch_original_sol.resize_rows_to(*padding_origrow_equality, *padding_origrow_inequality);
 
    /* original variables are now reduced vars padded with zeros */
-   setOriginalVarsFromReduced(stoch_reduced_sol, stoch_original_sol);
+   set_presolved_vars_from_reduced(stoch_reduced_sol, stoch_original_sol);
 
    bool postsolve_success = true;
    /* post-solve the reductions in reverse order */
@@ -2806,155 +2806,184 @@ bool StochPostsolver::sameNonZeroPatternDistributed(const DenseVector<double>& v
    return PIPS_MPIgetLogicAnd(result);
 }
 
-
-void StochPostsolver::setOriginalVarsFromReduced(const DistributedVariables& reduced_vars,
-   DistributedVariables& original_vars) const {
-   const double initial_const = std::nan("not set");
+/** Using the padding vectors, match reduced variables to presolved variables. Reduced variables live in the reduced problem space, after
+ * shrinking the presolved problem. Presolved variables are the variable vectors after presolve and may contain, additionally to (potentially
+ * deleted) original variables, variables added during presolve. */
+void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables& reduced_vars, DistributedVariables& presolved_vars) const {
+   const double nan = std::nan("");
 
    if (transformed_inequalities_to_equalities) {
-      /* x and s form x */
+      /* If inequalites were transformed into equalities + slack variable after presolve, then each row lhs <= c'x <= rhs became an equality with
+       * c'x - s = 0 and lhs <= s <= rhs. To revert this, we will need to, e.g., use the first part of lhs/rhs to set the presolved values of x and
+       * the second part of lhs/rhs to set the presolved values of s (the row slack).
+       *
+       * There is one complication: as the inequality matrix C looks like
+       *
+       * D0
+       * C1   D1
+       * C2        D2
+       * .             .
+       * .                .
+       * .                   .
+       * CN                       DN
+       * DL_0 DL_1 DL_2  . . . . DL_N
+       *
+       * the actual is transformed matrix (writing Si for the corresponding diagonal matrix of slack variables)
+       *
+       * D0   S0
+       * D0
+       * C1            D1   S1
+       * C2                    D2   S2
+       * .                              .
+       * .                                 .
+       * .                                    .
+       * CN                                      DN  SN
+       * DL_0    SN+1  DL_1    DL_2     .  .  . DL_N
+       *
+       * So both, S0 and SN+1 get appended to the linking variable block. This means that, when splitting e.g. the values of x', the transformed
+       * variables into the presolved x and s values, we have to identify x0' = [x0 s0 sN+1]. This transformation is being accounted for in the
+       * overload of set_presolved_values_from_reduced. If the reduced vector does not have a linking part (e.g. its 'last' member is NULL), then we
+       * assume x0' = [x0 s0 sN+1] else, we identify x0' = [x0 s0] xN+1' = [xN+1' sN+1'].
+       */
+
+      /* x and s from x */
       const auto& x_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primals);
       assert(reduced_vars.slacks->length() == 0);
 
-      auto& x_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
-      auto& s_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slacks);
-      x_orig.setToConstant(initial_const);
-      s_orig.setToConstant(initial_const);
+      auto& x_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primals);
+      auto* s_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slacks.get());
+      x_pres.setToConstant(nan);
+      s_pres->setToConstant(nan);
 
-      set_original_ineq_eq_tranformed_values_from_reduced(x_orig, s_orig, x_reduced, *padding_origcol,
-         *padding_origrow_inequality, true);
+      set_presolved_values_from_reduced(x_reduced, x_pres, *padding_origcol, s_pres, padding_origrow_inequality.get());
 
       /* y and z together from z */
       const auto& y_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.equality_duals);
       assert(reduced_vars.inequality_duals->length() == 0);
 
-      auto& y_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.equality_duals);
-      auto& z_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.inequality_duals);
-      y_orig.setToConstant(initial_const);
-      z_orig.setToConstant(initial_const);
+      auto& y_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.equality_duals);
+      auto* z_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.inequality_duals.get());
+      y_pres.setToConstant(nan);
+      z_pres->setToConstant(nan);
 
-      set_original_ineq_eq_tranformed_values_from_reduced(y_orig, z_orig, y_reduced, *padding_origrow_equality, *padding_origrow_inequality, false);
+      set_presolved_values_from_reduced(y_reduced, y_pres, *padding_origrow_equality, z_pres, padding_origrow_inequality.get());
 
       /* v and t from v */
       const auto& v_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap);
       assert(reduced_vars.slack_lower_bound_gap->length() == 0);
 
-      auto& v_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap);
-      auto& t_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_lower_bound_gap);
+      auto& v_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_lower_bound_gap);
+      auto* t_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slack_lower_bound_gap.get());
+      v_pres.setToConstant(nan);
+      t_pres->setToConstant(nan);
 
-      v_orig.setToConstant(initial_const);
-      t_orig.setToConstant(initial_const);
-
-      set_original_ineq_eq_tranformed_values_from_reduced(v_orig, t_orig, v_reduced, *padding_origcol, *padding_origrow_inequality, true);
+      set_presolved_values_from_reduced(v_reduced, v_pres, *padding_origcol, t_pres, padding_origrow_inequality.get());
 
       /* w and u from w */
       const auto& w_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap);
       assert(reduced_vars.slack_upper_bound_gap->length() == 0);
 
-      auto& w_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap);
-      auto& u_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap);
+      auto& w_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_upper_bound_gap);
+      auto* u_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slack_upper_bound_gap.get());
+      w_pres.setToConstant(nan);
+      u_pres->setToConstant(nan);
 
-      w_orig.setToConstant(initial_const);
-      u_orig.setToConstant(initial_const);
+      set_presolved_values_from_reduced(w_reduced, w_pres, *padding_origcol, u_pres, padding_origrow_inequality.get());
 
-      set_original_ineq_eq_tranformed_values_from_reduced(w_orig, u_orig, w_reduced, *padding_origcol, *padding_origrow_inequality, true);
-
-      /* gamma and lambda gamma */
-      /* gamma */
+      /* gamma and lambda from gamma */
       const auto& gamma_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap_dual);
       assert(reduced_vars.slack_lower_bound_gap_dual->length() == 0);
 
-      auto& gamma_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
-      auto& lambda_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_lower_bound_gap_dual);
+      auto& gamma_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_lower_bound_gap_dual);
+      auto* lambda_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slack_lower_bound_gap_dual.get());
+      gamma_pres.setToConstant(nan);
+      lambda_pres->setToConstant(nan);
 
-      gamma_orig.setToConstant(initial_const);
-      lambda_orig.setToConstant(initial_const);
-
-      set_original_ineq_eq_tranformed_values_from_reduced(gamma_orig, lambda_orig, gamma_reduced, *padding_origcol, *padding_origrow_inequality, true);
+      set_presolved_values_from_reduced(gamma_reduced, gamma_pres, *padding_origcol, lambda_pres, padding_origrow_inequality.get());
 
       /* phi and pi from phi */
       const auto& phi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap_dual);
       assert(reduced_vars.slack_upper_bound_gap_dual->length() == 0);
 
-      auto& phi_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
-      auto& pi_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap_dual);
+      auto& phi_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_upper_bound_gap_dual);
+      auto* pi_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slack_upper_bound_gap_dual.get());
+      phi_pres.setToConstant(nan);
+      pi_pres->setToConstant(nan);
 
-      phi_orig.setToConstant(initial_const);
-      pi_orig.setToConstant(initial_const);
-
-      set_original_ineq_eq_tranformed_values_from_reduced(phi_orig, pi_orig, phi_reduced, *padding_origcol, *padding_origrow_inequality, true);
-   } else {
+      set_presolved_values_from_reduced(phi_reduced, phi_pres, *padding_origcol, pi_pres, padding_origrow_inequality.get());
+   }
+   else {
       /* x */
       const auto& x_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primals);
-      auto& x_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
-      x_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(x_orig, x_reduced, *padding_origcol);
+      auto& x_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primals);
+      x_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(x_reduced, x_pres, *padding_origcol);
 
       /* s */
       const auto& s_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slacks);
-      auto& s_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slacks);
-      s_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(s_orig, s_reduced, *padding_origrow_inequality);
+      auto& s_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slacks);
+      s_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(s_reduced, s_pres, *padding_origrow_inequality);
 
       /* y */
       const auto& y_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.equality_duals);
-      auto& y_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.equality_duals);
-      y_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(y_orig, y_reduced, *padding_origrow_equality);
+      auto& y_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.equality_duals);
+      y_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(y_reduced, y_pres, *padding_origrow_equality);
 
       /* z */
       const auto& z_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.inequality_duals);
-      auto& z_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.inequality_duals);
-      z_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(z_orig, z_reduced, *padding_origrow_inequality);
+      auto& z_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.inequality_duals);
+      z_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(z_reduced, z_pres, *padding_origrow_inequality);
 
       /* v */
       const auto& v_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap);
-      auto& v_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap);
-      v_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(v_orig, v_reduced, *padding_origcol);
+      auto& v_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_lower_bound_gap);
+      v_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(v_reduced, v_pres, *padding_origcol);
 
       /* gamma */
       const auto& gamma_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap_dual);
-      auto& gamma_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
-      gamma_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(gamma_orig, gamma_reduced, *padding_origcol);
+      auto& gamma_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_lower_bound_gap_dual);
+      gamma_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(gamma_reduced, gamma_pres, *padding_origcol);
 
       /* w */
       const auto& w_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap);
-      auto& w_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap);
-      w_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(w_orig, w_reduced, *padding_origcol);
+      auto& w_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_upper_bound_gap);
+      w_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(w_reduced, w_pres, *padding_origcol);
 
       /* phi */
       const auto& phi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap_dual);
-      auto& phi_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
-      phi_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(phi_orig, phi_reduced, *padding_origcol);
+      auto& phi_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_upper_bound_gap_dual);
+      phi_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(phi_reduced, phi_pres, *padding_origcol);
 
       /* t */
       const auto& t_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_lower_bound_gap);
-      auto& t_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_lower_bound_gap);
-      t_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(t_orig, t_reduced, *padding_origrow_inequality);
+      auto& t_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slack_lower_bound_gap);
+      t_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(t_reduced, t_pres, *padding_origrow_inequality);
 
       /* lambda */
       const auto& lambda_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_lower_bound_gap_dual);
-      auto& lambda_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_lower_bound_gap_dual);
-      lambda_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(lambda_orig, lambda_reduced, *padding_origrow_inequality);
+      auto& lambda_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slack_lower_bound_gap_dual);
+      lambda_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(lambda_reduced, lambda_pres, *padding_origrow_inequality);
 
       /* u */
       const auto& u_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_upper_bound_gap);
-      auto& u_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap);
-      u_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(u_orig, u_reduced, *padding_origrow_inequality);
+      auto& u_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slack_upper_bound_gap);
+      u_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(u_reduced, u_pres, *padding_origrow_inequality);
 
       /* pi */
       const auto& pi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_upper_bound_gap_dual);
-      auto& pi_orig = dynamic_cast<DistributedVector<double>&>(*original_vars.slack_upper_bound_gap_dual);
-      pi_orig.setToConstant(initial_const);
-      setOriginalValuesFromReduced(pi_orig, pi_reduced, *padding_origrow_inequality);
+      auto& pi_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slack_upper_bound_gap_dual);
+      pi_pres.setToConstant(nan);
+      set_presolved_values_from_reduced(pi_reduced, pi_pres, *padding_origrow_inequality);
    }
 }
 
@@ -3117,240 +3146,149 @@ bool StochPostsolver::complementarySlackRowMet(const DistributedVariables& vars,
    return std::fabs(t * lambda) < tol && std::fabs(u * pi) < tol;
 }
 
-template<typename T>
-void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DistributedVector<T>& original_first,
-   DistributedVector<T>& original_last,
-   const DistributedVector<T>& reduced, const DistributedVector<int>& padding_original_first,
-   const DistributedVector<int>& padding_original_last, bool mixed_row_column) const {
-   assert(reduced.children.size() == original_first.children.size());
-   assert(reduced.children.size() == original_last.children.size());
+/** Given one reduced vector z, set x and y using the padding patterns (y may be NULL here). There are two cases:
+ *
+ * Either, the first and second presolved vectors x, y got appended like
+ *
+ * x_first       y_first       x_first      z_first
+ *   x_child0      y_child0    y_first        z_child0
+ *   x_child1  +   y_child1  =   x_child0 =   z_child1
+ *      ..            ..         y_child0        ..
+ *   x_childN      y_childN         ..        z_childN
+ * x_last        y_last          x_childN   z_last
+ *                               y_childN
+ *                            x_last
+ *                            y_last
+ *
+ * or, the reduced vector does not have a 'last' part. In this case, x also cannot have a last part and the transformation is given as
+ *
+ * x_first       y_first       x_first       z_first
+ *   x_child0      y_child0    y_first         z_child0
+ *   x_child1  +   y_child1  = y_last      =   z_child1
+ *      ..            ..         x_child0          ..
+ *   x_childN      y_childN      y_child0      z_childN
+ *               y_last             ..
+ *                               x_childN
+ *                               y_childN
+ *
+ * (see also the comment in set_presolved_vars_from_reduced further up).
+ */
+template <typename T>
+void StochPostsolver::set_presolved_values_from_reduced(const DistributedVector<T>& z, DistributedVector<T>& x,
+      const DistributedVector<int>& x_padding, DistributedVector<T>* y, const DistributedVector<int>* y_padding) const {
 
-   assert(padding_original_first.children.size() == reduced.children.size());
-   assert(padding_original_last.children.size() == reduced.children.size());
+   assert_iff(y == nullptr, y_padding == nullptr);
 
-   assert(reduced.first && original_first.first && original_last.first && padding_original_first.first &&
-      padding_original_last.first);
-
-   if (original_first.last) {
-      assert(padding_original_first.last);
+   /* First and last of presolved_first and presolved_second from reduced. */
+   if (y == nullptr) {
+      set_presolved_values_from_reduced(dynamic_cast<const DenseVector<T>*>(z.first.get()), dynamic_cast<const DenseVector<T>*>(z.last.get()),
+            dynamic_cast<DenseVector<T>*>(x.first.get()), dynamic_cast<const DenseVector<int>*>(x_padding.first.get()),
+            static_cast<DenseVector<T>*>(nullptr), static_cast<const DenseVector<int>*>(nullptr), dynamic_cast<DenseVector<T>*>(x.last.get()),
+            dynamic_cast<const DenseVector<int>*>(x_padding.last.get()), static_cast<DenseVector<T>*>(nullptr),
+            static_cast<const DenseVector<int>*>(nullptr));
+   }
+   else {
+      set_presolved_values_from_reduced(dynamic_cast<const DenseVector<T>*>(z.first.get()), dynamic_cast<const DenseVector<T>*>(z.last.get()),
+            dynamic_cast<DenseVector<T>*>(x.first.get()), dynamic_cast<const DenseVector<int>*>(x_padding.first.get()),
+            dynamic_cast<DenseVector<T>*>(y->first.get()), dynamic_cast<const DenseVector<int>*>(y_padding->first.get()),
+            dynamic_cast<DenseVector<T>*>(x.last.get()), dynamic_cast<const DenseVector<int>*>(x_padding.last.get()),
+            dynamic_cast<DenseVector<T>*>(y->last.get()), dynamic_cast<const DenseVector<int>*>(y_padding->last.get()));
    }
 
-   if (original_last.last) {
-      assert(padding_original_last.last);
+   for (int i = 0; i < static_cast<int>(z.children.size()); ++i) {
+      if (y == nullptr) {
+         set_presolved_values_from_reduced(*z.children[i], *x.children[i], *x_padding.children[i]);
+      }
+      else {
+         set_presolved_values_from_reduced(
+               *z.children[i], *x.children[i], *x_padding.children[i], y->children[i].get(), y_padding->children[i].get());
+      }
    }
+}
 
-   if (reduced.isKindOf(kStochDummy)) {
-      assert(original_first.isKindOf(kStochDummy) && original_last.isKindOf(kStochDummy) &&
-         padding_original_first.isKindOf(kStochDummy)
-            && padding_original_last.isKindOf(kStochDummy));
+/** Set the vectors first and last as described in the comment of set_presolved_values_from_reduced. */
+template <typename T>
+void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z_first, const DenseVector<T>* z_last, DenseVector<T>* x_first,
+      const DenseVector<int>* x_first_padding, DenseVector<T>* y_first, const DenseVector<int>* y_first_padding, DenseVector<T>* x_last,
+      const DenseVector<int>* x_last_padding, DenseVector<T>* y_last, const DenseVector<int>* y_last_padding) const {
+   assert_iff(x_first == nullptr, x_first_padding == nullptr);
+   assert_iff(y_first == nullptr, y_first_padding == nullptr);
+   assert_iff(x_last == nullptr, x_last_padding == nullptr);
+   assert_iff(y_last == nullptr, y_last_padding == nullptr);
+
+   assert_if_then(z_last == nullptr, x_last == nullptr);
+
+   if (z_last == nullptr) {
+      /* z_first = [x_first y_first y_last]. */
+      set_presolved_values_from_reduced(z_first, x_first, x_first_padding, y_first, y_first_padding, y_last, y_last_padding);
+   }
+   else {
+      /* z_first = [x_fist y_first]; z_last = [x_last y_last]. */
+      set_presolved_values_from_reduced(z_first, x_first, x_first_padding, y_first, y_first_padding);
+      set_presolved_values_from_reduced(z_last, x_last, x_last_padding, y_last, y_last_padding);
+   }
+}
+
+/** Given a reduced vector, one/two/three presolved ones, and one/two/three padding patterns, set the presolved vector(s) form the reduced one:
+ * z = [x y1 y2]. */
+template <typename T>
+void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z, DenseVector<T>* x, const DenseVector<int>* x_padding,
+      DenseVector<T>* y1, const DenseVector<int>* y1_padding, DenseVector<T>* y2, const DenseVector<int>* y2_padding) const {
+   int z_pos = 0;
+
+   assert_if_then(
+         z == nullptr, x == nullptr && x_padding == nullptr && y1 == nullptr && y1_padding == nullptr && y2 == nullptr && y2_padding == nullptr);
+   assert_iff(x == nullptr, x_padding == nullptr);
+   assert_iff(y1 == nullptr, y1_padding == nullptr);
+   assert_iff(y2 == nullptr, y2_padding == nullptr);
+
+   if (z == nullptr)
       return;
-   }
 
-   if (mixed_row_column) {
-      assert(!reduced.last);
-   }
+   /* The padding vectors contain -1 for entries that were neither removed nor added by presolve, 1 for entries that were removed and 2 for entries
+    * that were appended. Iterate the padding vector. If an entry was deleted, skip it, else, set its value from the reduced vector. */
+   if (x != nullptr) {
+      assert(x->length() == x_padding->length());
 
-   if (mixed_row_column && !original_last.last)
-      mixed_row_column = false;
-
-   if (mixed_row_column) {
-      /* first and last of original second vector */
-      set_original_ineq_eq_tranformed_values_from_reduced(dynamic_cast<DenseVector<T>&>(*original_first.first),
-         dynamic_cast<DenseVector<T>&>(*original_last.first),
-         dynamic_cast<DenseVector<T>&>(*original_last.last),
-         dynamic_cast<const DenseVector<T>&>(*reduced.first),
-         dynamic_cast<const DenseVector<int>&>(*padding_original_first.first),
-         dynamic_cast<const DenseVector<int>&>(*padding_original_last.first),
-         dynamic_cast<const DenseVector<int>&>(*padding_original_last.last));
-   } else {
-      /* root node */
-      /* first */
-      set_original_ineq_eq_tranformed_values_from_reduced(dynamic_cast<DenseVector<T>&>(*original_first.first),
-         dynamic_cast<DenseVector<T>&>(*original_last.first),
-         dynamic_cast<const DenseVector<T>&>(*reduced.first),
-         dynamic_cast<const DenseVector<int>&>(*padding_original_first.first),
-         dynamic_cast<const DenseVector<int>&>(*padding_original_last.first));
-   }
-
-   /* last */
-   if (reduced.last) {
-      if (original_first.last && original_last.last) {
-         set_original_ineq_eq_tranformed_values_from_reduced(dynamic_cast<DenseVector<T>&>(*original_first.last),
-            dynamic_cast<DenseVector<T>&>(*original_last.last),
-            dynamic_cast<const DenseVector<T>&>(*reduced.last),
-            dynamic_cast<const DenseVector<int>&>(*padding_original_first.last),
-            dynamic_cast<const DenseVector<int>&>(*padding_original_last.last));
-      } else {
-         const bool first = original_first.last != nullptr;
-         setOriginalValuesFromReduced(first ? dynamic_cast<DenseVector<T>&>(*original_first.last)
-               : dynamic_cast<DenseVector<T>&>(*original_last.last),
-            dynamic_cast<const DenseVector<T>&>(*reduced.last),
-            first ? dynamic_cast<const DenseVector<int>&>(*padding_original_first.last) :
-               dynamic_cast<const DenseVector<int>&>(*padding_original_last.last));
-      }
-   }
-
-   /* child nodes */
-   for (int i = 0; i < static_cast<int>(reduced.children.size()); ++i) {
-      set_original_ineq_eq_tranformed_values_from_reduced(*original_first.children[i], *original_last.children[i],
-         *reduced.children[i],
-         *padding_original_first.children[i], *padding_original_last.children[i], false);
-   }
-}
-
-template<typename T>
-void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseVector<T>& original_first,
-   DenseVector<T>& original_last,
-   const DenseVector<T>& reduced, const DenseVector<int>& padding_original_first,
-   const DenseVector<int>& padding_original_last) const {
-   assert(original_first.length() == padding_original_first.length());
-   assert(original_last.length() == padding_original_last.length());
-
-   int col_reduced = 0;
-   /* This automatically skips appended rows/columns. */
-   for (int i = 0; i < padding_original_first.length(); ++i) {
-      if (padding_original_first[i] == -1) {
-         continue;
-      } else {
-         assert(padding_original_first[i] == 1);
-         original_first[i] = reduced[col_reduced];
-         ++col_reduced;
-      }
-   }
-
-   /* This automatically skips appended rows/columns. */
-   for (int i = 0; i < padding_original_last.length(); ++i) {
-      if (padding_original_last[i] == -1) {
-         continue;
-      } else {
-         assert(padding_original_last[i] == 1);
-         original_last[i] = reduced[col_reduced];
-         ++col_reduced;
-      }
-   }
-
-   /* assert all entries are set */
-   assert(col_reduced == reduced.length());
-}
-
-
-/// fills vars_orig with vars_reduced padded with zeros - padding is done via the padding_map
-template<typename T>
-void StochPostsolver::setOriginalValuesFromReduced(DistributedVector<T>& original_vector,
-   const DistributedVector<T>& reduced_vector,
-   const DistributedVector<int>& padding_original) const {
-   assert(reduced_vector.children.size() == original_vector.children.size());
-   assert(padding_original.children.size() == reduced_vector.children.size());
-   assert(reduced_vector.first && original_vector.first && padding_original.first);
-   assert((reduced_vector.last && original_vector.last && padding_original.last) ||
-      (!reduced_vector.last && !original_vector.last && !padding_original.last));
-
-   if (reduced_vector.isKindOf(kStochDummy)) {
-      assert(original_vector.isKindOf(kStochDummy) && padding_original.isKindOf(kStochDummy));
-      return;
-   }
-
-   /* root node */
-   /* first */
-   setOriginalValuesFromReduced(dynamic_cast<DenseVector<T>&>(*original_vector.first),
-      dynamic_cast<const DenseVector<T>&>(*reduced_vector.first),
-      dynamic_cast<const DenseVector<int>&>(*padding_original.first));
-
-   /* last */
-   if (reduced_vector.last) {
-      setOriginalValuesFromReduced(dynamic_cast<DenseVector<T>&>(*original_vector.last),
-         dynamic_cast<const DenseVector<T>&>(*reduced_vector.last),
-         dynamic_cast<const DenseVector<int>&>(*padding_original.last));
-   }
-
-   /* child nodes */
-   for (int i = 0; i < static_cast<int>(reduced_vector.children.size()); ++i) {
-      setOriginalValuesFromReduced(*original_vector.children[i], *reduced_vector.children[i],
-         *padding_original.children[i]);
-   }
-}
-
-template<typename T>
-void
-StochPostsolver::setOriginalValuesFromReduced(DenseVector<T>& original_vector, const DenseVector<T>& reduced_vector,
-   const DenseVector<int>& padding_original) const {
-   const int orig_length = original_vector.length();
-   /* There might be rows/columns appended. So the padded vector might be longer. The appened vectors however will be at the back of padding_original. */
-   assert(orig_length <= padding_original.length());
-
-   int reduced = 0;
-   /* Iterate non-added rows/columns. */
-   for (int i = 0; i < padding_original.length(); ++i) {
-      if (padding_original[i] == -1) {
-         if (i >= orig_length)
-         {
-            /* An appended row was deleted later. */
-            original_vector.append_to_back(1, T{});
+      for (int i = 0; i < x_padding->length(); ++i) {
+         if ((*x_padding)[i] != -1)
+            continue;
+         else {
+            assert(z_pos < z->length());
+            (*x)[i] = (*z)[z_pos];
+            ++z_pos;
          }
       }
-      else if (padding_original[i] == 2)
-      {
-         /* This row has been appended. */
-         assert(i >= orig_length);
-         assert(reduced < reduced_vector.length());
+   }
 
-         original_vector.append_to_back(1, reduced_vector[reduced]);
-         ++reduced;
-      }
-       else {
-         assert(padding_original[i] == 1);
-         assert(reduced < reduced_vector.length());
+   if (y1 != nullptr) {
+      assert(y1->length() == y1_padding->length());
 
-         original_vector[i] = reduced_vector[reduced];
-         ++reduced;
+      for (int i = 0; i < y1_padding->length(); ++i) {
+         if ((*y1_padding)[i] != -1)
+            continue;
+         else {
+            assert(z_pos < z->length());
+            (*y1)[i] = (*z)[z_pos];
+            ++z_pos;
+         }
       }
    }
 
-   assert(original_vector.length() == padding_original.length());
-   /* assert all entries are set */
-   assert(reduced == reduced_vector.length());
-}
+   if (y2 != nullptr) {
+      assert(y2->length() == y2_padding->length());
 
-
-template<typename T>
-void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseVector<T>& original_first, DenseVector<T>& original_second, DenseVector<T>& original_third,
-   const DenseVector<T>& reduced, const DenseVector<int>& padding_original_first, const DenseVector<int>& padding_original_second, const DenseVector<int>& padding_original_third) const{
-
-   assert(original_first.length() == padding_original_first.length());
-   assert(original_second.length() == padding_original_second.length());
-   assert(original_third.length() == padding_original_third.length());
-
-   int col_reduced = 0;
-   for (int i = 0; i < padding_original_first.length(); ++i) {
-      if (padding_original_first[i] == -1) {
-         continue;
-      } else {
-         assert(padding_original_first[i] == 1);
-         original_first[i] = reduced[col_reduced];
-         ++col_reduced;
+      for (int i = 0; i < y2_padding->length(); ++i) {
+         if ((*y2_padding)[i] != -1)
+            continue;
+         else {
+            assert(z_pos < z->length());
+            (*y2)[i] = (*z)[z_pos];
+            ++z_pos;
+         }
       }
    }
 
-   for (int i = 0; i < padding_original_second.length(); ++i) {
-      if (padding_original_second[i] == -1) {
-         continue;
-      } else {
-         assert(padding_original_second[i] == 1);
-         original_second[i] = reduced[col_reduced];
-         ++col_reduced;
-      }
-   }
-
-   for (int i = 0; i < padding_original_third.length(); ++i) {
-      if (padding_original_third[i] == -1) {
-         continue;
-      } else {
-         assert(padding_original_third[i] == 1);
-         original_third[i] = reduced[col_reduced];
-         ++col_reduced;
-      }
-   }
-
-   /* assert all entries are set */
-   assert(col_reduced == reduced.length());
+   /* Each value of the reduced vector should have been put somewhere. */
+   assert(z_pos == z->length());
 }

@@ -1528,12 +1528,27 @@ void PresolveData::syncPostsolveOfBoundsPropagatedByLinkingRows() {
    postsolve_linking_row_propagation_needed = false;
 }
 
+/** Transform
+ *
+ *    min cTx
+ *         Ax = b
+ *  lhs <= Cx <= rhs
+ *    l <=  x <= u
+ *
+ * into
+ *
+ *    min cTx
+ *         Ax     = b
+ *         Cx - s = 0
+ *  lhs <=      s <= rhs
+ *    l <=  x     <= u
+ */
 void PresolveData::transfrom_ineqalities_to_equalities()
 {
    assert(reductionsEmpty());
    delete_transposed();
 
-   // TODO : check if there is inequalities..
+   // TODO : check if there are inequalities..
    if (postsolver) {
       postsolver->notifyTransformedInequalitiesIntoEqualties();
    }
