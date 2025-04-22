@@ -202,7 +202,7 @@ public :
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
-   void fixColumn(const COL_INDEX& col, double value);
+   void fixColumn(const COL_INDEX& col, double value, bool update_bounds = false);
    void fixEmptyColumn(const COL_INDEX& col, double val);
 
    void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff);

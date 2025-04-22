@@ -955,7 +955,7 @@ void PresolveData::startColumnFixation() {
       postsolver->putLinkingRowIneqSyncEvent();
 }
 
-void PresolveData::fixColumn(const COL_INDEX& col, double value) {
+void PresolveData::fixColumn(const COL_INDEX& col, double value, bool update_bounds) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
    assert(presol_get_column_lb(col) <= value && value <= presol_get_column_ub(col));
@@ -963,6 +963,18 @@ void PresolveData::fixColumn(const COL_INDEX& col, double value) {
 
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: " << col << " got fixed to " << value << "\n";
+
+   if (update_bounds) {
+      assert(value != INF_POS && value != INF_NEG);
+
+      const double lb = presol_get_column_lb(col);
+      const double ub = presol_get_column_ub(col);
+
+      if (PIPSisLT(value, ub) || ub == INF_POS)
+         updateColBound(col, value, BoundChangeType::UPPER);
+      if (PIPSisLT(lb, value) || lb == INF_NEG)
+         updateColBound(col, value, BoundChangeType::LOWER);
+   }
 
    /* current upper and lower bound as well as column - linking variables have to be done by all processes simultaneously because communication in postsolve is required */
    if (postsolver) {
