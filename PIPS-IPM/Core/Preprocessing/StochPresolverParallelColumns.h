@@ -20,7 +20,7 @@ namespace collib {
       const int id;
       int supportid;
       const int offset_nB;
-      const double costcoeff;
+      const double cost_coeff;
       const int lengthB;
       const int* const rowIndicesB;
       const double* const entriesB;
@@ -34,7 +34,7 @@ namespace collib {
       const int* const rowIndicesDl;
       const double* const entriesDl;
 
-      colData(int id, int offset_nB, double costcoeff, int lengthB, const int* const rowIndicesB,
+      colData(int id, int offset_nB, double cost_coeff, int lengthB, const int* const rowIndicesB,
             const double* const entriesB, const int lengthBl, const int* const rowIndicesBl,
             const double* const entriesBl, int lengthD, const int* const rowIndicesD,
             const double* const entriesD, const int lengthDl, const int* const rowIndicesDl,
@@ -42,7 +42,7 @@ namespace collib {
          :  id(id),
             supportid(id),
             offset_nB(offset_nB),
-            costcoeff(costcoeff),
+            cost_coeff(cost_coeff),
             lengthB(lengthB),
             rowIndicesB(rowIndicesB),
             entriesB(entriesB),
@@ -60,7 +60,7 @@ namespace collib {
 
       friend std::ostream& operator<<(std::ostream& out, const colData& col) {
          out << "ID: " << col.id << ",offset_nB: " << col.offset_nB;
-         out << ", objcoeff: " << col.costcoeff << ", B_row[";
+         out << ", objcoeff: " << col.cost_coeff << ", B_row[";
          for (int i = 0; i < col.lengthB; ++i) {
             if (i != 0)
                out << ",";
@@ -121,8 +121,6 @@ namespace collib {
          for(int i = 0; i < lengthDl; i++) {
             hash.combine(entriesDl[i]);
          }
-         hash.combine(costcoeff); // TODO: remove the costcoeff to find columns that are duplicates with different
-                                  // objectives
 
          return hash.getHash();
       }
@@ -139,9 +137,6 @@ namespace collib {
             return false;
 
          if (lengthDl != other.lengthDl)
-            return false;
-
-         if (costcoeff != other.costcoeff)
             return false;
 
          if (memcmp(static_cast<const void*>(rowIndicesB),
@@ -263,6 +258,8 @@ private:
    void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
 
    bool twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) const;
+   bool twoNearlyParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2,
+      const collib::colData& col_data1, const collib::colData& col_data2) const;
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_ */

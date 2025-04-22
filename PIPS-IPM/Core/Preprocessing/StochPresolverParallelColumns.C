@@ -649,9 +649,17 @@ void StochPresolverParallelColumns::compareColumnsInBucket(size_t start, size_t 
          bool removed = false;
          /* When two parallel rows are found, check if they are both =, both <=, or = and <= */
          if (checkColumnsAreParallel(col_data[c1], col_data[c2])) {
-            std::cout << "col1: " << col_data[c1] << std::endl;
-            std::cout << "col2: " << col_data[c2] << std::endl;
-            removed = twoParallelColumns(col1, col2);
+            /* there are two cases for parallel columns:
+             * 1. the objective coefficients are scaled the same as the constraint coefficients
+             * 2. the objective coefficients have a different scale.
+             *
+             * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
+             * case of 2. it is possible to fix one of the columns based on their dual solutions.
+             */
+            if (PIPSisEQ(col_data[c1].cost_coeff, col_data[c2].cost_coeff))
+               removed = twoParallelColumns(col1, col2);
+            else
+               removed = twoNearlyParallelColumns(col1, col2, col_data[c1], col_data[c2]);
          }
 
          if (removed)
@@ -719,392 +727,99 @@ bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, co
    return true;
 }
 
-#if 0
-bool StochPresolverParallelColumns::twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const {
-   assert(!row1.is_empty());
-   assert(!row2.is_empty());
-   assert(row1.is_equality() && row2.is_equality());
-
-   /* make sure that row2 contains the singleton variable, otherwise switch row1 and row2 */
-   const ROW_INDEX& row_singleton = rowContainsSingletonVariable(row2) ? row2 : row1;
-   const ROW_INDEX& row_other = rowContainsSingletonVariable(row2) ? row1 : row2;
-
-   assert(rowContainsSingletonVariable(row_singleton));
-
-   /* get the singleton columns (if existent) */
-   const COL_INDEX col_singleton = getRowSingletonVariable(row_singleton);
-   const COL_INDEX col_other = getRowSingletonVariable(row_other);
-
-   assert(!col_singleton.is_empty());
-
-   const double a_col_singleton = getSingletonCoefficient(col_singleton);
-   const double a_col_other = getSingletonCoefficient(col_other);
-
-   /* we swapped the rows so this would hold */
-   assert(!PIPSisZero(a_col_singleton));
-
-   /* we now can substitute the singleton column col2 out of the problem with x2 = t x1 + d where
-    *    t = a_col1 / (s * a_col2)
-    *    d = (b_row2 - b_row1/s)/a_col2
-    */
-
-   /* calculate t and d */
-   const double s = (*norm_factorB)[row_other.index()] / (*norm_factorB)[row_singleton.index()];
-   const double t = a_col_other / (a_col_singleton * s);
-   const double d =
-         ((*norm_b)[row_singleton.index()] - (*norm_b)[row_other.index()]) * (*norm_factorB)[row_singleton.index()] / a_col_singleton;
-
-   double ixlow_col_singleton = col_singleton.is_linking_col() ? (*currIxlowParent)[col_singleton.index()]
-                                                             : (*currIxlowChild)[col_singleton.index()];
-   double ixupp_col_singleton = col_singleton.is_linking_col() ? (*currIxuppParent)[col_singleton.index()]
-                                                             : (*currIxuppChild)[col_singleton.index()];
-   double xlow_col_singleton = col_singleton.is_linking_col() ? (*currxlowParent)[col_singleton.index()]
-                                                            : (*currxlowChild)[col_singleton.index()];
-   double xupp_col_singleton = col_singleton.is_linking_col() ? (*currxuppParent)[col_singleton.index()]
-                                                            : (*currxuppChild)[col_singleton.index()];
-
-   /* effectively tighten bounds of variable col2 */
-   double xlow_new = INF_NEG;
-   double xupp_new = INF_POS;
-
-   /* no col_other singleton */
-   if (!rowContainsSingletonVariable(row_other))
-      assert(PIPSisZero(t));
-   else {
-      /* tighten the bounds of singleton variable x_1 (if existent) */
-
-      /* calculate new bounds depending on the sign of t */
-      if (PIPSisLT(t, 0)) {
-         std::swap(ixlow_col_singleton, ixupp_col_singleton);
-         std::swap(xlow_col_singleton, xupp_col_singleton);
-      }
-
-      if (!PIPSisZero(ixlow_col_singleton))
-         xlow_new = (xlow_col_singleton - d) / t;
-      if (!PIPSisZero(ixupp_col_singleton))
-         xupp_new = (xupp_col_singleton - d) / t;
-
-      const double ixlow_col_other = col_other.is_linking_col() ? (*currIxlowParent)[col_other.index()] : (*currIxlowChild)[col_other.index()];
-      const double ixupp_col_other = col_other.is_linking_col() ? (*currIxuppParent)[col_other.index()] : (*currIxuppChild)[col_other.index()];
-      const double xlow_col_other = col_other.is_linking_col() ? (*currxlowParent)[col_other.index()] : (*currxlowChild)[col_other.index()];
-      const double xupp_col_other = col_other.is_linking_col() ? (*currxuppParent)[col_other.index()] : (*currxuppChild)[col_other.index()];
-
-      if (!PIPSisZero(ixlow_col_other))
-         xlow_new = std::max(xlow_new, xlow_col_other);
-      if (!PIPSisZero(ixupp_col_other))
-         xupp_new = std::min(xupp_new, xupp_col_other);
-   }
-
-   /* tighten bounds of x1 */
-   presolve_data.tightenBoundsNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s);
-
-   /* now variable substitution is possible */
-   presolve_data.substituteVariableNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, t, d, s);
-
-   /* now row2 is redundant and can be discarded */
-   presolve_data.removeRedundantParallelRow(row_singleton, row_other);
-
-   return true;
-}
-
-bool StochPresolverParallelColumns::twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const {
-   assert(!row1.is_empty());
-   assert(!row2.is_empty());
-   assert(row1.is_inequality());
-   assert(row2.is_inequality());
-
-   /* tighten bounds in original and normalized system */
-   tightenOriginalBoundsOfRow1(row1, row2);
-
-   /* delete row2 in the original system */
-   presolve_data.removeRedundantParallelRow(row2, row1);
-
-   return true;
-}
-
-/**
- * Tightens the original lower and upper bounds of the first row, given the lower
- * and upper bounds of the second row. The normalized bounds are compared and the
- * normalizing factor of row1 is used to determine which bound can be tightened to
- * which value. The normalized bounds of row1 are also updated.
- * Assumes that both rows are inequality constraints.
- */
-void StochPresolverParallelColumns::tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2) const {
-   assert(!row1.is_empty());
-   assert(!row2.is_empty());
-   assert(row1.is_inequality());
-   assert(row2.is_inequality());
-
-   assert(currCmat);
-   const int row1_index = row1.index();
-   const int row2_index = row2.index();
-
-   assert(row1_index < currCmat->n_rows() && row2_index < currCmat->n_rows());
-   assert(norm_factorD && norm_factorD->length() == currCmat->n_rows());
-
-   const double norm_factor_row1 = (*norm_factorD)[row1_index];
-   const double norm_factor_row2 = (*norm_factorD)[row2_index];
-
-   const double norm_clow_row2 = PIPSisZero((*norm_iclow)[row2_index]) ? INF_NEG : (*norm_clow)[row2_index];
-   const double norm_cupp_row2 = PIPSisZero((*norm_icupp)[row2_index]) ? INF_POS : (*norm_cupp)[row2_index];
-
-   double& norm_clow_row1 = (*norm_clow)[row1_index];
-   double& norm_cupp_row1 = (*norm_cupp)[row1_index];
-   double& iclow_row1 = (*norm_iclow)[row1_index];
-   double& icupp_row1 = (*norm_icupp)[row1_index];
-
-   /* test for infeasibility */
-   if ((!PIPSisZero(iclow_row1) && PIPSisLT(norm_cupp_row2, norm_clow_row1)) ||
-       (!PIPSisZero(icupp_row1) && PIPSisLT(norm_cupp_row1, norm_clow_row2))) {
-      PIPS_MPIabortInfeasible("Found incompatible row rhs/lhs", "StochPresolverParallelColumns.C", "tightenOriginalBoundsOfRow1");
-   }
-
-   double new_lhs = INF_NEG;
-   double new_rhs = INF_POS;
-
-   if (PIPSisLT(norm_clow_row1, norm_clow_row2) || (PIPSisZero(iclow_row1) && norm_clow_row2 != INF_NEG)) {
-      assert(norm_clow_row2 != INF_NEG);
-      norm_clow_row1 = norm_clow_row2;
-      iclow_row1 = 1.0;
-
-      (PIPSisLT(0.0, norm_factor_row1)) ? new_lhs = norm_factor_row1 * norm_clow_row2 : new_rhs = norm_factor_row1 * norm_clow_row2;
-   }
-
-   if (PIPSisLT(norm_cupp_row2, norm_cupp_row1) || (PIPSisZero(icupp_row1) && norm_cupp_row2 != INF_POS)) {
-      assert(norm_cupp_row2 != INF_POS);
-      norm_cupp_row1 = norm_cupp_row2;
-      icupp_row1 = 1.0;
-
-      (PIPSisLT(0.0, norm_factor_row1)) ? new_rhs = norm_factor_row1 * norm_cupp_row2 : new_lhs = norm_factor_row1 * norm_cupp_row2;
-   }
-
-   assert(PIPSisLE(new_lhs, new_rhs));
-   assert(!PIPSisZero(norm_factor_row1 / norm_factor_row2));
-
-   /* if we have new info for the first row update its bounds */
-   if (new_lhs != INF_NEG || new_rhs != INF_POS)
-      presolve_data.tightenRowBoundsParallelRow(row1, row2, new_lhs, new_rhs, norm_factor_row1 / norm_factor_row2);
-}
-
-/** Returns the matrix coefficient of the singleton variable with index singleColIdx.
- * This index is possibly offset by nA, if it is in a B- or D-block.
- * If singleColIdx == -1, then 0.0 is returned.
- */
-double StochPresolverParallelColumns::getSingletonCoefficient(const COL_INDEX& col) const {
-   if (col.is_empty())
-      return 0.0;
-
-   if (!col.is_linking_col()) {
-      assert(singletonCoeffsColChild);
-      assert(col.index() < singletonCoeffsColChild->length());
-   }
-   else {
-      assert(singletonCoeffsColParent);
-      assert(col.index() < singletonCoeffsColParent->length());
-   }
-
-   return col.is_linking_col() ? (*singletonCoeffsColParent)[col.index()] : (*singletonCoeffsColChild)[col.index()];
-}
-
-COL_INDEX StochPresolverParallelColumns::getRowSingletonVariable(const ROW_INDEX& row) const {
-   assert(!row.is_empty());
-   const int col_index = row.index();
-
-   if (row.is_equality()) {
-      assert(rowContainsSingletonVariableA);
-      assert(col_index < rowContainsSingletonVariableA->length());
-      const int col_index = (*rowContainsSingletonVariableA)[col_index];
-
-      if (col_index == -1)
-         return COL_INDEX::EMPTY_COL();
-
-      if (col_index < nA)
-         return COL_INDEX(-1, col_index);
-      else
-         return COL_INDEX(row.node(), col_index - nA);
-   }
-   else {
-      assert(rowContainsSingletonVariableC);
-      assert(col_index < rowContainsSingletonVariableC->length());
-      const int col_index = (*rowContainsSingletonVariableC)[col_index];
-
-      if (col_index == -1)
-         return COL_INDEX::EMPTY_COL();
-
-      if (col_index < nA)
-         return COL_INDEX(-1, col_index);
-      else
-         return COL_INDEX(row.node(), col_index - nA);
-   }
-}
-
-bool StochPresolverParallelColumns::rowContainsSingletonVariable(const ROW_INDEX& row) const {
-   assert(!row.is_empty());
-
-   const int col_index = row.index();
-
-   if (row.is_equality()) {
-      assert(rowContainsSingletonVariableA);
-      assert(col_index < rowContainsSingletonVariableA->length());
-      return (*rowContainsSingletonVariableA)[col_index] != -1;
-   }
-   else {
-      assert(rowContainsSingletonVariableC);
-      assert(col_index < rowContainsSingletonVariableC->length());
-      return (*rowContainsSingletonVariableC)[col_index] != -1;
-   }
-}
-
-bool StochPresolverParallelColumns::parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const {
-   /* check for infeasibility */
-   if (!PIPSisZero((*norm_iclow)[row_ineq.index()]) && PIPSisLT((*norm_b)[row_eq.index()], (*norm_clow)[row_ineq.index()]))
-      PIPS_MPIabortInfeasible("Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelColumns.C",
-            "compareRowsInCoeffHashTable");
-   if (!PIPSisZero((*norm_icupp)[row_ineq.index()]) && PIPSisLT((*norm_cupp)[row_ineq.index()], (*norm_b)[row_eq.index()]))
-      PIPS_MPIabortInfeasible("Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelColumns.C",
-            "compareRowsInCoeffHashTable");
-
-   /* remove the inequality row from the system */
-   presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
-
-   return true;
-}
-
-
-/**
- * Executes the Nearly Parallel Row Case 3: Both constraints are inequalities and both contain
- * a singleton variable entry.
- */
-bool StochPresolverParallelColumns::twoNearlyParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const {
-   assert(!row1.is_empty());
-   assert(!row2.is_empty());
-   assert(row1.is_inequality());
-   assert(row2.is_inequality());
-
-   assert(norm_factorD);
-
-   assert(rowContainsSingletonVariable(row1));
-   assert(rowContainsSingletonVariable(row2));
-   const int row1_index = row1.index();
-   const int row2_index = row2.index();
-
-   assert(!PIPSisZero((*norm_factorD)[row2_index]));
-   /* s > 0 */
-   const double s = (*norm_factorD)[row1_index] / (*norm_factorD)[row2_index];
-
-   if (PIPSisLT(s, 0.0))
-      return false;
-
-   const COL_INDEX col1 = getRowSingletonVariable(row1);
-   const COL_INDEX col2 = getRowSingletonVariable(row2);
+bool StochPresolverParallelColumns::twoNearlyParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2,
+   const collib::colData& col_data1, const collib::colData& col_data2) const {
    assert(!col1.is_empty());
    assert(!col2.is_empty());
+   assert(col1.is_node_valid(nChildren));
+   assert(col2.is_node_valid(nChildren));
+   assert(col1.index() < nA && col2.index() < nA);
+   assert(col_data1.hash_value() == col_data2.hash_value());
+   assert(col_data1.coeff_hash_value() == col_data2.coeff_hash_value());
 
-   /* a_col1 != 0.0, a_col2 != 0.0 */
-   const double a_col1 = getSingletonCoefficient(col1);
-   const double a_col2 = getSingletonCoefficient(col2);
+   double lower1 = (*currxlowChild)[col_data1.id];
+   double upper1 = (*currxuppChild)[col_data1.id];
+   double lower2 = (*currxlowChild)[col_data2.id];
+   double upper2 = (*currxuppChild)[col_data2.id];
 
-   if (PIPSisZero(a_col1) || PIPSisZero(a_col2))
-      return false;
+   /* it is necessary to work with the original cost coefficients. The cost coefficients stored in the col_data are the
+    * normalised cost coefficients. The normalisation sets the first column entry to 1.0. As such, the normalised cost
+    * coefficient could be negated if the first column entry is negative.
+    */
+   double cost_coeff1 = col_data1.cost_coeff*(*norm_factor)[col1.index()];
+   double cost_coeff2 = col_data2.cost_coeff*(*norm_factor)[col2.index()];
 
-   /* norm_clow_row1 = norm_clow_row2 && norm_clow_row1 = norm_clow_row2 */
-   if (!PIPSisEQ((*norm_iclow)[row1_index], (*norm_iclow)[row2_index]) || !PIPSisEQ((*norm_icupp)[row1_index], (*norm_icupp)[row2_index]))
-      return false;
-   if (!PIPSisZero((*norm_iclow)[row1_index]) && !PIPSisEQ((*norm_clow)[row1_index], (*norm_clow)[row2_index]))
-      return false;
-   if (!PIPSisZero((*norm_icupp)[row1_index]) && !PIPSisEQ((*norm_cupp)[row1_index], (*norm_cupp)[row2_index]))
-      return false;
+   const double factor = (*norm_factor)[col1.index()]/(*norm_factor)[col2.index()];
+   const double cost_diff = cost_coeff1 - factor*cost_coeff2;
 
-   const int col1_index = col1.index();
-   const int col2_index = col2.index();
-   /* c_1 * c_2 >= 0 */
-   const double c1 = col1.is_linking_col() ? (*currgParent)[col1_index] : (*currgChild)[col1_index];
-   const double c2 = col2.is_linking_col() ? (*currgParent)[col2_index] : (*currgChild)[col2_index];
-
-   if (PIPSisLT(c1 * c2, 0.0))
-      return false;
-
-   /* lower and upper bounds matching */
-   const double ixlow_col1 = col1.is_linking_col() ? (*currIxlowParent)[col1_index] : (*currIxlowChild)[col1_index];
-   const double ixupp_col1 = col1.is_linking_col() ? (*currIxuppParent)[col1_index] : (*currIxuppChild)[col1_index];
-   const double ixlow_col2 = col2.is_linking_col() ? (*currIxlowParent)[col2_index] : (*currIxlowChild)[col2_index];
-   const double ixupp_col2 = col2.is_linking_col() ? (*currIxuppParent)[col2_index] : (*currIxuppChild)[col2_index];
-
-   const double xlow_col1 = col1.is_linking_col() ? (*currxlowParent)[col1_index] : (*currxlowChild)[col1_index];
-   const double xupp_col1 = col1.is_linking_col() ? (*currxuppParent)[col1_index] : (*currxuppChild)[col1_index];
-   const double xlow_col2 = col2.is_linking_col() ? (*currxlowParent)[col2_index] : (*currxlowChild)[col2_index];
-   const double xupp_col2 = col2.is_linking_col() ? (*currxuppParent)[col2_index] : (*currxuppChild)[col2_index];
-
-   /* a_col1 * xlow_col1 = s * a_col2 * xlow_col2 */
-   if (!PIPSisEQ(ixlow_col1, ixlow_col2))
-      return false;
-   if (!PIPSisZero(ixlow_col1) && !PIPSisEQ(a_col1 * xlow_col1, s * a_col2 * xlow_col2))
-      return false;
-
-   /* a_col1 * xupp_col1 = s * a_col2 * xupp_col2 */
-   if (!PIPSisEQ(ixupp_col1, ixupp_col2))
-      return false;
-   if (!PIPSisZero(ixupp_col1) && !PIPSisEQ(a_col1 * xupp_col1, s * a_col2 * xupp_col2))
-      return false;
-
-   /* aggregate x_2: adapt objectiveCost(x_1) */
-   assert(!PIPSisZero(s * a_col2));
-   const double t = a_col1 / (s * a_col2);
-
-   /* variable can be substituted */
-   presolve_data.substituteVariableNearlyParallelRows(row1, row2, col1, col2, t, 0.0, s);
-
-   /* row2 is now redundant */
-   presolve_data.removeRedundantParallelRow(row2, row1);
-
-   return true;
-}
-
-bool StochPresolverParallelColumns::nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const {
-   assert(rowContainsSingletonVariable(row_eq));
-   assert(!rowContainsSingletonVariable(row_ineq));
-
-   // TODO - don't do anything if a_col is far too small...
-   /* compute the new variable bounds for row_eq */
-   const COL_INDEX col = getRowSingletonVariable(row_eq);
-   const double a_col = getSingletonCoefficient(col);
-
-   assert(!col.is_empty());
-   assert(!PIPSisZero(a_col));
-
-   const int row_eq_index = row_eq.index();
-   const int row_ineq_index = row_ineq.index();
-
-   const double s = (*norm_factorB)[row_eq_index] / (*norm_factorD)[row_ineq_index];
-   const double faq = s * a_col;
-
-   assert(faq != 0.0);
-
-   double xlow_new = INF_NEG;
-   double xupp_new = INF_POS;
-
-   const auto [clow_curr, cupp_curr] = presolve_data.get_bounds(row_ineq);
-   const auto [rhs_curr, dummy] = presolve_data.get_bounds(row_eq);
-   (void) dummy;
-
-   if (0 < faq) {
-      if (clow_curr != INF_NEG)
-         xupp_new = (rhs_curr - clow_curr * s) / a_col;
-      if (cupp_curr != INF_POS)
-         xlow_new = (rhs_curr - cupp_curr * s) / a_col;
+   bool fixed = false;
+   bool unbounded = false;
+   /* the cases considered here follow Table 3 from Andersen and Andersen (1995). As in the paper, we assume that we are
+    * working with a minimisation problem
+    */
+   if (upper2 == INF_POS) {
+      if (factor > 0 && cost_diff > 0)
+      {
+         /* if the lower bound for column 1 is also unbounded, then the problem is unbounded. This should return with a
+          * result that the problem is unbounded
+          */
+         if (lower1 == INF_NEG) {
+            unbounded = true;
+         }
+         else {
+            /* fixing column 1 to its upper bound */
+            presolve_data.fixColumn(col1, lower1, true);
+            fixed = true;
+         }
+      }
+      else if (factor < 0 && cost_diff < 0)
+      {
+         /* if the upper bound for column 1 is also unbounded, then the problem is unbounded. This should return with a
+          * result that the problem is unbounded
+          */
+         if (upper1 == INF_POS) {
+            unbounded = true;
+         }
+         else {
+            /* fixing column 1 to its upper bound */
+            presolve_data.fixColumn(col1, upper1, true);
+            fixed = true;
+         }
+      }
    }
-   else if (faq < 0) {
-      if (cupp_curr != INF_POS)
-         xupp_new = (rhs_curr - cupp_curr * s) / a_col;
-      if (clow_curr != INF_NEG)
-         xlow_new = (rhs_curr - clow_curr * s) / a_col;
+   else if (lower2 == INF_NEG)
+   {
+      if (factor > 0 && cost_diff < 0) {
+         /* if the upper bound for column 1 is also unbounded, then the problem is unbounded. This should return with a
+          * result that the problem is unbounded
+          */
+         if (upper1 == INF_POS) {
+            unbounded = true;
+         }
+         else {
+            /* fixing column 1 to its upper bound */
+            presolve_data.fixColumn(col1, upper1, true);
+            fixed = true;
+         }
+      }
+      else if (factor < 0 && cost_diff > 0) {
+         /* if the lower bound for column 1 is also unbounded, then the problem is unbounded. This should return with a
+          * result that the problem is unbounded
+          */
+         if (lower1 == INF_NEG) {
+            unbounded = true;
+         }
+         else {
+            /* fixing column 1 to its upper bound */
+            presolve_data.fixColumn(col1, lower1, true);
+            fixed = true;
+         }
+      }
    }
 
-   if (clow_curr < xlow_new || xupp_new < cupp_curr)
-      presolve_data.tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), xlow_new, xupp_new, INF_POS, INF_POS, s);
-
-   presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
-
-   return true;
+   if (unbounded) {
+      PIPS_MPIabortInfeasible("Dual infeasibility identified in duplicate columns",
+         "StochPresolverParallelColumns.C", "twoNearlyParallelColumns");
+   }
+   return fixed;
 }
-#endif
