@@ -795,7 +795,7 @@ void SparseMatrix::clear_matrix() {
 int SparseMatrix::append_row(const double* val, const int* idx, int nnz)
 {
    assert(hasDynamicStorage());
-   assert_iff(nnz == 0, val == nullptr && idx == nullptr);
+   assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
 
    mStorageDynamic->append_row(val, idx, nnz);
 
@@ -834,7 +834,7 @@ int SparseMatrix::append_col_as_row(const SparseMatrix& matrix, int col) {
  * index of the appended column. */
 int SparseMatrix::append_col(const double* val, const int* idx, int nnz) {
    assert(hasDynamicStorage());
-   assert_iff(nnz == 0, val == nullptr && idx == nullptr);
+   assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
 
    mStorageDynamic->append_col(val, idx, nnz);
 

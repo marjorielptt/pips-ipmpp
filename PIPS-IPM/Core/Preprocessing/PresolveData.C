@@ -2632,7 +2632,7 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
 /** Append val, idx, nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of appended
  * row in block. */
 int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
-   assert_if_then(nnz == 0, val == nullptr && idx == nullptr);
+   assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
 
    SparseMatrix* mat = getSparseGenMatrix(block);
    assert(mat != nullptr);
