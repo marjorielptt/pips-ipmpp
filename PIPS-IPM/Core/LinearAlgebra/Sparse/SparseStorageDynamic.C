@@ -32,6 +32,9 @@ SparseStorageDynamic::SparseStorageDynamic(int m, int n, int len_, double spareR
       M = nullptr;
       jcolM = nullptr;
    }
+
+   std::uninitialized_fill(rowptr, rowptr + m + 1, ROWPTRS{0,0});
+
    SparseStorageDynamic::instances++;
 }
 
@@ -628,7 +631,7 @@ void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<int>
 /** Append a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the index
  * of the appended row. */
 int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz) {
-   assert_if_then(nnz == 0, val == nullptr && idx == nullptr);
+   assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
    assert_if_then(nnz > 0, *std::min_element(idx, idx + nnz) >= 0);
    assert_if_then(nnz > 0, *std::max_element(idx, idx + nnz) < n_columns());
 
@@ -660,7 +663,7 @@ int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz)
 
    /* Add a new sentinel rowptr and leave some spare values for the row we just added (if possible). */
    const int added_row_spare = std::min(len - rowptr[m].end, static_cast<int>(spareRatio * nnz));
-   rowptr[m + 1].start = rowptr[m + 1].end = rowptr[m].start + added_row_spare;
+   rowptr[m + 1].start = rowptr[m + 1].end = rowptr[m].end + added_row_spare;
    ++m;
 
    return m - 1;
