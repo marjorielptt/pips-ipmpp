@@ -1430,7 +1430,7 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
    }
 
    /* Remove the appended row. The appended vector should be the last entry of the current original vector. We are going to delete this entry after copying it. */
-   if (target.is_inequality()) {
+   if (target.is_equality()) {
       assert(target.index() == getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).length() - 1);
 
       getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).remove_from_back(1);
@@ -3257,7 +3257,7 @@ void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z,
       assert(x->length() == x_padding->length());
 
       for (int i = 0; i < x_padding->length(); ++i) {
-         if ((*x_padding)[i] != PADDING_UNTOUCHED)
+         if ((*x_padding)[i] == PADDING_REMOVED)
             continue;
          else {
             assert(z_pos < z->length());
@@ -3271,7 +3271,7 @@ void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z,
       assert(y1->length() == y1_padding->length());
 
       for (int i = 0; i < y1_padding->length(); ++i) {
-         if ((*y1_padding)[i] != PADDING_UNTOUCHED)
+         if ((*y1_padding)[i] == PADDING_REMOVED)
             continue;
          else {
             assert(z_pos < z->length());
@@ -3285,7 +3285,7 @@ void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z,
       assert(y2->length() == y2_padding->length());
 
       for (int i = 0; i < y2_padding->length(); ++i) {
-         if ((*y2_padding)[i] != PADDING_UNTOUCHED)
+         if ((*y2_padding)[i] == PADDING_REMOVED)
             continue;
          else {
             assert(z_pos < z->length());

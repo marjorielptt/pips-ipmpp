@@ -6,7 +6,7 @@ StochPresolverPermutation::StochPresolverPermutation(PresolveData& presolve_data
 
 /** Collect rows k in [A/C_i B/D_i] with (B/D_i)k. is empty (and which can be permuted into B/D_0). */
 void StochPresolverPermutation::collect_nonlink_rows_with_empty_bmat(SystemType system, std::vector<ROW_INDEX>& rows_with_empty_bmat, int& nnz_rows) {
-
+   nnz_rows = 0;
    for (int child = 0; child < nChildren; ++child) {
       if (presolve_data.nodeIsDummy(child))
          continue;
@@ -15,7 +15,7 @@ void StochPresolverPermutation::collect_nonlink_rows_with_empty_bmat(SystemType 
 
       /* Iterate B_MAT and collect rows for which B_MAT is empty. */
       for (int i_row = 0; i_row < currBmat->n_rows(); ++i_row) {
-         ROW_INDEX row(system, child, child, false);
+         ROW_INDEX row(system, child, i_row, false);
 
          /* We skip singleton rows and leave them to the singleton presolver. */
          if (presolve_data.was_removed(row) || presolve_data.get_nnz(row) <= 1)
@@ -104,8 +104,8 @@ void StochPresolverPermutation::move_linking_rows_to_b0(SystemType system, const
    const auto* idx = currBlmat->getJcolM();
    const auto* row_ptr = currBlmat->getRowPtr();
 
-   const auto& lhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhs : *currIneqLhs;
-   const auto& rhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhs : *currIneqRhs;
+   const auto& lhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhsLink : *currIneqLhsLink;
+   const auto& rhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhsLink : *currIneqRhsLink;
 
    for (const auto& row : rows) {
       const ROW_INDEX old_row(system, -1, row, true);
@@ -151,12 +151,12 @@ void StochPresolverPermutation::append_local_amat_row_to_arrays(const ROW_INDEX&
 }
 
 /** Given on each MPI process the local_rows array, consisting of rows local to this MPI process and only non-zero in A_i, allreduce these rows and
- * append them to the B/D_0 block. Returns true, if any rows were moved. */
-bool StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, const std::vector<ROW_INDEX>& local_rows, int nnz_local_rows) {
+ * append them to the B/D_0 block. Returns number of moved rows. */
+size_t StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, const std::vector<ROW_INDEX>& local_rows, int nnz_local_rows) {
 
    /* Don't do anything if there are no local_rows to move. */
    if (PIPS_MPIgetSum(local_rows.size()) == 0)
-      return false;
+      return 0;
 
    std::vector<double> row_val;
    std::vector<int> row_idx;
@@ -184,7 +184,7 @@ bool StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, co
    auto row_rhs_gathered = PIPS_MPIallgather(row_rhs);
    auto row_nnz_gathered = PIPS_MPIallgather(row_nnz, my_nnz_beg, my_nnz_end);
 
-   if (PIPS_MPIgetRank() == 0)
+   if (my_rank == 0)
       std::cout << "Gathered " << row_nnz_gathered.size() << " new " << system << " A0 rows.\n";
 
    /* Append the rows to A_0/D_0. */
@@ -201,6 +201,8 @@ bool StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, co
       auto new_row = presolve_data.append_row(system, -1, row_val_gathered.data() + row_pos, row_idx_gathered.data() + row_pos,
             row_nnz_gathered[i_row_gathered], nullptr, nullptr, 0, row_lhs_gathered[i_row_gathered], row_rhs_gathered[i_row_gathered]);
 
+      row_pos += row_nnz_gathered[i_row_gathered];
+
       // TODO: is the order important here?
       presolve_data.postsolver->notifyRowMoved(old_row, new_row);
 
@@ -208,20 +210,24 @@ bool StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, co
          presolve_data.removeRow(old_row);
    }
 
-   return true;
+   return row_nnz_gathered.size();
 }
 
 /** Given a set of linking rows that can become local rows, notify all other MPI processes and move the rows from the linking part to the local
- * [A_i B_i]. Returns true, if any rows were moved. */
-bool StochPresolverPermutation::allreduce_and_append_to_local_rows(
+ * [A_i B_i]. Returns number of moved rows. */
+size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
       SystemType system, const std::vector<int>& linking_to_local, const std::vector<int>& linking_to_local_node) {
 
-   if (PIPS_MPIgetSum(linking_to_local.size()) == 0)
-      return false;
+   size_t n_moved = PIPS_MPIgetSum(linking_to_local.size());
+   if (n_moved == 0)
+      return n_moved;
 
    /* Allreduce the linking rows that can become local rows. Remember the postion of rows that this process will need to move. */
    int my_linking_beg, my_linking_end;
    const auto linking_to_local_gathered = PIPS_MPIallgather(linking_to_local, my_linking_beg, my_linking_end);
+
+   if (my_rank == 0)
+      printf("Moving %zu linking rows to local rows\n", n_moved);
 
    /* We will need BL0 when moving rows to local rows. */
    updatePointersForCurrentNode(-1, system);
@@ -255,11 +261,12 @@ bool StochPresolverPermutation::allreduce_and_append_to_local_rows(
       presolve_data.postsolver->notifyRowMoved(old_row, new_row);
       presolve_data.removeRow(old_row);
    }
-   return true;
+   return n_moved;
 }
 
 bool StochPresolverPermutation::applyPresolving() {
    bool applied = false;
+   int n_moved = 0;
 
    assert(presolve_data.presolve_dataInSync());
    assert(presolve_data.reductionsEmpty());
@@ -291,16 +298,21 @@ bool StochPresolverPermutation::applyPresolving() {
     * to be allgathered to all processes. */
    move_linking_rows_to_b0(SystemType::EQUALITY_SYSTEM, linking_to_b0);
    move_linking_rows_to_b0(SystemType::INEQUALITY_SYSTEM, linking_to_d0);
+   if (my_rank == 0)
+      n_moved += linking_to_b0.size() + linking_to_d0.size();
 
-   if (linking_to_b0.size() > 0 || linking_to_d0.size() > 0)
+   if (linking_to_b0.size() > 0 || linking_to_d0.size() > 0) {
       applied = true;
+   }
 
    /* Communicate and move local rows into B/D_0. */
-   const bool moved_local_to_b0 = allreduce_and_append_to_b0(SystemType::EQUALITY_SYSTEM, local_rows_to_b0, nnz_local_rows_to_b0);
-   const bool moved_local_to_d0 = allreduce_and_append_to_b0(SystemType::INEQUALITY_SYSTEM, local_rows_to_d0, nnz_local_rows_to_d0);
+   const size_t moved_local_to_b0 = allreduce_and_append_to_b0(SystemType::EQUALITY_SYSTEM, local_rows_to_b0, nnz_local_rows_to_b0);
+   const size_t moved_local_to_d0 = allreduce_and_append_to_b0(SystemType::INEQUALITY_SYSTEM, local_rows_to_d0, nnz_local_rows_to_d0);
 
-   if (moved_local_to_b0 || moved_local_to_d0)
+   if (moved_local_to_b0 > 0 || moved_local_to_d0 > 0) {
+
       applied = true;
+   }
 
    /* Finally, communicate linking rows that will become local rows. */
    const bool moved_linking_to_local_eq =
@@ -310,6 +322,9 @@ bool StochPresolverPermutation::applyPresolving() {
 
    if (moved_linking_to_local_eq || moved_linking_to_local_ineq)
       applied = true;
+
+   presolve_data.allreduceAndApplyNnzChanges();
+   assert(presolve_data.reductionsEmpty());
 
    return applied;
 }

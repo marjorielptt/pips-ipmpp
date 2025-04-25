@@ -34,12 +34,12 @@ private:
          std::vector<double>& rhs, std::vector<int>& nnz);
 
    /** Given on each MPI process the local_rows array, consisting of rows local to this MPI process and only non-zero in A_i, allreduce these rows and
-    * append them to the B/D_0 block. Returns true, if any rows were moved. */
-   bool allreduce_and_append_to_b0(SystemType system, const std::vector<ROW_INDEX>& local_rows, int nnz_local_rows);
+    * append them to the B/D_0 block. Returns number of moved rows. */
+   size_t allreduce_and_append_to_b0(SystemType system, const std::vector<ROW_INDEX>& local_rows, int nnz_local_rows);
 
    /** Given a set of linking rows that can become local rows, notify all other MPI processes and move the rows from the linking part to the local
-    * [A_i B_i]. Returns true, if any rows were moved. */
-   bool allreduce_and_append_to_local_rows(
+    * [A_i B_i]. Returns number of moved rows. */
+   size_t allreduce_and_append_to_local_rows(
          SystemType system, const std::vector<int>& linking_to_local, const std::vector<int>& linking_to_local_node);
 
    /** Given a set of linking rows, move them to B/D_0. The linking rows need to be non-zero only in BL_0. Executed by all processes in sync. */

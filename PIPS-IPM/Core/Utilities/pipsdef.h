@@ -653,8 +653,8 @@ inline std::vector<T> PIPS_MPIallgather(
 
       vec_gathered.resize(n_vec_gathered);
 
-      MPI_Allgatherv(vec_local.data(), n_vec_local, get_mpi_locdatatype(vec_local.data()), vec_gathered.data(), receive_sizes.data(),
-            receive_offsets.data(), get_mpi_locdatatype(receive_offsets.data()), mpiComm);
+      MPI_Allgatherv(vec_local.data(), n_vec_local, get_mpi_datatype(vec_local.data()), vec_gathered.data(), receive_sizes.data(),
+            receive_offsets.data(), get_mpi_datatype(vec_gathered.data()), mpiComm);
    }
    else {
       start_vec_local = 0;

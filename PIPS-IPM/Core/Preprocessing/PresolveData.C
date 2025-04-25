@@ -2593,7 +2593,7 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
    BLOCK_INDEX b_mat(system, BlockType::B_MAT, node);
    int new_row_idx = append_row_to_block(b_mat, val_b, idx_b, nnz_b);
 
-   /* Append the a part to A_MAT. */
+   /* Append the a part to A_MAT if this is not the B0/D0 matrix we are appending to. */
    BLOCK_INDEX a_mat(system, BlockType::A_MAT, node);
    append_row_to_block(a_mat, val_a, idx_a, nnz_a);
 
