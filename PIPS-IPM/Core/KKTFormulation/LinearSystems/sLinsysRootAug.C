@@ -7,6 +7,8 @@
 #include "BorderedSymmetricMatrix.h"
 #include "PIPSIPMppOptions.h"
 #include "DistributedFactory.hpp"
+#include "progress_bar.h"
+
 #include <memory>
 #include <unistd.h>
 #include <cmath>
@@ -1861,9 +1863,8 @@ void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_co
    }
 }
 
-void sLinsysRootAug::addBlTKiInvBrToRes(AbstractMatrix& result, BorderLinsys& Bl, BorderLinsys& Br,
-   std::vector<BorderMod>& Br_mod_border, bool sym_res,
-   bool sparse_res) {
+void sLinsysRootAug::addBlTKiInvBrToRes(
+      AbstractMatrix& result, BorderLinsys& Bl, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool sym_res, bool sparse_res) {
    assert(!is_hierarchy_root);
 
    if (Bl.isEmpty() || (Br.isEmpty() && Br_mod_border.empty()))
@@ -1887,14 +1888,21 @@ void sLinsysRootAug::addBlTKiInvBrToRes(AbstractMatrix& result, BorderLinsys& Bl
       assert(m_buffer == m_result);
    }
 
+   if (PIPS_MPIgetRank() == 0)
+      print_progress_bar(0, n_chunks, 50);
+
    for (int i = 0; i < n_chunks; ++i) {
       const int begin_chunk = i * m_buffer;
       const int end_chunk = std::min(m_result, (i + 1) * m_buffer);
 
       assert(end_chunk - begin_chunk <= m_buffer);
-      addBlTKiInvBrToResBlockwise(result, Bl, Br, Br_mod_border, sym_res, sparse_res, *buffer_blocked_hierarchical,
-         begin_chunk, end_chunk);
+      addBlTKiInvBrToResBlockwise(result, Bl, Br, Br_mod_border, sym_res, sparse_res, *buffer_blocked_hierarchical, begin_chunk, end_chunk);
+
+      if (PIPS_MPIgetRank() == 0)
+         print_progress_bar(i + 1, n_chunks, 50);
    }
+   if (PIPS_MPIgetRank() == 0)
+      print_progress_bar(1, 1, 50);
 }
 
 //TODO: determine start and end of the two-links (exclusively on first and last process);
