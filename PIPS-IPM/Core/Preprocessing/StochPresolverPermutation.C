@@ -1,5 +1,7 @@
 #include "StochPresolverPermutation.h"
 
+// #define PIPS_DEBUG
+
 StochPresolverPermutation::StochPresolverPermutation(PresolveData& presolve_data, const DistributedProblem& origProb)
     : StochPresolverBase(presolve_data, origProb) {
 }
@@ -184,8 +186,9 @@ size_t StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, 
    auto row_rhs_gathered = PIPS_MPIallgather(row_rhs);
    auto row_nnz_gathered = PIPS_MPIallgather(row_nnz, my_nnz_beg, my_nnz_end);
 
-   if (my_rank == 0)
-      std::cout << "Gathered " << row_nnz_gathered.size() << " new " << system << " A0 rows.\n";
+   if (my_rank == 0) {
+      PIPSdebugMessage("Gathered %zu new %s A0 rows.\n", row_nnz_gathered.size(), to_string(system).c_str());
+   }
 
    /* Append the rows to A_0/D_0. */
    updatePointersForCurrentNode(-1, system);
@@ -226,8 +229,9 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
    int my_linking_beg, my_linking_end;
    const auto linking_to_local_gathered = PIPS_MPIallgather(linking_to_local, my_linking_beg, my_linking_end);
 
-   if (my_rank == 0)
-      printf("Moving %zu linking rows to local rows\n", n_moved);
+   if (my_rank == 0) {
+      PIPSdebugMessage("Moving %zu linking rows to local rows\n", n_moved);
+   }
 
    /* We will need BL0 when moving rows to local rows. */
    updatePointersForCurrentNode(-1, system);
@@ -238,8 +242,6 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
       ROW_INDEX old_row(system, -1, linking_to_local_gathered[i_row_gathered], true);
       ROW_INDEX new_row;
       int i_link_row = linking_to_local_gathered[i_row_gathered];
-
-      presolve_data.writeRowLocalToStreamDense(std::cout, old_row);
 
       if (my_linking_beg <= i_row_gathered && i_row_gathered < my_linking_end) {
          const int new_node = linking_to_local_node[i_row_gathered - my_linking_beg];
@@ -255,8 +257,6 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
          new_row = presolve_data.append_row(system, new_node, currBlmat->getMat() + row_ptr_bli.start, currBlmat->getJcolM() + row_ptr_bli.start,
                row_ptr_bli.end - row_ptr_bli.start, bl0_mat.getMat() + row_ptr_bl0.start, bl0_mat.getJcolM() + row_ptr_bl0.start,
                row_ptr_bl0.end - row_ptr_bl0.start, lhs, rhs);
-
-         presolve_data.writeRowLocalToStreamDense(std::cout, new_row);
       }
       else
          new_row = ROW_INDEX::EMPTY_ROW();

@@ -11,21 +11,21 @@
 // save diagnostic state
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsuggest-override"
-
 #include "mpi.h"
 // turn the warnings back on
 #pragma GCC diagnostic pop
 
-#include <iostream>
+#include "omp.h"
+
+#include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <iostream>
+#include <limits>
+#include <set>
+#include <sstream>
 #include <string>
 #include <vector>
-#include <set>
-#include <limits>
-
-#include "omp.h"
-#include <algorithm>
 
 //#define PIPS_DEBUG
 
@@ -46,10 +46,20 @@ static inline double relativeDiff(double val1, double val2) {
 }
 
 #ifdef PIPS_DEBUG
-#define PIPSdebugMessage                printf("[%s:%d] debug: ", __FILE__, __LINE__), printf
+#define PIPSdebugMessage printf("[%s:%d] debug: ", __FILE__, __LINE__), printf
 #else
-#define PIPSdebugMessage      while( 0 ) /*lint -e{530}*/ printf
+#define PIPSdebugMessage                                                                                                                             \
+   while (0) /*lint -e{530}*/                                                                                                                        \
+   printf
 #endif
+
+/** Given a type that has '<<' implemented, return the std::string that is being printed to a stream (useful for printing objects via printf). */
+template <typename T>
+std::string to_string(const T& value) {
+   std::ostringstream oss;
+   oss << value;
+   return oss.str();
+}
 
 #define assert_if_then_else(antecedent, consequent1, consequent2) assert((!(antecedent) || (consequent1)) && ((antecedent) || (consequent2)))
 #define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent))
