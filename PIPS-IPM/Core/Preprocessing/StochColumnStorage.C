@@ -91,20 +91,20 @@ void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_ro
       if (node == -1)
          B0_eq->append_empty_columns(n_rows);
       else {
-         SparseMatrix& Ai = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::A_MAT);
-         SparseMatrix& Bi = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::BL_MAT);
-         Ai.append_empty_columns(n_rows);
-         Bi.append_empty_columns(n_rows);
+         SparseMatrix& Ai_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::BL_MAT);
+         SparseMatrix& Bi_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::B_MAT);
+         Ai_storage.append_empty_columns(n_rows);
+         Bi_storage.append_empty_columns(n_rows);
       }
    }
    else {
       if (node == -1)
          B0_ineq->append_empty_columns(n_rows);
       {
-         SparseMatrix& Ci = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::A_MAT);
-         SparseMatrix& Di = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::BL_MAT);
-         Ci.append_empty_columns(n_rows);
-         Di.append_empty_columns(n_rows);
+         SparseMatrix& Ci_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::BL_MAT);
+         SparseMatrix& Di_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::B_MAT);
+         Ci_storage.append_empty_columns(n_rows);
+         Di_storage.append_empty_columns(n_rows);
       }
    }
 }

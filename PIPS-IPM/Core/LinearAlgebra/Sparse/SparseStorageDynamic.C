@@ -837,7 +837,7 @@ void SparseStorageDynamic::rebuildSpareStructure(int guaranteed_spare) {
       const int start = rowptr[i].start;
       const int end = rowptr[i].end;
       const int range = end - start;
-      const int spare_range = static_cast<int>(range * spareRatio) + guaranteed_spare;
+      const int spare_range = (i == m) ? 0 : static_cast<int>(range * spareRatio) + guaranteed_spare;
 
       assert(offset + range + spare_range < len);
 
