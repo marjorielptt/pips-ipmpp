@@ -3004,77 +3004,77 @@ bool StochPostsolver::allVariablesSet(const DistributedVariables& vars) const {
    }
 
    /* s */
-   if (!vars.slacks->isnan()) {
+   if (vars.slacks->isnan()) {
       if (my_rank == 0)
          std::cout << "s not all set" << "\n";
       all_set = false;
    }
 
    /* y */
-   if (!vars.equality_duals->isnan()) {
+   if (vars.equality_duals->isnan()) {
       if (my_rank == 0)
          std::cout << "y not all set" << "\n";
       all_set = false;
    }
 
    /* z */
-   if (!vars.inequality_duals->isnan()) {
+   if (vars.inequality_duals->isnan()) {
       if (my_rank == 0)
          std::cout << "z not all set" << "\n";
       all_set = false;
    }
 
    /* v */
-   if (!vars.primal_lower_bound_gap->isnan()) {
+   if (vars.primal_lower_bound_gap->isnan()) {
       if (my_rank == 0)
          std::cout << "v not all set" << "\n";
       all_set = false;
    }
 
    /* gamma */
-   if (!vars.primal_lower_bound_gap_dual->isnan()) {
+   if (vars.primal_lower_bound_gap_dual->isnan()) {
       if (my_rank == 0)
          std::cout << "gamma not all set" << "\n";
       all_set = false;
    }
 
    /* w */
-   if (!vars.primal_upper_bound_gap->isnan()) {
+   if (vars.primal_upper_bound_gap->isnan()) {
       if (my_rank == 0)
          std::cout << "w not all set" << "\n";
       all_set = false;
    }
 
    /* phi */
-   if (!vars.primal_upper_bound_gap_dual->isnan()) {
+   if (vars.primal_upper_bound_gap_dual->isnan()) {
       if (my_rank == 0)
          std::cout << "phi not all set" << "\n";
       all_set = false;
    }
 
    /* t */
-   if (!vars.slack_lower_bound_gap->isnan()) {
+   if (vars.slack_lower_bound_gap->isnan()) {
       if (my_rank == 0)
          std::cout << "t not all set" << "\n";
       all_set = false;
    }
 
    /* lambda */
-   if (!vars.primal_upper_bound_gap_dual->isnan()) {
+   if (vars.primal_upper_bound_gap_dual->isnan()) {
       if (my_rank == 0)
          std::cout << "phi not all set" << "\n";
       all_set = false;
    }
 
    /* u */
-   if (!vars.slack_upper_bound_gap->isnan()) {
+   if (vars.slack_upper_bound_gap->isnan()) {
       if (my_rank == 0)
          std::cout << "u not all set" << "\n";
       all_set = false;
    }
 
    /* pi */
-   if (!vars.slack_upper_bound_gap_dual->isnan()) {
+   if (vars.slack_upper_bound_gap_dual->isnan()) {
       if (my_rank == 0)
          std::cout << "pi not all set" << "\n";
       all_set = false;
