@@ -14,6 +14,12 @@
 #include <stdexcept>
 #include <iostream>
 
+enum padding_type {
+   PADDING_REMOVED = -1,
+   PADDING_UNTOUCHED = 1,
+   PADDING_APPENDED = 2
+};
+
 StochPostsolver::StochPostsolver(const DistributedProblem& original_problem) : Postsolver(original_problem),
    postsolve_tol(pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE")),
    INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
@@ -77,9 +83,9 @@ StochPostsolver::StochPostsolver(const DistributedProblem& original_problem) : P
    u_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data() + 3 * n_linking_C,
       n_linking_C, true);
 
-   padding_origcol->setToConstant(1);
-   padding_origrow_equality->setToConstant(1);
-   padding_origrow_inequality->setToConstant(1);
+   padding_origcol->setToConstant(PADDING_UNTOUCHED);
+   padding_origrow_equality->setToConstant(PADDING_UNTOUCHED);
+   padding_origrow_inequality->setToConstant(PADDING_UNTOUCHED);
 
    eq_row_marked_modified->setToConstant(1);
    ineq_row_marked_modified->setToConstant(1);
@@ -636,36 +642,36 @@ void StochPostsolver::finishNotify() {
 
 bool StochPostsolver::was_removed(const COL_INDEX& col) const {
    assert(!col.is_empty());
-   return getSimpleVecFromColStochVec(*padding_origcol, col) == -1;
+   return getSimpleVecFromColStochVec(*padding_origcol, col) == PADDING_REMOVED;
 }
 
 void StochPostsolver::markColumnRemoved(const COL_INDEX& col) {
    assert(!col.is_empty());
    assert(!was_removed(col));
-   getSimpleVecFromColStochVec(*padding_origcol, col) = -1;
+   getSimpleVecFromColStochVec(*padding_origcol, col) = PADDING_REMOVED;
 }
 
 void StochPostsolver::markColumnAdded(const COL_INDEX& col) {
    assert(!col.is_empty());
    assert(was_removed(col));
-   getSimpleVecFromColStochVec(*padding_origcol, col) = 1;
+   getSimpleVecFromColStochVec(*padding_origcol, col) = PADDING_UNTOUCHED;
 }
 
 bool StochPostsolver::was_removed(const ROW_INDEX& row) const {
    assert(!row.is_empty());
    if (row.is_equality())
-      return getSimpleVecFromRowStochVec(*padding_origrow_equality, row) == -1;
+      return getSimpleVecFromRowStochVec(*padding_origrow_equality, row) == PADDING_REMOVED;
    else
-      return getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) == -1;
+      return getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) == PADDING_REMOVED;
 }
 
 void StochPostsolver::markRowRemoved(const ROW_INDEX& row) {
    assert(!row.is_empty());
    assert(!was_removed(row));
    if (row.is_equality())
-      getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = -1;
+      getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = PADDING_REMOVED;
    else
-      getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) = -1;
+      getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) = PADDING_REMOVED;
 }
 
 // todo use somehow?
@@ -673,9 +679,9 @@ void StochPostsolver::markRowAdded(const ROW_INDEX& row) {
    assert(!row.is_empty());
    assert(was_removed(row));
    if (row.is_equality())
-      getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = 1;
+      getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = PADDING_UNTOUCHED;
    else
-      getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) = 1;
+      getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) = PADDING_UNTOUCHED;
 }
 
 void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
@@ -684,13 +690,13 @@ void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
    /* Set the correct padding for this row and extend all affected vectors and the column storage. */
    if (row.is_equality())
    {
-      padding_origrow_equality->append_to_back(-1, false, 1, 2);
+      padding_origrow_equality->append_to_back(-1, false, 1, PADDING_APPENDED);
       eq_row_marked_modified->append_to_back(-1, false, 1, 1);
       eq_row_stored_last_at->append_to_back(-1, false, 1, -1);
    }
    else
    {
-      padding_origrow_inequality->append_to_back(-1, false, 1, 2);
+      padding_origrow_inequality->append_to_back(-1, false, 1, PADDING_APPENDED);
       ineq_row_marked_modified->append_to_back(-1, false, 1, 1);
       ineq_row_stored_last_at->append_to_back(-1, false, 1, -1);
    }
@@ -1679,9 +1685,9 @@ bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables&
 
    /* reintroduce row on all processes */
    if (row.is_equality())
-      getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = 1;
+      getSimpleVecFromRowStochVec(*padding_origrow_equality, row) = PADDING_UNTOUCHED;
    else
-      getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) = 1;
+      getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) = PADDING_UNTOUCHED;
 
    const double dual_value_row = obj_coeff / col_coeff;
 
@@ -1722,7 +1728,7 @@ bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables&
          *original_vars.primals, col);
 
       /* mark column as set */
-      getSimpleVecFromColStochVec(*padding_origcol, col) = 1;
+      getSimpleVecFromColStochVec(*padding_origcol, col) = PADDING_UNTOUCHED;
 
       /* recover primal value */
       x_val = (rhs - value_row) / col_coeff;
@@ -3251,7 +3257,7 @@ void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z,
       assert(x->length() == x_padding->length());
 
       for (int i = 0; i < x_padding->length(); ++i) {
-         if ((*x_padding)[i] != -1)
+         if ((*x_padding)[i] != PADDING_UNTOUCHED)
             continue;
          else {
             assert(z_pos < z->length());
@@ -3265,7 +3271,7 @@ void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z,
       assert(y1->length() == y1_padding->length());
 
       for (int i = 0; i < y1_padding->length(); ++i) {
-         if ((*y1_padding)[i] != -1)
+         if ((*y1_padding)[i] != PADDING_UNTOUCHED)
             continue;
          else {
             assert(z_pos < z->length());
@@ -3279,7 +3285,7 @@ void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z,
       assert(y2->length() == y2_padding->length());
 
       for (int i = 0; i < y2_padding->length(); ++i) {
-         if ((*y2_padding)[i] != -1)
+         if ((*y2_padding)[i] != PADDING_UNTOUCHED)
             continue;
          else {
             assert(z_pos < z->length());
