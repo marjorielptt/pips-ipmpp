@@ -239,6 +239,8 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
       ROW_INDEX new_row;
       int i_link_row = linking_to_local_gathered[i_row_gathered];
 
+      presolve_data.writeRowLocalToStreamDense(std::cout, old_row);
+
       if (my_linking_beg <= i_row_gathered && i_row_gathered < my_linking_end) {
          const int new_node = linking_to_local_node[i_row_gathered - my_linking_beg];
          updatePointersForCurrentNode(new_node, system);
@@ -246,13 +248,15 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
          const auto row_ptr_bli = currBlmat->getRowPtr(i_link_row);
          const auto row_ptr_bl0 = bl0_mat.getRowPtr(i_link_row);
 
-         const double lhs = (system == SystemType::EQUALITY_SYSTEM) ? (*currEqRhsLink)[i_link_row] : (*currIneqLhs)[i_link_row];
-         const double rhs = (system == SystemType::EQUALITY_SYSTEM) ? (*currEqRhsLink)[i_link_row] : (*currIneqRhs)[i_link_row];
+         const double lhs = (system == SystemType::EQUALITY_SYSTEM) ? (*currEqRhsLink)[i_link_row] : (*currIneqLhsLink)[i_link_row];
+         const double rhs = (system == SystemType::EQUALITY_SYSTEM) ? (*currEqRhsLink)[i_link_row] : (*currIneqRhsLink)[i_link_row];
 
          /* Our row, append it to the local B_MAT. */
          new_row = presolve_data.append_row(system, new_node, currBlmat->getMat() + row_ptr_bli.start, currBlmat->getJcolM() + row_ptr_bli.start,
                row_ptr_bli.end - row_ptr_bli.start, bl0_mat.getMat() + row_ptr_bl0.start, bl0_mat.getJcolM() + row_ptr_bl0.start,
                row_ptr_bl0.end - row_ptr_bl0.start, lhs, rhs);
+
+         presolve_data.writeRowLocalToStreamDense(std::cout, new_row);
       }
       else
          new_row = ROW_INDEX::EMPTY_ROW();

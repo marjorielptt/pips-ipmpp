@@ -222,6 +222,12 @@ private:
    bool postsolveParallelRowsBoundsTightened(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
+
+   /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
+    * and the values are communicated first. */
+   void copySourceToTarget(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync);
+   /** Removes a row from all data structures. */
+   void deleteRow(DistributedVariables& vars, const ROW_INDEX& row);
    bool postsolveMovedRow(DistributedVariables& original_vars, int reduction_idx);
 
    bool syncLinkingVarChanges(DistributedVariables& original_vars);

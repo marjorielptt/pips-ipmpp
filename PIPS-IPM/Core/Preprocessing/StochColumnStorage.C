@@ -4,7 +4,7 @@
  *  Created on: 12.12.2019
  *      Author: Nils-Christian Kempke
  *
- *
+ * The column storage stores columns as rows. We use a distributed matrix like
  *
  *  stored_cols_eq/ineq:
  *      | 0   |
@@ -19,6 +19,7 @@
  *  b0_block_linking_cols_eq/ineq
  *      | B0  |
  *
+ * to do this.
  *
  */
 // todo improve description
@@ -84,18 +85,27 @@ void StochColumnStorage::createStorageMatrix(SystemType system_type, const Distr
    }
 }
 
-void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_rows)
-{
-   assert(node == -1);
-
+void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_rows) {
    /* As we store the columns transposed, append columns instead of rows. */
-   if (system == SystemType::EQUALITY_SYSTEM)
-   {
-      B0_eq->append_empty_columns(n_rows);
+   if (system == SystemType::EQUALITY_SYSTEM) {
+      if (node == -1)
+         B0_eq->append_empty_columns(n_rows);
+      else {
+         SparseMatrix& Ai = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::A_MAT);
+         SparseMatrix& Bi = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::BL_MAT);
+         Ai.append_empty_columns(n_rows);
+         Bi.append_empty_columns(n_rows);
+      }
    }
-   else
-   {
-      B0_ineq->append_empty_columns(n_rows);
+   else {
+      if (node == -1)
+         B0_ineq->append_empty_columns(n_rows);
+      {
+         SparseMatrix& Ci = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::A_MAT);
+         SparseMatrix& Di = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::BL_MAT);
+         Ci.append_empty_columns(n_rows);
+         Di.append_empty_columns(n_rows);
+      }
    }
 }
 

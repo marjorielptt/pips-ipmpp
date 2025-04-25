@@ -14,6 +14,8 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by2/test_hier_4blocks_2by2 5 14.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by3/test_hier_4blocks_2by3 5 20.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_8blocks_2by3/test_hier_8blocks_2by3 9 32.0
+### Tests permutation presolver
+/PIPS-IPM/Test/Instances/GAMSsmall/test_move_emptyBDrows/test_move_emptyBDrows 4 -12.0
 ### Tests nearly parallel rows
 /PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_ineq_all_with_singletons/test_nearly_parallel_eq_ineq_all_with_singletons 4 17.9
 /PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_ineq/test_nearly_parallel_eq_ineq 4 -21.6

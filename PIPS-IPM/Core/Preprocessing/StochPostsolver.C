@@ -259,7 +259,7 @@ void StochPostsolver::putLinkingRowEqSyncEvent() {
 /** Notify postsolver, that a row was moved. There are 3 cases:
  *  - source == EMPTY && target != EMPTY: a local row was moved to the B/D_0 block from another MPI process.
  *  - source != EMPTY && target != EMPTY: a linking row was moved to either the B/D_0 block on all processes or to a local [A/C_i B/D_i] block.
- *  - source != EMPTY && target == EMPTY: a lining row was moved to a local row on another MPI process.
+ *  - source != EMPTY && target == EMPTY: a linking row was moved to a local row on another MPI process.
  */
 void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target)
 {
@@ -685,23 +685,24 @@ void StochPostsolver::markRowAdded(const ROW_INDEX& row) {
 }
 
 void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
-   assert(row.node() == -1);
+   int node = row.node();
+   assert(row.is_linking_row() == false);
 
    /* Set the correct padding for this row and extend all affected vectors and the column storage. */
    if (row.is_equality())
    {
-      padding_origrow_equality->append_to_back(-1, false, 1, PADDING_APPENDED);
-      eq_row_marked_modified->append_to_back(-1, false, 1, 1);
-      eq_row_stored_last_at->append_to_back(-1, false, 1, -1);
+      padding_origrow_equality->append_to_back(node, false, 1, PADDING_APPENDED);
+      eq_row_marked_modified->append_to_back(node, false, 1, 1);
+      eq_row_stored_last_at->append_to_back(node, false, 1, -1);
    }
    else
    {
-      padding_origrow_inequality->append_to_back(-1, false, 1, PADDING_APPENDED);
-      ineq_row_marked_modified->append_to_back(-1, false, 1, 1);
-      ineq_row_stored_last_at->append_to_back(-1, false, 1, -1);
+      padding_origrow_inequality->append_to_back(node, false, 1, PADDING_APPENDED);
+      ineq_row_marked_modified->append_to_back(node, false, 1, 1);
+      ineq_row_stored_last_at->append_to_back(node, false, 1, -1);
    }
 
-   col_storage.append_empty_rows(row.system_type(), -1, 1);
+   col_storage.append_empty_rows(row.system_type(), node, 1);
 }
 
 // todo : usage and check of padding origrow - can already be done - even without any dual postsolve stuff
@@ -1379,6 +1380,83 @@ StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVariable
    return true;
 }
 
+/** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process and
+ * the values are communicated first. */
+void StochPostsolver::copySourceToTarget(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync) {
+   assert_if_then(sync, PIPS_MPIgetSum(int(!source.is_empty())) == 1);
+
+   if (target.is_equality()) {
+
+      double source_dual = source.is_empty() ? 0.0 : getSimpleVecFromRowStochVec(*vars.equality_duals, source);
+
+      if (sync)
+         PIPS_MPIgetSumInPlace(source_dual);
+
+      getSimpleVecFromRowStochVec(*vars.equality_duals, target) = source_dual;
+   }
+   else {
+      double source_dual = source.is_empty() ? 0.0 : getSimpleVecFromRowStochVec(*vars.inequality_duals, source);
+      double source_slack = source.is_empty() ? 0.0 : getSimpleVecFromRowStochVec(*vars.slacks, source);
+      double source_slack_lower_bound_gap = source.is_empty() ? 0.0 : getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, source);
+      double source_slack_upper_bound_gap = source.is_empty() ? 0.0 : getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, source);
+      double source_slack_lower_bound_gap_dual =
+            source.is_empty() ? 0.0 : getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, source);
+      double source_slack_upper_bound_gap_dual =
+            source.is_empty() ? 0.0 : getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, source);
+
+      if (sync) {
+         PIPS_MPIgetSumInPlace(source_dual);
+         PIPS_MPIgetSumInPlace(source_slack);
+         PIPS_MPIgetSumInPlace(source_slack_lower_bound_gap);
+         PIPS_MPIgetSumInPlace(source_slack_upper_bound_gap);
+         PIPS_MPIgetSumInPlace(source_slack_lower_bound_gap_dual);
+         PIPS_MPIgetSumInPlace(source_slack_upper_bound_gap_dual);
+      }
+
+      getSimpleVecFromRowStochVec(*vars.inequality_duals, target) = source_dual;
+
+      getSimpleVecFromRowStochVec(*vars.slacks, target) = source_slack;
+      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, target) = source_slack_lower_bound_gap;
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, target) = source_slack_upper_bound_gap;
+
+      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, target) = source_slack_lower_bound_gap_dual;
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, target) = source_slack_upper_bound_gap_dual;
+   }
+}
+
+/** Removes a row from all data structures. */
+void StochPostsolver::deleteRow(DistributedVariables& vars, const ROW_INDEX& row) {
+   /* Remove the appended row. The appended vector should be the last entry of the current original vector. */
+   if (row.is_equality()) {
+      assert(row.index() == getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), false).length() - 1);
+
+      getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), false).remove_from_back(1);
+   }
+   else {
+      assert(row.index() == getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), false).length() - 1);
+
+      /* Remove the appended row. */
+      getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slacks, row.node(), false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row.node(), false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, row.node(), false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row.node(), false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row.node(), false).remove_from_back(1);
+   }
+
+   col_storage.append_empty_rows(row.system_type(), row.node(), -1);
+}
+
+/** Postsolve a moved row. There are 3 cases:
+ *  - source == EMPTY && target != EMPTY: a local row was moved to the B/D_0 block from another MPI process.
+ *  - source != EMPTY && target != EMPTY: a linking row was moved to either the B/D_0 block on all processes or to a local [A/C_i B/D_i] block.
+ *  - source != EMPTY && target == EMPTY: a linking row was moved to a local row on another MPI process.
+ *
+ * In the first case, we need not to do anything, just remove the target row. The process that moved the row from its local rows will be in case two
+ * and add the row to its local rows. In the second case, we need to move the row. However, if target is local, source should be a linking row. Since
+ * a linking row became a local row, we need to communicate our local values with the other processes. In the third case, we need to communicate with
+ * the process that moved the row to its local rows.
+ */
 bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == ROW_MOVED);
 
@@ -1399,55 +1477,57 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
    /* If source is not empty, simply copy all values from target to source. */
    const ROW_INDEX source = row_indices.at(first_index);
    const ROW_INDEX target = row_indices.at(first_index + 1);
+   bool sync_row_moving = false;
 
-   assert(target.node() == -1);
-   assert(!was_removed(target));
+   /* Case 1. */
+   if (source.is_empty() && !target.is_empty()) {
+      /* This MPI call should match the assert_if call in Case 2, 'target.node() == -1'. */
+      assert(PIPS_MPIisValueEqual(target.index()));
+   }
+   /* Case 2. */
+   else if (!source.is_empty() && !target.is_empty())
+   {
+      assert(!target.is_linking_row());
 
-   /* Not our row. */
-   if (!source.is_empty()) {
+      if (target.node() == -1)
+      {
+         /* If source is not a linking row, match the MPI call in Case 1. Else, each process should have moved the same source. */
+         assert_if_then_else(!source.is_linking_row(), PIPS_MPIisValueEqual(target.index()), PIPS_MPIisValueEqual(source.index()));
+         sync_row_moving = false;
+      } else
+      {
+         /* Communicate the values to all other processes. The others should be in Case 3. */
+         assert(source.is_linking_row());
+         assert(PIPS_MPIisValueEqual(source.index()));
+         sync_row_moving = true;
+      }
+   }
+   /* Case 3. */
+   else
+   {
+      assert(!source.is_empty() && target.is_empty());
+      assert(source.is_linking_row());
+      /* Match the MPI call in Case 2, else. */
+      assert(PIPS_MPIisValueEqual(source.index()));
+      sync_row_moving = true;
+   }
+
+   if (!source.is_empty())
+   {
+      /* Move the row back and mark it added. Not that copySourceToTarget switches target and source. */
       assert(was_removed(source));
-      assert(source.system_type() == target.system_type());
-
-      if (source.is_equality()) {
-         getSimpleVecFromRowStochVec(*original_vars.equality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.equality_duals, target);
-      }
-      else {
-         getSimpleVecFromRowStochVec(*original_vars.inequality_duals, source) = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, target);
-
-         getSimpleVecFromRowStochVec(*original_vars.slacks, source) = getSimpleVecFromRowStochVec(*original_vars.slacks, target);
-         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, source) =
-               getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, target);
-         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, source) =
-               getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, target);
-
-         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, source) =
-               getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, target);
-         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, source) =
-               getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, target);
-      }
-
+      copySourceToTarget(original_vars, target, source, sync_row_moving);
       markRowAdded(source);
    }
 
-   /* Remove the appended row. The appended vector should be the last entry of the current original vector. We are going to delete this entry after copying it. */
-   if (target.is_equality()) {
-      assert(target.index() == getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).length() - 1);
-
-      getSimpleVecFromRowStochVec(*original_vars.equality_duals, -1, false).remove_from_back(1);
-   }
-   else {
-      assert(target.index() == getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).length() - 1);
-
-      /* Remove the appended row. */
-      getSimpleVecFromRowStochVec(*original_vars.inequality_duals, -1, false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*original_vars.slacks, -1, false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, -1, false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, -1, false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, -1, false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, -1, false).remove_from_back(1);
+   if (!target.is_empty())
+   {
+      /* Delete the old row and mark it removed. */
+      assert(!was_removed(target));
+      deleteRow(original_vars, target);
+      markRowRemoved(target);
    }
 
-   markRowRemoved(target);
    return true;
 }
 
