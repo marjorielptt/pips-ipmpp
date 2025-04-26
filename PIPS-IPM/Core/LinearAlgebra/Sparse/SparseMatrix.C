@@ -855,25 +855,15 @@ void SparseMatrix::append_matrix_rows(const SparseMatrix& other) {
    mStorageDynamic->append_matrix_rows(other.getStorageDynamic());
 }
 
-// TODO: this currently invalidates the transposed.
 void SparseMatrix::append_empty_rows(int n_rows) {
-   // assert(!hasTransposed());
-   // TODO: deal with transposed.
+   assert(hasDynamicStorage());
 
-   if (hasDynamicStorage()) {
-      for (int i_row = 0; i_row < n_rows; ++i_row)
-         mStorageDynamic->append_row(nullptr, nullptr, 0);
-   } else {
-      const int old_m = mStorage->m;
+   for (int i_row = 0; i_row < n_rows; ++i_row)
+      mStorageDynamic->append_row(nullptr, nullptr, 0);
 
-      // TODO : move to storage + split into add rows add cols
-      mStorage->m += n_rows;
-
-      int* new_krowM = new int[mStorage->m + 1];
-      std::copy(mStorage->krowM, mStorage->krowM + old_m + 1, new_krowM);
-      std::fill(new_krowM + old_m, new_krowM + mStorage->m + 1, mStorage->krowM[old_m]);
-      std::swap(new_krowM, mStorage->krowM);
-      delete[] new_krowM;
+   if (m_Mt != nullptr) {
+      assert(m_Mt->m_Mt == nullptr);
+      m_Mt->append_empty_columns(n_rows);
    }
 }
 

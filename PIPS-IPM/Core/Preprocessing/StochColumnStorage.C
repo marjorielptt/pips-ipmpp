@@ -85,6 +85,7 @@ void StochColumnStorage::createStorageMatrix(SystemType system_type, const Distr
    }
 }
 
+/** Appends n empty rows to the back of a certain node. Only [B/D0] and [A/Ci B/Di] supported for now. */
 void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_rows) {
    /* As we store the columns transposed, append columns instead of rows. */
    if (system == SystemType::EQUALITY_SYSTEM) {
