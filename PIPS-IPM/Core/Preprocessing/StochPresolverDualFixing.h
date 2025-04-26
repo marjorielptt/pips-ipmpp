@@ -1,8 +1,10 @@
-/*
- * StochPresolverDualFixing.h
+/** Dual fixing presolver.
  *
- *  Created on: 02.05.2018
- *      Author: bzfkempk
+ * Given a column x_i with positive objective and no down-locks, e.g., the column only only appears in inequality rows like
+ *   x_i <= a'y
+ * and in no equality rows, we can fix x_i to its lower bound l_i. If l_i == INF_NEG, the problem is unbounded. Similarly, a column with negative objective and no up-locks can be fixed to its upper bound.
+ *
+ * A column with zero objective can still be set to its lower/upper bound. It cannot render the problem unbounded.
  */
 
 #ifndef PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERDUALFIXING_H_
