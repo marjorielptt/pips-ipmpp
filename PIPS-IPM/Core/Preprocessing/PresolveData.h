@@ -253,8 +253,9 @@ public:
    [[nodiscard]] bool nodeIsDummy(int node) const;
    [[nodiscard]] bool hasLinking(SystemType system_type) const;
 
-   /* compute and update activities */
+   /** Computes the activity of a single row. */
    void compute_row_activity(const ROW_INDEX& row);
+   /** Computes the activities of all rows. */
    void recomputeActivities() { recomputeActivities(false); }
 
    bool varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const ROW_INDEX& row);

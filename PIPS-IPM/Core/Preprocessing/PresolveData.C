@@ -226,6 +226,7 @@ bool PresolveData::was_removed(const ROW_INDEX& row) const {
       return false;
 }
 
+/** Computes the activities of all rows. */
 void PresolveData::recomputeActivities(bool linking_only) {
    recomputeActivities(linking_only, *actmax_eq_part, *actmin_eq_part, *actmax_eq_ubndd, *actmin_eq_ubndd, *actmax_ineq_part, *actmin_ineq_part,
          *actmax_ineq_ubndd, *actmin_ineq_ubndd);
@@ -243,6 +244,7 @@ void PresolveData::recomputeActivities(bool linking_only) {
    outdated_activities = false;
 }
 
+/** Computes the activity of a single row. */
 void PresolveData::compute_row_activity(const ROW_INDEX& row)
 {
    const auto& matrix = getSystemMatrix(row.system_type());
