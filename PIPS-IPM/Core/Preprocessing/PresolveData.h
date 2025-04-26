@@ -18,6 +18,9 @@
 #include <queue>
 #include <memory>
 
+enum class BoundChangeType { UPPER = 0, LOWER = 1 };
+std::ostream& operator<<(std::ostream& out, const BoundChangeType& system);
+
 class PresolveData {
 private:
    DistributedProblem* presProb;
@@ -99,8 +102,8 @@ private:
    const int nChildren;
 
    /* should we track a row/column through the presolving process - set in StochOptions */
-   const bool track_row;
-   const bool track_col;
+   bool track_row;
+   bool track_col;
 
    const ROW_INDEX tracked_row;
    const COL_INDEX tracked_col;
@@ -180,8 +183,11 @@ public :
    [[nodiscard]] bool presolve_dataInSync() const;
 
    /// synchronizing the problem over all mpi processes if necessary
-   // TODO : add a allreduceEverything method that simply calls all the others
+   /** Communicate linking variable bounds to all other processes. This method assumes that a linking variable bound change was a primal reduction,
+    * e.g., the linking variable bounds got tighter. If linking variable bound is lifted, this is done by all processes at the same time in
+    * update_bound. */
    void allreduceLinkingVarBounds();
+   /** Allreduce changes in the activities of linking rows and update the respective linking row activities. */
    void allreduceAndApplyLinkingRowActivities();
    void allreduceAndApplyNnzChanges();
    void allreduceAndApplyBoundChanges();
@@ -217,7 +223,7 @@ public :
    void removeRedundantSide(const ROW_INDEX& row, bool is_upper_side);
 
    void startSingletonColumnPresolve();
-   void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff);
+   void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, bool& is_infeasible);
    void removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& row, const COL_INDEX& col);
    void removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_INDEX& row, const COL_INDEX& col);
 
@@ -247,7 +253,19 @@ private:
    [[nodiscard]] bool iTrackRow() const;
 
    void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
-   bool updateColBounds(const COL_INDEX& col, double xlow, double xupp);
+
+   /** Update the bound of a column. If this is a primal bound reduction, then the bound can only be decreased. For dual reductions, bounds can also
+    * increase. Dual reductions on linking variables are assumed to be done by each process simultaneously. Primal reductions lead to outdated linking
+    * variable bounds an need to be synchronized in allreduceLinkingVarBounds.
+    *
+    * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible. The output parameters updated and
+    * is_infeasible will never be set to false. This ensures that calls like update_bound(..LOWER..) update_bound(..UPPER..) return
+    * updated/is_infeasible for both bound changes.
+    *
+    * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
+    */
+   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool is_primal_reduction, bool& updated,
+         bool& is_infeasible);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
@@ -255,14 +273,6 @@ private:
 
    void setRowLowerBound(const ROW_INDEX& row, double lhs) {
       row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS);
-   }
-
-   bool updateColLowerBound(const COL_INDEX& col, double xlow) {
-      return updateColBounds(col, xlow, INF_POS);
-   }
-
-   bool updateColUpperBound(const COL_INDEX& col, double xupp) {
-      return updateColBounds(col, INF_NEG, xupp);
    }
 
    void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
@@ -283,21 +293,24 @@ private:
    void setUndefinedVarboundsTo(double value);
    void setUndefinedRowboundsTo(double value);
 
-   static void addActivityOfBlock(const SparseStorageDynamic& matrix, DenseVector<double>& min_partact, DenseVector<int>& unbounded_min,
+   void addActivityOfBlock(const SparseStorageDynamic& matrix, DenseVector<double>& min_partact, DenseVector<int>& unbounded_min,
          DenseVector<double>& max_partact, DenseVector<int>& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
-         const DenseVector<double>& xupp, const DenseVector<double>& ixupp) ;
+         const DenseVector<double>& xupp, const DenseVector<double>& ixupp) const;
 
    long resetOriginallyFreeVarsBounds(const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig, int node);
 
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
    /// methods for modifying the problem
    void adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
-   /// set bounds if new bound is better than old bound
-   void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
 
-   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old);
-
-   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double bound, double old_bound, bool upper);
+   /** Goes through given column and adjusts row activities.
+    *
+    *  If the variable previously was unbounded in the BoundChangeType direction unbounded_counters get adjusted and the row activity is computed if
+    * the new unbounded counters are <= 1. If the variables becomes unbounded, the row activity might be set to INF_POS/INF_NEG if the new unbounded
+    * counters are >= 2. If the variables bound changes are finite, then the row activities get adjusted by a_ij * (old_ubx - ubx)
+    */
+   void updateRowActivities(const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type);
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double bound, double old_bound, BoundChangeType type);
 
    /* computes all row activities and number of unbounded variables per row
     * If there is more than one unbounded variable in the min/max activity of a row
@@ -337,7 +350,14 @@ private:
    /** Return the SparseMatrix defined by the intersection of row and col. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
-   void checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, double xupp_new) const;
+   /** Return whether a bound change is infeasible. */
+   void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
+   void checkBoundsInfeasible(const COL_INDEX& col, double xlow, double xupp, bool& is_infeasible) const {
+      if (xlow != INF_NEG)
+         checkBoundInfeasible(col, xlow, BoundChangeType::LOWER, is_infeasible);
+      if (xupp != INF_POS)
+         checkBoundInfeasible(col, xupp, BoundChangeType::UPPER, is_infeasible);
+   };
 
    void transform_inequalities_into_equalities(int node);
    void transform_inequalities_into_equalities(int node, bool linking);
