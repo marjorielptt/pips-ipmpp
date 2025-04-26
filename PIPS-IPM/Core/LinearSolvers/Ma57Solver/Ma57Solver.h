@@ -58,7 +58,7 @@ protected:
    const int max_tries = 4;
    const int n_iterative_refinement = 2;
 
-   bool print{true};
+   bool print{false};
 
    /** the Threshold Pivoting parameter may need to be increased during
     * the algorithm if poor precision is obtained from the linear
