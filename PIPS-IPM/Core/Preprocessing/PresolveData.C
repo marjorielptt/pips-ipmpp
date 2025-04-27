@@ -89,23 +89,23 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
    nnzs_row_A_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data() + n_linking_vars, n_linking_A);
    nnzs_row_C_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data() + n_linking_vars + n_linking_A, n_linking_C);
 
-   const int lenght_array_act_chgs = n_linking_A * 2 + n_linking_C * 2;
-   array_act_chgs.resize(lenght_array_act_chgs, 0.0);
+   const int length_array_act_chgs = n_linking_A * 2 + n_linking_C * 2;
+   array_act_chgs.resize(length_array_act_chgs, 0.0);
 
    actmax_eq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data(), n_linking_A);
    actmin_eq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + n_linking_A, n_linking_A);
    actmax_ineq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + 2 * n_linking_A, n_linking_C);
    actmin_ineq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + 2 * n_linking_A + n_linking_C, n_linking_C);
 
-   array_act_unbounded_chgs.resize(lenght_array_act_chgs, 0);
+   array_act_unbounded_chgs.resize(length_array_act_chgs, 0);
 
    actmax_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data(), n_linking_A);
    actmin_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + n_linking_A, n_linking_A);
    actmax_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + 2 * n_linking_A, n_linking_C);
    actmin_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + 2 * n_linking_A + n_linking_C, n_linking_C);
 
-   const int lenght_array_bound_chgs = n_linking_A + n_linking_C;
-   array_bound_chgs.resize(lenght_array_bound_chgs, 0.0);
+   const int length_array_bound_chgs = n_linking_A + n_linking_C;
+   array_bound_chgs.resize(length_array_bound_chgs, 0.0);
 
    bound_chgs_A = std::make_unique<DenseVector<double>>(array_bound_chgs.data(), n_linking_A);
    bound_chgs_C = std::make_unique<DenseVector<double>>(array_bound_chgs.data() + n_linking_A, n_linking_C);

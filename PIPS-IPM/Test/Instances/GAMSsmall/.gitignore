@@ -1,7 +1,6 @@
 # Ignore everything
 /*
 
-# Un-ignore all .txt files in 'folder' and its subfolders
-!/**/*.gdx
+# Un-ignore all .gms/.sh files in this folder.
 !*.gms
 !*.sh
