@@ -166,8 +166,8 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
 auto CustomTestName = [](const ::testing::TestParamInfo<Instance>& info) {
    // Sanitize the name (no special characters, spaces, etc.)
    std::string name = info.param.name;
-   std::replace(name.begin(), name.end(), '/', '_'); // Replace slashes, etc.
-   std::replace(name.begin(), name.end(), '-', '_'); // Replace slashes, etc.
+   std::replace(name.begin(), name.end(), '/', '_'); // Replace slashes.
+   std::replace(name.begin(), name.end(), '-', '_'); // Replace dashes.
    return name;
 };
 
