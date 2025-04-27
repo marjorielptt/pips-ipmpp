@@ -159,9 +159,7 @@ public:
     *  - For Bi/BL_i i=1..N, node_ = i, so use col_node = node_.
     *  - For B0 and BL_0, the column is a linking column and node_ = -1, so use col_node = node_.
     */
-   [[nodiscard]] inline COL_INDEX col_from_block(int col) const {
-      return COL_INDEX(block_ == BlockType::A_MAT ? -1 : node_, col);
-   };
+   [[nodiscard]] inline COL_INDEX col_from_block(int col) const { return COL_INDEX(block_ == BlockType::A_MAT ? -1 : node_, col); };
 
    /** Return the ROW_INDEX a row in this block is associated with:
     *  - For B0, BL_0, node_ = -1, so row_node = node_;
@@ -169,15 +167,12 @@ public:
     *  - For BL_i i=1..N, node_ = i, so set row_node = -1;
     * linking is true for all BL_i
     */
-   [[nodiscard]] inline ROW_INDEX row_from_block(int row) const
-   {
+   [[nodiscard]] inline ROW_INDEX row_from_block(int row) const {
       return ROW_INDEX(system_, block_ == BlockType::BL_MAT ? -1 : node_, row, block_ == BlockType::BL_MAT);
    };
 
-
    /* return the unique BLOCK_INDEX in which row and column intersect */
-   [[nodiscard]] static BLOCK_INDEX get_block_index_from_row_col(const ROW_INDEX &row, const COL_INDEX &col)
-   {
+   [[nodiscard]] static BLOCK_INDEX get_block_index_from_row_col(const ROW_INDEX& row, const COL_INDEX& col) {
       BlockType block = row.is_linking_row() ? BlockType::BL_MAT : ((col.is_linking_col() && row.node() != -1) ? BlockType::A_MAT : BlockType::B_MAT);
 
       return BLOCK_INDEX(row.system_type(), block, row.is_linking_row() ? col.node() : row.node());

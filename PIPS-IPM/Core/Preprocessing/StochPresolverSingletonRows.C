@@ -280,7 +280,7 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDE
       const double& cupp = (linking) ? (*currIneqRhsLink)[row_index] : (*currIneqRhs)[row_index];
 
 
-      assert(PIPSisEQ((*currIclow)[row_index], 1.0) || PIPSisEQ((*currIcupp)[row_index], 1.0));
+      assert(PIPSisEQ(iclow, 1.0) || PIPSisEQ(icupp, 1.0));
 
       if (PIPSisLT(coeff_singleton, 0.0)) {
          if (PIPSisEQ(icupp, 1.0))
