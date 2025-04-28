@@ -13,6 +13,8 @@
  *
  * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
  * case of 2. it is possible to fix one of the columns based on their dual solutions.
+ *
+ * TODO: extend the presolve to detect parallel columns in the linking variables.
  */
 
 //#define PIPS_DEBUG
@@ -53,7 +55,10 @@ bool StochPresolverParallelColumns::applyPresolving() {
    countRowsCols();
 #endif
 
-   presolve_data.startParallelColumnPresolve();
+   /* TODO: review whether the linking vars sync event is needed. This might be needed when the presolve routine is
+    * extended to handle linking variables.
+    */
+   /* presolve_data.getPostsolver().putLinkingVarsSyncEvent(); */
 
    /* first hash support of all columns then per hashbucket hash coeffs to find (nearly) parallel columns */
    int n_removed_run = 0;
