@@ -1,8 +1,18 @@
-/*
- * StochPresolverParallelColumns.C
+/**
+ * @file StochPresolverParallelColumns.C
+ * @author Stephen J. Maher
+ * @brief presolve method to detect and remove duplicate columns
  *
- *  Created on: 02.05.2018
- *      Author: bzfuslus
+ * This presolve method is based on the duplicate columns presolving from Andersen and Andersen (1995). The presolve
+ * routine only considers the block variables, and not the linking variables. This is to limit the communication across
+ * the processes.
+ *
+ * In Andersen and Andersen (1995), there are two cases for parallel columns
+ *    1. the objective coefficients are scaled the same as the constraint coefficients
+ *    2. the objective coefficients have a different scale.
+ *
+ * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
+ * case of 2. it is possible to fix one of the columns based on their dual solutions.
  */
 
 //#define PIPS_DEBUG
@@ -21,13 +31,15 @@ StochPresolverParallelColumns::StochPresolverParallelColumns(PresolveData& preso
 StochPresolverParallelColumns::~StochPresolverParallelColumns() {
 }
 
-/// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be local up to that singleton column
-/// linking variables not in A0/C0 cannot be completely in the linking vars block etc.
+/** The presolve routine assumes that all columns are in their respective blocks. We are only considering the B and D
+ * matrices in this presolve routine, as we are not detecting parallel columns in the linking variables.
+ * TODO: extend the presolve to consider the linking variables
+ */
 bool StochPresolverParallelColumns::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
+   /* TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map. */
    col_hashtable col_support_hashtable;
    std::vector<int> col_index;
    std::vector<collib::colData> col_data;
@@ -43,33 +55,34 @@ bool StochPresolverParallelColumns::applyPresolving() {
 
    presolve_data.startParallelColumnPresolve();
 
-   /// first hash support of all columns then per hashbucket hash coeffs to find (nearly) parallel columns
+   /* first hash support of all columns then per hashbucket hash coeffs to find (nearly) parallel columns */
    int n_removed_run = 0;
 
-   /// we need to investigate the block and linking row matrices. These are the (B, Bl) and (D, Dl) matrix pairs. We
-   /// don't consider the linking columns in this test.
-   /// TODO: extend the test to include linking columns
+   /* we need to investigate the block and linking row matrices. These are the (B, Bl) and (D, Dl) matrix pairs. We
+    * don't consider the linking columns in this test.
+    * TODO: extend the test to include linking columns
+    */
    for (int node = 0; node < nChildren; ++node) {
       if (!presolve_data.nodeIsDummy(node)) {
-         /// copy and normalize B_i, Bl_i, D_i, Dl_i and the objective coefficients
+         /* copy and normalize B_i, Bl_i, D_i, Dl_i and the objective coefficients */
          setNormalizedPointers(node);
 
          col_support_hashtable.clear();
          col_data.clear();
          col_index.clear();
 
-         // Per row, add row to the set 'col_support_hashtable':
          assert(norm_BmatTrans);
          assert(norm_BlmatTrans);
          assert(norm_DmatTrans);
          assert(norm_DlmatTrans);
          assert(normNnzColChild);
 
+         /* inserting all columns in to the support hash table */
          insertColumnsIntoHashtable(col_support_hashtable, col_data, col_index, norm_BmatTrans.get(), norm_BlmatTrans.get(), norm_DmatTrans.get(),
                norm_DlmatTrans.get(), normNnzColChild.get(), currNnzColChild, norm_gChild.get());
          assert(static_cast<int>(col_data.size()) <= nA);
 
-         // sorting the row indices w.r.t. the support id and the index hashes
+         /* sorting the column indices w.r.t. the support id and the index hashes */
          std::sort(col_index.begin(), col_index.end(), [&](int a, int b) {
             return col_data[a].supportid < col_data[b].supportid || (col_data[a].supportid == col_data[b].supportid && a < b);
          });
@@ -79,9 +92,9 @@ bool StochPresolverParallelColumns::applyPresolving() {
             size_t end = getBucketEnd(col_index, col_data, start);
             assert(end <= col_index.size());
 
-            // we are only interested in buckets with at least 2 elements
+            /* we are only interested in buckets with at least 2 elements */
             if (end - start >= 2) {
-               // Compare the rows in the bucket
+               /* Compare the columns in the bucket */
                compareColumnsInBucket(start, end, col_index, col_data, n_removed_run, node);
             }
 
@@ -90,7 +103,7 @@ bool StochPresolverParallelColumns::applyPresolving() {
       }
    }
 
-   // TODO: some not necessary?
+   /* TODO: some not necessary? */
    presolve_data.allreduceLinkingVarBounds();
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
@@ -98,7 +111,7 @@ bool StochPresolverParallelColumns::applyPresolving() {
    presolve_data.allreduceAndApplyObjVecChanges();
    presolve_data.allreduceObjOffset();
 
-   // TODO: add detection for linking constraints
+   /* TODO: add detection for linking constraints */
 
    PIPS_MPIgetSumInPlace(n_removed_run, MPI_COMM_WORLD);
 
@@ -126,11 +139,10 @@ bool StochPresolverParallelColumns::applyPresolving() {
 }
 
 /** If it is no dummy child, sets normalized pointers:
- * For the matrix blocks A, B, C and D and their transposed matrices and for the lhs/rhs.
- * Sets the pointers to currNnzRow, currNnzRowC, currNnzColChild, currRedColParent.
+ * For the matrix blocks B and D and their transposed matrices.
+ * Sets the pointers to currNnzColChild.
  * Sets mA and nA correctly.
  */
-// TODO : does not set Bl mat - needed when considering linking rows
 void StochPresolverParallelColumns::setNormalizedPointersMatrices(int node) {
    assert(-1 <= node && node < nChildren);
 
@@ -173,6 +185,7 @@ void StochPresolverParallelColumns::setNormalizedPointersMatrices(int node) {
    }
 }
 
+/** setting the normailized pointers for the objective coefficients. */
 void StochPresolverParallelColumns::setNormalizedPointersObjective(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
@@ -185,8 +198,10 @@ void StochPresolverParallelColumns::setNormalizedPointersObjective(int node) {
             dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node).clone_full()));
 }
 
-// TODO : does not yet set any pointers for linking constraints of the other system - necessary when trying to process parallel linking constraints
-/* sets an extended set of pointers for the current node*/
+/** sets an extended set of pointers for the current node
+ *
+ *  TODO: doesn't set the pointers for the linking variables.
+ */
 void StochPresolverParallelColumns::updateExtendedPointersForCurrentNode(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
@@ -194,7 +209,7 @@ void StochPresolverParallelColumns::updateExtendedPointersForCurrentNode(int nod
    updatePointersForCurrentNode(node, SystemType::EQUALITY_SYSTEM);
 
    if (node == -1) {
-      /// we skip the root node, since this would include all linking column blocks
+      /* we skip the root node, since this would include all linking column blocks */
       assert(false);
    }
    else {
@@ -213,11 +228,10 @@ void StochPresolverParallelColumns::updateExtendedPointersForCurrentNode(int nod
       currDlmatTrans = dynamic_cast<SparseMatrix&>(
             *dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Blmat)
                              .getStorageDynamicTransposedPtr();
-
-      currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.get_nnzRowC().first.get());
    }
 }
 
+/** setting the factors used for the normalisation of the columns */
 void StochPresolverParallelColumns::setNormalizedNormFactors(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
@@ -227,23 +241,7 @@ void StochPresolverParallelColumns::setNormalizedNormFactors(int node) {
    norm_factor->setToZero();
 }
 
-void StochPresolverParallelColumns::setNormalizedSingletonFlags(int node) {
-   assert(-1 <= node && node < nChildren);
-   assert(!presolve_data.nodeIsDummy(node));
-
-   singletonCoeffsColParent.reset(
-         dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, -1).clone()));
-   singletonCoeffsColParent->setToZero();
-
-   if (node == -1)
-      singletonCoeffsColChild.reset();
-   else {
-      singletonCoeffsColChild.reset(
-            dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node).clone()));
-      singletonCoeffsColChild->setToZero();
-   }
-}
-
+/** setting the pointers to the current number of non-zeros */
 void StochPresolverParallelColumns::setNormalizedReductionPointers(int node) {
    assert(-1 <= node && node < nChildren);
 
@@ -259,6 +257,7 @@ void StochPresolverParallelColumns::setNormalizedReductionPointers(int node) {
    }
 }
 
+/** setting the normalized pointers for performing the presolve */
 void StochPresolverParallelColumns::setNormalizedPointers(int node) {
    assert(!presolve_data.nodeIsDummy(node));
    assert(-1 <= node && node < nChildren);
@@ -287,9 +286,6 @@ void StochPresolverParallelColumns::setNormalizedPointers(int node) {
    mA = norm_Bmat->n_rows();
    nA = norm_Bmat->n_columns();
 
-   /* remove singleton columns before normalization */
-   removeSingletonRows();
-
    /* we are working with the transpose of the matrices, so we only need to restore the order of the transpose. */
    norm_BmatTrans->restoreOrder();
    norm_BlmatTrans->restoreOrder();
@@ -309,7 +305,6 @@ void StochPresolverParallelColumns::setNormalizedPointers(int node) {
             norm_BmatTrans.get(), norm_BlmatTrans.get(), norm_DmatTrans.get(), norm_DlmatTrans.get(), norm_gChild.get(), norm_factor.get());
    }
 
-   /* asserts */
    assert(norm_Bmat || norm_Dmat);
 
    if (node != -1) {
@@ -318,69 +313,12 @@ void StochPresolverParallelColumns::setNormalizedPointers(int node) {
    }
 }
 
-/** removes the rows in the inequality system that are singletons. These rows correspond to bounds on the column, so
- * they can be ignored when searching for parallel columns.
+/** Normalizes the columns of the matrices by normalizing the rows of the transposed blocks.
+ *
+ *  NOTE: cupp can be either the rhs for the equality system or upper bounds for inequalities
+ *
+ *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients could be regarded equal
  */
-void StochPresolverParallelColumns::removeSingletonRows() {
-   if (normNnzColChild == nullptr)
-      return;
-
-   assert(normNnzRowC);
-   DenseVector<int>& nnzs_dmat = *normNnzRowC;
-
-   /* Dmat */
-   for (int row = 0; row < nnzs_dmat.length(); row++) {
-      if (nnzs_dmat[row] == 1) {
-         if (norm_Dmat && (norm_Dmat->getRowPtr(row).start + 1 == norm_Dmat->getRowPtr(row).end)) {
-            removeEntry(row, *norm_Dmat, *norm_DmatTrans, nnzs_dmat, *normNnzColChild);
-         }
-      }
-   }
-}
-
-/** Removes a singleton entry in column col in matrix and matrix_trans and adapts
- * the nnz vectors nnzRow and nnzColChild accordingly. Sets the entries in
- * rowContainsSingletonVar to the corresponding column index in which the singleton entry occurs.
- */
-void StochPresolverParallelColumns::removeEntry(
-      int row, SparseStorageDynamic& matrix, SparseStorageDynamic& matrixTrans, DenseVector<int>& nnzRow, DenseVector<int>& nnzCol) {
-   assert(0 <= row && row < matrix.n_rows());
-   assert(matrix.getRowPtr(row).start + 1 == matrix.getRowPtr(row).end);
-   assert(nnzRow.length() == matrix.n_rows());
-   assert(matrix.n_columns() == nnzCol.length());
-   assert(nnzCol.length() == matrixTrans.n_rows());
-   assert(PIPSisEQ(nnzRow[row], 1.0));
-
-   // getting the column index in the singleton row
-   const int col = matrix.getJcolM(matrix.getRowPtr(row).start);
-   assert(col < nnzCol.length());
-
-   // finding the row in the column of the transposed matrix. We need to find the row so that the entry can be removed
-   // from the transposed matrix. We know the entry in the original matrix, because we are removing a row.
-   assert(0 <= col && col < matrix.n_columns());
-   int i = -1;
-   int end = matrixTrans.getRowPtr(col).end;
-   int start = matrixTrans.getRowPtr(col).start;
-
-   // iterate through the column until the index of the singleton row is found.
-   for (i = start; i < end; i++) {
-      if (matrixTrans.getJcolM(i) == row)
-         break;
-   }
-   assert(matrixTrans.getJcolM(i) == row);
-
-   // removing the entry from the matrix and the transposed matrix
-   matrix.removeEntryAtIndex(row, matrix.getRowPtr(row).start);
-   matrixTrans.removeEntryAtIndex(col, i);
-
-   nnzRow[row]--;
-   nnzCol[col]--;
-   assert(nnzRow[row] == 0);
-}
-
-// TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients could be regarded equal
-/// cupp can be either the rhs for the equality system or upper bounds for inequalities
-/** Normalizes the columns of the matrices by normalizing the rows of the transposed blocks. */
 void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat,
       SparseStorageDynamic* d_mat, SparseStorageDynamic* dl_mat, DenseVector<double>* grad, DenseVector<double>* factor) const {
    assert(b_mat);
@@ -397,7 +335,11 @@ void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDyn
 
    const int n_rows = b_mat->n_rows();
 
-   /// for every row find the max value and normalize by that
+   /* for every row find the max value and normalize by that
+    *
+    * the column is processed through the B -> Bl -> D -> Dl matrices. The normalization factor comes from the first
+    * element of the B matrix.
+    */
    for (int row = 0; row < n_rows; row++) {
       double absmax = 0.0;
       bool first_col_found = false;
@@ -408,8 +350,6 @@ void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDyn
       if (row_B_start < row_B_end) {
          assert(!PIPSisZero(b_mat->getMat(row_B_start)));
          first_col_found = true;
-         // the columns of the problem are first processed through the B matrix, then the Bl matrix. So the negation of
-         // the row depends on the first element of the B matrix.
          if (b_mat->getMat(row_B_start) < 0)
             negate_row = true;
 
@@ -423,6 +363,10 @@ void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDyn
       const int row_Bl_end = bl_mat->getRowPtr(row).end;
       if (row_Bl_start < row_Bl_end) {
          assert(!PIPSisZero(bl_mat->getMat(row_Bl_start)));
+         if (!first_col_found && d_mat->getMat(row_Bl_start) < 0)
+            negate_row = true;
+         first_col_found = true;
+
          for (int k = row_Bl_start; k < row_Bl_end; k++) {
             if (absmax < std::fabs(bl_mat->getMat(k)))
                absmax = std::fabs(bl_mat->getMat(k));
@@ -447,20 +391,24 @@ void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDyn
       const int row_Dl_end = dl_mat->getRowPtr(row).end;
       if (row_Dl_start < row_Dl_end) {
          assert(!PIPSisZero(dl_mat->getMat(row_Dl_start)));
+         if (!first_col_found && d_mat->getMat(row_Dl_start) < 0)
+            negate_row = true;
+         first_col_found = true;
+
          for (int k = row_Dl_start; k < row_Dl_end; k++) {
             if (absmax < std::fabs(dl_mat->getMat(k)))
                absmax = std::fabs(dl_mat->getMat(k));
          }
       }
 
-      // if the scaling factor is 0, then we don't need to do anything.
+      /* if the scaling factor is 0, then we don't need to do anything. */
       if (PIPSisZero(absmax)) {
          (*factor)[row] = absmax;
 
          continue;
       }
 
-      // normalize the row by dividing all entries by abs_max and possibly by -1 if negate_row.
+      /* normalize the row by dividing all entries by abs_max and possibly by -1 if negate_row. */
       if (negate_row)
          absmax = absmax * -1.0;
 
@@ -476,22 +424,19 @@ void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDyn
       for (int k = row_Dl_start; k < row_Dl_end; k++)
          dl_mat->setMat(k, dl_mat->getMat(k) / absmax);
 
-      // updating the objective coefficient
+      /* updating the objective coefficient */
       (*grad)[row] /= absmax;
 
-      // storing the scaling factor for this row
+      /* storing the scaling factor for this row */
       (*factor)[row] = absmax;
    }
 }
 
-/** Inserts all non-empty rows into the given unordered set 'rows'.
- * Ablock and Bblock are supposed to be the two matrix blocks of a child.
- * If at root, Bblock should be nullptr.
- */
 /** Inserts all non-empty columns into the given unordered set.
  *
  *  Since we are interested in the columns, we are working with the transpose of the matrices. Also, we only consider
- *  the B and Bl matrices, since these correspond to the block and linking column matrices.
+ *  the B, Bl, D and Dl matrices, since these correspond to the block and linking column matrices for the equality and
+ *  inequality systems.
  *
  *  In this method, we still use 'row' in the variable names, since the matrices are processed as their transpose. As
  *  such, a row corresponds to a column in the original problem.
@@ -509,15 +454,17 @@ void StochPresolverParallelColumns::insertColumnsIntoHashtable(col_hashtable& co
    assert(b_matTrans->n_rows() == d_matTrans->n_rows());
 
    for (int row = 0; row < b_matTrans->n_rows(); row++) {
-      // ignore rows containing more than one singleton entry: // TODO: why? // TODO: this should not be an issue in my opinion
-#if 0 // TODO: disabling this check in testing. Need to work out how to test for singleton columns.
+      /* ignore rows containing more than one singleton entry
+       * TODO: why?
+       * TODO: this should not be an issue in my opinion
+       */
+#if 0 /* TODO: disabling this check in testing. Need to work out how to test for singleton columns. */
       if (system_type == SystemType::EQUALITY_SYSTEM && (*rowContainsSingletonVariableA)[row] == -2)
          continue;
       if (system_type == SystemType::INEQUALITY_SYSTEM && (*rowContainsSingletonVariableC)[row] == -2)
          continue;
 #endif
 
-      // calculate colId including possible offset (for Inequality rows):
       /* skip empty columns */
       if ((*nnz_col_norm)[row] == 0)
          continue;
@@ -525,7 +472,7 @@ void StochPresolverParallelColumns::insertColumnsIntoHashtable(col_hashtable& co
       if ((*nnz_col_orig)[row] == 1)
          continue;
 
-      // calculate rowlength of b_matTrans and bl_matTrans
+      /* calculate rowlength of b_matTrans and bl_matTrans */
       const int row_B_start = b_matTrans->getRowPtr(row).start;
       const int row_B_length = b_matTrans->getRowPtr(row).end - row_B_start;
       const int row_Bl_start = bl_matTrans->getRowPtr(row).start;
@@ -535,30 +482,31 @@ void StochPresolverParallelColumns::insertColumnsIntoHashtable(col_hashtable& co
       const int row_Dl_start = dl_matTrans->getRowPtr(row).start;
       const int row_Dl_length = dl_matTrans->getRowPtr(row).end - row_Dl_start;
 
-      /* skip empty */
+      /* asserting that the row (column) is non-empty. Maybe skip instead */
       assert(row_B_length + row_Bl_length + row_D_length + row_Dl_length != 0);
 
-      // colIndices and normalized entries are set as pointers to the original data.
-      // create and insert the new element:
+      /* colIndices and normalized entries are set as pointers to the original data.
+       * create and insert the new element:
+       */
       col_data.emplace_back(row, mA, (*norm_grad)[row], row_B_length, b_matTrans->getJcolM() + row_B_start, b_matTrans->getMat() + row_B_start,
             row_Bl_length, bl_matTrans->getJcolM() + row_Bl_start, bl_matTrans->getMat() + row_Bl_start, row_D_length,
             d_matTrans->getJcolM() + row_D_start, d_matTrans->getMat() + row_D_start, row_Dl_length, dl_matTrans->getJcolM() + row_Dl_start,
             dl_matTrans->getMat() + row_Dl_start);
 
-      // computing the hash for the row and storing the support id
+      /* computing the hash for the row and storing the support id */
       auto res = cols.emplace(col_data.back(), row);
 
-      // if the hash exists, then we update the support id of the row
+      /* if the hash exists, then we update the support id of the row */
       if (!res.second)
          col_data.back().supportid = res.first->second;
 
-      // storing the row index to help with sorting
+      /* storing the row index to help with sorting */
       col_index.push_back((int)(col_data.size()) - 1);
    }
 }
 
-/* given a start index, determines the end index of the bucket.
- * The bucket requires the support id and coefficient hash values to be the same.
+/** given a start index, determines the end index of the bucket.
+ *  The bucket requires the support id and coefficient hash values to be the same.
  */
 size_t StochPresolverParallelColumns::getBucketEnd(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start) {
    assert(start >= 0 && start < col_data.size());
@@ -576,11 +524,9 @@ size_t StochPresolverParallelColumns::getBucketEnd(const std::vector<int>& col_i
    return end;
 }
 
-/*
- * Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
- * If so, consider the different possible cases. If a row can be removed, the action is applied
- * to the original matrices (not the normalized copies).
- * @param it represents the child number (or -1 for parent blocks)
+/** Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
+ *  If so, consider the different possible cases. If a row can be removed, the action is applied
+ *  to the original matrices (not the normalized copies).
  */
 void StochPresolverParallelColumns::compareColumnsInBucket(
       size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, int& nColElims, int node) {
@@ -591,7 +537,7 @@ void StochPresolverParallelColumns::compareColumnsInBucket(
    if (col_data.size() == 0)
       return;
 
-   // computing the coefficient hashes for the columns in the bucket.
+   /* computing the coefficient hashes for the columns in the bucket. */
    std::vector<size_t> coeff_hashes;
    for (size_t i = start; i < end; i++)
       coeff_hashes.push_back(col_data[col_index[i]].coeff_hash_value());
@@ -607,10 +553,7 @@ void StochPresolverParallelColumns::compareColumnsInBucket(
       if (presolve_data.was_removed(col1))
          continue;
 
-      // either pairwise comparison OR lexicographical sorting and then compare only neighbors.
-      // Here: pairwise comparison: // TODO : make order lexicographical
-      // TODO: lexicographical ordering will only be necessary for large buckets. Need to determine a limit for applying
-      // lexicographical ordering.
+      /* pairwise comparision between all columns in the bucket. */
       for (size_t j = i + 1; j < end; j++) {
          const int coeffidxj = j - start;
          /* if at some point col1 was removed we have to get a new col1 */
@@ -620,9 +563,7 @@ void StochPresolverParallelColumns::compareColumnsInBucket(
          const int c2 = col_index[j];
          assert((size_t)c2 >= 0 && (size_t)c2 < col_data.size());
 
-         // we only compare the rows that have the same coefficient hash
-         // TODO: consider sorting the bucket indices based on the coefficient hashes, then breaking here when the
-         // coefficient hash differs
+         /* we only compare the rows that have the same coefficient hash */
          if (coeff_hashes[coeffidxi] != coeff_hashes[coeffidxj])
             continue;
 
@@ -635,15 +576,16 @@ void StochPresolverParallelColumns::compareColumnsInBucket(
             continue;
 
          bool removed = false;
-         /* When two parallel rows are found, check if they are both =, both <=, or = and <= */
+         /* first checking whether the two columns are parallel. If they are parallel, we determine whether the
+          * objective coefficients are in the same ratio as the non-zeros, or different
+          * there are two cases for parallel columns:
+          * 1. the objective coefficients are scaled the same as the constraint coefficients
+          * 2. the objective coefficients have a different scale.
+          *
+          * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
+          * case of 2. it is possible to fix one of the columns based on their dual solutions.
+          */
          if (checkColumnsAreParallel(col_data[c1], col_data[c2])) {
-            /* there are two cases for parallel columns:
-             * 1. the objective coefficients are scaled the same as the constraint coefficients
-             * 2. the objective coefficients have a different scale.
-             *
-             * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
-             * case of 2. it is possible to fix one of the columns based on their dual solutions.
-             */
             if (PIPSisEQ(col_data[c1].cost_coeff, col_data[c2].cost_coeff))
                removed = twoParallelColumns(col1, col2);
             else
@@ -656,27 +598,26 @@ void StochPresolverParallelColumns::compareColumnsInBucket(
    }
 }
 
-/**
- * Compare two rowWithEntries rows if the normalized coefficients are the same, at the same
- * columns indices. If yes, return true. Else, return false.
- */
+/** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
 bool StochPresolverParallelColumns::checkColumnsAreParallel(const collib::colData& col1, const collib::colData& col2) const {
    assert(col1.id >= 0 && col2.id >= 0);
    if (col1.id == col2.id)
       return false;
 
-   // ensuring that the lengths are equal. The hashing should have already verified this.
+   /* ensuring that the lengths are equal. The hashing should have already verified this. */
    assert(col1.lengthB == col2.lengthB && col1.lengthBl == col2.lengthBl && col1.lengthD == col2.lengthD && col1.lengthDl == col2.lengthDl);
 
-   // ensuring that the indices of the cols are identical. This should need to be checked, since the hashing should
-   // already verify this.
+   /* ensuring that the indices of the cols are identical. This should need to be checked, since the hashing should
+   * already verify this.
+   */
    assert(!memcmp(static_cast<const void*>(col1.rowIndicesB), static_cast<const void*>(col2.rowIndicesB), col1.lengthB * sizeof(int)));
    assert(!memcmp(static_cast<const void*>(col1.rowIndicesBl), static_cast<const void*>(col2.rowIndicesBl), col1.lengthBl * sizeof(int)));
    assert(!memcmp(static_cast<const void*>(col1.rowIndicesD), static_cast<const void*>(col2.rowIndicesD), col1.lengthD * sizeof(int)));
    assert(!memcmp(static_cast<const void*>(col1.rowIndicesDl), static_cast<const void*>(col2.rowIndicesDl), col1.lengthDl * sizeof(int)));
 
-   // checking whether the entries are the same.
-   // TODO: consider running the loop with the smallest length first.
+   /* checking whether the entries are the same.
+    * TODO: consider running the loop with the smallest length first.
+    */
    for (int i = 0; i < col1.lengthB; i++) {
       if (!PIPSisEQ(col1.entriesB[i], col2.entriesB[i], limit_tol_compare_entries))
          return false;
@@ -696,6 +637,7 @@ bool StochPresolverParallelColumns::checkColumnsAreParallel(const collib::colDat
    return true;
 }
 
+/** two columns are identified as parallel. One of the columns will be discarded. */
 bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) const {
    assert(!col1.is_empty());
    assert(!col2.is_empty());
@@ -710,6 +652,9 @@ bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, co
    return true;
 }
 
+/** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
+ * In this case, one of the columns may be fixed based on the dual solutions
+ */
 bool StochPresolverParallelColumns::twoNearlyParallelColumns(
       const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const {
    assert(!col1.is_empty());

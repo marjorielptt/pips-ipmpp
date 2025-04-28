@@ -151,23 +151,27 @@ public:
 
    ~StochPresolverParallelColumns();
 
-   // remove parallel rows
+   /** The presolve routine assumes that all columns are in their respective blocks. We are only considering the B and D
+    * matrices in this presolve routine, as we are not detecting parallel columns in the linking variables.
+    * TODO: extend the presolve to consider the linking variables
+    */
    bool applyPresolving() override;
 
 private:
-   /** tolerance for comparing two double values in two different rows and for them being considered equal */
+   /** tolerance for comparing two double values in two different columns and for them being considered equal */
    const double limit_tol_compare_entries;
    int n_cols_removed{0};
 
-   /// extension to the pointer set from StochPresolverBase to point to C and A at the same moment rather than
-   /// distinguishing between EQUALITY and INEQUALITY constraints
+   /* extension to the pointer set from StochPresolverBase to point to C and A at the same moment rather than
+    * distinguishing between EQUALITY and INEQUALITY constraints
+    */
    const SparseStorageDynamic* currDmat{};
    const SparseStorageDynamic* currDmatTrans{};
    const SparseStorageDynamic* currDlmat{};
    const SparseStorageDynamic* currDlmatTrans{};
    const DenseVector<int>* currNnzRowC{};
 
-   // pointers to the normalized and copied matrix blocks
+   /* pointers to the normalized and copied matrix blocks */
    std::unique_ptr<SparseStorageDynamic> norm_Bmat{};
    std::unique_ptr<SparseStorageDynamic> norm_Blmat{};
    std::unique_ptr<SparseStorageDynamic> norm_Dmat{};
@@ -176,9 +180,7 @@ private:
    std::unique_ptr<DenseVector<double>> norm_gChild{};
    std::unique_ptr<DenseVector<double>> norm_factor{};
 
-   // data for the nearly parallel row case
-   std::unique_ptr<DenseVector<double>> singletonCoeffsColParent{};
-   std::unique_ptr<DenseVector<double>> singletonCoeffsColChild{};
+   /* data for the nearly parallel row case */
    std::unique_ptr<DenseVector<int>> normNnzRowC{};
    std::unique_ptr<DenseVector<int>> normNnzColParent{};
    std::unique_ptr<DenseVector<int>> normNnzColChild{};
@@ -187,44 +189,72 @@ private:
    std::unique_ptr<SparseStorageDynamic> norm_DmatTrans{};
    std::unique_ptr<SparseStorageDynamic> norm_DlmatTrans{};
 
-   // number of rows of the A or B block
+   /* number of rows of the B block.
+    * TODO: should this be B + Bl + D + Dl???
+    */
    int mA{0};
-   // number of columns of the A or C block
+   /* number of columns of the B/D block */
    int nA{0};
 
+   /** setting the normalized pointers for performing the presolve */
    void setNormalizedPointers(int node);
+
+   /** If it is no dummy child, sets normalized pointers:
+    * For the matrix blocks B and D and their transposed matrices.
+    * Sets the pointers to currNnzColChild.
+    * Sets mA and nA correctly.
+    */
    void setNormalizedPointersMatrices(int node);
+
+   /** setting the normailized pointers for the objective coefficients. */
    void setNormalizedPointersObjective(int node);
+
+   /** setting the factors used for the normalisation of the columns */
    void setNormalizedNormFactors(int node);
-   void setNormalizedSingletonFlags(int node);
+
+   /** setting the pointers to the current number of non-zeros */
    void setNormalizedReductionPointers(int node);
+
+   /** sets an extended set of pointers for the current node
+    *
+    *  TODO: doesn't set the pointers for the linking variables.
+    */
    void updateExtendedPointersForCurrentNode(int node);
 
-   void removeSingletonRows();
-   void removeEntry(int row, SparseStorageDynamic& matrix, SparseStorageDynamic& matrixTrans, DenseVector<int>& nnzRow, DenseVector<int>& nnzCol);
-   double removeEntryInDynamicStorage(SparseStorageDynamic& storage, int row, int col) const;
-
+   /** Normalizes the columns of the matrices by normalizing the rows of the transposed blocks.
+    *
+    *  NOTE: cupp can be either the rhs for the equality system or upper bounds for inequalities
+    *
+    *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients could be regarded equal
+    */
    void normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat, SparseStorageDynamic* d_mat,
          SparseStorageDynamic* dl_mat, DenseVector<double>* grad, DenseVector<double>* factor) const;
    void insertColumnsIntoHashtable(col_hashtable& cols, std::vector<collib::colData>& col_data, std::vector<int>& col_index,
          const SparseStorageDynamic* BblockTrans, const SparseStorageDynamic* BlblockTrans, const SparseStorageDynamic* DblockTrans,
          const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_norm, const DenseVector<int>* nnz_col_orig,
          const DenseVector<double>* norm_grad);
+
+   /** given a start index, determines the end index of the bucket.
+    *  The bucket requires the support id and coefficient hash values to be the same.
+    */
    size_t getBucketEnd(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start);
+
+   /** Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
+    *  If so, consider the different possible cases. If a row can be removed, the action is applied
+    *  to the original matrices (not the normalized copies).
+    */
    void compareColumnsInBucket(
          size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, int& nRowElims, int node);
+
+   /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
    bool checkColumnsAreParallel(const collib::colData& col1, const collib::colData& col2) const;
 
-   void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-
-   double getSingletonCoefficient(const COL_INDEX& col) const;
-
-   COL_INDEX getRowSingletonVariable(const ROW_INDEX& row) const;
-   bool rowContainsSingletonVariable(const ROW_INDEX& row) const;
-
-   void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
-
+   /** two columns are identified as parallel. One of the columns will be discarded. */
    bool twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) const;
+
+   /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
+    * In this case, one of the columns may be fixed based on the dual solutions
+    */
    bool twoNearlyParallelColumns(
          const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const;
 };
