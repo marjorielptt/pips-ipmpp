@@ -129,7 +129,10 @@ struct colData {
       if (memcmp(static_cast<const void*>(rowIndicesD), static_cast<const void*>(other.rowIndicesD), lengthD * sizeof(int)))
          return false;
 
-      return !memcmp(static_cast<const void*>(rowIndicesDl), static_cast<const void*>(other.rowIndicesDl), lengthDl * sizeof(int));
+      if (memcmp(static_cast<const void*>(rowIndicesDl), static_cast<const void*>(other.rowIndicesDl), lengthDl * sizeof(int)))
+         return false;
+
+      return true;
    }
 };
 
