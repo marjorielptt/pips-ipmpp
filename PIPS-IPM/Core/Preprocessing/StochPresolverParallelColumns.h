@@ -252,11 +252,16 @@ private:
    bool checkColumnsAreParallel(const collib::colData& col1, const collib::colData& col2) const;
 
    /** two columns are identified as parallel. One of the columns will be discarded. */
-   bool twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) const;
+   bool twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2);
 
    /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
     * In this case, one of the columns may be fixed based on the dual solutions
     */
    bool twoNearlyParallelColumns(
          const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const;
+
+   /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
+    * columns. Column j is remove and column k becomes the aggregated column
+    */
+   void removeRedundantParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double factor);
 };

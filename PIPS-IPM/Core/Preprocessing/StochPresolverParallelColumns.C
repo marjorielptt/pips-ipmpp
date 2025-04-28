@@ -635,7 +635,7 @@ bool StochPresolverParallelColumns::checkColumnsAreParallel(const collib::colDat
 }
 
 /** two columns are identified as parallel. One of the columns will be discarded. */
-bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) const {
+bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) {
    assert(!col1.is_empty());
    assert(!col2.is_empty());
    assert(col1.is_node_valid(nChildren));
@@ -645,7 +645,8 @@ bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, co
    const double factor = (*norm_factor)[col1.index()] / (*norm_factor)[col2.index()];
 
    /* one of the cols can be discarded */
-   presolve_data.removeRedundantParallelColumn(col1, col2, factor);
+   removeRedundantParallelColumn(col1, col2, factor);
+
    return true;
 }
 
@@ -743,4 +744,69 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
       PIPS_MPIabortInfeasible("Dual infeasibility identified in parallel columns", "StochPresolverParallelColumns.C", "twoNearlyParallelColumns");
    }
    return fixed;
+}
+
+
+/** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
+ * columns. Column j is remove and column k becomes the aggregated column
+ */
+void StochPresolverParallelColumns::removeRedundantParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double factor) {
+   assert(!colj.is_empty());
+   assert(!colk.is_empty());
+   assert(!presolve_data.was_removed(colj));
+   assert(!presolve_data.was_removed(colk));
+   assert(!PIPSisZero(factor));
+
+   const auto [xlowj, xuppj] = presolve_data.get_bounds(colj);
+   const auto [xlowk, xuppk] = presolve_data.get_bounds(colk);
+   /* only handing the case where the objectives are parallel */
+#ifndef NDEBUG
+   const double costcoefj = presolve_data.get_column_objective(colj);
+   const double costcoefk = presolve_data.get_column_objective(colk);
+   assert(PIPSisZero(costcoefj - costcoefk * factor));
+#endif
+
+   /* TODO: need to determine whether it is required that 0.0 is within the bounds. We don't store the basis status,
+    * so I don't think it matters. However, we should investigate whether this would cause an issue.
+    */
+
+   /* updating the bounds for the remaining column. The remaining column is a combination of the two parallel
+    * columns
+    */
+   double xlow_new = INF_NEG;
+   double xupp_new = INF_POS;
+   if (factor > 0) {
+      if (xlowj > INF_NEG && xlowk > INF_NEG)
+         xlow_new = xlowk + factor * xlowj;
+
+      if (xuppj < INF_POS && xlowk < INF_POS)
+         xupp_new = xuppk + factor * xuppj;
+   }
+   else {
+      if (xuppj < INF_POS && xlowk > INF_NEG)
+         xlow_new = xlowk + factor * xuppj;
+
+      if (xlowj > INF_NEG && xuppk < INF_POS)
+         xupp_new = xuppk + factor * xlowj;
+   }
+
+   presolve_data.setColBounds(colk, xlow_new, xupp_new);
+
+   // updating the objective coefficient of the remaining column
+#ifndef NDEBUG
+   // TODO : assert that columns are actually parallel...
+#endif
+   presolve_data.getPostsolver().notifyParallelColumn(colj, colk, xlowj, xuppj, xlowk, xuppk, xlow_new, xupp_new, factor);
+   assert(presolve_data.was_removed(colj));
+
+   if (presolve_data.isTrackedColumn(colj))
+      std::cout << "TRACKING_col: removal of tracked col " << colj << " as parallel and redundant to col " << colk << "\n";
+
+   if (presolve_data.isTrackedColumn(colk))
+      std::cout << "TRACKING_col: removal of col " << colj << " as parallel and redundant to tracked col " << colk << "\n";
+
+   /* removing the column from the problem. The variable is fixed to zero, because its value is aggregated into the new
+    * variable k.
+    */
+   presolve_data.removeColumn(colj, 0.0);
 }

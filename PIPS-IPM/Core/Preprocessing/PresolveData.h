@@ -139,12 +139,16 @@ public :
    ~PresolveData();
 
    [[nodiscard]] const DistributedProblem& getPresProb() const { return *presProb; };
+   [[nodiscard]] StochPostsolver& getPostsolver() const { return *postsolver; };
 
    [[nodiscard]] double getObjOffset() const { return objOffset; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
    /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
    [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row) const;
+
+   /** returns the objective coefficient for the given column */
+   [[nodiscard]] double get_column_objective(const COL_INDEX& col) const;
 
    /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
     * @note adds the current bound_chgs buffers to the returned bounds.
@@ -225,9 +229,6 @@ public :
    void removeRedundantRow(const ROW_INDEX& row);
    void removeRedundantSide(const ROW_INDEX& row, bool is_rhs);
 
-   void startParallelColumnPresolve();
-   void removeRedundantParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double factor);
-
    void startSingletonColumnPresolve();
    void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, bool& is_infeasible);
    void removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& row, const COL_INDEX& col);
@@ -251,6 +252,11 @@ public :
    [[nodiscard]] bool hasLinking(SystemType system_type) const;
 
    bool varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const ROW_INDEX& row);
+
+   [[nodiscard]] bool isTrackedColumn(const COL_INDEX col) const;
+   [[nodiscard]] bool isTrackedRow(const ROW_INDEX row) const;
+
+   bool setColBounds(const COL_INDEX& col, double xlow, double xupp);
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
@@ -335,11 +341,13 @@ private:
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
 
+public:
    void removeColumn(const COL_INDEX& col, double fixation);
    void removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation);
    void removeRow(const ROW_INDEX& row);
    void removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
+private:
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
 

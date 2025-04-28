@@ -30,6 +30,14 @@ bool PresolveData::iTrackRow() const {
    return track_row && (!nodeIsDummy(tracked_row.node()) && (my_rank == 0 || tracked_row.is_linking_row() || tracked_row.node() != -1));
 }
 
+bool PresolveData::isTrackedColumn(const COL_INDEX col) const {
+   return track_col && (tracked_col == col);
+}
+
+bool PresolveData::isTrackedRow(const ROW_INDEX row) const {
+   return track_row && (tracked_row == row);
+}
+
 PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver) : postsolver(postsolver),
       limit_max_bound_accepted(pipsipmpp_options::get_double_parameter("PRESOLVE_MAX_BOUND_ACCEPTED")),
       array_outdated_indicators(new bool[length_array_outdated_indicators]), outdated_lhsrhs(array_outdated_indicators[0]),
@@ -1846,11 +1854,6 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
    removeRow(row);
 }
 
-void PresolveData::startParallelColumnPresolve() {
-   if (postsolver)
-      postsolver->putLinkingVarsSyncEvent();
-}
-
 void PresolveData::startSingletonColumnPresolve() {
    if (postsolver) {
       postsolver->putLinkingVarsSyncEvent();
@@ -2925,6 +2928,11 @@ std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_IN
    }
 
    return {min_act, max_act, min_ubndd, max_ubndd};
+}
+
+/** returns the objective coefficient for the given column */
+double PresolveData::get_column_objective(const COL_INDEX& col) const {
+   return presol_get_column_objective(col);
 }
 
 /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
