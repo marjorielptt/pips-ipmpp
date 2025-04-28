@@ -9,7 +9,9 @@ parameter g(j) obj coefficients / j1 0, j2 1, j3 1, j4 1, j5 1, j6 1, j7 1, j8 -
           cupp(i) c right hand side   / i1 0, i2 100, i3 100, i4 100, i5 100, i6 100, i7 100, i8 100, i9 100, i10 100, i11 100, i12 100, i13 100, i14 100, i15 100, i16 100 /
 
 
-* in this example the parallel column presolver should detect one parallel column - one in B1 - and delete them from the system
+* in this example the parallel column presolver should detect one pair of parallel columns - j7 and j8 - which has a
+* ratio of -0.5. The objective coefficients have a ratio of -1. This instance is unbounded and aborts.
+* This example is the same as test_parallel_cols_eq_1, except for the objective coefficient of j8.
 Table A(i,j)
     j1    j2    j3     j4    j5    j6    j7    j8    j9    j10  j11   j12   j13   j14
 i1         3     2    -1
