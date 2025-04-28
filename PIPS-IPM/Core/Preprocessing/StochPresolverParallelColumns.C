@@ -754,6 +754,8 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
 
 /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
  * columns. Column j is remove and column k becomes the aggregated column
+ *
+ * NOTE: this method can only be used when the objective coefficients are in the same ratio as the column coefficients.
  */
 void StochPresolverParallelColumns::removeRedundantParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double factor) {
    assert(!colj.is_empty());
@@ -784,7 +786,7 @@ void StochPresolverParallelColumns::removeRedundantParallelColumn(const COL_INDE
       if (xlowj > INF_NEG && xlowk > INF_NEG)
          xlow_new = xlowk + factor * xlowj;
 
-      if (xuppj < INF_POS && xlowk < INF_POS)
+      if (xuppj < INF_POS && xuppk < INF_POS)
          xupp_new = xuppk + factor * xuppj;
    }
    else {

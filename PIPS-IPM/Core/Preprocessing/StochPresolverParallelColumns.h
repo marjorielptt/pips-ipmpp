@@ -262,6 +262,8 @@ private:
 
    /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
     * columns. Column j is remove and column k becomes the aggregated column
+    *
+    * NOTE: this method can only be used when the objective coefficients are in the same ratio as the column coefficients.
     */
    void removeRedundantParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double factor);
 };
