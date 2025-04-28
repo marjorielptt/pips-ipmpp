@@ -5,8 +5,7 @@
  *      Author: bzfuslus
  */
 
-#ifndef PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_
-#define PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_
+#pragma once
 
 #include "Hashing.h"
 #include "StochPresolverBase.h"
@@ -258,5 +257,3 @@ private:
    bool twoNearlyParallelColumns(
          const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const;
 };
-
-#endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELCOLUMNS_H_ */
