@@ -41,29 +41,29 @@ struct colData {
          lengthDl(lengthDl), rowIndicesDl(rowIndicesDl), entriesDl(entriesDl) {}
 
    friend std::ostream& operator<<(std::ostream& out, const colData& col) {
-      out << "ID: " << col.id << ",offset_nB: " << col.offset_nB;
+      out << "ID: " << col.id << ", offset_nB: " << col.offset_nB;
       out << ", objcoeff: " << col.cost_coeff << ", B_row[";
       for (int i = 0; i < col.lengthB; ++i) {
          if (i != 0)
-            out << ",";
+            out << ", ";
          out << "(" << col.rowIndicesB[i] << "," << col.entriesB[i] << ")";
       }
       out << "], Bl_row[";
       for (int i = 0; i < col.lengthBl; ++i) {
          if (i != 0)
-            out << ",";
+            out << ", ";
          out << "(" << col.rowIndicesBl[i] << "," << col.entriesBl[i] << ")";
       }
       out << "], D_row[";
       for (int i = 0; i < col.lengthD; ++i) {
          if (i != 0)
-            out << ",";
+            out << ", ";
          out << "(" << col.rowIndicesD[i] << "," << col.entriesD[i] << ")";
       }
       out << "], Dl_row[";
       for (int i = 0; i < col.lengthDl; ++i) {
          if (i != 0)
-            out << ",";
+            out << ", ";
          out << "(" << col.rowIndicesDl[i] << "," << col.entriesDl[i] << ")";
       }
       out << "]";
