@@ -273,9 +273,6 @@ void StochPresolverParallelColumns::setNormalizedPointers(int node) {
    /* set up pointers for normalization factors */
    setNormalizedNormFactors(node);
 
-   /* set up singleton flag pointers */
-   setNormalizedSingletonFlags(node);
-
    /* set reduction pointers columns and rows */
    setNormalizedReductionPointers(node);
 
