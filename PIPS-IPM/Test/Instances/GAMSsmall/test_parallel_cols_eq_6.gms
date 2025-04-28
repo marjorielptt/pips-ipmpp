@@ -56,7 +56,7 @@ i16        1                        1                       1
 Variables          x(j) / j2.lo -5 /
 Variable           z      objective variable
 Equations          e(i)   equality equations
-*                   ge(i)  greater than inequality equations
+*                  ge(i)  greater than inequality equations
                    le(i)  less than inequality equations
                    defobj objective function;
 
