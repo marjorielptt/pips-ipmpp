@@ -119,6 +119,15 @@ void StochPostsolver::notifyColModified(const COL_INDEX& col) {
    getSimpleVecFromColStochVec(*column_marked_modified, col) = 1;
 }
 
+bool StochPostsolver::nodeIsDummy(int node) const {
+   assert(-1 <= node && node < static_cast<int>(padding_origcol->children.size()));
+
+   if (node == -1)
+      return false;
+
+   return padding_origcol->children[node]->isKindOf(kStochDummy);
+}
+
 bool StochPostsolver::isRowModified(const ROW_INDEX& row) const {
    assert(!row.is_empty());
    if (row.is_equality())
@@ -518,43 +527,35 @@ StochPostsolver::notifyFixedEmptyColumn(const COL_INDEX& col, double value, doub
    finishNotify();
 }
 
-void StochPostsolver::notify_dual_fixed_column(const COL_INDEX& col, double xlow, double xupp, bool fixed_to_upper_bound, double objective, const std::vector<ROW_INDEX>& removed_rows,
-   const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat, const DistributedVector<double>& clow, const DistributedVector<double>& cupp )
-{
-   assert( !col.is_empty() );
-   assert( !was_removed(col) );
-   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.node()) );
+/** A dual bound tightened column is either tighened to its bound (a dual fixing), or the a bound is implied by implying_row. If the column has a
+ * non-zero dual in postsolve, implying_row needs to become active instead. */
+void StochPostsolver::notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, bool is_upper_bound,
+      const DistributedMatrix& ineq_mat, const ROW_INDEX implying_row) {
+   assert(!col.is_empty());
+   assert_if_then_else(is_upper_bound, bound_old < bound_new, bound_old > bound_new);
+   assert_if_then(!implying_row.is_empty(), implying_row.is_inequality());
+   /* We require that linking rows can only be used to tighten linking columns as this is done by al processes at once. Using a linking row to dual
+    * tighten a linking column is possible, but we would then need to store and use the linking row in postsolve which is too much effort. */
+   assert_if_then(implying_row.is_linking_row(), col.is_linking_col());
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
 
-   markColumnRemoved(col);
+   reductions.push_back(DUAL_TIGHTENED_COLUMN);
 
-   assert_if_then (fixed_to_upper_bound && xupp != INF_POS, removed_rows.empty());
-   assert_if_then(!fixed_to_upper_bound && xlow != INF_NEG, removed_rows.empty() );
-
-   reductions.push_back(ReductionType::DUAL_FIXED_COLUMN);
    col_indices.push_back(col);
-   float_values.push_back(xlow);
-   float_values.push_back(xupp);
-   float_values.push_back(objective);
+   row_indices.push_back(implying_row);
 
-   const int index_stored_col = storeColumn(col, eq_mat, ineq_mat);
-   int_values.push_back(index_stored_col);
+   float_values.push_back(bound_old);
+   float_values.push_back(bound_new);
 
-   int_values.push_back(fixed_to_upper_bound);
-   int_values.push_back(removed_rows.size());
+   int_values.push_back(is_upper_bound);
 
-   for( const auto& row : removed_rows )
-   {
-      assert(!was_removed(row));
-      assert(row.is_inequality());
-
-      markRowRemoved(row);
-
-      const int index_stored_row = storeRow(row, ineq_mat);
-
-      row_indices.push_back(row);
+   /* If the implying row is not empty and does reside (at least partially for linking rows) on this process, store it. */
+   if (!implying_row.is_empty() && !nodeIsDummy(implying_row.node())) {
+      const int index_stored_row = storeRow(implying_row, ineq_mat);
       int_values.push_back(index_stored_row);
-      float_values.push_back(getSimpleVecFromRowStochVec(clow, row));
-      float_values.push_back(getSimpleVecFromRowStochVec(cupp, row));
+   }
+   else {
+      int_values.push_back(-1);
    }
 
    finishNotify();
@@ -870,9 +871,9 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
             postsolve_success = postsolve_success && success;
             break;
          }
-         case DUAL_FIXED_COLUMN:
+         case DUAL_TIGHTENED_COLUMN:
          {
-            const bool success = postsolveDualFixedColumn(stoch_original_sol, i);
+            const bool success = postsolve_dual_tightened_column(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -2284,74 +2285,118 @@ StochPostsolver::postsolveFreeColumnSingletonInequalityRow(DistributedVariables&
    return true;
 }
 
+/** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the column in the row respectively to
+ * still fulfill the reduced cost equation.
+ * @note: changes in linking variable duals are being buffered and will need to be synchronized with a LINKING_VARS_SYNC_EVENT later.
+ * @note: the column cannot be empty.
+ * @note: row might be empty on all but one processes (in case the row is local to a process).
+ * @note: If row is a linking row/in B0/D0, all processes need to be calling this function at the same time.
+ *
+ * TODO: we could also allow empty columns with linking rows if we are shifting the dual of a local variable to a linking row.
+ */
+void StochPostsolver::shift_dual_from_column_to_row(
+      DistributedVariables& original_vars, const COL_INDEX& col, const ROW_INDEX& row, int index_stored_row, bool upper) {
+   assert(!col.is_empty());
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
+   assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
+   assert_if_then(!row.is_empty(), index_stored_row >= 0);
+   const bool at_root_node = row.is_empty() ? false : row.node() == -1 && col.is_linking_col();
 
-// reductions.push_back(ReductionType::DUAL_FIXED_COLUMN);
-// float_values.push_back(xlow);
-// float_values.push_back(xupp);
-// float_values.push_back(objective);
+   /* If the row is not on this process, then do nothing. The dual will be compensated by another process and comunicated later. */
+   if (row.is_empty() || nodeIsDummy(row.node()))
+      return;
 
-// const int index_stored_col = storeColumn(col, eq_mat, ineq_mat);
-// for( const auto& row : removed_rows )
-// {
-//    assert(!was_removed(row));
-//    assert(row.is_inequality());
+   /* Here, either each process knows the same row, or, the row is local to this process. */
+   const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
+   const double coeff = row_storage.get_coefficient(stored_row, col);
+   assert(!PIPSisZero(coeff));
 
-//    markRowRemoved(row);
+   auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
+   auto& dual_bound = upper ? dual_upper : dual_lower;
 
-//    const int index_stored_row = storeRow(row, ineq_mat);
+   /* set z/y of corresponding row such that c_i * delta_z // a_i * delta_y = +- dual_bound */
+   const double change_dual_row = upper ? (dual_bound / coeff) : (-dual_bound / coeff);
+   assert(PIPSisEQ(-coeff * change_dual_row, upper ? -dual_bound : dual_bound));
 
-//    row_indices.push_back(row);
-//    int_values.push_back(index_stored_row);
-//    float_values.push_back(getSimpleVecFromRowStochVec(clow, row));
-//    float_values.push_back(getSimpleVecFromRowStochVec(cupp, row));
-// }
+   /* add -dz/dy * row to gamma/phi */
+   /* store linking variable changes and allreduce them later except when using a row from D/B0 or D/Bl0 */
+   auto& gamma = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
+   auto& phi = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
 
+   // TODO: reintroduce this.
+   // /* linking rows not at root - so far we changed the slacks for the variable - missing is dual for the row and resulting corrections */
+   // if (!at_root_node && row.is_linking_row()) {
+   //    if (row.is_equality()) {
+   //       (*y_changes)[row.index()] += change_dual_row;
+   //       outdated_equality_linking_rows = true;
+   //    }
+   //    else {
+   //       (*z_changes)[row.index()] += change_dual_row;
+   //       outdated_inequality_linking_rows = true;
+   //    }
+   //    return true;
+   // }
 
-bool StochPostsolver::postsolveDualFixedColumn(DistributedVariables& original_vars, int reduction_idx)
-{
-   assert(reductions.at(reduction_idx) == ReductionType::DUAL_FIXED_COLUMN);
+   /* Buffer the changes to linking variables duals if this is not B0/D0 or a linking row processed by all processes at once. */
+   if (distributed && !at_root_node) {
+      row_storage.axpyAtRowPosNeg(1.0, &phi, &(*phi_changes), &gamma, &(*gamma_changes), change_dual_row, stored_row);
+      outdated_linking_vars = true;
+   }
+   else
+      row_storage.axpyAtRowPosNeg(1.0, &phi, nullptr, &gamma, nullptr, change_dual_row, stored_row);
 
-   auto [xlow, xupp, objective] = get_double_values<3>(reduction_idx);
+   /* Adjust the row dual. */
+   if (row.is_inequality()) {
+      double& z = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row);
+      double& lambda = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row);
+      double& pi = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row);
+
+      addIneqRowDual(z, lambda, pi, change_dual_row);
+   }
+   else
+      getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) += change_dual_row;
+}
+
+/** Undo a dual bound tightening.
+ *
+ * If the tightening row is empty, the column got fixed to its bound. Simply update the column slack. The bound dual should already be zero.
+ *
+ * If the tightening row is non-empty, this is a strict dual tightening and the column might have non-zero dual for the to-be-lifted bound dual. In this case, we know that the tightening row is tight and can become basic. So, we column bound dual to the row's dual and adjust the respective column bound duals of all columns in the row. */
+bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == DUAL_TIGHTENED_COLUMN);
+
+   auto [bound_old, bound_new] = get_double_values<2>(reduction_idx);
    auto [col] = get_col_index_values<1>(reduction_idx);
-   auto [index_stored_col, fixed_to_upper_bound, n_rows_removed] = get_int_values<3>(reduction_idx);
-   assert( !col.is_empty() );
-   assert( was_removed(col) );
+   auto [implying_row] = get_row_index_values<1>(reduction_idx);
+   auto [is_upper_bound, index_stored_row] = get_int_values<2>(reduction_idx);
 
-   std::vector<ROW_INDEX> rows_indices(n_rows_removed);
-   std::vector<int> row_storage_indices(n_rows_removed);
+   assert(!col.is_empty());
+   assert(!was_removed(col));
 
-   std::vector<double> row_lower_bounds(n_rows_removed);
-   std::vector<double> row_upper_bounds(n_rows_removed);
+   /* Update the column slacks of the tightened column. A linking column should have been tightened by all processes at once. */
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
 
-   for( int i = 0; i < n_rows_removed; ++i )
-   {
-      rows_indices[i] = std::get<0>(get_row_index_values<1>(reduction_idx, i));
-      row_storage_indices[i] = std::get<0>(get_int_values<1>(reduction_idx, 3 + i));
-      row_lower_bounds[i] = std::get<0>(get_double_values<1>(reduction_idx, 3 + i * 2));
-      row_upper_bounds[i] = std::get<0>(get_double_values<1>(reduction_idx, 3 + i * 2 + 1));
+   auto primal = get_primal(original_vars, col);
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+
+   if (is_upper_bound) {
+      assert(PIPSisLTFeas(primal, bound_old));
+      slack_upper.get() = (bound_old == INF_POS) ? 0.0 : bound_old - primal;
+   }
+   else {
+      assert(PIPSisLTFeas(bound_old, primal));
+      slack_lower.get() = (bound_old == INF_NEG) ? 0.0 : primal - bound_old;
    }
 
-   const bool has_xupp = xupp != INF_POS;
-   const bool has_xlow = xlow != INF_NEG;
+   auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
 
-   assert_if_then_else( rows_indices.empty(), fixed_to_upper_bound ? has_xupp : has_xlow, fixed_to_upper_bound ? !has_xupp : !has_xlow );
-   assert( xlow <= xupp );
+   /* For a dual fixing, the bound dual should be zero. */
+   auto& bound_dual = is_upper_bound ? dual_upper : dual_lower;
+   assert_if_then(implying_row.is_empty(), PIPSisZero(bound_dual));
 
-   /* if column was fixed to its bound simply re-add it and set all duals to zero
-    * if it had no bound we still add it but fix it to 1e20/-1e20 */
-   auto& primal = get_primal(original_vars, col);
-   primal = 0.0;
+   if (!PIPSisZero(bound_dual))
+      shift_dual_from_column_to_row(original_vars, col, implying_row, index_stored_row, is_upper_bound);
 
-   for(int i = 0; i < n_rows_removed; ++i)
-   {
-      assert(!rows_indices[i].is_empty());
-      assert(rows_indices[i].is_inequality());
-
-      reintroduceInequality(original_vars, rows_indices[i], row_storage_indices[i], row_lower_bounds[i], row_upper_bounds[i]);
-   }
-
-   const double value = fixed_to_upper_bound ? xupp : xlow;
-   reintroduceColumn(original_vars, col, index_stored_col, value, xlow, xupp, objective);
    return true;
 }
 
@@ -3365,93 +3410,4 @@ std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::
 
    return {getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row), getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row),
       getSimpleVecFromRowStochVec(*vars.inequality_duals, row)};
-}
-
-void StochPostsolver::reintroduceColumn(DistributedVariables& original_vars, const COL_INDEX& col, int index_stored_col, double value, double xlow, double xupp, double objective){
-   assert(was_removed(col));
-   markColumnAdded(col);
-   const COL_INDEX stored_col(col.node(), index_stored_col);
-
-   if (value == INF_NEG) {
-      value = -1e20;
-   }
-   else if (value == INF_POS) {
-      value = 1e20;
-   }
-
-   /* set x value */
-   getSimpleVecFromColStochVec(*original_vars.primals, col) = value;
-
-   /* set slacks for x bounds to zero */
-   getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col) = (xlow == INF_NEG) ? 0.0 : value - xlow;
-   getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, col) = (xupp == INF_POS) ? 0.0 : xupp - value;
-
-   /* set duals for bounds to satisfy reduced costs of reintroduced column times x */
-   const double col_times_duals = col_storage.multColTimesVec(stored_col, dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals),
-      dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals));
-   const double reduced_costs = objective - col_times_duals;
-
-   /* adjust slacks in inequalities - nothing to be done for equalities */
-   /* add col * value to slacks */
-   /* for linking rows we have to store the slack changes if they are not happening in the root node */
-   if (col.is_linking_col())
-      col_storage.axpyAtCol( 1.0, nullptr, &dynamic_cast<DistributedVector<double>&>(*original_vars.slacks), nullptr, nullptr, value, stored_col );
-   else
-   {
-      outdated_inequality_linking_rows = true;
-      col_storage.axpyAtCol( 1.0, nullptr, &dynamic_cast<DistributedVector<double>&>(*original_vars.slacks), nullptr, s_changes.get(), value, stored_col );
-   }
-
-   /* adjust bound duals of x to satisfy reduced costs */
-   double& gamma = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col);
-   double& phi = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col);
-   gamma = 0.0;
-   phi = 0.0;
-
-   if (PIPSisLT(reduced_costs, 0.0))
-      phi = -reduced_costs;
-   else if (PIPSisLT(0.0, reduced_costs))
-      gamma = reduced_costs;
-
-   assert(PIPSisZeroFeas(reduced_costs - gamma + phi));
-}
-
-void StochPostsolver::reintroduceInequality(DistributedVariables& original_vars, const ROW_INDEX& row, int index_stored_row, double clow, double cupp)
-{
-   assert(was_removed(row));
-   markRowAdded(row);
-   const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
-
-   /* primal values */
-   DistributedVector<double>& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
-   const double value_row = row_storage.multRowTimesVec( stored_row, x_vec );
-   assert(!std::isnan(value_row));
-   /* dual of row is zero */
-   getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row) = 0.0;
-   getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row) = 0.0;
-   getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = 0.0;
-
-   getSimpleVecFromRowStochVec(*original_vars.slacks, row) = value_row;
-
-   /* set correct slacks */
-   if( clow != INF_NEG ){
-      if( !PIPSisLEFeas(clow, value_row) ){
-         PIPSdebugMessage("Postsolve Warning: when reintroducing a redundant inequality row it did not meet its lhs with feastol: %f > %f", clow, value_row);
-      }
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, row) = value_row - clow;
-   }
-   else
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, row) = 0.0;
-
-   if( cupp == INF_POS ){
-      if( !PIPSisLEFeas(value_row, cupp) ){
-         PIPSdebugMessage("Postsolve Warning: when reintroducing a redundant inequality row it did not meet its rhs with feastol: %f > %f", value_row, cupp);
-      }
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, row) = cupp  - value_row;
-   }
-   else
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, row) = 0.0;
-
-   assert(complementarySlackRowMet(original_vars, row, postsolve_tol));
-   assert(complementarySlackRowMet(original_vars, row, postsolve_tol));
 }

@@ -49,6 +49,8 @@ public:
    void notifyRowModified(const ROW_INDEX& row);
    void notifyColModified(const COL_INDEX& col);
 
+   [[nodiscard]] bool nodeIsDummy(int node) const;
+
    void notify_col_bound_removed(const COL_INDEX& col, double bound_old, bool is_upper_bound);
    void notify_column_bound_changed(const COL_INDEX& col, double bound_old, int is_upper_bound);
    void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
@@ -56,9 +58,10 @@ public:
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
    void notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, int iclow, int icupp, int towards_max_activity,
      const DistributedMatrix& matrix_row);
-   void notify_dual_fixed_column(const COL_INDEX& col, double xlow, double xupp, bool fixed_to_upper_bound, double objective, const std::vector<ROW_INDEX>& removed_rows,
-      const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat, const DistributedVector<double>& clow, const DistributedVector<double>& cupp );
-   void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
+   void notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, bool is_upper_bound, const DistributedMatrix& ineq_mat,
+         const ROW_INDEX implying_row);
+   void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
+         const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
 
    void notify_reduce_linking_vars();
@@ -153,7 +156,7 @@ private:
       FORCING_ROW = 21,
       COLUMN_BOUND_CHANGED = 22,
       REDUCE_LINKING_VARS = 23,
-      DUAL_FIXED_COLUMN = 24,
+      DUAL_TIGHTENED_COLUMN = 24,
    };
 
    const unsigned int n_rows_original;
@@ -228,6 +231,18 @@ private:
 
    void finishNotify();
 
+   /** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the column in the row respectively
+    * to still fulfill the reduced cost equation.
+    * @note: changes in linking variable duals are being buffered and will need to be synchronized with a LINKING_VARS_SYNC_EVENT later.
+    * @note: the column cannot be empty.
+    * @note: row might be empty on all but one processes (in case the row is local to a process). Then, the column dual is simply set to zero on this
+    * process. If row is a linking row, all processes need to be calling this function at the same time.
+    *
+    * TODO: we could also allow empty columns with linking rows if we are shifting the dual of a local variable to a linking row.
+    */
+   void shift_dual_from_column_to_row(
+         DistributedVariables& original_vars, const COL_INDEX& col, const ROW_INDEX& row, int index_stored_row, bool upper);
+
    /// postsolve operations
    bool postsolve_change_column_bound(DistributedVariables& original_vars, int reduction_idx) const;
    /** Postsolve operation for notify_col_bound_removed.
@@ -249,7 +264,7 @@ private:
    bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveForcingRow(DistributedVariables& original_vars, int reduction_idx);
-   bool postsolveDualFixedColumn(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx);
 
    bool reduce_linking_vars(DistributedVariables& original_vars);
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
@@ -264,13 +279,6 @@ private:
    [[nodiscard]] bool allVariablesSet(const DistributedVariables& vars) const;
    [[nodiscard]] bool complementarySlackVariablesMet(const DistributedVariables& vars, const COL_INDEX& col, double tol) const;
    [[nodiscard]] bool complementarySlackRowMet(const DistributedVariables& vars, const ROW_INDEX& row, double tol) const;
-
-   /** adds column to problem
-    * adjusts gamma and phi, the bound duals, to satisfy reduced costs
-    * calculates column slacks
-    *
-    * does not check the complementary slackness condition */
-   void reintroduceColumn(DistributedVariables& original_vars, const COL_INDEX& col, int index_stored_col, double value, double xlow, double xupp, double objective);
 
    /** add an inequality to the problem
     * set duals for row bounds to zero

@@ -19,10 +19,11 @@
 #include <memory>
 
 class PresolveData {
+public:
+   StochPostsolver* const postsolver;
 private:
    DistributedProblem* presProb;
 
-   StochPostsolver* const postsolver;
    const DistributedProblem& original_problem;
 
    const double limit_max_bound_accepted;
@@ -258,12 +259,12 @@ public :
    /* compute and update activities */
    void recomputeActivities() { recomputeActivities(false); }
 
+   bool updateColBounds(const COL_INDEX& col, double xlow, double xupp);
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
 
    void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
-   bool updateColBounds(const COL_INDEX& col, double xlow, double xupp);
    size_t reset_variable_bounds(const COL_INDEX& col, bool reset_lower, bool reset_upper);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
@@ -342,9 +343,6 @@ private:
    [[nodiscard]] double computeLocalLinkingRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) const;
    void computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper);
 
-   void collectColumnRows(const COL_INDEX& col, std::vector<ROW_INDEX>& rows) const;
-   void collectColumnRowsInBlock(const COL_INDEX& col, const BLOCK_INDEX& block, std::vector<ROW_INDEX>& rows) const;
-
    void removeColumn(const COL_INDEX& col, double fixation);
    void removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation);
    void removeRow(const ROW_INDEX& row);
@@ -360,13 +358,14 @@ private:
 
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
 
+public:
    /// methods for querying the problem in order to get certain structures etc.
    [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
    /** Return the SparseMatrix defined by the given block index. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
    /** Return the SparseMatrix defined by the intersection of row and col. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
-
+private:
    void checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, double xupp_new) const;
 
    void transform_inequalities_into_equalities(int node);
