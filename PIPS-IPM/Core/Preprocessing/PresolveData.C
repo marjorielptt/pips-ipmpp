@@ -1217,10 +1217,22 @@ void PresolveData::removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col
       bool is_infeasible = false;
 
       if (xlow_new >= xlow_old)
-         update_bound(col, xlow_new, BoundChangeType::LOWER, false, true, updated, is_infeasible);
+      {
+         bool updated_lb, is_infeasible_lb;
+         update_bound(col, xlow_new, BoundChangeType::LOWER, false, true, updated_lb, is_infeasible_lb);
+
+         updated = updated || updated_lb;
+         is_infeasible = is_infeasible || is_infeasible_lb;
+      }
 
       if (xupp_new < xupp_old)
-         update_bound(col, xupp_new, BoundChangeType::UPPER, false, true, updated, is_infeasible);
+      {
+         bool updated_ub, is_infeasible_ub;
+         update_bound(col, xupp_new, BoundChangeType::UPPER, false, true, updated_ub, is_infeasible_ub);
+
+         updated = updated || updated_ub;
+         is_infeasible = is_infeasible || is_infeasible_ub;
+      }
 
       if (is_infeasible)
          PIPS_MPIabortInfeasible("Detected infeasible bound!", "PresolveData.C", "removeSingletonRowSynced");
@@ -1252,10 +1264,21 @@ void PresolveData::removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDE
    bool updated = false;
    bool is_infeasible = false;
 
-   if (xlow_new > xlow_old)
-      update_bound(col, xlow_new, BoundChangeType::LOWER, false, true, updated, is_infeasible);
-   if (xupp_new < xupp_old)
-      update_bound(col, xupp_new, BoundChangeType::UPPER, false, true, updated, is_infeasible);
+   if (xlow_new > xlow_old) {
+      bool updated_lb, is_infeasible_lb;
+      update_bound(col, xlow_new, BoundChangeType::LOWER, false, true, updated_lb, is_infeasible_lb);
+
+      updated = updated || updated_lb;
+      is_infeasible = is_infeasible || is_infeasible_lb;
+   }
+
+   if (xupp_new < xupp_old) {
+      bool updated_ub, is_infeasible_ub;
+      update_bound(col, xupp_new, BoundChangeType::UPPER, false, true, updated_ub, is_infeasible_ub);
+
+      updated = updated || updated_ub;
+      is_infeasible = is_infeasible || is_infeasible_ub;
+   }
 
    if (is_infeasible)
       PIPS_MPIabortInfeasible("Detected infeasible bound!", "PresolveData.C", "removeSingletonRowSynced");
@@ -1831,9 +1854,20 @@ void PresolveData::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const 
    bool is_infeasible = false;
    bool _;
    if (lb_new > lb1)
-      update_bound(col1, lb_new, BoundChangeType::LOWER, false, true, _, is_infeasible);
+   {
+      bool is_infeasible_lb;
+      update_bound(col1, lb_new, BoundChangeType::LOWER, false, true, _, is_infeasible_lb);
+
+      is_infeasible = is_infeasible || is_infeasible_lb;
+   }
+
    if (ub_new < ub1)
-      update_bound(col1, ub_new, BoundChangeType::UPPER, false, true, _, is_infeasible);
+   {
+      bool is_infeasible_ub;
+      update_bound(col1, ub_new, BoundChangeType::UPPER, false, true, _, is_infeasible_ub);
+
+      is_infeasible = is_infeasible || is_infeasible_ub;
+   }
 
    if (is_infeasible) {
       PIPS_MPIabortInfeasible("Detected infeasible bound!", "PresolveData.C", "tightenBoundsNearlyParallelRows");
@@ -2030,8 +2064,12 @@ void PresolveData::fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_
       postsolver->notifyFixedSingletonFromInequalityColumn(col, row, value, coeff, lb, ub);
 
    bool _;
+   bool is_infeasible_loc;
+
    update_bound(col, value, BoundChangeType::LOWER, true, true, _, is_infeasible);
-   update_bound(col, value, BoundChangeType::UPPER, true, true, _, is_infeasible);
+   update_bound(col, value, BoundChangeType::UPPER, true, true, _, is_infeasible_loc);
+
+   is_infeasible = is_infeasible || is_infeasible_loc;
 }
 
 void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, const COL_INDEX& col, double coeff) {
@@ -3462,16 +3500,16 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
  * increase. Dual reductions on linking variables are assumed to be done by each process simultaneously. Primal reductions lead to outdated linking
  * variable bounds an need to be synchronized in allreduceLinkingVarBounds.
  *
- * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible. The output parameters updated and
- * is_infeasible will never be set to false. This ensures that calls like update_bound(..LOWER..) update_bound(..UPPER..) return
- * updated/is_infeasible for both bound changes.
- *
+ * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
  * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
  */
 void PresolveData::update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool is_primal_reduction,
       bool& updated, bool& is_infeasible) {
    assert(!col.is_empty());
    assert_if_then(!is_primal_reduction && col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
+
+   updated = false;
+   is_infeasible = false;
    const auto old_bound = (type == BoundChangeType::LOWER) ? presol_get_column_lb(col) : presol_get_column_ub(col);
 
    /* Do not update equal bounds. */
@@ -3481,9 +3519,7 @@ void PresolveData::update_bound(const COL_INDEX& col, double new_bound, BoundCha
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: updating column " << type << " bound from " << old_bound << " to " << new_bound << "\n";
 
-   bool is_infeasible_loc;
-   checkBoundInfeasible(col, new_bound, type, is_infeasible_loc);
-   is_infeasible = is_infeasible && is_infeasible_loc;
+   checkBoundInfeasible(col, new_bound, type, is_infeasible);
 
    if (is_infeasible)
       return;

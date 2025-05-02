@@ -258,10 +258,7 @@ private:
     * increase. Dual reductions on linking variables are assumed to be done by each process simultaneously. Primal reductions lead to outdated linking
     * variable bounds an need to be synchronized in allreduceLinkingVarBounds.
     *
-    * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible. The output parameters updated and
-    * is_infeasible will never be set to false. This ensures that calls like update_bound(..LOWER..) update_bound(..UPPER..) return
-    * updated/is_infeasible for both bound changes.
-    *
+    * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
     * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
     */
    void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool is_primal_reduction, bool& updated,
