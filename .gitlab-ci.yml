@@ -5,6 +5,9 @@ build:
    image: fedora:40
    rules :
       - if: $CI_MERGE_REQUEST_ID
+      - if: $CI_MERGE_REQUEST_TITLE =~ /^Draft:/
+        when: manual
+        allow_failure: true
    before_script:
       - dnf install -y which git
       - dnf install -y cmake mpich-devel gcc gcc-c++ gcc-gfortran

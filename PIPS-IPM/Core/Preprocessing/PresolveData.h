@@ -112,12 +112,12 @@ private:
    double obj_offset_chgs{0.0};
    std::unique_ptr<DenseVector<double>> objective_vec_chgs{};
 
-   // store free variables which bounds are only implied by bound tightening to remove bounds later again
+   // store row that was used to find bound
+   // TODO a vector of ROW_INDEX would be nicer
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_system{};
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_row{};
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_node{};
 
-   // TODO a vector of INDEX would be nicer
    std::unique_ptr<DistributedVector<int>> upper_bound_implied_by_system{};
    std::unique_ptr<DistributedVector<int>> upper_bound_implied_by_row{};
    std::unique_ptr<DistributedVector<int>> upper_bound_implied_by_node{};
@@ -140,7 +140,8 @@ public :
    [[nodiscard]] double getObjOffset() const { return objOffset; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
-   void getRowActivities(const ROW_INDEX& row, double& max_act, double& min_act, int& max_ubndd, int& min_ubndd) const;
+   /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
+   [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row) const;
 
    /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
     * @note adds the current bound_chgs buffers to the returned bounds.
@@ -219,7 +220,7 @@ public :
 
    void removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row);
    void removeRedundantRow(const ROW_INDEX& row);
-   void removeRedundantSide(const ROW_INDEX& row, bool is_upper_side);
+   void removeRedundantSide(const ROW_INDEX& row, bool is_rhs);
 
    void startSingletonColumnPresolve();
    void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, bool& is_infeasible);
