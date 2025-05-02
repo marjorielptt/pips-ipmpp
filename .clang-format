@@ -27,10 +27,9 @@ BraceWrapping:
 # Don't align after '(' - this quickly becomes ugly for long function names/sigatures.
 AlignAfterOpenBracket: DontAlign
 
-# Misc. Don't touch comments/includes.
+# Misc. Don't touch includes.
 AllowShortFunctionsOnASingleLine: InlineOnly
 AllowShortIfStatementsOnASingleLine: false
 IncludeBlocks: Preserve
 BreakTemplateDeclarations: Yes
 SortIncludes: false
-ReflowComments: false
