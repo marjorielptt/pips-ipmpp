@@ -22,18 +22,6 @@
 #include <string>
 #include <cmath>
 
-std::ostream& operator<<(std::ostream& out, const BoundChangeType& sys) {
-   switch (sys) {
-   case BoundChangeType::LOWER:
-      out << "lower";
-      break;
-   case BoundChangeType::UPPER:
-      out << "upper";
-      break;
-   }
-   return out;
-}
-
 bool PresolveData::iTrackColumn() const {
    return track_col && (!nodeIsDummy(tracked_col.node()) && (my_rank == 0 || !tracked_col.is_linking_col()));
 }
@@ -3093,7 +3081,8 @@ void PresolveData::updateRowActivities(const COL_INDEX& col, double new_bound, d
 
    if (track_col && tracked_col == col) {
       std::cout << "TRACKING_COLUMN: " << col << " gets it's activities updated\n";
-      std::cout << "\t " << type << " bound changed from " << old_bound << " to " << new_bound << "\n";
+      std::cout << "\t " << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound changed from " << old_bound << " to " << new_bound
+                << "\n";
    }
 
    /* if node == -1 go through all linking var blocks of both systems */
@@ -3170,8 +3159,8 @@ void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
    DenseVector<double>& actmin_part_chgs = is_equality ? *actmin_eq_chgs : *actmin_ineq_chgs;
 
    if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: updating activities of " << col << " in " << block << " with new " << type << " bound " << bound << " from "
-                << old_bound << "\n";
+      std::cout << "TRACKING_COLUMN: updating activities of " << col << " in " << block << " with new "
+                << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound " << bound << " from " << old_bound << "\n";
 
    for (int j = mat_transp.getRowPtr(col.index()).start; j < mat_transp.getRowPtr(col.index()).end; ++j) {
       const int row_index = mat_transp.getJcolM(j);
@@ -3517,7 +3506,8 @@ void PresolveData::update_bound(const COL_INDEX& col, double new_bound, BoundCha
       return;
 
    if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: updating column " << type << " bound from " << old_bound << " to " << new_bound << "\n";
+      std::cout << "TRACKING_COLUMN: updating column " << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound from " << old_bound
+                << " to " << new_bound << "\n";
 
    checkBoundInfeasible(col, new_bound, type, is_infeasible);
 

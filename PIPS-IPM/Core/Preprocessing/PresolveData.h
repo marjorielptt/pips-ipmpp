@@ -19,7 +19,6 @@
 #include <memory>
 
 enum class BoundChangeType { UPPER = 0, LOWER = 1 };
-std::ostream& operator<<(std::ostream& out, const BoundChangeType& system);
 
 class PresolveData {
 private:
