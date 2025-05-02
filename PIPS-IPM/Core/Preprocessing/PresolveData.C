@@ -3192,7 +3192,7 @@ void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
    }
 }
 
-/** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
+/** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded columns in the respective direction. */
 std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_INDEX& row) const {
    assert(!row.is_empty());
    assert(!nodeIsDummy(row.node()));
