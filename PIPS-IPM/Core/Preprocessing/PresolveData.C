@@ -246,7 +246,7 @@ bool PresolveData::was_removed(const ROW_INDEX& row) const {
 }
 
 /** Computes all partial row activities and unbounded counters. If linking_only, only recomputes linking rows. Sets activity/unbounded changes
- * arrays to zero. */
+ * arrays to zero. After calling this, all linking row activities/unbounded counters in sync. */
 void PresolveData::recompute_activities(bool linking_only) {
 
    /* Recompute the activities for each matrix. */
@@ -376,8 +376,9 @@ void PresolveData::add_activity_of_block(const BLOCK_INDEX& block, DistributedVe
    }
 }
 
-/** Communicate linking variable bounds to all other processes. This method assumes that a linking variable bound change was a primal reduction, e.g.,
- * the linking variable bounds got tighter. If linking variable bound is lifted, this is done by all processes at the same time in update_bound. */
+/** Communicate linking variable bounds to all other processes. This method assumes that a linking variable bound change was got tighter. If
+ * linking variable bound is lifted, this either needs to be done by all processes at the same time in update_bound or communicated by the
+ * presolver differently. */
 void PresolveData::allreduceLinkingVarBounds() {
    PIPS_MPIgetLogicOrInPlace(outdated_linking_var_bounds);
 
@@ -2700,9 +2701,9 @@ void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL
 }
 
 /** Goes through given column and adjusts row activities according to the given bound change.
- * If buffer_linking_col_changes is true, then changes to row activities caused by linking columns get buffered. Else, these changes are assumed to
- * be done by all processes.
- */
+ *
+ * If col is a process local (non-linking) column, then activity and unbounded changes in linking rows get buffered and outdated_activities is set to
+ * true. The updated activites and unbounded counters can synchronized by calling 'allreduceAndApplyLinkingRowActivities'. */
 void PresolveData::updateRowActivities(
       const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type) {
    assert(!col.is_empty());
@@ -2763,11 +2764,15 @@ void PresolveData::updateRowActivities(
    }
 }
 
+/** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
+ * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
+ * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
 void PresolveData::mark_linking_var_bounds_outdated() {
    outdated_linking_var_bounds = true;
 }
 
-/** Goes through given column in block and adjusts row activities according to the given bound change. */
+/** Goes through given column in block and adjusts row activities according to the given bound change. If block is part of the linking rows and column
+ * not a linking variable, outdated_activities potential changes get buffered and outdated_activities is set to true. */
 void PresolveData::updateRowActivitiesBlock(
       const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type) {
    assert(!col.is_empty());
@@ -2782,13 +2787,14 @@ void PresolveData::updateRowActivitiesBlock(
    /* If this is a change to a linking row caused by a local column, always buffer the changes. If the linking row change is caused by a linking
     column, only buffer the changes if buffer_linking_col_changes is true. */
    if (is_local_linking_block) {
-      outdated_activities = true;
       DenseVector<int>& actmax_unbounded = is_equality ? *actmax_eq_ubndd_chgs : *actmax_ineq_ubndd_chgs;
       DenseVector<int>& actmin_unbounded = is_equality ? *actmin_eq_ubndd_chgs : *actmin_ineq_ubndd_chgs;
       DenseVector<double>& actmax = is_equality ? *actmax_eq_chgs : *actmax_ineq_chgs;
       DenseVector<double>& actmin = is_equality ? *actmin_eq_chgs : *actmin_ineq_chgs;
 
-      updateRowActivitiesBlock(block, col, new_bound, old_bound, type, actmin, actmax, actmin_unbounded, actmax_unbounded);
+      bool updated = updateRowActivitiesBlock(block, col, new_bound, old_bound, type, actmin, actmax, actmin_unbounded, actmax_unbounded);
+      if (updated)
+         outdated_activities = true;
    }
    else {
       DenseVector<int>& actmax_unbounded =
@@ -2803,15 +2809,18 @@ void PresolveData::updateRowActivitiesBlock(
       updateRowActivitiesBlock(block, col, new_bound, old_bound, type, actmin, actmax, actmin_unbounded, actmax_unbounded);
    }
 }
-/** Goes through given column in block and adds the changes to the row activities to the given arrays. */
-void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
+
+/** Goes through given column in block and adds the changes to the row activities to the given arrays. Returns whether anything has been updated. */
+bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
       DenseVector<double>& actmin, DenseVector<double>& actmax, DenseVector<int>& actmin_unbounded, DenseVector<int>& actmax_unbounded) {
+   bool updated = false;
+
    /* Dummies do not adjust anything, */
    if (nodeIsDummy(block.node()))
-      return;
+      return updated;
 
    if (new_bound == old_bound)
-      return;
+      return updated;
 
    const SparseStorageDynamic& mat_transp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
    assert(col.index() < mat_transp.n_rows());
@@ -2821,6 +2830,7 @@ void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
       const double coef = mat_transp.getMat(inz);
 
       assert(!PIPSisZero(coef));
+      updated = true;
 
       if (0.0 < coef) {
          /* Either actmin or actmax contains coef * old_bound which needs to be replaced by coef * new_bound. */
@@ -2877,6 +2887,8 @@ void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
          }
       }
    }
+
+   return updated;
 }
 
 /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded columns in the respective direction. */
@@ -3045,8 +3057,9 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
 
 /** Update the bound of a column.
  *
- * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.  and is_synchronized != true, then the change is buffered and needs to be synchronized later in
- * allreduceLinkingVarBounds.
+ * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.
+ * Calling 'mark_linking_var_bounds_outdated' and, after applying all changes, 'allreduceLinkingVarBounds' will min/max the linking variable bounds
+ * over all processes. In postsolve, one still needs to make sure that bounds are lifted again and potentially the bound duals compensated.
  *
  * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
  * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.

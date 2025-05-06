@@ -186,9 +186,9 @@ public :
    [[nodiscard]] bool presolve_dataInSync() const;
 
    /// synchronizing the problem over all mpi processes if necessary
-   /** Communicate linking variable bounds to all other processes. This method assumes that a linking variable bound change was a primal reduction,
-    * e.g., the linking variable bounds got tighter. If linking variable bound is lifted, this is done by all processes at the same time in
-    * update_bound. */
+   /** Communicate linking variable bounds to all other processes. This method assumes that a linking variable bound change was got tighter. If
+    * linking variable bound is lifted, this either needs to be done by all processes at the same time in update_bound or communicated by the
+    * presolver differently. */
    void allreduceLinkingVarBounds();
    /** Allreduce changes in the activities of linking rows and update the respective linking row activities. */
    void allreduceAndApplyLinkingRowActivities();
@@ -254,9 +254,11 @@ private:
 
    void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
 
-   /** Update the bound of a column. If this is a primal bound reduction, then the bound can only be decreased. For dual reductions, bounds can also
-    * increase. Dual reductions on linking variables are assumed to be done by each process simultaneously. Primal reductions lead to outdated linking
-    * variable bounds an need to be synchronized in allreduceLinkingVarBounds.
+   /** Update the bound of a column.
+    *
+    * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.
+    * Calling 'mark_linking_var_bounds_outdated' and, after applying all changes, 'allreduceLinkingVarBounds' will min/max the linking variable bounds
+    * over all processes. In postsolve, one still needs to make sure that bounds are lifted again and potentially the bound duals compensated.
     *
     * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
     * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
@@ -296,26 +298,33 @@ private:
    void adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
 
    /** Goes through given column and adjusts row activities according to the given bound change.
-    * If buffer_linking_col_changes is true, then changes to row activities caused by linking columns get buffered. Else, these changes are assumed to
-    * be done by all processes.
-    */
+    *
+    * If col is a process local (non-linking) column, then activity and unbounded changes in linking rows get buffered and outdated_activities is set
+    * to true. The updated activites and unbounded counters can synchronized by calling 'allreduceAndApplyLinkingRowActivities'. */
    void updateRowActivities(const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type);
-   /** Goes through given column in block and adjusts row activities according to the given bound change. */
-   void updateRowActivitiesBlock(
-         const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type);
-   /** Goes through given column in block and adds the changes to the row activities to the given arrays. */
-   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
+
+   /** Goes through given column in block and adjusts row activities according to the given bound change. If block is part of the linking rows and
+    * column not a linking variable, outdated_activities potential changes get buffered and outdated_activities is set to true. */
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type);
+
+   /** Goes through given column in block and adds the changes to the row activities to the given arrays. Returns whether anything has been updated.
+    */
+   bool updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
          DenseVector<double>& actmin, DenseVector<double>& actmax, DenseVector<int>& actmin_unbounded, DenseVector<int>& actmax_unbounded);
 
-   /** Marks the linking variable bounds as outdated. */
+   /** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
+    * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
+    * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
    void mark_linking_var_bounds_outdated();
 
    /** Computes all partial row activities and unbounded counters. If linking_only, only recomputes linking rows. Sets activity/unbounded changes
-    * arrays to zero. */
+    * arrays to zero. After calling this, all linking row activities/unbounded counters in sync. */
    void recompute_activities(bool linking_only = false);
 
    /** Computes all partial activities and unbounded counters of given system. */
    void recompute_activities(SystemType system, bool linking_only);
+
+   /** Computes all partial activities and unbounded counters of given system. */
    void recompute_activities(SystemType system, bool linking_only, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
 
@@ -347,6 +356,8 @@ private:
 
    /** Return whether a bound change is infeasible. */
    void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
+
+   /** Return whether a bound change is infeasible. */
    void checkBoundsInfeasible(const COL_INDEX& col, double xlow, double xupp, bool& is_infeasible) const {
       if (xlow != INF_NEG)
          checkBoundInfeasible(col, xlow, BoundChangeType::LOWER, is_infeasible);
