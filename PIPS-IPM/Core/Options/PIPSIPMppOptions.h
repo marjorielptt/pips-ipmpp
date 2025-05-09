@@ -38,6 +38,7 @@ namespace pipsipmpp_options {
    SolverTypeDense get_solver_dense();
 
    void activate_hierarchial_approach();
+   void adjust_solver_settings();
 
    void set_options(const std::string& opt_file);
    void set_int_parameter(const std::string& identifier, int value);
