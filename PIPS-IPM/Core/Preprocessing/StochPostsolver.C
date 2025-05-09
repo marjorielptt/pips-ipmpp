@@ -481,7 +481,7 @@ StochPostsolver::notify_fixed_column(const COL_INDEX& col, double old_lb, double
 
    markColumnRemoved(col);
 
-   /* Neet to store the column's values to be able to compute its multiplier later on. */
+   /* Need to store the column's values to be able to compute its multiplier later on. */
    const int col_index = col_storage.storeCol(col, eq_mat, ineq_mat);
 
    reductions.push_back(FIXED_COLUMN);
