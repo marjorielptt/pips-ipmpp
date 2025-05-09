@@ -2764,13 +2764,6 @@ void PresolveData::updateRowActivities(
    }
 }
 
-/** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
- * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
- * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
-void PresolveData::mark_linking_var_bounds_outdated() {
-   outdated_linking_var_bounds = true;
-}
-
 /** Goes through given column in block and adjusts row activities according to the given bound change. If block is part of the linking rows and column
  * not a linking variable, outdated_activities potential changes get buffered and outdated_activities is set to true. */
 void PresolveData::updateRowActivitiesBlock(
@@ -2889,6 +2882,13 @@ bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
    }
 
    return updated;
+}
+
+/** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
+ * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
+ * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
+void PresolveData::mark_linking_var_bounds_outdated() {
+   outdated_linking_var_bounds = true;
 }
 
 /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded columns in the respective direction. */
