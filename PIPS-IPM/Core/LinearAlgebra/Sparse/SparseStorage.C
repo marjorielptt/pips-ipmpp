@@ -21,8 +21,7 @@ int SparseStorage::instances = 0;
 SparseStorage::SparseStorage(int m_, int n_, int len_) : m{m_}, n{n_}, len{len_} {
    assert(m_ >= 0);
    assert(len_ >= 0);
-   if (n_ <= 0)
-      assert(len_ == 0);
+   assert_if_then (n_ <= 0, len_ == 0);
    neverDeleteElts = 0;
 
    jcolM = new int[len];

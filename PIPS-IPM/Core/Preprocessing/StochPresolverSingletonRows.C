@@ -3,6 +3,10 @@
  *
  *  Created on: 09.04.2018
  *      Author: bzfuslus
+ *
+ * Presolver to eliminate singletons rows from the problem.
+ *
+ * TODO: this currently has no numerics thresholds. E.g. critical rows 1e-8 x = 1e-7 or 1e10 x = 1e10 are not treated with care.
  */
 
 //#define PIPS_DEBUG
@@ -44,7 +48,7 @@ bool StochPresolverSingletonRows::applyPresolving() {
 
       removed = removeSingletonRow(row);
 
-      if (removed && (row.node() >= 0 || my_rank == 0))
+      if (removed && (row.node() > 0 || my_rank == 0))
          ++removed_rows_local;
       presolve_data.getSingletonRows().pop();
    }
@@ -62,6 +66,7 @@ bool StochPresolverSingletonRows::applyPresolving() {
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceLinkingVarBounds();
+
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
@@ -86,7 +91,7 @@ bool StochPresolverSingletonRows::applyPresolving() {
 
 /** Does one round of singleton row presolving for system A or C
  *
- * the blocks B,D,Fi,Gi (the blocks Bmat and Blmat of both A and C), the fixation and updating
+ * the blocks B, D, Fi, Gi (the blocks Bmat and Blmat of both A and C), the fixation and updating
  * of the columns is done. The fixed variables in one of the Amat blocks are stored in the
  * member variable colAdaptParent. Updating the blocks A,C,F0,G0 using colAdaptParent happens
  * in updateLinkingVarsBlocks() which should be called after this method.
