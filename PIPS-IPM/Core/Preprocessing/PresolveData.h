@@ -117,7 +117,7 @@ private:
    std::unique_ptr<DenseVector<double>> objective_vec_chgs{};
 
    // store row that was used to find bound
-   // TODO a vector of ROW_INDEX would be nicer
+   // TODO: a vector of ROW_INDEX would be nicer
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_system{};
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_row{};
    std::unique_ptr<DistributedVector<int>> lower_bound_implied_by_node{};
@@ -181,7 +181,8 @@ public :
    void delete_transposed();
    DistributedProblem* finalize();
 
-   /** reset variable bounds to +-INFINITY if they are implied by problem rows; adjusts row activities */
+   /** reset variable bounds found in bound tightening to +-INFINITY if they are still implied by problem rows
+    * TODO: move this to the BoundStrengthening presolver. Together with the rowPropagatedBounds. */
    void reset_implied_variable_bounds();
 
    /* whether or not there is currently changes buffered that need synchronization among all procs */
@@ -302,7 +303,7 @@ private:
    void setUndefinedVarboundsTo(double value);
    void setUndefinedRowboundsTo(double value);
 
-   /** reset variable bounds in the given node to +-INFINITY if they are implied by problem rows; adjusts row activities */
+   /** reset variable bounds in the given node to +-INFINITY if they are implied by problem rows */
    long reset_implied_variable_bounds(int node);
 
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
