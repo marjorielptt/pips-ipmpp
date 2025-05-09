@@ -1355,6 +1355,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    int cCnt=0, badCnt=0, numUels=0;
    int objDirection=1;
    double objCoef=0.0;
+   double objConstant = 0.0;
    char** varname = NULL;
    char** rowname = NULL;
    int* varstage = NULL;
@@ -1409,6 +1410,15 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
    objDirection = (int) vals[GMS_VAL_LEVEL]; /* 1 for min, -1 for max */
    assert(objDirection==-1 || objDirection==1);
+
+   /* Objective constant UEL */
+   if (gdxFindSymbol(fGDX, "objconst", &symNr) != 0)
+   {
+      GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &idummy));
+      gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst);
+      GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
+      objConstant = vals[GMS_VAL_LEVEL];
+   }
 
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "i", &symNr));
    GDXSAVECALLX(fGDX,gdxSymbolInfoX (fGDX, symNr, &gdxM, &idummy, msg));
@@ -1657,6 +1667,8 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    /* No objective coefficients */
    if (0==objRowUel)
       cCnt = 0;
+
+   blk->objconstant = objDirection * objConstant;
 
    assert(cCnt==0 || objCoef>1e-9 || objCoef<-1e-9);
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
