@@ -18,6 +18,8 @@
 #include <queue>
 #include <memory>
 
+enum class BoundChangeType { UPPER = 0, LOWER = 1 };
+
 class PresolveData {
 private:
    DistributedProblem* presProb;
@@ -32,12 +34,10 @@ private:
    bool& outdated_lhsrhs;
    bool& outdated_nnzs;
    bool& outdated_linking_var_bounds;
+   /* Whether or not changes are stored in activity and unbounded counter changes arrays. */
    bool& outdated_activities;
    bool& outdated_obj_vector;
    bool& postsolve_linking_row_propagation_needed;
-
-   /* counter to indicate how many linking row bounds got changed locally and thus need activity recomputation */
-   int linking_rows_need_act_computation{0};
 
    /* number of non-zero elements of each row / column */
    std::unique_ptr<DistributedVector<int>> nnzs_row_A;
@@ -50,12 +50,16 @@ private:
    std::unique_ptr<DenseVector<int>> nnzs_row_C_chgs{};
    std::unique_ptr<DenseVector<int>> nnzs_col_chgs{};
 
-   /* In the constructor all unbounded entries will be counted.
-    * Unbounded entries mean variables with non-zero multiplier that are unbounded in either upper or lower direction.
-    * Activities will be computed once the amount of unbounded variables in upper or lower direction falls below 2 so
-    * that bound strengthening becomes possible.
+   /* Arrays for storing activities and unbounded counters for each row. The PresolveData constructor computes all activities and unbounded counters.
+    * Unbounded counters store per row the number of variables unbounded in upper and lower row activity direction.
+    * Activities store the finite partial min/max row activity of all bounded variables. Rows with zero bounded variables in min/max activity have
+    * their activity == 0.0.
+    *
+    * For linking constraints, this information can get outdated if, e.g., a local column which appears in a linking row is modified. Changes to the
+    * activities and unbounded counters of linking rows can be stored in the act*_*_chgs and act*_*_ubndd_chgs arrays.
+    * Calling allreduceAndApplyLinkingRowActivities allreduces and applies these arrays, synchronizing linking row activity and unbounded counters
+    * between the MPI processes.
     */
-   /* StochVecs for upper and lower activities and unbounded entries */
    std::unique_ptr<DistributedVector<double>> actmax_eq_part{};
    std::unique_ptr<DistributedVector<double>> actmin_eq_part{};
 
@@ -68,7 +72,8 @@ private:
    std::unique_ptr<DistributedVector<int>> actmax_ineq_ubndd{};
    std::unique_ptr<DistributedVector<int>> actmin_ineq_ubndd{};
 
-   /// changes in boundedness and activities of linking rows get stored and synchronized
+   /* Arrays for buffering nonzero and activity changes to linking rows. For better MPI communication, array_act_chgs and array_act_unbounded_chgs lie
+    * in memory consecutively and act*_*_chgs act*_*_ubndd_chgs are pointers to parts of array_act_chgs and array_act_unbounded_chgs. */
    std::vector<double> array_act_chgs;
    std::unique_ptr<DenseVector<double>> actmax_eq_chgs{};
    std::unique_ptr<DenseVector<double>> actmin_eq_chgs{};
@@ -100,8 +105,8 @@ private:
    const int nChildren;
 
    /* should we track a row/column through the presolving process - set in StochOptions */
-   const bool track_row;
-   const bool track_col;
+   bool track_row;
+   bool track_col;
 
    const ROW_INDEX tracked_row;
    const COL_INDEX tracked_col;
@@ -162,10 +167,10 @@ public :
    [[nodiscard]] double get_coefficient(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Returns the row non-zero vector for either equalities or inequalities. */
-   [[nodiscard]] const DistributedVector<int>& get_nnzRow(SystemType system_type) const { return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
-   [[nodiscard]] const DistributedVector<int>& get_nnzRowA() const { return *nnzs_row_A; }; // todo maybe this is a problem - these counters might not be up to date
-   [[nodiscard]] const DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
-   [[nodiscard]] const DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
+   [[nodiscard]] DistributedVector<int>& get_nnzRow(SystemType system_type) const { return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
+   [[nodiscard]] DistributedVector<int>& get_nnzRowA() const { return *nnzs_row_A; }; // todo maybe this is a problem - these counters might not be up to date
+   [[nodiscard]] DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
+   [[nodiscard]] DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
 
    [[nodiscard]] int get_nnz(const ROW_INDEX& row) const;
    [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
@@ -186,8 +191,11 @@ public :
    [[nodiscard]] bool presolve_dataInSync() const;
 
    /// synchronizing the problem over all mpi processes if necessary
-   // TODO : add a allreduceEverything method that simply calls all the others
+   /** Communicate linking variable bounds to all other processes. This method assumes that a linking variable bound change was got tighter. If
+    * linking variable bound is lifted, this either needs to be done by all processes at the same time in update_bound or communicated by the
+    * presolver differently. */
    void allreduceLinkingVarBounds();
+   /** Allreduce changes in the activities of linking rows and update the respective linking row activities. */
    void allreduceAndApplyLinkingRowActivities();
    void allreduceAndApplyNnzChanges();
    void allreduceAndApplyBoundChanges();
@@ -223,7 +231,7 @@ public :
    void removeRedundantSide(const ROW_INDEX& row, bool is_rhs);
 
    void startSingletonColumnPresolve();
-   void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff);
+   void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, bool& is_infeasible);
    void removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& row, const COL_INDEX& col);
    void removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_INDEX& row, const COL_INDEX& col);
 
@@ -244,16 +252,24 @@ public :
    [[nodiscard]] bool nodeIsDummy(int node) const;
    [[nodiscard]] bool hasLinking(SystemType system_type) const;
 
-   /* compute and update activities */
-   void recomputeActivities() { recomputeActivities(false); }
-
+   bool varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const ROW_INDEX& row);
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
 
    void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
-   bool updateColBounds(const COL_INDEX& col, double xlow, double xupp);
    size_t reset_variable_bounds(const COL_INDEX& col, bool reset_lower, bool reset_upper);
+
+   /** Update the bound of a column.
+    *
+    * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.
+    * Calling 'mark_linking_var_bounds_outdated' and, after applying all changes, 'allreduceLinkingVarBounds' will min/max the linking variable bounds
+    * over all processes. In postsolve, one still needs to make sure that bounds are lifted again and potentially the bound duals compensated.
+    *
+    * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
+    * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
+    */
+   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& is_infeasible);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
@@ -261,14 +277,6 @@ private:
 
    void setRowLowerBound(const ROW_INDEX& row, double lhs) {
       row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS);
-   }
-
-   bool updateColLowerBound(const COL_INDEX& col, double xlow) {
-      return updateColBounds(col, xlow, INF_POS);
-   }
-
-   bool updateColUpperBound(const COL_INDEX& col, double xupp) {
-      return updateColBounds(col, INF_NEG, xupp);
    }
 
    void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
@@ -294,38 +302,47 @@ private:
    void setUndefinedVarboundsTo(double value);
    void setUndefinedRowboundsTo(double value);
 
-   static void addActivityOfBlock(const SparseStorageDynamic& matrix, DenseVector<double>& min_partact, DenseVector<int>& unbounded_min,
-         DenseVector<double>& max_partact, DenseVector<int>& unbounded_max, const DenseVector<double>& xlow, const DenseVector<double>& ixlow,
-         const DenseVector<double>& xupp, const DenseVector<double>& ixupp) ;
-
    /** reset variable bounds in the given node to +-INFINITY if they are implied by problem rows; adjusts row activities */
    long reset_implied_variable_bounds(int node);
 
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
    /// methods for modifying the problem
    void adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
-   /// set bounds if new bound is better than old bound
-   void updateRowActivities(const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool bound_is_reset);
-   void first_time_compute_row_activities(const ROW_INDEX& row, bool upper);
 
-   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double xlow_new, double xupp_new, double xlow_old, double xupp_old, bool bound_is_reset);
-   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double bound, double old_bound, bool upper);
+   /** Goes through given column and adjusts row activities according to the given bound change.
+    *
+    * If col is a process local (non-linking) column, then activity and unbounded changes in linking rows get buffered and outdated_activities is set
+    * to true. The updated activites and unbounded counters can synchronized by calling 'allreduceAndApplyLinkingRowActivities'. */
+   void updateRowActivities(const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type);
 
-   /* computes all row activities and number of unbounded variables per row
-    * If there is more than one unbounded variable in the min/max activity of a row
-    * +/-infinity() is stored. Else the actual partial activity is computed and stored.
-    * For rows with one unbounded variable we store the partial activity without that
-    * one variable, for rows with zero unbounded vars the stored activity is the actual
-    * activity of that row.
+   /** Goes through given column in block and adjusts row activities according to the given bound change. If block is part of the linking rows and
+    * column not a linking variable, outdated_activities potential changes get buffered and outdated_activities is set to true. */
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type);
+
+   /** Goes through given column in block and adds the changes to the row activities to the given arrays. Returns whether anything has been updated.
     */
-   void recomputeActivities(bool linking_only);
+   bool updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
+         DenseVector<double>& actmin, DenseVector<double>& actmax, DenseVector<int>& actmin_unbounded, DenseVector<int>& actmax_unbounded);
 
-   void recomputeActivities(bool linkinig_only, DistributedVector<double>& actmax_eq_part, DistributedVector<double>& actmin_eq_part,
-         DistributedVector<int>& actmax_eq_ubndd, DistributedVector<int>& actmin_eq_ubndd, DistributedVector<double>& actmax_ineq_part,
-         DistributedVector<double>& actmin_ineq_part, DistributedVector<int>& actmax_ineq_ubndd, DistributedVector<int>& actmin_ineq_ubndd) const;
+   /** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
+    * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
+    * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
+   void mark_linking_var_bounds_outdated();
 
-   [[nodiscard]] double computeLocalLinkingRowMinOrMaxActivity(const ROW_INDEX& row, bool upper) const;
-   void computeRowMinOrMaxActivity(const ROW_INDEX& row, bool upper);
+   /** Computes all partial row activities and unbounded counters. If linking_only, only recomputes linking rows. Sets activity/unbounded changes
+    * arrays to zero. After calling this, all linking row activities/unbounded counters in sync. */
+   void recompute_activities(bool linking_only = false);
+
+   /** Computes all partial activities and unbounded counters of given system. */
+   void recompute_activities(SystemType system, bool linking_only);
+
+   /** Computes all partial activities and unbounded counters of given system. */
+   void recompute_activities(SystemType system, bool linking_only, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
+         DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
+
+   /** For a given block, add activities and unbounded variables to act*_part and act*_unbounded arrays. */
+   void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
+         DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
 
    void removeColumn(const COL_INDEX& col, double fixation);
    void removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation);
@@ -349,7 +366,16 @@ private:
    /** Return the SparseMatrix defined by the intersection of row and col. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
-   void checkBoundsInfeasible(const COL_INDEX& col, double xlow_new, double xupp_new) const;
+   /** Return whether a bound change is infeasible. */
+   void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
+
+   /** Return whether a bound change is infeasible. */
+   void checkBoundsInfeasible(const COL_INDEX& col, double xlow, double xupp, bool& is_infeasible) const {
+      if (xlow != INF_NEG)
+         checkBoundInfeasible(col, xlow, BoundChangeType::LOWER, is_infeasible);
+      if (xupp != INF_POS)
+         checkBoundInfeasible(col, xupp, BoundChangeType::UPPER, is_infeasible);
+   };
 
    void transform_inequalities_into_equalities(int node);
    void transform_inequalities_into_equalities(int node, bool linking);

@@ -111,80 +111,54 @@ std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const A
    return nullptr;
 }
 
-std::unique_ptr<DistributedLeafLinearSystem>
-DistributedFactory::make_linear_system_leaf(DistributedProblem* problem, std::shared_ptr<Vector<double>> primal_diagonal,
-   std::shared_ptr<Vector<double>> dq,
-   std::shared_ptr<Vector<double>> nomegaInv,
-   std::shared_ptr<Vector<double>> primal_regularization, std::shared_ptr<Vector<double>> dual_equality_regularization,
-   std::shared_ptr<Vector<double>> dual_inequality_regularization,
-   std::shared_ptr<Vector<double>> rhs) const {
+std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_system_leaf(DistributedProblem* problem,
+      std::shared_ptr<Vector<double>> primal_diagonal, std::shared_ptr<Vector<double>> dq, std::shared_ptr<Vector<double>> nomegaInv,
+      std::shared_ptr<Vector<double>> primal_regularization, std::shared_ptr<Vector<double>> dual_equality_regularization,
+      std::shared_ptr<Vector<double>> dual_inequality_regularization, std::shared_ptr<Vector<double>> rhs) const {
    assert(problem);
    assert(primal_diagonal);
-   static bool printed = false;
    const SolverType leaf_solver = pipsipmpp_options::get_solver_leaf();
+   static bool printed = false;
+
+   assert_if_then(!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE"),
+         leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MUMPS || leaf_solver == SolverType::SOLVER_MKL_PARDISO);
 
    if (!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE")) {
       if (PIPS_MPIgetRank() == 0 && !printed)
          std::cout << "Using " << leaf_solver << " for leaf schur complement computation - sFactory\n";
       printed = true;
 
+      assert(leaf_solver == SolverType::SOLVER_MUMPS || leaf_solver == SolverType::SOLVER_MKL_PARDISO || leaf_solver == SolverType::SOLVER_PARDISO);
+
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
 #ifdef WITH_MUMPS
-         return std::make_unique<sLinsysLeafMumps>(*this, problem, primal_diagonal, dq, nomegaInv, primal_regularization, dual_equality_regularization, dual_inequality_regularization, rhs);
+         return std::make_unique<sLinsysLeafMumps>(*this, problem, primal_diagonal, dq, nomegaInv, primal_regularization,
+               dual_equality_regularization, dual_inequality_regularization, rhs);
 #endif
-      } else if (leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MKL_PARDISO) {
+      }
+      else {
+         assert(leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MKL_PARDISO);
 #if defined(WITH_PARDISO) or defined(WITH_MKL_PARDISO)
          return std::make_unique<sLinsysLeafSchurSlv>(*this, problem, std::move(primal_diagonal), std::move(dq), std::move(nomegaInv),
-            std::move(primal_regularization),
-            std::move(dual_equality_regularization),
-            std::move(dual_inequality_regularization), std::move(rhs));
+               std::move(primal_regularization), std::move(dual_equality_regularization), std::move(dual_inequality_regularization), std::move(rhs));
 #endif
-      } else {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "WARNING: did not specify SC_COMPUTE_BLOCKWISE but " << leaf_solver
-                      << " which can only compute the Schur Complement blockwise\n";
-            std::cout << "WARNING: checking for PARDISO or MUMPS instead...\n";
-         }
-
-         SolverType solver = SolverType::SOLVER_NONE;
-         if (pipsipmpp_options::is_solver_available(SolverType::SOLVER_PARDISO))
-            solver = SolverType::SOLVER_PARDISO;
-         else if (pipsipmpp_options::is_solver_available(SolverType::SOLVER_MKL_PARDISO))
-            solver = SolverType::SOLVER_MKL_PARDISO;
-         else if (pipsipmpp_options::is_solver_available(SolverType::SOLVER_MUMPS))
-            solver = SolverType::SOLVER_MUMPS;
-
-         if (solver != SolverType::SOLVER_NONE) {
-            if (PIPS_MPIgetRank() == 0)
-               std::cout << " Found solver " << solver << " - using that for leaf computations\n";
-            pipsipmpp_options::set_int_parameter("LINEAR_LEAF_SOLVER", solver);
-#if defined(WITH_PARDISO) or defined(WITH_MKL_PARDISO)
-            return std::make_unique<sLinsysLeafSchurSlv>(*this, problem, std::move(primal_diagonal), std::move(dq),
-               std::move(nomegaInv), std::move(primal_regularization),
-               std::move(dual_equality_regularization),
-               std::move(dual_inequality_regularization), std::move(rhs));
-#endif
-         }
-
-         PIPS_MPIabortIf(true, "Error: Could not find suitable solver - please specify SC_COMPUTE_BLOCKWISE");
-         return nullptr;
       }
-   } else {
+   }
+   else {
       if (PIPS_MPIgetRank() == 0 && !printed)
-         std::cout << "Using " << leaf_solver
-                   << " for blockwise Schur Complement computation - deactivating distributed preconditioner - sFactory\n";
+         std::cout << "Using " << leaf_solver << " for blockwise Schur Complement computation. Deactivating distributed preconditioner.\n";
       pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED", false);
       printed = true;
 
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
 #ifdef WITH_MUMPS
-         return std::make_unique<sLinsysLeafMumps>(this, problem, primal_diagonal, dq, nomegaInv, primal_regularization, dual_equality_regularization, dual_inequality_regularization, rhs);
+         return std::make_unique<sLinsysLeafMumps>(this, problem, primal_diagonal, dq, nomegaInv, primal_regularization, dual_equality_regularization,
+               dual_inequality_regularization, rhs);
 #endif
-      } else
-         return std::make_unique<DistributedLeafLinearSystem>(*this, problem, std::move(primal_diagonal), std::move(dq),
-            std::move(nomegaInv), std::move(primal_regularization),
-            std::move(dual_equality_regularization),
-            std::move(dual_inequality_regularization), std::move(rhs));
+      }
+      else
+         return std::make_unique<DistributedLeafLinearSystem>(*this, problem, std::move(primal_diagonal), std::move(dq), std::move(nomegaInv),
+               std::move(primal_regularization), std::move(dual_equality_regularization), std::move(dual_inequality_regularization), std::move(rhs));
    }
    return nullptr;
 }
