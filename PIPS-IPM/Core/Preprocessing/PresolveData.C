@@ -2718,8 +2718,6 @@ void PresolveData::updateRowActivities(
                 << "\n";
    }
 
-   std::cout << my_rank << ": " << col << std::endl;
-
    /* if node == -1 go through all linking var blocks of both systems */
    if (col.is_linking_col()) {
       /* B0 and D0 block */
