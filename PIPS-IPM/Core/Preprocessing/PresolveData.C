@@ -1073,6 +1073,8 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
    assert(in_bound_tightening);
    assert(col.is_node_valid(nChildren));
    assert_if_then(!row.is_empty(), row.is_node_valid(nChildren));
+   assert_if_then(!row.is_empty(), !was_removed(row));
+   assert(!was_removed(col));
 
    const bool at_root_node = !row.is_empty() && col.is_linking_col() && row.node() == -1;
 
@@ -1603,7 +1605,7 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
    if (track_row && tracked_row == rm_row)
       std::cout << "TRACKING_ROW: removal of tracked row as parallel and redundant row to " << par_row << "\n";
 
-   removeRow(rm_row);
+   remove_row(rm_row);
 }
 
 /* remove upper/lower bound of row; row cannot be an equality (as this would require a reordering) */
@@ -1678,7 +1680,7 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
    if (track_row && tracked_row == row)
       std::cout << "TRACKING_ROW: removal of tracked row as redundant row\n";
 
-   removeRow(row);
+   remove_row(row);
 }
 
 void PresolveData::startSingletonColumnPresolve() {
@@ -1742,7 +1744,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, 
    if (postsolver)
       postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
 
-   removeRow(row);
+   remove_row(row);
 
    /* remove col and mark it for the fix empty columns presolver */
    ixlow = ixupp = 0.0;
@@ -1801,7 +1803,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
       if (postsolver)
          postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
 
-      removeRow(row);
+      remove_row(row);
 
       /* remove col and mark it for the fix empty columns presolver */
       ixlow = xlow = xupp = ixupp = 0;
@@ -1816,7 +1818,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
       if (postsolver)
          postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, INF_NEG, INF_POS, getSystemMatrix(row.system_type()));
 
-      removeRow(row);
+      remove_row(row);
    }
 }
 
@@ -1884,7 +1886,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
    adaptObjectiveSubstitutedRow(row, col, obj_coeff, col_coeff);
 
    /* remove row and mark column as empty - will be removed in model cleanup on all processes */
-   removeRow(row);
+   remove_row(row);
 
    if (!col.is_empty()) {
 
@@ -1941,7 +1943,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& 
    adaptObjectiveSubstitutedRow(row, col, obj_coeff, col_coeff);
 
    /* remove row and mark column as empty - will be removed in model cleanup on all processes */
-   removeRow(row);
+   remove_row(row);
 
    /* remove col and mark it for the fix empty columns presolver */
    ixlow = ixupp = 0.0;
@@ -2108,105 +2110,6 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
    }
 
    sparse_mat->addColToRow(coeff, col.index(), row.index());
-}
-
-/* removes row from local system - sets rhs lhs and activities to zero */
-void PresolveData::removeRow(const ROW_INDEX& row) {
-   assert(!row.is_empty());
-   assert(row.is_node_valid(nChildren));
-   assert(!nodeIsDummy(row.node()));
-
-   /* the postsolver must have been notified before the actual removal of the row! */
-   assert_if_then(postsolver, was_removed(row));
-
-   if (row.is_linking_row()) {
-      assert(row.node() == -1);
-
-      /* Bl0 */
-      const BLOCK_INDEX bl0_mat(row.system_type(), BlockType::BL_MAT, -1);
-      removeRowFromBlock(row, bl0_mat);
-
-      /* linking rows Bli */
-      for (int child = 0; child < nChildren; ++child) {
-         if (!nodeIsDummy(child)) {
-            const BLOCK_INDEX bli_mat(row.system_type(), BlockType::BL_MAT, child);
-            removeRowFromBlock(row, bli_mat);
-         }
-      }
-   }
-   else {
-      /* Bmat */
-      const BLOCK_INDEX b_mat(row.system_type(), BlockType::B_MAT, row.node());
-      removeRowFromBlock(row, b_mat);
-
-      /* Amat */
-      if (row.node() != -1) {
-         const BLOCK_INDEX a_mat(row.system_type(), BlockType::A_MAT, row.node());
-         removeRowFromBlock(row, a_mat);
-      }
-   }
-
-   /* set lhs rhs to zero */
-   presol_get_row_rhs(row) = presol_get_row_lhs(row) = 0.0;
-
-   /* set activities and unbounded counters to zero */
-   presol_get_row_maxact(row) = 0.0;
-   presol_get_row_minact(row) = 0.0;
-   presol_get_row_maxact_unbounded(row) = 0;
-   presol_get_row_minact_unbounded(row) = 0;
-
-   if (row.is_linking_row()) {
-      auto& maxact_changes = presol_get_linkrow_maxact_changes(row);
-      auto& minact_changes = presol_get_linkrow_minact_changes(row);
-      auto& maxact_unbounded_changes = presol_get_linkrow_maxact_unbounded_changes(row);
-      auto& minact_unbounded_changes = presol_get_linkrow_minact_unbounded_changes(row);
-      maxact_changes = 0.0;
-      minact_changes = 0.0;
-      maxact_unbounded_changes = 0;
-      minact_unbounded_changes = 0;
-   }
-
-#ifndef NDEBUG
-   /* assert non-zero counters of row are zero - only works for non-linking rows */
-   assert_if_then(!row.is_linking_row(), presol_get_row_nnz(row) == 0);
-#endif
-}
-
-/** Removes row from the matrix block specified by block. */
-void PresolveData::removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block) {
-   assert(!nodeIsDummy(block.node()));
-   assert(!nodeIsDummy(row.node()));
-
-   SparseMatrix* mat = getSparseGenMatrix(block);
-   int row_index = row.index();
-
-   assert(mat);
-   assert(mat->hasDynamicStorage());
-   assert(0 <= row_index && row_index < mat->n_rows());
-
-   const SparseStorageDynamic& mat_storage = mat->getStorageDynamic();
-
-   /* update non-zero counters and tell postsolver which rows/cols changed */
-   const int row_start = mat_storage.getRowPtr(row_index).start;
-   const int row_end = mat_storage.getRowPtr(row_index).end;
-   const int col_node = block.block_type() == BlockType::A_MAT ? -1 : block.node();
-   const bool at_root = (block.node() == -1);
-   reduceNnzCounterRowBy(row, row_end - row_start, at_root);
-
-   /* Update the non-zero counters and notify the postsolver about the changes. */
-   for (int k = row_start; k < row_end; k++) {
-      const int col_idx = mat_storage.getJcolM(k);
-
-      const COL_INDEX col_modified(col_node, col_idx);
-      if (postsolver) {
-         postsolver->notifyColModified(col_modified);
-         postsolver->notifyRowModified(row);
-      }
-      reduceNnzCounterColumnBy(col_modified, 1, at_root);
-   }
-
-   /* Acutally remove the row form the block. */
-   mat->removeRow(row.index());
 }
 
 bool PresolveData::verifyActivities() const {
@@ -3068,6 +2971,94 @@ void PresolveData::update_bound(
    }
 
    updateRowActivities(col, new_bound, old_bound, type);
+}
+
+/** Remove a row from the system.
+ *
+ * If a linking row or B0/D0 row is removed, the caller needs to make sure that all processes remove the same row at some point. Non-zero changes
+ * to linking columns are not buffered in this case.
+ *
+ * If a local row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
+ *
+ * The method assumes that the postsolver has been notified of the removal of the row and asserts was_removed(row).
+ */
+void PresolveData::remove_row(const ROW_INDEX& row) {
+   assert(!row.is_empty());
+   assert(was_removed(row));
+
+   postsolver->notifyRowModified(row);
+
+   if (row.is_linking_row()) {
+      /* Bl0 */
+      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1));
+
+      /* linking rows Bli */
+      for (int child = 0; child < nChildren; ++child)
+         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child));
+   }
+   else {
+      /* Bmat */
+      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()));
+
+      /* Amat */
+      if (row.node() != -1)
+         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()));
+   }
+
+   /* The row has been removed from the system. Update the rows lhs/rhs, activities, and nonzeros. */
+   if (row.is_inequality()) {
+      presol_has_ineq_lhs(row) = 0.0;
+      presol_has_ineq_rhs(row) = 0.0;
+      presol_get_ineq_lhs(row) = INF_NEG;
+      presol_get_ineq_rhs(row) = INF_POS;
+   }
+   else
+      presol_get_eq_rhs(row) = 0.0;
+
+   /* Set activities and unbounded counters to zero. */
+   presol_get_row_maxact(row) = 0.0;
+   presol_get_row_minact(row) = 0.0;
+   presol_get_row_maxact_unbounded(row) = 0;
+   presol_get_row_minact_unbounded(row) = 0;
+
+   /* Zero the changes arrays. */
+   if (row.is_linking_row()) {
+      auto& maxact_changes = presol_get_linkrow_maxact_changes(row);
+      auto& minact_changes = presol_get_linkrow_minact_changes(row);
+      auto& maxact_unbounded_changes = presol_get_linkrow_maxact_unbounded_changes(row);
+      auto& minact_unbounded_changes = presol_get_linkrow_minact_unbounded_changes(row);
+      auto& nnz_changes = presol_get_linkrow_nnz_changes(row);
+
+      maxact_changes = 0.0;
+      minact_changes = 0.0;
+      maxact_unbounded_changes = 0;
+      minact_unbounded_changes = 0;
+      nnz_changes = 0;
+   }
+
+   presol_get_row_nnz(row) = 0;
+}
+
+/** Block method for remove_row(). */
+void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
+
+   if (nodeIsDummy(block.node()))
+      return;
+
+   const SparseStorageDynamic& mat = getSparseGenMatrix(block)->getStorageDynamic();
+   const auto row_ptr = mat.getRowPtr(row.index());
+
+   /* Iterate the row and update the column non-zero counters and notify the postsolver about the changes. */
+   for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
+      const auto col = block.col_from_block(mat.getJcolM(inz));
+
+      postsolver->notifyColModified(col);
+      /* We only buffer the non-zero changes if we are removing a local row. */
+      reduceNnzCounterColumnBy(col, 1, row.node() == -1);
+   }
+
+   /* Acutally remove the row form the matrix and its transposed. */
+   getSparseGenMatrix(block)->removeRow(row.index());
 }
 
 double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const {

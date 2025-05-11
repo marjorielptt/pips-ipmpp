@@ -277,9 +277,23 @@ public:
     */
    void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& is_infeasible);
 
+   /** Remove a row from the system.
+    *
+    * If a linking row or B0/D0 row is removed, the caller needs to make sure that all processes remove the same row at some point. Non-zero changes
+    * to linking columns are not buffered in this case.
+    *
+    * If a local row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
+    *
+    * The method assumes that the postsolver has been notified of the removal of the row and asserts was_removed(row).
+    */
+   void remove_row(const ROW_INDEX& row);
+
 private:
    /** Block method for fix_column(). */
    void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
+
+   /** Block method for remove_row(). */
+   void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
@@ -345,9 +359,6 @@ private:
    /** For a given block, add activities and unbounded variables to act*_part and act*_unbounded arrays. */
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
-
-   void removeRow(const ROW_INDEX& row);
-   void removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
