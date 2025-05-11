@@ -289,6 +289,13 @@ void StochPresolverBase::updatePointersForCurrentNode(int node, SystemType syste
    assert(-1 <= node && node < nChildren);
    assert(system_type == SystemType::EQUALITY_SYSTEM || system_type == SystemType::INEQUALITY_SYSTEM);
 
+   /* Already set. */
+   if (currNode == node && currSystem == system_type)
+      return;
+
+   currNode = node;
+   currSystem = system_type;
+
    const GeneralMatrix& matrix = (system_type == SystemType::EQUALITY_SYSTEM) ? *presolve_data.getPresProb().equality_jacobian : *presolve_data.getPresProb().inequality_jacobian;
 
    /* set matrix pointers for A B and Bl */

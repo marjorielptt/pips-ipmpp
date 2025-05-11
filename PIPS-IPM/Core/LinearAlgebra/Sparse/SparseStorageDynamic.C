@@ -927,6 +927,33 @@ void SparseStorageDynamic::axpyWithRowAtPosNeg(double alpha, double* y_pos, doub
    }
 }
 
+/** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+ *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+ *             {vec_neg_i / |a_i|    a_i < 0
+ */
+double SparseStorageDynamic::max_row_ratio_by_sign(int row, const double* vec_pos, const double* vec_neg) const {
+   assert(0 <= row && row < m);
+   double ratio = 0.0;
+
+   if (n_columns() == 0)
+      return ratio;
+
+   assert(vec_pos != nullptr && vec_neg != nullptr);
+
+   /* For each non-zero in the row, compute the ratio of vec_pos/neg / |coef|. */
+   for (int inz = rowptr[row].start; inz < rowptr[row].end; ++inz) {
+      const double coef = M[inz];
+      const int jcol = jcolM[inz];
+
+      if (coef > 0.0)
+         ratio = std::max(ratio, vec_pos[jcol] / coef);
+      else
+         ratio = std::max(ratio, vec_neg[jcol] / (-coef));
+   }
+
+   return ratio;
+}
+
 void SparseStorageDynamic::getRowMinVec(const double* colScaleVec, double* vec) const {
    const bool coscale = (colScaleVec != nullptr);
 
@@ -1008,4 +1035,3 @@ SparseStorageDynamic::~SparseStorageDynamic() {
 
    SparseStorageDynamic::instances--;
 }
-

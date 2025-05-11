@@ -29,6 +29,12 @@ public:
    double multRowTimesVec(const ROW_INDEX& row, const DistributedVector<double>& vec) const;
    double getRowCoefficientAtColumn(const ROW_INDEX& row, const COL_INDEX& col) const;
 
+   /** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+    *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+    *             {vec_neg_i / |a_i|    a_i < 0
+    *
+    * If this is a linking row, all processes need to call this function at the same time. */
+   double max_row_ratio_by_sign(const ROW_INDEX& row, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const;
    // todo : deleteRowFromStorage
 private:
 

@@ -1,8 +1,10 @@
 /*
  * StochPresolverModelCleanup.C
  *
- *  Created on: 06.04.2018
- *      Author: bzfrehfe
+ * Presolver to:
+ *  - remove redundant rows from the problem
+ *  - fix all columns in forcing rows
+ *  - remove tiny coefficients
  */
 
 #include "StochPresolverModelCleanup.h"
@@ -11,34 +13,53 @@
 #include <cmath>
 #include <vector>
 
-StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(presolve_data,
-      origProb), limit_min_mat_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY")),
+StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb)
+    : StochPresolverBase(presolve_data, origProb),
+      limit_min_mat_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY")),
       limit_max_matrix_entry_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT")),
       limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")),
-      removed_entries_total(0), fixed_empty_cols_total(0), removed_rows_total(0) {
+      removed_entries_total(0), fixed_empty_cols_total(0) {
 }
 
 bool StochPresolverModelCleanup::applyPresolving() {
+   bool infeasible;
+   bool infeasible_eq, infeasible_ineq;
+
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
-      std::cout << "--- Before model cleanup:\n";
+   /* First, remove all redundant rows. */
+   remove_redundant_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
+   remove_redundant_rows(SystemType::INEQUALITY_SYSTEM, infeasible_ineq);
+
+   infeasible = infeasible_eq || infeasible_ineq;
+   PIPS_MPIgetLogicOrInPlace(infeasible);
+   if (infeasible) {
+      PIPS_MPIabortInfeasible("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_redundant_rows");
    }
-   countRowsCols();
-#endif
+
+   /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero changes
+    * need not be buffered. */
+   presolve_data.allreduceAndApplyNnzChanges();
+
+   /* Remove forcing rows and all columns within these rows. */
+
+   /* Post-solving local (non-linking/non B/D0) forcing rows reintroduces linking columns selectively on some processes. We put a linking vars sync
+    * event onto the postsolve stack here, to communicate changed linking variable duals/slacks. */
+   presolve_data.postsolver->putLinkingVarsSyncEvent();
+
+   remove_forcing_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
+   remove_forcing_rows(SystemType::INEQUALITY_SYSTEM, infeasible_ineq);
+
+   infeasible = infeasible_eq || infeasible_ineq;
+   PIPS_MPIgetLogicOrInPlace(infeasible);
+   if (infeasible) {
+      PIPS_MPIabortInfeasible("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_forcing_rows");
+   }
 
    std::vector<int> counts(3, 0);
    int& n_removed_entries = counts[0];
    int& n_fixed_empty_columns = counts[1];
-   int& n_removed_rows = counts[2];
-
-   // removal of redundant constraints
-   int n_removed_rows_eq = removeRedundantRows(SystemType::EQUALITY_SYSTEM);
-   int n_removed_rows_ineq = removeRedundantRows(SystemType::INEQUALITY_SYSTEM);
-   n_removed_rows = n_removed_rows_eq + n_removed_rows_ineq;
 
    /* remove entries from A and C matrices and updates transposed systems */
    int n_removed_entries_eq = removeTinyEntriesFromSystem(SystemType::EQUALITY_SYSTEM);
@@ -64,17 +85,15 @@ bool StochPresolverModelCleanup::applyPresolving() {
 
    fixed_empty_cols_total += n_fixed_empty_columns;
    removed_entries_total += n_removed_entries;
-   removed_rows_total += n_removed_rows;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
-      std::cout << "\tRemoved redundant rows in model cleanup: " << removed_rows_total << "\n";
       std::cout << "\tRemoved tiny entries in model cleanup: " << removed_entries_total << "\n";
       std::cout << "\tFixed empty columns in model cleanup: " << fixed_empty_cols_total << "\n";
       std::cout << "--- After model cleanup:" << "\n";
    }
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Clean:\t removed " << removed_rows_total << " rows, " << fixed_empty_cols_total << " cols, " << removed_entries_total << " entries\n";
+      std::cout << "Clean:\t removed " << fixed_empty_cols_total << " cols, " << removed_entries_total << " entries\n";
 
    countRowsCols();
    if (my_rank == 0 && verbosity > 1)
@@ -84,116 +103,474 @@ bool StochPresolverModelCleanup::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (n_removed_entries != 0 || n_removed_rows != 0 || n_fixed_empty_columns != 0)
+   if (n_removed_entries != 0 || n_fixed_empty_columns != 0)
       return true;
    else
       return false;
 }
 
-/** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity
- * with the row bounds (lhs and rhs). If a row is found to be redundant, it is removed.
- * If infeasiblity is detected, then Abort.
- */
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type) {
-   int nRemovedRows = 0;
+/** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is found
+ * to be redundant, it is removed. */
+void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, bool& is_infeasible) {
+   bool is_infeasible_b0, is_infeasible_bl0;
+   is_infeasible = false;
 
-   // root:
-   int nRemovedRowsRoot = removeRedundantRows(system_type, -1);
+   remove_redundant_rows(system_type, -1, false, is_infeasible_b0);
+   remove_redundant_rows(system_type, -1, true, is_infeasible_bl0);
 
-   if (my_rank == 0)
-      nRemovedRows += nRemovedRowsRoot;
+   is_infeasible = is_infeasible_b0 || is_infeasible_bl0;
 
-   // children:
-   for (int node = 0; node < nChildren; node++)
-      if (!presolve_data.nodeIsDummy(node))
-         nRemovedRows += removeRedundantRows(system_type, node);
+   if (is_infeasible)
+      return;
 
-   return nRemovedRows;
+   for (int node = 0; node < nChildren; node++) {
+      bool is_infeasible_child;
+      remove_redundant_rows(system_type, node, false, is_infeasible_child);
+
+      if (is_infeasible_child) {
+         is_infeasible = true;
+         return;
+      }
+   }
 }
 
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int node) {
-   assert(!presolve_data.nodeIsDummy(node));
-   int n_removed_rows = 0;
-   int n_removed_rows_link = 0;
-   if (node == -1)
-      n_removed_rows_link = removeRedundantRows(system_type, node, true);
+void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, int node, bool linking, bool& is_infeasible) {
+   is_infeasible = false;
 
-   n_removed_rows += removeRedundantRows(system_type, node, false);
+   assert_if_then(linking, node == -1);
 
-   return n_removed_rows + n_removed_rows_link;
-}
-
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int node, bool linking) {
-   assert(-1 <= node && node < nChildren);
-   assert((linking && node == -1) || !linking);
-   assert(!presolve_data.nodeIsDummy(node));
+   if (presolve_data.nodeIsDummy(node))
+      return;
 
    if (linking && !presolve_data.hasLinking(system_type))
-      return 0;
+      return;
+
    updatePointersForCurrentNode(node, system_type);
 
-   int n_removed_rows = 0;
+   const DenseVector<int>& nnzs = linking ? *currNnzRowLink : *currNnzRow;
 
-   const DenseVector<int>& nnzs = !linking ? *currNnzRow : *currNnzRowLink;
+   for (int irow = 0; irow < nnzs.length(); ++irow) {
 
-   for (int row_index = 0; row_index < nnzs.length(); ++row_index) {
+      const ROW_INDEX row(system_type, node, irow, linking);
 
-      const ROW_INDEX row(system_type, node, row_index, linking);
-
-      if (presolve_data.was_removed(row)) {
-         assert(nnzs[row_index] == 0);
+      if (presolve_data.was_removed(row))
          continue;
-      }
 
       auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
-      const auto [clow, cupp] = presolve_data.get_bounds(row);
-
-      const bool has_clow = clow != INF_NEG;
-      const bool has_cupp = cupp != INF_POS;
-      const bool has_max_activitiy = actmax_unbounded == 0;
-      const bool has_min_activity = actmin_unbounded == 0;
+      const auto [lhs, rhs] = presolve_data.get_bounds(row);
+      bool has_min_activity = actmin_unbounded == 0;
+      bool has_max_activity = actmax_unbounded == 0;
 
       if (row.is_equality()) {
-         assert(clow == cupp);
-         if (actmin_unbounded != 0 || actmax_unbounded != 0)
+         assert(lhs == rhs);
+
+         /* For a'x = rhs, the row is redundant if max{a'x} = min{a'x} = rhs. The row is infeasible if either max{a'x} < rhs or min{a'x} > rhs. */
+         if (!has_min_activity || !has_max_activity)
             continue;
 
-         if ((PIPSisLTFeas(clow, actmin_part) && has_min_activity) ||
-             (PIPSisLTFeas(actmax_part, cupp) && has_max_activitiy)) {
-            PIPS_MPIabortInfeasible("Found row that cannot meet it's rhs with it's computed activities", "StochPresolverModelCleanup.C",
-                  "removeRedundantRows");
+         /* rhs < min{a'x} || max{a'x} < rhs */
+         if ((PIPSisLTFeas(rhs, actmin_part)) || (PIPSisLTFeas(actmax_part, rhs))) {
+            std::cout << "Row " << row << " cannot meet it's rhs with it's computed activities: " << rhs << " \\notin " << actmin_part << ","
+                      << actmax_part << "]\n";
+            is_infeasible = true;
+            return;
          }
-         else if (PIPSisLEFeas(clow, actmin_part) && PIPSisLEFeas(actmax_part, cupp)) {
+
+         /* rhs <= min{a'x} && max{a'x} <= rhs */
+         if (PIPSisLEFeas(rhs, actmin_part) && PIPSisLEFeas(actmax_part, rhs)) {
             presolve_data.removeRedundantRow(row);
-            n_removed_rows++;
          }
       }
       else {
-         assert(row.is_inequality());
+         /* For lhs <= a'x <= rhs we can remove lhs/rhs if lhs < min{a'x}/max{a'x} < rhs. The row is infeasible if max{a'x} < lhs / rhs < min{a'x}. */
+         bool has_lhs = lhs != INF_NEG;
+         bool has_rhs = rhs != INF_POS;
 
-         if ((has_clow && has_max_activitiy && PIPSisLTFeas(actmax_part, clow)) ||
-             (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part)))
-            PIPS_MPIabortInfeasible("Found row that cannot meet it's lhs or rhs with it's computed activities", "StochPresolverModelCleanup.C",
-                  "removeRedundantRows");
-         else if ((!has_clow || PIPSisLE(clow, -infinity)) &&
-                  (!has_cupp || PIPSisLE(infinity, cupp))) {
-            presolve_data.removeRedundantRow(row);
-            n_removed_rows++;
+         /* max{a'x} < lhs or rhs < min{a'x} */
+         if ((has_lhs && has_max_activity && PIPSisLTFeas(actmax_part, lhs)) || (has_rhs && has_min_activity && PIPSisLTFeas(rhs, actmin_part))) {
+            std::cout << "Row " << row << " cannot meet it's lhs/rhs with it's computed activities: [" << lhs << "," << rhs << "] \\cap ["
+                      << actmin_part << "," << actmax_part << "] = \\0\n";
+            is_infeasible = true;
+            return;
          }
-         else if ((!has_clow || (has_min_activity && PIPSisLEFeas(clow, actmin_part))) &&
-                  (!has_cupp || (has_max_activitiy && PIPSisLEFeas(actmax_part, cupp)))) {
+
+         bool lhs_is_redundant = !has_lhs || (has_min_activity && PIPSisLEFeas(lhs, actmin_part));
+         bool rhs_is_redundant = !has_rhs || (has_max_activity && PIPSisLEFeas(actmax_part, rhs));
+
+         if (lhs_is_redundant && rhs_is_redundant) {
             presolve_data.removeRedundantRow(row);
-            n_removed_rows++;
          }
-         else if (has_cupp && has_max_activitiy && PIPSisLEFeas(actmax_part, cupp)) {
+         else if (has_rhs && rhs_is_redundant) {
             presolve_data.removeRedundantSide(row, true);
          }
-         else if (has_clow && has_min_activity && PIPSisLEFeas(clow, actmin_part)) {
+         else if (has_lhs && lhs_is_redundant) {
             presolve_data.removeRedundantSide(row, false);
          }
       }
    }
-   return n_removed_rows;
+}
+
+/** Remove forcing rows from system. */
+void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, bool& is_infeasible) {
+   bool is_infeasible_b0 = false;
+   bool is_infeasible_bl0 = false;
+
+   is_infeasible = false;
+
+   /* Forcing rows at the root node can be removed directly, as all processes will detect the same rows as forcing. */
+   remove_forcing_rows_root(system_type, false, is_infeasible_b0);
+   if (presolve_data.hasLinking(system_type)) {
+      remove_forcing_rows_root(system_type, true, is_infeasible_bl0);
+   }
+
+   if (is_infeasible_b0 || is_infeasible_bl0) {
+      is_infeasible = true;
+      return;
+   }
+
+   /* For local rows, we need to be more careful. We need to ensure that no two rows fix the same linking columns at the same time. Else,
+    * postsolving this becomes messy. First, we collect the local forcing rows on this process all fixings that will be implied on linking
+    * variables. We then minloc the fixings.
+    *
+    * If the found bounds are feasible, each process knows for each linking column, the bound it will be fixed to and the rank of the process fixing
+    * the column to its bound.
+    *
+    * Before removing the forcing rows, we fix and remove all columns that are not fixed by this process. Then, we remove all forcing rows. This way
+    * we imitate a sequential removal of all rows - each process first 'removes' columns in forcing rows of processes with lower rank, then its own,
+    * and then column in forcing rows of other processes.
+    *
+    * In postsolve, this process is reversed. Each process only postsolves the partial rows it fixed itself, ignoring all other fixed columns. We only
+    * need to make sure that the final column dual multipliers + slacks for all re-introduced columns are communicated. */
+
+   /* Collect forcing rows and implied bounds on linking variables. */
+
+   /* Array for storing the collected bounds found for forcing rows. INF_POS means unfixed. */
+   std::vector<double> linking_vars_fixing(n_linking_vars, INF_POS);
+   std::vector<ROW_INDEX> forcing_rows;
+
+   /* Collect forcing rows in all children. */
+   for (int node = 0; node < nChildren; node++) {
+      bool is_infeasible_child;
+      collect_forcing_rows_and_bound_changes(system_type, node, forcing_rows, linking_vars_fixing, is_infeasible_child);
+
+      if (is_infeasible_child) {
+         is_infeasible = true;
+         break;
+      }
+   }
+
+   PIPS_MPIgetLogicOrInPlace(is_infeasible);
+   if (is_infeasible)
+      return;
+
+   /* Allreduce the bounds. If no process found any forcing rows, return early. */
+   if (PIPS_MPIgetLogicAnd(forcing_rows.empty()))
+      return;
+
+   auto minloc_fixings = PIPS_MPIminlocArray(linking_vars_fixing);
+
+   /* Already fix and remove all columns that are fixed by other processes. Check for infeasibility with the locally found fixings. */
+   for (int ilinkvar = 0; ilinkvar < n_linking_vars; ++ilinkvar) {
+      double fixing = minloc_fixings[ilinkvar].first;
+
+      if (fixing == INF_POS)
+         continue;
+
+      /* If this process found a different fixing, the problem is infeasible. */
+      if (linking_vars_fixing[ilinkvar] != INF_POS && linking_vars_fixing[ilinkvar] != fixing) {
+         is_infeasible = true;
+         return;
+      }
+
+      /* Remove columns that will be fixed (and postsolved) by other processes. */
+      const int removal_rank = minloc_fixings[ilinkvar].second;
+      if (removal_rank < my_rank) {
+         bool is_fixing_infeasible;
+         COL_INDEX col(-1, ilinkvar);
+
+         /* This process will not postsolve this column removal. We still need to mark it removed. */
+         auto [lb, ub] = presolve_data.get_bounds(col);
+         auto obj = presolve_data.get_objective(col);
+         presolve_data.postsolver->notify_fixed_column(col, lb, ub, fixing, obj, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
+               presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+
+         presolve_data.fix_column(col, fixing, is_fixing_infeasible);
+         assert(!is_fixing_infeasible);
+      }
+   }
+
+   /* Remove what is left of our forcing rows and apply the rest of the bound changes. */
+   for (auto& row : forcing_rows) {
+      remove_forcing_row(row, is_infeasible);
+      if (is_infeasible)
+         return;
+   }
+
+   /* Already fix and remove all columns that are fixed by other processes. Check for infeasibility with the locally found fixings. */
+   for (int ilinkvar = 0; ilinkvar < n_linking_vars; ++ilinkvar) {
+      double fixing = minloc_fixings[ilinkvar].first;
+
+      if (fixing == INF_POS)
+         continue;
+
+      /* If this process found a different fixing, the problem is infeasible. */
+      if (linking_vars_fixing[ilinkvar] != INF_POS && linking_vars_fixing[ilinkvar] != fixing) {
+         is_infeasible = true;
+         return;
+      }
+
+      /* Remove columns that will be fixed (and postsolved) by other processes. */
+      const int removal_rank = minloc_fixings[ilinkvar].second;
+      if (removal_rank > my_rank) {
+         bool is_fixing_infeasible;
+         COL_INDEX col(-1, ilinkvar);
+
+         /* This process will not postsolve this column removal. We still need to mark it removed. */
+         auto [lb, ub] = presolve_data.get_bounds(col);
+         auto obj = presolve_data.get_objective(col);
+         presolve_data.postsolver->notify_fixed_column(col, lb, ub, fixing, obj, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
+               presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+
+         presolve_data.fix_column(col, fixing, is_fixing_infeasible);
+         assert(!is_fixing_infeasible);
+      }
+   }
+}
+
+/** Remove forcing rows at the root node. */
+void StochPresolverModelCleanup::remove_forcing_rows_root(SystemType system_type, bool linking_rows, bool& is_infeasible) {
+   updatePointersForCurrentNode(-1, system_type);
+   const DenseVector<int>& nnzs = linking_rows ? *currNnzRowLink : *currNnzRow;
+
+   for (int row_index = 0; row_index < nnzs.length(); ++row_index) {
+      const ROW_INDEX row(system_type, -1, row_index, linking_rows);
+
+      /* Skip deleted and singleton rows */
+      if (presolve_data.get_nnz(row) <= 1)
+         continue;
+
+      const auto [lower_bound_forcing, upper_bound_forcing] = is_row_forcing(row);
+
+      if (lower_bound_forcing || upper_bound_forcing) {
+         remove_forcing_row(row, is_infeasible);
+         if (is_infeasible)
+            return;
+      }
+   }
+}
+
+/** Iterate the given node and collect all forcing rows, as well as the bound changes they imply on linking variables. Should only be done for
+ * non-root rows. */
+void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(
+      SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows, std::vector<double>& linking_vars_fixing, bool& is_infeasible) {
+   assert(0 <= node && node < nChildren);
+
+   is_infeasible = false;
+
+   if (presolve_data.nodeIsDummy(node))
+      return;
+
+   updatePointersForCurrentNode(node, system_type);
+   assert(currAmat != nullptr);
+   assert(currxuppParent != nullptr);
+   assert(currxlowParent != nullptr);
+
+   const auto& Amat = *currAmat;
+   const auto& lbs = *currxlowParent;
+   const auto& ubs = *currxuppParent;
+
+   for (int row_index = 0; row_index < Amat.n_rows(); ++row_index) {
+
+      const ROW_INDEX row(system_type, node, row_index, false);
+
+      /* Skip deleted and singleton rows */
+      if (presolve_data.get_nnz(row) <= 1)
+         continue;
+
+      const auto [lower_bound_forcing, upper_bound_forcing] = is_row_forcing(row);
+
+      if (lower_bound_forcing || upper_bound_forcing) {
+         auto row_ptr = Amat.getRowPtr(row_index);
+         const auto* row_idx = Amat.getJcolM();
+         const auto* row_val = Amat.getMat();
+
+         forcing_rows.push_back(row);
+
+         /* Iterate the row and set all linking variables to their bound in max activity direction. */
+         for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
+            int jcol = row_idx[inz];
+            double coef = row_val[inz];
+            double fixing;
+
+            if (coef > 0.0) {
+               if (lower_bound_forcing)
+                  fixing = ubs[jcol];
+               else
+                  fixing = lbs[jcol];
+            }
+            else {
+               if (lower_bound_forcing)
+                  fixing = lbs[jcol];
+               else
+                  fixing = ubs[jcol];
+            }
+
+            /* Check whether we already found a different fixing for the variable. In this case, the problem is infeasible. */
+            if (linking_vars_fixing[jcol] != INF_POS && linking_vars_fixing[jcol] != fixing) {
+               is_infeasible = true;
+               std::cout << "Found conflicting fixings in forcing row detection. \n";
+               return;
+            }
+
+            linking_vars_fixing[jcol] = fixing;
+         }
+      }
+   }
+}
+
+/** Return {is_lower_forcing, is_upper_forcing} for a given row. Does not check infeasibility with respect to the row activities. */
+std::pair<bool, bool> StochPresolverModelCleanup::is_row_forcing(const ROW_INDEX& row) const {
+   /* Check whether the row is forcing. For lhs <= a'x <= rhs either side can be forcing if
+    *   max{a'x} = lhs
+    * or
+    *   min{a'x} = rhs
+    * TODO: make tolerance a macro? The tolerance is not really well motivated. */
+   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
+   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+
+   const bool has_min_activity = actmin_unbounded == 0;
+   const bool has_max_activitiy = actmax_unbounded == 0;
+
+   const bool lower_bound_forcing = (lhs != INF_NEG && has_max_activitiy && PIPSisEQ(lhs, actmax_part, feastol * 0.01));
+   const bool upper_bound_forcing = (rhs != INF_POS && has_min_activity && PIPSisEQ(rhs, actmin_part, feastol * 0.01));
+
+   return {lower_bound_forcing, upper_bound_forcing};
+}
+
+/** Remove a forcing row form the system. Fix all columns of the row in forcing direction and remove the row.
+ *
+ * Root node rows need to be removed by all processes at the same time to guarantee correct postsolve. */
+void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& is_infeasible) {
+   assert(!row.is_empty());
+   assert(!presolve_data.was_removed(row));
+   assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
+
+   const auto [lower_bound_forcing, upper_bound_forcing] = is_row_forcing(row);
+   assert(lower_bound_forcing || upper_bound_forcing);
+
+   /* Iterate the row and fix all columns in forcing direction. Then, remove the (now redundant) row. Notify the postsolver of the forcing row
+    * removal. We need to first notify the postsolver of the forcing row as this needs to be postsolved after reintroducing the fixed columns. */
+   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+   presolve_data.postsolver->notify_forcing_row(row, lhs, rhs, lower_bound_forcing, presolve_data.getSystemMatrix(row.system_type()));
+
+   fix_columns_in_forcing_row(row, lower_bound_forcing, is_infeasible);
+
+   /* Remove the empty row. */
+   double lhs_new = INF_NEG, rhs_new = INF_POS;
+
+   if (lhs != INF_NEG)
+      lhs_new = lower_bound_forcing ? 0.0 : lhs - rhs;
+   if (rhs != INF_POS)
+      rhs_new = upper_bound_forcing ? 0.0 : rhs - lhs;
+   presolve_data.postsolver->notify_empty_row(row, lhs_new, rhs_new);
+   presolve_data.remove_row(row);
+}
+
+void StochPresolverModelCleanup::fix_columns_in_forcing_row(const ROW_INDEX& row, bool towards_max_activity, bool& is_infeasible) {
+   is_infeasible = false;
+
+   /* Iterate the row and fix all columns to their upper/lower bound. */
+   if (row.is_linking_row()) {
+      assert(row.node() == -1);
+
+      /* Bl0 */
+      bool is_infeasible_bl0;
+      fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1), towards_max_activity, is_infeasible_bl0);
+
+      if (is_infeasible_bl0) {
+         is_infeasible = true;
+         return;
+      }
+
+      /* linking rows Bli */
+      for (int child = 0; child < nChildren; ++child) {
+         {
+            if (presolve_data.nodeIsDummy(child))
+               continue;
+
+            bool is_infeasible_bli;
+            fix_columns_in_forcing_row_block(
+                  row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child), towards_max_activity, is_infeasible_bli);
+            if (is_infeasible_bli) {
+               is_infeasible = true;
+               return;
+            }
+         }
+      }
+   }
+   else {
+      /* Bmat */
+      bool is_infeasible_bi;
+      fix_columns_in_forcing_row_block(
+            row.index(), BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()), towards_max_activity, is_infeasible_bi);
+      if (is_infeasible_bi) {
+         is_infeasible = true;
+         return;
+      }
+
+      /* Amat */
+      if (row.node() != -1) {
+         bool is_infeasible_ai;
+         fix_columns_in_forcing_row_block(
+               row.index(), BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()), towards_max_activity, is_infeasible_ai);
+         if (is_infeasible_ai) {
+            is_infeasible = true;
+            return;
+         }
+      }
+   }
+}
+
+void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity, bool& is_infeasible) {
+   const SparseStorageDynamic& matrix = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
+
+   is_infeasible = false;
+
+   for (int iNz = matrix.getRowPtr(row).start; iNz < matrix.getRowPtr(row).end; ++iNz) {
+      const COL_INDEX col = block.col_from_block(matrix.getJcolM(iNz));
+
+      double coef = matrix.getMat(iNz);
+      auto [lb, ub] = presolve_data.get_bounds(col);
+
+      /* Continue if the column is fixed already. */
+      if (lb == ub)
+         continue;
+
+      double fix_val;
+
+      /* fix column to its upper bound */
+      if ((coef > 0.0 && towards_max_activity) || (coef < 0.0 && !towards_max_activity)) {
+         assert(ub != INF_POS);
+         fix_val = ub;
+      }
+      /* fix column to its lower bound */
+      else {
+         assert((coef > 0.0 && !towards_max_activity) || (coef < 0.0 && towards_max_activity));
+         assert(lb != INF_NEG);
+         fix_val = lb;
+      }
+
+      /* Notify the postsolver that this column has been fixed. */
+      const double objective = presolve_data.get_objective(col);
+      presolve_data.postsolver->notify_fixed_column(col, lb, ub, fix_val, objective, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
+            presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+
+      /* Fix and remove the column. */
+      presolve_data.fix_column(col, fix_val, is_infeasible);
+
+      if (is_infeasible)
+         return;
+   }
 }
 
 /* removes all small entries from the specified system
@@ -204,8 +581,8 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
  * be in a consistent state.
  */
 int StochPresolverModelCleanup::removeTinyEntriesFromSystem(SystemType system_type) {
-   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian)).children.size() == (size_t) nChildren);
-   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children.size() == (size_t) nChildren);
+   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian)).children.size() == (size_t)nChildren);
+   assert(dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children.size() == (size_t)nChildren);
 
    int n_elims = 0;
 
@@ -337,9 +714,9 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
                if (my_rank == 0 || !(node_row == -1 && node_col == -1))
                   ++n_elims;
             }
-               /* for linking constraints this is a slight modification of criterion three that does not require communication but is only a slight relaxation to
-                * criterion two
-                */
+            /* for linking constraints this is a slight modification of criterion three that does not require communication but is only a slight
+             * relaxation to criterion two
+             */
             else if ((block_type == BlockType::BL_MAT && mat_abs * (bux - blx) * nnz < 1.0e-1 * feastol) ||
                      (block_type != BlockType::BL_MAT && total_sum_modifications_row + mat_abs * (bux - blx) < 1.0e-1 * feastol / 2.0)) {
                total_sum_modifications_row += mat_abs * (bux - blx);
@@ -360,7 +737,6 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
 
    return n_elims;
 }
-
 
 /* Go through columns and fix all empty ones to the current variables lower/upper bound (depending on objective)
  * Might detect unboundedness of problem.

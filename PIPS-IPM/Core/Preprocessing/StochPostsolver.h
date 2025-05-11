@@ -59,6 +59,12 @@ public:
    void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
 
+   /* Notify about the removal of an empty row lhs <=  <= rhs. Marks row as deleted. */
+   void notify_empty_row(const ROW_INDEX& row, double lhs, double rhs);
+
+   /* Notify a forcing row. Records data necessary to undo the forcing row column bound changes. The row is not marked deleted. */
+   void notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, bool lower_bound_forcing, const DistributedMatrix& matrix_row);
+
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
    void putLinkingRowEqSyncEvent();
@@ -94,7 +100,7 @@ public:
    [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
    [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
-private:
+   private:
    void markColumnRemoved(const COL_INDEX& col);
    void markColumnAdded(const COL_INDEX& col);
    void markRowRemoved(const ROW_INDEX& row);
@@ -146,6 +152,8 @@ private:
       LINKIN_EQ_ROW_SYNC_EVENT = 17,
       LINKING_VARS_SYNC_EVENT = 18,
       BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 19,
+      FORCING_ROW = 20,
+      EMPTY_ROW = 21,
    };
 
    const unsigned int n_rows_original;
@@ -233,6 +241,8 @@ private:
    bool postsolveParallelRowsBoundsTightened(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_empty_row(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_forcing_row(DistributedVariables& original_vars, int reduction_idx);
 
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);

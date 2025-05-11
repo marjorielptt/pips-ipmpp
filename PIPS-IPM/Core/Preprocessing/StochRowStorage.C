@@ -8,17 +8,17 @@
 #include "StochRowStorage.h"
 #include "DistributedMatrixUtilities.h"
 
-StochRowStorage::StochRowStorage(const DistributedMatrix& system_matrix) : row_storage{
-      dynamic_cast<DistributedMatrix*>(system_matrix.cloneEmptyRows(true).release()) } {
+StochRowStorage::StochRowStorage(const DistributedMatrix& system_matrix)
+    : row_storage{dynamic_cast<DistributedMatrix*>(system_matrix.cloneEmptyRows(true).release())} {
 }
-
 
 int StochRowStorage::storeRow(const ROW_INDEX& row, const DistributedMatrix& matrix_row) {
    const int stored_row_index = row_storage->appendRow(matrix_row, row.node(), row.index(), row.is_linking_row());
    return stored_row_index;
 }
 
-/* TODO : it would probably be nice to have something like a DistributedVector<double>View that one can create at this point and then use like a normal StochVec.. */
+/* TODO : it would probably be nice to have something like a DistributedVector<double>View that one can create at this point and then use like a
+ * normal StochVec.. */
 /** y = beta * y + alpha * stored */
 /** if y_linking is defined the result of beta * y + alpha * stored for linking variables will be put there */
 void StochRowStorage::axpyAtRow(double beta, DistributedVector<double>* y, DenseVector<double>* y_linking, double alpha, const ROW_INDEX& row) const {
@@ -32,9 +32,8 @@ void StochRowStorage::axpyAtRow(double beta, DistributedVector<double>* y, Dense
    row_storage->axpyWithRowAt(alpha, y, y_linking, row.node(), row.index(), row.is_linking_row());
 }
 
-void
-StochRowStorage::axpyAtRowPosNeg(double beta, DistributedVector<double>* y_pos, DenseVector<double>* y_link_pos, DistributedVector<double>* y_neg,
-   DenseVector<double>* y_link_neg, double alpha, const ROW_INDEX& row) const {
+void StochRowStorage::axpyAtRowPosNeg(double beta, DistributedVector<double>* y_pos, DenseVector<double>* y_link_pos,
+      DistributedVector<double>* y_neg, DenseVector<double>* y_link_neg, double alpha, const ROW_INDEX& row) const {
    assert((y_link_pos && y_link_neg) || (!y_link_pos && !y_link_neg));
 
    if (!PIPSisEQ(beta, 1.0)) {
@@ -51,7 +50,7 @@ StochRowStorage::axpyAtRowPosNeg(double beta, DistributedVector<double>* y_pos, 
 }
 
 double StochRowStorage::multRowTimesVec(const ROW_INDEX& row, const DistributedVector<double>& vec) const {
-   double res{ 0.0 };
+   double res{0.0};
 
    if (row.is_linking_row()) {
       assert(PIPS_MPIisValueEqual(row.node()));
@@ -71,8 +70,8 @@ double StochRowStorage::multRowTimesVec(const ROW_INDEX& row, const DistributedV
 
 double StochRowStorage::multLinkingRowTimesVecWithoutBl0(int row, const DistributedVector<double>& vec) const {
    const double res_full = row_storage->localRowTimesVec(vec, -1, row, true);
-   const double res_bl0 = dynamic_cast<const SparseMatrix&>(*row_storage->Blmat).localRowTimesVec(
-      dynamic_cast<const DenseVector<double>&>(*vec.first), row);
+   const double res_bl0 =
+         dynamic_cast<const SparseMatrix&>(*row_storage->Blmat).localRowTimesVec(dynamic_cast<const DenseVector<double>&>(*vec.first), row);
 
    return res_full - res_bl0;
 }
@@ -90,4 +89,24 @@ double StochRowStorage::getRowCoefficientAtColumn(const ROW_INDEX& row, const CO
          return mat.getMat(i);
    }
    return 0.0;
+}
+
+/** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+ *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+ *             {vec_neg_i / |a_i|    a_i < 0
+ *
+ * If this is a linking row, all processes need to call this function at the same time. */
+double StochRowStorage::max_row_ratio_by_sign(
+      const ROW_INDEX& row, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const {
+   assert(!row.is_empty());
+   /* Linking row computations required MPI communication and need to be done a the same time. */
+   assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.node()));
+
+   double ratio = row_storage->max_row_ratio_by_sign(row.node(), row.index(), row.is_linking_row(), vec_pos, vec_neg);
+
+   if (row.is_linking_row())
+      PIPS_MPIgetMaxInPlace(ratio);
+
+   assert(ratio >= 0.0);
+   return ratio;
 }

@@ -114,6 +114,12 @@ public:
    void axpyWithRowAt(double alpha, double* y, int length, int row) const;
    void axpyWithRowAtPosNeg(double alpha, double* y_pos, double* y_neg, int length, int row) const;
 
+   /** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+    *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+    *             {vec_neg_i / |a_i|    a_i < 0
+    */
+   double max_row_ratio_by_sign(int row, const double* vec_pos, const double* vec_neg) const;
+
    void scaleRow(int row, double factor);
 
 

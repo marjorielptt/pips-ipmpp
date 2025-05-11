@@ -871,6 +871,19 @@ void SparseMatrix::axpyWithRowAtPosNeg(double alpha, DenseVector<double>& y_pos,
    mStorageDynamic->axpyWithRowAtPosNeg(alpha, y_pos.elements(), y_neg.elements(), y_pos.length(), row);
 }
 
+/** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+ *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+ *             {vec_neg_i / |a_i|    a_i < 0
+ */
+double SparseMatrix::max_row_ratio_by_sign(int row, const DenseVector<double>& vec_pos, const DenseVector<double>& vec_neg) const {
+   /* This method is only used by the row_storage of postsolve, so no sparseStorage implementation exists and we require a dynamic storage. */
+   assert(hasDynamicStorage());
+   assert(vec_pos.length() == vec_neg.length());
+   assert(mStorageDynamic->n_columns() == vec_neg.length());
+
+   return mStorageDynamic->max_row_ratio_by_sign(row, vec_pos.elements(), vec_neg.elements());
+}
+
 double SparseMatrix::localRowTimesVec(const DenseVector<double>& vec, int row) const {
    assert(hasDynamicStorage());
 

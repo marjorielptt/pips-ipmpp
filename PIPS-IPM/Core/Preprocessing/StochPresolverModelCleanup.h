@@ -29,11 +29,31 @@ private:
 
    int removed_entries_total;
    int fixed_empty_cols_total;
-   int removed_rows_total;
 
-   int removeRedundantRows(SystemType system_type);
-   int removeRedundantRows(SystemType system_type, int node);
-   int removeRedundantRows(SystemType system_type, int node, bool linking);
+   /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is
+    * found to be redundant, it is removed. */
+   void remove_redundant_rows(SystemType system_type, bool& is_infeasible);
+   void remove_redundant_rows(SystemType system_type, int node, bool linking, bool& is_infeasible);
+
+   /** Remove forcing rows from system. */
+   void remove_forcing_rows(SystemType system_type, bool& is_infeasible);
+   void remove_forcing_rows_root(SystemType system_type, bool linking_rows, bool& is_infeasible);
+
+   void collect_forcing_rows_and_bound_changes(
+         SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows, std::vector<double>& linking_vars_fixing, bool& is_infeasible);
+
+   /** Return {is_lower_forcing, is_upper_forcing} for a given row. Does not check infeasibility with respect to the row activities. */
+   std::pair<bool, bool> is_row_forcing(const ROW_INDEX& row) const;
+
+   /** Remove a forcing row form the system. Fix all columns of the row in forcing direction and remove the row.
+    *
+    * Root node rows need to be removed by all processes at the same time to guarantee correct postsolve. */
+   void remove_forcing_row(const ROW_INDEX& row, bool& is_infeasible);
+
+   /** Iterate a given row and fix all columns in the row towards their min or max activity. */
+   void fix_columns_in_forcing_row(const ROW_INDEX& row, bool towards_max_activity, bool& is_infeasible);
+   void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity, bool& is_infeasible);
+
    int removeTinyEntriesFromSystem(SystemType system_type);
    int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
    int fixEmptyColumns();
