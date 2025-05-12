@@ -19,6 +19,7 @@ struct colData {
    const int id;
    int supportid;
    const int offset_nB;
+   const double factor;
    const double cost_coeff;
    const int lengthB;
    const int* const rowIndicesB;
@@ -33,38 +34,38 @@ struct colData {
    const int* const rowIndicesDl;
    const double* const entriesDl;
 
-   colData(int id, int offset_nB, double cost_coeff, int lengthB, const int* const rowIndicesB, const double* const entriesB, const int lengthBl,
+   colData(int id, int offset_nB, double factor, double cost_coeff, int lengthB, const int* const rowIndicesB, const double* const entriesB, const int lengthBl,
          const int* const rowIndicesBl, const double* const entriesBl, int lengthD, const int* const rowIndicesD, const double* const entriesD,
          const int lengthDl, const int* const rowIndicesDl, const double* const entriesDl)
-       : id(id), supportid(id), offset_nB(offset_nB), cost_coeff(cost_coeff), lengthB(lengthB), rowIndicesB(rowIndicesB), entriesB(entriesB),
+       : id(id), supportid(id), offset_nB(offset_nB), factor(factor), cost_coeff(cost_coeff), lengthB(lengthB), rowIndicesB(rowIndicesB), entriesB(entriesB),
          lengthBl(lengthBl), rowIndicesBl(rowIndicesBl), entriesBl(entriesBl), lengthD(lengthD), rowIndicesD(rowIndicesD), entriesD(entriesD),
          lengthDl(lengthDl), rowIndicesDl(rowIndicesDl), entriesDl(entriesDl) {}
 
    friend std::ostream& operator<<(std::ostream& out, const colData& col) {
       out << "ID: " << col.id << ", offset_nB: " << col.offset_nB;
-      out << ", objcoeff: " << col.cost_coeff << ", B_row[";
+      out << ", objcoeff: " << col.cost_coeff/col.factor << ", B_row[";
       for (int i = 0; i < col.lengthB; ++i) {
          if (i != 0)
             out << ", ";
-         out << "(" << col.rowIndicesB[i] << "," << col.entriesB[i] << ")";
+         out << "(" << col.rowIndicesB[i] << "," << col.entriesB[i]/col.factor << ")";
       }
       out << "], Bl_row[";
       for (int i = 0; i < col.lengthBl; ++i) {
          if (i != 0)
             out << ", ";
-         out << "(" << col.rowIndicesBl[i] << "," << col.entriesBl[i] << ")";
+         out << "(" << col.rowIndicesBl[i] << "," << col.entriesBl[i]/col.factor << ")";
       }
       out << "], D_row[";
       for (int i = 0; i < col.lengthD; ++i) {
          if (i != 0)
             out << ", ";
-         out << "(" << col.rowIndicesD[i] << "," << col.entriesD[i] << ")";
+         out << "(" << col.rowIndicesD[i] << "," << col.entriesD[i]/col.factor << ")";
       }
       out << "], Dl_row[";
       for (int i = 0; i < col.lengthDl; ++i) {
          if (i != 0)
             out << ", ";
-         out << "(" << col.rowIndicesDl[i] << "," << col.entriesDl[i] << ")";
+         out << "(" << col.rowIndicesDl[i] << "," << col.entriesDl[i]/col.factor << ")";
       }
       out << "]";
       return out;
@@ -92,16 +93,16 @@ struct colData {
       HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
 
       for (int i = 0; i < lengthB; i++) {
-         hash.combine(entriesB[i]);
+         hash.combine(entriesB[i]/factor);
       }
       for (int i = 0; i < lengthBl; i++) {
-         hash.combine(entriesBl[i]);
+         hash.combine(entriesBl[i]/factor);
       }
       for (int i = 0; i < lengthD; i++) {
-         hash.combine(entriesD[i]);
+         hash.combine(entriesD[i]/factor);
       }
       for (int i = 0; i < lengthDl; i++) {
-         hash.combine(entriesDl[i]);
+         hash.combine(entriesDl[i]/factor);
       }
 
       return hash.getHash();
@@ -167,17 +168,11 @@ private:
    /* extension to the pointer set from StochPresolverBase to point to C and A at the same moment rather than
     * distinguishing between EQUALITY and INEQUALITY constraints
     */
-   const SparseStorageDynamic* currDmat{};
-   const SparseStorageDynamic* currDmatTrans{};
-   const SparseStorageDynamic* currDlmat{};
-   const SparseStorageDynamic* currDlmatTrans{};
-   const DenseVector<int>* currNnzRowC{};
-
    /* pointers to the normalized and copied matrix blocks */
-   std::unique_ptr<SparseStorageDynamic> norm_Bmat{};
-   std::unique_ptr<SparseStorageDynamic> norm_Blmat{};
-   std::unique_ptr<SparseStorageDynamic> norm_Dmat{};
-   std::unique_ptr<SparseStorageDynamic> norm_Dlmat{};
+   std::unique_ptr<SparseStorageDynamic> Bmat{};
+   std::unique_ptr<SparseStorageDynamic> Blmat{};
+   std::unique_ptr<SparseStorageDynamic> Dmat{};
+   std::unique_ptr<SparseStorageDynamic> Dlmat{};
    std::unique_ptr<DenseVector<double>> norm_gParent{};
    std::unique_ptr<DenseVector<double>> norm_gChild{};
    std::unique_ptr<DenseVector<double>> norm_factor{};
@@ -186,10 +181,10 @@ private:
    std::unique_ptr<DenseVector<int>> normNnzRowC{};
    std::unique_ptr<DenseVector<int>> normNnzColParent{};
    std::unique_ptr<DenseVector<int>> normNnzColChild{};
-   std::unique_ptr<SparseStorageDynamic> norm_BmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> norm_BlmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> norm_DmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> norm_DlmatTrans{};
+   std::unique_ptr<SparseStorageDynamic> BmatTrans{};
+   std::unique_ptr<SparseStorageDynamic> BlmatTrans{};
+   std::unique_ptr<SparseStorageDynamic> DmatTrans{};
+   std::unique_ptr<SparseStorageDynamic> DlmatTrans{};
 
    /* number of rows of the B block. */
    int mA{0};
@@ -215,25 +210,15 @@ private:
    /** setting the pointers to the current number of non-zeros */
    void set_normalized_reduction_pointers(int node);
 
-   /** sets an extended set of pointers for the current node
-    *
-    *  TODO: doesn't set the pointers for the linking variables.
+   /** for every row of the transposed matrix (columns in the original matrix), the first element of the row is stored as
+    * the normalization factor. The normalization of the row (column) is performed when computing the hash values.
     */
-   void update_extended_pointers_for_current_node(int node);
-
-   /** Normalizes the columns of the matrices by normalizing the rows of the transposed blocks.
-    *
-    *  NOTE: cupp can be either the rhs for the equality system or upper bounds for inequalities
-    *
-    *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients
-    * could be regarded equal
-    */
-   void normalize_trans_blocks_rowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat, SparseStorageDynamic* d_mat,
-         SparseStorageDynamic* dl_mat, DenseVector<double>* grad, DenseVector<double>* factor) const;
+   void get_row_normalization_factor(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat, SparseStorageDynamic* d_mat,
+         SparseStorageDynamic* dl_mat, DenseVector<double>* factor) const;
    void insert_columns_into_hashtable(col_hashtable& cols, std::vector<collib::colData>& col_data, std::vector<int>& col_index,
          const SparseStorageDynamic* BblockTrans, const SparseStorageDynamic* BlblockTrans, const SparseStorageDynamic* DblockTrans,
          const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_norm, const DenseVector<int>* nnz_col_orig,
-         const DenseVector<double>* norm_grad);
+         const DenseVector<double>* norm_grad, const DenseVector<double>* norm_factor);
 
    /** given a start index, determines the end index of the bucket.
     *  The bucket requires the support id and coefficient hash values to be the same.
