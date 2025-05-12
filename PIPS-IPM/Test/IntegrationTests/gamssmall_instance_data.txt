@@ -64,3 +64,4 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_4/test_parallel_cols_eq_4 4 -114.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_5/test_parallel_cols_eq_5 4 -63.0
 # /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_6/test_parallel_cols_eq_6 4 -12.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_7/test_parallel_cols_eq_7 4 -12.0
