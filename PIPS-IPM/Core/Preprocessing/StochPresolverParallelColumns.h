@@ -191,9 +191,7 @@ private:
    std::unique_ptr<SparseStorageDynamic> norm_DmatTrans{};
    std::unique_ptr<SparseStorageDynamic> norm_DlmatTrans{};
 
-   /* number of rows of the B block.
-    * TODO: should this be B + Bl + D + Dl???
-    */
+   /* number of rows of the B block. */
    int mA{0};
    /* number of columns of the B/D block */
    int nA{0};
@@ -227,7 +225,8 @@ private:
     *
     *  NOTE: cupp can be either the rhs for the equality system or upper bounds for inequalities
     *
-    *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients could be regarded equal
+    *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients
+    * could be regarded equal
     */
    void normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat, SparseStorageDynamic* d_mat,
          SparseStorageDynamic* dl_mat, DenseVector<double>* grad, DenseVector<double>* factor) const;

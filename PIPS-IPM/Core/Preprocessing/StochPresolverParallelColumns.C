@@ -17,7 +17,7 @@
  * TODO: extend the presolve to detect parallel columns in the linking variables.
  */
 
-//#define PIPS_DEBUG
+// #define PIPS_DEBUG
 #include <cstdint>
 #include <memory>
 
@@ -59,7 +59,9 @@ bool StochPresolverParallelColumns::applyPresolving() {
    /* TODO: review whether the linking vars sync event is needed. This might be needed when the presolve routine is
     * extended to handle linking variables.
     */
-   /* presolve_data.getPostsolver().putLinkingVarsSyncEvent(); */
+#if 0
+   presolve_data.getPostsolver().putLinkingVarsSyncEvent();
+#endif
 
    /* first hash support of all columns then per hashbucket hash coeffs to find (nearly) parallel columns */
    int n_removed_run = 0;
@@ -320,7 +322,8 @@ void StochPresolverParallelColumns::setNormalizedPointers(int node) {
  *
  *  NOTE: cupp can be either the rhs for the equality system or upper bounds for inequalities
  *
- *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients could be regarded equal
+ *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients
+ * could be regarded equal
  */
 void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat,
       SparseStorageDynamic* d_mat, SparseStorageDynamic* dl_mat, DenseVector<double>* grad, DenseVector<double>* factor) const {
@@ -611,8 +614,8 @@ bool StochPresolverParallelColumns::checkColumnsAreParallel(const collib::colDat
    assert(col1.lengthB == col2.lengthB && col1.lengthBl == col2.lengthBl && col1.lengthD == col2.lengthD && col1.lengthDl == col2.lengthDl);
 
    /* ensuring that the indices of the cols are identical. This should need to be checked, since the hashing should
-   * already verify this.
-   */
+    * already verify this.
+    */
    assert(!memcmp(static_cast<const void*>(col1.rowIndicesB), static_cast<const void*>(col2.rowIndicesB), col1.lengthB * sizeof(int)));
    assert(!memcmp(static_cast<const void*>(col1.rowIndicesBl), static_cast<const void*>(col2.rowIndicesBl), col1.lengthBl * sizeof(int)));
    assert(!memcmp(static_cast<const void*>(col1.rowIndicesD), static_cast<const void*>(col2.rowIndicesD), col1.lengthD * sizeof(int)));
@@ -751,7 +754,6 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
    }
    return fixed;
 }
-
 
 /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
  * columns. Column j is remove and column k becomes the aggregated column
