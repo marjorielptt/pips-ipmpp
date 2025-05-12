@@ -2722,7 +2722,7 @@ void PresolveData::updateRowActivities(
 
    if (track_col && tracked_col == col) {
       std::cout << "TRACKING_COLUMN: " << col << " gets it's activities updated\n";
-      std::cout << "\t " << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound changed from " << old_bound << " to " << new_bound
+      std::cout << "\t " << type << " bound changed from " << old_bound << " to " << new_bound
                 << "\n";
    }
 
@@ -2880,7 +2880,7 @@ bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
 
             auto [minact_new, maxact_new, min_unbounded_new, max_unbounded_new] = getRowActivities(tracked_row);
 
-            std::cout << "TRACKING_ROW: " << col << " changed " << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound from " << old_bound
+            std::cout << "TRACKING_ROW: " << col << " changed " << type << " bound from " << old_bound
                       << " to " << new_bound << "; activities changed to [min,max]=[" << minact_new << "," << maxact_new << "] with unbounded counters ["
                       << min_unbounded_new << "," << max_unbounded_new << "]\n";
          }
@@ -3088,7 +3088,7 @@ void PresolveData::update_bound(
       return;
 
    if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: updating " << col << " column " << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound from "
+      std::cout << "TRACKING_COLUMN: updating " << col << " column " << type << " bound from "
                 << old_bound << " to " << new_bound << "\n";
 
    checkBoundInfeasible(col, new_bound, type, is_infeasible);
