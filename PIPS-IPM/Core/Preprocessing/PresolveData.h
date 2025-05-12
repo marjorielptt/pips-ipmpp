@@ -202,7 +202,7 @@ public :
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
-   void fixColumn(const COL_INDEX& col, double value);
+   void remove_fixed_column(const COL_INDEX& col, double value);
    void fixEmptyColumn(const COL_INDEX& col, double val);
 
    void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff);
@@ -254,6 +254,18 @@ private:
 
    void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
 
+public:
+   /** Fix a column to value and remove it from the problem.
+    *
+    * If a linking variable is fixed, the caller needs to make sure that all processes fix this column to the same value at some point.
+    *
+    * If the column is a local column the objective offset changes and non-zero, lhs/rhs, and activity changes potentially occurring in linking rows
+    * are buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
+    *
+    * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
+    */
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible);
+
    /** Update the bound of a column.
     *
     * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.
@@ -264,6 +276,24 @@ private:
     * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
     */
    void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& is_infeasible);
+
+   /** Remove a row from the system.
+    *
+    * If a linking row or B0/D0 row is removed, the caller needs to make sure that all processes remove the same row at some point. Non-zero changes
+    * to linking columns are not buffered in this case.
+    *
+    * If a local row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
+    *
+    * The method assumes that the postsolver has been notified of the removal of the row and asserts was_removed(row).
+    */
+   void remove_row(const ROW_INDEX& row);
+
+private:
+   /** Block method for fix_column(). */
+   void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
+
+   /** Block method for remove_row(). */
+   void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
@@ -276,8 +306,6 @@ private:
    void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
    void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
    void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
-
-   void markColumnRemoved(const COL_INDEX& col);
 
    void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
 
@@ -331,11 +359,6 @@ private:
    /** For a given block, add activities and unbounded variables to act*_part and act*_unbounded arrays. */
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
-
-   void removeColumn(const COL_INDEX& col, double fixation);
-   void removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation);
-   void removeRow(const ROW_INDEX& row);
-   void removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
