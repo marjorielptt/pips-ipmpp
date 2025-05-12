@@ -355,7 +355,7 @@ namespace pipsipmpp_options {
       int_options["PRESOLVE_BOUND_STR_MAX_ITER"] = 2;
       /** min entry to devide by in order to derive a bound */
       double_options["PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY"] = 1e-7;
-      /** max activity to be devided */
+      /** max activity to be divided */
       double_options["PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY"] = std::numeric_limits<double>::max();
       /** max bounds proposed from bounds strengthening presolver */
       double_options["PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS"] = 1e12;
