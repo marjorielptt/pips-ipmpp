@@ -43,7 +43,8 @@ struct colData {
 
    friend std::ostream& operator<<(std::ostream& out, const colData& col) {
       out << "ID: " << col.id << ", offset_nB: " << col.offset_nB;
-      out << ", objcoeff: " << col.cost_coeff/col.factor << ", B_row[";
+      out << ", factor: " << col.factor << ", objcoeff: " << col.cost_coeff/col.factor;
+      out << ", B_row[";
       for (int i = 0; i < col.lengthB; ++i) {
          if (i != 0)
             out << ", ";
