@@ -67,7 +67,7 @@ bool StochPresolverColumnFixation::applyPresolving() {
             else  // set the variable to the arithmetic mean:
                value = ((*currxlowParent)[col] + (*currxuppParent)[col]) / 2.0;
 
-            presolve_data.fixColumn(col_index, value);
+            presolve_data.remove_fixed_column(col_index, value);
             if (my_rank == 0)
                ++fixed_columns_run;
          }
@@ -103,7 +103,7 @@ bool StochPresolverColumnFixation::applyPresolving() {
                   value = (*currxuppChild)[col];
                else  // set the variable to the arithmetic mean:
                   value = ((*currxlowChild)[col] + (*currxuppChild)[col]) / 2.0;
-               presolve_data.fixColumn(COL_INDEX(node, col), value);
+               presolve_data.remove_fixed_column(COL_INDEX(node, col), value);
                ++fixed_columns_run;
             }
          }

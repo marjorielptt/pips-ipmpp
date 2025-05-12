@@ -236,16 +236,6 @@ bool PresolveData::was_removed(const COL_INDEX& col) const {
       return false;
 }
 
-void PresolveData::markColumnRemoved(const COL_INDEX& col) {
-   assert(was_removed(col));
-
-   presol_get_column_objective(col) = 0.0;
-   presol_get_column_lb(col) = 0.0;
-   presol_get_column_ub(col) = 0.0;
-   presol_has_column_lb(col) = 0.0;
-   presol_has_column_ub(col) = 0.0;
-}
-
 bool PresolveData::was_removed(const ROW_INDEX& row) const {
    if (postsolver)
       return postsolver->was_removed(row);
@@ -953,8 +943,9 @@ void PresolveData::fixEmptyColumn(const COL_INDEX& col, double val) {
       assert(postsolver->was_removed(col));
    }
 
-   removeColumn(col, val);
-
+   bool is_infeasible;
+   fix_column(col, val, is_infeasible);
+   assert(!is_infeasible);
    assert(get_nnz(col) == 0);
 }
 
@@ -963,7 +954,7 @@ void PresolveData::startColumnFixation() {
       postsolver->putLinkingRowIneqSyncEvent();
 }
 
-void PresolveData::fixColumn(const COL_INDEX& col, double value) {
+void PresolveData::remove_fixed_column(const COL_INDEX& col, double value) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
    assert(presol_get_column_lb(col) <= value && value <= presol_get_column_ub(col));
@@ -978,15 +969,9 @@ void PresolveData::fixColumn(const COL_INDEX& col, double value) {
       postsolver->notify_fixed_column(col, presol_get_column_lb(col), presol_get_column_ub(col), value, obj_coeff, getSystemMatrix(SystemType::EQUALITY_SYSTEM), getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
    }
 
-   bool _;
-   bool is_infeasible_lb, is_infeasible_ub;
-   update_bound(col, value, BoundChangeType::LOWER, true, _, is_infeasible_lb);
-   update_bound(col, value, BoundChangeType::UPPER, true, _, is_infeasible_ub);
-   assert(!(is_infeasible_lb || is_infeasible_ub));
-
-   removeColumn(col, value);
-
-   assert_if_then (!col.is_linking_col(), get_nnz(col) == 0);
+   bool is_infeasible;
+   fix_column(col, value, is_infeasible);
+   assert(!is_infeasible);
 }
 
 /* an empty col indicates that a singleton row is being removed that is not on this process for Ai and Ci call the synced method */
@@ -1096,6 +1081,8 @@ bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& co
    assert(in_bound_tightening);
    assert(col.is_node_valid(nChildren));
    assert_if_then(!row.is_empty(), row.is_node_valid(nChildren));
+   assert_if_then(!row.is_empty(), !was_removed(row));
+   assert(!was_removed(col));
 
    const bool at_root_node = !row.is_empty() && col.is_linking_col() && row.node() == -1;
 
@@ -1367,7 +1354,6 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
 void PresolveData::reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root) {
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
-   assert_if_then(at_root, row.node() == -1);
    assert(0 <= amount);
 
    changeNnzCounterRow(row, -amount, at_root);
@@ -1376,7 +1362,6 @@ void PresolveData::reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool 
 void PresolveData::increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root) {
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
-   assert_if_then(at_root, row.node() == -1);
    assert(0 <= amount);
 
    changeNnzCounterRow(row, amount, at_root);
@@ -1446,142 +1431,6 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
       if (nnzs == 1)
          singleton_cols.push(col);
    }
-}
-
-/** removes a column from the whole system A, C by fixing x to fixation
- * updates non-zero counters, rhs, lhs, objective offset and activities
- * does not call postsolve routines
- */
-void PresolveData::removeColumn(const COL_INDEX& col, double fixation) {
-   assert(!col.is_empty());
-   /* have to tell the postsolver first if existent */
-   assert(was_removed(col));
-   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
-   assert(col.is_node_valid(nChildren));
-
-   // TODO : use BLOCK_INDEX instead
-   if (col.is_linking_col()) {
-      /* B0 */
-      const BLOCK_INDEX B0_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1);
-      removeColumnFromBlock(col, B0_block, fixation);
-
-      /* D0 */
-      const BLOCK_INDEX D0_block(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1);
-      removeColumnFromBlock(col, D0_block, fixation);
-
-      /* Bl0 */
-      if (hasLinking(SystemType::EQUALITY_SYSTEM))
-      {
-         const BLOCK_INDEX BL0_block(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1);
-         removeColumnFromBlock(col, BL0_block, fixation);
-      }
-
-      /* Dl0 */
-      if (hasLinking(SystemType::INEQUALITY_SYSTEM))
-      {
-         const BLOCK_INDEX DL0_block(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1);
-         removeColumnFromBlock(col, DL0_block, fixation);
-      }
-
-      for (int i = 0; i < nChildren; ++i) {
-         /* Ai, Ci */
-         if (!nodeIsDummy(i)) {
-            const BLOCK_INDEX Ai_block(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i);
-            const BLOCK_INDEX Ci_block(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i);
-
-            removeColumnFromBlock(col, Ai_block, fixation);
-            removeColumnFromBlock(col, Ci_block, fixation);
-         }
-      }
-   }
-   else {
-      /* Bi and Di */
-      const BLOCK_INDEX Bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node());
-      const BLOCK_INDEX Di_block(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node());
-
-      removeColumnFromBlock(col, Bi_block, fixation);
-      removeColumnFromBlock(col, Di_block, fixation);
-
-      if (hasLinking(SystemType::EQUALITY_SYSTEM))
-      {
-         /* Bli */
-         const BLOCK_INDEX Bli_block(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node());
-         removeColumnFromBlock(col, Bli_block, fixation);
-      }
-      if (hasLinking(SystemType::INEQUALITY_SYSTEM))
-      {
-         /* Dli */
-         const BLOCK_INDEX Dli_block(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node());
-         removeColumnFromBlock(col, Dli_block, fixation);
-      }
-   }
-
-   /* adjust objective function */
-   if (!col.is_linking_col() || my_rank == 0) {
-      double objective_factor = presol_get_column_objective(col);
-      obj_offset_chgs += objective_factor * fixation;
-   }
-
-   /* mark column as removed */
-   markColumnRemoved(col);
-}
-
-/** remove column - adjust lhs, rhs and activity as well as nnz_counters */
-void PresolveData::removeColumnFromBlock(const COL_INDEX& col, const BLOCK_INDEX& block, double fixation) {
-   assert(!col.is_empty());
-   assert(col.is_node_valid(nChildren));
-   assert(block.is_node_valid(nChildren));
-
-   const bool at_root = (block.node() == -1);
-
-   assert_if_then(at_root, PIPS_MPIisValueEqual(col.index()));
-
-   SparseMatrix* mat = getSparseGenMatrix(block);
-   const SparseStorageDynamic& matrix_transp = mat->getStorageDynamicTransposed();
-
-   assert(col.index() < matrix_transp.n_rows());
-
-   const bool linking_row = (block.block_type() == BlockType::BL_MAT);
-   /* remove all entries in column from the sparse storage dynamic */
-   for (int j = matrix_transp.getRowPtr(col.index()).start; j < matrix_transp.getRowPtr(col.index()).end; j++) {
-      const int row_index = matrix_transp.getJcolM(j);
-      const double coeff = matrix_transp.getMat(j);
-
-      const ROW_INDEX row = ROW_INDEX(block.system_type(), linking_row ? -1 : block.node(), row_index, linking_row);
-      assert(!PIPSisEQ(0.0, coeff));
-
-      if (track_row && tracked_row == row)
-         std::cout << "TRACKING_ROW: fixation of " << col << " in " << row << "\n";
-
-      /* remove the entry, adjust activity and row counters and rhs/lhs */
-      if (postsolver) {
-         postsolver->notifyRowModified(row);
-         postsolver->notifyColModified(col);
-      }
-
-      reduceNnzCounterRowBy(row, 1, at_root);
-
-      adjustMatrixRhsLhsBy(row, -coeff * fixation, at_root);
-
-      adjustRowActivityFromDeletion(row, col, coeff);
-
-      if (track_row && tracked_row == row) {
-         std::cout << "TRACKING_ROW: after removal of column\n";
-         writeRowLocalToStreamDense(std::cout, row);
-
-         const auto [act_min, act_max, act_min_unbounded, act_max_unbounded] = getRowActivities(row);
-
-         std::cout << "TRACKING_ROW: New activity of row " << row << "\n";
-         std::cout << "\tnew min/max activity is: " << act_min << "/" << act_max << ", min/max unbounded counters are " << act_min_unbounded << "/"
-                   << act_max_unbounded << "\n";
-      }
-   }
-
-   /* adjust column counters */
-   reduceNnzCounterColumnBy(col, matrix_transp.getRowPtr(col.index()).end - matrix_transp.getRowPtr(col.index()).start, at_root);
-
-   /* delete col in matrix and transposed */
-   mat->removeCol(col.index());
 }
 
 /* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
@@ -1764,7 +1613,7 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
    if (track_row && tracked_row == rm_row)
       std::cout << "TRACKING_ROW: removal of tracked row as parallel and redundant row to " << par_row << "\n";
 
-   removeRow(rm_row);
+   remove_row(rm_row);
 }
 
 /* remove upper/lower bound of row; row cannot be an equality (as this would require a reordering) */
@@ -1839,7 +1688,7 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
    if (track_row && tracked_row == row)
       std::cout << "TRACKING_ROW: removal of tracked row as redundant row\n";
 
-   removeRow(row);
+   remove_row(row);
 }
 
 void PresolveData::startSingletonColumnPresolve() {
@@ -1903,7 +1752,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, 
    if (postsolver)
       postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
 
-   removeRow(row);
+   remove_row(row);
 
    /* remove col and mark it for the fix empty columns presolver */
    ixlow = ixupp = 0.0;
@@ -1962,7 +1811,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
       if (postsolver)
          postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
 
-      removeRow(row);
+      remove_row(row);
 
       /* remove col and mark it for the fix empty columns presolver */
       ixlow = xlow = xupp = ixupp = 0;
@@ -1977,7 +1826,7 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
       if (postsolver)
          postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, INF_NEG, INF_POS, getSystemMatrix(row.system_type()));
 
-      removeRow(row);
+      remove_row(row);
    }
 }
 
@@ -2045,7 +1894,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
    adaptObjectiveSubstitutedRow(row, col, obj_coeff, col_coeff);
 
    /* remove row and mark column as empty - will be removed in model cleanup on all processes */
-   removeRow(row);
+   remove_row(row);
 
    if (!col.is_empty()) {
 
@@ -2102,7 +1951,7 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& 
    adaptObjectiveSubstitutedRow(row, col, obj_coeff, col_coeff);
 
    /* remove row and mark column as empty - will be removed in model cleanup on all processes */
-   removeRow(row);
+   remove_row(row);
 
    /* remove col and mark it for the fix empty columns presolver */
    ixlow = ixupp = 0.0;
@@ -2269,105 +2118,6 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
    }
 
    sparse_mat->addColToRow(coeff, col.index(), row.index());
-}
-
-/* removes row from local system - sets rhs lhs and activities to zero */
-void PresolveData::removeRow(const ROW_INDEX& row) {
-   assert(!row.is_empty());
-   assert(row.is_node_valid(nChildren));
-   assert(!nodeIsDummy(row.node()));
-
-   /* the postsolver must have been notified before the actual removal of the row! */
-   assert_if_then(postsolver, was_removed(row));
-
-   if (row.is_linking_row()) {
-      assert(row.node() == -1);
-
-      /* Bl0 */
-      const BLOCK_INDEX bl0_mat(row.system_type(), BlockType::BL_MAT, -1);
-      removeRowFromBlock(row, bl0_mat);
-
-      /* linking rows Bli */
-      for (int child = 0; child < nChildren; ++child) {
-         if (!nodeIsDummy(child)) {
-            const BLOCK_INDEX bli_mat(row.system_type(), BlockType::BL_MAT, child);
-            removeRowFromBlock(row, bli_mat);
-         }
-      }
-   }
-   else {
-      /* Bmat */
-      const BLOCK_INDEX b_mat(row.system_type(), BlockType::B_MAT, row.node());
-      removeRowFromBlock(row, b_mat);
-
-      /* Amat */
-      if (row.node() != -1) {
-         const BLOCK_INDEX a_mat(row.system_type(), BlockType::A_MAT, row.node());
-         removeRowFromBlock(row, a_mat);
-      }
-   }
-
-   /* set lhs rhs to zero */
-   presol_get_row_rhs(row) = presol_get_row_lhs(row) = 0.0;
-
-   /* set activities and unbounded counters to zero */
-   presol_get_row_maxact(row) = 0.0;
-   presol_get_row_minact(row) = 0.0;
-   presol_get_row_maxact_unbounded(row) = 0;
-   presol_get_row_minact_unbounded(row) = 0;
-
-   if (row.is_linking_row()) {
-      auto& maxact_changes = presol_get_linkrow_maxact_changes(row);
-      auto& minact_changes = presol_get_linkrow_minact_changes(row);
-      auto& maxact_unbounded_changes = presol_get_linkrow_maxact_unbounded_changes(row);
-      auto& minact_unbounded_changes = presol_get_linkrow_minact_unbounded_changes(row);
-      maxact_changes = 0.0;
-      minact_changes = 0.0;
-      maxact_unbounded_changes = 0;
-      minact_unbounded_changes = 0;
-   }
-
-#ifndef NDEBUG
-   /* assert non-zero counters of row are zero - only works for non-linking rows */
-   assert_if_then(!row.is_linking_row(), presol_get_row_nnz(row) == 0);
-#endif
-}
-
-/** Removes row from the matrix block specified by block. */
-void PresolveData::removeRowFromBlock(const ROW_INDEX& row, const BLOCK_INDEX& block) {
-   assert(!nodeIsDummy(block.node()));
-   assert(!nodeIsDummy(row.node()));
-
-   SparseMatrix* mat = getSparseGenMatrix(block);
-   int row_index = row.index();
-
-   assert(mat);
-   assert(mat->hasDynamicStorage());
-   assert(0 <= row_index && row_index < mat->n_rows());
-
-   const SparseStorageDynamic& mat_storage = mat->getStorageDynamic();
-
-   /* update non-zero counters and tell postsolver which rows/cols changed */
-   const int row_start = mat_storage.getRowPtr(row_index).start;
-   const int row_end = mat_storage.getRowPtr(row_index).end;
-   const int col_node = block.block_type() == BlockType::A_MAT ? -1 : block.node();
-   const bool at_root = (block.node() == -1);
-   reduceNnzCounterRowBy(row, row_end - row_start, at_root);
-
-   /* Update the non-zero counters and notify the postsolver about the changes. */
-   for (int k = row_start; k < row_end; k++) {
-      const int col_idx = mat_storage.getJcolM(k);
-
-      const COL_INDEX col_modified(col_node, col_idx);
-      if (postsolver) {
-         postsolver->notifyColModified(col_modified);
-         postsolver->notifyRowModified(row);
-      }
-      reduceNnzCounterColumnBy(col_modified, 1, at_root);
-   }
-
-   /* Acutally remove the row form the block. */
-   mat->removeRow(row.index());
 }
 
 bool PresolveData::verifyActivities() const {
@@ -3066,6 +2816,124 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
    return std::make_pair(lb, ub);
 }
 
+/** Fix a column to value and remove it from the problem.
+ *
+ * If a linking variable is fixed, the caller needs to make sure that all processes fix this column to the same value at some point.
+ *
+ * If the column is a local column the objective offset changes and non-zero, lhs/rhs, and activity changes potentially occurring in linking rows are
+ * buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
+ *
+ * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
+ */
+void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible)
+{
+   assert(!col.is_empty());
+   assert(was_removed(col));
+   assert(INF_NEG < value && value < INF_POS);
+
+   is_infeasible = false;
+
+   if (track_col && tracked_col == col)
+      std::cout << "TRACKING_COLUMN: " << col << " is being fixed to " << value << "\n";
+
+   checkBoundsInfeasible(col, value, value, is_infeasible);
+
+   if (is_infeasible)
+      return;
+
+   postsolver->notifyColModified(col);
+
+   if (col.is_linking_col()) {
+      /* B0 and D0 */
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value);
+
+      /* Bl0 and Dl0 */
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value);
+      fix_column_in_block(col, BLOCK_INDEX (SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value);
+
+      for (int i = 0; i < nChildren; ++i) {
+         /* Ai and Ci */
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value);
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value);
+      }
+   }
+   else {
+      /* Bi and Di block */
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value);
+
+      /* Bli and Dli */
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value);
+   }
+
+   /* Adjust objective */
+   double& objective = presol_get_column_objective(col);
+   if (col.is_linking_col())
+      objOffset += objective * value;
+   else
+      obj_offset_chgs += objective * value;
+   objective = 0.0;
+
+   /* Column is now empty */
+   presol_get_column_nnz(col) = 0;
+
+   presol_get_column_lb(col) = INF_NEG;
+   presol_get_column_ub(col) = INF_POS;
+   presol_has_column_lb(col) = 0.0;
+   presol_has_column_ub(col) = 0.0;
+
+   /* Zero the changes arrays. */
+   if (col.is_linking_col())
+   {
+      presol_get_linkcol_nnz_changes(col) = 0;
+   }
+}
+
+/** Block method for fix_column(). */
+void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value) {
+   /* Skip dummies. */
+   if (nodeIsDummy(block.node()))
+      return;
+
+   if (block.block_type() == BlockType::BL_MAT && !hasLinking(block.system_type()))
+      return;
+
+   const SparseStorageDynamic& matrix_transp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
+   const bool do_not_buffer_changes = col.is_linking_col();
+
+   assert(col.index() < matrix_transp.n_rows());
+
+   /* Iterate the column and adjust all affected row non-zero counters, activities, and lhs/rhs values. */
+   for (int inz = matrix_transp.getRowPtr(col.index()).start; inz < matrix_transp.getRowPtr(col.index()).end; inz++) {
+      const auto row = block.row_from_block(matrix_transp.getJcolM(inz));
+      const double coef = matrix_transp.getMat(inz);
+
+      if (track_row && tracked_row == row)
+         std::cout << "TRACKING_ROW: " << col << " fixed to " << value << " in " << row << "\n";
+
+      /* remove the entry, adjust activity and row counters and rhs/lhs */
+      postsolver->notifyRowModified(row);
+
+      /* It this is a linking column, we do not buffer the changes to non-zeros, lhs/rhs, and activities. Changes are buffered if at_root == true. */
+      reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
+      adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
+      /* Adjust row activity from deletion buffers changes made by local parts of linking rows only. */
+      adjustRowActivityFromDeletion(row, col, coef);
+
+      if (track_row && tracked_row == row) {
+         writeRowLocalToStreamDense(std::cout, row);
+
+         const auto [act_min, act_max, act_min_unbounded, act_max_unbounded] = getRowActivities(row);
+         std::cout << "TRACKING_ROW: New activities [" << act_min << "," << act_max << "]; unbounded counters [" << act_min_unbounded << ","
+                   << act_max_unbounded << "]\n";
+      }
+   }
+   /* After adjusting activities and non-zero counters, delete colum in the matrix and its transposed. */
+   getSparseGenMatrix(block)->removeCol(col.index());
+}
+
 /** Update the bound of a column.
  *
  * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.
@@ -3116,6 +2984,94 @@ void PresolveData::update_bound(
    }
 
    updateRowActivities(col, new_bound, old_bound, type);
+}
+
+/** Remove a row from the system.
+ *
+ * If a linking row or B0/D0 row is removed, the caller needs to make sure that all processes remove the same row at some point. Non-zero changes
+ * to linking columns are not buffered in this case.
+ *
+ * If a local row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
+ *
+ * The method assumes that the postsolver has been notified of the removal of the row and asserts was_removed(row).
+ */
+void PresolveData::remove_row(const ROW_INDEX& row) {
+   assert(!row.is_empty());
+   assert(was_removed(row));
+
+   postsolver->notifyRowModified(row);
+
+   if (row.is_linking_row()) {
+      /* Bl0 */
+      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1));
+
+      /* linking rows Bli */
+      for (int child = 0; child < nChildren; ++child)
+         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child));
+   }
+   else {
+      /* Bmat */
+      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()));
+
+      /* Amat */
+      if (row.node() != -1)
+         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()));
+   }
+
+   /* The row has been removed from the system. Update the rows lhs/rhs, activities, and nonzeros. */
+   if (row.is_inequality()) {
+      presol_has_ineq_lhs(row) = 0.0;
+      presol_has_ineq_rhs(row) = 0.0;
+      presol_get_ineq_lhs(row) = INF_NEG;
+      presol_get_ineq_rhs(row) = INF_POS;
+   }
+   else
+      presol_get_eq_rhs(row) = 0.0;
+
+   /* Set activities and unbounded counters to zero. */
+   presol_get_row_maxact(row) = 0.0;
+   presol_get_row_minact(row) = 0.0;
+   presol_get_row_maxact_unbounded(row) = 0;
+   presol_get_row_minact_unbounded(row) = 0;
+
+   /* Zero the changes arrays. */
+   if (row.is_linking_row()) {
+      auto& maxact_changes = presol_get_linkrow_maxact_changes(row);
+      auto& minact_changes = presol_get_linkrow_minact_changes(row);
+      auto& maxact_unbounded_changes = presol_get_linkrow_maxact_unbounded_changes(row);
+      auto& minact_unbounded_changes = presol_get_linkrow_minact_unbounded_changes(row);
+      auto& nnz_changes = presol_get_linkrow_nnz_changes(row);
+
+      maxact_changes = 0.0;
+      minact_changes = 0.0;
+      maxact_unbounded_changes = 0;
+      minact_unbounded_changes = 0;
+      nnz_changes = 0;
+   }
+
+   presol_get_row_nnz(row) = 0;
+}
+
+/** Block method for remove_row(). */
+void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
+
+   if (nodeIsDummy(block.node()))
+      return;
+
+   const SparseStorageDynamic& mat = getSparseGenMatrix(block)->getStorageDynamic();
+   const auto row_ptr = mat.getRowPtr(row.index());
+
+   /* Iterate the row and update the column non-zero counters and notify the postsolver about the changes. */
+   for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
+      const auto col = block.col_from_block(mat.getJcolM(inz));
+
+      postsolver->notifyColModified(col);
+      /* We only buffer the non-zero changes if we are removing a local row. */
+      reduceNnzCounterColumnBy(col, 1, row.node() == -1);
+   }
+
+   /* Acutally remove the row form the matrix and its transposed. */
+   getSparseGenMatrix(block)->removeRow(row.index());
 }
 
 double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const {

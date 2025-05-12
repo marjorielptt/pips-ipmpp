@@ -388,8 +388,8 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
             assert(nnzs_col[col_index] == 0);
             assert(PIPSisZero(ixlow[col_index]));
             assert(PIPSisZero(ixupp[col_index]));
-            assert(PIPSisZero(xlow[col_index]));
-            assert(PIPSisZero(xupp[col_index]));
+            assert(xlow[col_index] == INF_NEG);
+            assert(xupp[col_index] == INF_POS);
             assert(PIPSisZero(g[col_index]));
 
             continue;
