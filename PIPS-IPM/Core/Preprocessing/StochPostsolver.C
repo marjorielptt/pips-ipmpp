@@ -538,7 +538,6 @@ void StochPostsolver::notifyParallelColumn(const COL_INDEX& colj, const COL_INDE
 
    markColumnRemoved(colj);
 
-   /* save column for postsolve */
    reductions.push_back(PARALLEL_COLUMN);
 
    col_indices.push_back(colj);
