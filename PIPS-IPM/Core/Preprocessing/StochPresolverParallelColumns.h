@@ -197,29 +197,29 @@ private:
    int nA{0};
 
    /** setting the normalized pointers for performing the presolve */
-   void setNormalizedPointers(int node);
+   void set_normalized_pointers(int node);
 
    /** If it is no dummy child, sets normalized pointers:
     * For the matrix blocks B and D and their transposed matrices.
     * Sets the pointers to currNnzColChild.
     * Sets mA and nA correctly.
     */
-   void setNormalizedPointersMatrices(int node);
+   void set_normalized_pointers_matrices(int node);
 
    /** setting the normailized pointers for the objective coefficients. */
-   void setNormalizedPointersObjective(int node);
+   void set_normalized_pointers_objective(int node);
 
    /** setting the factors used for the normalisation of the columns */
-   void setNormalizedNormFactors(int node);
+   void set_normalized_norm_factors(int node);
 
    /** setting the pointers to the current number of non-zeros */
-   void setNormalizedReductionPointers(int node);
+   void set_normalized_reduction_pointers(int node);
 
    /** sets an extended set of pointers for the current node
     *
     *  TODO: doesn't set the pointers for the linking variables.
     */
-   void updateExtendedPointersForCurrentNode(int node);
+   void update_extended_pointers_for_current_node(int node);
 
    /** Normalizes the columns of the matrices by normalizing the rows of the transposed blocks.
     *
@@ -228,9 +228,9 @@ private:
     *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients
     * could be regarded equal
     */
-   void normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat, SparseStorageDynamic* d_mat,
+   void normalize_trans_blocks_rowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat, SparseStorageDynamic* d_mat,
          SparseStorageDynamic* dl_mat, DenseVector<double>* grad, DenseVector<double>* factor) const;
-   void insertColumnsIntoHashtable(col_hashtable& cols, std::vector<collib::colData>& col_data, std::vector<int>& col_index,
+   void insert_columns_into_hashtable(col_hashtable& cols, std::vector<collib::colData>& col_data, std::vector<int>& col_index,
          const SparseStorageDynamic* BblockTrans, const SparseStorageDynamic* BlblockTrans, const SparseStorageDynamic* DblockTrans,
          const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_norm, const DenseVector<int>* nnz_col_orig,
          const DenseVector<double>* norm_grad);
@@ -238,25 +238,25 @@ private:
    /** given a start index, determines the end index of the bucket.
     *  The bucket requires the support id and coefficient hash values to be the same.
     */
-   size_t getBucketEnd(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start);
+   size_t get_bucket_end(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start);
 
    /** Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
     *  If so, consider the different possible cases. If a row can be removed, the action is applied
     *  to the original matrices (not the normalized copies).
     */
-   void compareColumnsInBucket(
+   void compare_columns_in_bucket(
          size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, int& nRowElims, int node);
 
    /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
-   bool checkColumnsAreParallel(const collib::colData& col1, const collib::colData& col2) const;
+   bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
 
    /** two columns are identified as parallel. One of the columns will be discarded. */
-   bool twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2);
+   bool two_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2);
 
    /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
     * In this case, one of the columns may be fixed based on the dual solutions
     */
-   bool twoNearlyParallelColumns(
+   bool two_nearly_parallel_columns(
          const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const;
 
    /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
@@ -264,5 +264,5 @@ private:
     *
     * NOTE: this method can only be used when the objective coefficients are in the same ratio as the column coefficients.
     */
-   void removeRedundantParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double factor);
+   void remove_redundant_parallel_column(const COL_INDEX& colj, const COL_INDEX& colk, const double factor);
 };

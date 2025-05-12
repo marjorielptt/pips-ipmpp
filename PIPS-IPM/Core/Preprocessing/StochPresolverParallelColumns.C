@@ -73,7 +73,7 @@ bool StochPresolverParallelColumns::applyPresolving() {
    for (int node = 0; node < nChildren; ++node) {
       if (!presolve_data.nodeIsDummy(node)) {
          /* copy and normalize B_i, Bl_i, D_i, Dl_i and the objective coefficients */
-         setNormalizedPointers(node);
+         set_normalized_pointers(node);
 
          col_support_hashtable.clear();
          col_data.clear();
@@ -86,7 +86,7 @@ bool StochPresolverParallelColumns::applyPresolving() {
          assert(normNnzColChild);
 
          /* inserting all columns in to the support hash table */
-         insertColumnsIntoHashtable(col_support_hashtable, col_data, col_index, norm_BmatTrans.get(), norm_BlmatTrans.get(), norm_DmatTrans.get(),
+         insert_columns_into_hashtable(col_support_hashtable, col_data, col_index, norm_BmatTrans.get(), norm_BlmatTrans.get(), norm_DmatTrans.get(),
                norm_DlmatTrans.get(), normNnzColChild.get(), currNnzColChild, norm_gChild.get());
          assert(static_cast<int>(col_data.size()) <= nA);
 
@@ -97,13 +97,13 @@ bool StochPresolverParallelColumns::applyPresolving() {
 
          start = 0;
          while (start < col_index.size()) {
-            size_t end = getBucketEnd(col_index, col_data, start);
+            size_t end = get_bucket_end(col_index, col_data, start);
             assert(end <= col_index.size());
 
             /* we are only interested in buckets with at least 2 elements */
             if (end - start >= 2) {
                /* Compare the columns in the bucket */
-               compareColumnsInBucket(start, end, col_index, col_data, n_removed_run, node);
+               compare_columns_in_bucket(start, end, col_index, col_data, n_removed_run, node);
             }
 
             start = end;
@@ -151,7 +151,7 @@ bool StochPresolverParallelColumns::applyPresolving() {
  * Sets the pointers to currNnzColChild.
  * Sets mA and nA correctly.
  */
-void StochPresolverParallelColumns::setNormalizedPointersMatrices(int node) {
+void StochPresolverParallelColumns::set_normalized_pointers_matrices(int node) {
    assert(-1 <= node && node < nChildren);
 
    const auto& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian));
@@ -194,7 +194,7 @@ void StochPresolverParallelColumns::setNormalizedPointersMatrices(int node) {
 }
 
 /** setting the normailized pointers for the objective coefficients. */
-void StochPresolverParallelColumns::setNormalizedPointersObjective(int node) {
+void StochPresolverParallelColumns::set_normalized_pointers_objective(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
@@ -210,7 +210,7 @@ void StochPresolverParallelColumns::setNormalizedPointersObjective(int node) {
  *
  *  TODO: doesn't set the pointers for the linking variables.
  */
-void StochPresolverParallelColumns::updateExtendedPointersForCurrentNode(int node) {
+void StochPresolverParallelColumns::update_extended_pointers_for_current_node(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
@@ -240,7 +240,7 @@ void StochPresolverParallelColumns::updateExtendedPointersForCurrentNode(int nod
 }
 
 /** setting the factors used for the normalisation of the columns */
-void StochPresolverParallelColumns::setNormalizedNormFactors(int node) {
+void StochPresolverParallelColumns::set_normalized_norm_factors(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
@@ -250,39 +250,37 @@ void StochPresolverParallelColumns::setNormalizedNormFactors(int node) {
 }
 
 /** setting the pointers to the current number of non-zeros */
-void StochPresolverParallelColumns::setNormalizedReductionPointers(int node) {
+void StochPresolverParallelColumns::set_normalized_reduction_pointers(int node) {
    assert(-1 <= node && node < nChildren);
 
    normNnzColParent.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), -1).clone_full()));
 
    if (node == -1) {
       normNnzColChild.reset();
-      normNnzRowC.reset();
    }
    else {
       normNnzColChild.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), node).clone_full()));
-      normNnzRowC.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.get_nnzRowC(), node, false).clone_full()));
    }
 }
 
 /** setting the normalized pointers for performing the presolve */
-void StochPresolverParallelColumns::setNormalizedPointers(int node) {
+void StochPresolverParallelColumns::set_normalized_pointers(int node) {
    assert(!presolve_data.nodeIsDummy(node));
    assert(-1 <= node && node < nChildren);
 
-   updateExtendedPointersForCurrentNode(node);
+   update_extended_pointers_for_current_node(node);
 
    /* set normalized matrix pointers for B and Bl (not A) */
-   setNormalizedPointersMatrices(node);
+   set_normalized_pointers_matrices(node);
 
    /* sets normalized pointers for the objective coefficients */
-   setNormalizedPointersObjective(node);
+   set_normalized_pointers_objective(node);
 
    /* set up pointers for normalization factors */
-   setNormalizedNormFactors(node);
+   set_normalized_norm_factors(node);
 
    /* set reduction pointers columns and rows */
-   setNormalizedReductionPointers(node);
+   set_normalized_reduction_pointers(node);
 
    assert(norm_Bmat);
    /* set mA, nA
@@ -306,7 +304,7 @@ void StochPresolverParallelColumns::setNormalizedPointers(int node) {
       assert(norm_DlmatTrans);
       assert(node != -1);
       assert(norm_gChild);
-      normalizeTransBlocksRowwise(
+      normalize_trans_blocks_rowwise(
             norm_BmatTrans.get(), norm_BlmatTrans.get(), norm_DmatTrans.get(), norm_DlmatTrans.get(), norm_gChild.get(), norm_factor.get());
    }
 
@@ -325,7 +323,7 @@ void StochPresolverParallelColumns::setNormalizedPointers(int node) {
  *  TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients
  * could be regarded equal
  */
-void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat,
+void StochPresolverParallelColumns::normalize_trans_blocks_rowwise(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat,
       SparseStorageDynamic* d_mat, SparseStorageDynamic* dl_mat, DenseVector<double>* grad, DenseVector<double>* factor) const {
    assert(b_mat);
    assert(bl_mat);
@@ -447,7 +445,7 @@ void StochPresolverParallelColumns::normalizeTransBlocksRowwise(SparseStorageDyn
  *  In this method, we still use 'row' in the variable names, since the matrices are processed as their transpose. As
  *  such, a row corresponds to a column in the original problem.
  */
-void StochPresolverParallelColumns::insertColumnsIntoHashtable(col_hashtable& cols, std::vector<collib::colData>& col_data,
+void StochPresolverParallelColumns::insert_columns_into_hashtable(col_hashtable& cols, std::vector<collib::colData>& col_data,
       std::vector<int>& col_index, const SparseStorageDynamic* b_matTrans, const SparseStorageDynamic* bl_matTrans,
       const SparseStorageDynamic* d_matTrans, const SparseStorageDynamic* dl_matTrans, const DenseVector<int>* nnz_col_norm,
       const DenseVector<int>* nnz_col_orig, const DenseVector<double>* norm_grad) {
@@ -514,7 +512,7 @@ void StochPresolverParallelColumns::insertColumnsIntoHashtable(col_hashtable& co
 /** given a start index, determines the end index of the bucket.
  *  The bucket requires the support id and coefficient hash values to be the same.
  */
-size_t StochPresolverParallelColumns::getBucketEnd(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start) {
+size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start) {
    assert(start >= 0 && start < col_data.size());
    int startrow = col_index[start];
 
@@ -534,7 +532,7 @@ size_t StochPresolverParallelColumns::getBucketEnd(const std::vector<int>& col_i
  *  If so, consider the different possible cases. If a row can be removed, the action is applied
  *  to the original matrices (not the normalized copies).
  */
-void StochPresolverParallelColumns::compareColumnsInBucket(
+void StochPresolverParallelColumns::compare_columns_in_bucket(
       size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, int& nColElims, int node) {
    assert(start >= 0);
    assert(start < end);
@@ -591,11 +589,11 @@ void StochPresolverParallelColumns::compareColumnsInBucket(
           * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
           * case of 2. it is possible to fix one of the columns based on their dual solutions.
           */
-         if (checkColumnsAreParallel(col_data[c1], col_data[c2])) {
+         if (check_columns_are_parallel(col_data[c1], col_data[c2])) {
             if (PIPSisEQ(col_data[c1].cost_coeff, col_data[c2].cost_coeff))
-               removed = twoParallelColumns(col1, col2);
+               removed = two_parallel_columns(col1, col2);
             else
-               removed = twoNearlyParallelColumns(col1, col2, col_data[c1], col_data[c2]);
+               removed = two_nearly_parallel_columns(col1, col2, col_data[c1], col_data[c2]);
          }
 
          if (removed)
@@ -605,7 +603,7 @@ void StochPresolverParallelColumns::compareColumnsInBucket(
 }
 
 /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
-bool StochPresolverParallelColumns::checkColumnsAreParallel(const collib::colData& col1, const collib::colData& col2) const {
+bool StochPresolverParallelColumns::check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const {
    assert(col1.id >= 0 && col2.id >= 0);
    if (col1.id == col2.id)
       return false;
@@ -644,7 +642,7 @@ bool StochPresolverParallelColumns::checkColumnsAreParallel(const collib::colDat
 }
 
 /** two columns are identified as parallel. One of the columns will be discarded. */
-bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, const COL_INDEX& col2) {
+bool StochPresolverParallelColumns::two_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2) {
    assert(!col1.is_empty());
    assert(!col2.is_empty());
    assert(col1.is_node_valid(nChildren));
@@ -654,7 +652,7 @@ bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, co
    const double factor = (*norm_factor)[col1.index()] / (*norm_factor)[col2.index()];
 
    /* one of the cols can be discarded */
-   removeRedundantParallelColumn(col1, col2, factor);
+   remove_redundant_parallel_column(col1, col2, factor);
 
    return true;
 }
@@ -662,7 +660,7 @@ bool StochPresolverParallelColumns::twoParallelColumns(const COL_INDEX& col1, co
 /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
  * In this case, one of the columns may be fixed based on the dual solutions
  */
-bool StochPresolverParallelColumns::twoNearlyParallelColumns(
+bool StochPresolverParallelColumns::two_nearly_parallel_columns(
       const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const {
    assert(!col1.is_empty());
    assert(!col2.is_empty());
@@ -750,7 +748,7 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
    }
 
    if (unbounded) {
-      PIPS_MPIabortInfeasible("Dual infeasibility identified in parallel columns", "StochPresolverParallelColumns.C", "twoNearlyParallelColumns");
+      PIPS_MPIabortInfeasible("Dual infeasibility identified in parallel columns", "StochPresolverParallelColumns.C", "two_nearly_parallel_columns");
    }
    return fixed;
 }
@@ -760,7 +758,7 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
  *
  * NOTE: this method can only be used when the objective coefficients are in the same ratio as the column coefficients.
  */
-void StochPresolverParallelColumns::removeRedundantParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double factor) {
+void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_INDEX& colj, const COL_INDEX& colk, const double factor) {
    assert(!colj.is_empty());
    assert(!colk.is_empty());
    assert(!presolve_data.was_removed(colj));
