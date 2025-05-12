@@ -211,7 +211,7 @@ public :
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
-   void fixColumn(const COL_INDEX& col, double value, bool update_bounds = false);
+   void fixColumn(const COL_INDEX& col, double value);
    void fixEmptyColumn(const COL_INDEX& col, double val);
 
    void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff);
@@ -261,13 +261,6 @@ public :
    [[nodiscard]] bool isTrackedColumn(const COL_INDEX col) const;
    [[nodiscard]] bool isTrackedRow(const ROW_INDEX row) const;
 
-   bool setColBounds(const COL_INDEX& col, double xlow, double xupp);
-private:
-   [[nodiscard]] bool iTrackColumn() const;
-   [[nodiscard]] bool iTrackRow() const;
-
-   void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
-
    /** Update the bound of a column.
     *
     * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.
@@ -278,6 +271,12 @@ private:
     * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
     */
    void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& is_infeasible);
+
+private:
+   [[nodiscard]] bool iTrackColumn() const;
+   [[nodiscard]] bool iTrackRow() const;
+
+   void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);

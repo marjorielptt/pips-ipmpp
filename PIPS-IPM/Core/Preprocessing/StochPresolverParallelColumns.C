@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "PresolveData.h"
 #include "StochPresolverParallelColumns.h"
 #include "PIPSIPMppOptions.h"
 #include "DistributedVectorUtilities.h"
@@ -698,7 +699,7 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
          }
          else {
             /* fixing column 1 to its upper bound */
-            presolve_data.fixColumn(col1, lower1, true);
+            presolve_data.fixColumn(col1, lower1);
             fixed = true;
          }
       }
@@ -711,7 +712,7 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
          }
          else {
             /* fixing column 1 to its upper bound */
-            presolve_data.fixColumn(col1, upper1, true);
+            presolve_data.fixColumn(col1, upper1);
             fixed = true;
          }
       }
@@ -726,7 +727,7 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
          }
          else {
             /* fixing column 1 to its upper bound */
-            presolve_data.fixColumn(col1, upper1, true);
+            presolve_data.fixColumn(col1, upper1);
             fixed = true;
          }
       }
@@ -739,7 +740,7 @@ bool StochPresolverParallelColumns::twoNearlyParallelColumns(
          }
          else {
             /* fixing column 1 to its upper bound */
-            presolve_data.fixColumn(col1, lower1, true);
+            presolve_data.fixColumn(col1, lower1);
             fixed = true;
          }
       }
@@ -797,7 +798,17 @@ void StochPresolverParallelColumns::removeRedundantParallelColumn(const COL_INDE
          xupp_new = xuppk + factor * xlowj;
    }
 
-   presolve_data.setColBounds(colk, xlow_new, xupp_new);
+   bool updated;
+   bool loc_infeasible = false;
+   bool is_infeasible = false;
+
+   /* updating the lower bound */
+   presolve_data.update_bound(colk, xlow_new, BoundChangeType::LOWER, false, updated, loc_infeasible);
+   is_infeasible = loc_infeasible;
+
+   /* updating the upper bound */
+   presolve_data.update_bound(colk, xupp_new, BoundChangeType::UPPER, false, updated, loc_infeasible);
+   is_infeasible = is_infeasible || loc_infeasible;
 
    // updating the objective coefficient of the remaining column
 #ifndef NDEBUG
