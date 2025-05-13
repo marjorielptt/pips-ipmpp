@@ -145,12 +145,12 @@ bool StochPresolverParallelColumns::applyPresolving() {
       return false;
 }
 
-/** If it is no dummy child, sets normalized pointers:
+/** If it is no dummy child, sets pointers to the matrices:
  * For the matrix blocks B and D and their transposed matrices.
  * Sets the pointers to currNnzColChild.
  * Sets mA and nA correctly.
  */
-void StochPresolverParallelColumns::set_normalized_pointers_matrices(int node) {
+void StochPresolverParallelColumns::set_matrix_pointers(int node) {
    assert(-1 <= node && node < nChildren);
 
    const auto& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian));
@@ -193,7 +193,7 @@ void StochPresolverParallelColumns::set_normalized_pointers_matrices(int node) {
 }
 
 /** setting the normailized pointers for the objective coefficients. */
-void StochPresolverParallelColumns::set_normalized_pointers_objective(int node) {
+void StochPresolverParallelColumns::set_objective_pointers(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
@@ -210,10 +210,10 @@ void StochPresolverParallelColumns::set_normalized_pointers(int node) {
    updatePointersForCurrentNode(node, SystemType::EQUALITY_SYSTEM);
 
    /* set normalized matrix pointers for B and Bl (not A) */
-   set_normalized_pointers_matrices(node);
+   set_matrix_pointers(node);
 
    /* sets normalized pointers for the objective coefficients */
-   set_normalized_pointers_objective(node);
+   set_objective_pointers(node);
 
    assert(Bmat);
    /* set mA, nA
@@ -260,16 +260,6 @@ void StochPresolverParallelColumns::insert_columns_into_hashtable(col_hashtable&
 
    for (int row = 0; row < b_matTrans->n_rows(); row++) {
       double factor = 0.0;
-      /* ignore rows containing more than one singleton entry
-       * TODO: why?
-       * TODO: this should not be an issue in my opinion
-       */
-#if 0 /* TODO: disabling this check in testing. Need to work out how to test for singleton columns. */
-      if (system_type == SystemType::EQUALITY_SYSTEM && (*rowContainsSingletonVariableA)[row] == -2)
-         continue;
-      if (system_type == SystemType::INEQUALITY_SYSTEM && (*rowContainsSingletonVariableC)[row] == -2)
-         continue;
-#endif
 
       /* skip empty columns and singleton columns */
       if ((*nnz_col_orig)[row] == 0 || (*nnz_col_orig)[row] == 1)

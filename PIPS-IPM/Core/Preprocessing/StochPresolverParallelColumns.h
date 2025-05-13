@@ -189,15 +189,15 @@ private:
    /** setting the normalized pointers for performing the presolve */
    void set_normalized_pointers(int node);
 
-   /** If it is no dummy child, sets normalized pointers:
+   /** If it is no dummy child, sets pointers to the matrices:
     * For the matrix blocks B and D and their transposed matrices.
     * Sets the pointers to currNnzColChild.
     * Sets mA and nA correctly.
     */
-   void set_normalized_pointers_matrices(int node);
+   void set_matrix_pointers(int node);
 
    /** setting the normailized pointers for the objective coefficients. */
-   void set_normalized_pointers_objective(int node);
+   void set_objective_pointers(int node);
 
    /** Inserts all non-empty columns into the given unordered set.
     *
