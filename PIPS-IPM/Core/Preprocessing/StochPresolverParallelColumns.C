@@ -574,6 +574,9 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
    assert(col_data1.hash_value() == col_data2.hash_value());
    assert(col_data1.coeff_hash_value() == col_data2.coeff_hash_value());
 
+   const auto& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian));
+   const auto& matrixC = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian));
+
    double lower1 = (*currxlowChild)[col_data1.id];
    double upper1 = (*currxuppChild)[col_data1.id];
    double lower2 = (*currxlowChild)[col_data2.id];
@@ -590,7 +593,9 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
    const double cost_diff = cost_coeff1 - factor * cost_coeff2;
 
    bool fixed = false;
+   double fixed_value = lower1;
    bool unbounded = false;
+   bool is_infeasible = false;
    /* the cases considered here follow Table 3 from Andersen and Andersen (1995). As in the paper, we assume that we are
     * working with a minimisation problem
     */
@@ -603,9 +608,9 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
             unbounded = true;
          }
          else {
-            /* fixing column 1 to its upper bound */
-            presolve_data.fixColumn(col1, lower1);
+            /* fixing column 1 to its lower bound */
             fixed = true;
+            fixed_value = lower1;
          }
       }
       else if (factor < 0 && cost_diff < 0) {
@@ -617,8 +622,8 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
          }
          else {
             /* fixing column 1 to its upper bound */
-            presolve_data.fixColumn(col1, upper1);
             fixed = true;
+            fixed_value = upper1;
          }
       }
    }
@@ -632,8 +637,8 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
          }
          else {
             /* fixing column 1 to its upper bound */
-            presolve_data.fixColumn(col1, upper1);
             fixed = true;
+            fixed_value = upper1;
          }
       }
       else if (factor < 0 && cost_diff > 0) {
@@ -644,16 +649,23 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
             unbounded = true;
          }
          else {
-            /* fixing column 1 to its upper bound */
-            presolve_data.fixColumn(col1, lower1);
+            /* fixing column 1 to its lower bound */
             fixed = true;
+            fixed_value = lower1;
          }
       }
    }
 
-   if (unbounded) {
+   /* fixing the value of the column and removing it from the problem */
+   if (fixed) {
+      presolve_data.getPostsolver().notify_fixed_column(col1, lower1, upper1, fixed_value, cost_coeff1, matrixA, matrixC);
+      presolve_data.fix_column(col1, fixed_value, is_infeasible);
+   }
+
+   if (unbounded || is_infeasible) {
       PIPS_MPIabortInfeasible("Dual infeasibility identified in parallel columns", "StochPresolverParallelColumns.C", "two_nearly_parallel_columns");
    }
+
    return fixed;
 }
 
@@ -713,6 +725,7 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    /* updating the upper bound */
    presolve_data.update_bound(colk, xupp_new, BoundChangeType::UPPER, false, updated, loc_infeasible);
    is_infeasible = is_infeasible || loc_infeasible;
+   assert(!is_infeasible);
 
    // updating the objective coefficient of the remaining column
 #ifndef NDEBUG
@@ -730,5 +743,6 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    /* removing the column from the problem. The variable is fixed to zero, because its value is aggregated into the new
     * variable k.
     */
-   presolve_data.removeColumn(colj, 0.0);
+   presolve_data.fix_column(colj, 0.0, is_infeasible);
+   assert(!is_infeasible);
 }

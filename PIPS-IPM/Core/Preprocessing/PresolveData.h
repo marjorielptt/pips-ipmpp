@@ -261,6 +261,12 @@ public :
    [[nodiscard]] bool isTrackedColumn(const COL_INDEX col) const;
    [[nodiscard]] bool isTrackedRow(const ROW_INDEX row) const;
 
+private:
+   [[nodiscard]] bool iTrackColumn() const;
+   [[nodiscard]] bool iTrackRow() const;
+
+   void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
+
 public:
    /** Fix a column to value and remove it from the problem.
     *
