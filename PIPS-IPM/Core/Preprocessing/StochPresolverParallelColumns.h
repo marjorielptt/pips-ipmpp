@@ -166,22 +166,16 @@ private:
    const double limit_tol_compare_entries;
    int n_cols_removed{0};
 
-   /* extension to the pointer set from StochPresolverBase to point to C and A at the same moment rather than
-    * distinguishing between EQUALITY and INEQUALITY constraints
+   /* pointers to the copied matrix blocks. We only consider the B and D blocks, since the linking variables are not
+    * considered at this stage.
     */
-   /* pointers to the normalized and copied matrix blocks */
    std::unique_ptr<SparseStorageDynamic> Bmat{};
    std::unique_ptr<SparseStorageDynamic> Blmat{};
    std::unique_ptr<SparseStorageDynamic> Dmat{};
    std::unique_ptr<SparseStorageDynamic> Dlmat{};
-   std::unique_ptr<DenseVector<double>> norm_gParent{};
-   std::unique_ptr<DenseVector<double>> norm_gChild{};
-   std::unique_ptr<DenseVector<double>> norm_factor{};
+   std::unique_ptr<DenseVector<double>> gChild{};
 
-   /* data for the nearly parallel row case */
-   std::unique_ptr<DenseVector<int>> normNnzRowC{};
-   std::unique_ptr<DenseVector<int>> normNnzColParent{};
-   std::unique_ptr<DenseVector<int>> normNnzColChild{};
+   /* storing the transpose of the matrices to access the columns of the matrix */
    std::unique_ptr<SparseStorageDynamic> BmatTrans{};
    std::unique_ptr<SparseStorageDynamic> BlmatTrans{};
    std::unique_ptr<SparseStorageDynamic> DmatTrans{};
@@ -205,21 +199,19 @@ private:
    /** setting the normailized pointers for the objective coefficients. */
    void set_normalized_pointers_objective(int node);
 
-   /** setting the factors used for the normalisation of the columns */
-   void set_normalized_norm_factors(int node);
-
-   /** setting the pointers to the current number of non-zeros */
-   void set_normalized_reduction_pointers(int node);
-
-   /** for every row of the transposed matrix (columns in the original matrix), the first element of the row is stored as
-    * the normalization factor. The normalization of the row (column) is performed when computing the hash values.
+   /** Inserts all non-empty columns into the given unordered set.
+    *
+    *  Since we are interested in the columns, we are working with the transpose of the matrices. Also, we only consider
+    *  the B, Bl, D and Dl matrices, since these correspond to the block and linking column matrices for the equality and
+    *  inequality systems.
+    *
+    *  In this method, we still use 'row' in the variable names, since the matrices are processed as their transpose. As
+    *  such, a row corresponds to a column in the original problem.
     */
-   void get_row_normalization_factor(SparseStorageDynamic* b_mat, SparseStorageDynamic* bl_mat, SparseStorageDynamic* d_mat,
-         SparseStorageDynamic* dl_mat, DenseVector<double>* factor) const;
    void insert_columns_into_hashtable(col_hashtable& cols, std::vector<collib::colData>& col_data, std::vector<int>& col_index,
          const SparseStorageDynamic* BblockTrans, const SparseStorageDynamic* BlblockTrans, const SparseStorageDynamic* DblockTrans,
-         const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_norm, const DenseVector<int>* nnz_col_orig,
-         const DenseVector<double>* norm_grad, const DenseVector<double>* norm_factor);
+         const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_orig,
+         const DenseVector<double>* grad);
 
    /** given a start index, determines the end index of the bucket.
     *  The bucket requires the support id and coefficient hash values to be the same.
@@ -237,7 +229,8 @@ private:
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
 
    /** two columns are identified as parallel. One of the columns will be discarded. */
-   bool two_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2);
+   bool two_parallel_columns(
+         const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2);
 
    /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
     * In this case, one of the columns may be fixed based on the dual solutions
