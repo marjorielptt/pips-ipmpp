@@ -5,8 +5,8 @@
  *      Author: Stephen J. Maher
  */
 
-#ifndef PIPS_IPM_CORE_QPPREPROCESS_HASHING_H_
-#define PIPS_IPM_CORE_QPPREPROCESS_HASHING_H_
+#ifndef PIPS_IPM_CORE_PREPROCESSING_HASHING_H_
+#define PIPS_IPM_CORE_PREPROCESSING_HASHING_H_
 
 #include <cmath>
 #include <cstdint>
@@ -56,4 +56,4 @@ struct HashUtils {
    }
 };
 
-#endif // PIPS_IPM_CORE_QPPREPROCESS_HASHING_H_
+#endif // PIPS_IPM_CORE_PREPROCESSING_HASHING_H_
