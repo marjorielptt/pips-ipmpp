@@ -179,6 +179,7 @@ std::unique_ptr<Problem> DistributedFactory::make_problem() const {
 
    std::shared_ptr<SymmetricMatrix> Q(tree->createQ());
    std::shared_ptr<DistributedVector<double>> c(tree->createc());
+   double objconst = tree->createobjconst();
 
    std::shared_ptr<DistributedVector<double>> xlow(tree->createxlow());
    std::shared_ptr<DistributedVector<double>> ixlow(tree->createixlow());
@@ -192,7 +193,7 @@ std::unique_ptr<Problem> DistributedFactory::make_problem() const {
          std::cout << "IO second part took " << t2 << " sec\n";
 #endif
 
-   return std::make_unique<DistributedProblem>(tree.get(), std::move(c), std::move(Q), std::move(xlow), std::move(ixlow), std::move(xupp),
+   return std::make_unique<DistributedProblem>(tree.get(), std::move(c), std::move(Q), objconst, std::move(xlow), std::move(ixlow), std::move(xupp),
       std::move(ixupp), std::move(A), std::move(b), std::move(C), std::move(clow), std::move(iclow), std::move(cupp),
       std::move(icupp));
 }

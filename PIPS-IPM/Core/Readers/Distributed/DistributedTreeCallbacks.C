@@ -646,6 +646,19 @@ std::unique_ptr<DistributedVector<double>> DistributedTreeCallbacks::createc() c
    return createVector(n_func, func, nullptr, nullptr);
 }
 
+double DistributedTreeCallbacks::createobjconst() const {
+   assert(!(is_hierarchical_root || is_hierarchical_inner_root || is_hierarchical_inner_leaf) || (false && "cannot be used with hierarchical data"));
+
+   if (commWrkrs == MPI_COMM_NULL)
+      return 0.0;
+
+   double objconst = 0.0;
+   if (data->objconst != nullptr)
+      (*data->objconst)(data->user_data, data->id, &objconst);
+
+   return objconst;
+}
+
 std::unique_ptr<DistributedVector<double>> DistributedTreeCallbacks::createxlow() const {
    DATA_INT n_func = &InputNode::n;
    DATA_VEC func = &InputNode::fxlow;
