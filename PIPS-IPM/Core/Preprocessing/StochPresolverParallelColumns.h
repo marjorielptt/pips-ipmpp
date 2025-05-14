@@ -1,9 +1,22 @@
-/*
- * StochPresolverParallelColumns.h
+/**
+ * @file StochPresolverParallelColumns.C
+ * @author Stephen J. Maher
+ * @brief presolve method to detect and remove duplicate columns
  *
- *  Created on: 02.05.2018
- *      Author: bzfuslus
+ * This presolve method is based on the duplicate columns presolving from Andersen and Andersen (1995). The presolve
+ * routine only considers the block variables, and not the linking variables. This is to limit the communication across
+ * the processes.
+ *
+ * In Andersen and Andersen (1995), there are two cases for parallel columns
+ *    1. the objective coefficients are scaled the same as the constraint coefficients
+ *    2. the objective coefficients have a different scale.
+ *
+ * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
+ * case of 2. it is possible to fix one of the columns based on their dual solutions.
+ *
+ * TODO: extend the presolve to detect parallel columns in the linking variables.
  */
+
 
 #pragma once
 
