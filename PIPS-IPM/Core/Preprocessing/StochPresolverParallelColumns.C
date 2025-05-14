@@ -72,8 +72,8 @@ bool StochPresolverParallelColumns::applyPresolving() {
     */
    for (int node = 0; node < nChildren; ++node) {
       if (!presolve_data.nodeIsDummy(node)) {
-         /* copy and normalize B_i, Bl_i, D_i, Dl_i and the objective coefficients */
-         set_normalized_pointers(node);
+         /* sets pointers to the objective coefficients and the matrices that are relevant for the presolve */
+         set_matrix_and_objective_pointers(node);
 
          col_support_hashtable.clear();
          col_data.clear();
@@ -192,7 +192,7 @@ void StochPresolverParallelColumns::set_matrix_pointers(int node) {
    }
 }
 
-/** setting the normailized pointers for the objective coefficients. */
+/** setting the pointers for the objective coefficients. */
 void StochPresolverParallelColumns::set_objective_pointers(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
@@ -202,23 +202,21 @@ void StochPresolverParallelColumns::set_objective_pointers(int node) {
             dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node).clone_full()));
 }
 
-/** setting the normalized pointers for performing the presolve */
-void StochPresolverParallelColumns::set_normalized_pointers(int node) {
+/** setting the pointers to the matrices and objective for performing the presolve */
+void StochPresolverParallelColumns::set_matrix_and_objective_pointers(int node) {
    assert(!presolve_data.nodeIsDummy(node));
    assert(-1 <= node && node < nChildren);
 
    updatePointersForCurrentNode(node, SystemType::EQUALITY_SYSTEM);
 
-   /* set normalized matrix pointers for B and Bl (not A) */
+   /* set matrix pointers for B and Bl (not A) */
    set_matrix_pointers(node);
 
-   /* sets normalized pointers for the objective coefficients */
+   /* sets pointers for the objective coefficients */
    set_objective_pointers(node);
 
    assert(Bmat);
-   /* set mA, nA
-    * TODO: this could be Bmat->n_rows() + Blmat->nrows(). Need to check this.
-    */
+   /* set mA, nA */
    mA = Bmat->n_rows();
    nA = Bmat->n_columns();
 
@@ -331,8 +329,8 @@ size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col
 }
 
 /** Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
- *  If so, consider the different possible cases. If a row can be removed, the action is applied
- *  to the original matrices (not the normalized copies).
+ *  If so, consider the different possible cases. If a column can be removed, the action is applied
+ *  to the original matrices (not the copies).
  */
 void StochPresolverParallelColumns::compare_columns_in_bucket(
       size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, int& nColElims, int node) {

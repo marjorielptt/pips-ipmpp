@@ -186,8 +186,8 @@ private:
    /* number of columns of the B/D block */
    int nA{0};
 
-   /** setting the normalized pointers for performing the presolve */
-   void set_normalized_pointers(int node);
+   /** setting the pointers to the matrices and objective for performing the presolve */
+   void set_matrix_and_objective_pointers(int node);
 
    /** If it is no dummy child, sets pointers to the matrices:
     * For the matrix blocks B and D and their transposed matrices.
@@ -196,7 +196,7 @@ private:
     */
    void set_matrix_pointers(int node);
 
-   /** setting the normailized pointers for the objective coefficients. */
+   /** setting the pointers for the objective coefficients. */
    void set_objective_pointers(int node);
 
    /** Inserts all non-empty columns into the given unordered set.
