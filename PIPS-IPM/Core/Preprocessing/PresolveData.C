@@ -540,7 +540,7 @@ void PresolveData::allreduceObjOffset() {
    if (distributed)
       PIPS_MPIgetSumInPlace(obj_offset_chgs);
 
-   objOffset += obj_offset_chgs;
+   presProb->objective_constant += obj_offset_chgs;
    obj_offset_chgs = 0;
 }
 
@@ -1566,7 +1566,7 @@ void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, c
    if (!col1.is_empty()) {
       if (!col1.is_linking_col() || col1_at_root) {
          presol_get_column_objective(col1) += change_obj_var1;
-         objOffset += val_offset;
+         presProb->objective_constant += val_offset;
       }
       else {
          /* var1 is a linking variable - store objective adaption and allreduce them */
@@ -2858,7 +2858,7 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
    /* Adjust objective */
    double& objective = presol_get_column_objective(col);
    if (col.is_linking_col())
-      objOffset += objective * value;
+      presProb->objective_constant += objective * value;
    else
       obj_offset_chgs += objective * value;
    objective = 0.0;
