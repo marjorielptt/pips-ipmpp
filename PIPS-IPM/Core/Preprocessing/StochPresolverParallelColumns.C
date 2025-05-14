@@ -86,7 +86,7 @@ bool StochPresolverParallelColumns::applyPresolving() {
 
          /* inserting all columns in to the support hash table */
          insert_columns_into_hashtable(col_support_hashtable, col_data, col_index, BmatTrans.get(), BlmatTrans.get(), DmatTrans.get(),
-               DlmatTrans.get(), currNnzColChild, gChild.get());
+               DlmatTrans.get(), currNnzColChild, gChild);
          assert(static_cast<int>(col_data.size()) <= nA);
 
          /* sorting the column indices w.r.t. the support id and the index hashes */
@@ -198,8 +198,7 @@ void StochPresolverParallelColumns::set_objective_pointers(int node) {
    assert(!presolve_data.nodeIsDummy(node));
 
    if (node != -1)
-      gChild.reset(
-            dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node).clone_full()));
+      gChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node);
 }
 
 /** setting the pointers to the matrices and objective for performing the presolve */

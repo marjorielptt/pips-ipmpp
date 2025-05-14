@@ -173,7 +173,7 @@ private:
    std::unique_ptr<SparseStorageDynamic> Blmat{};
    std::unique_ptr<SparseStorageDynamic> Dmat{};
    std::unique_ptr<SparseStorageDynamic> Dlmat{};
-   std::unique_ptr<DenseVector<double>> gChild{};
+   DenseVector<double>* gChild = nullptr;
 
    /* storing the transpose of the matrices to access the columns of the matrix */
    std::unique_ptr<SparseStorageDynamic> BmatTrans{};
