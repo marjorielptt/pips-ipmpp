@@ -153,8 +153,10 @@ bool StochPresolverParallelColumns::applyPresolving() {
 void StochPresolverParallelColumns::set_matrix_pointers(int node) {
    assert(-1 <= node && node < nChildren);
 
-   const auto& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian));
-   const auto& matrixC = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian));
+   BLOCK_INDEX B_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+   BLOCK_INDEX Bl_block(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, node);
+   BLOCK_INDEX D_block(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, node);
+   BLOCK_INDEX Dl_block(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, node);
 
    if (node == -1) {
       assert(false);
@@ -162,22 +164,18 @@ void StochPresolverParallelColumns::set_matrix_pointers(int node) {
    else {
       if (!presolve_data.nodeIsDummy(node)) {
          /* EQUALITY_SYSTEM */
-         Bmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Bmat).getStorageDynamic());
-         BmatTrans =
-               std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Bmat).getStorageDynamicTransposed());
+         Bmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(B_block)->getStorageDynamic());
+         BmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposed());
 
-         Blmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Blmat).getStorageDynamic());
-         BlmatTrans =
-               std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Blmat).getStorageDynamicTransposed());
+         Blmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamic());
+         BlmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicTransposed());
 
          /* INEQUALITY_SYSTEM */
-         Dmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Bmat).getStorageDynamic());
-         DmatTrans =
-               std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Bmat).getStorageDynamicTransposed());
+         Dmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(D_block)->getStorageDynamic());
+         DmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposed());
 
-         Dlmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Blmat).getStorageDynamic());
-         DlmatTrans =
-               std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Blmat).getStorageDynamicTransposed());
+         Dlmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamic());
+         DlmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicTransposed());
       }
       else {
          Bmat.reset();

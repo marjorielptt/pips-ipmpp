@@ -372,7 +372,14 @@ private:
    /** For a given block, add activities and unbounded variables to act*_part and act*_unbounded arrays. */
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
+
 public:
+   /// methods for querying the problem in order to get certain structures etc.
+   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
+   /** Return the SparseMatrix defined by the given block index. */
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
+   /** Return the SparseMatrix defined by the intersection of row and col. */
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
 private:
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
@@ -384,13 +391,6 @@ private:
    void increaseNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
 
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
-
-   /// methods for querying the problem in order to get certain structures etc.
-   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
-   /** Return the SparseMatrix defined by the given block index. */
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
-   /** Return the SparseMatrix defined by the intersection of row and col. */
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Return whether a bound change is infeasible. */
    void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
