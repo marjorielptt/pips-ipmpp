@@ -25,6 +25,7 @@
 #include "StochPresolverParallelColumns.h"
 #include "PIPSIPMppOptions.h"
 #include "DistributedVectorUtilities.h"
+#include "SystemType.hpp"
 
 StochPresolverParallelColumns::StochPresolverParallelColumns(PresolveData& presolve_data, const DistributedProblem& origProb)
     : StochPresolverBase(presolve_data, origProb),
@@ -275,9 +276,9 @@ void StochPresolverParallelColumns::insert_columns_into_hashtable(col_hashtable&
          factor = b_matTrans->getMat(row_B_start);
       else if (row_Bl_length > 0)
          factor = bl_matTrans->getMat(row_Bl_start);
-      else if (row_D_start > 0)
+      else if (row_D_length > 0)
          factor = d_matTrans->getMat(row_D_start);
-      else if (row_Dl_start > 0)
+      else if (row_Dl_length > 0)
          factor = dl_matTrans->getMat(row_Dl_start);
       else
          assert(false);
