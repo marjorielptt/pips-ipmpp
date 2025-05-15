@@ -42,6 +42,7 @@ public:
    [[nodiscard]] std::unique_ptr<DistributedMatrix> createC() const override;
 
    [[nodiscard]] std::unique_ptr<DistributedVector<double>> createc() const override;
+   [[nodiscard]] double createobjconst() const override;
 
    [[nodiscard]] std::unique_ptr<DistributedVector<double>> createxlow() const override;
    [[nodiscard]] std::unique_ptr<DistributedVector<double>> createixlow() const override;
