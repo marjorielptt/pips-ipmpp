@@ -960,19 +960,14 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
 #endif
 
    /* get stored data for postsolve */
-   const COL_INDEX& colj = col_indices.at(first_col_index);
-   const COL_INDEX& colk = col_indices.at(first_col_index + 1);
+   assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
+   const auto [colj, colk] = get_col_index_values<2>(reduction_idx);
+
    assert(!colj.is_empty());
    assert(was_removed(colj));
    assert(!colk.is_empty());
 
-   const double xlowj = float_values.at(first_float_val);
-   const double xuppj = float_values.at(first_float_val + 1);
-   const double xlowk = float_values.at(first_float_val + 2);
-   const double xuppk = float_values.at(first_float_val + 3);
-   const double new_xlowk = float_values.at(first_float_val + 4);
-   const double new_xuppk = float_values.at(first_float_val + 5);
-   const double factor = float_values.at(first_float_val + 6);
+   const auto [xlowj, xuppj, xlowk, xuppk, new_xlowk, new_xuppk, factor] = get_double_values<7>(reduction_idx);
 
    /* getting the solution value of the column that remained in the problem */
    const double solk = get_primal(original_vars, colk);
