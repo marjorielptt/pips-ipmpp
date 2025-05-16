@@ -200,7 +200,10 @@ void StochPresolverParallelColumns::set_objective_pointers(int node) {
       gChild = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node);
 }
 
-/** setting the pointers to the matrices and objective for performing the presolve */
+/** setting the pointers to the matrices and objective for performing the presolve. The matrix pointers are copied
+ * because it is possible that they can become unordered.
+ * TODO: investigate whether it is possible to not copy and just use the existing pointers
+ */
 void StochPresolverParallelColumns::set_matrix_and_objective_pointers(int node) {
    assert(!presolve_data.nodeIsDummy(node));
    assert(-1 <= node && node < nChildren);
