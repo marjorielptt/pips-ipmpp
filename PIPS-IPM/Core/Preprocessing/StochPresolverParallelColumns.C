@@ -112,11 +112,9 @@ bool StochPresolverParallelColumns::applyPresolving() {
    }
 
    /* TODO: some not necessary? */
-   presolve_data.allreduceLinkingVarBounds();
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
-   presolve_data.allreduceAndApplyObjVecChanges();
    presolve_data.allreduceObjOffset();
 
    /* TODO: add detection for linking constraints */
@@ -571,7 +569,7 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
 }
 
 /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
- * columns. Column j is remove and column k becomes the aggregated column
+ * columns. Column j is removed and column k becomes the aggregated column.
  *
  * NOTE: this method can only be used when the objective coefficients are in the same ratio as the column coefficients.
  */
