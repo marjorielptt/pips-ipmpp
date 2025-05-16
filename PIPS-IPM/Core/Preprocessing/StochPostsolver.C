@@ -975,147 +975,114 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
    /* mark entry as set and set x value to fixation */
    markColumnAdded(colj);
 
-   /* we need to check all cases of basis status. */
-   if (PIPSisZero(solk)) // non-basic,
-   {
-      /* it is assumed that the 0.0 is within the bounds of the variables */
-      assert(PIPSisLE(xlowj, 0.0));
-      assert(PIPSisLE(0.0, xuppj));
-      assert(PIPSisLE(xlowk, 0.0));
-      assert(PIPSisLE(0.0, xuppk));
-
-      /* setting the value of the deleted variable */
-      get_primal(original_vars, colk) = 0.0;
+   /* if the variable is a free variable, then k takes the current solution and j is set to 0.0 */
+   if (xlowj <= INF_NEG && xuppj >= INF_POS && xlowk <= INF_NEG && xuppk >= INF_POS) {
       get_primal(original_vars, colj) = 0.0;
+      get_primal(original_vars, colk) = solk;
    }
-   else if (PIPSisLE(solk, new_xlowk)) // non-basic, but on lower bound
-   {
-      get_primal(original_vars, colk) = xlowk;
-
-      if (factor > 0.0)
-         get_primal(original_vars, colj) = xlowj;
-      else
+   else if (factor > 0.0) {
+      if (PIPSisLE(xuppk + factor * xuppj, solk)) // this should be the upper bound of kprime
+      {
          get_primal(original_vars, colj) = xuppj;
-   }
-   else if (PIPSisLE(new_xuppk, solk)) // non-basic, but on upper bound
-   {
-      get_primal(original_vars, colk) = xuppk;
-
-      if (factor > 0.0)
-         get_primal(original_vars, colj) = xuppj;
-      else
-         get_primal(original_vars, colj) = xlowj;
-   }
-   else {
-      /* if the variable is a free variable, then k takes the current solution and j is set to 0.0 */
-      if (xlowj <= INF_NEG && xuppj >= INF_POS && xlowk <= INF_NEG && xuppk >= INF_POS) {
-         get_primal(original_vars, colj) = 0.0;
-         get_primal(original_vars, colk) = solk;
+         get_primal(original_vars, colk) = solk - xuppj * factor;
+         assert(PIPSisEQ(solk - xuppj * factor, xuppk));
       }
-      else if (factor > 0.0) {
-         if (PIPSisLE(xuppk + factor * xuppj, solk)) // this should be the upper bound of kprime
-         {
-            get_primal(original_vars, colj) = xuppj;
-            get_primal(original_vars, colk) = solk - xuppj * factor;
-            assert(PIPSisEQ(solk - xuppj * factor, xuppk));
-         }
-         else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
-            // can set xj to upperj, because xk will be at least as large as lowerk
-            get_primal(original_vars, colj) = xuppj;
-            get_primal(original_vars, colk) = solk - xuppj * factor;
-         }
-         else if (PIPSisLE(xuppk + factor * xlowj, solk) && xuppk < INF_POS) {
-            // we set xk to its upper bound, since we need to ensure that it is within its bound.
-            get_primal(original_vars, colk) = xuppk;
+      else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
+         // can set xj to upperj, because xk will be at least as large as lowerk
+         get_primal(original_vars, colj) = xuppj;
+         get_primal(original_vars, colk) = solk - xuppj * factor;
+      }
+      else if (PIPSisLE(xuppk + factor * xlowj, solk) && xuppk < INF_POS) {
+         // we set xk to its upper bound, since we need to ensure that it is within its bound.
+         get_primal(original_vars, colk) = xuppk;
 
-            // xj is set to (solk - xuppk)/factor, since this guarantees that xj is greater than lowerj.
-            // We need to perform scaling to deal with numerics
-            const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
-            double jval = solk / scale - xuppk / scale;
-            if (PIPSisZero(jval))
-               jval = 0.0;
-            get_primal(original_vars, colj) = jval * scale / factor;
-         }
-         else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
-            // can set xj to its lower bound, because solk - xlowj*factor >= xlowk.
-            get_primal(original_vars, colj) = xlowj;
-            get_primal(original_vars, colk) = solk - xlowj * factor;
-         }
-         else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowk > INF_NEG) {
-            // we set xk to its lower bound, since we need to ensure that it is within its bound.
-            get_primal(original_vars, colk) = xlowk;
+         // xj is set to (solk - xuppk)/factor, since this guarantees that xj is greater than lowerj.
+         // We need to perform scaling to deal with numerics
+         const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
+         double jval = solk / scale - xuppk / scale;
+         if (PIPSisZero(jval))
+            jval = 0.0;
+         get_primal(original_vars, colj) = jval * scale / factor;
+      }
+      else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
+         // can set xj to its lower bound, because solk - xlowj*factor >= xlowk.
+         get_primal(original_vars, colj) = xlowj;
+         get_primal(original_vars, colk) = solk - xlowj * factor;
+      }
+      else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowk > INF_NEG) {
+         // we set xk to its lower bound, since we need to ensure that it is within its bound.
+         get_primal(original_vars, colk) = xlowk;
 
-            // xj is set to (solk - xlowk)/factor, since this guarantees that xj is greater than lowerj.
-            // We need to perform scaling to deal with numerics
-            const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
-            double jval = solk / scale - xlowk / scale;
-            if (PIPSisZero(jval))
-               jval = 0.0;
-            get_primal(original_vars, colj) = jval * scale / factor;
-         }
-         else if (PIPSisLT(solk, xlowk + factor * xlowj)) // this should be the lower bound of kprime
-         {
-            get_primal(original_vars, colj) = xlowj;
-            get_primal(original_vars, colk) = solk - xlowj * factor;
-            assert(PIPSisEQ(solk - xlowj * factor, xlowk));
-         }
-         else {
-            // this shouldn't happen!!!
-            assert(false);
-         }
+         // xj is set to (solk - xlowk)/factor, since this guarantees that xj is greater than lowerj.
+         // We need to perform scaling to deal with numerics
+         const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
+         double jval = solk / scale - xlowk / scale;
+         if (PIPSisZero(jval))
+            jval = 0.0;
+         get_primal(original_vars, colj) = jval * scale / factor;
+      }
+      else if (PIPSisLT(solk, xlowk + factor * xlowj)) // this should be the lower bound of kprime
+      {
+         get_primal(original_vars, colj) = xlowj;
+         get_primal(original_vars, colk) = solk - xlowj * factor;
+         assert(PIPSisEQ(solk - xlowj * factor, xlowk));
       }
       else {
-         assert(factor < 0.0);
-         if (PIPSisLE(xuppk + factor * xlowj, solk)) // this should be the upper bound of kprime
-         {
-            get_primal(original_vars, colj) = xlowj;
-            get_primal(original_vars, colk) = solk - xlowj * factor;
-            assert(PIPSisEQ(solk - xlowj * factor, xuppk));
-         }
-         else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
-            // can set xj to lowerj, because xk will be at least as large as lowerk
-            get_primal(original_vars, colj) = xlowj;
-            get_primal(original_vars, colk) = solk - xlowj * factor;
-         }
-         else if (PIPSisLE(xuppk + factor * xuppj, solk) && xuppk < INF_POS) {
-            // we set xk to its upper bound, since we need to ensure that it is within its bound.
-            get_primal(original_vars, colk) = xuppk;
+         // this shouldn't happen!!!
+         assert(false);
+      }
+   }
+   else {
+      assert(factor < 0.0);
+      if (PIPSisLE(xuppk + factor * xlowj, solk)) // this should be the upper bound of kprime
+      {
+         get_primal(original_vars, colj) = xlowj;
+         get_primal(original_vars, colk) = solk - xlowj * factor;
+         assert(PIPSisEQ(solk - xlowj * factor, xuppk));
+      }
+      else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
+         // can set xj to lowerj, because xk will be at least as large as lowerk
+         get_primal(original_vars, colj) = xlowj;
+         get_primal(original_vars, colk) = solk - xlowj * factor;
+      }
+      else if (PIPSisLE(xuppk + factor * xuppj, solk) && xuppk < INF_POS) {
+         // we set xk to its upper bound, since we need to ensure that it is within its bound.
+         get_primal(original_vars, colk) = xuppk;
 
-            // xj is set to (solk - xuppk)/factor, since this guarantees that xj is less that upperj.
-            // We need to perform scaling to deal with numerics
-            const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
-            double jval = solk / scale - xuppk / scale;
-            if (PIPSisZero(jval))
-               jval = 0.0;
-            get_primal(original_vars, colj) = jval * scale / factor;
-         }
-         else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
-            // can set xj to its upper bound, because solk - xuppj*factor >= xlowk.
-            get_primal(original_vars, colj) = xuppj;
-            get_primal(original_vars, colk) = solk - xuppj * factor;
-         }
-         else if (PIPSisLE(xlowk + factor * xuppj, solk) && xlowk > INF_NEG) {
-            // we set xk to its lower bound, since we need to ensure that it is within its bound.
-            get_primal(original_vars, colk) = xlowk;
+         // xj is set to (solk - xuppk)/factor, since this guarantees that xj is less that upperj.
+         // We need to perform scaling to deal with numerics
+         const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
+         double jval = solk / scale - xuppk / scale;
+         if (PIPSisZero(jval))
+            jval = 0.0;
+         get_primal(original_vars, colj) = jval * scale / factor;
+      }
+      else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
+         // can set xj to its upper bound, because solk - xuppj*factor >= xlowk.
+         get_primal(original_vars, colj) = xuppj;
+         get_primal(original_vars, colk) = solk - xuppj * factor;
+      }
+      else if (PIPSisLE(xlowk + factor * xuppj, solk) && xlowk > INF_NEG) {
+         // we set xk to its lower bound, since we need to ensure that it is within its bound.
+         get_primal(original_vars, colk) = xlowk;
 
-            // xj is set to (solk - xlowk)/factor, since this guarantees that xj is less than upperj.
-            // We need to perform scaling to deal with numerics
-            const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
-            double jval = solk / scale - xlowk / scale;
-            if (PIPSisZero(jval))
-               jval = 0.0;
-            get_primal(original_vars, colj) = jval * scale / factor;
-         }
-         else if (PIPSisLT(solk, xlowk + factor * xuppj)) // this should be the lower bound of kprime
-         {
-            get_primal(original_vars, colj) = xuppj;
-            get_primal(original_vars, colk) = solk - xuppj * factor;
-            assert(PIPSisEQ(solk - xuppj * factor, xlowk));
-         }
-         else {
-            // this shouldn't happen!!!
-            assert(false);
-         }
+         // xj is set to (solk - xlowk)/factor, since this guarantees that xj is less than upperj.
+         // We need to perform scaling to deal with numerics
+         const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
+         double jval = solk / scale - xlowk / scale;
+         if (PIPSisZero(jval))
+            jval = 0.0;
+         get_primal(original_vars, colj) = jval * scale / factor;
+      }
+      else if (PIPSisLT(solk, xlowk + factor * xuppj)) // this should be the lower bound of kprime
+      {
+         get_primal(original_vars, colj) = xuppj;
+         get_primal(original_vars, colk) = solk - xuppj * factor;
+         assert(PIPSisEQ(solk - xuppj * factor, xlowk));
+      }
+      else {
+         // this shouldn't happen!!!
+         assert(false);
       }
    }
 
