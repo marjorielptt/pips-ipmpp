@@ -52,7 +52,7 @@ i15        1     1                  1                             1
 i16        1                        1                       1
 ;
 
-Variables          x(j) / j2.lo -5 /
+Variables          x(j) / j2.lo -5, j7.lo 10 /
 Variable           z      objective variable
 Equations          e(i)   equality equations
 *                  ge(i)  greater than inequality equations
