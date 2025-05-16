@@ -347,35 +347,35 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(
 
    for (size_t i = start; i < end; i++) {
       const int coeffidxi = i - start;
-      const int c1 = col_index[i];
-      assert((size_t)c1 >= 0 && (size_t)c1 < col_data.size());
-      const int col1_id = col_data[c1].id;
-      const COL_INDEX col1(node, col1_id);
+      const int cj = col_index[i];
+      assert((size_t)cj >= 0 && (size_t)cj < col_data.size());
+      const int colj_id = col_data[cj].id;
+      const COL_INDEX colj(node, colj_id);
 
-      /* if col1 has been removed in the meanwhile do not continue with it */
-      if (presolve_data.was_removed(col1))
+      /* if colj has been removed in the meanwhile do not continue with it */
+      if (presolve_data.was_removed(colj))
          continue;
 
       /* pairwise comparision between all columns in the bucket. */
       for (size_t j = i + 1; j < end; j++) {
          const int coeffidxj = j - start;
-         /* if at some point col1 was removed we have to get a new col1 */
-         if (presolve_data.was_removed(col1))
+         /* if at some point colj was removed we have to get a new colj */
+         if (presolve_data.was_removed(colj))
             break;
 
-         const int c2 = col_index[j];
-         assert((size_t)c2 >= 0 && (size_t)c2 < col_data.size());
+         const int ck = col_index[j];
+         assert((size_t)ck >= 0 && (size_t)ck < col_data.size());
 
          /* we only compare the rows that have the same coefficient hash */
          if (coeff_hashes[coeffidxi] != coeff_hashes[coeffidxj])
             continue;
 
-         const int col2_id = col_data[c2].id;
-         const COL_INDEX col2(node, col2_id);
-         assert(col2_id != col1_id);
+         const int colk_id = col_data[ck].id;
+         const COL_INDEX colk(node, colk_id);
+         assert(colk_id != colj_id);
 
-         /* if col2 has been removed in the meanwhile do not continue with it */
-         if (presolve_data.was_removed(col2))
+         /* if colk has been removed in the meanwhile do not continue with it */
+         if (presolve_data.was_removed(colk))
             continue;
 
          bool removed = false;
@@ -388,12 +388,12 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(
           * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
           * case of 2. it is possible to fix one of the columns based on their dual solutions.
           */
-         if (check_columns_are_parallel(col_data[c1], col_data[c2])) {
-            if (PIPSisEQ(col_data[c1].cost_coeff/col_data[c1].factor,
-                  col_data[c2].cost_coeff/col_data[c2].factor))
-               removed = two_parallel_columns(col1, col2, col_data[c1], col_data[c2]);
+         if (check_columns_are_parallel(col_data[cj], col_data[ck])) {
+            if (PIPSisEQ(col_data[cj].cost_coeff/col_data[cj].factor,
+                  col_data[ck].cost_coeff/col_data[ck].factor))
+               removed = two_parallel_columns(colj, colk, col_data[cj], col_data[ck]);
             else
-               removed = two_nearly_parallel_columns(col1, col2, col_data[c1], col_data[c2]);
+               removed = two_nearly_parallel_columns(colj, colk, col_data[cj], col_data[ck]);
          }
 
          if (removed)
@@ -403,39 +403,39 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(
 }
 
 /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
-bool StochPresolverParallelColumns::check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const {
-   assert(col1.id >= 0 && col2.id >= 0);
-   if (col1.id == col2.id)
+bool StochPresolverParallelColumns::check_columns_are_parallel(const collib::colData& colj, const collib::colData& colk) const {
+   assert(colj.id >= 0 && colk.id >= 0);
+   if (colj.id == colk.id)
       return false;
 
    /* ensuring that the lengths are equal. The hashing should have already verified this. */
-   assert(col1.lengthB == col2.lengthB && col1.lengthBl == col2.lengthBl && col1.lengthD == col2.lengthD && col1.lengthDl == col2.lengthDl);
+   assert(colj.lengthB == colk.lengthB && colj.lengthBl == colk.lengthBl && colj.lengthD == colk.lengthD && colj.lengthDl == colk.lengthDl);
 
    /* ensuring that the indices of the cols are identical. This should need to be checked, since the hashing should
     * already verify this.
     */
-   assert(!memcmp(static_cast<const void*>(col1.rowIndicesB), static_cast<const void*>(col2.rowIndicesB), col1.lengthB * sizeof(int)));
-   assert(!memcmp(static_cast<const void*>(col1.rowIndicesBl), static_cast<const void*>(col2.rowIndicesBl), col1.lengthBl * sizeof(int)));
-   assert(!memcmp(static_cast<const void*>(col1.rowIndicesD), static_cast<const void*>(col2.rowIndicesD), col1.lengthD * sizeof(int)));
-   assert(!memcmp(static_cast<const void*>(col1.rowIndicesDl), static_cast<const void*>(col2.rowIndicesDl), col1.lengthDl * sizeof(int)));
+   assert(!memcmp(static_cast<const void*>(colj.rowIndicesB), static_cast<const void*>(colk.rowIndicesB), colj.lengthB * sizeof(int)));
+   assert(!memcmp(static_cast<const void*>(colj.rowIndicesBl), static_cast<const void*>(colk.rowIndicesBl), colj.lengthBl * sizeof(int)));
+   assert(!memcmp(static_cast<const void*>(colj.rowIndicesD), static_cast<const void*>(colk.rowIndicesD), colj.lengthD * sizeof(int)));
+   assert(!memcmp(static_cast<const void*>(colj.rowIndicesDl), static_cast<const void*>(colk.rowIndicesDl), colj.lengthDl * sizeof(int)));
 
    /* checking whether the entries are the same.
     * TODO: consider running the loop with the smallest length first.
     */
-   for (int i = 0; i < col1.lengthB; i++) {
-      if (!PIPSisEQ(col1.entriesB[i]/col1.factor, col2.entriesB[i]/col2.factor, limit_tol_compare_entries))
+   for (int i = 0; i < colj.lengthB; i++) {
+      if (!PIPSisEQ(colj.entriesB[i]/colj.factor, colk.entriesB[i]/colk.factor, limit_tol_compare_entries))
          return false;
    }
-   for (int i = 0; i < col1.lengthBl; i++) {
-      if (!PIPSisEQ(col1.entriesBl[i]/col1.factor, col2.entriesBl[i]/col2.factor, limit_tol_compare_entries))
+   for (int i = 0; i < colj.lengthBl; i++) {
+      if (!PIPSisEQ(colj.entriesBl[i]/colj.factor, colk.entriesBl[i]/colk.factor, limit_tol_compare_entries))
          return false;
    }
-   for (int i = 0; i < col1.lengthD; i++) {
-      if (!PIPSisEQ(col1.entriesD[i]/col1.factor, col2.entriesD[i]/col2.factor, limit_tol_compare_entries))
+   for (int i = 0; i < colj.lengthD; i++) {
+      if (!PIPSisEQ(colj.entriesD[i]/colj.factor, colk.entriesD[i]/colk.factor, limit_tol_compare_entries))
          return false;
    }
-   for (int i = 0; i < col1.lengthDl; i++) {
-      if (!PIPSisEQ(col1.entriesDl[i]/col1.factor, col2.entriesDl[i]/col2.factor, limit_tol_compare_entries))
+   for (int i = 0; i < colj.lengthDl; i++) {
+      if (!PIPSisEQ(colj.entriesDl[i]/colj.factor, colk.entriesDl[i]/colk.factor, limit_tol_compare_entries))
          return false;
    }
    return true;
@@ -443,19 +443,19 @@ bool StochPresolverParallelColumns::check_columns_are_parallel(const collib::col
 
 /** two columns are identified as parallel. One of the columns will be discarded. */
 bool StochPresolverParallelColumns::two_parallel_columns(
-   const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) {
-   assert(!col1.is_empty());
-   assert(!col2.is_empty());
-   assert(col1.is_node_valid(nChildren));
-   assert(col2.is_node_valid(nChildren));
-   assert(col1.index() < nA && col2.index() < nA);
-   assert(col_data1.hash_value() == col_data2.hash_value());
-   assert(col_data1.coeff_hash_value() == col_data2.coeff_hash_value());
+   const COL_INDEX& colj, const COL_INDEX& colk, const collib::colData& col_dataj, const collib::colData& col_datak) {
+   assert(!colj.is_empty());
+   assert(!colk.is_empty());
+   assert(colj.is_node_valid(nChildren));
+   assert(colk.is_node_valid(nChildren));
+   assert(colj.index() < nA && colk.index() < nA);
+   assert(col_dataj.hash_value() == col_datak.hash_value());
+   assert(col_dataj.coeff_hash_value() == col_datak.coeff_hash_value());
 
-   const double factor = col_data1.factor / col_data2.factor;
+   const double factor = col_dataj.factor / col_datak.factor;
 
    /* one of the cols can be discarded */
-   remove_redundant_parallel_column(col1, col2, factor);
+   remove_redundant_parallel_column(colj, colk, factor);
 
    return true;
 }
@@ -464,101 +464,101 @@ bool StochPresolverParallelColumns::two_parallel_columns(
  * In this case, one of the columns may be fixed based on the dual solutions
  */
 bool StochPresolverParallelColumns::two_nearly_parallel_columns(
-      const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const {
-   assert(!col1.is_empty());
-   assert(!col2.is_empty());
-   assert(col1.is_node_valid(nChildren));
-   assert(col2.is_node_valid(nChildren));
-   assert(col1.index() < nA && col2.index() < nA);
-   assert(col_data1.hash_value() == col_data2.hash_value());
-   assert(col_data1.coeff_hash_value() == col_data2.coeff_hash_value());
+      const COL_INDEX& colj, const COL_INDEX& colk, const collib::colData& col_dataj, const collib::colData& col_datak) const {
+   assert(!colj.is_empty());
+   assert(!colk.is_empty());
+   assert(colj.is_node_valid(nChildren));
+   assert(colk.is_node_valid(nChildren));
+   assert(colj.index() < nA && colk.index() < nA);
+   assert(col_dataj.hash_value() == col_datak.hash_value());
+   assert(col_dataj.coeff_hash_value() == col_datak.coeff_hash_value());
 
    const auto& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian));
    const auto& matrixC = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian));
 
-   double lower1 = (*currxlowChild)[col_data1.id];
-   double upper1 = (*currxuppChild)[col_data1.id];
-   double lower2 = (*currxlowChild)[col_data2.id];
-   double upper2 = (*currxuppChild)[col_data2.id];
+   double lowerj = (*currxlowChild)[col_dataj.id];
+   double upperj = (*currxuppChild)[col_dataj.id];
+   double lowerk = (*currxlowChild)[col_datak.id];
+   double upperk = (*currxuppChild)[col_datak.id];
 
    /* it is necessary to work with the original cost coefficients. The cost coefficients stored in the col_data are the
     * normalised cost coefficients. The normalisation sets the first column entry to 1.0. As such, the normalised cost
     * coefficient could be negated if the first column entry is negative.
     */
-   double cost_coeff1 = col_data1.cost_coeff;
-   double cost_coeff2 = col_data2.cost_coeff;
+   double cost_coeffj = col_dataj.cost_coeff;
+   double cost_coeffk = col_datak.cost_coeff;
 
-   const double factor = col_data1.factor / col_data2.factor;
-   const double cost_diff = cost_coeff1 - factor * cost_coeff2;
+   const double factor = col_dataj.factor / col_datak.factor;
+   const double cost_diff = cost_coeffj - factor * cost_coeffk;
 
    bool fixed = false;
-   double fixed_value = lower1;
+   double fixed_value = lowerj;
    bool unbounded = false;
    bool is_infeasible = false;
    /* the cases considered here follow Table 3 from Andersen and Andersen (1995). As in the paper, we assume that we are
     * working with a minimisation problem
     */
-   if (upper2 == INF_POS) {
+   if (upperk == INF_POS) {
       if (factor > 0 && cost_diff > 0) {
-         /* if the lower bound for column 1 is also unbounded, then the problem is unbounded. This should return with a
+         /* if the lower bound for column j is also unbounded, then the problem is unbounded. This should return with a
           * result that the problem is unbounded
           */
-         if (lower1 == INF_NEG) {
+         if (lowerj == INF_NEG) {
             unbounded = true;
          }
          else {
-            /* fixing column 1 to its lower bound */
+            /* fixing column j to its lower bound */
             fixed = true;
-            fixed_value = lower1;
+            fixed_value = lowerj;
          }
       }
       else if (factor < 0 && cost_diff < 0) {
-         /* if the upper bound for column 1 is also unbounded, then the problem is unbounded. This should return with a
+         /* if the upper bound for column j is also unbounded, then the problem is unbounded. This should return with a
           * result that the problem is unbounded
           */
-         if (upper1 == INF_POS) {
+         if (upperj == INF_POS) {
             unbounded = true;
          }
          else {
-            /* fixing column 1 to its upper bound */
+            /* fixing column j to its upper bound */
             fixed = true;
-            fixed_value = upper1;
+            fixed_value = upperj;
          }
       }
    }
-   else if (lower2 == INF_NEG) {
+   else if (lowerk == INF_NEG) {
       if (factor > 0 && cost_diff < 0) {
-         /* if the upper bound for column 1 is also unbounded, then the problem is unbounded. This should return with a
+         /* if the upper bound for column j is also unbounded, then the problem is unbounded. This should return with a
           * result that the problem is unbounded
           */
-         if (upper1 == INF_POS) {
+         if (upperj == INF_POS) {
             unbounded = true;
          }
          else {
-            /* fixing column 1 to its upper bound */
+            /* fixing column j to its upper bound */
             fixed = true;
-            fixed_value = upper1;
+            fixed_value = upperj;
          }
       }
       else if (factor < 0 && cost_diff > 0) {
-         /* if the lower bound for column 1 is also unbounded, then the problem is unbounded. This should return with a
+         /* if the lower bound for column j is also unbounded, then the problem is unbounded. This should return with a
           * result that the problem is unbounded
           */
-         if (lower1 == INF_NEG) {
+         if (lowerj == INF_NEG) {
             unbounded = true;
          }
          else {
-            /* fixing column 1 to its lower bound */
+            /* fixing column j to its lower bound */
             fixed = true;
-            fixed_value = lower1;
+            fixed_value = lowerj;
          }
       }
    }
 
    /* fixing the value of the column and removing it from the problem */
    if (fixed) {
-      presolve_data.getPostsolver().notify_fixed_column(col1, lower1, upper1, fixed_value, cost_coeff1, matrixA, matrixC);
-      presolve_data.fix_column(col1, fixed_value, is_infeasible);
+      presolve_data.getPostsolver().notify_fixed_column(colj, lowerj, upperj, fixed_value, cost_coeffj, matrixA, matrixC);
+      presolve_data.fix_column(colj, fixed_value, is_infeasible);
    }
 
    if (unbounded || is_infeasible) {
