@@ -992,7 +992,7 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
    {
       get_primal(original_vars, colk) = xlowk;
 
-      if (factor > 0)
+      if (factor > 0.0)
          get_primal(original_vars, colj) = xlowj;
       else
          get_primal(original_vars, colj) = xuppj;
@@ -1001,7 +1001,7 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
    {
       get_primal(original_vars, colk) = xuppk;
 
-      if (factor > 0)
+      if (factor > 0.0)
          get_primal(original_vars, colj) = xuppj;
       else
          get_primal(original_vars, colj) = xlowj;
@@ -1012,7 +1012,7 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
          get_primal(original_vars, colj) = 0.0;
          get_primal(original_vars, colk) = solk;
       }
-      else if (factor > 0) {
+      else if (factor > 0.0) {
          if (PIPSisLE(xuppk + factor * xuppj, solk)) // this should be the upper bound of kprime
          {
             get_primal(original_vars, colj) = xuppj;
@@ -1071,7 +1071,7 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
          }
       }
       else {
-         assert(factor < 0);
+         assert(factor < 0.0);
          if (PIPSisLE(xuppk + factor * xlowj, solk)) // this should be the upper bound of kprime
          {
             get_primal(original_vars, colj) = xlowj;
