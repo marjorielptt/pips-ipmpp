@@ -95,7 +95,11 @@ public:
    * */
    void gondzioProjection(T rmin, T rmax) override;
    T dotProductWith(const Vector<T>& v) const override;
+
+   /** Compute (x .* scale)'(x.* scale). */
    T dotProductSelf(T scaleFactor) const override;
+
+   /** Compute sum x_i * x_i / scale_i */
    [[nodiscard]] T scaled_dot_product_self(const Vector<T>& scale) const override;
 
    T shiftedDotProductWith(T alpha, const Vector<T>& mystep, const Vector<T>& yvec, T beta, const Vector<T>& ystep) const override;

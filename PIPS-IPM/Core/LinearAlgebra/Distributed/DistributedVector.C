@@ -436,6 +436,7 @@ double DistributedVector<T>::two_norm() const {
    if (PIPSisZero(scale))
       return 0.0;
 
+   /** Compute scale * sqrt((x ./ scale)' (x ./ scale)). */
    return scale * std::sqrt(this->dotProductSelf(1.0 / scale));
 }
 
@@ -1308,25 +1309,26 @@ T DistributedVector<T>::dotProductWith(const Vector<T>& v_) const {
    return dot_product;
 }
 
-template<typename T>
-T DistributedVector<T>::dotProductSelf(T scaleFactor) const {
+/** Compute (x .* scale)'(x.* scale). */
+template <typename T>
+T DistributedVector<T>::dotProductSelf(T scale) const {
 #ifndef NDEBUG
-   if (scaleFactor < 0.0) {
-      std::cout << "ERROR : inf_norm smaller 0 .. : " << scaleFactor << std::endl;
+   if (scale < 0.0) {
+      std::cout << "ERROR : scale smaller 0: " << scale << std::endl;
    }
-   assert(scaleFactor >= 0.0);
+   assert(scale >= 0.0);
 #endif
 
    T dot_product = 0.0;
 
    for (size_t it = 0; it < children.size(); it++)
-      dot_product += children[it]->dotProductSelf(scaleFactor);
+      dot_product += children[it]->dotProductSelf(scale);
 
    if (first && (iAmSpecial || first->isKindOf(kStochVector)))
-      dot_product += first->dotProductSelf(scaleFactor);
+      dot_product += first->dotProductSelf(scale);
 
    if (iAmSpecial && last)
-      dot_product += last->dotProductSelf(scaleFactor);
+      dot_product += last->dotProductSelf(scale);
 
    if (iAmDistrib && !parent)
       PIPS_MPIgetSumInPlace(dot_product, mpiComm);
@@ -1334,6 +1336,7 @@ T DistributedVector<T>::dotProductSelf(T scaleFactor) const {
    return dot_product;
 }
 
+/** Compute sum x_i * x_i / scale_i */
 template<typename T>
 T DistributedVector<T>::scaled_dot_product_self(const Vector<T>& scale_) const {
    T dot_product = T{};

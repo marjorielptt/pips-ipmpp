@@ -515,6 +515,7 @@ double DenseVector<double>::dotProductWith(const Vector<double>& vec) const {
    return ddot_(&this->n, v, &incx, svec.v, &incx);
 }
 
+/** Compute sum x_i * x_i / scale_i */
 template<typename T>
 T DenseVector<T>::scaled_dot_product_self(const Vector<T>& scale_) const {
    assert(this->n == scale_.length());
@@ -558,9 +559,11 @@ T DenseVector<T>::dotProductWith(const Vector<T>& vec) const {
    return dot2 + dot1;
 }
 
+/** Compute (x .* scale)'(x.* scale). */
 template<typename T>
 T DenseVector<T>::dotProductSelf(T scaleFactor) const {
    assert(scaleFactor >= 0.0);
+   // TODO: this is very weird.
    return scaleFactor*scaleFactor*dotProductWith(*this);
 }
 

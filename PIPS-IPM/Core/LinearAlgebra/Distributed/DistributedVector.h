@@ -98,7 +98,11 @@ public:
    void add_constant(T c) override;
    void gondzioProjection(T rmin, T rmax) override;
    [[nodiscard]] T dotProductWith(const Vector<T>& v) const override;
-   [[nodiscard]] T dotProductSelf(T scaleFactor) const override;
+
+   /** Compute (x .* scale)'(x.* scale). */
+   [[nodiscard]] T dotProductSelf(T scale) const override;
+
+   /** Compute sum x_i * x_i / scale_i */
    [[nodiscard]] T scaled_dot_product_self(const Vector<T>& scale) const override;
 
    /** Return the inner product <this + alpha * mystep, yvec + beta * ystep >

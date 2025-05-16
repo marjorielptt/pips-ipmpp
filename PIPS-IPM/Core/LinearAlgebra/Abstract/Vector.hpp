@@ -117,9 +117,10 @@ public:
    /** Return the dot product of this Vector<double> with v */
    virtual T dotProductWith(const Vector<T>& v) const = 0;
 
-   /** Return the scaled dot product of this (scaled) vector with itself  */
-   virtual T dotProductSelf(T scaleFactor) const = 0;
+   /** Compute (x .* scale)'(x.* scale). */
+   virtual T dotProductSelf(T scale) const = 0;
 
+   /** Compute sum x_i * x_i / scale_i */
    [[nodiscard]] virtual T scaled_dot_product_self(const Vector<T>& scale) const = 0;
 
    /** Return the inner product <this + alpha * mystep, yvec + beta * ystep >
