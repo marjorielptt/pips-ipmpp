@@ -1113,18 +1113,19 @@ DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int
 }
 
 DistributedProblem::DistributedProblem(const DistributedTree* tree_, std::shared_ptr<Vector<double>> c_in,
-   std::shared_ptr<SymmetricMatrix> Q_in, std::shared_ptr<Vector<double>> xlow_in,
+   std::shared_ptr<SymmetricMatrix> Q_in, double objective_constant, std::shared_ptr<Vector<double>> xlow_in,
    std::shared_ptr<Vector<double>> ixlow_in, std::shared_ptr<Vector<double>> xupp_in,
    std::shared_ptr<Vector<double>> ixupp_in, std::shared_ptr<GeneralMatrix> A_in, std::shared_ptr<Vector<double>> bA_in,
    std::shared_ptr<GeneralMatrix> C_in, std::shared_ptr<Vector<double>> clow_in,
    std::shared_ptr<Vector<double>> iclow_in,
    std::shared_ptr<Vector<double>> cupp_in,
-   std::shared_ptr<Vector<double>> icupp_in, bool add_children, bool is_hierarchy_root,
+   std::shared_ptr<Vector<double>> icupp_in,
+   bool add_children, bool is_hierarchy_root,
    bool is_hierarchy_inner_root, bool is_hierarchy_inner_leaf) :
-   Problem(std::move(c_in), std::move(Q_in),
+   Problem(std::move(c_in), std::move(Q_in), objective_constant,
    std::move(xlow_in), std::move(ixlow_in),
    std::move(xupp_in), std::move(ixupp_in), std::move(A_in), std::move(bA_in), std::move(C_in), std::move(clow_in),
-   std::move(iclow_in), std::move(cupp_in), std::move(icupp_in)), stochNode{tree_},
+   std::move(iclow_in), std::move(cupp_in), std::move(icupp_in), nullptr), stochNode{tree_},
    is_hierarchy_root{is_hierarchy_root},
    is_hierarchy_inner_root{is_hierarchy_inner_root}, is_hierarchy_inner_leaf{is_hierarchy_inner_leaf} {
 
@@ -1141,8 +1142,11 @@ void DistributedProblem::write_to_streamDense(std::ostream& out) const {
    if (myRank == 0)
       out << "C:\n";
    (*inequality_jacobian).write_to_streamDense(out);
-   if (myRank == 0)
+   if (myRank == 0) {
       out << "obj:\n";
+      if (objective_constant != 0.0 )
+	out << "const:" << objective_constant << '\t';
+   }
    (*objective_gradient).write_to_stream(out);
    if (myRank == 0)
       out << "bA:\n";
@@ -1194,7 +1198,7 @@ std::unique_ptr<DistributedProblem> DistributedProblem::clone_full(bool switchTo
    const DistributedTree* tree_clone = stochNode;
 
    // TODO : proper copy ctor..
-   return std::make_unique<DistributedProblem>(tree_clone, std::move(c_clone), std::move(Q_clone), std::move(xlow_clone),
+   return std::make_unique<DistributedProblem>(tree_clone, std::move(c_clone), std::move(Q_clone), objective_constant, std::move(xlow_clone),
       std::move(ixlow_clone), std::move(xupp_clone), std::move(ixupp_clone),
       std::move(A_clone), std::move(bA_clone),
       std::move(C_clone), std::move(clow_clone), std::move(iclow_clone), std::move(cupp_clone), std::move(icupp_clone));
@@ -1220,8 +1224,8 @@ void DistributedProblem::createChildren() {
    auto& icuppSt = dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators);
 
    for (size_t it = 0; it < gSt.children.size(); it++) {
-      add_child(new DistributedProblem(stochNode->getChildren()[it].get(), gSt.children[it], QSt.children[it], xlowSt.children[it],
-         ixlowSt.children[it],
+      add_child(new DistributedProblem(stochNode->getChildren()[it].get(), gSt.children[it], QSt.children[it], objective_constant,
+         xlowSt.children[it], ixlowSt.children[it],
          xuppSt.children[it], ixuppSt.children[it], ASt.children[it], bASt.children[it], CSt.children[it],
          clowSt.children[it],
          iclowSt.children[it], cuppSt.children[it], icuppSt.children[it]));
@@ -1275,7 +1279,7 @@ DistributedProblem* DistributedProblem::shaveBorderFromDataAndCreateNewTop(const
    // TODO what is this?
    //DistributedVector<double>* sc_hier = dynamic_cast<DistributedVector<double>&>(*sc).shaveBorder(-1);
 
-   return new DistributedProblem(&tree, std::move(g_hier), std::move(Q_hier), std::move(blx_hier), std::move(ixlow_hier), std::move(bux_hier), std::move(ixupp_hier), std::move(A_hier), std::move(bA_hier), std::move(C_hier),
+   return new DistributedProblem(&tree, std::move(g_hier), std::move(Q_hier), objective_constant, std::move(blx_hier), std::move(ixlow_hier), std::move(bux_hier), std::move(ixupp_hier), std::move(A_hier), std::move(bA_hier), std::move(C_hier),
                   std::move(bl_hier), std::move(iclow_hier), std::move(bu_hier),
                   std::move(icupp_hier), false, true);
 }
@@ -1470,7 +1474,7 @@ void DistributedProblem::addChildrenForSplit() {
       assert(dynamic_cast<const DistributedTreeCallbacks&>(*tree.getChildren()[i]).isHierarchicalInnerLeaf());
       const DistributedTree* tree_child = dynamic_cast<const DistributedTreeCallbacks&>(*tree.getChildren()[i]).getSubRoot();
 
-      auto* child = new DistributedProblem(tree_child, g_child, Q_child, blx_child, ixlow_child, bux_child, ixupp_child,
+      auto* child = new DistributedProblem(tree_child, g_child, Q_child, objective_constant, blx_child, ixlow_child, bux_child, ixupp_child,
          A_child, bA_child,
          C_child, bl_child, iclow_child, bu_child, icupp_child, false, false, false, true);
       new_children[i] = child;
@@ -2029,7 +2033,7 @@ double DistributedProblem::evaluate_objective(const Variables& variables) const 
 
    this->get_objective_gradient(*temp);
    this->hessian_multiplication(1.0, *temp, 0.5, *variables.primals);
-   return temp->dotProductWith(*variables.primals);
+   return temp->dotProductWith(*variables.primals) + objective_constant;
 }
 
 void DistributedProblem::printLinkVarsStats() {

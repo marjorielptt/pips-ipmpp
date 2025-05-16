@@ -19,6 +19,27 @@
 #include "StochRowStorage.h"
 #include "StochColumnStorage.h"
 
+template <size_t I,typename T>
+struct tuple_n{
+   template< typename...Args> using type = typename tuple_n<I-1, T>::template type<T, Args...>;
+};
+
+template <typename T>
+struct tuple_n<0, T> {
+   template<typename...Args> using type = std::tuple<Args...>;
+};
+template <size_t I,typename T>  using tuple_of = typename tuple_n<I,T>::template type<>;
+
+template <typename T, std::size_t... Is>
+auto create_tuple_impl(std::index_sequence<Is...>, const typename std::vector<T>::const_iterator arguments) {
+   return std::make_tuple(*(arguments + Is)...);
+}
+
+template <typename T, std::size_t I>
+auto create_tuple(const typename std::vector<T>::const_iterator arguments) {
+   return create_tuple_impl<T>(std::make_index_sequence<I>{}, arguments);
+}
+
 class StochPostsolver : public Postsolver {
 
 public:
@@ -42,7 +63,7 @@ public:
       double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
-   void notifyFixedColumn(const COL_INDEX& col, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
+   void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
 
    void putLinkingVarsSyncEvent();
@@ -156,16 +177,16 @@ private:
    /// vectors for storing ints and doubles containting information needed by postsolve
    std::vector<ReductionType> reductions;
    std::vector<ROW_INDEX> row_indices;
-   std::vector<unsigned int> start_idx_row_indices;
+   std::vector<size_t> start_idx_row_indices;
 
    std::vector<COL_INDEX> col_indices;
-   std::vector<unsigned int> start_idx_col_indices;
+   std::vector<size_t> start_idx_col_indices;
 
    std::vector<double> float_values;
    std::vector<int> int_values;
 
-   std::vector<unsigned int> start_idx_float_values;
-   std::vector<unsigned int> start_idx_int_values;
+   std::vector<size_t> start_idx_float_values;
+   std::vector<size_t> start_idx_int_values;
 
    StochRowStorage row_storage;
 
@@ -291,6 +312,38 @@ private:
    template <typename T>
    void set_presolved_values_from_reduced(const DenseVector<T>* z, DenseVector<T>* x, const DenseVector<int>* x_padding, DenseVector<T>* y1,
          const DenseVector<int>* y1_padding, DenseVector<T>* y2 = nullptr, const DenseVector<int>* y2_padding = nullptr) const;
+
+   template<size_t I>
+   [[nodiscard]] tuple_of<I, double> get_double_values(size_t reduction_index) const;
+
+   template<size_t I>
+   [[nodiscard]] tuple_of<I, int> get_int_values(size_t reduction_index) const;
+
+   [[nodiscard]] std::vector<int> get_int_values(size_t reduction_index, size_t n_values, size_t offset) const;
+
+   template<size_t I>
+   [[nodiscard]] tuple_of<I, ROW_INDEX> get_row_index_values(size_t reduction_index) const;
+
+   template<size_t I>
+   [[nodiscard]] tuple_of<I, COL_INDEX> get_col_index_values(size_t reduction_index) const;
+
+   /** Return primal value of column. */
+   static double& get_primal(DistributedVariables& vars, const COL_INDEX& col);
+
+   /** Return references to lower and upper column slacks (v and w in old pips notation). */
+   static std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> get_primal_slacks(DistributedVariables& vars, const COL_INDEX& col);
+
+   /** Return references to lower and upper variable bound duals (gamma and phi in old pips notation). */
+   static std::pair<std::reference_wrapper<double>, std::reference_wrapper<double>> get_varbound_duals(DistributedVariables& vars, const COL_INDEX& col);
+
+   /** Return reference to equality constraint dual (y in old pips notation). */
+   static double& get_equality_dual(DistributedVariables& vars, const ROW_INDEX& row);
+
+   /** Return references to lower and upper inequality constraint slack as well as constaint value (Cx) (t, u, and s in old pips notation). */
+   static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_slacks(DistributedVariables& vars, const ROW_INDEX& row);
+
+   /** Return references to inequality constraint duals; returns lower bound dual, upper bound dual and lower - upper dual (lambda, pi and z = lambda - pi in old pips notation). */
+   static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_duals(DistributedVariables& vars, const ROW_INDEX& row);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPOSTSOLVER_H_ */

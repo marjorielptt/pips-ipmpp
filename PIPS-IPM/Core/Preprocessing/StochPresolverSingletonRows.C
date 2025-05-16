@@ -44,7 +44,7 @@ bool StochPresolverSingletonRows::applyPresolving() {
 
       removed = removeSingletonRow(row);
 
-      if (removed && (row.node() > 0 || my_rank == 0))
+      if (removed && (row.node() >= 0 || my_rank == 0))
          ++removed_rows_local;
       presolve_data.getSingletonRows().pop();
    }
@@ -62,7 +62,6 @@ bool StochPresolverSingletonRows::applyPresolving() {
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceLinkingVarBounds();
-
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)

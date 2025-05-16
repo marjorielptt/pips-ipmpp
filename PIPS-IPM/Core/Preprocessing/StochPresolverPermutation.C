@@ -121,7 +121,7 @@ void StochPresolverPermutation::move_linking_rows_to_b0(SystemType system, const
 
       // TODO: is the order important here?
       presolve_data.postsolver->notifyRowMoved(old_row, new_row);
-      presolve_data.removeRow(old_row);
+      presolve_data.remove_row(old_row);
    }
 }
 
@@ -210,7 +210,7 @@ size_t StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, 
       presolve_data.postsolver->notifyRowMoved(old_row, new_row);
 
       if (old_row != ROW_INDEX::EMPTY_ROW())
-         presolve_data.removeRow(old_row);
+         presolve_data.remove_row(old_row);
    }
 
    return row_nnz_gathered.size();
@@ -263,7 +263,7 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
 
       // TODO: is the order important here?
       presolve_data.postsolver->notifyRowMoved(old_row, new_row);
-      presolve_data.removeRow(old_row);
+      presolve_data.remove_row(old_row);
    }
    return n_moved;
 }

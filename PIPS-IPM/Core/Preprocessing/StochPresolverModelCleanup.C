@@ -140,19 +140,17 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
          continue;
       }
 
-      double actmin_part, actmax_part;
-      int actmin_ubndd, actmax_ubndd;
-      presolve_data.getRowActivities(row, actmax_part, actmin_part, actmax_ubndd, actmin_ubndd);
+      auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
       const auto [clow, cupp] = presolve_data.get_bounds(row);
 
       const bool has_clow = clow != INF_NEG;
       const bool has_cupp = cupp != INF_POS;
-      const bool has_max_activitiy = actmax_ubndd == 0;
-      const bool has_min_activity = actmin_ubndd == 0;
+      const bool has_max_activitiy = actmax_unbounded == 0;
+      const bool has_min_activity = actmin_unbounded == 0;
 
       if (row.is_equality()) {
          assert(clow == cupp);
-         if (actmin_ubndd != 0 || actmax_ubndd != 0)
+         if (actmin_unbounded != 0 || actmax_unbounded != 0)
             continue;
 
          if ((PIPSisLTFeas(clow, actmin_part) && has_min_activity) ||
@@ -385,8 +383,8 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
             assert(nnzs_col[col_index] == 0);
             assert(PIPSisZero(ixlow[col_index]));
             assert(PIPSisZero(ixupp[col_index]));
-            assert(PIPSisZero(xlow[col_index]));
-            assert(PIPSisZero(xupp[col_index]));
+            assert(xlow[col_index] == INF_NEG);
+            assert(xupp[col_index] == INF_POS);
             assert(PIPSisZero(g[col_index]));
 
             continue;

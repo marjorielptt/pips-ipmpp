@@ -251,9 +251,11 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
                   presolve_data.removeFreeColumnSingletonInequalityRow(row, col, coeff);
             }
             else {
+               bool is_infeasible = false;
                /* fix variable to lower bound */
                assert(xlow != INF_NEG);
-               presolve_data.fixColumnInequalitySingleton(col, row, xlow, coeff);
+               presolve_data.fixColumnInequalitySingleton(col, row, xlow, coeff, is_infeasible);
+               assert(!is_infeasible);
             }
          }
             /* both negative */
@@ -278,9 +280,11 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
                   presolve_data.removeFreeColumnSingletonInequalityRow(row, col, coeff);
             }
             else {
+               bool is_infeasible = false;
                /* fix variable to upper bound */
                assert(xupp != INF_POS);
-               presolve_data.fixColumnInequalitySingleton(col, row, xupp, coeff);
+               presolve_data.fixColumnInequalitySingleton(col, row, xupp, coeff, is_infeasible);
+               assert(!is_infeasible);
             }
          }
       }

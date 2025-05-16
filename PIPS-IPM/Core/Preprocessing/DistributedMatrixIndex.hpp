@@ -163,8 +163,8 @@ public:
     *  - For BL_i i=1..N, node_ = i, so set row_node = -1;
     * linking is true for all BL_i
     */
-   [[nodiscard]] inline ROW_INDEX row_from_block(SystemType system, int row) const {
-      return ROW_INDEX(system, block_ == BlockType::BL_MAT ? -1 : node_, row, block_ == BlockType::BL_MAT);
+   [[nodiscard]] inline ROW_INDEX row_from_block(int row) const {
+      return ROW_INDEX(system_, block_ == BlockType::BL_MAT ? -1 : node_, row, block_ == BlockType::BL_MAT);
    };
 
    /* return the unique BLOCK_INDEX in which row and column intersect */

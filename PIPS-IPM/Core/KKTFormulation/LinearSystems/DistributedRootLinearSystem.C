@@ -88,6 +88,16 @@ void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const 
 }
 
 void DistributedRootLinearSystem::init() {
+   /* The outermost root system should detect this discrepancy and correctly adjust the SC_COMPUTE_BLOCKWISE setting for the root and leaf systems. */
+   auto leaf_solver = pipsipmpp_options::get_solver_leaf();
+   if (!computeBlockwiseSC && leaf_solver != SolverType::SOLVER_MKL_PARDISO && leaf_solver != SolverType::SOLVER_PARDISO &&
+         leaf_solver != SOLVER_MUMPS) {
+      if (PIPS_MPIgetRank() == 0)
+         printf("WARNING: Neither (MKL_)PARDISO nor MUMPS specified as leaf solvers. Switching to blockwise schur complement computation.\n");
+      pipsipmpp_options::set_bool_parameter("SC_COMPUTE_BLOCKWISE", true);
+      computeBlockwiseSC = true;
+   }
+
    createChildren();
 
    precondSC = SCsparsifier(mpiComm);

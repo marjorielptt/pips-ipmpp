@@ -174,8 +174,8 @@ std::unique_ptr<SparseStorage> SparseStorageDynamic::getStaticStorage(const int*
    // empty?
    if (n <= 0) {
       assert(len == 0);
-      assert(!colNnz);
       assert(rowNnz);
+      /* it is possible that the matrix was empty originally. In that case there will also be no columns in the matrix. */
 
       for (int r = 0; r < m; r++)
          if (rowNnz[r] != 0.0)
@@ -280,7 +280,9 @@ std::unique_ptr<SparseStorage> SparseStorageDynamic::getStaticStorage(const int*
 
 
 std::unique_ptr<SparseStorageDynamic> SparseStorageDynamic::getTranspose() const {
-   assert(n > 0);
+   /* it is possible that the original matrix is empty. In that case, the transpose is still created. The transpose will
+    * also be empty
+    */
 
    // compute nnz of each row of At (column of A)
 

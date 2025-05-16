@@ -222,15 +222,8 @@ namespace pipsipmpp_options {
 
       /// Schur Complement Computation
       /// PRECONDITIONERS
-
-      if (default_solver != SolverType::SOLVER_PARDISO && default_solver != SolverType::SOLVER_MUMPS) {
-         bool_options["SC_COMPUTE_BLOCKWISE"] = true;
-         bool_options["PRECONDITION_DISTRIBUTED"] = false;
-      }
-      else {
-         bool_options["SC_COMPUTE_BLOCKWISE"] = false;
-         bool_options["PRECONDITION_DISTRIBUTED"] = true;
-      }
+      bool_options["SC_COMPUTE_BLOCKWISE"] = false;
+      bool_options["PRECONDITION_DISTRIBUTED"] = true;
       bool_options["PRECONDITION_SPARSE"] = true;
 
       int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 20;

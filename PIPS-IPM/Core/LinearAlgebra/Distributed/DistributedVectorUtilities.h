@@ -13,7 +13,8 @@
 #include <string>
 #include <iostream>
 #include <limits>
-// TODO : Hierarchical approach cannot use any of these...
+/* TODO : Hierarchical approach cannot use any of these... */
+/* TODO: there might be some template magic that simplifies the below code. */
 
 /* Utility functions to return for a given StochVectorBase<T> a certain DenseVectorBase<T>
  *	either from one of the children (node = 0, ..., nChildren - 1 )
@@ -25,8 +26,8 @@
  *
  * asserts existence of these vectors as well as the specified child
  */
-template<typename T>
-inline DenseVector<T>& getSimpleVecFromStochVec(const DistributedVector<T>& stoch_vec, int node, bool linking) {
+template <typename T>
+inline DenseVector<T>& getSimpleVecFromStochVec(DistributedVector<T>& stoch_vec, int node, bool linking) {
    assert(-1 <= node && node < static_cast<int>(stoch_vec.children.size()));
 
    if (node == -1) {
@@ -51,28 +52,149 @@ inline DenseVector<T>& getSimpleVecFromStochVec(const DistributedVector<T>& stoc
    }
 }
 
-template<typename T>
-inline DenseVector<T>& getSimpleVecFromRowStochVec(const Vector<T>& stoch_vec, int node, bool linking) {
+template <typename T>
+inline const DenseVector<T>& getSimpleVecFromStochVec(const DistributedVector<T>& stoch_vec, int node, bool linking) {
+   assert(-1 <= node && node < static_cast<int>(stoch_vec.children.size()));
+
+   if (node == -1) {
+      if (linking) {
+         assert(stoch_vec.last);
+         return dynamic_cast<DenseVector<T>&>(*(stoch_vec.last));
+      }
+      else {
+         assert(stoch_vec.first);
+         return dynamic_cast<DenseVector<T>&>(*(stoch_vec.first));
+      }
+   }
+   else {
+      if (linking) {
+         assert(stoch_vec.last);
+         return dynamic_cast<DenseVector<T>&>(*(stoch_vec.last));
+      }
+      else {
+         assert(stoch_vec.children[node]->first);
+         return dynamic_cast<DenseVector<T>&>(*(stoch_vec.children[node]->first));
+      }
+   }
+}
+
+/* Row vector access non-const. */
+template <typename T>
+inline DenseVector<T>& getSimpleVecFromRowStochVec(Vector<T>& stoch_vec, int node, bool linking) {
+   return getSimpleVecFromStochVec(dynamic_cast<DistributedVector<T>&>(stoch_vec), node, linking);
+}
+
+template <typename T>
+inline DenseVector<T>& getSimpleVecFromRowStochVec(Vector<T>* stoch_vec, const BLOCK_INDEX& block) {
+   assert(stoch_vec != nullptr);
+   const bool linking_row = (block.block_type() == BlockType::BL_MAT);
+   const int node = linking_row ? -1 : block.node();
+
+   return getSimpleVecFromStochVec(*dynamic_cast<DistributedVector<T>*>(stoch_vec), node, linking_row);
+}
+
+template <typename T>
+inline DenseVector<T>& getSimpleVecFromRowStochVec(Vector<T>& stoch_vec, const BLOCK_INDEX& block) {
+   const bool linking_row = (block.block_type() == BlockType::BL_MAT);
+   const int node = linking_row ? -1 : block.node();
+
+   return getSimpleVecFromStochVec(dynamic_cast<DistributedVector<T>&>(stoch_vec), node, linking_row);
+}
+
+/* Row vector access const. */
+template <typename T>
+inline const DenseVector<T>& getSimpleVecFromRowStochVec(const Vector<T>& stoch_vec, int node, bool linking) {
    return getSimpleVecFromStochVec(dynamic_cast<const DistributedVector<T>&>(stoch_vec), node, linking);
 }
 
-template<typename T>
-inline DenseVector<T>& getSimpleVecFromColStochVec(const Vector<T>& stoch_vec, int node) {
+template <typename T>
+inline const DenseVector<T>& getSimpleVecFromRowStochVec(const Vector<T>* stoch_vec, const BLOCK_INDEX& block) {
+   assert(stoch_vec != nullptr);
+   const bool linking_row = (block.block_type() == BlockType::BL_MAT);
+   const int node = linking_row ? -1 : block.node();
+
+   return getSimpleVecFromStochVec(*dynamic_cast<const DistributedVector<T>*>(stoch_vec), node, linking_row);
+}
+
+template <typename T>
+inline const DenseVector<T>& getSimpleVecFromRowStochVec(const Vector<T>& stoch_vec, const BLOCK_INDEX& block) {
+   const bool linking_row = (block.block_type() == BlockType::BL_MAT);
+   const int node = linking_row ? -1 : block.node();
+
+   return getSimpleVecFromStochVec(dynamic_cast<const DistributedVector<T>&>(stoch_vec), node, linking_row);
+}
+
+/* Column vector access non-const. */
+template <typename T>
+inline DenseVector<T>& getSimpleVecFromColStochVec(Vector<T>& stoch_vec, int node) {
+   return getSimpleVecFromStochVec(dynamic_cast<DistributedVector<T>&>(stoch_vec), node, false);
+}
+
+template <typename T>
+inline DenseVector<T>& getSimpleVecFromColStochVec(Vector<T>* stoch_vec, const BLOCK_INDEX& block) {
+   assert(stoch_vec != nullptr);
+   const int node = block.block_type() == BlockType::A_MAT ? -1 : block.node();
+   return getSimpleVecFromStochVec(*dynamic_cast<DistributedVector<T>*>(stoch_vec), node, false);
+}
+
+template <typename T>
+inline DenseVector<T>& getSimpleVecFromColStochVec(Vector<T>& stoch_vec, const BLOCK_INDEX& block) {
+   const int node = block.block_type() == BlockType::A_MAT ? -1 : block.node();
+
+   return getSimpleVecFromStochVec(dynamic_cast<DistributedVector<T>&>(stoch_vec), node, false);
+}
+
+/* Column vector access const. */
+template <typename T>
+inline const DenseVector<T>& getSimpleVecFromColStochVec(const Vector<T>& stoch_vec, int node) {
    return getSimpleVecFromStochVec(dynamic_cast<const DistributedVector<T>&>(stoch_vec), node, false);
 }
 
-template<typename T>
-inline T& getSimpleVecFromRowStochVec(const Vector<T>& stoch_vec, const ROW_INDEX& row) {
-   DenseVector<T>& vec = getSimpleVecFromStochVec(dynamic_cast<const DistributedVector<T>&>(stoch_vec), row.node(), row.is_linking_row());
+template <typename T>
+inline const DenseVector<T>& getSimpleVecFromColStochVec(const Vector<T>* stoch_vec, const BLOCK_INDEX& block) {
+   assert(stoch_vec != nullptr);
+   const int node = block.block_type() == BlockType::A_MAT ? -1 : block.node();
+
+   return getSimpleVecFromStochVec(*dynamic_cast<const DistributedVector<T>*>(stoch_vec), node, false);
+}
+
+template <typename T>
+inline const DenseVector<T>& getSimpleVecFromColStochVec(const Vector<T>& stoch_vec, const BLOCK_INDEX& block) {
+   const int node = block.block_type() == BlockType::A_MAT ? -1 : block.node();
+
+   return getSimpleVecFromStochVec(dynamic_cast<const DistributedVector<T>&>(stoch_vec), node, false);
+}
+
+template <typename T>
+inline const T& getSimpleVecFromRowStochVec(const Vector<T>& stoch_vec, const ROW_INDEX& row) {
+   const DenseVector<T>& vec = getSimpleVecFromStochVec(dynamic_cast<const DistributedVector<T>&>(stoch_vec), row.node(), row.is_linking_row());
    const int index = row.index();
    assert(0 <= index && index < vec.length());
 
    return vec[index];
 }
 
-template<typename T>
-inline T& getSimpleVecFromColStochVec(const Vector<T>& stoch_vec, const COL_INDEX& col) {
-   DenseVector<T>& vec = getSimpleVecFromStochVec(dynamic_cast<const DistributedVector<T>&>(stoch_vec), col.node(), false);
+template <typename T>
+inline T& getSimpleVecFromRowStochVec(Vector<T>& stoch_vec, const ROW_INDEX& row) {
+   DenseVector<T>& vec = getSimpleVecFromStochVec(dynamic_cast<DistributedVector<T>&>(stoch_vec), row.node(), row.is_linking_row());
+   const int index = row.index();
+   assert(0 <= index && index < vec.length());
+
+   return vec[index];
+}
+
+template <typename T>
+inline const T& getSimpleVecFromColStochVec(const Vector<T>& stoch_vec, const COL_INDEX& col) {
+   const DenseVector<T>& vec = getSimpleVecFromStochVec(dynamic_cast<const DistributedVector<T>&>(stoch_vec), col.node(), false);
+   const int index = col.index();
+   assert(0 <= index && index < vec.length());
+
+   return vec[index];
+}
+
+template <typename T>
+inline T& getSimpleVecFromColStochVec(Vector<T>& stoch_vec, const COL_INDEX& col) {
+   DenseVector<T>& vec = getSimpleVecFromStochVec(dynamic_cast<DistributedVector<T>&>(stoch_vec), col.node(), false);
    const int index = col.index();
    assert(0 <= index && index < vec.length());
 
@@ -80,7 +202,7 @@ inline T& getSimpleVecFromColStochVec(const Vector<T>& stoch_vec, const COL_INDE
 }
 
 /// clone the structure of a StochVectorBase<T> into one of type U
-template<typename T, typename U>
+template <typename T, typename U>
 inline DistributedVector<U>* cloneStochVector(const DistributedVector<T>& stoch_vec) {
    DistributedVector<U>* clone;
 
@@ -98,12 +220,12 @@ inline DistributedVector<U>* cloneStochVector(const DistributedVector<T>& stoch_
    return clone;
 }
 
-template<typename T, typename U>
+template <typename T, typename U>
 inline DistributedDummyVector<U>* cloneStochVector(const DistributedDummyVector<T>&) {
    return new DistributedDummyVector<U>();
 }
 
-template<typename T, typename U>
+template <typename T, typename U>
 inline DistributedVector<U>* cloneStochVector(const Vector<T>& stoch_vec) {
    if (stoch_vec.isKindOf(kStochDummy))
       return cloneStochVector<T, U>(dynamic_cast<const DistributedDummyVector<T>&>(stoch_vec));
@@ -125,9 +247,8 @@ inline void writeLBltXltUBToStreamAllStringStream(std::stringstream& sout, const
    }
 }
 
-inline void
-writeLBltXltUBtoStringStreamDenseChild(std::stringstream& sout, const DistributedVector<double>& lb, const DistributedVector<double>& ixlow,
-      const DistributedVector<double>& ub, const DistributedVector<double>& ixupp) {
+inline void writeLBltXltUBtoStringStreamDenseChild(std::stringstream& sout, const DistributedVector<double>& lb,
+      const DistributedVector<double>& ixlow, const DistributedVector<double>& ub, const DistributedVector<double>& ixupp) {
    assert(lb.children.size() == ixlow.children.size());
    assert(lb.children.size() == ub.children.size());
    assert(lb.children.size() == ixupp.children.size());
@@ -147,7 +268,6 @@ writeLBltXltUBtoStringStreamDenseChild(std::stringstream& sout, const Distribute
    writeLBltXltUBToStreamAllStringStream(sout, dynamic_cast<const DenseVector<double>&>(*lb.first),
          dynamic_cast<const DenseVector<double>&>(*ixlow.first), dynamic_cast<const DenseVector<double>&>(*ub.first),
          dynamic_cast<const DenseVector<double>&>(*ixupp.first));
-
 
    for (size_t it = 0; it < lb.children.size(); it++) {
       sout << "-- " << std::endl;
