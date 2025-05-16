@@ -460,7 +460,7 @@ bool StochPresolverParallelColumns::two_parallel_columns(
    return true;
 }
 
-/** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
+/** two columns are parallel in their constraint's coefficients, but the objective coefficients have a different ratio.
  * In this case, one of the columns may be fixed based on the dual solutions
  */
 bool StochPresolverParallelColumns::two_nearly_parallel_columns(
