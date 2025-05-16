@@ -481,10 +481,6 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
    double lowerk = (*currxlowChild)[col_datak.id];
    double upperk = (*currxuppChild)[col_datak.id];
 
-   /* it is necessary to work with the original cost coefficients. The cost coefficients stored in the col_data are the
-    * normalised cost coefficients. The normalisation sets the first column entry to 1.0. As such, the normalised cost
-    * coefficient could be negated if the first column entry is negative.
-    */
    double cost_coeffj = col_dataj.cost_coeff;
    double cost_coeffk = col_datak.cost_coeff;
 
