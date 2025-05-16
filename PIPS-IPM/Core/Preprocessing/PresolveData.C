@@ -2825,7 +2825,7 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
  *
  * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
  */
-void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible)
+void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing)
 {
    assert(!col.is_empty());
    assert(was_removed(col));
@@ -2836,7 +2836,8 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: " << col << " is being fixed to " << value << "\n";
 
-   checkBoundsInfeasible(col, value, value, is_infeasible);
+   if (!force_fixing)
+      checkBoundsInfeasible(col, value, value, is_infeasible);
 
    if (is_infeasible)
       return;
@@ -2932,6 +2933,23 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
    }
    /* After adjusting activities and non-zero counters, delete colum in the matrix and its transposed. */
    getSparseGenMatrix(block)->removeCol(col.index());
+}
+
+/** removes a column from the problem
+ *
+ *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
+ *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
+ *  problem.
+ */
+void PresolveData::remove_column(const COL_INDEX& col) {
+   assert(!col.is_empty());
+   assert(was_removed(col));
+
+   if (track_col && tracked_col == col)
+      std::cout << "TRACKING_COLUMN: removing " << col << " from the problem.\n";
+
+   bool is_infeasible;
+   fix_column(col, 0.0, is_infeasible, true);
 }
 
 /** Update the bound of a column.

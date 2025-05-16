@@ -635,6 +635,6 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    /* removing the column from the problem. The variable is fixed to zero, because its value is aggregated into the new
     * variable k.
     */
-   presolve_data.fix_column(colj, 0.0, is_infeasible);
+   presolve_data.remove_column(colj);
    assert(!is_infeasible);
 }

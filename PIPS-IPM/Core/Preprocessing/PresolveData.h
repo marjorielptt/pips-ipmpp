@@ -277,7 +277,15 @@ public:
     *
     * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible);
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false);
+
+   /** removes a column from the problem
+    *
+    *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
+    *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
+    *  problem.
+    */
+   void remove_column(const COL_INDEX& col);
 
    /** Update the bound of a column.
     *
