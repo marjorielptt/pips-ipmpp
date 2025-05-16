@@ -3150,6 +3150,9 @@ void StochPostsolver::set_original_ineq_eq_tranformed_values_from_reduced(DenseV
    assert(col_reduced == reduced.length());
 }
 
+/** returns a tuple of size I that corresponds to the I elements of the float post-solve array starting from
+ * reduction_index
+ */
 template<size_t I>
 tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_float_values.size());
@@ -3163,6 +3166,9 @@ tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) c
    return create_tuple<double, I>(it);
 }
 
+/** returns a tuple of size I that corresponds to the I elements of the integer post-solve array starting from
+ * reduction_index
+ */
 template<size_t I>
 tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_int_values.size());
@@ -3176,6 +3182,8 @@ tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
    return create_tuple<int, I>(it);
 }
 
+/** returns a vector of size n_values that contains the n_values elements of the integer post-solve array starting
+ * from reduction_index + offset */
 std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t n_values, size_t offset) const
 {
    assert(reduction_index + 1 < start_idx_int_values.size());
@@ -3190,6 +3198,9 @@ std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t 
    return values;
 }
 
+/** returns a tuple of size I that corresponds to the I elements of the row index post-solve array starting from
+ * reduction_index
+ */
 template<size_t I>
 tuple_of<I, ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_row_indices.size());
@@ -3203,6 +3214,9 @@ tuple_of<I, ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_in
    return create_tuple<ROW_INDEX, I>(it);
 }
 
+/** returns a tuple of size I that corresponds to the I elements of the column index post-solve array starting from
+ * reduction_index
+ */
 template<size_t I>
 tuple_of<I, COL_INDEX> StochPostsolver::get_col_index_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_col_indices.size());

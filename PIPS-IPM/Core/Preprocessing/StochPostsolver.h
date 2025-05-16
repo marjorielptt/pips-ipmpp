@@ -274,17 +274,31 @@ private:
    void set_original_ineq_eq_tranformed_values_from_reduced(DenseVector<T>& original_first, DenseVector<T>& original_second, DenseVector<T>& original_third,
       const DenseVector<T>& reduced, const DenseVector<int>& padding_original_first, const DenseVector<int>& padding_original_second, const DenseVector<int>& padding_original_third) const;
 
+   /** returns a tuple of size I that corresponds to the I elements of the float post-solve array starting from
+    * reduction_index
+    */
    template<size_t I>
    [[nodiscard]] tuple_of<I, double> get_double_values(size_t reduction_index) const;
 
+   /** returns a tuple of size I that corresponds to the I elements of the integer post-solve array starting from
+    * reduction_index
+    */
    template<size_t I>
    [[nodiscard]] tuple_of<I, int> get_int_values(size_t reduction_index) const;
 
+   /** returns a vector of size n_values that contains the n_values elements of the integer post-solve array starting
+    * from reduction_index + offset */
    [[nodiscard]] std::vector<int> get_int_values(size_t reduction_index, size_t n_values, size_t offset) const;
 
+   /** returns a tuple of size I that corresponds to the I elements of the row index post-solve array starting from
+    * reduction_index
+    */
    template<size_t I>
    [[nodiscard]] tuple_of<I, ROW_INDEX> get_row_index_values(size_t reduction_index) const;
 
+   /** returns a tuple of size I that corresponds to the I elements of the column index post-solve array starting from
+    * reduction_index
+    */
    template<size_t I>
    [[nodiscard]] tuple_of<I, COL_INDEX> get_col_index_values(size_t reduction_index) const;
 
