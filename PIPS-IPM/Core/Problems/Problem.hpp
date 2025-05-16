@@ -26,6 +26,7 @@ public:
    std::shared_ptr<GeneralMatrix> equality_jacobian;
    std::shared_ptr<GeneralMatrix> inequality_jacobian;
    std::shared_ptr<Vector<double>> objective_gradient; // objective
+   double objective_constant;
    std::shared_ptr<Vector<double>> equality_rhs; // rhs equality
    std::shared_ptr<Vector<double>> primal_upper_bounds; // upper bounds x
    std::shared_ptr<Vector<double>> primal_upper_bound_indicators; // index for upper bounds
@@ -49,7 +50,7 @@ public:
    long long number_inequality_lower_bounds{0};
    long long number_inequality_upper_bounds{0};
 
-   Problem(std::shared_ptr<Vector<double>> g_in, std::shared_ptr<SymmetricMatrix> Q_in,
+   Problem(std::shared_ptr<Vector<double>> g_in, std::shared_ptr<SymmetricMatrix> Q_in, double objective_constant_in,
       std::shared_ptr<Vector<double>> xlow_in, std::shared_ptr<Vector<double>> ixlow_in,
       std::shared_ptr<Vector<double>> xupp_in, std::shared_ptr<Vector<double>> ixupp_in,
       std::shared_ptr<GeneralMatrix> A_in, std::shared_ptr<Vector<double>> bA_in, std::shared_ptr<GeneralMatrix> C_in,

@@ -85,6 +85,7 @@ public:
 
    [[nodiscard]] virtual std::unique_ptr<DistributedSymmetricMatrix> createQ() const = 0;
    [[nodiscard]] virtual std::unique_ptr<DistributedVector<double>> createc() const = 0;
+   [[nodiscard]] virtual double createobjconst() const = 0;
 
    [[nodiscard]] virtual std::unique_ptr<DistributedVector<double>> createxlow() const = 0;
    [[nodiscard]] virtual std::unique_ptr<DistributedVector<double>> createixlow() const = 0;
