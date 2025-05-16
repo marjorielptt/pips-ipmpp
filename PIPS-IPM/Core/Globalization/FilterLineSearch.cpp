@@ -36,7 +36,12 @@ void FilterLineSearch::compute_acceptable_iterate(Problem& problem, Variables& c
    if (print_level >= 10) {
       this->print_statistics(problem, current_iterate, current_residuals, iteration, mu, TerminationStatus::NOT_FINISHED, 2);
    }
-   this->interior_point_method->compute_corrector_step(problem, current_iterate, current_residuals, step, linear_system, iteration, small_corr);
+
+   /* Everything is perfectly centered - a pure feasibility problem. */
+   if (!PIPSisZero(mu))
+   {
+      this->interior_point_method->compute_corrector_step(problem, current_iterate, current_residuals, step, linear_system, iteration, small_corr);
+   }
    this->interior_point_method->take_step(current_iterate, step, 1.);
 
 //   bool is_accepted = false;
