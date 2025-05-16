@@ -1018,13 +1018,11 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
             get_primal(original_vars, colj) = xuppj;
             get_primal(original_vars, colk) = solk - xuppj * factor;
             assert(PIPSisEQ(solk - xuppj * factor, xuppk));
-            std::cout << "Parallel column is on upper bound: " << solk << " " << xuppk + factor * xuppj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
             // can set xj to upperj, because xk will be at least as large as lowerk
             get_primal(original_vars, colj) = xuppj;
             get_primal(original_vars, colk) = solk - xuppj * factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xuppj << std::endl;
          }
          else if (PIPSisLE(xuppk + factor * xlowj, solk) && xuppk < INF_POS) {
             // we set xk to its upper bound, since we need to ensure that it is within its bound.
@@ -1037,13 +1035,11 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
             if (PIPSisZero(jval))
                jval = 0.0;
             get_primal(original_vars, colj) = jval * scale / factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xuppk + factor * xlowj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
             // can set xj to its lower bound, because solk - xlowj*factor >= xlowk.
             get_primal(original_vars, colj) = xlowj;
             get_primal(original_vars, colk) = solk - xlowj * factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xlowj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowk > INF_NEG) {
             // we set xk to its lower bound, since we need to ensure that it is within its bound.
@@ -1056,14 +1052,12 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
             if (PIPSisZero(jval))
                jval = 0.0;
             get_primal(original_vars, colj) = jval * scale / factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xlowj << std::endl;
          }
          else if (PIPSisLT(solk, xlowk + factor * xlowj)) // this should be the lower bound of kprime
          {
             get_primal(original_vars, colj) = xlowj;
             get_primal(original_vars, colk) = solk - xlowj * factor;
             assert(PIPSisEQ(solk - xlowj * factor, xlowk));
-            std::cout << "Parallel column is on lower bound: " << solk << " " << xlowk + factor * xlowj << std::endl;
          }
          else {
             // this shouldn't happen!!!
@@ -1077,13 +1071,11 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
             get_primal(original_vars, colj) = xlowj;
             get_primal(original_vars, colk) = solk - xlowj * factor;
             assert(PIPSisEQ(solk - xlowj * factor, xuppk));
-            std::cout << "Parallel column is on upper bound: " << solk << " " << xuppk + factor * xlowj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
             // can set xj to lowerj, because xk will be at least as large as lowerk
             get_primal(original_vars, colj) = xlowj;
             get_primal(original_vars, colk) = solk - xlowj * factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xlowj << std::endl;
          }
          else if (PIPSisLE(xuppk + factor * xuppj, solk) && xuppk < INF_POS) {
             // we set xk to its upper bound, since we need to ensure that it is within its bound.
@@ -1096,13 +1088,11 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
             if (PIPSisZero(jval))
                jval = 0.0;
             get_primal(original_vars, colj) = jval * scale / factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xuppk + factor * xuppj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
             // can set xj to its upper bound, because solk - xuppj*factor >= xlowk.
             get_primal(original_vars, colj) = xuppj;
             get_primal(original_vars, colk) = solk - xuppj * factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xuppj << std::endl;
          }
          else if (PIPSisLE(xlowk + factor * xuppj, solk) && xlowk > INF_NEG) {
             // we set xk to its lower bound, since we need to ensure that it is within its bound.
@@ -1115,14 +1105,12 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
             if (PIPSisZero(jval))
                jval = 0.0;
             get_primal(original_vars, colj) = jval * scale / factor;
-            std::cout << "Parallel column is not on upper bound: " << solk << " " << xlowk + factor * xuppj << std::endl;
          }
          else if (PIPSisLT(solk, xlowk + factor * xuppj)) // this should be the lower bound of kprime
          {
             get_primal(original_vars, colj) = xuppj;
             get_primal(original_vars, colk) = solk - xuppj * factor;
             assert(PIPSisEQ(solk - xuppj * factor, xlowk));
-            std::cout << "Parallel column is on lower bound: " << solk << " " << xlowk + factor * xuppj << std::endl;
          }
          else {
             // this shouldn't happen!!!
