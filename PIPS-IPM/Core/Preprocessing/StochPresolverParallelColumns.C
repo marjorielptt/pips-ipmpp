@@ -473,8 +473,8 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
    assert(col_dataj.hash_value() == col_datak.hash_value());
    assert(col_dataj.coeff_hash_value() == col_datak.coeff_hash_value());
 
-   const auto& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian));
-   const auto& matrixC = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian));
+   const auto& matrixA = presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM);
+   const auto& matrixC = presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM);
 
    const auto [lowerj, upperj] = get_bounds(col_dataj.id);
    const auto [lowerk, upperk] = get_bounds(col_datak.id);
