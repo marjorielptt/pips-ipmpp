@@ -626,7 +626,6 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    is_infeasible = is_infeasible || loc_infeasible;
    assert(!is_infeasible);
 
-   // updating the objective coefficient of the remaining column
 #ifndef NDEBUG
    // TODO : assert that columns are actually parallel...
 #endif
