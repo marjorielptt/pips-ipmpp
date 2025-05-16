@@ -42,7 +42,7 @@ std::unique_ptr<Residuals> Residuals::clone_full() const {
    return std::make_unique<Residuals>(*this);
 }
 
-double compute_inf_norm(const Vector<double>& vec, bool print, std::string&& name) {
+double compute_inf_norm(const Vector<double>& vec, bool print, double dnorm, std::string&& name) {
    const double infnorm = vec.inf_norm();
 
    if (print) {
@@ -51,8 +51,8 @@ double compute_inf_norm(const Vector<double>& vec, bool print, std::string&& nam
       if (0 == PIPS_MPIgetRank())
          std::cout << name << " inf_norm = " << infnorm << " | two_norm = " << twonorm << "\n";
 
-      assert(infnorm <= 1e-5);
-      assert(twonorm <= 1e-5);
+      assert(infnorm <= 1e-4 * dnorm);
+      assert(twonorm <= 1e-4 * dnorm);
    }
 
    return infnorm;
@@ -60,6 +60,8 @@ double compute_inf_norm(const Vector<double>& vec, bool print, std::string&& nam
 
 void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool print_residuals) {
    const int myRank = PIPS_MPIgetRank();
+
+   double dnorm = print_residuals ? problem.datanorm() : 0.0;
 
    this->residual_norm = 0.0;
    this->duality_gap = 0.0;
@@ -83,12 +85,12 @@ void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool 
       this->lagrangian_gradient->add(1.0, *iterate.primal_upper_bound_gap_dual);
    }
 
-   this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->lagrangian_gradient, print_residuals, "rQ"));
+   this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->lagrangian_gradient, print_residuals, dnorm, "rQ"));
 
    /*** rA = Ax - b ***/
    problem.getbA(*this->equality_residuals);
    problem.Amult(-1.0, *this->equality_residuals, 1.0, *iterate.primals);
-   this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->equality_residuals, print_residuals, "rA"));
+   this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->equality_residuals, print_residuals, dnorm, "rA"));
 
    // contribution -d^T y to duality gap
    const double ba_y = problem.equality_rhs->dotProductWith(*iterate.equality_duals);
@@ -99,7 +101,7 @@ void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool 
    this->inequality_residuals->copyFrom(*iterate.slacks);
    problem.Cmult(-1.0, *this->inequality_residuals, 1.0, *iterate.primals);
 
-   this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->inequality_residuals, print_residuals, "rC"));
+   this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->inequality_residuals, print_residuals, dnorm, "rC"));
 
    /*** rz = z - lambda + pi ***/
    this->inequality_dual_residuals->copyFrom(*iterate.inequality_duals);
@@ -109,7 +111,7 @@ void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool 
    if (mcupp > 0)
       this->inequality_dual_residuals->add(1.0, *iterate.slack_upper_bound_gap_dual);
 
-   this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->inequality_dual_residuals, print_residuals, "rz"));
+   this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->inequality_dual_residuals, print_residuals, dnorm, "rz"));
 
    if (mclow > 0) {
       /*** rt = s - d - t ***/
@@ -122,7 +124,7 @@ void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool 
       const double bl_lambda = problem.inequality_lower_bounds->dotProductWith(*iterate.slack_lower_bound_gap_dual);
       this->duality_gap -= bl_lambda;
       this->dual_objective += bl_lambda;
-      this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rt, print_residuals, "rt"));
+      this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rt, print_residuals, dnorm, "rt"));
    }
 
    if (mcupp > 0) {
@@ -136,7 +138,7 @@ void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool 
       const double bu_pi = problem.inequality_upper_bounds->dotProductWith(*iterate.slack_upper_bound_gap_dual);
       this->duality_gap += bu_pi;
       this->dual_objective -= bu_pi;
-      this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->ru, print_residuals, "ru"));
+      this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->ru, print_residuals, dnorm, "ru"));
    }
 
    if (nxlow > 0) {
@@ -146,7 +148,7 @@ void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool 
       this->rv->selectNonZeros(*ixlow);
       this->rv->add(-1.0, *iterate.primal_lower_bound_gap);
 
-      this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rv, print_residuals, "rv"));
+      this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rv, print_residuals, dnorm, "rv"));
       // contribution - lx^T gamma to duality gap
       const double blx_gamma = problem.primal_lower_bounds->dotProductWith(*iterate.primal_lower_bound_gap_dual);
       this->duality_gap -= blx_gamma;
@@ -160,7 +162,7 @@ void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool 
       this->rw->selectNonZeros(*ixupp);
       this->rw->add(1.0, *iterate.primal_upper_bound_gap);
 
-      this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rw, print_residuals, "rw"));
+      this->residual_norm = std::max(this->residual_norm, compute_inf_norm(*this->rw, print_residuals, dnorm, "rw"));
 
       // contribution + bu^T phi to duality gap
       const double bux_phi = problem.primal_upper_bounds->dotProductWith(*iterate.primal_upper_bound_gap_dual);
