@@ -278,11 +278,12 @@ namespace pipsipmpp_options {
 
       /// ERROR ABSORBTION / ITERATIVE REFINEMENT
       // controls the type of error absorbtion at the outer level of the linear system
-      // - 0:no error absortion (OOQP works just fine)
-      // - 1:iterative refinement (used when error absortion is
+      // - 0:no error absorption (OOQP works just fine)
+      // - 1:iterative refinement (used when error absorption is
       // also done at a lower level, for example in the solve with
       // the dense Schur complement
       // - 2:BiCGStab with the factorization as preconditioner
+      // - 3:SQMR with the factorization as preconditioner
       int_options["OUTER_SOLVE"] = 2;
       bool_options["OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM"] = false;
 

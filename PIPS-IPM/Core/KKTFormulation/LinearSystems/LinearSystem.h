@@ -27,7 +27,7 @@ class SymmetricMatrix;
 
 class DoubleLinearSolver;
 
-/** 
+/**
  * Linear System solvers. This class
  * contains definitions of methods and data common to the sparse and
  * dense special cases of the general formulation. The derived classes
@@ -37,7 +37,7 @@ class DoubleLinearSolver;
  * @see QpGenSparseLinsys
  * @see QpGenDenseLinsys
  *
- * @ingroup QpGen 
+ * @ingroup QpGen
  */
 
 class LinearSystem : public AbstractLinearSystem, public Subject {
@@ -282,6 +282,8 @@ protected:
 
    void solveCompressedIterRefin(const std::function<void(Vector<double>& sol, Vector<double>& res)>& computeResidual);
 
+   void solveCompressedSqmr(const std::function<void(double, Vector<double>&, double, const Vector<double>&)>& matMult,
+         const std::function<void(Vector<double>& solution, Vector<double>& residual)>& computeResidual);
 };
 
 #endif

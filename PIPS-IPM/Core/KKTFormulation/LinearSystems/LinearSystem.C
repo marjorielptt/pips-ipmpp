@@ -53,12 +53,16 @@ LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& proble
          resy = factory.make_equalities_dual_vector();
          resz = factory.make_inequalities_dual_vector();
 
-         if (outerSolve == 2) {
-            //BiCGStab; additional vectors needed
+         if (outerSolve == 2 || outerSolve == 3){
+            /* Vectors needed by BiCGStab and SQMR */
             sol3 = factory.make_right_hand_side();
             res2 = factory.make_right_hand_side();
             res3 = factory.make_right_hand_side();
             res4 = factory.make_right_hand_side();
+         }
+
+         if (outerSolve == 2) {
+            /* Vectors needed by BiCGStab */
             res5 = factory.make_right_hand_side();
          }
       }
@@ -496,8 +500,7 @@ void LinearSystem::solveXYZS(Vector<double>& stepx, Vector<double>& stepy, Vecto
       ///////////////////////////////////////////////////////////////
       solveCompressed(*rhs);
    }
-   else {
-      assert(outerSolve == 2);
+   else if (outerSolve == 2) {
       ///////////////////////////////////////////////////////////////
       // BiCGStab
       ///////////////////////////////////////////////////////////////
@@ -515,6 +518,21 @@ void LinearSystem::solveXYZS(Vector<double>& stepx, Vector<double>& stepy, Vecto
       solveCompressedBiCGStab(matMult, matInfnorm);
       /* notify observers about result of BiCGStab */
       notifyObservers();
+
+   } else {
+      assert(outerSolve == 3);
+      const bool use_regularized_system = !outer_solve_refine_original_system;
+
+      auto matMult = [this, &capture0 = problem, &stepx, &stepy, &stepz, use_regularized_system](auto&& PH1, auto&& PH2, auto&& PH3, auto&& PH4) {
+         system_mult(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2), std::forward<decltype(PH3)>(PH3),
+               std::forward<decltype(PH4)>(PH4), capture0, stepx, stepy, stepz, use_regularized_system);
+      };
+
+      auto computeResiduals = [this, &stepx, &stepy, &stepz, &capture0 = problem](auto&& PH1, auto&& PH2) {
+         compute_system_residuals(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2), stepx, stepy, stepz, capture0);
+      };
+
+      solveCompressedSqmr(matMult, computeResiduals);
    }
 
    LinearSystem::separateVars(stepx, stepy, stepz, *sol);
@@ -874,6 +892,178 @@ LinearSystem::matXYZinfnorm(const Problem& problem, Vector<double>& solx, Vector
    return infnorm;
 }
 
+/** SQMR implementation using Algorithm 1 as described in .W. Freund and N.M. Nachtigal, "A new Krylov-subspace method for symmetric indefinite linear
+ * systems". For us, M1 = I_n, the identity matrix, and M2 the system matrix. */
+void LinearSystem::solveCompressedSqmr(const std::function<void(double, Vector<double>&, double, const Vector<double>&)>& matMult,
+      const std::function<void(Vector<double>& solution, Vector<double>& residual)>& computeResidual) {
+   assert(this->sol != nullptr && this->sol2 != nullptr && this->sol3 != nullptr && this->res != nullptr &&  this->res2 != nullptr &&
+          this->res3 != nullptr && this->res4 != nullptr);
+   const Vector<double>& right_hand_side = *this->rhs;
+   IterativeSolverSolutionStatus convergence_status = IterativeSolverSolutionStatus::DID_NOT_RUN;
+
+   /* TODO: make these settings. */
+   const double tolerance_iterative_refinement = 1e-8;
+   const double min_improvement_factor = 1e-1;
+   const int max_iterative_refinement_steps = 10;
+   const int max_steps_stalling = 5;
+
+   /* aliases */
+   Vector<double>& solution = *this->sol;      /* x / solution */
+   Vector<double>& residual = *this->res;      /* residual */
+   Vector<double>& bcg_residual = *this->res2; /* r */
+   Vector<double>& update = *this->sol2;       /* q */
+   Vector<double>& t = *this->sol3;            /* t */
+   Vector<double>& sol_update = *this->res3;   /* d */
+   Vector<double>& best_solution = *this->res4;
+
+   const double rhs_norm = std::max(1.0, right_hand_side.two_norm());
+   double residual_norm_best_solution;
+   double residual_norm_last_iterate;
+   double residual_norm_current_solution{};
+   double tau;
+   double rho;
+   double theta;
+   double theta_old;
+   double sigma;
+   double c_square;
+
+   int n_sqmr_iter = 0;
+   int n_steps_no_improvement = 0;
+
+   /* Step 0) */
+
+   /* x0 = 0; */
+   solution.setToZero();
+   best_solution.setToZero();
+
+   residual.copyFrom(right_hand_side);
+
+   /* r0 = b - Ax0 = b */
+   bcg_residual.copyFrom(right_hand_side);
+
+   /* No need to compute t0 = M1^-1 r0 as M1 = I_n. So set tau0 = ||t0||_2 = ||r0||_2. */
+   tau = bcg_residual.two_norm();
+   residual_norm_best_solution = tau;
+   residual_norm_last_iterate = residual_norm_best_solution;
+
+   /* d0 = 0 - this line is missing in the original paper I think */
+   sol_update.setToZero();
+
+   /* q0 = M2^{-1} t0 = M2^{-1} r0 */
+   update.copyFrom(bcg_residual);
+   this->solveCompressed(update);
+
+   /* theta0 = 0 */
+   theta = 0.0;
+
+   /* rho0 = r0'q0 */
+   rho = bcg_residual.dotProductWith(update);
+
+   while (true) {
+      /* Step 1) */
+
+      /* t = A q_n-1; sigma_n-1 = q_n-1't */
+      matMult(0.0, t, 1.0, update);
+      sigma = t.dotProductWith(update);
+
+      /* If sigma_n-1 == 0 -> stop */
+      if (PIPSisZero(sigma)) {
+         convergence_status = IterativeSolverSolutionStatus::BREAKDOWN;
+         break;
+      }
+
+      /* alpha_n-1 = rho_n-1 / sigma_n-1; r_n = r_n-1 - alpha_n-1 t */
+      const double alpha = rho / sigma;
+      bcg_residual.add(-alpha, t);
+
+      /* Step 2) */
+
+      /* t = M1^-1 rn = rn - so do not compute t here but instead use rn */
+
+      /* store theta_n-1 */
+      theta_old = theta;
+      /* theta_n = ||t||_2 / tau_n-1 = ||r||_2 / tau_n-1 */
+      theta = bcg_residual.two_norm() / tau;
+
+      /* c_n^2 = 1 / (1 + theta_n^2) */
+      c_square = 1.0 / (1 + theta * theta);
+
+      /* tau_n = tau_n-1 * theta_n * c_n */
+      tau = tau * theta * std::sqrt(c_square);
+
+      /* d_n = c_n^2 theta_n-1^2 d_n-1 + c_n^2 alpha_n-1 q_n-1 */
+      sol_update.scale(c_square * theta_old * theta_old);
+      sol_update.add(c_square * alpha, update);
+
+      /* x_n = x_n-1 + d_n */
+      solution.add(1.0, sol_update);
+      ++n_sqmr_iter;
+
+      /* Check convergence. Compute the residual. */
+      computeResidual(solution, residual);
+      residual_norm_current_solution = residual.two_norm();
+
+      if (residual_norm_current_solution > min_improvement_factor * residual_norm_last_iterate) {
+         ++n_steps_no_improvement;
+      }
+      else {
+         n_steps_no_improvement = 0;
+      }
+
+      if (residual_norm_current_solution < tolerance_iterative_refinement * rhs_norm) {
+         convergence_status = IterativeSolverSolutionStatus::CONVERGED;
+         break;
+      }
+      else if (n_sqmr_iter >= max_iterative_refinement_steps) {
+         convergence_status = IterativeSolverSolutionStatus::NOT_CONVERGED_MAX_ITERATIONS;
+      }
+      else if (n_steps_no_improvement > max_steps_stalling) {
+         convergence_status = IterativeSolverSolutionStatus::STAGNATION;
+         break;
+      }
+
+      /* store best solution if we compute one more in the next round */
+      if (residual_norm_current_solution < residual_norm_best_solution) {
+         residual_norm_best_solution = residual_norm_current_solution;
+         best_solution.copyFrom(solution);
+      }
+      residual_norm_last_iterate = residual_norm_current_solution;
+
+      /* Step 3) */
+
+      /* If rho_n-1 == 0 -> stop */
+      if (PIPSisZero(rho)) {
+         convergence_status = IterativeSolverSolutionStatus::BREAKDOWN;
+         break;
+      }
+
+      const double rho_old = rho;
+      /* re-use t for u_n: u_n = M2^{-1} t; t should have been set to rn earlier but we skipped this until now */
+      t.copyFrom(bcg_residual);
+      this->solveCompressed(t);
+
+      /* rho_n = r_n'u_n */
+      rho = bcg_residual.dotProductWith(t);
+      const double beta = rho / rho_old;
+
+      /* q_n = u_n + beta q_n-1 */
+      update.scale(beta);
+      update.add(1.0, t);
+   }
+
+   assert(convergence_status != IterativeSolverSolutionStatus::DID_NOT_RUN);
+
+   /* backtrack to best solution if it was not the last one */
+   if (residual_norm_best_solution < residual_norm_current_solution)
+      solution.copyFrom(best_solution);
+
+   if (PIPS_MPIgetRank() == 0) {
+      const double norm_final = std::min(residual_norm_best_solution, residual_norm_current_solution);
+      std::cout << "SQMR (it=" << n_sqmr_iter << ", residual norm=" << norm_final << ", relative residual norm=" << norm_final / rhs_norm << ") "
+                << convergence_status << "\n";
+   }
+}
+
 void LinearSystem::solveCompressedIterRefin(const std::function<void(Vector<double>& solution, Vector<double>& residual)>& computeResidual) {
    assert(this->rhs);
    assert(this->res);
@@ -908,7 +1098,7 @@ void LinearSystem::solveCompressedIterRefin(const std::function<void(Vector<doub
    do {
       current_iterative_refinement_step++;
 
-      /* solve A'x = b */
+      /* solve (A + reg)'x = b */
       this->solveCompressed(residual);
 
       /* x = x + dx */
