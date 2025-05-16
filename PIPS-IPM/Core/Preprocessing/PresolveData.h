@@ -375,13 +375,17 @@ private:
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
 
-   /** Computes the activity of a single row. */
+   /** Computes the activity of a single row. For linking rows, the partial activities get buffered and the caller needs to make sure that all
+    * processes call this method for the same linking row at some point and afterwards, synchronize their activities via
+    * 'allreduceAndApplyLinkingRowActivities'. */
    void compute_row_activity(const ROW_INDEX& row);
 
    /** For a given block, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
+   void add_row_activity_of_block(
+         const BLOCK_INDEX& block, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part, int& actmax_unbounded) const;
+   /** For a given matrix and column bounds, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
    void add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part,
-         int& actmax_unbounded, const DenseVector<double>& xlow, const DenseVector<double>& ixlow, const DenseVector<double>& xupp,
-         const DenseVector<double>& ixupp);
+         int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const;
 
    /** Append val, idx, nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of
     * appended row in block. */

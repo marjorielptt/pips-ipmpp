@@ -257,132 +257,6 @@ void PresolveData::recompute_activities(bool linking_only) {
    outdated_activities = false;
 }
 
-/** Computes the activity of a single row. */
-void PresolveData::compute_row_activity(const ROW_INDEX& row) {
-   const auto& matrix = getSystemMatrix(row.system_type());
-   double min_partact = 0.0;
-   double max_partact = 0.0;
-   int unbounded_min = 0;
-   int unbounded_max = 0;
-   int node = row.node();
-   int row_idx = row.index();
-
-   /* Linking row activity must be computed by all processes at once. */
-   assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row_idx));
-
-   /* Compute activity contribution of A_i and B_i block. */
-   if (node == -1) {
-      if (row.is_linking_row()) {
-         /* Get Bl0 with rank 0 only, then all Bl_i. */
-         if (PIPS_MPIgetRank() == 0) {
-            const auto& bl0_mat_storage = getSparseGenMatrixFromStochMat(matrix, -1, BlockType::BL_MAT)->getStorageDynamic();
-            const auto& xlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, -1);
-            const auto& xupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, -1);
-            const auto& ixlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, -1);
-            const auto& ixupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, -1);
-
-            add_row_activity_of_block(bl0_mat_storage, row_idx, min_partact, unbounded_min, max_partact, unbounded_max, xlow, ixlow, xupp, ixupp);
-         }
-
-         for (int node = 0; node < nChildren; ++node) {
-            if (!nodeIsDummy(node))
-               continue;
-
-            const auto& xlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, node);
-            const auto& xupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, node);
-            const auto& ixlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, node);
-            const auto& ixupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, node);
-
-            const auto& bli_mat_storage = getSparseGenMatrixFromStochMat(matrix, -1, BlockType::BL_MAT)->getStorageDynamic();
-
-            add_row_activity_of_block(bli_mat_storage, row_idx, min_partact, unbounded_min, max_partact, unbounded_max, xlow, ixlow, xupp, ixupp);
-         }
-
-         PIPS_MPIgetSumInPlace(min_partact);
-         PIPS_MPIgetSumInPlace(max_partact);
-         PIPS_MPIgetSumInPlace(unbounded_min);
-         PIPS_MPIgetSumInPlace(unbounded_max);
-      }
-      else {
-         /* A0/C0 (which is B_MAT internally ...). */
-         const auto& a0_mat_storage = getSparseGenMatrixFromStochMat(matrix, -1, BlockType::B_MAT)->getStorageDynamic();
-
-         const auto& xlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, -1);
-         const auto& xupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, -1);
-         const auto& ixlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, -1);
-         const auto& ixupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, -1);
-
-         add_row_activity_of_block(a0_mat_storage, row_idx, min_partact, unbounded_min, max_partact, unbounded_max, xlow, ixlow, xupp, ixupp);
-      }
-   }
-   else {
-      assert(!nodeIsDummy(node));
-
-      const auto& ai_mat_storage = getSparseGenMatrixFromStochMat(matrix, node, BlockType::A_MAT)->getStorageDynamic();
-      const auto& a_xlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, -1);
-      const auto& a_xupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, -1);
-      const auto& a_ixlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, -1);
-      const auto& a_ixupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, -1);
-
-      add_row_activity_of_block(ai_mat_storage, row_idx, min_partact, unbounded_min, max_partact, unbounded_max, a_xlow, a_ixlow, a_xupp, a_ixupp);
-
-      const auto& bi_mat_storage = getSparseGenMatrixFromStochMat(matrix, node, BlockType::B_MAT)->getStorageDynamic();
-      const auto& b_xlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, node);
-      const auto& b_xupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, node);
-      const auto& b_ixlow = getSimpleVecFromColStochVec(*presProb->primal_lower_bound_indicators, node);
-      const auto& b_ixupp = getSimpleVecFromColStochVec(*presProb->primal_upper_bound_indicators, node);
-
-      add_row_activity_of_block(bi_mat_storage, row_idx, min_partact, unbounded_min, max_partact, unbounded_max, b_xlow, b_ixlow, b_xupp, b_ixupp);
-   }
-
-   if (row.system_type() == SystemType::EQUALITY_SYSTEM) {
-      getSimpleVecFromRowStochVec(*actmax_eq_ubndd, row) = unbounded_max;
-      getSimpleVecFromRowStochVec(*actmin_eq_ubndd, row) = unbounded_min;
-
-      getSimpleVecFromRowStochVec(*actmax_eq_part, row) = max_partact;
-      getSimpleVecFromRowStochVec(*actmin_eq_part, row) = min_partact;
-   }
-   else {
-      getSimpleVecFromRowStochVec(*actmax_ineq_ubndd, row) = unbounded_max;
-      getSimpleVecFromRowStochVec(*actmin_ineq_ubndd, row) = unbounded_min;
-
-      getSimpleVecFromRowStochVec(*actmax_ineq_part, row) = max_partact;
-      getSimpleVecFromRowStochVec(*actmin_ineq_part, row) = min_partact;
-   }
-}
-
-void PresolveData::add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded,
-      double& actmax_part, int& actmax_unbounded, const DenseVector<double>& xlow, const DenseVector<double>& ixlow, const DenseVector<double>& xupp,
-      const DenseVector<double>& ixupp) {
-
-   for (int j = matrix.getRowPtr(row).start; j < matrix.getRowPtr(row).end; j++) {
-      const int col = matrix.getJcolM(j);
-      const double entry = matrix.getMat(j);
-      assert(!PIPSisZero(entry));
-
-      if (entry > 0.0) {
-         if (!PIPSisZero(ixlow[col]))
-            actmin_part += entry * xlow[col];
-         else
-            ++actmin_unbounded;
-         if (!PIPSisZero(ixupp[col]))
-            actmax_part += entry * xupp[col];
-         else
-            ++actmax_unbounded;
-      }
-      else {
-         if (!PIPSisZero(ixupp[col]))
-            actmin_part += entry * xupp[col];
-         else
-            ++actmin_unbounded;
-         if (!PIPSisZero(ixlow[col]))
-            actmax_part += entry * xlow[col];
-         else
-            ++actmax_unbounded;
-      }
-   }
-}
-
 /** Computes all partial activities and unbounded counters of given system. */
 void PresolveData::recompute_activities(SystemType system, bool linking_only) {
    auto& actmin_part = (system == SystemType::EQUALITY_SYSTEM) ? *actmin_eq_part : *actmin_ineq_part;
@@ -461,33 +335,116 @@ void PresolveData::add_activity_of_block(const BLOCK_INDEX& block, DistributedVe
    auto& actmax_unbounded_block = getSimpleVecFromRowStochVec(actmax_unbounded, block);
 
    for (int row = 0; row < matrix.n_rows(); ++row) {
-      const auto row_ptr = matrix.getRowPtr(row);
+      add_row_activity_of_block(
+            matrix, row, actmin_part_block[row], actmin_unbounded_block[row], actmax_part_block[row], actmax_unbounded_block[row], lb, ub);
+   }
+}
 
-      for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
-         const int col = matrix.getJcolM(inz);
-         const double entry = matrix.getMat(inz);
-         assert(!PIPSisZero(entry));
+/** Computes the activity of a single row. For linking rows, the partial activities get buffered and the caller needs to make sure that all
+ * processes call this method for the same linking row at some point and afterwards, synchronize their activities via
+ * 'allreduceAndApplyLinkingRowActivities'. */
+void PresolveData::compute_row_activity(const ROW_INDEX& row) {
+   const SystemType system = row.system_type();
+   double actmin = 0.0;
+   double actmax = 0.0;
+   int unbounded_min = 0;
+   int unbounded_max = 0;
 
-         if (entry > 0.0) {
-            if (lb[col] != INF_NEG)
-               actmin_part_block[row] += entry * lb[col];
-            else
-               ++actmin_unbounded_block[row];
-            if (ub[col] != INF_POS)
-               actmax_part_block[row] += entry * ub[col];
-            else
-               ++actmax_unbounded_block[row];
-         }
-         else {
-            if (ub[col] != INF_POS)
-               actmin_part_block[row] += entry * ub[col];
-            else
-               ++actmin_unbounded_block[row];
-            if (lb[col] != INF_NEG)
-               actmax_part_block[row] += entry * lb[col];
-            else
-               ++actmax_unbounded_block[row];
-         }
+   int row_idx = row.index();
+
+   if (row.is_linking_row()) {
+      /* Compute Bl0 on all processes and do not buffer it. Bli are local to the processes and get buffered. */
+      BLOCK_INDEX Bl0_block(system, BlockType::BL_MAT, -1);
+      add_row_activity_of_block(Bl0_block, row_idx, actmin, unbounded_min, actmax, unbounded_max);
+
+      double actmin_bli = 0.0;
+      double actmax_bli = 0.0;
+      int unbounded_min_bli = 0;
+      int unbounded_max_bli = 0;
+
+      /* Buffer the local linking row contributions. */
+      for (int node = 0; node < nChildren; ++node) {
+         BLOCK_INDEX Bli_block(system, BlockType::BL_MAT, node);
+
+         add_row_activity_of_block(Bli_block, row_idx, actmin_bli, unbounded_min_bli, actmax_bli, unbounded_max_bli);
+      }
+
+      outdated_activities = true;
+      auto& actmin_changes = presol_get_linkrow_minact_changes(row);
+      auto& actmax_changes = presol_get_linkrow_maxact_changes(row);
+      actmin_changes = actmin_bli;
+      actmax_changes = actmax_bli;
+
+      auto& actmin_unbounded_changes = presol_get_linkrow_minact_unbounded_changes(row);
+      auto& actmax_unbounded_changes = presol_get_linkrow_maxact_unbounded_changes(row);
+      actmin_unbounded_changes = unbounded_min_bli;
+      actmax_unbounded_changes = unbounded_max_bli;
+   }
+   else {
+      int node = row.node();
+
+      if (node != -1) {
+         BLOCK_INDEX Ai_block(system, BlockType::A_MAT, node);
+         add_row_activity_of_block(Ai_block, row_idx, actmin, unbounded_min, actmax, unbounded_max);
+      }
+
+      BLOCK_INDEX Bi_block(system, BlockType::B_MAT, node);
+      add_row_activity_of_block(Bi_block, row_idx, actmin, unbounded_min, actmax, unbounded_max);
+   }
+
+   auto& actmin_row = presol_get_row_minact(row);
+   auto& actmax_row = presol_get_row_maxact(row);
+   actmin_row = actmin;
+   actmax_row = actmax;
+
+   auto& unbounded_min_row = presol_get_row_minact_unbounded(row);
+   auto& unbounded_max_row = presol_get_row_maxact_unbounded(row);
+   unbounded_min_row = unbounded_min;
+   unbounded_max_row = unbounded_max;
+}
+
+/** For a given block, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
+void PresolveData::add_row_activity_of_block(
+      const BLOCK_INDEX& block, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part, int& actmax_unbounded) const {
+   if (nodeIsDummy(block.node()))
+      return;
+
+   const auto& matrix = getSparseGenMatrix(block)->getStorageDynamic();
+   const auto& lb = getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, block);
+   const auto& ub = getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, block);
+
+   add_row_activity_of_block(matrix, row, actmin_part, actmin_unbounded, actmax_part, actmax_unbounded, lb, ub);
+}
+
+/** For a given matrix and column bounds, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
+void PresolveData::add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded,
+      double& actmax_part, int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const {
+   const auto row_ptr = matrix.getRowPtr(row);
+
+   for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
+      const int col = matrix.getJcolM(inz);
+      const double entry = matrix.getMat(inz);
+      assert(!PIPSisZero(entry));
+
+      if (entry > 0.0) {
+         if (lb[col] != INF_NEG)
+            actmin_part += entry * lb[col];
+         else
+            ++actmin_unbounded;
+         if (ub[col] != INF_POS)
+            actmax_part += entry * ub[col];
+         else
+            ++actmax_unbounded;
+      }
+      else {
+         if (ub[col] != INF_POS)
+            actmin_part += entry * ub[col];
+         else
+            ++actmin_unbounded;
+         if (lb[col] != INF_NEG)
+            actmax_part += entry * lb[col];
+         else
+            ++actmax_unbounded;
       }
    }
 }
