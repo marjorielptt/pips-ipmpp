@@ -1806,7 +1806,9 @@ void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX&
       remove_row(row);
 
       /* remove col and mark it for the fix empty columns presolver */
-      ixlow = xlow = xupp = ixupp = 0;
+      ixlow = ixupp = 0.0;
+      xlow = INF_NEG;
+      xupp = INF_POS;
 
       assert(PIPSisZero(presol_get_column_objective(col)));
       assert(presol_get_column_nnz(col) == 0);
@@ -1892,7 +1894,8 @@ void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_I
 
       /* remove col and mark it for the fix empty columns presolver */
       presol_has_column_lb(col) = presol_has_column_ub(col) = 0.0;
-      presol_get_column_lb(col) = presol_get_column_ub(col) = 0.0;
+      presol_get_column_lb(col) = INF_NEG;
+      presol_get_column_ub(col) = INF_POS;
 
       assert(PIPSisZero(presol_get_column_objective(col)));
       assert(presol_get_column_nnz(col) == 0);

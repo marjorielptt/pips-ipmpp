@@ -8,7 +8,7 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_no_linking_vars/test_no_linking_vars 3 16.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_small_coef/test_small_coef 3 12.0
 # FAILS in presolve!
-# /PIPS-IPM/Test/Instances/GAMSsmall/test_redundant_row/test_redundant_row 3 7.0
+#/PIPS-IPM/Test/Instances/GAMSsmall/test_redundant_row/test_redundant_row 3 19.0
 ### Tests hierarchical approach
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_2blocks_2by2/test_hier_2blocks_2by2 4 10.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by2/test_hier_4blocks_2by2 5 14.0
@@ -31,10 +31,8 @@
 ### Tests singleton equality column
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_1/test_singleton_cols_eq_1 4 -12.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_2/test_singleton_cols_eq_2 4 -14.0
-# FAILS in presolve
-# /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_3/test_singleton_cols_eq_3 4 -14.0
-# FAILS in presolve
-# /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_4/test_singleton_cols_eq_4 4 8.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_3/test_singleton_cols_eq_3 4 -14.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_4/test_singleton_cols_eq_4 4 8.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_link_col_eq/test_singleton_link_col_eq 4 -12.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_col_eq_1/test_singleton_nonlink_col_eq_1 4 -12.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_col_eq_2/test_singleton_nonlink_col_eq_2 4 -12.0
@@ -43,12 +41,9 @@
 ### Tests singleton inequality column
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_1/test_singleton_ineq_cols_1 4 -62.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_2/test_singleton_ineq_cols_2 4 -52.0
-# FAILS in presolve
-# /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_3/test_singleton_ineq_cols_3 4 -52.0
-# FAILS in presolve
-# /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_4/test_singleton_ineq_cols_4 4 -32.0
-# FAILS in presolve
-# /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_5/test_singleton_ineq_cols_5 4 -34.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_3/test_singleton_ineq_cols_3 4 -52.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_4/test_singleton_ineq_cols_4 4 -32.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_5/test_singleton_ineq_cols_5 4 -34.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_link_col/test_singleton_ineq_link_col 4 -32.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_link_root_col/test_singleton_ineq_link_root_col 4 -32.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_nonlink_col/test_singleton_ineq_nonlink_col 4 -32.0
