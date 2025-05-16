@@ -476,10 +476,8 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
    const auto& matrixA = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().equality_jacobian));
    const auto& matrixC = dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian));
 
-   double lowerj = (*currxlowChild)[col_dataj.id];
-   double upperj = (*currxuppChild)[col_dataj.id];
-   double lowerk = (*currxlowChild)[col_datak.id];
-   double upperk = (*currxuppChild)[col_datak.id];
+   const auto [lowerj, upperj] = get_bounds(col_dataj.id);
+   const auto [lowerk, upperk] = get_bounds(col_datak.id);
 
    double cost_coeffj = col_dataj.cost_coeff;
    double cost_coeffk = col_datak.cost_coeff;
@@ -576,13 +574,13 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    assert(!presolve_data.was_removed(colk));
    assert(!PIPSisZero(factor));
 
-   const auto [xlowj, xuppj] = presolve_data.get_bounds(colj);
-   const auto [xlowk, xuppk] = presolve_data.get_bounds(colk);
+   const auto [lowerj, upperj] = presolve_data.get_bounds(colj);
+   const auto [lowerk, upperk] = presolve_data.get_bounds(colk);
    /* only handing the case where the objectives are parallel */
 #ifndef NDEBUG
-   const double costcoefj = presolve_data.get_column_objective(colj);
-   const double costcoefk = presolve_data.get_column_objective(colk);
-   assert(PIPSisZero(costcoefj - costcoefk * factor));
+   const double cost_coeffj = presolve_data.get_column_objective(colj);
+   const double cost_coeffk = presolve_data.get_column_objective(colk);
+   assert(PIPSisZero(cost_coeffj - cost_coeffk * factor));
 #endif
 
    /* TODO: need to determine whether it is required that 0.0 is within the bounds. We don't store the basis status,
@@ -592,21 +590,21 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    /* updating the bounds for the remaining column. The remaining column is a combination of the two parallel
     * columns
     */
-   double xlow_new = INF_NEG;
-   double xupp_new = INF_POS;
+   double lower_new = INF_NEG;
+   double upper_new = INF_POS;
    if (factor > 0) {
-      if (xlowj > INF_NEG && xlowk > INF_NEG)
-         xlow_new = xlowk + factor * xlowj;
+      if (lowerj > INF_NEG && lowerk > INF_NEG)
+         lower_new = lowerk + factor * lowerj;
 
-      if (xuppj < INF_POS && xuppk < INF_POS)
-         xupp_new = xuppk + factor * xuppj;
+      if (upperj < INF_POS && upperk < INF_POS)
+         upper_new = upperk + factor * upperj;
    }
    else {
-      if (xuppj < INF_POS && xlowk > INF_NEG)
-         xlow_new = xlowk + factor * xuppj;
+      if (upperj < INF_POS && lowerk > INF_NEG)
+         lower_new = lowerk + factor * upperj;
 
-      if (xlowj > INF_NEG && xuppk < INF_POS)
-         xupp_new = xuppk + factor * xlowj;
+      if (lowerj > INF_NEG && upperk < INF_POS)
+         upper_new = upperk + factor * lowerj;
    }
 
    bool updated;
@@ -614,18 +612,18 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    bool is_infeasible = false;
 
    /* updating the lower bound */
-   presolve_data.update_bound(colk, xlow_new, BoundChangeType::LOWER, false, updated, loc_infeasible);
+   presolve_data.update_bound(colk, lower_new, BoundChangeType::LOWER, false, updated, loc_infeasible);
    is_infeasible = loc_infeasible;
 
    /* updating the upper bound */
-   presolve_data.update_bound(colk, xupp_new, BoundChangeType::UPPER, false, updated, loc_infeasible);
+   presolve_data.update_bound(colk, upper_new, BoundChangeType::UPPER, false, updated, loc_infeasible);
    is_infeasible = is_infeasible || loc_infeasible;
    assert(!is_infeasible);
 
 #ifndef NDEBUG
    // TODO : assert that columns are actually parallel...
 #endif
-   presolve_data.getPostsolver().notifyParallelColumn(colj, colk, xlowj, xuppj, xlowk, xuppk, xlow_new, xupp_new, factor);
+   presolve_data.getPostsolver().notifyParallelColumn(colj, colk, lowerj, upperj, lowerk, upperk, lower_new, upper_new, factor);
    assert(presolve_data.was_removed(colj));
 
    if (presolve_data.isTrackedColumn(colj))
