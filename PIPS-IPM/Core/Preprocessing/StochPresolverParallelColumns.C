@@ -476,8 +476,8 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(
    const auto& matrixA = presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM);
    const auto& matrixC = presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM);
 
-   const auto [lowerj, upperj] = get_bounds(col_dataj.id);
-   const auto [lowerk, upperk] = get_bounds(col_datak.id);
+   const auto [lowerj, upperj] = presolve_data.get_bounds(colj);
+   const auto [lowerk, upperk] = presolve_data.get_bounds(colk);
 
    double cost_coeffj = col_dataj.cost_coeff;
    double cost_coeffk = col_datak.cost_coeff;
