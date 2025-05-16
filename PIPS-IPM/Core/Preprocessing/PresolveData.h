@@ -21,10 +21,10 @@
 enum class BoundChangeType { UPPER = 0, LOWER = 1 };
 
 class PresolveData {
+public:
+   StochPostsolver* const postsolver;
 private:
    DistributedProblem* presProb;
-
-   StochPostsolver* const postsolver;
 
    const double limit_max_bound_accepted;
 
@@ -157,6 +157,21 @@ public :
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
     */
    [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
+
+   /** Returns the lhs vector for the given row block. */
+   [[nodiscard]] const DenseVector<double>& get_left_hand_sides(const BLOCK_INDEX& block) const;
+
+   /** Returns the rhs vector for the given row block. */
+   [[nodiscard]] const DenseVector<double>& get_right_hand_sides(const BLOCK_INDEX& block) const;
+
+   /** Returns the lower bounds vector for the given column block.  */
+   [[nodiscard]] const DenseVector<double>& get_lower_bounds(const BLOCK_INDEX& block) const;
+
+   /** Returns the upper bounds vector for the given column block.  */
+   [[nodiscard]] const DenseVector<double>& get_upper_bounds(const BLOCK_INDEX& block) const;
+
+   /** Returns the objective vector for the given column block.  */
+   [[nodiscard]] const DenseVector<double>& get_objective(const BLOCK_INDEX& block) const;
 
    [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
 
@@ -369,13 +384,14 @@ private:
 
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
 
+public:
    /// methods for querying the problem in order to get certain structures etc.
    [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
    /** Return the SparseMatrix defined by the given block index. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
    /** Return the SparseMatrix defined by the intersection of row and col. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
-
+private:
    /** Return whether a bound change is infeasible. */
    void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
 
