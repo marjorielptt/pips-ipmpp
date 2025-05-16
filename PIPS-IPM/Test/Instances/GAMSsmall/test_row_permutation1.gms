@@ -6,6 +6,8 @@ parameter g(j) obj coefficients / j1 1, j2 1, j3 1, j4 1, j5 1, j6 1, j7 1, j8 1
           bA(i) right hand side  / i1 1, i2 1, i3 -2, i4 0, i5 1, i6 -2, i7 0, i8 0, i9 1, i10 -2, i11 0, i12 -2, i13 -10, i14 -1 /
           cupp(i) c right hand side   / i1 1, i2 -1, i3 100, i4 100, i5 100, i6 100, i7 100, i8 100, i9 100, i10 1, i11 0, i12 0, i13 100, i14 100 /
 
+* Move linking and local rows to B/D0: A:i8, A:i12, and A:i14 (linking row) to B0 and C:i6 and C:i13 (linking row) to D0
+
 Table A(i,j)
     j1    j2    j3     j4    j5    j6    j7    j8    j9   j10   j11   j12
 i1   3     2    -1
