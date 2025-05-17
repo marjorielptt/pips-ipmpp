@@ -349,7 +349,7 @@ namespace pipsipmpp_options {
       bool_options["PRESOLVE_COLUMN_FIXATION"] = true;
       bool_options["PRESOLVE_SINGLETON_ROWS"] = true;
       bool_options["PRESOLVE_SINGLETON_COLUMNS"] = true;
-      bool_options["PRESOLVE_DUAL_FIX"] = true;
+      bool_options["PRESOLVE_DUAL_TIGHTENING"] = true;
 
       /// BOUND STRENGTHENING
       /** limit for rounds of bound strengthening per call of presolver */

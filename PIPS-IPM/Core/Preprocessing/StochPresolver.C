@@ -19,7 +19,7 @@
 
 #include "StochPresolverBoundStrengthening.h"
 #include "StochPresolverColumnFixation.h"
-#include "StochPresolverDualFixing.h"
+#include "StochPresolverDualTightening.h"
 #include "StochPresolverModelCleanup.h"
 #include "StochPresolverSingletonColumns.h"
 #include "StochPresolverSingletonRows.h"
@@ -50,8 +50,8 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_BOUND_STRENGTHENING"))
       presolvers.emplace_back(std::make_unique<StochPresolverBoundStrengthening>(presolve_data, sorigprob));
 
-   if( pipsipmpp_options::get_bool_parameter("PRESOLVE_DUAL_FIX") )
-      presolvers.emplace_back( std::make_unique<StochPresolverDualFixing>( presolve_data, original_problem ) );
+   if( pipsipmpp_options::get_bool_parameter("PRESOLVE_DUAL_TIGHTENING"))
+      presolvers.emplace_back( std::make_unique<StochPresolverDualTightening>( presolve_data, original_problem ) );
 }
 
 Problem* StochPresolver::presolve() {

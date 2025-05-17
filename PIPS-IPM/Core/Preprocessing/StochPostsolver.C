@@ -500,9 +500,9 @@ StochPostsolver::notifyFixedEmptyColumn(const COL_INDEX& col, double value, doub
 void StochPostsolver::notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, bool is_upper_bound,
       const DistributedMatrix& ineq_mat, const ROW_INDEX implying_row) {
    assert(!col.is_empty());
-   assert_if_then_else(is_upper_bound, bound_old<bound_new, bound_old> bound_new);
+   assert_if_then_else(is_upper_bound, bound_new < bound_old, bound_old < bound_new);
    assert_if_then(!implying_row.is_empty(), implying_row.is_inequality());
-   /* We require that linking rows can only be used to tighten linking columns as this is done by al processes at once. Using a linking row to dual
+   /* We require that linking rows can only be used to tighten linking columns as this is done by all processes at once. Using a linking row to dual
     * tighten a linking column is possible, but we would then need to store and use the linking row in postsolve which is too much effort. */
    assert_if_then(implying_row.is_linking_row(), col.is_linking_col());
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
@@ -2220,7 +2220,6 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
    auto [is_upper_bound, index_stored_row] = get_int_values<2>(reduction_idx);
 
    assert(!col.is_empty());
-   assert(!was_removed(col));
 
    /* Update the column slacks of the tightened column. A linking column should have been tightened by all processes at once. */
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
