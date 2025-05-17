@@ -38,6 +38,7 @@ public:
    bool applyPresolving() override;
 
 private:
+   const double tol_tiny_dual_bound_change = 1e-8;
    int fixed_columns{};
    int tightened_columns{};
 

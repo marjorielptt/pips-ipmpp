@@ -446,17 +446,25 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
                "Duals fixing found unbounded variable! Unbounded or Infeasible!", "StochPresolverDualTightening.C", "applyDualTighteningNonRoot");
       }
 
-      /* The column has no objective and locks in either direction. */
+      /* The column has no objective or locks in either direction. */
       if (dual_lower_bound[column] == INF_POS && dual_upper_bound[column] == INF_NEG)
          continue;
 
-      // TODO: the column has no locks in one direction and zero objective. We can remove it an all rows it appears in and in postsolve, simply set it
-      // to satisfy all rows it is involved in.
+      /* TODO: the column has no locks in one direction and zero objective. We can remove it an all rows it appears in and in postsolve, simply set it
+       * to satisfy all rows it is involved in. */
       if (dual_lower_bound[column] == INF_POS || dual_upper_bound[column] == INF_NEG)
          continue;
 
+      /* Do not tighten because of tiny bound changes. */
+      bool tighten_lower = PIPSisLT(lb[column], dual_lower_bound[column], tol_tiny_dual_bound_change);
+      bool tighten_upper = PIPSisLT(dual_upper_bound[column], ub[column], tol_tiny_dual_bound_change);
+
+      /* The column has zero objective coefficient and in either direction we can tighten its bounds. Only tighten the lb side for now. */
+      if (tighten_lower && tighten_upper && PIPSisZero(obj_coef))
+         tighten_upper = false;
+
       /* Lower bound was tightened. */
-      if (dual_lower_bound[column] > lb[column]) {
+      if (tighten_lower) {
          const COL_INDEX col(node, column);
          const ROW_INDEX& row = dual_lower_bound_row[column];
          const bool is_fixing = dual_lower_bound[column] == ub[column];
@@ -494,7 +502,7 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
       }
 
       /* Upper bound was tightened. */
-      if (dual_upper_bound[column] < ub[column]) {
+      if (tighten_upper) {
          const COL_INDEX col(node, column);
          const ROW_INDEX& row = dual_upper_bound_row[column];
          const bool is_fixing = dual_upper_bound[column] == lb[column];
