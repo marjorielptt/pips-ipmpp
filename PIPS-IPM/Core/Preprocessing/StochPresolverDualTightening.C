@@ -446,6 +446,15 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
                "Duals fixing found unbounded variable! Unbounded or Infeasible!", "StochPresolverDualTightening.C", "applyDualTighteningNonRoot");
       }
 
+      /* The column has no objective and locks in either direction. */
+      if (dual_lower_bound[column] == INF_POS && dual_upper_bound[column] == INF_NEG)
+         continue;
+
+      // TODO: the column has no locks in one direction and zero objective. We can remove it an all rows it appears in and in postsolve, simply set it
+      // to satisfy all rows it is involved in.
+      if (dual_lower_bound[column] == INF_POS || dual_upper_bound[column] == INF_NEG)
+         continue;
+
       /* Lower bound was tightened. */
       if (dual_lower_bound[column] > lb[column]) {
          const COL_INDEX col(node, column);
@@ -455,11 +464,6 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
          /* Do not use linking rows to tighten non-linking columns. This can potentially not be postsolved properly. */
          if (row.is_linking_row() && !col.is_linking_col())
             continue;
-
-         if (is_fixing)
-            ++n_fixed;
-         else
-            ++n_tightened;
 
          /* If this is a linking column, then each process should be tightening the columns with the same row and at the same time. */
          assert_if_then(node == -1, PIPS_MPIisValueEqual(row.index()));
@@ -476,9 +480,11 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
                   presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
             presolve_data.fix_column(col, dual_lower_bound[column], is_infeasible);
+            ++n_fixed;
          }
          else {
             presolve_data.update_bound(col, dual_lower_bound[column], BoundChangeType::LOWER, false, _, is_infeasible);
+            ++n_tightened;
          }
          assert(!is_infeasible);
 
@@ -497,11 +503,6 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
          if (row.is_linking_row() && !col.is_linking_col())
             continue;
 
-         if (is_fixing)
-            ++n_fixed;
-         else
-            ++n_tightened;
-
          /* If this is a linking column, then each process should be tightening the columns with the same row and at the same time. */
          assert_if_then(node == -1, PIPS_MPIisValueEqual(row.index()));
          /* Notify the postsolver. If this is a dual fixing, simply push the bounds and the objective coefficient, row will be empty. For dual bound
@@ -516,9 +517,11 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
                   presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
             presolve_data.fix_column(col, dual_upper_bound[column], is_infeasible);
+            ++n_fixed;
          }
          else {
             presolve_data.update_bound(col, dual_upper_bound[column], BoundChangeType::UPPER, false, _, is_infeasible);
+            ++n_tightened;
          }
          assert(!is_infeasible);
       }
