@@ -2160,12 +2160,23 @@ void StochPostsolver::shift_dual_from_column_to_row(
    const double coeff = row_storage.getRowCoefficientAtColumn(stored_row, col);
    assert(!PIPSisZero(coeff));
 
+   /* gamma, phi */
    auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
-   auto& dual_bound = upper ? dual_upper : dual_lower;
 
-   /* set z/y of corresponding row such that c_i * delta_z // a_i * delta_y = +- dual_bound */
-   const double change_dual_row = upper ? (dual_bound / coeff) : (-dual_bound / coeff);
-   assert(PIPSisEQ(-coeff * change_dual_row, upper ? -dual_bound : dual_bound));
+   /* In the reduced costs we have
+    *   -c_i * z // -a_i * y -gamma + phi = 0
+    * and need
+    *   -c_i * (z + delta_z) = 0
+    * <=>
+    *   -c_i z + -c_i delta_z = 0
+    * <=>
+    *   gamma - phi = c_i delta_z
+    */
+   double dual_bound_redcost = upper ? dual_upper : -dual_lower;
+
+   /* set z/y of corresponding row such that c_i * delta_z // a_i * delta_y = -dual_bound_redcost */
+   const double change_dual_row = -dual_bound_redcost / coeff;
+   assert(PIPSisEQ(coeff * change_dual_row, -dual_bound_redcost));
 
    /* add -dz/dy * row to gamma/phi */
    /* store linking variable changes and allreduce them later except when using a row from D/B0 or D/Bl0 */
