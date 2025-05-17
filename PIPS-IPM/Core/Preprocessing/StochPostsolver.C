@@ -2228,11 +2228,11 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
    auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
 
    if (is_upper_bound) {
-      assert(PIPSisLTFeas(primal, bound_old));
+      assert(PIPSisLEFeas(primal, bound_old));
       slack_upper.get() = (bound_old == INF_POS) ? 0.0 : bound_old - primal;
    }
    else {
-      assert(PIPSisLTFeas(bound_old, primal));
+      assert(PIPSisLEFeas(bound_old, primal));
       slack_lower.get() = (bound_old == INF_NEG) ? 0.0 : primal - bound_old;
    }
 
