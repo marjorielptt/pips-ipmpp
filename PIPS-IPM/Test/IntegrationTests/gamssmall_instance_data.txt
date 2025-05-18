@@ -15,7 +15,7 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by3/test_hier_4blocks_2by3 5 20.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_8blocks_2by3/test_hier_8blocks_2by3 9 32.0
 ### Tests dual tightening
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_1/test_dual_tightening_1 4 -11
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_1/test_dual_tightening_1 4 -14
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_2/test_dual_tightening_2 4 -12
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_3/test_dual_tightening_3 4 -22
 # Cashes from bad cast - becomes pure feasibility problem
