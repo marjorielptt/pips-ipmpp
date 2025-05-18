@@ -14,9 +14,15 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by2/test_hier_4blocks_2by2 5 14.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by3/test_hier_4blocks_2by3 5 20.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_8blocks_2by3/test_hier_8blocks_2by3 9 32.0
-### Tests dual fixing
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_fixing_1/test_dual_fixing_1 4 -12
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_fixing_2/test_dual_fixing_2 4 -12
+### Tests dual tightening
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_1/test_dual_tightening_1 4 -11
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_2/test_dual_tightening_2 4 -12
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_3/test_dual_tightening_3 4 -22
+# Cashes from bad cast - becomes pure feasibility problem
+#/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_4/test_dual_tightening_4 4 -12
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_5/test_dual_tightening_5 4 -8.5
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_6/test_dual_tightening_6 4 -8.5
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_7/test_dual_tightening_7 4 -17
 ### Tests nearly parallel rows
 /PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_ineq_all_with_singletons/test_nearly_parallel_eq_ineq_all_with_singletons 4 17.9
 /PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_ineq/test_nearly_parallel_eq_ineq 4 -21.6

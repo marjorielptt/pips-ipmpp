@@ -6,6 +6,8 @@ parameter g(j) obj coefficients / j1 1, j2 1, j3 1, j4 1, j5 1, j6 1, j7 1, j8 1
           bA(i) right hand side  / i1 0, i2 1, i3 -2, i4 0, i5 -2, i6 0, i7 1, i8 -3, i9 -2, i10 1, i11 1, i12 -4, i13 -4, i14 -2 /
           cupp(i) c right hand side   / i1 0, i2 100, i3 100, i4 100, i5 100, i6 100, i7 100, i8 1000, i9 100, i10 100, i11 100, i12 100, i13 100, i14 100, i15 100, i16 100, i17 100 /
 
+* j1 should be dual fixed to is lower bound -2
+
 Table A(i,j)
     j1    j2    j3     j4    j5    j6    j7    j8    j9   j10   j11   j12   j13
 i1        -1   0.5    -1
@@ -23,7 +25,7 @@ i12              1     1                                         -1   0.5    -1
 i13                           1     1     1     1     1
 i14        1     1                  1                             1
 ;
-*    0     1    -2    -2      1    -2    -2     1    -2    -2     1    -2    -2
+*   -2     1    -2    -2      1    -2    -2     1    -2    -2     1    -2    -2
 * expected values for x full determined by Ax=b
 
 Table C(i,j)
@@ -47,7 +49,7 @@ i16  1     1     1                  1                       1
 i17 10     1                        1                 1
 ;
 
-Variables          x(j) / j1.lo 0, j2.lo -5 /
+Variables          x(j) / j1.lo -2, j2.lo -5 /
 Variable           z      objective variable
 Equations          e(i)   equality equations
                    le(i)  less than inequality equations
@@ -107,7 +109,7 @@ $ifthen %METHOD%==PIPS
 
 
 *For creation of gdx files:
-$ echo jacobian test_dual_fixing_1.gdx > convertd.opt
+$ echo jacobian test_dual_tightening_1.gdx > convertd.opt
   option lp=convertd;
   m.optfile = 1;
   solve m use lp min z;
