@@ -573,7 +573,10 @@ void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(int row, const
 
    is_infeasible = false;
 
-   for (int iNz = matrix.getRowPtr(row).start; iNz < matrix.getRowPtr(row).end; ++iNz) {
+   const auto row_ptr = matrix.getRowPtr(row);
+
+   /* Iterate row from the back to not mess with the entries. */
+   for (int iNz = row_ptr.end - 1; iNz >= row_ptr.start; --iNz) {
       const COL_INDEX col = block.col_from_block(matrix.getJcolM(iNz));
 
       double coef = matrix.getMat(iNz);
