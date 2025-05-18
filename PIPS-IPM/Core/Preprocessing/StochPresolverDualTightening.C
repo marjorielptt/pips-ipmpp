@@ -17,6 +17,7 @@ bool StochPresolverDualTightening::applyPresolving() {
     * Currently, we are requiring that the associated row is non-linking, or all processes do this lifting at once. So, no row duals can become
     * outdated. Linking column duals might become changed, however, if a local row was used to derive a dual bound tightening. */
    presolve_data.postsolver->putLinkingVarsSyncEvent();
+   presolve_data.postsolver->putLinkingRowIneqSyncEvent();
 
    auto [n_tightened_root, n_fixed_root] = apply_dual_tightening_node(-1);
    if (my_rank == 0) {
@@ -36,8 +37,8 @@ bool StochPresolverDualTightening::applyPresolving() {
    fixed_columns += n_fixed_total;
    tightened_columns += n_tightened_total;
 
-   if (my_rank == 0) {
-      PIPSdebugMessage("Dual tightening fixed %d and tighened %d columns\n", n_fixed_total, n_tightened_total);
+   if (my_rank == 0 && verbosity >= 1) {
+      printf("DuTight: fixed %d and tighened %d columns\n", n_fixed_total, n_tightened_total);
    }
 
    presolve_data.allreduceAndApplyLinkingRowActivities();
@@ -476,21 +477,25 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
          /* If this is a linking column, then each process should be tightening the columns with the same row and at the same time. */
          assert_if_then(node == -1, PIPS_MPIisValueEqual(row.index()));
 
-         /* Notify the postsolver. If this is a dual fixing, simply push the bounds and the objective coefficient, row will be empty. For dual bound
-          * tightenings, we also need to store the row that implied the bound. */
-         assert_if_then(is_fixing, row.is_empty());
-         presolve_data.postsolver->notify_dual_tightened_column(
-               col, lb[column], dual_lower_bound[column], false, presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
-
          bool _, is_infeasible;
          if (is_fixing) {
-            presolve_data.postsolver->notify_fixed_column(col, dual_lower_bound[column], ub[column], dual_lower_bound[column], obj_coef,
+            assert(row.is_empty());
+            PIPSdebugMessage("Dual fixing %s [%g, %g] to its upper bound\n", to_string(col).c_str(), lb[column], ub[column]);
+
+            /* A dual fixing will automatically have zero bound dual in the tightened direction. No special postsolve needed. */
+            presolve_data.postsolver->notify_fixed_column(col, lb[column], ub[column], ub[column], obj_coef,
                   presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
-            presolve_data.fix_column(col, dual_lower_bound[column], is_infeasible);
+            presolve_data.fix_column(col, ub[column], is_infeasible);
             ++n_fixed;
          }
          else {
+            PIPSdebugMessage(
+                  "Dual tightening %s [%g, %g] lower bound to %g\n", to_string(col).c_str(), lb[column], ub[column], dual_lower_bound[column]);
+
+            presolve_data.postsolver->notify_dual_tightened_column(
+                  col, lb[column], dual_lower_bound[column], false, presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
+
             presolve_data.update_bound(col, dual_lower_bound[column], BoundChangeType::LOWER, false, _, is_infeasible);
             ++n_tightened;
          }
@@ -513,21 +518,26 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
 
          /* If this is a linking column, then each process should be tightening the columns with the same row and at the same time. */
          assert_if_then(node == -1, PIPS_MPIisValueEqual(row.index()));
-         /* Notify the postsolver. If this is a dual fixing, simply push the bounds and the objective coefficient, row will be empty. For dual bound
-          * tightenings, we also need to store the row that implied the bound. */
-         assert_if_then(is_fixing, row.is_empty());
-         presolve_data.postsolver->notify_dual_tightened_column(
-               col, ub[column], dual_upper_bound[column], true, presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
 
          bool _, is_infeasible;
          if (is_fixing) {
-            presolve_data.postsolver->notify_fixed_column(col, lb[column], dual_upper_bound[column], dual_upper_bound[column], obj_coef,
+            assert(row.is_empty());
+            PIPSdebugMessage("Dual fixing %s [%g, %g] to its lower bound\n", to_string(col).c_str(), lb[column], ub[column]);
+
+            /* A dual fixing will automatically have zero bound dual in the tightened direction. No special postsolve needed. */
+            presolve_data.postsolver->notify_fixed_column(col, lb[column], ub[column], lb[column], obj_coef,
                   presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
-            presolve_data.fix_column(col, dual_upper_bound[column], is_infeasible);
+            presolve_data.fix_column(col, lb[column], is_infeasible);
             ++n_fixed;
          }
          else {
+            PIPSdebugMessage(
+                  "Dual tightening %s [%g, %g] upper bound to %g\n", to_string(col).c_str(), lb[column], ub[column], dual_upper_bound[column]);
+
+            presolve_data.postsolver->notify_dual_tightened_column(
+                  col, ub[column], dual_upper_bound[column], true, presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
+
             presolve_data.update_bound(col, dual_upper_bound[column], BoundChangeType::UPPER, false, _, is_infeasible);
             ++n_tightened;
          }

@@ -2148,12 +2148,13 @@ void StochPostsolver::shift_dual_from_column_to_row(
    assert(!col.is_empty());
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
    assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
-   assert_if_then(!row.is_empty(), index_stored_row >= 0);
    const bool at_root_node = row.is_empty() ? false : row.node() == -1 && col.is_linking_col();
 
    /* If the row is not on this process, then do nothing. The dual will be compensated by another process and comunicated later. */
    if (row.is_empty() || nodeIsDummy(row.node()))
       return;
+
+   assert(index_stored_row >= 0);
 
    /* Here, either each process knows the same row, or, the row is local to this process. */
    const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
@@ -2253,9 +2254,11 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
    auto& bound_dual = is_upper_bound ? dual_upper : dual_lower;
    assert_if_then(implying_row.is_empty(), PIPSisZero(bound_dual));
 
+   /* We stored -1 as the index of a non-local implying row. */
    if (!PIPSisZero(bound_dual))
       shift_dual_from_column_to_row(original_vars, col, implying_row, index_stored_row, is_upper_bound);
 
+   assert(complementarySlackVariablesMet(original_vars, col, postsolve_tol));
    return true;
 }
 
