@@ -46,16 +46,25 @@ static inline double relativeDiff(double val1, double val2) {
 
 template <typename T>
 std::string to_string(const T& value) {
-    std::ostringstream oss;
-    oss << value;
-    return oss.str();
+   std::ostringstream oss;
+   oss << value;
+   return oss.str();
+}
+
+inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   if (mpiComm == MPI_COMM_NULL)
+      return 0;
+   int myrank;
+   MPI_Comm_rank(mpiComm, &myrank);
+   return myrank;
 }
 
 #ifdef PIPS_DEBUG
 #define PIPSdebugMessage(...)                                                                                                                        \
    do {                                                                                                                                              \
-      printf("[%s:%d] debug: ", __FILE__, __LINE__);                                                                                                 \
+      printf("[%s:%d] rank %d debug: ", __FILE__, __LINE__, PIPS_MPIgetRank());                                                                      \
       printf(__VA_ARGS__);                                                                                                                           \
+      printf("\n");                                                                                                                           \
       fflush(stdout);                                                                                                                                \
    } while (0)
 #else
@@ -333,134 +342,125 @@ inline std::vector<int> PIPSallgathervInt(const std::vector<int>& vecLocal, MPI_
    return vecGathered;
 }
 
-template<typename T>
+template <typename T>
 struct get_mpi_datatype_t {
    static inline MPI_Datatype get();
 };
 
 // specialization for particular types:
-template<>
+template <>
 inline MPI_Datatype get_mpi_datatype_t<int>::get() {
    return MPI_INT;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_datatype_t<long>::get() {
    return MPI_LONG;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_datatype_t<long long>::get() {
    return MPI_LONG_LONG;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_datatype_t<double>::get() {
    return MPI_DOUBLE;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_datatype_t<char>::get() {
    return MPI_CHAR;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_datatype_t<bool>::get() {
    return MPI_CXX_BOOL;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_datatype_t<unsigned int>::get() {
    return MPI_UNSIGNED;
 };
 
 /* long unsigned int == unsigned long */
-template<>
+template <>
 inline MPI_Datatype get_mpi_datatype_t<long unsigned int>::get() {
    return MPI_UNSIGNED_LONG;
 };
 
-template<typename T>
+template <typename T>
 inline MPI_Datatype get_mpi_datatype(const T&) {
    return get_mpi_datatype_t<T>::get();
 };
 
-template<typename T>
+template <typename T>
 inline MPI_Datatype get_mpi_datatype(T*) {
    return get_mpi_datatype_t<T>::get();
 };
 
-template<typename T>
+template <typename T>
 inline MPI_Datatype get_mpi_datatype(const T* const) {
    return get_mpi_datatype_t<T>::get();
 };
 
-template<typename T>
+template <typename T>
 struct get_mpi_locdatatype_t {
    static inline MPI_Datatype get();
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_locdatatype_t<float>::get() {
    return MPI_FLOAT_INT;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_locdatatype_t<double>::get() {
    return MPI_DOUBLE_INT;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_locdatatype_t<long>::get() {
    return MPI_LONG_INT;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_locdatatype_t<int>::get() {
    return MPI_2INT;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_locdatatype_t<short>::get() {
    return MPI_SHORT_INT;
 };
 
-template<>
+template <>
 inline MPI_Datatype get_mpi_locdatatype_t<long double>::get() {
    return MPI_LONG_DOUBLE_INT;
 };
 
-template<typename T>
+template <typename T>
 inline MPI_Datatype get_mpi_locdatatype(const T&) {
    return get_mpi_locdatatype_t<T>::get();
 };
 
-template<typename T>
+template <typename T>
 inline MPI_Datatype get_mpi_locdatatype(const T* const) {
    return get_mpi_locdatatype_t<T>::get();
 };
 
-template<typename T>
+template <typename T>
 inline MPI_Datatype get_mpi_locdatatype(T*) {
    return get_mpi_locdatatype_t<T>::get();
 };
 
-
-inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   if (mpiComm == MPI_COMM_NULL)
-      return 0;
-   int myrank;
-   MPI_Comm_rank(mpiComm, &myrank);
-   return myrank;
-}
-
-template<typename T>
-inline std::vector<std::pair<T, int> > PIPS_MPIminlocArray(const T* localmin, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+template <typename T>
+inline std::vector<std::pair<T, int>> PIPS_MPIminlocArray(const T* localmin, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    if (length <= 0)
-      return std::vector<std::pair<T, int> >();
+      return std::vector<std::pair<T, int>>();
 
    const int my_rank = PIPS_MPIgetRank(mpiComm);
-   std::vector<std::pair<T, int> > pairs(length);
+   std::vector<std::pair<T, int>> pairs(length);
 
    for (unsigned int i = 0; i < pairs.size(); ++i) {
       pairs[i].first = localmin[i];

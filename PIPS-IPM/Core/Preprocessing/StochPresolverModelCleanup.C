@@ -178,6 +178,11 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
 
          /* rhs <= min{a'x} && max{a'x} <= rhs */
          if (PIPSisLEFeas(rhs, actmin_part) && PIPSisLEFeas(actmax_part, rhs)) {
+#ifdef PIPS_DEBUG
+            PIPSdebugMessage("Removing redundant equality row %s; min/max activity %g/%g; min/max unbounded %d/%d\n", to_string(row).c_str(),
+                  actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
+            presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
             presolve_data.removeRedundantRow(row);
          }
       }
@@ -198,12 +203,28 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
          bool rhs_is_redundant = !has_rhs || (has_max_activity && PIPSisLEFeas(actmax_part, rhs));
 
          if (lhs_is_redundant && rhs_is_redundant) {
+#ifdef PIPS_DEBUG
+            PIPSdebugMessage("Removing redundant inequality row %s; min/max activity %g/%g; min/max unbounded %d/%d", to_string(row).c_str(),
+                  actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
+            presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
             presolve_data.removeRedundantRow(row);
          }
          else if (has_rhs && rhs_is_redundant) {
+#ifdef PIPS_DEBUG
+            PIPSdebugMessage("Removing redundant rhs of inequality row %s; min/max activity %g/%g; min/max unbounded %d/%d", to_string(row).c_str(),
+                  actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
+            presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
             presolve_data.removeRedundantSide(row, true);
          }
+
          else if (has_lhs && lhs_is_redundant) {
+#ifdef PIPS_DEBUG
+            PIPSdebugMessage("Removing redundant lhs of inequality row %s; min/max activity %g/%g; min/max unbounded %d/%d", to_string(row).c_str(),
+                  actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
+            presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
             presolve_data.removeRedundantSide(row, false);
          }
       }
@@ -294,6 +315,10 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
          presolve_data.postsolver->notify_fixed_column(col, lb, ub, fixing, obj, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
                presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
+#ifdef PIPS_DEBUG
+         PIPSdebugMessage("Fixing column %s [%g, %g] to %g", to_string(col).c_str(), lb, ub, fixing);
+#endif
+
          presolve_data.fix_column(col, fixing, is_fixing_infeasible);
          assert(!is_fixing_infeasible);
       }
@@ -330,6 +355,10 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
          auto obj = presolve_data.get_objective(col);
          presolve_data.postsolver->notify_fixed_column(col, lb, ub, fixing, obj, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
                presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+
+#ifdef PIPS_DEBUG
+         PIPSdebugMessage("Fixing column %s [%g, %g] to %g", to_string(col).c_str(), lb, ub, fixing);
+#endif
 
          presolve_data.fix_column(col, fixing, is_fixing_infeasible);
          assert(!is_fixing_infeasible);
@@ -458,6 +487,14 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
    const auto [lower_bound_forcing, upper_bound_forcing] = is_row_forcing(row);
    assert(lower_bound_forcing || upper_bound_forcing);
 
+#ifdef PIPS_DEBUG
+   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
+
+   PIPSdebugMessage("Removing forcing row %s; min/max activity %g/%g; min/max unbounded %d/%d", to_string(row).c_str(), actmin_part, actmax_part,
+         actmin_unbounded, actmax_unbounded);
+   presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
+
    /* Iterate the row and fix all columns in forcing direction. Then, remove the (now redundant) row. Notify the postsolver of the forcing row
     * removal. We need to first notify the postsolver of the forcing row as this needs to be postsolved after reintroducing the fixed columns. */
    const auto [lhs, rhs] = presolve_data.get_bounds(row);
@@ -564,6 +601,10 @@ void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(int row, const
       const double objective = presolve_data.get_objective(col);
       presolve_data.postsolver->notify_fixed_column(col, lb, ub, fix_val, objective, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
             presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+
+#ifdef PIPS_DEBUG
+      PIPSdebugMessage("Fixing column %s [%g, %g] to %g", to_string(col).c_str(), lb, ub, fix_val);
+#endif
 
       /* Fix and remove the column. */
       presolve_data.fix_column(col, fix_val, is_infeasible);
