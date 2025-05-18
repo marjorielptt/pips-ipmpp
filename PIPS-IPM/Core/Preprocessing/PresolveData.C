@@ -221,6 +221,30 @@ DistributedProblem* PresolveData::finalize() {
    return presProb;
 }
 
+/** Returns the row non-zeros associated with a given block */
+const DenseVector<int>& PresolveData::get_nnz(const BLOCK_INDEX& block) {
+   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
+      return getSimpleVecFromRowStochVec(*nnzs_row_A, block);
+   else
+      return getSimpleVecFromRowStochVec(*nnzs_row_C, block);
+}
+
+/** Returns the lhs vector associated with a given block. */
+const DenseVector<double>& PresolveData::get_lhs(const BLOCK_INDEX& block) {
+   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
+      return getSimpleVecFromRowStochVec(*presProb->equality_rhs, block);
+   else
+      return getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, block);
+}
+
+/** Returns the rhs vector associated with a given block. */
+const DenseVector<double>& PresolveData::get_rhs(const BLOCK_INDEX& block) {
+   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
+      return getSimpleVecFromRowStochVec(*presProb->equality_rhs, block);
+   else
+      return getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, block);
+}
+
 int PresolveData::get_nnz(const ROW_INDEX& row) const {
    return presol_get_row_nnz(row) + presol_get_row_nnz_changes(row);
 }

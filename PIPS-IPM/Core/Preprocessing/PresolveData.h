@@ -190,6 +190,15 @@ public:
    [[nodiscard]] DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
    [[nodiscard]] DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
 
+   /** Returns the row non-zeros associated with a given block. */
+   [[nodiscard]] const DenseVector<int>& get_nnz(const BLOCK_INDEX& block);
+
+   /** Returns the lhs vector associated with a given block. */
+   [[nodiscard]] const DenseVector<double>& get_lhs(const BLOCK_INDEX& block);
+
+   /** Returns the rhs vector associated with a given block. */
+   [[nodiscard]] const DenseVector<double>& get_rhs(const BLOCK_INDEX& block);
+
    [[nodiscard]] int get_nnz(const ROW_INDEX& row) const;
    [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
 
