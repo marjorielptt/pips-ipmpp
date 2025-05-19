@@ -204,7 +204,7 @@ public:
    /** Given a non-linking row, append it to the system and node specified. Returns index of the newly appended row.
     *
     * Can only append rows to B_0 (node == -1) or [A_i B_i] (node != -1). If appending to the equality system, lhs needs to be equal to rhs.
-    * For either operation, val_b/idx_b/nnz_b are appended to B_i. When appending to [A_i B_i], val_a/idx_a/nnz_a are appended to A_i.
+    * For either operation, val_b,idx_b, and nnz_b are appended to B_i. When appending to [A_i B_i], val_a, idx_a, and nnz_a are appended to A_i.
     *
     * It is always required that val_b/idx_b != nullptr, nnz_b > 0.
     */
@@ -387,7 +387,7 @@ private:
    void add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part,
          int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const;
 
-   /** Append val, idx, nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of
+   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of
     * appended row in block. */
    int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
 

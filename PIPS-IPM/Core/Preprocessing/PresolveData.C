@@ -2207,7 +2207,7 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
 /** Given a non-linking row, append it to the system and node specified. Returns index of the newly appended row.
  *
  * Can only append rows to B_0 (node == -1) or [A_i B_i] (node != -1). If appending to the equality system, lhs needs to be equal to rhs.
- * For either operation, val_b/idx_b/nnz_b are appended to B_i. When appending to [A_i B_i], val_a/idx_a/nnz_a are appended to A_i.
+ * For either operation, val_b, idx_b, and nnz_b are appended to B_i. When appending to [A_i B_i], val_a, idx_a, and nnz_a are appended to A_i.
  *
  * It is always required that val_b/idx_b != nullptr, nnz_b > 0.
  */
@@ -2256,7 +2256,7 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
    return new_row;
 }
 
-/** Append val, idx, nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of appended
+/** Append val, idx, and nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of appended
  * row in block. */
 int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
    assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
