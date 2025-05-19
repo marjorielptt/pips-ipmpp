@@ -30,6 +30,14 @@ bool PresolveData::iTrackRow() const {
    return track_row && (!nodeIsDummy(tracked_row.node()) && (my_rank == 0 || tracked_row.is_linking_row() || tracked_row.node() != -1));
 }
 
+bool PresolveData::isTrackedColumn(const COL_INDEX col) const {
+   return track_col && (tracked_col == col);
+}
+
+bool PresolveData::isTrackedRow(const ROW_INDEX row) const {
+   return track_row && (tracked_row == row);
+}
+
 PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver) : postsolver(postsolver),
       limit_max_bound_accepted(pipsipmpp_options::get_double_parameter("PRESOLVE_MAX_BOUND_ACCEPTED")),
       array_outdated_indicators(new bool[length_array_outdated_indicators]), outdated_lhsrhs(array_outdated_indicators[0]),
@@ -2464,7 +2472,7 @@ void PresolveData::updateRowActivities(
 
    if (track_col && tracked_col == col) {
       std::cout << "TRACKING_COLUMN: " << col << " gets it's activities updated\n";
-      std::cout << "\t " << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound changed from " << old_bound << " to " << new_bound
+      std::cout << "\t " << type << " bound changed from " << old_bound << " to " << new_bound
                 << "\n";
    }
 
@@ -2622,7 +2630,7 @@ bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
 
             auto [minact_new, maxact_new, min_unbounded_new, max_unbounded_new] = getRowActivities(tracked_row);
 
-            std::cout << "TRACKING_ROW: " << col << " changed " << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound from " << old_bound
+            std::cout << "TRACKING_ROW: " << col << " changed " << type << " bound from " << old_bound
                       << " to " << new_bound << "; activities changed to [min,max]=[" << minact_new << "," << maxact_new << "] with unbounded counters ["
                       << min_unbounded_new << "," << max_unbounded_new << "]\n";
          }
@@ -2658,6 +2666,11 @@ std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_IN
    }
 
    return {min_act, max_act, min_ubndd, max_ubndd};
+}
+
+/** returns the objective coefficient for the given column */
+double PresolveData::get_column_objective(const COL_INDEX& col) const {
+   return presol_get_column_objective(col);
 }
 
 /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
@@ -2812,7 +2825,7 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
  *
  * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
  */
-void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible)
+void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing)
 {
    assert(!col.is_empty());
    assert(was_removed(col));
@@ -2823,7 +2836,8 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: " << col << " is being fixed to " << value << "\n";
 
-   checkBoundsInfeasible(col, value, value, is_infeasible);
+   if (!force_fixing)
+      checkBoundsInfeasible(col, value, value, is_infeasible);
 
    if (is_infeasible)
       return;
@@ -2921,6 +2935,23 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
    getSparseGenMatrix(block)->removeCol(col.index());
 }
 
+/** removes a column from the problem
+ *
+ *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
+ *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
+ *  problem.
+ */
+void PresolveData::remove_column(const COL_INDEX& col) {
+   assert(!col.is_empty());
+   assert(was_removed(col));
+
+   if (track_col && tracked_col == col)
+      std::cout << "TRACKING_COLUMN: removing " << col << " from the problem.\n";
+
+   bool is_infeasible;
+   fix_column(col, 0.0, is_infeasible, true);
+}
+
 /** Update the bound of a column.
  *
  * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.
@@ -2943,7 +2974,7 @@ void PresolveData::update_bound(
       return;
 
    if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: updating " << col << " column " << (type == BoundChangeType::LOWER ? "lower" : "upper") << " bound from "
+      std::cout << "TRACKING_COLUMN: updating " << col << " column " << type << " bound from "
                 << old_bound << " to " << new_bound << "\n";
 
    checkBoundInfeasible(col, new_bound, type, is_infeasible);

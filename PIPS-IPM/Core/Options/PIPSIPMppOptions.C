@@ -346,6 +346,7 @@ namespace pipsipmpp_options {
       /** turn respective presolvers on/off */
       bool_options["PRESOLVE_BOUND_STRENGTHENING"] = true;
       bool_options["PRESOLVE_PARALLEL_ROWS"] = true;
+      bool_options["PRESOLVE_PARALLEL_COLUMNS"] = true;
       bool_options["PRESOLVE_COLUMN_FIXATION"] = true;
       bool_options["PRESOLVE_SINGLETON_ROWS"] = true;
       bool_options["PRESOLVE_SINGLETON_COLUMNS"] = true;

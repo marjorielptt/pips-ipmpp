@@ -20,6 +20,11 @@
 
 enum class BoundChangeType { UPPER = 0, LOWER = 1 };
 
+inline std::ostream& operator<<(std::ostream& out, const BoundChangeType type) {
+   out << (type == BoundChangeType::UPPER ? "upper" : "lower");
+   return out;
+}
+
 class PresolveData {
 private:
    DistributedProblem* presProb;
@@ -138,12 +143,16 @@ public :
    ~PresolveData();
 
    [[nodiscard]] const DistributedProblem& getPresProb() const { return *presProb; };
+   [[nodiscard]] StochPostsolver& getPostsolver() const { return *postsolver; };
 
    [[nodiscard]] double getObjOffset() const { return presProb->objective_constant; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
    /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
    [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row) const;
+
+   /** returns the objective coefficient for the given column */
+   [[nodiscard]] double get_column_objective(const COL_INDEX& col) const;
 
    /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
     * @note adds the current bound_chgs buffers to the returned bounds.
@@ -247,6 +256,10 @@ public :
    [[nodiscard]] bool hasLinking(SystemType system_type) const;
 
    bool varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const ROW_INDEX& row);
+
+   [[nodiscard]] bool isTrackedColumn(const COL_INDEX col) const;
+   [[nodiscard]] bool isTrackedRow(const ROW_INDEX row) const;
+
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
@@ -263,7 +276,15 @@ public:
     *
     * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible);
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false);
+
+   /** removes a column from the problem
+    *
+    *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
+    *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
+    *  problem.
+    */
+   void remove_column(const COL_INDEX& col);
 
    /** Update the bound of a column.
     *
@@ -359,6 +380,15 @@ private:
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
 
+public:
+   /// methods for querying the problem in order to get certain structures etc.
+   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
+   /** Return the SparseMatrix defined by the given block index. */
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
+   /** Return the SparseMatrix defined by the intersection of row and col. */
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
+
+private:
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
 
@@ -368,13 +398,6 @@ private:
    void increaseNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
 
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
-
-   /// methods for querying the problem in order to get certain structures etc.
-   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
-   /** Return the SparseMatrix defined by the given block index. */
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
-   /** Return the SparseMatrix defined by the intersection of row and col. */
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Return whether a bound change is infeasible. */
    void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
