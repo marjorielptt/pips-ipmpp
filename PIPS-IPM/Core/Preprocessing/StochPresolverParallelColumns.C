@@ -60,9 +60,7 @@ bool StochPresolverParallelColumns::applyPresolving() {
    /* TODO: review whether the linking vars sync event is needed. This might be needed when the presolve routine is
     * extended to handle linking variables.
     */
-#if 0
    presolve_data.getPostsolver().putLinkingVarsSyncEvent();
-#endif
 
    /* first hash support of all columns then per hashbucket hash coeffs to find (nearly) parallel columns */
    int n_removed_run = 0;
