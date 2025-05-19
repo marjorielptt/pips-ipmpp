@@ -19,6 +19,8 @@ typedef struct
   int64_t     nnzD;              /**< number of nonzeros in recourse matrix fD */
   int64_t     nnzBL;             /**< number of nonzeros in fBL */
   int64_t     nnzDL;             /**< number of nonzeros in fDL */
+/* Scalars */
+  double      objconstant;       /**< objective constant */
 /* Vectors */
   double*     c;                 /**< objective coefficients c_i, length : blockID==0? n0:ni */
   double*     b;                 /**< right hand side of A_i, length: mA */

@@ -115,8 +115,7 @@ private:
    const ROW_INDEX tracked_row;
    const COL_INDEX tracked_col;
 
-   // objective offset created by presolving
-   double objOffset{0.0};
+   // objective offset changes created by presolving
    double obj_offset_chgs{0.0};
    std::unique_ptr<DenseVector<double>> objective_vec_chgs{};
 
@@ -146,7 +145,7 @@ public :
    [[nodiscard]] const DistributedProblem& getPresProb() const { return *presProb; };
    [[nodiscard]] StochPostsolver& getPostsolver() const { return *postsolver; };
 
-   [[nodiscard]] double getObjOffset() const { return objOffset; };
+   [[nodiscard]] double getObjOffset() const { return presProb->objective_constant; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
    /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */

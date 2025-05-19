@@ -6,7 +6,7 @@
 #include <iomanip>
 #include <cmath>
 
-Problem::Problem(std::shared_ptr<Vector<double>> g_in, std::shared_ptr<SymmetricMatrix> Q_in,
+Problem::Problem(std::shared_ptr<Vector<double>> g_in, std::shared_ptr<SymmetricMatrix> Q_in, double objective_constant_in,
       std::shared_ptr<Vector<double>> xlow_in,
    std::shared_ptr<Vector<double>> ixlow_in, std::shared_ptr<Vector<double>> xupp_in,
    std::shared_ptr<Vector<double>> ixupp_in,
@@ -16,7 +16,8 @@ Problem::Problem(std::shared_ptr<Vector<double>> g_in, std::shared_ptr<Symmetric
    hessian(std::move(Q_in)),
    equality_jacobian{std::move(A_in)},
    inequality_jacobian{std::move(C_in)},
-   objective_gradient{std::move(g_in)}, equality_rhs{std::move(bA_in)}, primal_upper_bounds{std::move(xupp_in)}, primal_upper_bound_indicators{std::move(ixupp_in)},
+   objective_gradient{std::move(g_in)}, objective_constant(objective_constant_in),
+   equality_rhs{std::move(bA_in)}, primal_upper_bounds{std::move(xupp_in)}, primal_upper_bound_indicators{std::move(ixupp_in)},
    primal_lower_bounds{std::move(xlow_in)},
    primal_lower_bound_indicators{std::move(ixlow_in)}, inequality_upper_bounds{std::move(cupp_in)}, inequality_upper_bound_indicators{std::move(icupp_in)}, inequality_lower_bounds{std::move(clow_in)},
    inequality_lower_bound_indicators{std::move(iclow_in)},
@@ -92,6 +93,10 @@ void Problem::print() {
    objective_gradient->write_to_stream(std::cout);
    std::cout << "end c\n";
 
+   std::cout << "begin objconst\n";
+   std::cout << objective_constant << "\n";
+   std::cout << "end objconst\n";
+
    std::cout << "begin xlow\n";
    primal_lower_bounds->write_to_stream(std::cout);
    std::cout << "end xlow\n";
@@ -145,10 +150,11 @@ void Problem::datainput(MpsReader* reader, int& iErr) {
       // TODO ?
    }
 
-   /* If objective sense is "MAX", flip the C and Q matrices */
+   /* If objective sense is "MAX", flip the objective function */
    if (!strncmp(reader->objectiveSense, "MAX", 3)) {
       this->flip_objective_gradient();
       this->flip_hessian();
+      this->objective_constant = -this->objective_constant;
    }
 }
 
@@ -165,7 +171,7 @@ double Problem::evaluate_objective(const Variables& variables) const {
    DenseVector<double> gradient(nx);
    this->get_objective_gradient(gradient);
    this->hessian_multiplication(1., gradient, 0.5, *variables.primals);
-   return gradient.dotProductWith(*variables.primals);
+   return gradient.dotProductWith(*variables.primals) + this->objective_constant;
 }
 
 void Problem::flip_hessian() {

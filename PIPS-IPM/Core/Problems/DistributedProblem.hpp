@@ -24,12 +24,13 @@ protected:
 public:
    /** constructor that sets up pointers to the data objects that are passed as arguments */
    DistributedProblem(const DistributedTree* stochNode, std::shared_ptr<Vector<double>> c,
-      std::shared_ptr<SymmetricMatrix> Q, std::shared_ptr<Vector<double>> xlow,
+      std::shared_ptr<SymmetricMatrix> Q, double objective_constant, std::shared_ptr<Vector<double>> xlow,
       std::shared_ptr<Vector<double>> ixlow, std::shared_ptr<Vector<double>> xupp,
       std::shared_ptr<Vector<double>> ixupp, std::shared_ptr<GeneralMatrix> A, std::shared_ptr<Vector<double>> bA,
       std::shared_ptr<GeneralMatrix> C, std::shared_ptr<Vector<double>> clow, std::shared_ptr<Vector<double>> iclow,
       std::shared_ptr<Vector<double>> cupp,
-      std::shared_ptr<Vector<double>> icupp, bool add_children = true, bool is_hierarchy_root = false,
+      std::shared_ptr<Vector<double>> icupp,
+      bool add_children = true, bool is_hierarchy_root = false,
       bool is_hierarchy_inner_root = false,
       bool is_hierarchy_inner_leaf = false);
 
