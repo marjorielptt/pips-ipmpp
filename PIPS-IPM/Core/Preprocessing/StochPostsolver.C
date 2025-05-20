@@ -2222,7 +2222,9 @@ void StochPostsolver::shift_dual_from_column_to_row(
  *
  * If the tightening row is empty, the column got fixed to its bound. Simply update the column slack. The bound dual should already be zero.
  *
- * If the tightening row is non-empty, this is a strict dual tightening and the column might have non-zero dual for the to-be-lifted bound dual. In this case, we know that the tightening row is tight and can become basic. So, we column bound dual to the row's dual and adjust the respective column bound duals of all columns in the row. */
+ * If the tightening row is non-empty, this is a strict dual tightening and the column might have non-zero dual for the to-be-lifted bound dual. In
+ * this case, we know that the tightening row is tight and can become basic. So, we column bound dual to the row's dual and adjust the respective
+ * column bound duals of all columns in the row. */
 bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == DUAL_TIGHTENED_COLUMN);
 
