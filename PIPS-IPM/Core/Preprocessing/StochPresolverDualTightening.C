@@ -493,8 +493,8 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
             PIPSdebugMessage(
                   "Dual tightening %s [%g, %g] lower bound to %g\n", to_string(col).c_str(), lb[column], ub[column], dual_lower_bound[column]);
 
-            presolve_data.postsolver->notify_dual_tightened_column(
-                  col, lb[column], dual_lower_bound[column], false, presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
+            presolve_data.postsolver->notify_dual_tightened_column(col, lb[column], dual_lower_bound[column], BoundChangeType::LOWER,
+                  presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
 
             presolve_data.update_bound(col, dual_lower_bound[column], BoundChangeType::LOWER, false, _, is_infeasible);
             ++n_tightened;
@@ -535,8 +535,8 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
             PIPSdebugMessage(
                   "Dual tightening %s [%g, %g] upper bound to %g\n", to_string(col).c_str(), lb[column], ub[column], dual_upper_bound[column]);
 
-            presolve_data.postsolver->notify_dual_tightened_column(
-                  col, ub[column], dual_upper_bound[column], true, presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
+            presolve_data.postsolver->notify_dual_tightened_column(col, ub[column], dual_upper_bound[column], BoundChangeType::UPPER,
+                  presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
 
             presolve_data.update_bound(col, dual_upper_bound[column], BoundChangeType::UPPER, false, _, is_infeasible);
             ++n_tightened;

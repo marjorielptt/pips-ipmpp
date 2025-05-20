@@ -523,10 +523,10 @@ StochPostsolver::notifyFixedEmptyColumn(const COL_INDEX& col, double value, doub
 
 /** A dual bound tightened column is either tighened to its bound (a dual fixing), or the a bound is implied by implying_row. If the column has a
  * non-zero dual in postsolve, implying_row needs to become active instead. */
-void StochPostsolver::notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, bool is_upper_bound,
+void StochPostsolver::notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, BoundChangeType type,
       const DistributedMatrix& ineq_mat, const ROW_INDEX implying_row) {
    assert(!col.is_empty());
-   assert_if_then_else(is_upper_bound, bound_new < bound_old, bound_old < bound_new);
+   assert_if_then_else(type == BoundChangeType::UPPER, bound_new < bound_old, bound_old < bound_new);
    assert_if_then(!implying_row.is_empty(), implying_row.is_inequality());
    /* We require that linking rows can only be used to tighten linking columns as this is done by all processes at once. Using a linking row to dual
     * tighten a linking column is possible, but we would then need to store and use the linking row in postsolve which is too much effort. */
@@ -541,7 +541,7 @@ void StochPostsolver::notify_dual_tightened_column(const COL_INDEX& col, double 
    float_values.push_back(bound_old);
    float_values.push_back(bound_new);
 
-   int_values.push_back(is_upper_bound);
+   int_values.push_back(static_cast<int>(type));
 
    /* If the implying row is not empty and does reside (at least partially for linking rows) on this process, store it. */
    if (!implying_row.is_empty() && !nodeIsDummy(implying_row.node())) {
@@ -2570,7 +2570,7 @@ StochPostsolver::postsolveParallelRowsBoundsTightened(DistributedVariables& orig
  * TODO: we could also allow empty columns with linking rows if we are shifting the dual of a local variable to a linking row.
  */
 void StochPostsolver::shift_dual_from_column_to_row(
-      DistributedVariables& original_vars, const COL_INDEX& col, const ROW_INDEX& row, int index_stored_row, bool upper) {
+      DistributedVariables& original_vars, const COL_INDEX& col, const ROW_INDEX& row, int index_stored_row, BoundChangeType type) {
    assert(!col.is_empty());
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
    assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
@@ -2599,7 +2599,7 @@ void StochPostsolver::shift_dual_from_column_to_row(
     * <=>
     *   gamma - phi = c_i delta_z
     */
-   double dual_bound_redcost = upper ? dual_upper : -dual_lower;
+   double dual_bound_redcost = type == BoundChangeType::UPPER ? dual_upper : -dual_lower;
 
    /* set z/y of corresponding row such that c_i * delta_z // a_i * delta_y = -dual_bound_redcost */
    const double change_dual_row = -dual_bound_redcost / coeff;
@@ -2657,7 +2657,10 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
    auto [bound_old, bound_new] = get_double_values<2>(reduction_idx);
    auto [col] = get_col_index_values<1>(reduction_idx);
    auto [implying_row] = get_row_index_values<1>(reduction_idx);
-   auto [is_upper_bound, index_stored_row] = get_int_values<2>(reduction_idx);
+   auto [bound_change_type_int, index_stored_row] = get_int_values<2>(reduction_idx);
+
+   assert(bound_change_type_int == 0 || bound_change_type_int == 1);
+   BoundChangeType bound_change_type(static_cast<BoundChangeType>(bound_change_type_int));
 
    assert(!col.is_empty());
 
@@ -2667,7 +2670,7 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
    auto primal = get_primal(original_vars, col);
    auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
 
-   if (is_upper_bound) {
+   if (bound_change_type == BoundChangeType::UPPER) {
       assert(PIPSisLEFeas(primal, bound_old));
       slack_upper.get() = (bound_old == INF_POS) ? 0.0 : bound_old - primal;
    }
@@ -2679,12 +2682,12 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
    auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
 
    /* For a dual fixing, the bound dual should be zero. */
-   auto& bound_dual = is_upper_bound ? dual_upper : dual_lower;
+   auto& bound_dual = (bound_change_type == BoundChangeType::UPPER) ? dual_upper : dual_lower;
    assert_if_then(implying_row.is_empty(), PIPSisZero(bound_dual));
 
    /* We stored -1 as the index of a non-local implying row. */
    if (!PIPSisZero(bound_dual))
-      shift_dual_from_column_to_row(original_vars, col, implying_row, index_stored_row, is_upper_bound);
+      shift_dual_from_column_to_row(original_vars, col, implying_row, index_stored_row, bound_change_type);
 
    assert(complementarySlackVariablesMet(original_vars, col, postsolve_tol));
    return true;

@@ -8,6 +8,7 @@
 #ifndef PIPS_IPM_CORE_QPPREPROCESS_PRESOLVEDATA_H_
 #define PIPS_IPM_CORE_QPPREPROCESS_PRESOLVEDATA_H_
 
+#include "BoundChangeType.h"
 #include "DistributedProblem.hpp"
 #include "StochPostsolver.h"
 #include "SparseStorageDynamic.h"
@@ -17,13 +18,6 @@
 #include <limits>
 #include <queue>
 #include <memory>
-
-enum class BoundChangeType { UPPER = 0, LOWER = 1 };
-
-inline std::ostream& operator<<(std::ostream& out, const BoundChangeType type) {
-   out << (type == BoundChangeType::UPPER ? "upper" : "lower");
-   return out;
-}
 
 class PresolveData {
 public:

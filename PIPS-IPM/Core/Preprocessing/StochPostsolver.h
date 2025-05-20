@@ -11,6 +11,7 @@
 #include <vector>
 #include <memory>
 
+#include "BoundChangeType.h"
 #include "DistributedMatrixIndex.hpp"
 #include "Postsolver.hpp"
 #include "DistributedVector.h"
@@ -70,8 +71,8 @@ public:
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
    void notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj, const double xuppj, const double xlowk,
          const double xuppk, const double new_xlowk, const double new_xuppk, const double factor);
-   void notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, bool is_upper_bound, const DistributedMatrix& ineq_mat,
-         const ROW_INDEX implying_row);
+   void notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, BoundChangeType type,
+         const DistributedMatrix& ineq_mat, const ROW_INDEX implying_row);
 
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
@@ -248,7 +249,7 @@ private:
     * TODO: we could also allow empty columns with linking rows if we are shifting the dual of a local variable to a linking row.
     */
    void shift_dual_from_column_to_row(
-         DistributedVariables& original_vars, const COL_INDEX& col, const ROW_INDEX& row, int index_stored_row, bool upper);
+         DistributedVariables& original_vars, const COL_INDEX& col, const ROW_INDEX& row, int index_stored_row, BoundChangeType type);
 
    /** add an inequality to the problem
     * set duals for row bounds to zero */
