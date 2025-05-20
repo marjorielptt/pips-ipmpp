@@ -21,8 +21,9 @@
 #include "StochPresolverColumnFixation.h"
 #include "StochPresolverSingletonRows.h"
 #include "StochPresolverSingletonColumns.h"
-#include "StochPresolverParallelRows.h"
 #include "StochPresolverParallelColumns.h"
+#include "StochPresolverParallelRows.h"
+#include "StochPresolverPermutation.h"
 
 StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Postsolver* postsolver = nullptr) : Presolver(prob, postsolver),
       my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)), limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
@@ -51,6 +52,9 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_BOUND_STRENGTHENING"))
       presolvers.emplace_back(std::make_unique<StochPresolverBoundStrengthening>(presolve_data, sorigprob));
+
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PERMUTATION"))
+      presolvers.emplace_back(std::make_unique<StochPresolverPermutation>(presolve_data, sorigprob));
 }
 
 Problem* StochPresolver::presolve() {

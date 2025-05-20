@@ -65,6 +65,7 @@ public:
 
    [[nodiscard]] ROWPTRS getRowPtr(int i) const;
    [[nodiscard]] const int* getJcolM() const { return jcolM; };
+   [[nodiscard]] int get_row_nnz(int i) const;
 
    [[nodiscard]] int getJcolM(int i) const;
    [[nodiscard]] const double* getMat() const { return M; };
@@ -106,9 +107,18 @@ public:
    void clear_matrix();
    void append_matrix_rows(const SparseStorageDynamic& other);
    void append_empty_columns(int n_columns);
-   void append_empty_rows(int n_rows);
    void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
-   void appendRow(const SparseStorageDynamic& storage, int row);
+
+   /** Append a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the index
+    * of the appended row. */
+   int append_row(const double* val, const int* idx, int nnz);
+
+   /** Append row from storage to this matrix. */
+   int append_row(const SparseStorageDynamic& storage, int row);
+
+   /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
+    * index of the appended column. */
+   int append_col(const double* val, const int* idx, int nnz);
 
    double rowTimesVec(const double* vec, int length, int row) const;
    void axpyWithRowAt(double alpha, double* y, int length, int row) const;

@@ -26,10 +26,11 @@ inline std::ostream& operator<<(std::ostream& out, const BoundChangeType type) {
 }
 
 class PresolveData {
+public:
+   StochPostsolver* const postsolver;
+
 private:
    DistributedProblem* presProb;
-
-   StochPostsolver* const postsolver;
 
    const double limit_max_bound_accepted;
 
@@ -137,8 +138,7 @@ private:
    std::vector<int> store_linking_row_boundTightening_A;
    std::vector<int> store_linking_row_boundTightening_C;
 
-public :
-
+public:
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
 
@@ -207,6 +207,21 @@ public :
 
    [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
    [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
+
+   /// Interface methods for modifying the problem. No postsolve called.
+
+   /** Given a non-linking row, append it to the system and node specified. Returns index of the newly appended row.
+    *
+    * Can only append rows to B_0 (node == -1) or [A_i B_i] (node != -1). If appending to the equality system, lhs needs to be equal to rhs.
+    * For either operation, val_b,idx_b, and nnz_b are appended to B_i. When appending to [A_i B_i], val_a, idx_a, and nnz_a are appended to A_i.
+    *
+    * It is always required that val_b/idx_b != nullptr, nnz_b > 0.
+    */
+   ROW_INDEX append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a, const int* idx_a,
+         int nnz_a, double lhs, double rhs);
+
+   /** Remove a row from the problem. No postsolve called. */
+   void removeRow(const ROW_INDEX& row);
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
@@ -380,6 +395,22 @@ private:
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
 
+   /** Computes the activity of a single row. For linking rows, the partial activities get buffered and the caller needs to make sure that all
+    * processes call this method for the same linking row at some point and afterwards, synchronize their activities via
+    * 'allreduceAndApplyLinkingRowActivities'. */
+   void compute_row_activity(const ROW_INDEX& row);
+
+   /** For a given block, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
+   void add_row_activity_of_block(
+         const BLOCK_INDEX& block, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part, int& actmax_unbounded) const;
+   /** For a given matrix and column bounds, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
+   void add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part,
+         int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const;
+
+   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of
+    * appended row in block. */
+   int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
+
 public:
    /// methods for querying the problem in order to get certain structures etc.
    [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
@@ -425,7 +456,6 @@ private:
 public:
    void writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX& row) const;
    void printRowColStats() const;
-   [[nodiscard]] int countEmptyRowsBDmat() const;
 
 private:
    void writeMatrixRowToStreamDense(std::ostream& out, const SparseMatrix& mat, int node, int row, const DenseVector<double>& ixupp,

@@ -35,12 +35,12 @@ void CGSolver::solve(Vector<double>& rhs_) {
       tmpVec6.resize(n);
    }
 
-   DenseVector<double> x(tmpVec1.data(), n);      //iterate
-   DenseVector<double> r(tmpVec2.data(), n);      //residual
-   DenseVector<double> xmin(tmpVec3.data(), n);   //minimal residual iterate
-   DenseVector<double> y(tmpVec4.data(), n);      //work vectors
-   DenseVector<double> z(tmpVec5.data(), n);      //work vectors
-   DenseVector<double> p(tmpVec6.data(), n);
+   DenseVector<double> x(tmpVec1.data(), n, true);    //iterate
+   DenseVector<double> r(tmpVec2.data(), n, true);    //residual
+   DenseVector<double> xmin(tmpVec3.data(), n, true); //minimal residual iterate
+   DenseVector<double> y(tmpVec4.data(), n, true);    //work vectors
+   DenseVector<double> z(tmpVec5.data(), n, true);    //work vectors
+   DenseVector<double> p(tmpVec6.data(), n, true);
    //if(firstSolve)
    //  //initial guess is 0, the previous found solution otherwise
    x.setToZero();

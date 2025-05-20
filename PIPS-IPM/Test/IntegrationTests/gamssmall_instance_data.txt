@@ -28,6 +28,9 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq_ineq_2/test_parallel_rows_eq_ineq_2 4 -12.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq/test_parallel_rows_eq 4 -12.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_ineq/test_parallel_rows_ineq 4 -12.0
+### Tests permutation presolver
+/PIPS-IPM/Test/Instances/GAMSsmall/test_row_permutation1/test_row_permutation1 4 -12.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_row_permutation2/test_row_permutation2 4 -12.0
 ### Tests singleton equality column
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_1/test_singleton_cols_eq_1 4 -12.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_2/test_singleton_cols_eq_2 4 -14.0

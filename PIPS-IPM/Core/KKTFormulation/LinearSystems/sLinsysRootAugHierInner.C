@@ -161,10 +161,10 @@ void sLinsysRootAugHierInner::addBorderTimesRhsToB0(DistributedVector<double>& r
 
       auto& zi = dynamic_cast<DenseVector<double>&>(*rhs.first);
 
-      DenseVector<double> zi1(&zi[0], nFb);
-      DenseVector<double> zi2(&zi[nFb], nGb);
+      DenseVector<double> zi1(&zi[0], nFb, true);
+      DenseVector<double> zi2(&zi[nFb], nGb, true);
 
-      DenseVector<double> b1(&b0[0], mFb);
+      DenseVector<double> b1(&b0[0], mFb, true);
 
       F_border.mult(1.0, b1, -1.0, zi1);
       G_border.mult(1.0, b1, -1.0, zi2);
@@ -202,10 +202,10 @@ void sLinsysRootAugHierInner::addBorderX0ToRhs(DistributedVector<double>& rhs, c
 
       auto& rhs0 = dynamic_cast<DenseVector<double>&>(*rhs.first);
 
-      DenseVector<double> rhs01(&rhs0[0], mFb);
-      DenseVector<double> rhs02(&rhs0[mFb], mGb);
+      DenseVector<double> rhs01(&rhs0[0], mFb, true);
+      DenseVector<double> rhs02(&rhs0[mFb], mGb, true);
 
-      DenseVector<double> x1((double*) &x0[0], nFb);
+      DenseVector<double> x1((double*) &x0[0], nFb, true);
 
       F_border.mult(1.0, rhs01, -1.0, x1);
       G_border.mult(1.0, rhs02, -1.0, x1);

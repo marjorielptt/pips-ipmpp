@@ -79,7 +79,8 @@ public:
    void componentMult(const Vector<T>& v) override;
    void componentDiv(const Vector<T>& v) override;
    [[nodiscard]] bool componentEqual(const Vector<T>& v, T tol) const override;
-   [[nodiscard]] bool componentNotEqual(const T val, T const tol) const override;
+   /** Return whether for any of the vectors elements std::isnan() == true. */
+   [[nodiscard]] bool is_nan() const override;
 
    void setNotIndicatedEntriesToVal(const T val, const Vector<T>& ind) override;
 
@@ -162,6 +163,13 @@ public:
    [[nodiscard]] std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a,
       const Vector<T>& b, const Vector<T>& select_ab, bool use_ab, const Vector<T>& c, const Vector<T>& d, const Vector<T>& select_cd, bool use_cd, bool find_min) const override;
 
+   /** Append n_to_add times value to the back of the vector specifid by (node, linking). */
+   void append_to_back(int node, bool linking, int n_to_add, const T& value);
+
+   /** Make vector match size of other. This method either adds or removes entries from the back of the vector. Does not change the structure of the
+    * distributed vector. */
+   void resize_to(const Vector<int>& other) override;
+
 protected:
    DistributedVector() = default;
 
@@ -215,7 +223,8 @@ public:
          std::cout << "one should never end up here" << std::endl;
       return v.isKindOf(kStochDummy);
    };
-   bool componentNotEqual(const T, const T) const override { return true; };
+
+   [[nodiscard]] bool is_nan() const override { return false; };
    void setNotIndicatedEntriesToVal(T, const Vector<T>&) override {};
 
    void scalarMult(T) override {};
@@ -304,6 +313,10 @@ public:
          return {0.0, 1.0, 0.0, 1.0};
       }
    }
+
+   void resize_to(const Vector<int>& other) override {
+      assert(other.isKindOf(kStochDummy));
+   };
 };
 
 #endif
