@@ -1012,41 +1012,41 @@ bool DistributedVector<T>::componentEqual(const Vector<T>& v_, T tol) const {
    return component_equal;
 }
 
-/** Return whether for any of the vectors elements std::is_nan() == true. */
+/** Return whether for any of the vectors elements std::isnan() == true. */
 template <typename T>
-bool DistributedVector<T>::isnan() const {
-   bool isnan = false;
+bool DistributedVector<T>::is_nan() const {
+   bool is_nan = false;
 
    if (first) {
-      const bool isnan_tmp = first->isnan();
+      const bool is_nan_tmp = first->is_nan();
 
-      if (isnan_tmp && parent == nullptr)
-         std::cout << "isnan in root node non-link" << std::endl;
+      if (is_nan_tmp && parent == nullptr)
+         std::cout << "is_nan in root node non-link" << std::endl;
 
-      isnan = isnan_tmp || isnan;
+      is_nan = is_nan_tmp || is_nan;
    }
 
    if (last) {
-      const bool isnan_tmp = last->isnan();
+      const bool is_nan_tmp = last->is_nan();
 
-      if (isnan_tmp)
-         std::cout << "isnan in root node link" << std::endl;
+      if (is_nan_tmp)
+         std::cout << "is_nan in root node link" << std::endl;
 
-      isnan = isnan_tmp || isnan;
+      is_nan = is_nan_tmp || is_nan;
    }
 
    for (size_t child = 0; child < children.size(); child++) {
-      const bool isnan_tmp = children[child]->isnan();
+      const bool is_nan_tmp = children[child]->is_nan();
 
-      if (isnan_tmp)
-         std::cout << "isnan in child node " << child << std::endl;
-      isnan = isnan_tmp || isnan;
+      if (is_nan_tmp)
+         std::cout << "is_nan in child node " << child << std::endl;
+      is_nan = is_nan_tmp || is_nan;
    }
 
    if (iAmDistrib)
-      PIPS_MPIgetLogicOrInPlace(isnan, mpiComm);
+      PIPS_MPIgetLogicOrInPlace(is_nan, mpiComm);
 
-   return isnan;
+   return is_nan;
 }
 
 template<typename T>

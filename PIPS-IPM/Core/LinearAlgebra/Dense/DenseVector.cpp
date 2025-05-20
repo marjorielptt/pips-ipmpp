@@ -310,9 +310,9 @@ bool DenseVector<T>::componentEqual(const Vector<T>& vec, T tol) const {
    return true;
 }
 
-/** Return whether for any of the vectors elements std::is_nan() == true. */
+/** Return whether for any of the vectors elements std::isnan() == true. */
 template<typename T>
-bool DenseVector<T>::isnan() const {
+bool DenseVector<T>::is_nan() const {
    for (int i = 0; i < this->n; ++i) {
       if (std::isnan(v[i]))
          return true;
