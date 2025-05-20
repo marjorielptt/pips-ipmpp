@@ -130,7 +130,7 @@ void Ma27Solver::solve(int nrhss, double* rhss, int*) {
 
 #pragma omp parallel for schedule(dynamic, 1) num_threads(n_threads)
    for (int i = 0; i < nrhss; i++) {
-      DenseVector<double> v(rhss + i * n, n);
+      DenseVector<double> v(rhss + i * n, n, true);
       solve(v);
       //solveIterRef(v); slower for some reason
    }
@@ -156,11 +156,11 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
    const int my_id = omp_get_thread_num();
 
    // define structures to save rhs and store residuals
-   DenseVector<double> iter_loc = DenseVector<double>(iter.data() + my_id * n, n);
+   DenseVector<double> iter_loc = DenseVector<double>(iter.data() + my_id * n, n, true);
    iter_loc.setToZero();
-   DenseVector<double> best_iter_loc = DenseVector<double>(iter_best.data() + my_id * n, n);
+   DenseVector<double> best_iter_loc = DenseVector<double>(iter_best.data() + my_id * n, n, true);
    best_iter_loc.setToZero();
-   DenseVector<double> residual_loc = DenseVector<double>(resid.data() + my_id * n, n);
+   DenseVector<double> residual_loc = DenseVector<double>(resid.data() + my_id * n, n, true);
    residual_loc.copyFrom(rhs);
 
    double best_resid = std::numeric_limits<double>::infinity();

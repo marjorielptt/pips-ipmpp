@@ -9,7 +9,6 @@
 extern int print_level;
 
 Ma57Solver::Ma57Solver(const SparseSymmetricMatrix& sgm, std::string name_) : mat_storage{&sgm.getStorage()},
-   print{print_level >= ooqp_print_level_warnings},
    n{mat_storage->n},
    nnz{mat_storage->numberOfNonZeros()}, lkeep{7 * n + nnz + 2 * std::max(n, nnz) + 42},
    n_threads{PIPSgetnOMPthreads()}, name(std::move(name_)) {
@@ -136,8 +135,8 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
    int* info_loc = info.data() + my_id * 40;
    double* rinfo_loc = rinfo.data() + my_id * 20;
 
-   DenseVector<double> x_loc(x.data() + my_id * n, n);
-   DenseVector<double> resid_loc(resid.data() + my_id * n, n);
+   DenseVector<double> x_loc(x.data() + my_id * n, n, true);
+   DenseVector<double> resid_loc(resid.data() + my_id * n, n, true);
 
    auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
 
@@ -226,7 +225,7 @@ void Ma57Solver::solve(int nrhss, double* rhss, int*) {
 #pragma omp parallel for schedule(dynamic, 1) num_threads(n_threads)
    /* the multiple rhs (macd) option in MA57 does not allow for iterative refinement */
    for (int i = 0; i < nrhss; i++) {
-      DenseVector<double> v(rhss + i * n, n);
+      DenseVector<double> v(rhss + i * n, n, true);
 
       if (v.isZero())
          continue;
@@ -307,7 +306,7 @@ bool Ma57Solver::checkErrorsAndReact() {
       }
          break;
       case -8: {
-         if (print_level >= ooqp_print_level_warnings)
+         if (print)
             std::cout << "WARNING MA57 " << name << ": iterative refinement failed to converge\n";
          error = true;
       }

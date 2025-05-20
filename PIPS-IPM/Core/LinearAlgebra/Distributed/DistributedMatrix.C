@@ -1762,42 +1762,41 @@ bool DistributedMatrix::isRootNodeInSync() const {
  *
  * @return rowindex (in specified block row) of newly appended row
  */
-int DistributedMatrix::appendRow(const DistributedMatrix& matrix_row, int child, int row, bool linking) {
+int DistributedMatrix::append_row(const DistributedMatrix& matrix_row, int child, int row, bool linking) {
    assert(hasSparseMatrices());
    // todo: check that matrix is in correct format
    assert(matrix_row.children.size() == children.size());
    assert(!children.empty());
-   assert(-1 <= child && child <= (int) children.size());
+   assert(-1 <= child && child <= (int)children.size());
 
    int index_row;
 
    // append row to all matrices necessary
    // todo maybe this can be done nicer - maybe we can just recursively call some method also on the dummies
    if (linking) {
-      index_row = dynamic_cast<SparseMatrix&>(*Blmat).appendRow(dynamic_cast<const SparseMatrix&>(*matrix_row.Blmat),
-         row);
+      index_row = dynamic_cast<SparseMatrix&>(*Blmat).append_row(dynamic_cast<const SparseMatrix&>(*matrix_row.Blmat), row);
 
       for (unsigned int i = 0; i < children.size(); ++i) {
          if (!children[i]->is_a(kStochGenDummyMatrix)) {
             assert(!matrix_row.children[i]->is_a(kStochGenDummyMatrix));
-            dynamic_cast<SparseMatrix&>(*children[i]->Blmat).appendRow(
-               dynamic_cast<const SparseMatrix&>(*matrix_row.children[i]->Blmat), row);
+            dynamic_cast<SparseMatrix&>(*children[i]->Blmat).append_row(dynamic_cast<const SparseMatrix&>(*matrix_row.children[i]->Blmat), row);
          }
       }
-   } else {
+   }
+   else {
       if (child != -1) {
-         index_row = dynamic_cast<SparseMatrix&>(*children[child]->Amat).appendRow(
-            dynamic_cast<const SparseMatrix&>(*matrix_row.children[child]->Amat), row);
+         index_row = dynamic_cast<SparseMatrix&>(*children[child]->Amat)
+                           .append_row(dynamic_cast<const SparseMatrix&>(*matrix_row.children[child]->Amat), row);
 #ifndef NDEBUG
-         const int index_row1 = dynamic_cast<SparseMatrix&>(*children[child]->Bmat).appendRow(
-            dynamic_cast<const SparseMatrix&>(*matrix_row.children[child]->Bmat), row);
+         const int index_row1 = dynamic_cast<SparseMatrix&>(*children[child]->Bmat)
+                                      .append_row(dynamic_cast<const SparseMatrix&>(*matrix_row.children[child]->Bmat), row);
 #else
-         dynamic_cast<SparseMatrix&>(*children[child]->Bmat).appendRow( dynamic_cast<SparseMatrix&>(*matrix_row.children[child]->Bmat), row );
+         dynamic_cast<SparseMatrix&>(*children[child]->Bmat).append_row(dynamic_cast<SparseMatrix&>(*matrix_row.children[child]->Bmat), row);
 #endif
          assert(index_row1 == index_row);
-      } else
-         index_row = dynamic_cast<SparseMatrix&>(*Bmat).appendRow(dynamic_cast<const SparseMatrix&>(*matrix_row.Bmat),
-            row);
+      }
+      else
+         index_row = dynamic_cast<SparseMatrix&>(*Bmat).append_row(dynamic_cast<const SparseMatrix&>(*matrix_row.Bmat), row);
    }
 
    return index_row;

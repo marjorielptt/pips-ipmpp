@@ -66,11 +66,6 @@ bool StochPresolverModelCleanup::applyPresolving() {
    int n_removed_entries_ineq = removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
    n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
 
-   int local_count_empty_brows = presolve_data.countEmptyRowsBDmat();
-   PIPS_MPIgetSumInPlace(local_count_empty_brows);
-   if (my_rank == 0)
-      std::cout << "empty b/d-rows " << local_count_empty_brows << std::endl;
-
    presolve_data.allreduceAndApplyNnzChanges();
 
    n_fixed_empty_columns = fixEmptyColumns();

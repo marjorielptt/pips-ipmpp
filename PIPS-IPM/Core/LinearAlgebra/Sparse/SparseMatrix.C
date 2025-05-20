@@ -624,7 +624,7 @@ void SparseMatrix::initStaticStorageFromDynamic(const Vector<int>& rowNnzVec, co
    const auto& rowNnzVecSimple = dynamic_cast<const DenseVector<int>&>(rowNnzVec);
    const auto* colNnzVecSimple = dynamic_cast<const DenseVector<int>*>(colNnzVec);
 
-   assert(mStorageDynamic->n_rows() == rowNnzVec.length());
+   assert(mStorageDynamic->n_rows() >= rowNnzVec.length());
    if(colNnzVec)
       assert(mStorageDynamic->n_columns() == colNnzVec->length());
 
@@ -691,7 +691,7 @@ void SparseMatrix::freeDynamicStorage() {
 
 void SparseMatrix::updateTransposed() const {
    deleteTransposed();
-   initTransposed();
+   initTransposed(this->hasDynamicStorage());
 }
 
 void SparseMatrix::deleteTransposed() const {
@@ -790,6 +790,50 @@ void SparseMatrix::clear_matrix() {
    mStorageDynamic->clear_matrix();
 }
 
+/** Append a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the index
+ * of the appended row. */
+int SparseMatrix::append_row(const double* val, const int* idx, int nnz)
+{
+   assert(hasDynamicStorage());
+   assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
+
+   mStorageDynamic->append_row(val, idx, nnz);
+
+   if (m_Mt != nullptr) {
+      assert(m_Mt->m_Mt == nullptr);
+      m_Mt->append_col(val, idx, nnz);
+   }
+
+   return n_rows() - 1;
+}
+
+/** Append row from matrix to this matrix. */
+int SparseMatrix::append_row(const SparseMatrix& matrix_row, int row) {
+   assert(hasDynamicStorage());
+   assert(!hasTransposed());
+   assert(matrix_row.hasDynamicStorage());
+
+   mStorageDynamic->append_row(matrix_row.getStorageDynamic(), row);
+
+   return n_rows() - 1;
+}
+
+/** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
+ * index of the appended column. */
+int SparseMatrix::append_col(const double* val, const int* idx, int nnz) {
+   assert(hasDynamicStorage());
+   assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
+
+   mStorageDynamic->append_col(val, idx, nnz);
+
+   if (m_Mt != nullptr) {
+      assert(m_Mt->m_Mt == nullptr);
+      m_Mt->append_row(val, idx, nnz);
+   }
+
+   return n_columns() - 1;
+}
+
 void SparseMatrix::append_matrix_rows(const SparseMatrix& other) {
    assert(hasDynamicStorage());
    assert(other.hasDynamicStorage());
@@ -800,21 +844,14 @@ void SparseMatrix::append_matrix_rows(const SparseMatrix& other) {
 }
 
 void SparseMatrix::append_empty_rows(int n_rows) {
-   assert(!hasTransposed());
+   assert(hasDynamicStorage());
 
-   if (hasDynamicStorage()) {
-      mStorageDynamic->append_empty_rows(n_rows);
-   } else {
-      const int old_m = mStorage->m;
+   for (int i_row = 0; i_row < n_rows; ++i_row)
+      mStorageDynamic->append_row(nullptr, nullptr, 0);
 
-      // TODO : move to storage + split into add rows add cols
-      mStorage->m += n_rows;
-
-      int* new_krowM = new int[mStorage->m + 1];
-      std::copy(mStorage->krowM, mStorage->krowM + old_m + 1, new_krowM);
-      std::fill(new_krowM + old_m, new_krowM + mStorage->m + 1, mStorage->krowM[old_m]);
-      std::swap(new_krowM, mStorage->krowM);
-      delete[] new_krowM;
+   if (m_Mt != nullptr) {
+      assert(m_Mt->m_Mt == nullptr);
+      m_Mt->append_empty_columns(n_rows);
    }
 }
 
@@ -834,27 +871,6 @@ void SparseMatrix::append_diagonal_matrix_columns(const std::vector<int>& diagon
 
    assert(static_cast<size_t>(this->n_rows()) == diagonal.size());
    mStorageDynamic->append_diagonal_matrix_columns(diagonal);
-}
-
-int SparseMatrix::appendRow(const SparseMatrix& matrix_row, int row) {
-   assert(hasDynamicStorage());
-   assert(!hasTransposed());
-   assert(matrix_row.hasDynamicStorage());
-
-   mStorageDynamic->appendRow(matrix_row.getStorageDynamic(), row);
-
-   return mStorageDynamic->n_rows() - 1;
-}
-
-int SparseMatrix::appendCol(const SparseMatrix& matrix_col, int col) {
-   assert(matrix_col.hasTransposed());
-   assert(matrix_col.hasDynamicStorage());
-   assert(hasDynamicStorage());
-   assert(!hasTransposed());
-
-   mStorageDynamic->appendRow(matrix_col.getStorageDynamicTransposed(), col);
-
-   return mStorageDynamic->n_rows() - 1;
 }
 
 void SparseMatrix::axpyWithRowAt(double alpha, DenseVector<double>& y, int row) const {

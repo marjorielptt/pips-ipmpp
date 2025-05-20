@@ -11,22 +11,21 @@
 // save diagnostic state
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsuggest-override"
-
 #include "mpi.h"
 // turn the warnings back on
 #pragma GCC diagnostic pop
 
-#include <iostream>
+#include "omp.h"
+
+#include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <iostream>
+#include <limits>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
-#include <set>
-#include <limits>
-
-#include "omp.h"
-#include <algorithm>
 
 using Permutation = std::vector<unsigned int>;
 
@@ -51,6 +50,7 @@ std::string to_string(const T& value) {
    return oss.str();
 }
 
+/** Given a type that has '<<' implemented, return the std::string that is being printed to a stream (useful for printing objects via printf). */
 inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
    if (mpiComm == MPI_COMM_NULL)
       return 0;
@@ -64,7 +64,7 @@ inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
    do {                                                                                                                                              \
       printf("[%s:%d] rank %d debug: ", __FILE__, __LINE__, PIPS_MPIgetRank());                                                                      \
       printf(__VA_ARGS__);                                                                                                                           \
-      printf("\n");                                                                                                                           \
+      printf("\n");                                                                                                                                  \
       fflush(stdout);                                                                                                                                \
    } while (0)
 #else
@@ -259,90 +259,7 @@ void inline _PIPS_MPIabortIf(bool cond, const std::string& message, const char* 
 }
 #define PIPS_MPIabortIf(cond, message) _PIPS_MPIabortIf( cond, message, __FILE__, __LINE__ )
 
-inline std::vector<int> PIPSallgathervInt(const std::vector<int>& vecLocal, MPI_Comm mpiComm) {
-   int myrank;
-   MPI_Comm_rank(mpiComm, &myrank);
-   int mysize;
-   MPI_Comm_size(mpiComm, &mysize);
-
-   std::vector<int> vecGathered;
-
-   if (mysize > 0) {
-      // get all lengths
-      std::vector<int> recvcounts(mysize);
-      std::vector<int> recvoffsets(mysize);
-
-      int lengthLocal = int(vecLocal.size());
-
-      MPI_Allgather(&lengthLocal, 1, MPI_INT, &recvcounts[0], 1, MPI_INT, mpiComm);
-
-      // all-gather local components
-      recvoffsets[0] = 0;
-      for (int i = 1; i < mysize; ++i)
-         recvoffsets[i] = recvoffsets[i - 1] + recvcounts[i - 1];
-
-      const int lengthGathered = recvoffsets[mysize - 1] + recvcounts[mysize - 1];
-
-      vecGathered = std::vector<int>(lengthGathered);
-
-      MPI_Allgatherv(&vecLocal[0], lengthLocal, MPI_INT, &vecGathered[0], &recvcounts[0], &recvoffsets[0], MPI_INT, mpiComm);
-   }
-   else {
-      vecGathered = vecLocal;
-   }
-
-   return vecGathered;
-}
-
-inline std::vector<int> PIPSallgathervInt(const std::vector<int>& vecLocal, MPI_Comm mpiComm, int& startMy, int& endMy) {
-   int myrank;
-   MPI_Comm_rank(mpiComm, &myrank);
-   int mysize;
-   MPI_Comm_size(mpiComm, &mysize);
-
-   std::vector<int> vecGathered;
-
-   if (mysize > 0) {
-      // get all lengths
-      std::vector<int> recvcounts(mysize);
-      std::vector<int> recvoffsets(mysize);
-
-      int lengthLocal = int(vecLocal.size());
-
-      MPI_Allgather(&lengthLocal, 1, MPI_INT, &recvcounts[0], 1, MPI_INT, mpiComm);
-
-      // all-gather local components
-      recvoffsets[0] = 0;
-      for (int i = 1; i < mysize; ++i)
-         recvoffsets[i] = recvoffsets[i - 1] + recvcounts[i - 1];
-
-      const int lengthGathered = recvoffsets[mysize - 1] + recvcounts[mysize - 1];
-
-      startMy = recvoffsets[myrank];
-
-      // not the last rank?
-      if (myrank < mysize - 1) {
-         endMy = recvoffsets[myrank + 1];
-      }
-      else {
-         assert(myrank == mysize - 1);
-         endMy = lengthGathered;
-      }
-
-      vecGathered = std::vector<int>(lengthGathered);
-
-      MPI_Allgatherv(&vecLocal[0], lengthLocal, MPI_INT, &vecGathered[0], &recvcounts[0], &recvoffsets[0], MPI_INT, mpiComm);
-   }
-   else {
-      startMy = 0;
-      endMy = int(vecLocal.size());
-      vecGathered = vecLocal;
-   }
-
-   return vecGathered;
-}
-
-template <typename T>
+template<typename T>
 struct get_mpi_datatype_t {
    static inline MPI_Datatype get();
 };
@@ -711,41 +628,134 @@ inline void PIPS_MPIminArray(const std::vector<T>& source, std::vector<T>& dest,
    MPI_Allreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MIN, mpiComm = MPI_COMM_WORLD);
 }
 
-template<typename T>
-inline void PIPS_MPIallgather(const T* vec, int n_vec, int& n_res, T*& res, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   const int size = PIPS_MPIgetSize(mpiComm);
+/** All-gather the distributed vectors vec_local and return the gathered result (ordered by rank) as well as start and end position of
+ * vec_local in the gathered array. */
+template <typename T>
+inline std::vector<T> PIPS_MPIallgather(
+      const std::vector<T>& vec_local, int& start_vec_local, int& end_vec_local, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   const auto size = PIPS_MPIgetSize(mpiComm);
+   std::vector<T> vec_gathered;
+
    if (size > 1) {
-      std::vector<int> recieve_sizes(size);
-      std::vector<int> recieve_offsets(size);
+      int rank = PIPS_MPIgetRank(mpiComm);
+      /* Allgather the sizes of each vec_local and compute offsets into the result array. */
+      std::vector<int> receive_sizes(size);
+      std::vector<int> receive_offsets(size);
+      int n_vec_local = int(vec_local.size());
 
-      MPI_Allgather(&n_vec, 1, MPI_INT, recieve_sizes.data(), 1, MPI_INT, mpiComm);
+      MPI_Allgather(&n_vec_local, 1, MPI_INT, receive_sizes.data(), 1, MPI_INT, mpiComm);
 
-      recieve_offsets[0] = 0;
+      /* Compute offsets into the result array. */
+      receive_offsets[0] = 0;
       for (int i = 1; i < size; ++i)
-         recieve_offsets[i] = recieve_offsets[i - 1] + recieve_sizes[i - 1];
+         receive_offsets[i] = receive_offsets[i - 1] + receive_sizes[i - 1];
 
-      n_res = recieve_offsets.back() + recieve_sizes.back();
+      const int n_vec_gathered = receive_offsets.back() + receive_sizes.back();
+      start_vec_local = receive_offsets[rank];
 
-      res = new T[n_res];
+      /* not the last rank? */
+      if (rank < size - 1) {
+         end_vec_local = receive_offsets[rank + 1];
+      }
+      else {
+         assert(rank == size - 1);
+         end_vec_local = n_vec_gathered;
+      }
 
-      MPI_Allgatherv(vec, n_vec, get_mpi_datatype(vec), res, recieve_sizes.data(), recieve_offsets.data(), get_mpi_datatype(res), mpiComm);
+      if (n_vec_gathered == 0)
+         return {};
+
+      vec_gathered.resize(n_vec_gathered);
+
+      MPI_Allgatherv(vec_local.data(), n_vec_local, get_mpi_datatype(vec_local.data()), vec_gathered.data(), receive_sizes.data(),
+            receive_offsets.data(), get_mpi_datatype(vec_gathered.data()), mpiComm);
    }
    else {
-      n_res = n_vec;
-      res = new T[n_res];
-      std::uninitialized_copy(vec, vec + n_vec, res);
+      start_vec_local = 0;
+      end_vec_local = int(vec_local.size());
+
+      vec_gathered = vec_local;
+   }
+
+   return vec_gathered;
+}
+
+/** All-gather the distributed vectors vec_local and return the gathered result (ordered by rank). */
+template <typename T>
+inline std::vector<T> PIPS_MPIallgather(const std::vector<T>& vec_local, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   int _;
+
+   return PIPS_MPIallgather(vec_local, _, _, mpiComm);
+}
+
+/** All-gather the distributed vectors vec_local and return the gathered result (ordered by rank) as well as start and end position of
+ * vec_local in the gathered array. */
+template <typename T>
+inline void PIPS_MPIallgather(const T* vec_local, int n_vec_local, T*& vec_gathered, int& n_vec_gathered, int& start_vec_local, int& end_vec_local,
+      MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   const int size = PIPS_MPIgetSize(mpiComm);
+
+   assert(vec_gathered == nullptr);
+
+   if (size > 1) {
+      int rank = PIPS_MPIgetRank(mpiComm);
+      /* Allgather the sizes of each vec_local and compute offsets into the result array. */
+      std::vector<int> receive_sizes(size);
+      std::vector<int> receive_offsets(size);
+
+      MPI_Allgather(&n_vec_local, 1, MPI_INT, receive_sizes.data(), 1, MPI_INT, mpiComm);
+
+      receive_offsets[0] = 0;
+      for (int i = 1; i < size; ++i)
+         receive_offsets[i] = receive_offsets[i - 1] + receive_sizes[i - 1];
+
+      n_vec_gathered = receive_offsets.back() + receive_sizes.back();
+      start_vec_local = receive_offsets[rank];
+
+      /* not the last rank? */
+      if (rank < size - 1) {
+         end_vec_local = receive_offsets[rank + 1];
+      }
+      else {
+         assert(rank == size - 1);
+         end_vec_local = n_vec_gathered;
+      }
+
+      if (n_vec_gathered == 0)
+         return;
+
+      vec_gathered = new T[n_vec_gathered];
+
+      MPI_Allgatherv(vec_local, n_vec_local, get_mpi_datatype(vec_local), vec_gathered, receive_sizes.data(), receive_offsets.data(),
+            get_mpi_datatype(vec_gathered), mpiComm);
+   }
+   else {
+      start_vec_local = 0;
+      end_vec_local = n_vec_local;
+      n_vec_gathered = n_vec_local;
+
+      vec_gathered = new T[n_vec_local];
+      std::uninitialized_copy(vec_local, vec_local + n_vec_local, vec_gathered);
    }
 }
 
+/** All-gather the distributed vectors vec_local and return the gathered result (ordered by rank). */
+template <typename T>
+inline void PIPS_MPIallgather(const T* vec_local, int n_vec_local, T*& vec_gathered, int& n_vec_gathered, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   int _;
+
+   PIPS_MPIallgather(vec_local, n_vec_local, vec_gathered, n_vec_gathered, _, _, mpiComm);
+}
+
 inline std::string PIPS_MPIallgatherString(const std::string& str, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   const char* send = str.c_str();
-   char* res{};
-   int n_res{0};
+   const char* vec_local = str.c_str();
+   char* vec_gathered{};
+   int n_vec_gathered{0};
 
-   PIPS_MPIallgather(send, str.size(), n_res, res, mpiComm);
+   PIPS_MPIallgather(vec_local, str.size(), vec_gathered, n_vec_gathered, mpiComm);
 
-   std::string str_gathered(res, n_res);
-   delete[] res;
+   std::string str_gathered(vec_gathered, n_vec_gathered);
+   delete[] vec_gathered;
    return str_gathered;
 }
 

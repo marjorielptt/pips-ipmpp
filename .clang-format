@@ -22,9 +22,9 @@ PointerAlignment: Left
 # else
 BreakBeforeBraces: Custom
 BraceWrapping:
-  BeforeElse: true 
+  BeforeElse: true
 
-# Don't align after '(' - this quickly becomes ugly for long function names/sigatures.
+# Don't align after '(' - this quickly becomes ugly for long function names/signatures.
 AlignAfterOpenBracket: DontAlign
 
 # Misc. Don't touch includes.

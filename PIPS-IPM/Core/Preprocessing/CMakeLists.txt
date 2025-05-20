@@ -17,6 +17,8 @@ target_sources(pips-ipmpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverColumnFixation.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverModelCleanup.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverParallelRows.C
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverParallelColumns.C
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverPermutation.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverSingletonColumns.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverSingletonRows.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochRowStorage.C

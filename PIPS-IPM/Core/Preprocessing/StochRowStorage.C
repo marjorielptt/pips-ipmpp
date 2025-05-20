@@ -13,7 +13,7 @@ StochRowStorage::StochRowStorage(const DistributedMatrix& system_matrix)
 }
 
 int StochRowStorage::storeRow(const ROW_INDEX& row, const DistributedMatrix& matrix_row) {
-   const int stored_row_index = row_storage->appendRow(matrix_row, row.node(), row.index(), row.is_linking_row());
+   const int stored_row_index = row_storage->append_row(matrix_row, row.node(), row.index(), row.is_linking_row());
    return stored_row_index;
 }
 

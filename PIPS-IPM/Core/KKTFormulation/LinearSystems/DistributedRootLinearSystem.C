@@ -269,7 +269,6 @@ void DistributedRootLinearSystem::factor2() {
       if (is_hierarchy_root || data->isHierarchyInnerRoot())
          std::cout << "done\n\n";
    }
-
 }
 
 /* compute
@@ -1358,9 +1357,8 @@ void DistributedRootLinearSystem::reduceKKTdist() {
    int localGatheredMyStart;
    int localGatheredMyEnd;
 
-   std::vector<int> rowIndexGathered = PIPSallgathervInt(rowIndexMyLocal, mpiComm);
-   std::vector<int> colIndexGathered = PIPSallgathervInt(colIndexMyLocal, mpiComm, localGatheredMyStart,
-      localGatheredMyEnd);
+   std::vector<int> rowIndexGathered = PIPS_MPIallgather(rowIndexMyLocal, mpiComm);
+   std::vector<int> colIndexGathered = PIPS_MPIallgather(colIndexMyLocal, localGatheredMyStart, localGatheredMyEnd, mpiComm);
 
 #ifndef NDEBUG
    assert(int(rowIndexGathered.size()) == nnzDistLocal);

@@ -133,11 +133,7 @@ class BLOCK_INDEX
     */
 
 public:
-   BLOCK_INDEX(SystemType system, BlockType block, int node) : system_(system), block_(block), node_(node)
-   {
-      // TODO: store B0_MAT as A0_MAT internally..
-      assert_if_then(node == -1, block == BlockType::B_MAT || block == BlockType::BL_MAT);
-   }
+   BLOCK_INDEX(SystemType system, BlockType block, int node) : system_(system), block_(block), node_(node) {}
 
    bool operator==(const BLOCK_INDEX &block) const
    {

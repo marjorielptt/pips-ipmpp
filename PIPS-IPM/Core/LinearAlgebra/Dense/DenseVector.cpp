@@ -15,12 +15,41 @@
 #include <functional>
 #include <memory>
 
-template<typename T>
-DenseVector<T>::DenseVector(int n_) : Vector<T>(n_), test(n_) {
-   preserveVec = 0;
+template <typename T>
+DenseVector<T>::DenseVector(int n_) : Vector<T>(n_) {
    v = new T[this->n];
+   n_alloc = this->n;
 
    std::uninitialized_fill(v, v + this->n, T{});
+}
+
+template <typename T>
+DenseVector<T>::DenseVector(const DenseVector<T>& other) : DenseVector<T>(other.n) {
+   std::copy(other.v, other.v + this->n, v);
+}
+
+/** Construct new DenseVector using v. If is_view, then v is not copied but used as the vector's internal storage. It will not be released when
+ * the vector is destroyed. */
+template <typename T>
+DenseVector<T>::DenseVector(T* v_, int n_, bool is_view_) : Vector<T>(n_), is_view(is_view_) {
+
+   if (is_view)
+      v = v_;
+   else {
+      v = new T[this->n];
+      n_alloc = this->n;
+
+      std::copy(v_, v_ + this->n, v);
+   }
+
+   assert_if_then(is_view, n_alloc == 0);
+}
+
+template <typename T>
+DenseVector<T>::~DenseVector() {
+   if (!is_view) {
+      delete[] v;
+   }
 }
 
 template<typename T>
@@ -169,26 +198,6 @@ void DenseVector<T>::pushAwayFromZero(double tol, double amount, const Vector<T>
 }
 
 template<typename T>
-DenseVector<T>::DenseVector(const DenseVector<T>& other)
-      : DenseVector<T>(other.n) {
-   std::copy(other.v, other.v + this->n, v);
-}
-
-template<typename T>
-DenseVector<T>::DenseVector(T* v_, int n_)
-      : Vector<T>(n_) {
-   preserveVec = 1;
-   v = v_;
-}
-
-template<typename T>
-DenseVector<T>::~DenseVector() {
-   if (!preserveVec) {
-      delete[] v;
-   }
-}
-
-template<typename T>
 Vector<T>* DenseVector<T>::clone_full() const {
    return new DenseVector<T>(*this);
 }
@@ -301,15 +310,14 @@ bool DenseVector<T>::componentEqual(const Vector<T>& vec, T tol) const {
    return true;
 }
 
+/** Return whether for any of the vectors elements std::isnan() == true. */
 template<typename T>
-bool DenseVector<T>::componentNotEqual(const T val, const T tol) const {
+bool DenseVector<T>::is_nan() const {
    for (int i = 0; i < this->n; ++i) {
-      /* two comparisons - a numerical one and one for stuff like infinity/nan/max/min */
-      if (PIPSisRelEQ(v[i], val, tol) || v[i] == val) {
-         return false;
-      }
+      if (std::isnan(v[i]))
+         return true;
    }
-   return true;
+   return false;
 }
 
 template<typename T>
@@ -859,16 +867,95 @@ void DenseVector<T>::permuteEntries(const std::vector<unsigned int>& permvec) {
    delete[] buffer;
 }
 
-template<typename T>
-void DenseVector<T>::appendToFront(unsigned int n_to_add, const T& value) {
-   assert(!preserveVec);
-
+/** Append n_to_add elements 'value' to the front of the vector. */
+template <typename T>
+void DenseVector<T>::append_to_front(unsigned int n_to_add, const T& value) {
+   assert(!is_view);
    const int new_len = this->n + n_to_add;
 
-   T* new_v = new T[new_len];
+   T* new_v;
+
+   if (new_len > n_alloc) {
+      new_v = new T[new_len];
+      n_alloc = new_len;
+   }
+   else
+      new_v = v;
 
    std::uninitialized_fill(new_v, new_v + n_to_add, value);
    std::uninitialized_copy(this->v, this->v + this->n, new_v + n_to_add);
+
+   if (new_v != v) {
+      delete[] this->v;
+      this->v = new_v;
+   }
+
+   this->n = new_len;
+}
+
+/** Append other to the front of the vector. */
+template <typename T>
+void DenseVector<T>::append_to_front(const DenseVector<T>& other) {
+   assert(!is_view);
+   const int new_len = this->n + other.n;
+
+   T* new_v;
+
+   if (new_len > n_alloc) {
+      new_v = new T[new_len];
+      n_alloc = new_len;
+   }
+   else
+      new_v = v;
+
+   std::uninitialized_copy(other.v, other.v + other.n, new_v);
+   std::uninitialized_copy(this->v, this->v + this->n, new_v + other.n);
+
+   if (new_v != v) {
+      delete[] this->v;
+      this->v = new_v;
+   }
+
+   this->n = new_len;
+}
+
+/** Append n_to_add elements 'value' to the back of the vector. */
+template <typename T>
+void DenseVector<T>::append_to_back(unsigned int n_to_add, const T& value) {
+   assert(!is_view);
+   const int new_len = this->n + n_to_add;
+
+   T* new_v;
+
+   if (new_len > n_alloc) {
+      new_v = new T[new_len];
+      n_alloc = new_len;
+   }
+   else
+      new_v = v;
+
+   std::uninitialized_copy(this->v, this->v + this->n, new_v);
+   std::uninitialized_fill(new_v + this->n, new_v + new_len, value);
+
+   if (new_v != v) {
+      delete[] this->v;
+      this->v = new_v;
+   }
+
+   this->n = new_len;
+}
+
+/** Append other to the back of the vector. */
+template <typename T>
+void DenseVector<T>::append_to_back(const DenseVector<T>& other) {
+   assert(!is_view);
+
+   const int new_len = this->n + other.n;
+
+   T* new_v = new T[new_len];
+
+   std::uninitialized_copy(this->v, this->v + this->n, new_v);
+   std::uninitialized_copy(other.v, other.v + other.n, new_v + this->n);
 
    delete[] this->v;
 
@@ -876,21 +963,12 @@ void DenseVector<T>::appendToFront(unsigned int n_to_add, const T& value) {
    this->v = new_v;
 }
 
-template<typename T>
-void DenseVector<T>::appendToFront(const DenseVector<T>& other) {
-   assert(!preserveVec);
+/** Remove n_to_remove entries from the back of the vector. Does not actually the allocated size. */
+template <typename T>
+void DenseVector<T>::remove_from_back(unsigned int n_to_remove) {
+   assert(!is_view);
 
-   const int new_len = this->n + other.n;
-
-   T* new_v = new T[new_len];
-
-   std::uninitialized_copy(other.v, other.v + other.n, new_v);
-   std::uninitialized_copy(this->v, this->v + this->n, new_v + other.n);
-
-   delete[] this->v;
-
-   this->n = new_len;
-   this->v = new_v;
+   this->n -= n_to_remove;
 }
 
 template<typename T>
@@ -917,40 +995,6 @@ void DenseVector<T>::jointCopyTo(Vector<T>& vx, Vector<T>& vy, Vector<T>& vz) co
    std::copy(v, v + x.length(), x.v);
    std::copy(v + x.length(), v + x.length() + y.length(), y.v);
    std::copy(v + x.length() + y.length(), v + x.length() + y.length() + z.length(), z.v);
-}
-
-template<typename T>
-void DenseVector<T>::appendToBack(unsigned int n_to_add, const T& value) {
-   assert(!preserveVec);
-
-   const int new_len = this->n + n_to_add;
-
-   T* new_v = new T[new_len];
-
-   std::uninitialized_copy(this->v, this->v + this->n, new_v);
-   std::uninitialized_fill(new_v + this->n, new_v + new_len, value);
-
-   delete[] this->v;
-
-   this->n = new_len;
-   this->v = new_v;
-}
-
-template<typename T>
-void DenseVector<T>::appendToBack(const DenseVector<T>& other) {
-   assert(!preserveVec);
-
-   const int new_len = this->n + other.n;
-
-   T* new_v = new T[new_len];
-
-   std::uninitialized_copy(this->v, this->v + this->n, new_v);
-   std::uninitialized_copy(other.v, other.v + other.n, new_v + this->n);
-
-   delete[] this->v;
-
-   this->n = new_len;
-   this->v = new_v;
 }
 
 template<typename T>
@@ -1102,6 +1146,18 @@ std::tuple<double, double, double, double> DenseVector<T>::find_abs_nonzero_max_
    }
 
    return {a_val, b_val, c_val, d_val};
+}
+
+/** Extend vector to same length and structure as other. Does only extend. */
+template <typename T>
+void DenseVector<T>::resize_to(const Vector<int>& other)
+{
+   if (other.length() > this->length())
+      append_to_back(other.length() - this->length(), T{});
+   else if (other.length() < this->length())
+      remove_from_back(this->length() - other.length());
+
+   assert(this->length() == other.length());
 }
 
 template

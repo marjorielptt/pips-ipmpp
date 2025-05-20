@@ -179,3 +179,67 @@ bool DistributedVariables::isRootNodeInSync() const {
    MPI_Barrier(MPI_COMM_WORLD);
    return in_sync;
 }
+
+/** Resize all variable vectors associated with problem rows, to be equal to the given row vectors. Extends/shrinks vectors
+ * at the back.
+ * @note: this potentially invalidates mcupp, mclow, and so the number of upper and lower bounds (and thus indirectly
+ * number_complementarity_pairs). They are not changed by this method.
+ */
+void DistributedVariables::resize_rows_to(const DistributedVector<int>& row_vector_eq, const DistributedVector<int>& row_vector_ineq) {
+
+   /* Extend
+    * - equality_duals
+    * - inequality_duals
+    * - inequality_lower_bound_indicators
+    * - inequality_upper_bound_indicators
+    * - slacks
+    * - slack_lower_bound_gap
+    * - slack_lower_bound_gap_dual
+    * - slack_upper_bound_gap
+    * - slack_upper_bound_gap_dual
+    */
+   equality_duals->resize_to(row_vector_eq);
+   inequality_duals->resize_to(row_vector_ineq);
+   inequality_lower_bound_indicators->resize_to(row_vector_ineq);
+   inequality_upper_bound_indicators->resize_to(row_vector_ineq);
+   slacks->resize_to(row_vector_ineq);
+   slack_lower_bound_gap->resize_to(row_vector_ineq);
+   slack_lower_bound_gap_dual->resize_to(row_vector_ineq);
+   slack_upper_bound_gap->resize_to(row_vector_ineq);
+   slack_upper_bound_gap_dual->resize_to(row_vector_ineq);
+
+   my = equality_duals->length();
+   mz = inequality_duals->length();
+
+   assert(equality_duals->length() == row_vector_eq.length());
+   assert(inequality_duals->length() == row_vector_ineq.length());
+}
+
+/** Resize all variable vectors associated with problem columns, to be equal to the given row vectors. Extends/shrinks vectors
+ * at the back.
+ * @note: this potentially invalidates nxupp, nxlow, and so the number of upper and lower bounds (and thus indirectly
+ * number_complementarity_pairs). They are not changed by this method.
+ */
+void DistributedVariables::resize_columns_to(const DistributedVector<int>& column_vector) {
+   /* Extend
+    * - primals
+    * - primal_lower_bound_indicators
+    * - primal_upper_bound_indicators,
+    * - primal_lower_bound_gap
+    * - primal_lower_bound_gap_dual
+    * - primal_upper_bound_gap
+    * - primal_upper_bound_gap_dual
+    */
+
+   primals->resize_to(column_vector);
+   primal_lower_bound_indicators->resize_to(column_vector);
+   primal_upper_bound_indicators->resize_to(column_vector);
+   primal_lower_bound_gap->resize_to(column_vector);
+   primal_lower_bound_gap_dual->resize_to(column_vector);
+   primal_upper_bound_gap->resize_to(column_vector);
+   primal_upper_bound_gap_dual->resize_to(column_vector);
+
+   nx = primals->length();
+
+   assert(primals->length() == column_vector.length());
+}
