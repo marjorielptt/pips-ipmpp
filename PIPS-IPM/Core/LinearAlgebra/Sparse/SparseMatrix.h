@@ -245,9 +245,6 @@ public:
    /** Append row from matrix to this matrix. */
    int append_row(const SparseMatrix& matrix, int row);
 
-   /** Append the column col in matrix as a row to this matrix. Requires that matrix has its transposed initialized. */
-   int append_col_as_row(const SparseMatrix& matrix, int col);
-
    /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
     * index of the appended column. */
    int append_col(const double* val, const int* idx, int nnz);

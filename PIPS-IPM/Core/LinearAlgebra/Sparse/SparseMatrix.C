@@ -818,18 +818,6 @@ int SparseMatrix::append_row(const SparseMatrix& matrix_row, int row) {
    return n_rows() - 1;
 }
 
-/** Append the column col in matrix as a row to this matrix. Requires that matrix has its transposed initialized. */
-int SparseMatrix::append_col_as_row(const SparseMatrix& matrix, int col) {
-   assert(matrix.hasTransposed());
-   assert(matrix.hasDynamicStorage());
-   assert(hasDynamicStorage());
-   assert(!hasTransposed());
-
-   mStorageDynamic->append_row(matrix.getStorageDynamicTransposed(), col);
-
-   return n_rows() - 1;
-}
-
 /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
  * index of the appended column. */
 int SparseMatrix::append_col(const double* val, const int* idx, int nnz) {

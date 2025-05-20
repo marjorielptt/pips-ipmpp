@@ -134,18 +134,18 @@ int StochColumnStorage::storeLinkingCol(int col, const DistributedMatrix& matrix
    SparseMatrix& Bl0_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, -1, BlockType::BL_MAT);
    SparseMatrix& Dl0_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, -1, BlockType::BL_MAT);
 
-   const int B0_index = B0_eq->append_col_as_row(B0, col);
+   const int B0_index = B0_eq->append_row(B0.getTranspose(), col);
 #ifndef NDEBUG
-   const int D0_index = B0_ineq->append_col_as_row(D0, col);
-   const int Bl0_index = Bl0_storage.append_col_as_row(Bl0, col);
-   const int Dl0_index = Dl0_storage.append_col_as_row(Dl0, col);
+   const int D0_index = B0_ineq->append_row(D0.getTranspose(), col);
+   const int Bl0_index = Bl0_storage.append_row(Bl0.getTranspose(), col);
+   const int Dl0_index = Dl0_storage.append_row(Dl0.getTranspose(), col);
    assert(B0_index == D0_index);
    assert(Bl0_index == Dl0_index);
    assert(B0_index == Bl0_index);
 #else
-   B0_ineq->append_col_as_row(D0, col);
-   Bl0_storage.append_col_as_row(Bl0, col);
-   Dl0_storage.append_col_as_row(Dl0, col);
+   B0_ineq->append_row(D0.getTranspose(), col);
+   Bl0_storage.append_row(Bl0.getTranspose(), col);
+   Dl0_storage.append_row(Dl0.getTranspose(), col);
 #endif
 
    for (size_t i = 0; i < nChildren; ++i) {
@@ -164,13 +164,13 @@ int StochColumnStorage::storeLinkingCol(int col, const DistributedMatrix& matrix
       SparseMatrix& Ci_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, i, BlockType::BL_MAT);
 
 #ifndef NDEBUG
-      const int Ai_index = Ai_storage.append_col_as_row(Ai, col);
-      const int Ci_index = Ci_storage.append_col_as_row(Ci, col);
+      const int Ai_index = Ai_storage.append_row(Ai.getTranspose(), col);
+      const int Ci_index = Ci_storage.append_row(Ci.getTranspose(), col);
       assert(Ai_index == Ci_index);
       assert(Ai_index == B0_index);
 #else
-      Ai_storage.append_col_as_row(Ai, col);
-      Ci_storage.append_col_as_row(Ci, col);
+      Ai_storage.append_row(Ai.getTranspose(), col);
+      Ci_storage.append_row(Ci.getTranspose(), col);
 #endif
    }
 
@@ -198,19 +198,19 @@ int StochColumnStorage::storeLocalCol(const COL_INDEX& col, const DistributedMat
    SparseMatrix& Bli_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::A_MAT);
    SparseMatrix& Dli_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::A_MAT);
 
-   const int Bi_index = Bi_storage.append_col_as_row(Bi, col_index);
+   const int Bi_index = Bi_storage.append_row(Bi.getTranspose(), col_index);
 #ifndef NDEBUG
-   const int Di_index = Di_storage.append_col_as_row(Di, col_index);
-   const int Bli_index = Bli_storage.append_col_as_row(Bli, col_index);
-   const int Dli_index = Dli_storage.append_col_as_row(Dli, col_index);
+   const int Di_index = Di_storage.append_row(Di.getTranspose(), col_index);
+   const int Bli_index = Bli_storage.append_row(Bli.getTranspose(), col_index);
+   const int Dli_index = Dli_storage.append_row(Dli.getTranspose(), col_index);
 
    assert(Bi_index == Di_index);
    assert(Bli_index == Dli_index);
    assert(Bi_index == Bli_index);
 #else
-   Di_storage.append_col_as_row(Di, col_index);
-   Bli_storage.append_col_as_row(Bli, col_index);
-   Dli_storage.append_col_as_row(Dli, col_index);
+   Di_storage.append_row(Di.getTranspose(), col_index);
+   Bli_storage.append_row(Bli.getTranspose(), col_index);
+   Dli_storage.append_row(Dli.getTranspose(), col_index);
 #endif
 
    return Bi_index;
