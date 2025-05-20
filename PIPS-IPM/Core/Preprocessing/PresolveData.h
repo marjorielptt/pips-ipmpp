@@ -20,9 +20,15 @@
 
 enum class BoundChangeType { UPPER = 0, LOWER = 1 };
 
+inline std::ostream& operator<<(std::ostream& out, const BoundChangeType type) {
+   out << (type == BoundChangeType::UPPER ? "upper" : "lower");
+   return out;
+}
+
 class PresolveData {
 public:
    StochPostsolver* const postsolver;
+
 private:
    DistributedProblem* presProb;
 
@@ -132,18 +138,21 @@ private:
    std::vector<int> store_linking_row_boundTightening_A;
    std::vector<int> store_linking_row_boundTightening_C;
 
-public :
-
+public:
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
 
    [[nodiscard]] const DistributedProblem& getPresProb() const { return *presProb; };
+   [[nodiscard]] StochPostsolver& getPostsolver() const { return *postsolver; };
 
    [[nodiscard]] double getObjOffset() const { return presProb->objective_constant; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
    /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
    [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row) const;
+
+   /** returns the objective coefficient for the given column */
+   [[nodiscard]] double get_column_objective(const COL_INDEX& col) const;
 
    /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
     * @note adds the current bound_chgs buffers to the returned bounds.
@@ -214,6 +223,21 @@ public :
    [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
    [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
+   /// Interface methods for modifying the problem. No postsolve called.
+
+   /** Given a non-linking row, append it to the system and node specified. Returns index of the newly appended row.
+    *
+    * Can only append rows to B_0 (node == -1) or [A_i B_i] (node != -1). If appending to the equality system, lhs needs to be equal to rhs.
+    * For either operation, val_b,idx_b, and nnz_b are appended to B_i. When appending to [A_i B_i], val_a, idx_a, and nnz_a are appended to A_i.
+    *
+    * It is always required that val_b/idx_b != nullptr, nnz_b > 0.
+    */
+   ROW_INDEX append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a, const int* idx_a,
+         int nnz_a, double lhs, double rhs);
+
+   /** Remove a row from the problem. No postsolve called. */
+   void removeRow(const ROW_INDEX& row);
+
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
    void remove_fixed_column(const COL_INDEX& col, double value);
@@ -262,6 +286,10 @@ public :
    [[nodiscard]] bool hasLinking(SystemType system_type) const;
 
    bool varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const ROW_INDEX& row);
+
+   [[nodiscard]] bool isTrackedColumn(const COL_INDEX col) const;
+   [[nodiscard]] bool isTrackedRow(const ROW_INDEX row) const;
+
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
@@ -278,7 +306,15 @@ public:
     *
     * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible);
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false);
+
+   /** removes a column from the problem
+    *
+    *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
+    *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
+    *  problem.
+    */
+   void remove_column(const COL_INDEX& col);
 
    /** Update the bound of a column.
     *
@@ -374,6 +410,31 @@ private:
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
 
+   /** Computes the activity of a single row. For linking rows, the partial activities get buffered and the caller needs to make sure that all
+    * processes call this method for the same linking row at some point and afterwards, synchronize their activities via
+    * 'allreduceAndApplyLinkingRowActivities'. */
+   void compute_row_activity(const ROW_INDEX& row);
+
+   /** For a given block, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
+   void add_row_activity_of_block(
+         const BLOCK_INDEX& block, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part, int& actmax_unbounded) const;
+   /** For a given matrix and column bounds, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
+   void add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part,
+         int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const;
+
+   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of
+    * appended row in block. */
+   int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
+
+public:
+   /// methods for querying the problem in order to get certain structures etc.
+   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
+   /** Return the SparseMatrix defined by the given block index. */
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
+   /** Return the SparseMatrix defined by the intersection of row and col. */
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
+
+private:
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
 
@@ -384,14 +445,6 @@ private:
 
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
 
-public:
-   /// methods for querying the problem in order to get certain structures etc.
-   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
-   /** Return the SparseMatrix defined by the given block index. */
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
-   /** Return the SparseMatrix defined by the intersection of row and col. */
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
-private:
    /** Return whether a bound change is infeasible. */
    void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
 
@@ -418,7 +471,6 @@ private:
 public:
    void writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX& row) const;
    void printRowColStats() const;
-   [[nodiscard]] int countEmptyRowsBDmat() const;
 
 private:
    void writeMatrixRowToStreamDense(std::ostream& out, const SparseMatrix& mat, int node, int row, const DenseVector<double>& ixupp,

@@ -38,9 +38,22 @@ public:
    void permuteEqLinkingEntries(const std::vector<unsigned int>& perm);
    void permuteIneqLinkingEntries(const std::vector<unsigned int>& perm, bool vars_only = false);
 
+   /** Resize all variable vectors associated with problem rows, to be equal to the given row vectors. Extends/shrinks vectors
+    * at the back.
+    * @note: this potentially invalidates mcupp, mclow, and so the number of upper and lower bounds (and thus indirectly
+    * number_complementarity_pairs). They are not changed by this method.
+    */
+   void resize_rows_to(const DistributedVector<int>& row_vector_eq, const DistributedVector<int>& row_vector_ineq);
+
+   /** Resize all variable vectors associated with problem columns, to be equal to the given row vectors. Extends/shrinks vectors
+    * at the back.
+    * @note: this potentially invalidates nxupp, nxlow, and so the number of upper and lower bounds (and thus indirectly
+    * number_complementarity_pairs). They are not changed by this method.
+    */
+   void resize_columns_to(const DistributedVector<int>& column_vector);
+
 protected:
    const DistributedTree* stochNode;
 };
 
 #endif
-

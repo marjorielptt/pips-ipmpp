@@ -82,11 +82,9 @@ LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& proble
 }
 
 LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& problem) : LinearSystem(factory_, problem, true) {
-   if (nxupp + nxlow > 0) {
-      primal_diagonal = factory.make_primal_vector();
-      dq = factory.make_primal_vector();
-      problem.hessian_diagonal(*dq);
-   }
+   primal_diagonal = factory.make_primal_vector();
+   dq = factory.make_primal_vector();
+   problem.hessian_diagonal(*dq);
 
    nomegaInv = factory.make_inequalities_dual_vector();
    rhs = factory.make_right_hand_side();
@@ -263,16 +261,14 @@ void LinearSystem::computeDiagonals(Vector<double>& t, Vector<double>& lambda, V
       Vector<double>& gamma, Vector<double>& w, Vector<double>& phi) {
 
    /*** dd = dQ + Gamma/V + Phi/W ***/
-   if (nxlow + nxupp > 0) {
-      primal_diagonal->copyFrom(*dq);
-   }
-   if (nxupp + nxlow > 0) {
-      if (nxlow > 0) {
-         primal_diagonal->add_quotient(1.0, gamma, v, *ixlow);
-      }
-      if (nxupp > 0)
-         primal_diagonal->add_quotient(1.0, phi, w, *ixupp);
-   }
+   primal_diagonal->copyFrom(*dq);
+
+   if (nxlow > 0)
+      primal_diagonal->add_quotient(1.0, gamma, v, *ixlow);
+
+   if (nxupp > 0)
+      primal_diagonal->add_quotient(1.0, phi, w, *ixupp);
+
    assert(primal_diagonal->all_of([](const double& d) {
       return d >= 0;
    }));

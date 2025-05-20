@@ -58,7 +58,6 @@ protected:
    const int max_tries = 4;
    const int n_iterative_refinement = 2;
 
-   const int ooqp_print_level_warnings = 1000;
    bool print{false};
 
    /** the Threshold Pivoting parameter may need to be increased during

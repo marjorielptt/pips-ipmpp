@@ -54,6 +54,13 @@ public:
    void notifySingletonEqualityRow(int node, int row, BlockType block_type, int col, double coeff, double rhs);
    void notifySingletonIneqalityRow(int node, int row, BlockType block_type, int col, double coeff, double lhs, double rhs);
 
+   /** Notify postsolver, that a row was moved. There are 3 cases:
+    *  - source == EMPTY && target != EMPTY: a local row was moved to the B/D_0 block from another MPI process.
+    *  - source != EMPTY && target != EMPTY: a linking row was moved to either the B/D_0 block on all processes or to a local [A/C_i B/D_i] block.
+    *  - source != EMPTY && target == EMPTY: a lining row was moved to a local row on another MPI process.
+    */
+   void notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target);
+
    void notifySingletonRowBoundsTightened(
          const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
@@ -61,6 +68,8 @@ public:
    void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
          const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
+   void notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj, const double xuppj, const double xlowk,
+         const double xuppk, const double new_xlowk, const double new_xuppk, const double factor);
    void notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, bool is_upper_bound, const DistributedMatrix& ineq_mat,
          const ROW_INDEX implying_row);
 
@@ -104,6 +113,7 @@ private:
    void markColumnAdded(const COL_INDEX& col);
    void markRowRemoved(const ROW_INDEX& row);
    void markRowAdded(const ROW_INDEX& row);
+   void markRowAppended(const ROW_INDEX& row);
 
    /// stores row in specified node and returns it's new row index
    int storeRow(const ROW_INDEX& row, const DistributedMatrix& matrix_row);
@@ -136,29 +146,32 @@ private:
       STORE_BOUND_TIGHTENING_LINKING_ROWS = 2,
       REDUNDANT_SIDE = 3,
       REDUNDANT_ROW = 4,
-      BOUNDS_TIGHTENED = 5,
-      SINGLETON_EQUALITY_ROW = 6,
-      SINGLETON_INEQUALITY_ROW = 7,
-      FIXED_EMPTY_COLUMN = 8,
-      FREE_COLUMN_SINGLETON_EQUALITY = 9,
-      NEARLY_PARALLEL_ROW_SUBSTITUTION = 10,
-      DELETED = 11,
-      FIXED_COLUMN_SINGLETON_FROM_INEQUALITY = 12,
-      FREE_COLUMN_SINGLETON_INEQUALITY_ROW = 13,
-      PARALLEL_ROWS_BOUNDS_TIGHTENED = 14,
-      NEARLY_PARALLEL_ROW_BOUNDS_TIGHTENED = 15,
-      LINKING_INEQ_ROW_SYNC_EVENT = 16,
-      LINKIN_EQ_ROW_SYNC_EVENT = 17,
-      LINKING_VARS_SYNC_EVENT = 18,
-      BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 19,
-      DUAL_TIGHTENED_COLUMN = 20,
+      PARALLEL_COLUMN = 5,
+      BOUNDS_TIGHTENED = 6,
+      SINGLETON_EQUALITY_ROW = 7,
+      SINGLETON_INEQUALITY_ROW = 8,
+      FIXED_EMPTY_COLUMN = 9,
+      FREE_COLUMN_SINGLETON_EQUALITY = 10,
+      NEARLY_PARALLEL_ROW_SUBSTITUTION = 11,
+      DELETED = 12,
+      FIXED_COLUMN_SINGLETON_FROM_INEQUALITY = 13,
+      FREE_COLUMN_SINGLETON_INEQUALITY_ROW = 14,
+      PARALLEL_ROWS_BOUNDS_TIGHTENED = 15,
+      NEARLY_PARALLEL_ROW_BOUNDS_TIGHTENED = 16,
+      LINKING_INEQ_ROW_SYNC_EVENT = 17,
+      LINKIN_EQ_ROW_SYNC_EVENT = 18,
+      LINKING_VARS_SYNC_EVENT = 19,
+      BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 20,
+      ROW_MOVED = 21,
+      DUAL_TIGHTENED_COLUMN = 22,
    };
 
    const unsigned int n_rows_original;
    const unsigned int n_cols_original;
 
    /// for now mapping will contain a dummy value for columns that have not been fixed and the value the columns has been fixed to otherwise
-   /// 1 indicates that the row / col has not been removed from the problem - -1 indicates the row / col has been removed */
+   /// 1 indicates that the row / col has not been removed from the problem - -1 indicates the row / col has been removed, 2 indicates that the
+   /// row has been added to the problem (through reordering)
    std::unique_ptr<DistributedVector<int>> padding_origcol{};
    std::unique_ptr<DistributedVector<int>> padding_origrow_equality{};
    std::unique_ptr<DistributedVector<int>> padding_origrow_inequality{};
@@ -215,7 +228,7 @@ private:
    std::vector<double> array_eq_linking_row_changes;
    std::unique_ptr<DenseVector<double>> y_changes{};
 
-   /* local changes in inequality rows */
+   /* local changes in linking inequality rows */
    bool& outdated_inequality_linking_rows;
    std::vector<double> array_ineq_linking_row_changes;
    std::unique_ptr<DenseVector<double>> z_changes{};
@@ -244,6 +257,7 @@ private:
    /// postsolve operations
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolveParallelColumn(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFixedColumn(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFixedEmptyColumn(DistributedVariables& original_vars, int reduction_idx);
@@ -257,6 +271,13 @@ private:
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx);
 
+   /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
+    * and the values are communicated first. */
+   void copySourceToTarget(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync);
+   /** Removes a row from all data structures. */
+   void deleteRow(DistributedVariables& vars, const ROW_INDEX& row);
+   bool postsolveMovedRow(DistributedVariables& original_vars, int reduction_idx);
+
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);
    bool syncIneqLinkingRowChanges(DistributedVariables& original_vars);
@@ -265,7 +286,10 @@ private:
 
    void addIneqRowDual(double& z, double& lambda, double& pi, double value) const;
 
-   void setOriginalVarsFromReduced(const DistributedVariables& reduced_vars, DistributedVariables& original_vars) const;
+   /** Using the padding vectors, match reduced variables to presolved variables. Reduced variables live in the reduced problem space, after
+    * shrinking the presolved problem. Presolved variables are the variable vectors after presolve and may contain, additionally to (potentially
+    * deleted) original variables, variables added during presolve. */
+   void set_presolved_vars_from_reduced(const DistributedVariables& reduced_vars, DistributedVariables& presolved_vars) const;
    [[nodiscard]] bool allVariablesSet(const DistributedVariables& vars) const;
    [[nodiscard]] bool complementarySlackVariablesMet(const DistributedVariables& vars, const COL_INDEX& col, double tol) const;
    [[nodiscard]] bool complementarySlackRowMet(const DistributedVariables& vars, const ROW_INDEX& row, double tol) const;
@@ -273,37 +297,74 @@ private:
    [[nodiscard]] bool sameNonZeroPatternDistributed(const DistributedVector<double>& svec) const; // TODO: move
    static bool sameNonZeroPatternDistributed(const DenseVector<double>& vec); // TODO: move
 
-   template<typename T>
-   void setOriginalValuesFromReduced(DistributedVector<T>& original_vector, const DistributedVector<T>& reduced_vector,
-         const DistributedVector<int>& padding_original, double initial_value) const;
+   /** Given one reduced vector z, set x and y using the padding patterns (y may be NULL here). There are two cases:
+    *
+    * Either, the first and second presolved vectors x, y got appended like
+    *
+    * x_first       y_first       x_first      z_first
+    *   x_child0      y_child0    y_first        z_child0
+    *   x_child1  +   y_child1  =   x_child0 =   z_child1
+    *      ..            ..         y_child0        ..
+    *   x_childN      y_childN         ..        z_childN
+    * x_last        y_last          x_childN   z_last
+    *                               y_childN
+    *                            x_last
+    *                            y_last
+    *
+    * or, the reduced vector does not have a 'last' part. In this case, x also cannot have a last part and the transformation is given as
+    *
+    * x_first       y_first       x_first       z_first
+    *   x_child0      y_child0    y_first         z_child0
+    *   x_child1  +   y_child1  = y_last      =   z_child1
+    *      ..            ..         x_child0          ..
+    *   x_childN      y_childN      y_child0      z_childN
+    *               y_last             ..
+    *                               x_childN
+    *                               y_childN
+    *
+    * (see also the comment in set_presolved_vars_from_reduced further up).
+    */
+   template <typename T>
+   void set_presolved_values_from_reduced(const DistributedVector<T>& z, DistributedVector<T>& x, const DistributedVector<int>& x_padding,
+         DistributedVector<T>* y = nullptr, const DistributedVector<int>* y_padding = nullptr) const;
 
-   template<typename T>
-   void setOriginalValuesFromReduced(DenseVector<T>& original_vector, const DenseVector<T>& reduced_vector,
-      const DenseVector<int>& padding_original) const;
+   /** Set the vectors first and last as described in the comment of set_presolved_values_from_reduced. */
+   template <typename T>
+   void set_presolved_values_from_reduced(const DenseVector<T>* z_first, const DenseVector<T>* z_last, DenseVector<T>* x_first,
+         const DenseVector<int>* x_first_padding, DenseVector<T>* y_first, const DenseVector<int>* y_first_padding, DenseVector<T>* x_last,
+         const DenseVector<int>* x_last_padding, DenseVector<T>* y_last, const DenseVector<int>* y_last_padding) const;
 
-   template<typename T>
-   void set_original_ineq_eq_tranformed_values_from_reduced(DistributedVector<T>& original_first, DistributedVector<T>& original_last,
-      const DistributedVector<T>& reduced, const DistributedVector<int>& padding_original_first, const DistributedVector<int>& padding_original_last, bool mixed_row_column) const;
+   /** Given a reduced vector, one/two/three presolved ones, and one/two/three padding patterns, set the presolved vector(s) form the reduced one:
+    * z = [x y1 y2]. */
+   template <typename T>
+   void set_presolved_values_from_reduced(const DenseVector<T>* z, DenseVector<T>* x, const DenseVector<int>* x_padding, DenseVector<T>* y1,
+         const DenseVector<int>* y1_padding, DenseVector<T>* y2 = nullptr, const DenseVector<int>* y2_padding = nullptr) const;
 
-   template<typename T>
-   void set_original_ineq_eq_tranformed_values_from_reduced(DenseVector<T>& original_first, DenseVector<T>& original_last,
-      const DenseVector<T>& reduced, const DenseVector<int>& padding_original_first, const DenseVector<int>& padding_original_last) const;
-
-   template<typename T>
-   void set_original_ineq_eq_tranformed_values_from_reduced(DenseVector<T>& original_first, DenseVector<T>& original_second, DenseVector<T>& original_third,
-      const DenseVector<T>& reduced, const DenseVector<int>& padding_original_first, const DenseVector<int>& padding_original_second, const DenseVector<int>& padding_original_third) const;
-
+   /** returns a tuple of size I that corresponds to the I elements of the float post-solve array starting from
+    * reduction_index
+    */
    template<size_t I>
    [[nodiscard]] tuple_of<I, double> get_double_values(size_t reduction_index) const;
 
+   /** returns a tuple of size I that corresponds to the I elements of the integer post-solve array starting from
+    * reduction_index
+    */
    template<size_t I>
    [[nodiscard]] tuple_of<I, int> get_int_values(size_t reduction_index) const;
 
+   /** returns a vector of size n_values that contains the n_values elements of the integer post-solve array starting
+    * from reduction_index + offset */
    [[nodiscard]] std::vector<int> get_int_values(size_t reduction_index, size_t n_values, size_t offset) const;
 
+   /** returns a tuple of size I that corresponds to the I elements of the row index post-solve array starting from
+    * reduction_index
+    */
    template<size_t I>
    [[nodiscard]] tuple_of<I, ROW_INDEX> get_row_index_values(size_t reduction_index) const;
 
+   /** returns a tuple of size I that corresponds to the I elements of the column index post-solve array starting from
+    * reduction_index
+    */
    template<size_t I>
    [[nodiscard]] tuple_of<I, COL_INDEX> get_col_index_values(size_t reduction_index) const;
 
@@ -325,6 +386,5 @@ private:
    /** Return references to inequality constraint duals; returns lower bound dual, upper bound dual and lower - upper dual (lambda, pi and z = lambda - pi in old pips notation). */
    static std::tuple<std::reference_wrapper<double>, std::reference_wrapper<double>, std::reference_wrapper<double>> get_inequality_duals(DistributedVariables& vars, const ROW_INDEX& row);
 };
-
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPOSTSOLVER_H_ */

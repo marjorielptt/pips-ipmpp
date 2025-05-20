@@ -4,6 +4,7 @@
 
 #include "DeSymIndefSolver.h"
 #include "DenseVector.hpp"
+
 #include <cassert>
 #include <memory>
 

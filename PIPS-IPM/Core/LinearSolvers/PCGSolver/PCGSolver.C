@@ -54,19 +54,19 @@ void PCGSolver::solvefull(Vector<double>& rhs_) {
    if (tmpVec6 == nullptr)
       tmpVec6 = new double[n + m];
 
-   DenseVector<double> xy(tmpVec1, n + m);      //iterate
-   DenseVector<double> auxnm(tmpVec2, n + m);      //auxiliary
-   DenseVector<double> xmin(tmpVec3, n);   //minimal residual iterate
-   DenseVector<double> g(tmpVec4, n);      //work vectors
-   DenseVector<double> p(tmpVec5, n);
-   DenseVector<double> res(tmpVec6, n + m);
+   DenseVector<double> xy(tmpVec1, n + m, true);    //iterate
+   DenseVector<double> auxnm(tmpVec2, n + m, true); //auxiliary
+   DenseVector<double> xmin(tmpVec3, n, true);      //minimal residual iterate
+   DenseVector<double> g(tmpVec4, n, true);         //work vectors
+   DenseVector<double> p(tmpVec5, n, true);
+   DenseVector<double> res(tmpVec6, n + m, true);
 
-   DenseVector<double> x(&xy[0], n); //y-part of the iterate
-   DenseVector<double> y(&xy[n], m); //x-part of the iterate
-   DenseVector<double> rx(&res[0], n); //residual
-   DenseVector<double> ry(&res[n], m); //residual corresponding to last m eqn
-   DenseVector<double> auxn(&auxnm[0], n);
-   DenseVector<double> auxm(&auxnm[n], m);
+   DenseVector<double> x(&xy[0], n, true);   //y-part of the iterate
+   DenseVector<double> y(&xy[n], m, true);   //x-part of the iterate
+   DenseVector<double> rx(&res[0], n, true); //residual
+   DenseVector<double> ry(&res[n], m, true); //residual corresponding to last m eqn
+   DenseVector<double> auxn(&auxnm[0], n, true);
+   DenseVector<double> auxm(&auxnm[n], m, true);
    //////////////////////////////////////////////////////////////////
    // Starting procedure
    /////////////////////////////////////////////////////////////////
@@ -121,7 +121,7 @@ void PCGSolver::solvefull(Vector<double>& rhs_) {
    while (ii < maxit) {
       ii++;
       // compute Hp and p'Hp
-      DenseVector<double> Hp(&auxn[0], n);
+      DenseVector<double> Hp(&auxn[0], n, true);
       applyA(0.0, Hp, 1.0, p);
       pHp = p.dotProductWith(Hp);
 
@@ -143,7 +143,7 @@ void PCGSolver::solvefull(Vector<double>& rhs_) {
       ///////////////////////////////////////
       if (normr <= tolb) {
          //compute actual residual
-         DenseVector<double> rx_act(&auxnm[0], n);
+         DenseVector<double> rx_act(&auxnm[0], n, true);
          rx_act.copyFromArray(&b[0]);
          applyA(-1.0, rx_act, 1.0, x);
          normr_act = rx_act.two_norm();
@@ -217,7 +217,7 @@ void PCGSolver::solvefull(Vector<double>& rhs_) {
       if (flag == 4)
          x.copyFrom(xmin);
       //compute actual residual
-      DenseVector<double> rx(&auxnm[0], n);
+      DenseVector<double> rx(&auxnm[0], n, true);
       rx.copyFromArray(&b[0]);
       applyA(1.0, rx, -1.0, x);
       normr_act = rx.two_norm();
@@ -235,4 +235,3 @@ void PCGSolver::solvefull(Vector<double>& rhs_) {
    }
    //b.copyFrom(x);
 }
-

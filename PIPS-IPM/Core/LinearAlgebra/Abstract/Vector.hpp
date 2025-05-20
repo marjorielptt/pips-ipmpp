@@ -62,8 +62,8 @@ public:
    virtual void componentDiv(const Vector<T>& v) = 0;
    /** Compare two vectors with tolerance tol and tell if the are different */
    virtual bool componentEqual(const Vector<T>& v, T tol) const = 0;
-   /** Assert that elements in the vector are unequal value */
-   virtual bool componentNotEqual(const T val, const T tol = pips_eps0) const = 0;
+   /** Return whether for any of the vectors elements std::isnan() == true. */
+   [[nodiscard]] virtual bool is_nan() const = 0;
    /** Multiply the components of this Vector<double> by num. */
    virtual void scalarMult(T num) = 0;
 
@@ -264,6 +264,9 @@ public:
    /*** find and the return the set a[i] b[i] c[i] d[i] where a[i]/b[i] + c[i]/d[i] is min/max ***/
    [[nodiscard]] virtual std::tuple<double, double, double, double> find_abs_nonzero_max_min_pair_a_by_b_plus_c_by_d(const Vector<T>& a,
       const Vector<T>& b, const Vector<T>& select_ab, bool use_ab, const Vector<T>& c, const Vector<T>& d, const Vector<T>& select_cd, bool use_cd, bool find_min) const = 0;
+
+   /** Make vector match size of other. This method either adds or removes entries from the back of the vector. */
+   void virtual resize_to(const Vector<int>& other) = 0;
 };
 
 // TODO : should be a proper enum class..

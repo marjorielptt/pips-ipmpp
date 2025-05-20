@@ -443,13 +443,13 @@ void DistributedLinearSystem::LniTransMult(DenseVector<double>& y, double alpha,
    //!memopt
    DenseVector<double> LniTx(N);
 
-   DenseVector<double> x1(&x[0], nx0);
-   DenseVector<double> LniTx1(&LniTx[0], locnx);
+   DenseVector<double> x1(&x[0], nx0, true);
+   DenseVector<double> LniTx1(&LniTx[0], locnx, true);
 
    LniTx1.setToZero();
    if (data->hasRAC()) {
-      DenseVector<double> LniTx2(&LniTx[locnx], locmy);
-      DenseVector<double> LniTx3(&LniTx[locnx + locmy], locmz);
+      DenseVector<double> LniTx2(&LniTx[locnx], locmy, true);
+      DenseVector<double> LniTx3(&LniTx[locnx + locmy], locmz, true);
 
       const SparseMatrix& C = data->getLocalC();
       const SparseMatrix& R = data->getLocalCrossHessian();
@@ -463,7 +463,7 @@ void DistributedLinearSystem::LniTransMult(DenseVector<double>& y, double alpha,
       int nxMyMzP = x.length() - locmyl - locmzl;
 
       const SparseMatrix& F = data->getLocalF();
-      DenseVector<double> xlink(&x[nxMyMzP], locmyl);
+      DenseVector<double> xlink(&x[nxMyMzP], locmyl, true);
 
       F.transpose_mult(1.0, LniTx1, 1.0, xlink);
    }
@@ -472,7 +472,7 @@ void DistributedLinearSystem::LniTransMult(DenseVector<double>& y, double alpha,
       int nxMyMzMylP = x.length() - locmzl;
 
       const SparseMatrix& G = data->getLocalG();
-      DenseVector<double> xlink(&x[nxMyMzMylP], locmzl);
+      DenseVector<double> xlink(&x[nxMyMzMylP], locmzl, true);
 
       G.transpose_mult(1.0, LniTx1, 1.0, xlink);
    }

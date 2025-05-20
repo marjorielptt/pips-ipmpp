@@ -494,7 +494,7 @@ void PIPSIPMppInterface::allgatherBlocksizes(std::vector<unsigned int>& block_le
    PIPS_MPIsumArrayInPlace(block_lengths_C, MPI_COMM_WORLD);
 }
 
-void PIPSIPMppInterface::printComplementarityResiduals(const Variables& svars) {
+void PIPSIPMppInterface::printComplementarityResiduals(const Variables& svars, double dnorm) {
    const int my_rank = PIPS_MPIgetRank();
 
    std::unique_ptr<Vector<double>> t_clone{svars.slack_lower_bound_gap->clone_full()};
@@ -527,10 +527,10 @@ void PIPSIPMppInterface::printComplementarityResiduals(const Variables& svars) {
       std::cout << "\n";
    }
 
-   assert(rlambda_infnorm <= 1e-5);
-   assert(rpi_infnorm <= 1e-5);
-   assert(rgamma_infnorm <= 1e-5);
-   assert(rphi_infnorm <= 1e-5);
+   assert(rlambda_infnorm <= 1e-4 * dnorm);
+   assert(rpi_infnorm <= 1e-4 * dnorm);
+   assert(rgamma_infnorm <= 1e-4 * dnorm);
+   assert(rphi_infnorm <= 1e-4 * dnorm);
 }
 
 void PIPSIPMppInterface::postsolveComputedSolution() {
@@ -559,17 +559,21 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
       return;
    }
 
+   double data_norm;
+
    if (print_residuals) {
+      data_norm = original_problem->datanorm();
+
       if (my_rank == 0)
          std::cout << "\n" << "Residuals before postsolve:\n";
       residuals->evaluate(*presolved_problem, *variables, print_residuals);
-      printComplementarityResiduals(*variables);
+      printComplementarityResiduals(*variables, data_norm);
 
       MPI_Barrier(comm);
       if (my_rank == 0)
          std::cout << "Residuals after unscaling/permuting:\n";
       unscaleUnpermNotHierResids->evaluate(*dataUnpermNotHier, *unscaleUnpermNotHierVars, print_residuals);
-      printComplementarityResiduals(*unscaleUnpermNotHierVars);
+      printComplementarityResiduals(*unscaleUnpermNotHierVars, data_norm);
    }
 
    MPI_Barrier(comm);
@@ -601,6 +605,6 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
          std::cout << "\n" << "Residuals after postsolve:\n";
       postsolvedResids->evaluate(*original_problem, *postsolved_variables, print_residuals);
 
-      printComplementarityResiduals(*postsolved_variables);
+      printComplementarityResiduals(*postsolved_variables, data_norm);
    }
 }
