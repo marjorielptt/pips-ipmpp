@@ -244,9 +244,6 @@ public:
    ROW_INDEX append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a, const int* idx_a,
          int nnz_a, double lhs, double rhs);
 
-   /** Remove a row from the problem. No postsolve called. */
-   void removeRow(const ROW_INDEX& row);
-
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
    void remove_fixed_column(const COL_INDEX& col, double value);
@@ -346,6 +343,13 @@ public:
     * The method assumes that the postsolver has been notified of the removal of the row and asserts was_removed(row).
     */
    void remove_row(const ROW_INDEX& row);
+
+   /** Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem.
+    *
+    * @note: Currently only works variables in the same column block.
+    * TODO: allow aggregations of local columns with linking columns? How to communicate changes in Bl_0/Dl_0?
+    */
+   void aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant, bool& is_infeasible);
 
 private:
    /** Block method for fix_column(). */
