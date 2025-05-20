@@ -2946,6 +2946,24 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
    getSparseGenMatrix(block)->removeRow(row.index());
 }
 
+/** Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem.
+ *
+ * @note: Currently only works variables in the same column block.
+ * TODO: allow aggregations of local columns with linking columns? How to communicate changes in Bl_0/Dl_0?
+ */
+void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant, bool& is_infeasible) {
+   assert(col1.node() == col2.node());
+   assert(col1.index() != col2.index());
+   assert(!col1.is_empty() && !col2.is_empty());
+
+   is_infeasible = false;
+
+   /* Check whether the bound changes implied by the aggregation are feasible. */
+
+
+   /* Iterate all column matrices and replace */
+}
+
 double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const {
    assert(!row.is_empty());
    assert(!col.is_empty());

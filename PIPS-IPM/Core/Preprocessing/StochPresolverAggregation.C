@@ -19,8 +19,7 @@ bool StochPresolverAggregation::applyPresolving() {
       n_aggr += n_aggr_node;
    }
 
-   /* TODO: local nodes to linking variables? Needs to communicate the changes in BL_0/DL_0 */
-
+   /* TODO: local nodes to linking variables? Needs to communicate the changes in BL_0/DL_0. For now, we do not do this. */
    return n_aggr > 0;
 }
 
@@ -87,4 +86,17 @@ void StochPresolverAggregation::try_aggregate_columns(
 
    success = false;
    is_infeasible = false;
+
+   if (scalar < min_abs_scalar || max_abs_scalar < scalar)
+      return;
+
+   if (constant > max_aggr_const)
+      return;
+
+   const COL_INDEX col1(node, jcol1);
+   const COL_INDEX col2(node, jcol2);
+
+   success = true;
+   // presolve_data.getPostsolver().notify_aggregation()
+   presolve_data.aggregate_columns(col1, col2, scalar, constant, is_infeasible);
 }
