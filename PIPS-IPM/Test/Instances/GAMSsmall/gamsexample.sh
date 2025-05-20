@@ -9,6 +9,7 @@ scale=""
 stepLp=""
 presolve=""
 memcheck="false"
+pipsdir=build
 
 for i in "$@"
 do
@@ -45,6 +46,10 @@ case $i in
     memcheck=true
     shift # past argument=value
     ;;
+    -PIPSDIR=*|--PIPSDIR=*)
+    pipsdir="${i#*=}"
+    shift # past argument=value
+    ;;
     *)
           # unknown option
     ;;
@@ -72,9 +77,11 @@ if [ -f $file_path/PIPSIPMpp.opt ]; then
 fi
 
 cd $gams_file
+echo "running GAMS"
 gams ../$gams_file --METHOD=PIPS > /dev/null
 
-$DIR/../../../../build/gmschk -T -X $nblocks $gams_file.gdx
+echo "executing gmschk"
+$DIR/../../../../${pipsdir}/gmschk -T -X $nblocks $gams_file.gdx
 
 if [ "${stepLp,,}" = "true" ]; then
   stepLp="stepLp"
@@ -100,9 +107,10 @@ else
   debug=""
 fi
 
+echo "executing PIPS"
 if [ "${memcheck,,}" = "true" ]; then
   memcheck="valgrind"
 else
   memcheck=""
 fi
-mpirun -np $np $memcheck $debug $DIR/../../../../build/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out
+mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out

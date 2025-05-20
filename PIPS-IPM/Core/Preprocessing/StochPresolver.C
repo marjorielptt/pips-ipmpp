@@ -21,6 +21,7 @@
 #include "StochPresolverColumnFixation.h"
 #include "StochPresolverSingletonRows.h"
 #include "StochPresolverSingletonColumns.h"
+#include "StochPresolverParallelColumns.h"
 #include "StochPresolverParallelRows.h"
 #include "StochPresolverPermutation.h"
 
@@ -42,6 +43,9 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PARALLEL_ROWS"))
       presolvers.emplace_back(std::make_unique<StochPresolverParallelRows>(presolve_data, sorigprob));
+
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PARALLEL_COLUMNS"))
+      presolvers.emplace_back(std::make_unique<StochPresolverParallelColumns>(presolve_data, sorigprob));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_SINGLETON_COLUMNS"))
       presolvers.emplace_back(std::make_unique<StochPresolverSingletonColumns>(presolve_data, sorigprob));

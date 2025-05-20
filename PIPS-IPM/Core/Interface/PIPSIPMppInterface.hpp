@@ -96,7 +96,7 @@ public:
    //more get methods to follow here
 
 private:
-   static void printComplementarityResiduals(const Variables& vars) ;
+   static void printComplementarityResiduals(const Variables& vars, double dnorm);
 
    std::vector<double> gatherFromSolution(std::unique_ptr<Vector<double>> Variables::* member_to_gather);
    std::vector<double> gatherFromResiduals(std::unique_ptr<Vector<double>> Residuals::* member_to_gather);

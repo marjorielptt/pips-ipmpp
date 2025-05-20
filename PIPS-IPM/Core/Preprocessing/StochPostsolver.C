@@ -555,6 +555,30 @@ void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int ic
    finishNotify();
 }
 
+void StochPostsolver::notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj, const double xuppj, const double xlowk,
+      const double xuppk, const double new_xlowk, const double new_xuppk, const double factor) {
+   assert(!colj.is_empty());
+   assert(!colk.is_empty());
+   assert(!was_removed(colj));
+   assert(!was_removed(colk));
+
+   markColumnRemoved(colj);
+
+   reductions.push_back(PARALLEL_COLUMN);
+
+   col_indices.push_back(colj);
+   col_indices.push_back(colk);
+   float_values.push_back(xlowj);
+   float_values.push_back(xuppj);
+   float_values.push_back(xlowk);
+   float_values.push_back(xuppk);
+   float_values.push_back(new_xlowk);
+   float_values.push_back(new_xuppk);
+   float_values.push_back(factor);
+
+   finishNotify();
+}
+
 void StochPostsolver::beginBoundTightening() {
    putBoundTighteningLinkingRowSyncEvent();
    putLinkingVarsSyncEvent();
@@ -749,6 +773,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case REDUNDANT_ROW: {
             const bool success = postsolveRedundantRow(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case PARALLEL_COLUMN: {
+            const bool success = postsolveParallelColumn(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -969,6 +998,190 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
       assert(complementarySlackRowMet(original_vars, row, postsolve_tol));
    }
 
+
+   return true;
+}
+
+/** postsolve for the parallel column reduction
+ *
+ *  This routine must set the value of the removed parallel column. Additionally, the optimal dual multiplier for the
+ *  variable bounds is updated.
+ */
+bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
+
+   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
+   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
+
+#ifndef NDEBUG
+   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
+   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
+
+   assert(first_col_index + 2 == next_first_col_index);
+   assert(first_float_val + 7 == next_first_float_val);
+   assert(start_idx_row_indices.at(reduction_idx) == start_idx_row_indices.at(reduction_idx + 1));
+#endif
+
+   /* get stored data for postsolve */
+   assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
+   const auto [colj, colk] = get_col_index_values<2>(reduction_idx);
+
+   assert(!colj.is_empty());
+   assert(was_removed(colj));
+   assert(!colk.is_empty());
+
+   const auto [xlowj, xuppj, xlowk, xuppk, new_xlowk, new_xuppk, factor] = get_double_values<7>(reduction_idx);
+
+   /* getting the solution value of the column that remained in the problem */
+   const double solk = get_primal(original_vars, colk);
+
+   /* mark entry as set and set x value to fixation */
+   markColumnAdded(colj);
+
+   /* if the variable is a free variable, then k takes the current solution and j is set to 0.0 */
+   if (xlowj <= INF_NEG && xuppj >= INF_POS && xlowk <= INF_NEG && xuppk >= INF_POS) {
+      get_primal(original_vars, colj) = 0.0;
+      get_primal(original_vars, colk) = solk;
+   }
+   else if (factor > 0.0) {
+      if (PIPSisLE(xuppk + factor * xuppj, solk)) // this should be the upper bound of kprime
+      {
+         get_primal(original_vars, colj) = xuppj;
+         get_primal(original_vars, colk) = solk - xuppj * factor;
+         assert(PIPSisEQ(solk - xuppj * factor, xuppk));
+      }
+      else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
+         // can set xj to upperj, because xk will be at least as large as lowerk
+         get_primal(original_vars, colj) = xuppj;
+         get_primal(original_vars, colk) = solk - xuppj * factor;
+      }
+      else if (PIPSisLE(xuppk + factor * xlowj, solk) && xuppk < INF_POS) {
+         // we set xk to its upper bound, since we need to ensure that it is within its bound.
+         get_primal(original_vars, colk) = xuppk;
+
+         // xj is set to (solk - xuppk)/factor, since this guarantees that xj is greater than lowerj.
+         // We need to perform scaling to deal with numerics
+         const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
+         double jval = solk / scale - xuppk / scale;
+         if (PIPSisZero(jval))
+            jval = 0.0;
+         get_primal(original_vars, colj) = jval * scale / factor;
+      }
+      else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
+         // can set xj to its lower bound, because solk - xlowj*factor >= xlowk.
+         get_primal(original_vars, colj) = xlowj;
+         get_primal(original_vars, colk) = solk - xlowj * factor;
+      }
+      else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowk > INF_NEG) {
+         // we set xk to its lower bound, since we need to ensure that it is within its bound.
+         get_primal(original_vars, colk) = xlowk;
+
+         // xj is set to (solk - xlowk)/factor, since this guarantees that xj is greater than lowerj.
+         // We need to perform scaling to deal with numerics
+         const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
+         double jval = solk / scale - xlowk / scale;
+         if (PIPSisZero(jval))
+            jval = 0.0;
+         get_primal(original_vars, colj) = jval * scale / factor;
+      }
+      else if (PIPSisLT(solk, xlowk + factor * xlowj)) // this should be the lower bound of kprime
+      {
+         get_primal(original_vars, colj) = xlowj;
+         get_primal(original_vars, colk) = solk - xlowj * factor;
+         assert(PIPSisEQ(solk - xlowj * factor, xlowk));
+      }
+      else {
+         // this shouldn't happen!!!
+         assert(false);
+      }
+   }
+   else {
+      assert(factor < 0.0);
+      if (PIPSisLE(xuppk + factor * xlowj, solk)) // this should be the upper bound of kprime
+      {
+         get_primal(original_vars, colj) = xlowj;
+         get_primal(original_vars, colk) = solk - xlowj * factor;
+         assert(PIPSisEQ(solk - xlowj * factor, xuppk));
+      }
+      else if (PIPSisLE(xlowk + factor * xlowj, solk) && xlowj > INF_NEG) {
+         // can set xj to lowerj, because xk will be at least as large as lowerk
+         get_primal(original_vars, colj) = xlowj;
+         get_primal(original_vars, colk) = solk - xlowj * factor;
+      }
+      else if (PIPSisLE(xuppk + factor * xuppj, solk) && xuppk < INF_POS) {
+         // we set xk to its upper bound, since we need to ensure that it is within its bound.
+         get_primal(original_vars, colk) = xuppk;
+
+         // xj is set to (solk - xuppk)/factor, since this guarantees that xj is less that upperj.
+         // We need to perform scaling to deal with numerics
+         const double scale = std::max(std::fabs(solk), std::fabs(xuppk));
+         double jval = solk / scale - xuppk / scale;
+         if (PIPSisZero(jval))
+            jval = 0.0;
+         get_primal(original_vars, colj) = jval * scale / factor;
+      }
+      else if (PIPSisLE(xlowk + factor * xuppj, solk) && xuppj < INF_POS) {
+         // can set xj to its upper bound, because solk - xuppj*factor >= xlowk.
+         get_primal(original_vars, colj) = xuppj;
+         get_primal(original_vars, colk) = solk - xuppj * factor;
+      }
+      else if (PIPSisLE(xlowk + factor * xuppj, solk) && xlowk > INF_NEG) {
+         // we set xk to its lower bound, since we need to ensure that it is within its bound.
+         get_primal(original_vars, colk) = xlowk;
+
+         // xj is set to (solk - xlowk)/factor, since this guarantees that xj is less than upperj.
+         // We need to perform scaling to deal with numerics
+         const double scale = std::max(std::fabs(solk), std::fabs(xlowk));
+         double jval = solk / scale - xlowk / scale;
+         if (PIPSisZero(jval))
+            jval = 0.0;
+         get_primal(original_vars, colj) = jval * scale / factor;
+      }
+      else if (PIPSisLT(solk, xlowk + factor * xuppj)) // this should be the lower bound of kprime
+      {
+         get_primal(original_vars, colj) = xuppj;
+         get_primal(original_vars, colk) = solk - xuppj * factor;
+         assert(PIPSisEQ(solk - xuppj * factor, xlowk));
+      }
+      else {
+         // this shouldn't happen!!!
+         assert(false);
+      }
+   }
+
+   /* updating the dual solution for the removed column. The dual for column k is the same as column k', the dual for
+    * column j is computed using the factor.
+    */
+   double& gammaj = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, colj);
+   double& phij = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colj);
+   double& gammak = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, colk);
+   double& phik = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colk);
+   gammaj = gammak * factor;
+   phij = phik * factor;
+
+   /* setting the upper and lower bound gaps for the parallel columns */
+   double new_solj = get_primal(original_vars, colj);
+   double new_solk = get_primal(original_vars, colk);
+   if (xlowj != INF_NEG)
+      getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, colj) = new_solj - xlowj;
+   else
+      getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, colj) = 0.0;
+   if (xuppj != INF_POS)
+      getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, colj) = xuppj - new_solj;
+   else
+      getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, colj) = 0.0;
+   if (xlowk != INF_NEG)
+      getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, colk) = new_solk - xlowk;
+   else
+      getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, colk) = 0.0;
+
+   if (xuppk != INF_POS)
+      getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, colk) = xuppk - new_solk;
+   else
+      getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, colk) = 0.0;
+
+   assert(complementarySlackVariablesMet(original_vars, colj, postsolve_tol));
+   assert(complementarySlackVariablesMet(original_vars, colk, postsolve_tol));
 
    return true;
 }
@@ -3108,6 +3321,9 @@ void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z,
    assert(z_pos == z->length());
 }
 
+/** returns a tuple of size I that corresponds to the I elements of the float post-solve array starting from
+ * reduction_index
+ */
 template<size_t I>
 tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_float_values.size());
@@ -3121,6 +3337,9 @@ tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) c
    return create_tuple<double, I>(it);
 }
 
+/** returns a tuple of size I that corresponds to the I elements of the integer post-solve array starting from
+ * reduction_index
+ */
 template<size_t I>
 tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_int_values.size());
@@ -3134,6 +3353,8 @@ tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
    return create_tuple<int, I>(it);
 }
 
+/** returns a vector of size n_values that contains the n_values elements of the integer post-solve array starting
+ * from reduction_index + offset */
 std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t n_values, size_t offset) const
 {
    assert(reduction_index + 1 < start_idx_int_values.size());
@@ -3148,6 +3369,9 @@ std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t 
    return values;
 }
 
+/** returns a tuple of size I that corresponds to the I elements of the row index post-solve array starting from
+ * reduction_index
+ */
 template<size_t I>
 tuple_of<I, ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_row_indices.size());
@@ -3161,6 +3385,9 @@ tuple_of<I, ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_in
    return create_tuple<ROW_INDEX, I>(it);
 }
 
+/** returns a tuple of size I that corresponds to the I elements of the column index post-solve array starting from
+ * reduction_index
+ */
 template<size_t I>
 tuple_of<I, COL_INDEX> StochPostsolver::get_col_index_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_col_indices.size());

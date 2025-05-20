@@ -5,8 +5,13 @@
  *      Author: Stephen J. Maher
  */
 
+#ifndef PIPS_IPM_CORE_PREPROCESSING_HASHING_H_
+#define PIPS_IPM_CORE_PREPROCESSING_HASHING_H_
+
 #include <cmath>
 #include <cstdint>
+
+
 
 struct HashUtils {
    size_t state;
@@ -50,3 +55,5 @@ struct HashUtils {
       return state;
    }
 };
+
+#endif // PIPS_IPM_CORE_PREPROCESSING_HASHING_H_
