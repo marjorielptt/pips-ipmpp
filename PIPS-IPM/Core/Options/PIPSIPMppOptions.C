@@ -320,6 +320,13 @@ namespace pipsipmpp_options {
       double_options["IPOPT_REGULARIZATION_MAX_PRIMAL"] = 1e40;
 
       bool_options["SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS"] = false;
+
+      /// MISC
+      /** should the original problem be written out in LP format (requires one MPI process) */
+      bool_options["WRITE_ORIGINAL_PROBLEM_TO_LP"] = false;
+      /** should the presolved problem be written out in LP format (requires one MPI process and presolve enabled) */
+      bool_options["WRITE_PRESOLVED_PROBLEM_TO_LP"] = false;
+
       setPresolveDefaults();
    }
 
@@ -333,8 +340,6 @@ namespace pipsipmpp_options {
       int_options["PRESOLVE_MAX_ROUNDS"] = 2;
       /** should the problem be written to std::cout before and after presolve */
       bool_options["PRESOLVE_PRINT_PROBLEM"] = false;
-      /** should the presolved problem be written out in MPS format */
-      bool_options["PRESOLVE_WRITE_PRESOLVED_PROBLEM_MPS"] = false;
       /** should free variables' bounds be reset after presolve (given the row implying these bounds was not removed */
       bool_options["PRESOLVE_RESET_FREE_VARIABLES"] = false;
       /** should inequalities be transformed into euqalities at the end of presolve */

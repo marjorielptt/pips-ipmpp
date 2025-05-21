@@ -39,6 +39,11 @@ scaler_type, PresolverType presolver_type, const std::string& settings) : comm(c
    if (presolver_type != PresolverType::NONE) {
       original_problem = factory->make_problem();
 
+      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
+      {
+         dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format("original.lp");
+      }
+
       MPI_Barrier(comm);
       const double t0_presolve = MPI_Wtime();
 
@@ -54,18 +59,23 @@ scaler_type, PresolverType presolver_type, const std::string& settings) : comm(c
       const double t_presolve = MPI_Wtime();
       if (my_rank == 0)
          std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
-   }
+
+      if (pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP"))
+      {
+         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("presolved.lp");
+      }
+
+      }
    else {
       presolved_problem = factory->make_problem();
+
+      /* If we have not presolve, the original problem == the presolved problem. */
+      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
+      {
+         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("original.lp");
+      }
    }
    assert(presolved_problem);
-
-#if 0
-   ofstream myfile;
-   myfile.open ("PipsToMPS_prslv.mps");
-   data->writeMPSformat(myfile);
-   myfile.close();
-#endif
 
 #ifdef TIMING
    if( my_rank == 0 ) printf("data created\n");
