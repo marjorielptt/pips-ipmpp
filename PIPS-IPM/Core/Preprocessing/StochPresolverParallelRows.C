@@ -367,12 +367,12 @@ void StochPresolverParallelRows::setNormalizedPointers(int node) {
 
    /* the transposed matrices are only used for finding the singleton vars and for their removal - they don't need order restoration */
    if (norm_Amat)
-      norm_Amat->restoreOrder();
-   norm_Bmat->restoreOrder();
+      norm_Amat->sort(nullptr);
+   norm_Bmat->sort(nullptr);
 
    if (norm_Cmat)
-      norm_Cmat->restoreOrder();
-   norm_Dmat->restoreOrder();
+      norm_Cmat->sort(nullptr);
+   norm_Dmat->sort(nullptr);
 
    /* normalization of all rows */
    if (!presolve_data.nodeIsDummy(node)) {
@@ -456,7 +456,7 @@ void StochPresolverParallelRows::removeEntry(int col, DenseVector<int>& rowConta
    assert(PIPSisEQ(nnzCol[col], 1.0));
 
    // get indices of the singleton entry int mat_trans
-   const int row = matrixTrans.getJcolM(matrixTrans.getRowPtr(col).start);
+   const int row = matrixTrans.get_idx(matrixTrans.getRowPtr(col).start);
 
    assert(row < nnzRow.length());
 
@@ -477,18 +477,18 @@ void StochPresolverParallelRows::removeEntry(int col, DenseVector<int>& rowConta
    // find row in matrix
    assert(0 <= row && row < matrix.n_rows());
    int i = -1;
-   int end = matrix.getRowPtr(row).end;
-   int start = matrix.getRowPtr(row).start;
+   int64_t end = matrix.getRowPtr(row).end;
+   int64_t start = matrix.getRowPtr(row).start;
 
    for (i = start; i < end; i++) {
-      if (matrix.getJcolM(i) == col)
+      if (matrix.get_idx(i) == col)
          break;
    }
-   assert(matrix.getJcolM(i) == col);
-   const double val = matrix.getMat(i);
+   assert(matrix.get_idx(i) == col);
+   const double val = matrix.get_coef(i);
 
-   matrix.removeEntryAtIndex(row, i);
-   matrixTrans.removeEntryAtIndex(col, matrixTrans.getRowPtr(col).start);
+   matrix.remove_entry_at_pos(row, i, nullptr);
+   matrixTrans.remove_entry_at_pos(col, matrixTrans.getRowPtr(col).start, nullptr);
 
    nnzRow[row]--;
    nnzCol[col] = 0.0;
@@ -522,17 +522,17 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
       double absmax = 0.0;
       bool negate_row = false;
 
-      const int row_B_start = b_mat->getRowPtr(row).start;
-      const int row_B_end = b_mat->getRowPtr(row).end;
+      const int64_t row_B_start = b_mat->getRowPtr(row).start;
+      const int64_t row_B_end = b_mat->getRowPtr(row).end;
 
       if (row_B_start < row_B_end) {
-         assert(!PIPSisZero(b_mat->getMat(row_B_start)));
-         if (b_mat->getMat(row_B_start) < 0)
+         assert(!PIPSisZero(b_mat->get_coef(row_B_start)));
+         if (b_mat->get_coef(row_B_start) < 0)
             negate_row = true;
 
          for (int k = row_B_start; k < row_B_end; k++) {
-            if (absmax < std::fabs(b_mat->getMat(k)))
-               absmax = std::fabs(b_mat->getMat(k));
+            if (absmax < std::fabs(b_mat->get_coef(k)))
+               absmax = std::fabs(b_mat->get_coef(k));
          }
       }
 
@@ -545,13 +545,13 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
          if (row_A_start < row_A_end) {
             negate_row = false;
 
-            assert(!PIPSisZero(a_mat->getMat(row_A_start)));
-            if (a_mat->getMat(row_A_start) < 0)
+            assert(!PIPSisZero(a_mat->get_coef(row_A_start)));
+            if (a_mat->get_coef(row_A_start) < 0)
                negate_row = true;
 
             for (int k = row_A_start; k < row_A_end; k++) {
-               if (absmax < std::fabs(a_mat->getMat(k)))
-                  absmax = std::fabs(a_mat->getMat(k));
+               if (absmax < std::fabs(a_mat->get_coef(k)))
+                  absmax = std::fabs(a_mat->get_coef(k));
             }
          }
       }
@@ -570,10 +570,10 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
          absmax = absmax * -1.0;
 
       for (int k = row_B_start; k < row_B_end; k++)
-         b_mat->setMat(k, b_mat->getMat(k) / absmax);
+         b_mat->set_coef(k, b_mat->get_coef(k) / absmax);
 
       for (int k = row_A_start; k < row_A_end; k++)
-         a_mat->setMat(k, a_mat->getMat(k) / absmax);
+         a_mat->set_coef(k, a_mat->get_coef(k) / absmax);
 
       if (system_type == SystemType::EQUALITY_SYSTEM) {
          (*cupp)[row] /= absmax;
@@ -630,26 +630,26 @@ void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
          rowId += mA;
 
       // calculate rowlength of a_mat and b_mat
-      const int row_B_start = b_mat->getRowPtr(row).start;
-      const int row_B_length = b_mat->getRowPtr(row).end - row_B_start;
+      const int64_t row_B_start = b_mat->getRowPtr(row).start;
+      const int64_t row_B_length = b_mat->getRowPtr(row).end - row_B_start;
 
       if (a_mat) {
-         const int row_A_start = a_mat->getRowPtr(row).start;
-         const int row_A_length = a_mat->getRowPtr(row).end - row_A_start;
+         const int64_t row_A_start = a_mat->getRowPtr(row).start;
+         const int64_t row_A_length = a_mat->getRowPtr(row).end - row_A_start;
 
          /* skip empty */
          assert(row_B_length + row_A_length != 0);
 
          // colIndices and normalized entries are set as pointers to the original data.
          // create and insert the new element:
-         row_data.emplace_back(rowId, nA, row_B_length, b_mat->getJcolM() + row_B_start,
-               b_mat->getMat() + row_B_start, row_A_length, a_mat->getJcolM() + row_A_start,
-               a_mat->getMat() + row_A_start);
+         row_data.emplace_back(rowId, nA, row_B_length, b_mat->get_idx() + row_B_start,
+               b_mat->get_coef() + row_B_start, row_A_length, a_mat->get_idx() + row_A_start,
+               a_mat->get_coef() + row_A_start);
       }
       else {
          assert(row_B_length != 0);
 
-         row_data.emplace_back(rowId, nA, row_B_length, b_mat->getJcolM() + row_B_start, b_mat->getMat() + row_B_start, 0, nullptr, nullptr);
+         row_data.emplace_back(rowId, nA, row_B_length, b_mat->get_idx() + row_B_start, b_mat->get_coef() + row_B_start, 0, nullptr, nullptr);
       }
 
       // computing the hash for the row and storing the support id

@@ -1594,8 +1594,8 @@ bool DistributedMatrix::isRootNodeInSync() const {
       std::vector<int> recvbuf_row_coldynamic(count_row_cols_dyn, 0);;
 
       /* fill Bmat into send buffers */
-      const double* M_dyn = Bmat_dyn.getMat();
-      const int* jColM_dyn = Bmat_dyn.getJcolM();
+      const double* M_dyn = Bmat_dyn.get_coef();
+      const int* jColM_dyn = Bmat_dyn.get_idx();
 
       int count_entries_2 = 0;
       int count_row_col = 0;
@@ -1627,8 +1627,8 @@ bool DistributedMatrix::isRootNodeInSync() const {
       assert(count_row_col == 2 * lenght_rowoffest_bmat_dynamic + length_columns_bmat_dynamic);
 
       /* fill Blmat into send buffers */
-      const double* Ml_dyn = Blmat_dyn.getMat();
-      const int* jColMl_dyn = Blmat_dyn.getJcolM();
+      const double* Ml_dyn = Blmat_dyn.get_coef();
+      const int* jColMl_dyn = Blmat_dyn.get_idx();
 
       /* entries Blmat into double array */
       for (int i = 0; i < Blmat_dyn.n_rows(); ++i) {

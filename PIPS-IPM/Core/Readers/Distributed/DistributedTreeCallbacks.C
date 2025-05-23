@@ -480,12 +480,12 @@ DistributedTreeCallbacks::createMatrix(TREE_SIZE MY, TREE_SIZE MYL, DATA_INT m_A
       if (data->*fnnzBlmat != nullptr) {
          // populate B with A's data B_0 is the A_0 from the theoretical form; also fill Bl
          // (i.e. the first block of linking constraints)
-         A = std::make_unique<DistributedMatrix>(this->*MY + this->*MYL, N, data->*m_ABmat, np, data->*nnzBmat, data->*m_ABmat, data->*n_Mat, data->*nnzAmat,
+         A = std::make_unique<DistributedMatrix>(this->*MY + this->*MYL, N, data->*m_ABmat, 0, data->*nnzBmat, data->*m_ABmat, data->*n_Mat, data->*nnzAmat,
                data->*m_Blmat, data->*n_Mat, data->*nnzBlmat, commWrkrs);
       }
       else {
          // populate B with A's data B_0 is the A_0 from the theoretical form
-         A = std::make_unique<DistributedMatrix>(this->*MY + this->*MYL, N, data->*m_ABmat, np, data->*nnzBmat, data->*m_ABmat, data->*n_Mat, data->*nnzAmat,
+         A = std::make_unique<DistributedMatrix>(this->*MY + this->*MYL, N, data->*m_ABmat, 0, data->*nnzBmat, data->*m_ABmat, data->*n_Mat, data->*nnzAmat,
                commWrkrs);
       }
 
@@ -495,7 +495,7 @@ DistributedTreeCallbacks::createMatrix(TREE_SIZE MY, TREE_SIZE MYL, DATA_INT m_A
 
       if (print_tree_sizes_on_reading)
          printf("root  -- m%s=%d  m%sl=%d nx=%d   1st stg nx=%d nnzA=%d nnzB=%d, nnzBl=%d\n", prefix_for_print.c_str(), data->*m_ABmat,
-               prefix_for_print.c_str(), data->*m_Blmat, data->*n_Mat, np, data->*nnzAmat, data->*nnzBmat, data->*nnzBlmat);
+               prefix_for_print.c_str(), data->*m_Blmat, data->*n_Mat, 0, data->*nnzAmat, data->*nnzBmat, data->*nnzBlmat);
    }
    else {
       assert(commWrkrs == MPI_COMM_SELF);

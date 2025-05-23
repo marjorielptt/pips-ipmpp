@@ -414,7 +414,7 @@ bool StochPresolverSingletonColumns::findRowForSingletonColumnInMatrix(const Spa
    assert(col < mat.n_rows());
    if (mat.getRowPtr(col).start != mat.getRowPtr(col).end) {
       assert((mat.getRowPtr(col).end - mat.getRowPtr(col).start) == 1);
-      row = mat.getJcolM(mat.getRowPtr(col).start);
+      row = mat.get_idx(mat.getRowPtr(col).start);
       return true;
    }
    return false;

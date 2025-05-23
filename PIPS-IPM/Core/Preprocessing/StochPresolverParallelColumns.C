@@ -218,11 +218,11 @@ void StochPresolverParallelColumns::set_matrix_and_objective_pointers(int node) 
    nA = Bmat->n_columns();
 
    /* we are working with the transpose of the matrices, so we only need to restore the order of the transpose. */
-   BmatTrans->restoreOrder();
-   BlmatTrans->restoreOrder();
+   BmatTrans->sort(nullptr);
+   BlmatTrans->sort(nullptr);
 
-   DmatTrans->restoreOrder();
-   DlmatTrans->restoreOrder();
+   DmatTrans->sort(nullptr);
+   DlmatTrans->sort(nullptr);
 
    assert(Bmat || Dmat);
 
@@ -261,24 +261,24 @@ void StochPresolverParallelColumns::insert_columns_into_hashtable(col_hashtable&
          continue;
 
       /* calculate rowlength of b_matTrans and bl_matTrans */
-      const int row_B_start = b_matTrans->getRowPtr(row).start;
-      const int row_B_length = b_matTrans->getRowPtr(row).end - row_B_start;
-      const int row_Bl_start = bl_matTrans->getRowPtr(row).start;
-      const int row_Bl_length = bl_matTrans->getRowPtr(row).end - row_Bl_start;
-      const int row_D_start = d_matTrans->getRowPtr(row).start;
-      const int row_D_length = d_matTrans->getRowPtr(row).end - row_D_start;
-      const int row_Dl_start = dl_matTrans->getRowPtr(row).start;
-      const int row_Dl_length = dl_matTrans->getRowPtr(row).end - row_Dl_start;
+      const int64_t row_B_start = b_matTrans->getRowPtr(row).start;
+      const int64_t row_B_length = b_matTrans->getRowPtr(row).end - row_B_start;
+      const int64_t row_Bl_start = bl_matTrans->getRowPtr(row).start;
+      const int64_t row_Bl_length = bl_matTrans->getRowPtr(row).end - row_Bl_start;
+      const int64_t row_D_start = d_matTrans->getRowPtr(row).start;
+      const int64_t row_D_length = d_matTrans->getRowPtr(row).end - row_D_start;
+      const int64_t row_Dl_start = dl_matTrans->getRowPtr(row).start;
+      const int64_t row_Dl_length = dl_matTrans->getRowPtr(row).end - row_Dl_start;
 
       /* getting the normalisation factor */
       if (row_B_length > 0)
-         factor = b_matTrans->getMat(row_B_start);
+         factor = b_matTrans->get_coef(row_B_start);
       else if (row_Bl_length > 0)
-         factor = bl_matTrans->getMat(row_Bl_start);
+         factor = bl_matTrans->get_coef(row_Bl_start);
       else if (row_D_length > 0)
-         factor = d_matTrans->getMat(row_D_start);
+         factor = d_matTrans->get_coef(row_D_start);
       else if (row_Dl_length > 0)
-         factor = dl_matTrans->getMat(row_Dl_start);
+         factor = dl_matTrans->get_coef(row_Dl_start);
       else
          assert(false);
       assert(!PIPSisZero(factor));
@@ -289,10 +289,10 @@ void StochPresolverParallelColumns::insert_columns_into_hashtable(col_hashtable&
       /* colIndices and normalized entries are set as pointers to the original data.
        * create and insert the new element:
        */
-      col_data.emplace_back(row, mA, factor, (*grad)[row], row_B_length, b_matTrans->getJcolM() + row_B_start, b_matTrans->getMat() + row_B_start,
-            row_Bl_length, bl_matTrans->getJcolM() + row_Bl_start, bl_matTrans->getMat() + row_Bl_start, row_D_length,
-            d_matTrans->getJcolM() + row_D_start, d_matTrans->getMat() + row_D_start, row_Dl_length, dl_matTrans->getJcolM() + row_Dl_start,
-            dl_matTrans->getMat() + row_Dl_start);
+      col_data.emplace_back(row, mA, factor, (*grad)[row], row_B_length, b_matTrans->get_idx() + row_B_start, b_matTrans->get_coef() + row_B_start,
+            row_Bl_length, bl_matTrans->get_idx() + row_Bl_start, bl_matTrans->get_coef() + row_Bl_start, row_D_length,
+            d_matTrans->get_idx() + row_D_start, d_matTrans->get_coef() + row_D_start, row_Dl_length, dl_matTrans->get_idx() + row_Dl_start,
+            dl_matTrans->get_coef() + row_Dl_start);
 
       /* computing the hash for the row and storing the support id */
       auto res = cols.emplace(col_data.back(), row);
@@ -387,8 +387,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(
           * case of 2. it is possible to fix one of the columns based on their dual solutions.
           */
          if (check_columns_are_parallel(col_data[cj], col_data[ck])) {
-            if (PIPSisEQ(col_data[cj].cost_coeff/col_data[cj].factor,
-                  col_data[ck].cost_coeff/col_data[ck].factor))
+            if (PIPSisEQ(col_data[cj].cost_coeff / col_data[cj].factor, col_data[ck].cost_coeff / col_data[ck].factor))
                removed = two_parallel_columns(colj, colk, col_data[cj], col_data[ck]);
             else
                removed = two_nearly_parallel_columns(colj, colk, col_data[cj], col_data[ck]);
@@ -421,19 +420,19 @@ bool StochPresolverParallelColumns::check_columns_are_parallel(const collib::col
     * TODO: consider running the loop with the smallest length first.
     */
    for (int i = 0; i < colj.lengthB; i++) {
-      if (!PIPSisEQ(colj.entriesB[i]/colj.factor, colk.entriesB[i]/colk.factor, limit_tol_compare_entries))
+      if (!PIPSisEQ(colj.entriesB[i] / colj.factor, colk.entriesB[i] / colk.factor, limit_tol_compare_entries))
          return false;
    }
    for (int i = 0; i < colj.lengthBl; i++) {
-      if (!PIPSisEQ(colj.entriesBl[i]/colj.factor, colk.entriesBl[i]/colk.factor, limit_tol_compare_entries))
+      if (!PIPSisEQ(colj.entriesBl[i] / colj.factor, colk.entriesBl[i] / colk.factor, limit_tol_compare_entries))
          return false;
    }
    for (int i = 0; i < colj.lengthD; i++) {
-      if (!PIPSisEQ(colj.entriesD[i]/colj.factor, colk.entriesD[i]/colk.factor, limit_tol_compare_entries))
+      if (!PIPSisEQ(colj.entriesD[i] / colj.factor, colk.entriesD[i] / colk.factor, limit_tol_compare_entries))
          return false;
    }
    for (int i = 0; i < colj.lengthDl; i++) {
-      if (!PIPSisEQ(colj.entriesDl[i]/colj.factor, colk.entriesDl[i]/colk.factor, limit_tol_compare_entries))
+      if (!PIPSisEQ(colj.entriesDl[i] / colj.factor, colk.entriesDl[i] / colk.factor, limit_tol_compare_entries))
          return false;
    }
    return true;
@@ -441,7 +440,7 @@ bool StochPresolverParallelColumns::check_columns_are_parallel(const collib::col
 
 /** two columns are identified as parallel. One of the columns will be discarded. */
 bool StochPresolverParallelColumns::two_parallel_columns(
-   const COL_INDEX& colj, const COL_INDEX& colk, const collib::colData& col_dataj, const collib::colData& col_datak) {
+      const COL_INDEX& colj, const COL_INDEX& colk, const collib::colData& col_dataj, const collib::colData& col_datak) {
    assert(!colj.is_empty());
    assert(!colk.is_empty());
    assert(colj.is_node_valid(nChildren));

@@ -289,13 +289,13 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
    for (int r = 0; r < storage->n_rows(); r++) {
       double total_sum_modifications_row = 0.0;
 
-      int start = storage->getRowPtr(r).start;
-      int end = storage->getRowPtr(r).end;
+      int64_t start = storage->getRowPtr(r).start;
+      int64_t end = storage->getRowPtr(r).end;
 
       /* for every nonzero column in that row */
-      for (int col_index = start; col_index < end; ++col_index) {
-         const int col = storage->getJcolM(col_index);
-         const double mat_abs = std::fabs(storage->getMat(col_index));
+      for (int64_t col_index = start; col_index < end; ++col_index) {
+         const int col = storage->get_idx(col_index);
+         const double mat_abs = std::fabs(storage->get_coef(col_index));
 
          /* remove all small entries */
          if (mat_abs < limit_min_mat_entry) {
