@@ -618,7 +618,7 @@ void SparseStorageDynamic::sort(int irow, SparseStorageDynamic* transposed) {
    /* Get sort permutation. */
    Permutation permutation(len);
    std::iota(permutation.begin(), permutation.end(), 0);
-   std::sort(permutation.begin(), permutation.end(), [&](size_t i, size_t j) { return idx[i] < idx[j]; });
+   std::sort(permutation.begin(), permutation.end(), [&](size_t i, size_t j) { return idx[i + start] < idx[j + start]; });
 
    /* Apply permutation. */
    permuteArray(permutation, val.data() + start, len);
