@@ -528,12 +528,14 @@ void SparseStorageDynamic::clear_row(int irow, SparseStorageDynamic* transposed)
 
    for (int64_t inz = row_ptr[irow].start; inz < row_ptr[irow].end; ++inz) {
       const int jcol = idx[inz];
-      const int64_t jcol_pos = map[inz];
 
-      transposed->remove_entry_at_pos_update_map(jcol, jcol_pos, map);
+      if (transposed != nullptr) {
+         const int64_t jcol_pos = map[inz];
+         transposed->remove_entry_at_pos_update_map(jcol, jcol_pos, map);
+         map[inz] = -1;
+      }
 
       idx[inz] = -1;
-      map[inz] = -1;
       val[inz] = 0.0;
       --len_used;
    }
@@ -554,7 +556,7 @@ void SparseStorageDynamic::clear_matrix(SparseStorageDynamic* transposed) {
    len_used = 0;
    first_free_nz = 0;
 
-   if (!map.empty()) {
+   if (transposed != nullptr) {
       std::fill(map.begin(), map.end(), -1);
 
       std::fill(transposed->row_ptr.begin(), transposed->row_ptr.end(), ROWPTRS{0, 0});
@@ -675,11 +677,9 @@ void SparseStorageDynamic::sort(int irow, SparseStorageDynamic* transposed) {
    permuteArray(permutation, val.data() + start, len);
    permuteArray(permutation, idx.data() + start, len);
 
-   if (transposed != nullptr)
-      permuteArray(permutation, map.data() + start, len);
-
-   /* Update the map if necessary. */
+   /* Update the map and transposed->map if necessary. */
    if (transposed != nullptr) {
+      permuteArray(permutation, map.data() + start, len);
       for (int64_t inz = start; inz < end; ++inz) {
          transposed->map[map[inz]] = inz;
       }
@@ -1164,7 +1164,7 @@ void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig, Spars
    /* Add element either to the back or the front. */
    if (end < len_max && idx[end] == -1) {
       assert(val[end] == 0.0);
-      assert_if_then(!map.empty(), map[end] == -1);
+      assert(map[end] == -1);
 
       idx_insert = end;
       row_ptr[irow].end += 1;
@@ -1174,7 +1174,7 @@ void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig, Spars
       assert(start > 0);
       assert(idx[start - 1] == -1);
       assert(val[start - 1] == 0.0);
-      assert_if_then(!map.empty(), map[start - 1] == -1);
+      assert(map[start - 1] == -1);
 
       idx_insert = start - 1;
       row_ptr[irow].start -= 1;
