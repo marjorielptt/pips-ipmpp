@@ -334,11 +334,11 @@ void SparseStorageDynamic::remove_entry_at_pos(int irow, int64_t pos, SparseStor
 
    /* Swap the last and the to-be-deleted entry. */
    if (pos != row_last) {
-      map[pos] = map[row_last];
-
       /* We moved the element at pos. Update the transposed mapping. */
-      if (transposed != nullptr)
+      if (transposed != nullptr) {
+         map[pos] = map[row_last];
          transposed->map[map[pos]] = pos;
+      }
 
       idx[pos] = idx[row_last];
       val[pos] = val[row_last];
@@ -352,7 +352,9 @@ void SparseStorageDynamic::remove_entry_at_pos(int irow, int64_t pos, SparseStor
 
    idx[row_last] = -1;
    val[row_last] = 0.0;
-   map[row_last] = -1;
+
+   if (transposed != nullptr)
+      map[row_last] = -1;
 
    assert_correct(transposed);
 }
