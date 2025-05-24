@@ -223,6 +223,7 @@ std::unique_ptr<SparseStorage> SparseStorageDynamic::get_compressed_static_stora
 
    /** Fill the storage. */
    row_ptr_static[0] = 0;
+   m_rows_static = 0;
    for (int irow = 0; irow < m_rows; ++irow) {
 
       if (row_nnz[irow] <= 0)
@@ -243,9 +244,11 @@ std::unique_ptr<SparseStorage> SparseStorageDynamic::get_compressed_static_stora
          ++nnz_static;
       }
 
-      row_ptr_static[irow + 1] = row_ptr_static[irow] + end - start;
+      row_ptr_static[m_rows_static + 1] = row_ptr_static[m_rows_static] + end - start;
+      ++m_rows_static;
    }
 
+   assert(m_rows_static == static_storage->n_rows());
    assert(nnz_static == static_storage->len);
 
    return static_storage;
