@@ -1,8 +1,59 @@
-/*
- * SparseStorageDynamic.C
+/* SparseStorageDynamic
  *
- *  Created on: 07.02.2018
- *      Author: bzfrehfe
+ * Basic structure:
+ *
+ * A SparseStorageDynamic is designed to be an easily modifiable matrix. Its design bases on the classic CSR matrix. Instead of a classic row pointer
+ * array, the SparseStorageDynamic holds an array of m_rows ROWPTRS {start, end} marking start end end of each row. This gives the freedom to
+ *
+ *  1) leave sparse entries between the rows:
+ *     Each storage is initialized with n_spare entires between each pair of tightly packed rows. A fresh SparseStorageDynamic with n_spare = 2:
+ *
+ *       val = [row1_val, 0.0, 0.0, row2_val, 0.0, 0.0, row3_val, 0.0, 0.0, ..]
+ *       idx = [row1_idx,  -1,  -1, row2_idx,  -1,  -1, row3_idx,  -1,  -1, ..]
+ *              ^      ^            ^      ^            ^      ^
+ *              |      |            |      |            |      |
+ *   row_ptr = [a1,   a2,          a3,    a4,          a5,    a6,           ..]
+ *
+ *  2) move rows out of order:
+ *     When extending rows by new entries, first, the storage tires to use adjacent entries around the row that are currently not occupied. These are
+ *     identified by -1 entries in the idx array. If there is no more space around a row, before reallocating the storage or compressing it to its
+ *     original spare structure, we attempt to move the row to the back of the storage.
+ *
+ *     Given a somewhat tight storage with 3 rows, n_spare = 2, and only idx array and row_ptr array displayed, like
+ *
+ *       idx = [row1_idx -1, row2_idx, row3_idx,  -1,  -1, ..]
+ *       row_ptr = [a1, a2, a3, a4, a5, a6]
+ *
+ *     we can add one entry b to row2 row2_idx' = [b, row2_idx]
+ *
+ *       idx = [row1_idx, row2_idx', row3_idx,  -1,  -1, ..]
+ *       row_ptr = [a1, a2, a3-1, a4, a5, a6]
+ *
+ *     if we now attempt to add another entry c and if there is enough space left at the back of the idx array (which we assume here), we get
+ *
+ *       idx = [row1_idx, -1, -1, -1, .., -1, row3_idx,  -1,  -1, row2_idx', c, -1, -1, ..]
+ *       row_ptr = [a1, a2, a6+3, a6+5+a3-a2, a5, a6]
+ *
+ *  Should there not be enough space at the back of the matrix, we have two options: compress the matrix and rebuild its original spare structure or
+ * extend idx/val arrays at the back. We only do one of the two.
+ *
+ * Transposed storage:
+ *
+ * The SparseStorageDynamic optionally allows for allocating and linking a transposed matrix. This can be handy especially when modifying columns of
+ * the storage. If a transposed is initialized via get_transposed(bool initialize_map) with initialize_map is set to true, each of the 2 storages
+ * allocates a map mapping the position of each of its non-zeros to the respective position in the transposed matrix.
+ *
+ * After allocating a linked transposed storage, all modification operations require the user to supply the transposed with the modified matrix and
+ * both matrices plus their maps will be kept up-to-date.
+ *
+ * One can 'un-link' the two storages by calling unlink_transposed(SparseStorageDynamic& transposed), which de-allocates the maps in each storage.
+ *
+ * Sorted rows:
+ *
+ * The SparseStorageDynamic keeps track whether or not its rows are sorted. This is done heuristically and the only guarantee given is that a row is
+ * sorted when the storage believes it is sorted, not the other way around.
+ *
+ * Calling sort(int irow) will either sort the row, if the storage believes it is unsorted, or leave it untouched.
  */
 
 #define PIPS_DEBUG
