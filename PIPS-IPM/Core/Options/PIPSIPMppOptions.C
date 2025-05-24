@@ -379,6 +379,9 @@ namespace pipsipmpp_options {
       /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
       double_options["PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST"] = 1.0e-2;  // for model cleanup // was 1.0e-2
 
+      /// PARALLEL COLUMNS
+      double_options["PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES"] = 1.0e-8;
+
       /// PARALLEL ROWS
       /** tolerance for comparing two double values in two different rows and for them being considered equal */
       double_options["PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES"] = 1.0e-8;
