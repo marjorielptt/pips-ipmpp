@@ -132,6 +132,8 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
    /* Currently, the last row is actually at the back of the matrix. */
    if (m_rows > 0)
       first_free_nz = row_ptr[m_rows - 1].end + n_spare;
+   else
+      first_free_nz = 0;
 }
 
 /** Copy initialized a sparse storage. Does not copy the map! */
@@ -162,7 +164,8 @@ std::unique_ptr<SparseStorageDynamic> SparseStorageDynamic::get_transposed(bool 
    }
 
    /* Correctly initialize the row_ptr array of transposed. We set both, row_ptr[jcol].start/end to the beginning of the-be-added column. */
-   transposed->row_ptr[0].start = 0;
+   if (n_cols > 0)
+      transposed->row_ptr[0].start = 0;
 
    for (int jcol = 1; jcol < n_cols; ++jcol) {
       /* The next row begins after the old one plus spare entries. */
