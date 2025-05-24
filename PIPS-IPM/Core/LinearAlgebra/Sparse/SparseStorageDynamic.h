@@ -44,6 +44,15 @@ public:
    /** Empties the internal map to the transposed matrix. From here on, this can be modified without supplying a transposed matrix. */
    void unlink_transposed(SparseStorageDynamic& transposed);
 
+   /** Make sure that at least n elements can be added to row.
+    *
+    * @note: it is not allowed to ensure space for multiple rows one after the other as a later ensure_space call might use empty space used by an
+    * earlier call (since it was not filled in the meantime).
+    *
+    * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
+    */
+   void ensure_space(int irow, int n_elem);
+
    /** Initialize a static sparse storage from this storage; the vectors row_nnz and col_nnz are used for padding the created storage with empty
     * rows/cols. The newly created storage will keep all rows/columns where row_nnz/col_nnz > 0.
     *
@@ -69,6 +78,9 @@ public:
 
    [[nodiscard]] const double* get_coef() const;
    [[nodiscard]] double get_coef(int64_t inz) const;
+
+   [[nodiscard]] const int64_t* get_map() const;
+   [[nodiscard]] int64_t get_map(int64_t inz) const;
 
    /** Linearly searches for jcol in the row irow. Returns jcol's position in the idx/val arrays. If jcol was not found, returns -1. */
    [[nodiscard]] int64_t find_col_pos_in_row(int irow, int jcol) const;
@@ -207,15 +219,6 @@ private:
 
    /** Appends n empty rows to the back of the matrix. */
    void extend_rows(int n_rows);
-
-   /** Make sure that at least n elements can be added to row.
-    *
-    * @note: it is not allowed to ensure space for multiple rows one after the other as a later ensure_space call might use empty space used by an
-    * earlier call (since it was not filled in the meantime).
-    *
-    * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
-    */
-   void ensure_space(int irow, int n_elem);
 
    /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this
     * method as ensure_space calls assert_correct and cannot be called during a partial modification! */

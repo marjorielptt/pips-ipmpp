@@ -30,7 +30,7 @@ size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& blo
    const auto& nnzs = presolve_data.get_nnz(block);
    const auto& rhss = presolve_data.get_rhs(block);
 
-   const auto* row_ptrs = mat.getRowPtr();
+   const auto* row_ptrs = mat.getRowPtrs();
 
    /* Iterate the rows of the matrix. */
    for (int irow = 0; irow < mat.n_rows(); ++irow) {
@@ -48,10 +48,10 @@ size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& blo
 
       /* Found a candidate row ax + by = rhs. Extract the coefficients and right hand side. */
       const double rhs = rhss[irow];
-      const double a = mat.getMat(row_beg);
-      const double b = mat.getMat(row_beg + 1);
-      const int x = mat.getJcolM(row_beg);
-      const int y = mat.getMat(row_beg + 1);
+      const double a = mat.get_coef(row_beg);
+      const double b = mat.get_coef(row_beg + 1);
+      const int x = mat.get_idx(row_beg);
+      const int y = mat.get_idx(row_beg + 1);
 
       /* Try to aggregate y = rhs/b - a/b x. */
       bool success, is_infeasible;
@@ -82,7 +82,7 @@ size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& blo
 
 /** Try to aggregate jcol2 = scalar * jcol1 - constant; jcol2 is removed from the problem. */
 void StochPresolverAggregation::try_aggregate_columns(
-      int node, int jcol1, int col2, double scalar, double constant, bool& success, bool& is_infeasible) {
+      int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& is_infeasible) {
 
    success = false;
    is_infeasible = false;
@@ -93,10 +93,10 @@ void StochPresolverAggregation::try_aggregate_columns(
    if (constant > max_aggr_const)
       return;
 
-   const COL_INDEX col1(node, jcol1);
-   const COL_INDEX col2(node, jcol2);
+   const COL_INDEX col1_INDEX(node, jcol1);
+   const COL_INDEX col2_INDEX(node, jcol2);
 
    success = true;
    // presolve_data.getPostsolver().notify_aggregation()
-   presolve_data.aggregate_columns(col1, col2, scalar, constant, is_infeasible);
+   presolve_data.aggregate_columns(col1_INDEX, col2_INDEX, scalar, constant, is_infeasible);
 }
