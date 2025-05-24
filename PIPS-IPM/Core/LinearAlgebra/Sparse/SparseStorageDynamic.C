@@ -888,7 +888,7 @@ double SparseStorageDynamic::abminnormNonZero(double tol) const {
 
 /** Private member functions. */
 
-/** Shifts all rows and attempts to restore the spare structure leaving n_spare after each row. */
+/** Version without transposed. Allocates a buffer and attempts to rebuild spare structure.  */
 void SparseStorageDynamic::rebuild_spare_structure() {
    /* When having no transposed given and as the rows are not guaranteed to lie consecutively anywhere, we need to restore the structure by iterating
     * the row_ptr array and reallocating the matrix. */
@@ -924,7 +924,7 @@ void SparseStorageDynamic::rebuild_spare_structure() {
    assert_correct(nullptr);
 }
 
-/** Shifts all rows and attempts to restore the spare structure leaving n_spare after each row. */
+/** Version with transposed initialized. Shifts all rows and attempts to restore the spare structure leaving n_spare after each row. */
 void SparseStorageDynamic::rebuild_spare_structure(SparseStorageDynamic& transposed) {
    /* Iterate the whole matrix once and try to shift all set entries. We only attempt to rebuild the spare structure. If the first few rows are packed
     * tightly, we leave them like that. */

@@ -184,8 +184,10 @@ private:
 
    const double compress_ratio = 0.6;
 
-   /** Shifts all rows and attempts to restore the spare structure leaving n_spare after each row. */
+   /** Version without transposed. Allocates a buffer and attempts to rebuild spare structure.  */
    void rebuild_spare_structure();
+
+   /** Version with transposed initialized. Shifts all rows and attempts to restore the spare structure leaving n_spare after each row. */
    void rebuild_spare_structure(SparseStorageDynamic& transposed);
 
    /** Remove the entry at pos in irow. Update map from the transposed matrix. Helper function for remove_entry_at_pos. */
