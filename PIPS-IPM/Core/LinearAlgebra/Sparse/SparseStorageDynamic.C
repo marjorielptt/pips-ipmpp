@@ -440,6 +440,8 @@ void SparseStorageDynamic::add_coef(double coef, int irow, int jcol, SparseStora
    assert(std::find(idx.begin() + start, idx.begin() + end, jcol) == idx.begin() + end);
 
    ensure_space(irow, 1, transposed);
+   if (transposed != nullptr)
+      transposed->ensure_space(jcol, 1, this);
 
    int64_t idx_insert;
 
@@ -506,6 +508,10 @@ void SparseStorageDynamic::replace_entry_at_pos(int irow, int64_t pos, int jcol_
       change_coef(coef_new, irow, pos, transposed);
       return;
    }
+
+   /* Ensure sparse before modifying the matrices. */
+   if (transposed != nullptr)
+      transposed->ensure_space(jcol_new, 1, this);
 
    idx[pos] = jcol_new;
    val[pos] = coef_new;
@@ -1145,7 +1151,8 @@ void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed, SparseStora
    assert_correct(transposed);
 }
 
-/** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. */
+/** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this
+ * method as ensure_space calls assert_correct and cannot be called during a partial modification! */
 void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig, SparseStorageDynamic& transposed) {
    assert(0 <= jcol && jcol < n_cols);
    assert(0 <= idx_orig && idx_orig < transposed.len_max);
@@ -1159,8 +1166,6 @@ void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig, Spars
 
    /* Col is not already part of row! */
    assert(std::find(idx.begin() + start, idx.begin() + end, jcol) == idx.begin() + end);
-
-   ensure_space(irow, 1, &transposed);
 
    int64_t idx_insert;
 

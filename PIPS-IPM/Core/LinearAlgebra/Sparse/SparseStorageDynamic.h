@@ -208,7 +208,8 @@ private:
     */
    void ensure_space(int irow, int n_elem, SparseStorageDynamic* transposed);
 
-   /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. */
+   /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this
+    * method as ensure_space calls assert_correct and cannot be called during a partial modification! */
    void add_coef_transposed(int irow, int64_t idx_orig, SparseStorageDynamic& transposed);
 
    /** Helper to assert correct matrix structure. Inactive when PIPS_DEBUG is not defined in SparseStorageDynamic.c. */
