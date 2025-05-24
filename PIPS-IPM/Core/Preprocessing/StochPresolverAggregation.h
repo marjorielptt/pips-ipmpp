@@ -45,7 +45,7 @@ private:
    size_t apply_aggregation_block(const BLOCK_INDEX& block);
 
    /** Try to aggregate jcol2 = scalar * jcol1 - constant; jcol2 is removed from the problem. */
-   void try_aggregate_columns(int node, int jcol1, int col2, double scalar, double constant, bool& success, bool& is_infeasible);
+   void try_aggregate_columns(int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& is_infeasible);
 
    const double max_abs_scalar = 10000.0;
    const double min_abs_scalar = 1e-5;

@@ -807,7 +807,7 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
 
    /* adjust activity */
    /* deletion of entry acts on activities like fixing it's value to zero */
-   adjustRowActivityFromDeletion(row, col, val);
+   adjust_row_activity_from_coef_change(row, col, val, 0.0);
 
    /* adjust nnz counters */
    reduceNnzCounterRowBy(row, 1, at_root);
@@ -2174,15 +2174,15 @@ bool PresolveData::hasLinking(SystemType system_type) const {
       return nnzs_row_C->last && nnzs_row_C->last->length() > 0;
 }
 
-/** adjusts unbounded counters of row as well as activity
- * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local columns
- * to linking rows get buffered.
- */
-void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff) {
+/** adjusts row activity and unbounded counters
+ * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local
+ * columns to linking rows get buffered. */
+void PresolveData::adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double coef_old, double coef_new) {
    assert(!row.is_empty());
    assert(!col.is_empty());
 
-   assert(!PIPSisZero(coeff));
+   if (coef_old == coef_new)
+      return;
 
    const bool local_linking_row = (row.is_linking_row() && !col.is_linking_col());
    const auto [lb, ub] = get_bounds(col);
@@ -2193,31 +2193,59 @@ void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL
    int actmax_unbounded_change = 0;
    int actmin_unbounded_change = 0;
 
-   /* Remove col's impact on the activity of row. */
-   if (0.0 < coeff) {
+   /* Remove coef_old's contribution to the activity. */
+   if (0.0 < coef_old) {
       if (ub != INF_POS)
-         actmax_change = -coeff * ub;
+         actmax_change += -coef_old * ub;
       else {
-         actmax_unbounded_change = -1;
+         actmax_unbounded_change += -1;
       }
 
       if (lb != INF_NEG)
-         actmin_change = -coeff * lb;
+         actmin_change += -coef_old * lb;
       else {
-         actmin_unbounded_change = -1;
+         actmin_unbounded_change += -1;
       }
    }
-   else {
+   else if (coef_old < 0.0) {
       if (lb != INF_NEG)
-         actmax_change = -coeff * lb;
+         actmax_change += -coef_old * lb;
       else {
-         actmax_unbounded_change = -1;
+         actmax_unbounded_change += -1;
       }
 
       if (ub != INF_POS)
-         actmin_change = -coeff * ub;
+         actmin_change += -coef_old * ub;
       else {
-         actmin_unbounded_change = -1;
+         actmin_unbounded_change += -1;
+      }
+   }
+
+   /* Add coef_new's contribution to the activity. */
+   if (0.0 < coef_new) {
+      if (ub != INF_POS)
+         actmax_change += coef_new * ub;
+      else {
+         actmax_unbounded_change += 1;
+      }
+
+      if (lb != INF_NEG)
+         actmin_change += coef_new * lb;
+      else {
+         actmin_unbounded_change += 1;
+      }
+   }
+   else if (coef_new < 0.0) {
+      if (lb != INF_NEG)
+         actmax_change += coef_new * lb;
+      else {
+         actmax_unbounded_change += 1;
+      }
+
+      if (ub != INF_POS)
+         actmin_change += coef_new * ub;
+      else {
+         actmin_unbounded_change += 1;
       }
    }
 
@@ -2225,8 +2253,8 @@ void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL
       outdated_activities = true;
       auto& actmax = presol_get_linkrow_maxact_changes(row);
       auto& actmin = presol_get_linkrow_minact_changes(row);
-      actmax  += actmax_change;
-      actmin  += actmin_change;
+      actmax += actmax_change;
+      actmin += actmin_change;
 
       auto& actmax_unbounded = presol_get_linkrow_maxact_unbounded_changes(row);
       auto& actmin_unbounded = presol_get_linkrow_minact_unbounded_changes(row);
@@ -2245,11 +2273,11 @@ void PresolveData::adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL
       actmin_unbounded += actmin_unbounded_change;
    }
 
-   if (track_row && tracked_row == row)
-   {
+   if (track_row && tracked_row == row) {
       auto [minact_new, maxact_new, min_unbounded_new, max_unbounded_new] = getRowActivities(row);
-      std::cout << "TRACKING_ROW: deleted " << col << "; activities changed to [min,max]=[" << minact_new << "," << maxact_new
-                << "] with unbounded counters [" << min_unbounded_new << "," << max_unbounded_new << "]\n";
+      std::cout << "TRACKING_ROW: coefficent of " << col << " changed from " << coef_old << " to " << coef_new
+                << "; activities changed to [min,max]=[" << minact_new << "," << maxact_new << "] with unbounded counters [" << min_unbounded_new
+                << "," << max_unbounded_new << "]\n";
    }
 }
 
@@ -2775,7 +2803,7 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
       reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
       adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
       /* Adjust row activity from deletion buffers changes made by local parts of linking rows only. */
-      adjustRowActivityFromDeletion(row, col, coef);
+      adjust_row_activity_from_coef_change(row, col, coef, 0.0);
 
       if (track_row && tracked_row == row) {
          writeRowLocalToStreamDense(std::cout, row);
@@ -2948,7 +2976,7 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
 
 /** Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem.
  *
- * @note: Currently only works variables in the same column block.
+ * @note: Currently only works with variables in the same column block.
  * TODO: allow aggregations of local columns with linking columns? How to communicate changes in Bl_0/Dl_0?
  */
 void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant, bool& is_infeasible) {
@@ -2958,10 +2986,186 @@ void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col
 
    is_infeasible = false;
 
-   /* Check whether the bound changes implied by the aggregation are feasible. */
+   if (isTrackedColumn(col1)) {
+      printf("TRACKING_COLUMN: column is aggregating %s = %g * %s + %g; col stays active\n", to_string(col2).c_str(), scalar, to_string(col1).c_str(),
+            constant);
+   }
+   else if (isTrackedColumn(col2)) {
+      printf("TRACKING_COLUMN: column is being aggregated %s = %g * %s + %g; col becomes inactive\n", to_string(col2).c_str(), scalar,
+            to_string(col1).c_str(), constant);
+   }
 
+   /* Check whether the bound changes implied by the aggregation are feasible. Update col2's bounds wrt col1. */
+   const auto [lb2, ub2] = get_bounds(col2);
+   const auto [lb1, ub1] = get_bounds(col1);
+   double lb1_implied;
+   double ub1_implied;
+
+   if (scalar > 0.0) {
+      if (lb2 == INF_NEG)
+         lb1_implied = INF_NEG;
+      else
+         lb1_implied = (lb2 - constant) / scalar;
+
+      if (ub2 == INF_POS)
+         ub1_implied = INF_POS;
+      else
+         ub1_implied = (ub2 - constant) / scalar;
+   }
+   else {
+      if (ub2 == INF_POS)
+         lb1_implied = INF_NEG;
+      else
+         lb1_implied = (ub2 - constant) / scalar;
+
+      if (lb2 == INF_NEG)
+         ub1_implied = INF_POS;
+      else
+         ub1_implied = (ub2 - constant) / scalar;
+   }
+
+   if (lb1 < lb1_implied) {
+      bool _;
+      update_bound(col1, lb1_implied, BoundChangeType::LOWER, false, _, is_infeasible);
+
+      if (is_infeasible) {
+         printf("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2).c_str(), lb2, ub2, scalar,
+               to_string(col1).c_str(), lb1, ub1, constant);
+         return;
+      }
+   }
+
+   if (ub1_implied < ub2) {
+      bool _;
+      update_bound(col1, ub1_implied, BoundChangeType::UPPER, false, _, is_infeasible);
+
+      if (is_infeasible) {
+         printf("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2).c_str(), lb2, ub2, scalar,
+               to_string(col1).c_str(), lb1, ub1, constant);
+         return;
+      }
+   }
 
    /* Iterate all column matrices and replace */
+   if (col1.is_linking_col()) {
+      /* B0, Bl0. */
+      aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1}, col1, col2, scalar, constant);
+      aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1}, col1, col2, scalar, constant);
+
+      /* D0, Dl0. */
+      aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1}, col1, col2, scalar, constant);
+      aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1}, col1, col2, scalar, constant);
+      for (int node = -1; node < nChildren; ++node) {
+         /* Ai, Ci. */
+         aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node}, col1, col2, scalar, constant);
+         aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, node}, col1, col2, scalar, constant);
+      }
+   }
+   else {
+      const int node = col1.node();
+
+      /* Bi, Bli. */
+      aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node}, col1, col2, scalar, constant);
+      aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, node}, col1, col2, scalar, constant);
+
+      /* Di, Dli. */
+      aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, node}, col1, col2, scalar, constant);
+      aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, node}, col1, col2, scalar, constant);
+   }
+
+   double& cost2 = presol_get_column_objective(col2);
+   double& cost1 = presol_get_column_objective(col1);
+   double offset = cost2 * constant;
+
+   cost1 += scalar * cost2;
+   cost2 = 0.0;
+
+   /* Local offset changes need to be buffered. */
+   if (!col1.is_linking_col()) {
+      presProb->objective_constant += offset;
+   }
+   else {
+      outdated_obj_vector = true;
+      obj_offset_chgs += offset;
+   }
+}
+
+/** Block method of aggregate_columns(). Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem. */
+void PresolveData::aggregate_columns_in_block(
+      const BLOCK_INDEX& block, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant) {
+
+   if (nodeIsDummy(block.node()))
+      return;
+
+   int jcol1 = col1.index();
+   int jcol2 = col2.index();
+
+   auto& mat = getSparseGenMatrix(block)->getStorageDynamic();
+   auto& mat_tp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
+
+   /* Before doing anything, ensure enough space in jcol1 so that no re-allocation happens during the actual aggregation. The rows do not matter as we
+    * only either replace or delete entries here. */
+   mat_tp.ensure_space(jcol1, mat_tp.get_nnz(jcol2));
+
+   const auto* col_idx = mat_tp.get_idx();
+   const auto* col_val = mat_tp.get_coef();
+
+   const auto col1_ptr = mat_tp.getRowPtr(jcol1);
+
+   /* For each row, remember the position col1 is in it. */
+   std::vector<int> col1_in_row(mat.n_rows(), -1);
+   for (int64_t inz1 = col1_ptr.start; inz1 < col1_ptr.end; ++inz1) {
+      col1_in_row[col_idx[inz1]] = inz1;
+   }
+
+   /* Iterate col2. For rows where we have no col1 entry, replace the col2 one by col1. For rows where we already have col1, change its entry and
+    * remove col2. */
+   const auto col2_ptr = mat_tp.getRowPtr(jcol2);
+   const bool do_not_buffer_changes = col1.is_linking_col();
+
+   for (int64_t inz2 = col2_ptr.end - 1; inz2 >= col2_ptr.start; --inz2) {
+      const int irow = col_idx[inz2];
+      const ROW_INDEX row = block.row_from_block(irow);
+      const double coef2 = col_val[inz2];
+      double coef1 = 0.0;
+
+      /* add a_ij2 (scalar x_j1 + constant) to x_j1. */
+      const double rhs_change = -coef2 * constant;
+      const double coef_change = coef2 * scalar;
+
+      adjustMatrixRhsLhsBy(row, rhs_change, do_not_buffer_changes);
+
+      if (col1_in_row[irow] != -1) {
+         /* Row contains col1 already. Add coef_change to it. */
+         int64_t row_idx_col1 = mat_tp.get_map(col1_in_row[irow]);
+         assert(mat.get_idx(row_idx_col1) == jcol1);
+
+         coef1 = mat.get_coef(row_idx_col1);
+
+         /* Update jcol1 and remove jcol2. */
+         mat.change_coef(coef1 + coef_change, irow, row_idx_col1);
+         mat_tp.remove_entry_at_pos(jcol2, inz2);
+
+         /* This changes irow's nnz by -1. */
+         reduceNnzCounterRowBy(row, -1, do_not_buffer_changes);
+      }
+      else {
+         const int64_t row_idx_col2 = mat_tp.get_map(inz2);
+         assert(mat.get_idx(row_idx_col2) == jcol2);
+
+         /* Row does not yet contain col1. Replace col2 with col1. */
+         mat.replace_entry_at_pos(irow, row_idx_col2, jcol1, coef_change);
+
+         /* Row nnz do not change, col1's nonzeros increase by 1. */
+         increaseNnzCounterColumnBy(col1, 1, do_not_buffer_changes);
+      }
+
+      adjust_row_activity_from_coef_change(row, col1, coef1, coef1 + coef_change);
+      adjust_row_activity_from_coef_change(row, col2, coef2, 0.0);
+   }
+
+   /* Remove all non-zeros of col2 from the nnz counters. */
+   reduceNnzCounterColumnBy(col2, col2_ptr.end - col2_ptr.start, do_not_buffer_changes);
 }
 
 double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const {
