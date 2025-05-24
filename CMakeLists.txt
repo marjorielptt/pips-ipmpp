@@ -77,7 +77,7 @@ if(WITH_MEMORY_SANITIZER)
    )
 
    MESSAGE(STATUS "Using the google sanitizer lsan")
-   MESSAGE(STATUS "Make sure the following environment variable is set accordingly (via export): LSAN_OPTIONS=suppressions=/PATHTOPIPS/PIPS_beamme/lsan_suppression.txt:fast_unwind_on_malloc=0")
+   MESSAGE(STATUS "Make sure the following environment variable is set accordingly (via export): LSAN_OPTIONS=suppressions=/PATHTOPIPS/lsan_suppression.txt:symbolize=1:fast_unwind_on_malloc=0")
    MESSAGE(STATUS "replace PATHTOPIPS with your individual path to pips")
 endif(WITH_MEMORY_SANITIZER)
 

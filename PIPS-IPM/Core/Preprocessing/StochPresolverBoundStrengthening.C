@@ -158,16 +158,16 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInNode(SystemType system_
 
    bool tightened = false;
 
-   if (strenghtenBoundsInBlock(system_type, node, BlockType::B_MAT))
+   if (strenghtenBoundsInBlock({system_type, BlockType::B_MAT, node}))
       tightened = true;
 
    if (presolve_data.hasLinking(system_type)) {
-      if (strenghtenBoundsInBlock(system_type, node, BlockType::BL_MAT))
+      if (strenghtenBoundsInBlock({system_type, BlockType::BL_MAT, node}))
          tightened = true;
    }
 
    if (node != -1) {
-      if (strenghtenBoundsInBlock(system_type, node, BlockType::A_MAT))
+      if (strenghtenBoundsInBlock({system_type, BlockType::A_MAT, node}))
          tightened = true;
    }
 
@@ -178,42 +178,24 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInNode(SystemType system_
  * Strengthen the variable bounds in the block matrix. If childBlock==true, then a block B_i or D_i is considered.
  * partMinActivity and partMaxActivity represent the partial row activity of the respective other block.
  */
-bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system_type, int node, BlockType block_type) {
-   assert(-1 <= node && node < nChildren);
-   updatePointersForCurrentNode(node, system_type);
-
+bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(const BLOCK_INDEX& block) {
    bool tightened = false;
 
-   const DenseVector<double>& xlow = (node == -1 || block_type == BlockType::A_MAT) ? *currxlowParent : *currxlowChild;
-   const DenseVector<double>& ixlow = (node == -1 || block_type == BlockType::A_MAT) ? *currIxlowParent : *currIxlowChild;
-   const DenseVector<double>& xupp = (node == -1 || block_type == BlockType::A_MAT) ? *currxuppParent : *currxuppChild;
-   const DenseVector<double>& ixupp = (node == -1 || block_type == BlockType::A_MAT) ? *currIxuppParent : *currIxuppChild;
+   const SparseStorageDynamic& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
+   if (mat.n_rows() == 0)
+      return tightened;
 
-   const DenseVector<double>& iclow = (block_type == BlockType::BL_MAT) ? *currIclowLink : *currIclow;
-   const DenseVector<double>& clow = (block_type == BlockType::BL_MAT) ? *currIneqLhsLink : *currIneqLhs;
-   const DenseVector<double>& icupp = (block_type == BlockType::BL_MAT) ? *currIcuppLink : *currIcupp;
-   const DenseVector<double>& cupp = (block_type == BlockType::BL_MAT) ? *currIneqRhsLink : *currIneqRhs;
-   const DenseVector<double>& rhs = (block_type == BlockType::BL_MAT) ? *currEqRhsLink : *currEqRhs;
+   const DenseVector<double>& lb = presolve_data.get_lower_bounds(block);
+   const DenseVector<double>& ub = presolve_data.get_upper_bounds(block);
 
-   const DenseVector<int>& nnzs_row = (block_type == BlockType::BL_MAT) ? *currNnzRowLink : *currNnzRow;
+   const DenseVector<double>& lhs = presolve_data.get_left_hand_sides(block);
+   const DenseVector<double>& rhs = presolve_data.get_right_hand_sides(block);
 
-   const SparseStorageDynamic* mat;
-
-   if (block_type == BlockType::BL_MAT)
-      mat = currBlmat;
-   else if (block_type == BlockType::A_MAT) {
-      assert(node != -1);
-      mat = currAmat;
-   }
-   else
-      mat = currBmat;
-
-   const bool linking = (block_type == BlockType::BL_MAT);
-   assert(mat);
+   const DenseVector<int>& nnzs_row = presolve_data.get_nnz_row(block);
 
    /* for every row in the current block and every entry in said row check if we can improve on the currently known bounds */
-   for (int row = 0; row < mat->n_rows(); ++row) {
-      const ROW_INDEX row_INDEX(system_type, linking ? -1 : node, row, linking);
+   for (int row = 0; row < mat.n_rows(); ++row) {
+      const ROW_INDEX row_INDEX = block.row_from_block(row);
 
       const auto [actmin_part, actmax_part, actmin_ubndd, actmax_ubndd] = presolve_data.getRowActivities(row_INDEX);
 
@@ -227,12 +209,12 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
       if (std::fabs(actmin_part) >= limit_partial_activity && std::fabs(actmax_part) >= limit_partial_activity)
          continue;
 
-      for (int j = mat->getRowPtr(row).start; j < mat->getRowPtr(row).end; j++) {
-         assert(mat->getRowPtr(row).end - mat->getRowPtr(row).end < nnzs_row[row]);
+      for (int j = mat.getRowPtr(row).start; j < mat.getRowPtr(row).end; j++) {
+         assert(mat.getRowPtr(row).end - mat.getRowPtr(row).end < nnzs_row[row]);
 
          // compute the possible new bounds on variable x_colIdx:
-         const int col = mat->getJcolM(j);
-         const double a_ik = mat->getMat(j);
+         const int col = mat.getJcolM(j);
+         const double a_ik = mat.getMat(j);
 
          assert(!PIPSisZero(a_ik));
          if (PIPSisLT(std::fabs(a_ik), limit_entry))
@@ -244,18 +226,18 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
 
          /* subtract current entry from row activity */
          if (actmin_ubndd == 0)
-            actmin_row_without_curr = (PIPSisLE(a_ik, 0)) ? actmin_part - a_ik * xupp[col] : actmin_part - a_ik * xlow[col];
+            actmin_row_without_curr = (PIPSisLE(a_ik, 0)) ? actmin_part - a_ik * ub[col] : actmin_part - a_ik * lb[col];
          else if (actmin_ubndd == 1) {
             /* if the current entry is the unbounded one we can deduce bounds and the partial activity is the row activity excluding the current col */
-            if ((PIPSisLE(a_ik, 0.0) && PIPSisZero(ixupp[col])) || (PIPSisLE(0.0, a_ik) && PIPSisZero(ixlow[col])))
+            if ((PIPSisLE(a_ik, 0.0) && ub[col] == INF_POS) || (PIPSisLE(0.0, a_ik) && lb[col] == INF_NEG))
                actmin_row_without_curr = actmin_part;
          }
 
          if (actmax_ubndd == 0)
-            actmax_row_without_curr = (PIPSisLE(a_ik, 0)) ? actmax_part - a_ik * xlow[col] : actmax_part - a_ik * xupp[col];
+            actmax_row_without_curr = (PIPSisLE(a_ik, 0)) ? actmax_part - a_ik * lb[col] : actmax_part - a_ik * ub[col];
          else if (actmax_ubndd == 1) {
             /* if the current entry is the unbounded one we can deduce bounds and the partial activity is the row activity excluding the current col */
-            if ((PIPSisLE(a_ik, 0.0) && PIPSisZero(ixlow[col])) || (PIPSisLE(0.0, a_ik) && PIPSisZero(ixupp[col])))
+            if ((PIPSisLE(a_ik, 0.0) && lb[col] == INF_NEG) || (PIPSisLE(0.0, a_ik) && ub[col] == INF_POS))
                actmax_row_without_curr = actmax_part;
          }
 
@@ -268,51 +250,29 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
             continue;
          }
 
-         double lbx_new = -std::numeric_limits<double>::infinity();
-         double ubx_new = std::numeric_limits<double>::infinity();
+         double lbx_new = INF_NEG;
+         double ubx_new = INF_POS;
 
-         if (system_type == SystemType::EQUALITY_SYSTEM) {
-            /* ax = b - y */
+         /* l - y <= ax <= u - y; for equalities l == u */
 
-            /* ax <= b - min(y) */
-            /* b - max(y) <= ax */
-            if (PIPSisLT(0.0, a_ik)) {
-               /* x <= [b - min(y)] / a */
+         /* ax <= u - min(y) */
+         /* l - max(y) <= ax */
+         if (PIPSisLT(0.0, a_ik)) {
+            /* x <= [u - min(y)] / a */
+            if (rhs[row] != INF_POS)
                ubx_new = (rhs[row] - actmin_row_without_curr) / a_ik;
 
-               /* [b - max(y)] / a <= x */
-               lbx_new = (rhs[row] - actmax_row_without_curr) / a_ik;
-            }
-            else {
-               /* [b - min(y)] / a <= x */
-               lbx_new = (rhs[row] - actmin_row_without_curr) / a_ik;
-
-               /* x <= [b - max(y)] / a */
-               ubx_new = (rhs[row] - actmax_row_without_curr) / a_ik;
-            }
+            /* [l - max(y)] / a <= x */
+            if (lhs[row] != INF_NEG)
+               lbx_new = (lhs[row] - actmax_row_without_curr) / a_ik;
          }
          else {
-            /* l - y <= ax <= u - y */
-
-            /* ax <= u - min(y) */
-            /* l - max(y) <= ax */
-            if (PIPSisLT(0.0, a_ik)) {
-               /* x <= [u - min(y)] / a */
-               if (!PIPSisZero(icupp[row]))
-                  ubx_new = (cupp[row] - actmin_row_without_curr) / a_ik;
-
-               /* [l - max(y)] / a <= x */
-               if (!PIPSisZero(iclow[row]))
-                  lbx_new = (clow[row] - actmax_row_without_curr) / a_ik;
-            }
-            else {
-               /* [u - min(y)] / a <= x */
-               if (!PIPSisZero(icupp[row]))
-                  lbx_new = (cupp[row] - actmin_row_without_curr) / a_ik;
-               /* x <= [l - max(y)] / a */
-               if (!PIPSisZero(iclow[row]))
-                  ubx_new = (clow[row] - actmax_row_without_curr) / a_ik;
-            }
+            /* [u - min(y)] / a <= x */
+            if (rhs[row] != INF_POS)
+               lbx_new = (rhs[row] - actmin_row_without_curr) / a_ik;
+            /* x <= [l - max(y)] / a */
+            if (lhs[row] != INF_NEG)
+               ubx_new = (lhs[row] - actmax_row_without_curr) / a_ik;
          }
 
          if (std::fabs(ubx_new) > limit_bounds)
@@ -320,17 +280,14 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
          if (std::fabs(lbx_new) > limit_bounds)
             lbx_new = INF_NEG;
 
-         const int node_col = (block_type == BlockType::A_MAT || node == -1) ? -1 : node;
-
          bool row_propagated = false;
          /* here we have to store and communicate found changes - only one process should change an upper / lower bound of a variable */
-         if (block_type == BlockType::A_MAT) {
-            assert(node_col == -1);
+         if (block.block_type() == BlockType::A_MAT) {
 
             /* store found upper bound if better */
             if (ubx_new != INF_POS) {
                /* we store upper bound inverted so that MPI communication can simple do a min over all entries */
-               if ((PIPSisLT(ubx_new, xupp[col]) || PIPSisZero(ixupp[col])) && PIPSisLT(ub_linking_var[col], -ubx_new)) {
+               if (ubx_new < ub[col] && PIPSisLT(ub_linking_var[col], -ubx_new)) {
                   local_bound_tightenings = true;
                   ub_linking_var[col] = -ubx_new;
                   rows_ub[col] = row_INDEX;
@@ -339,7 +296,7 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
 
             /* store found lower bound if better */
             if (lbx_new != INF_NEG) {
-               if ((PIPSisLT(xlow[col], lbx_new) || PIPSisZero(ixlow[col])) && PIPSisLT(lbx_new, lb_linking_var[col])) {
+               if (lb[col] < lbx_new && PIPSisLT(lbx_new, lb_linking_var[col])) {
                   local_bound_tightenings = true;
                   lb_linking_var[col] = lbx_new;
                   rows_lb[col] = row_INDEX;
@@ -347,9 +304,9 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(SystemType system
             }
          }
          else
-            row_propagated = presolve_data.rowPropagatedBounds(row_INDEX, COL_INDEX(node_col, col), lbx_new, ubx_new);
+            row_propagated = presolve_data.rowPropagatedBounds(row_INDEX, block.col_from_block(col), lbx_new, ubx_new);
 
-         if (row_propagated && (node != -1 || my_rank == 0))
+         if (row_propagated && (block.node() != -1 || my_rank == 0))
             ++tightenings;
          tightened = tightened || row_propagated;
       }

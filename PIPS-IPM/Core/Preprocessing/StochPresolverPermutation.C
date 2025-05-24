@@ -109,6 +109,8 @@ void StochPresolverPermutation::move_linking_rows_to_b0(SystemType system, const
    const auto& lhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhsLink : *currIneqLhsLink;
    const auto& rhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhsLink : *currIneqRhsLink;
 
+   assert_if_then_else(system == SystemType::EQUALITY_SYSTEM, currEqRhsLink != nullptr, currIneqLhsLink != nullptr);
+
    for (const auto& row : rows) {
       const ROW_INDEX old_row(system, -1, row, true);
       const int row_start = row_ptr[row].start;
