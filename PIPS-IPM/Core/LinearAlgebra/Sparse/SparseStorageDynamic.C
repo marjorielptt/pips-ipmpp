@@ -56,7 +56,7 @@
  * Calling sort(int irow) will either sort the row, if the storage believes it is unsorted, or leave it untouched.
  */
 
-#define PIPS_DEBUG
+// #define PIPS_DEBUG
 
 #include "SparseStorageDynamic.h"
 
@@ -80,21 +80,14 @@ SparseStorageDynamic::SparseStorageDynamic(int m_rows_, int n_cols_, int64_t len
 
 /** Initialize a sparse storage dynamic from SparseStorage; leave n_spare empty non-zeros between the vectors */
 SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_spare)
-    : m_rows(storage.m), m_rows_max(m_rows), n_cols(storage.n), n_spare(n_spare), n_realloc(0), n_rebuild(0), sorted(m_rows) {
+    : m_rows(storage.m), m_rows_max(m_rows), n_cols(storage.n), len_max(storage.len + storage.m * n_spare), len_used(0), n_spare(n_spare), n_realloc(0), n_rebuild(0), row_ptr(m_rows), idx(len_max), val(len_max), sorted(m_rows) {
    assert(m_rows >= 0 && n_cols >= 0 && n_spare >= 0);
+
+   map.reserve(len_max);
 
    const int* const orig_row_ptr = storage.krowM;
    const int* const orig_idx = storage.jcolM;
    const double* const orig_val = storage.M;
-
-   /* Allocate space for the storage and spare behind each row. */
-   len_max = storage.len + storage.m * n_spare;
-   len_used = 0;
-
-   /* Allocate the non-zero arrays. Empty entries get marked idx == -1, val == 0.0. */
-   idx.resize(len_max, -1);
-   val.resize(len_max, 0.0);
-   row_ptr.resize(m_rows);
 
    /* Iterate storage, check for each row whether it is sorted and remove entries == 0.0. */
    int64_t pos = 0;
@@ -106,10 +99,7 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
       row_ptr[irow].start = pos;
 
       for (int64_t inz = orig_row_start; inz < orig_row_end; ++inz) {
-
-         /* Skip zero entries. */
-         if (PIPSisZero(orig_val[inz]))
-            continue;
+         assert(!PIPSisZero(orig_val[inz]));
 
          val[pos] = orig_val[inz];
          idx[pos] = orig_idx[inz];
@@ -125,9 +115,17 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
 
       row_ptr[irow].end = pos;
       sorted[irow] = row_is_sorted;
-      pos += n_spare;
+
+      for (int inz = 0; inz < n_spare; ++inz)
+      {
+         val[pos] = 0.0;
+         idx[pos] = -1;
+         ++pos;
+      }
       assert(pos <= len_max);
    }
+
+   assert(pos == len_max);
 
    /* Currently, the last row is actually at the back of the matrix. */
    if (m_rows > 0)
@@ -186,8 +184,8 @@ std::unique_ptr<SparseStorageDynamic> SparseStorageDynamic::get_transposed(bool 
 
    /* Fill the transposed matrix and, if initialize_map == true, setup the two mappings. */
    if (initialize_map) {
-      map.resize(len_max, -1);
-      transposed->map.resize(transposed->len_max, -1);
+      map.insert(map.end(), len_max, -1);
+      transposed->map.insert(transposed->map.end(), transposed->len_max, -1);
    }
 
    for (int irow = 0; irow < m_rows; ++irow) {
