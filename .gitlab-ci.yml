@@ -2,6 +2,8 @@ variables:
   GIT_SUBMODULE_STRATEGY: normal
 
 build:
+   tags:
+      - melee
    image: fedora:40
    rules :
       # Auto-run for non-draft MRs
