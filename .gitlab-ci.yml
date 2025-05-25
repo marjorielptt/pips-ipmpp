@@ -4,7 +4,7 @@ variables:
 build:
    tags:
       - melee
-   image: fedora:40
+   image: fedora:42
    rules :
       # Auto-run for non-draft MRs
       - if: $CI_MERGE_REQUEST_ID && $CI_MERGE_REQUEST_TITLE !~ /^Draft:/
@@ -16,7 +16,9 @@ build:
       # Prevent running on non-MR pipelines (e.g., branch pushes)
       - when: never
    before_script:
-      - dnf install -y which git
+      - echo cachedir=${CI_PROJECT_DIR}/.dnfcache >> /etc/dnf/dnf.conf
+      - echo keepcache=${CI_PROJECT_DIR}/.dnfcache >> /etc/dnf/dnf.conf
+      - dnf install -y which git awk diffutils
       - dnf install -y cmake mpich-devel gcc gcc-c++ gcc-gfortran
       - dnf install -y lapack-devel metis-devel zlib-devel
    script:
