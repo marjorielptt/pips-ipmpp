@@ -1,5 +1,6 @@
 variables:
   GIT_SUBMODULE_STRATEGY: normal
+  GIT_CLEAN_FLAGS: -ffdx -e .dnfcache
 
 build:
    tags:
@@ -16,8 +17,9 @@ build:
       # Prevent running on non-MR pipelines (e.g., branch pushes)
       - when: never
    before_script:
-      - echo cachedir=${CI_PROJECT_DIR}/.dnfcache >> /etc/dnf/dnf.conf
-      - echo keepcache=${CI_PROJECT_DIR}/.dnfcache >> /etc/dnf/dnf.conf
+      - mkdir -p ${CI_PROJECT_DIR}/.dnfcache
+      - echo system_cachedir=${CI_PROJECT_DIR}/.dnfcache >> /etc/dnf/dnf.conf
+      - echo keepcache=true >> /etc/dnf/dnf.conf
       - dnf install -y which git awk diffutils
       - dnf install -y cmake mpich-devel gcc gcc-c++ gcc-gfortran
       - dnf install -y lapack-devel metis-devel zlib-devel
