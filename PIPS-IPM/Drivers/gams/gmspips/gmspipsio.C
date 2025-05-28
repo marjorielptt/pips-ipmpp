@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 //#define DEBUG(msg)   printf("%s\n", msg);
-#define DEBUG(msg)
+#define DEBUG(msg)   
 
 #define GDXSAVECALLX(gxf,f) {                                                  \
                                 int rc;                                        \
@@ -134,7 +134,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    gdxUelIndex_t keyInt;
    char symName[GMS_SSSIZE], symText[GMS_SSSIZE];
    int numrow, dimFirst, nrRecs, numUels, symDim, symType, userInfo, symCnt, symStart=3;
-   int colsSeen=0, rowsSeen=0;
+   int colsSeen=0, rowsSeen=0; 
 
    rc = gdxCreate (&fDCT, msg, sizeof(msg));
    if ( !rc )
@@ -152,7 +152,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
 
    GDXSAVECALLX(fDCT,gdxSystemInfo (fDCT, &symCnt, &numUels));
    numrow = numErow + numIrow;
-
+   
    GDXSAVECALLX(fDCT,gdxDataReadRawStart(fDCT, 1, &nrRecs));
    if (3!=nrRecs)
    {
@@ -201,7 +201,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    fmap = fopen(strcat(fileName,".map"), "r");
    if (!fmap)
       return -1;
-
+   
    if(fscanf(fmap,"%d%d%d%d",&p2gN,&p2gM,&objvar,&objrow) != 4) {
 	   printf("bad header section in map file\n");
        return -1;
@@ -243,7 +243,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
 	     printf("bad row section in map file\n");
          return -1;
       }
-
+      
       if (p2gemap)
 	   {
          p2gemap[i] = row;
@@ -270,7 +270,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    }
    if (equEl && equIl)
    {
-      int mE=0, mI=0;
+      int mE=0, mI=0;	   
       gequl = (double *) malloc(gdxM*sizeof(double));
       assert(gequl);
       gequl[objrow] = 0.0;
@@ -282,11 +282,11 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    }
    if (equEm && equIm)
    {
-      int mE=0, mI=0;
+      int mE=0, mI=0;	   
       gequm = (double *) malloc(gdxM*sizeof(double));
       assert(gequm);
       gequm[objrow] = 1.0/objcoef;
-      for (i=0; i<numrow; i++)
+      for (i=0; i<numrow; i++) 
 	  {
 		  if (p2isE[i])
 			  gequm[p2gemap[i]] = equEm[mE++];
@@ -297,8 +297,8 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    if (p2gvmap) free(p2gvmap);
    if (p2gemap) free(p2gemap);
    if (p2isE)   free(p2isE);
-
-   /* Initialize values to write to some useful defaults */
+   
+   /* Initialize values to write to some useful defaults */  
    wvals[GMS_VAL_LEVEL] = 0.0;
    wvals[GMS_VAL_MARGINAL] = 0.0;
    wvals[GMS_VAL_LOWER] = GMS_SV_MINF;
@@ -950,7 +950,7 @@ void copyGDXSymbol(int         numBlocks,
          {
             for (k=(actBlock < 0)? 0:actBlock; k<numBlocks; k++)
             {
-               GDXSAVECALLX(bGDX[k],gdxDataWriteRaw (bGDX[k], keyInt, vals));
+               GDXSAVECALLX(bGDX[k],gdxDataWriteRaw (bGDX[k], keyInt, vals));      
                if (actBlock >= 0) break;
             }
          }
@@ -983,7 +983,7 @@ void copyGDXSymbol(int         numBlocks,
             {
      			   if (actBlock<0 || actBlock==iblk)
 	     		   {
-			   	   GDXSAVECALLX(bGDX[iblk],gdxDataWriteRaw (bGDX[iblk], keyInt, vals));
+			   	   GDXSAVECALLX(bGDX[iblk],gdxDataWriteRaw (bGDX[iblk], keyInt, vals));      
 			      }
             }
             else /* iblk == 0 */
@@ -1001,7 +1001,7 @@ void copyGDXSymbol(int         numBlocks,
             {
                for (k=(actBlock < 0)? 0:actBlock; k<numBlocks; k++)
                {
-                  GDXSAVECALLX(bGDX[k],gdxDataWriteRaw (bGDX[k], keyInt, vals));
+                  GDXSAVECALLX(bGDX[k],gdxDataWriteRaw (bGDX[k], keyInt, vals));      
                   if (actBlock >= 0) break;
                }
             }
@@ -1010,7 +1010,7 @@ void copyGDXSymbol(int         numBlocks,
                assert(jblk<numBlocks);
    			   if (actBlock<0 || actBlock==jblk)
    			   {
-	     			   GDXSAVECALLX(bGDX[jblk],gdxDataWriteRaw (bGDX[jblk], keyInt, vals));
+	     			   GDXSAVECALLX(bGDX[jblk],gdxDataWriteRaw (bGDX[jblk], keyInt, vals));      
 			      }
             }
          }
@@ -1066,7 +1066,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       printf("Could not open GDX file %s (errNr=%d)\n", gdxFilename, rc);
       return 1;
    }
-
+   
    printf("Reading equations stages\n");fflush(stdout);
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "i", &symNr));
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &gdxM));
@@ -1089,7 +1089,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &gdxN));
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
    varstage = (int *) calloc(gdxN,sizeof(int));
-
+   
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "x", &symNr));
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &rc));
    while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
@@ -1170,7 +1170,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       }
       if (actBlock >= 0)
 		  break;
-
+	  
    }
 
    /* Get objective uels */
@@ -1188,7 +1188,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &recNr));
       while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
          if (objVarUel==keyInt[1])
-         {
+         {  
             if (objRowUel)
             {
                objRowUel = 0;
@@ -1274,10 +1274,10 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       fclose(fmap);
       free(isE);
   }
-
-   /* Copy symbols */
-
-   //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("size before %ld\n", size);
+   
+   /* Copy symbols */   
+   
+   //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("size before %ld\n", size);   
    copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"i",      gdxM,offset,rowstage,NULL,     NULL,    numBlocks,0,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after i %ld\n", size);
    copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"j",      gdxM,offset,varstage,NULL,     NULL,    0        ,3,objVarUel,objRowUel);
@@ -1302,7 +1302,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after A %ld\n", size);
    copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"ANl",    gdxM,offset,NULL,    NULL,     NULL,    0        ,1,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after ANl %ld\n", size);
-
+  
    if (actBlock <= 0)
 	   printf("gmspipscall: gmspips %d %s [scale] ...\n",numBlocks,bFileStem);
    for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++)
@@ -1319,7 +1319,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       gdxFree(&(bGDX[k]));
       if (actBlock >= 0)
 		  break;
-
+ 
    }
    gdxClose(fGDX);
    gdxFree(&fGDX);
@@ -1389,7 +1389,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
 	   double sv[GMS_SVIDX_MAX];
        GDXSAVECALLX(fGDX,gdxGetSpecialValues(fGDX,sv));
        sv[GMS_SVIDX_EPS] = 0.0;
-       GDXSAVECALLX(fGDX,gdxSetReadSpecialValues(fGDX,sv));
+       GDXSAVECALLX(fGDX,gdxSetReadSpecialValues(fGDX,sv));	   
    }
 
    GDXSAVECALLX(fGDX,gdxSystemInfo (fGDX, &symNr, &numUels));
@@ -1486,7 +1486,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
 
    blk->numBlocks = numBlocks;
    blk->blockID = actBlock;
-
+   
    DEBUG("First pass over the variables to get variable counts right");
    /* First pass over the variables to get variable counts right */
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "j", &symNr));
@@ -1555,13 +1555,13 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    if (!zjv)
    {
       /* Variable allocation */
-      blk->c     = (double *)  calloc(blk->ni, sizeof(double));
-      blk->xlow  = (double *)  calloc(blk->ni, sizeof(double));
-      blk->xupp  = (double *)  calloc(blk->ni, sizeof(double));
-      blk->ixlow = (int16_t *) calloc(blk->ni, sizeof(int16_t));
+      blk->c     = (double *)  calloc(blk->ni, sizeof(double)); 
+      blk->xlow  = (double *)  calloc(blk->ni, sizeof(double)); 
+      blk->xupp  = (double *)  calloc(blk->ni, sizeof(double)); 
+      blk->ixlow = (int16_t *) calloc(blk->ni, sizeof(int16_t)); 
       blk->ixupp = (int16_t *) calloc(blk->ni, sizeof(int16_t));
       blk->ixtyp = (int16_t *) calloc(blk->ni, sizeof(int16_t));
-
+      
       DEBUG("Second pass over the variables to get the bounds");
       /* Second pass over the variables to get the bounds */
       GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &idummy));
@@ -1607,7 +1607,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
                   }
                   if ( varPerm[col] <= blk->n0 && actBlock > 0 )
                      continue;
-
+            
                   col = varPerm[col] - ((varPerm[col] <= blk->n0)? 1:(blk->n0+1));
                   blk->ixtyp[col] = 1;
               }
@@ -1628,7 +1628,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
                   }
                   if ( varPerm[col] <= blk->n0 && actBlock > 0 )
                      continue;
-
+            
                   col = varPerm[col] - ((varPerm[col] <= blk->n0)? 1:(blk->n0+1));
                   blk->ixtyp[col] = 2;
               }
@@ -1771,8 +1771,8 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
       blk->idlow = (int16_t *) calloc(blk->mDL,   sizeof(int16_t));
       blk->idupp = (int16_t *) calloc(blk->mDL,   sizeof(int16_t));
       blk->rmDL  = (int32_t *) calloc(blk->mDL+1, sizeof(int32_t));
-   }
-
+   }      
+   
    DEBUG("Second pass over the equations to get lhs/rhs");
    /* Second pass over the equations to get lhs/rhs */
    {
@@ -1823,12 +1823,12 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
       assert(mBL==blk->mBL);
       assert(mDL==blk->mDL);
    }
-
+   
    if (zjv) goto skipMatrix;
    /* For now */
    //assert(0==blk->mBL);
    //assert(0==blk->mDL);
-
+   
    DEBUG("Second pass over the matrix to get nnz counts right");
    /* Second pass over the matrix to get nnz counts right */
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "A", &symNr));
@@ -1890,7 +1890,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    MATALLOC(D);
    MATALLOC(BL);
    MATALLOC(DL);
-
+   
    DEBUG("Third pass over the matrix to setup the matrix structures");
    //printf("mA %d mC %d mBL %d mDL %d\n", blk->mA, blk->mC, blk->mBL, blk->mDL);
    //printf("n0 %d mi %d\n", blk->n0, blk->ni);
@@ -1990,7 +1990,7 @@ if (blk->rm##mat)                                                               
    free(cVal);
    free(cIdxUel);
 
-   skipMatrix:
+   skipMatrix: 
    gdxClose(fGDX);
    gdxFree(&fGDX);
    free(varPerm);
@@ -2010,8 +2010,8 @@ if (blk->rm##mat)                                                               
       free(rowstage);
    }
    DEBUG("Returning from readBlock");
-
-   return 0;
+   
+   return 0;   
 }
 
 int initGMSPIPSIO()
