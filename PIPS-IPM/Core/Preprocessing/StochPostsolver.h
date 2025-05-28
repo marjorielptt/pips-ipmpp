@@ -11,6 +11,7 @@
 #include <vector>
 #include <memory>
 
+#include "BoundChangeType.h"
 #include "DistributedMatrixIndex.hpp"
 #include "Postsolver.hpp"
 #include "DistributedVector.h"
@@ -49,6 +50,8 @@ public:
    void notifyRowModified(const ROW_INDEX& row);
    void notifyColModified(const COL_INDEX& col);
 
+   [[nodiscard]] bool nodeIsDummy(int node) const;
+
    void notifySingletonEqualityRow(int node, int row, BlockType block_type, int col, double coeff, double rhs);
    void notifySingletonIneqalityRow(int node, int row, BlockType block_type, int col, double coeff, double lhs, double rhs);
 
@@ -59,14 +62,17 @@ public:
     */
    void notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target);
 
-   void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new,
-      double coeff);
+   void notifySingletonRowBoundsTightened(
+         const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
-   void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat);
+   void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
+         const DistributedMatrix& ineq_mat);
    void notifyFixedEmptyColumn(const COL_INDEX& col, double value, double obj_coeff, double xlow, double xupp);
    void notifyParallelColumn(const COL_INDEX& colj, const COL_INDEX& colk, const double xlowj, const double xuppj, const double xlowk,
          const double xuppk, const double new_xlowk, const double new_xuppk, const double factor);
+   void notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, BoundChangeType type,
+         const DistributedMatrix& ineq_mat, const ROW_INDEX implying_row);
 
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
@@ -158,6 +164,7 @@ private:
       LINKING_VARS_SYNC_EVENT = 19,
       BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 20,
       ROW_MOVED = 21,
+      DUAL_TIGHTENED_COLUMN = 22,
    };
 
    const unsigned int n_rows_original;
@@ -232,7 +239,23 @@ private:
 
    void finishNotify();
 
-/// postsolve operations
+   /** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the column in the row respectively
+    * to still fulfill the reduced cost equation.
+    * @note: changes in linking variable duals are being buffered and will need to be synchronized with a LINKING_VARS_SYNC_EVENT later.
+    * @note: the column cannot be empty.
+    * @note: row might be empty on all but one processes (in case the row is local to a process). Then, the column dual is simply set to zero on this
+    * process. If row is a linking row, all processes need to be calling this function at the same time.
+    *
+    * TODO: we could also allow empty columns with linking rows if we are shifting the dual of a local variable to a linking row.
+    */
+   void shift_dual_from_column_to_row(
+         DistributedVariables& original_vars, const COL_INDEX& col, const ROW_INDEX& row, int index_stored_row, BoundChangeType type);
+
+   /** add an inequality to the problem
+    * set duals for row bounds to zero */
+   void reintroduceInequality(DistributedVariables& original_vars, const ROW_INDEX& row, int index_stored_row, double clow, double cupp);
+
+   /// postsolve operations
    bool postsolveRedundantSide(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveRedundantRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveParallelColumn(DistributedVariables& original_vars, int reduction_idx);
@@ -247,6 +270,7 @@ private:
    bool postsolveParallelRowsBoundsTightened(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx);
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */

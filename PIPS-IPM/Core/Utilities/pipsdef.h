@@ -27,8 +27,6 @@
 #include <string>
 #include <vector>
 
-//#define PIPS_DEBUG
-
 using Permutation = std::vector<unsigned int>;
 
 const double pips_eps = 1e-13;
@@ -45,14 +43,6 @@ static inline double relativeDiff(double val1, double val2) {
    return (val1 - val2) / div;
 }
 
-#ifdef PIPS_DEBUG
-#define PIPSdebugMessage printf("[%s:%d] debug: ", __FILE__, __LINE__), printf
-#else
-#define PIPSdebugMessage                                                                                                                             \
-   while (0) /*lint -e{530}*/                                                                                                                        \
-   printf
-#endif
-
 /** Given a type that has '<<' implemented, return the std::string that is being printed to a stream (useful for printing objects via printf). */
 template <typename T>
 std::string to_string(const T& value) {
@@ -60,6 +50,19 @@ std::string to_string(const T& value) {
    oss << value;
    return oss.str();
 }
+
+#ifdef PIPS_DEBUG
+#define PIPSdebugMessage(...)                                                                                                                        \
+   do {                                                                                                                                              \
+      printf("[%s:%d] debug: ", __FILE__, __LINE__);                                                                                                 \
+      printf(__VA_ARGS__);                                                                                                                           \
+      fflush(stdout);                                                                                                                                \
+   } while (0)
+#else
+#define PIPSdebugMessage(...)                                                                                                                        \
+   do {                                                                                                                                              \
+   } while (0)
+#endif
 
 #define assert_if_then_else(antecedent, consequent1, consequent2) assert((!(antecedent) || (consequent1)) && ((antecedent) || (consequent2)))
 #define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent))
@@ -288,6 +291,7 @@ inline MPI_Datatype get_mpi_datatype_t<unsigned int>::get() {
    return MPI_UNSIGNED;
 };
 
+/* long unsigned int == unsigned long */
 template<>
 inline MPI_Datatype get_mpi_datatype_t<long unsigned int>::get() {
    return MPI_UNSIGNED_LONG;
