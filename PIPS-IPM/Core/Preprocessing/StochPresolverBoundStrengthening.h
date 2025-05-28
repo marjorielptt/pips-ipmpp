@@ -48,6 +48,7 @@ private:
    void communicateLinkingVarBounds();
 
    bool strengthenBoundsInNode(SystemType system_type, int node);
+   bool strengthenBoundsInBlock(SystemType system_type, BlockType block_type, int node);
    bool strengthenBoundsInBlock(const BLOCK_INDEX& block);
 };
 

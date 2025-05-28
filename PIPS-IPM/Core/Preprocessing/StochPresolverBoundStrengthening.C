@@ -60,7 +60,8 @@ bool StochPresolverBoundStrengthening::applyPresolving() {
       ++iter;
       tightened = false;
       /* root nodes */
-      /* it is important to do the root nodes first - we later communicate around bounds we found in BlockType::A_MAT and want to get all the tightenings we can get from the root node before */
+      /* it is important to do the root nodes first - we later communicate around bounds we found in BlockType::A_MAT and want to get all the
+       * tightenings we can get from the root node before */
       if (strengthenBoundsInNode(SystemType::EQUALITY_SYSTEM, -1))
          tightened = true;
       MPI_Barrier(MPI_COMM_WORLD);
@@ -158,20 +159,26 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInNode(SystemType system_
 
    bool tightened = false;
 
-   if (strengthenBoundsInBlock({system_type, BlockType::B_MAT, node}))
+   if (strengthenBoundsInBlock(system_type, BlockType::B_MAT, node))
       tightened = true;
 
    if (presolve_data.hasLinking(system_type)) {
-      if (strengthenBoundsInBlock({system_type, BlockType::BL_MAT, node}))
+      if (strengthenBoundsInBlock(system_type, BlockType::BL_MAT, node))
          tightened = true;
    }
 
    if (node != -1) {
-      if (strengthenBoundsInBlock({system_type, BlockType::A_MAT, node}))
+      if (strengthenBoundsInBlock(system_type, BlockType::A_MAT, node))
          tightened = true;
    }
 
    return tightened;
+}
+
+bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(SystemType system_type, BlockType block_type, int node) {
+   BLOCK_INDEX block(system_type, block_type, node);
+
+   return strengthenBoundsInBlock(block);
 }
 
 /**
@@ -228,7 +235,8 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX
          if (actmin_ubndd == 0)
             actmin_row_without_curr = (PIPSisLE(a_ik, 0)) ? actmin_part - a_ik * ub[col] : actmin_part - a_ik * lb[col];
          else if (actmin_ubndd == 1) {
-            /* if the current entry is the unbounded one we can deduce bounds and the partial activity is the row activity excluding the current col */
+            /* if the current entry is the unbounded one we can deduce bounds and the partial activity is the row activity excluding the current col
+             */
             if ((PIPSisLE(a_ik, 0.0) && ub[col] == INF_POS) || (PIPSisLE(0.0, a_ik) && lb[col] == INF_NEG))
                actmin_row_without_curr = actmin_part;
          }
@@ -236,7 +244,8 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX
          if (actmax_ubndd == 0)
             actmax_row_without_curr = (PIPSisLE(a_ik, 0)) ? actmax_part - a_ik * lb[col] : actmax_part - a_ik * ub[col];
          else if (actmax_ubndd == 1) {
-            /* if the current entry is the unbounded one we can deduce bounds and the partial activity is the row activity excluding the current col */
+            /* if the current entry is the unbounded one we can deduce bounds and the partial activity is the row activity excluding the current col
+             */
             if ((PIPSisLE(a_ik, 0.0) && lb[col] == INF_NEG) || (PIPSisLE(0.0, a_ik) && ub[col] == INF_POS))
                actmax_row_without_curr = actmax_part;
          }
