@@ -218,11 +218,11 @@ void StochPresolverParallelColumns::set_matrix_and_objective_pointers(int node) 
    nA = Bmat->n_columns();
 
    /* we are working with the transpose of the matrices, so we only need to restore the order of the transpose. */
-   BmatTrans->sort(nullptr);
-   BlmatTrans->sort(nullptr);
+   BmatTrans->sort();
+   BlmatTrans->sort();
 
-   DmatTrans->sort(nullptr);
-   DlmatTrans->sort(nullptr);
+   DmatTrans->sort();
+   DlmatTrans->sort();
 
    assert(Bmat || Dmat);
 

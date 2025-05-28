@@ -32,10 +32,14 @@ public:
 
    ~SparseStorageDynamic() override = default;
 
-   /** Return the transposed storage dynamic of the current matrix. If initialize_map == true, the internal mappings 'map' will be initialized for
-    * both storages mapping non-zeros this <-> non-zeros transposed. For storages with initialized maps, all modifications must always be applied to
-    * the matrix and its transposed. */
-   [[nodiscard]] std::unique_ptr<SparseStorageDynamic> get_transposed(bool initialize_map);
+   /** Return the transposed storage dynamic of the current matrix. If link_transposed == true, the internal mappings 'map' will be initialized for
+    * both storages mapping non-zeros this <-> non-zeros transposed. Each matrix will get a pointer to its linked, transposed storage. For storages
+    * with linked transposed matrices, all modifications are always applied to the matrix and its transposed. */
+   [[nodiscard]] std::unique_ptr<SparseStorageDynamic> get_transposed(bool link_transposed);
+
+   /** Initialize map of this and transposed and link the two matrices. After linking the matrices, calling any function that modifies one of the two
+    * matrices, will modify both matrices. */
+   void link_transposed(SparseStorageDynamic& transposed);
 
    /** Empties the internal map to the transposed matrix. From here on, this can be modified without supplying a transposed matrix. */
    void unlink_transposed(SparseStorageDynamic& transposed);
@@ -73,46 +77,46 @@ public:
    void set_coef(int64_t inz, double value);
 
    /** Remove the entry at pos in irow. */
-   void remove_entry_at_pos(int irow, int64_t pos, SparseStorageDynamic* transposed);
+   void remove_entry_at_pos(int irow, int64_t pos);
 
    /** Remove the entry col in row. Throws an assert if the entry (irow, jcol) is zero. */
-   void remove_entry_at_row_col(int irow, int jcol, SparseStorageDynamic* transposed);
+   void remove_entry_at_row_col(int irow, int jcol);
 
    /** Add a new entry (irow, jcol) with coefficient coef to the storage. The entry must have been 0.0 before! */
-   void add_coef(double coef, int irow, int jcol, SparseStorageDynamic* transposed);
+   void add_coef(double coef, int irow, int jcol);
 
    /** Change the entry of irow at postion pos to coef_new. */
-   void change_coef(double coef_new, int irow, int64_t pos, SparseStorageDynamic* transposed);
+   void change_coef(double coef_new, int irow, int64_t pos);
 
    /** Replace the element in irow at pos by jcol_new and coef_new. */
-   void replace_entry_at_pos(int irow, int64_t pos, int jcol_new, double coef_new, SparseStorageDynamic* transposed);
+   void replace_entry_at_pos(int irow, int64_t pos, int jcol_new, double coef_new);
 
    /** Delete all non-zeros of irow. */
-   void clear_row(int irow, SparseStorageDynamic* transposed);
+   void clear_row(int irow);
 
    /** Delete all non-zeros in the matrix */
-   void clear_matrix(SparseStorageDynamic* transposed);
+   void clear_matrix();
 
    /** Append a new row to the matrix. Returns the index of the appended row. */
-   int append_row(const double* val, const int* idx, int nnz, SparseStorageDynamic* transposed);
+   int append_row(const double* val, const int* idx, int nnz);
 
    /** Append irow from other to this matrix. */
-   int append_row(const SparseStorageDynamic& other, int irow, SparseStorageDynamic* transposed);
+   int append_row(const SparseStorageDynamic& other, int irow);
 
    /** Append other to this as rows. */
-   void append_rows(const SparseStorageDynamic& other, SparseStorageDynamic* transposed);
+   void append_rows(const SparseStorageDynamic& other);
 
    /** Appends n_col columns. */
-   void append_empty_columns(int n_col, SparseStorageDynamic* transposed);
+   void append_empty_columns(int n_col);
 
    /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
-   void append_diagonal_matrix_columns(const std::vector<double>& diagonal, SparseStorageDynamic* transposed);
+   void append_diagonal_matrix_columns(const std::vector<double>& diagonal);
 
    /** Sort irow. */
-   void sort(int irow, SparseStorageDynamic* transposed);
+   void sort(int irow);
 
    /** Sort all rows in the storage */
-   void sort(SparseStorageDynamic* transposed);
+   void sort();
 
    /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
    void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
@@ -185,22 +189,24 @@ private:
    std::vector<bool> sorted; /**< array storing for each row in the storage whether it is sorted */
    std::vector<int64_t> map; /**< array storing for each non-zero entry the position in the transposed matrix (if there is a transposed) */
 
+   SparseStorageDynamic* linked_transposed; /**< pointer the the linked transposed matrix; nullptr if none is linked */
+
    const double compress_ratio = 0.6;
 
    /** Version without transposed. Allocates a buffer and attempts to rebuild spare structure.  */
    void rebuild_spare_structure();
 
    /** Version with transposed initialized. Shifts all rows and attempts to restore the spare structure leaving n_spare after each row. */
-   void rebuild_spare_structure(SparseStorageDynamic& transposed);
+   void rebuild_spare_structure_using_transposed();
 
    /** Remove the entry at pos in irow. Update map from the transposed matrix. Helper function for remove_entry_at_pos. */
-   void remove_entry_at_pos_update_map(int irow, int64_t pos, std::vector<int64_t>& map_transposed);
+   void remove_entry_at_pos_update_transposed_map(int irow, int64_t pos);
 
    /** Extends the row arrays by n_rows without actually adding rows to the matrix. */
    void reserve_rows(int n_rows);
 
    /** Appends n empty rows to the back of the matrix. */
-   void extend_rows(int n_rows, SparseStorageDynamic* transposed);
+   void extend_rows(int n_rows);
 
    /** Make sure that at least n elements can be added to row.
     *
@@ -209,13 +215,13 @@ private:
     *
     * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
     */
-   void ensure_space(int irow, int n_elem, SparseStorageDynamic* transposed);
+   void ensure_space(int irow, int n_elem);
 
    /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this
     * method as ensure_space calls assert_correct and cannot be called during a partial modification! */
-   void add_coef_transposed(int irow, int64_t idx_orig, SparseStorageDynamic& transposed);
+   void add_coef_transposed(int irow, int64_t idx_orig);
 
    /** Helper to assert correct matrix structure. Inactive when PIPS_DEBUG is not defined in SparseStorageDynamic.c. */
-   void assert_correct(const SparseStorageDynamic* transposed) const;
+   void assert_correct() const;
 };
 #endif /* PIPS_IPM_CORE_SPARSELINEARALGEBRA_SPARSESTORAGEDYNAMIC_H_ */

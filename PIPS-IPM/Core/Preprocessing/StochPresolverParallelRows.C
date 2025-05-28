@@ -367,12 +367,12 @@ void StochPresolverParallelRows::setNormalizedPointers(int node) {
 
    /* the transposed matrices are only used for finding the singleton vars and for their removal - they don't need order restoration */
    if (norm_Amat)
-      norm_Amat->sort(nullptr);
-   norm_Bmat->sort(nullptr);
+      norm_Amat->sort();
+   norm_Bmat->sort();
 
    if (norm_Cmat)
-      norm_Cmat->sort(nullptr);
-   norm_Dmat->sort(nullptr);
+      norm_Cmat->sort();
+   norm_Dmat->sort();
 
    /* normalization of all rows */
    if (!presolve_data.nodeIsDummy(node)) {
@@ -487,8 +487,8 @@ void StochPresolverParallelRows::removeEntry(int col, DenseVector<int>& rowConta
    assert(matrix.get_idx(i) == col);
    const double val = matrix.get_coef(i);
 
-   matrix.remove_entry_at_pos(row, i, nullptr);
-   matrixTrans.remove_entry_at_pos(col, matrixTrans.getRowPtr(col).start, nullptr);
+   matrix.remove_entry_at_pos(row, i);
+   matrixTrans.remove_entry_at_pos(col, matrixTrans.getRowPtr(col).start);
 
    nnzRow[row]--;
    nnzCol[col] = 0.0;

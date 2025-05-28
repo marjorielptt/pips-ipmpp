@@ -50,7 +50,7 @@
  * Transposed storage:
  *
  * The SparseStorageDynamic optionally allows for allocating and linking a transposed matrix. This can be handy especially when modifying columns of
- * the storage. If a transposed is initialized via get_transposed(bool initialize_map) with initialize_map is set to true, each of the 2 storages
+ * the storage. If a transposed is initialized via get_transposed(bool link_transposed) with link_transposed is set to true, each of the 2 storages
  * allocates a map mapping the position of each of its non-zeros to the respective position in the transposed matrix.
  *
  * After allocating a linked transposed storage, all modification operations require the user to supply the transposed with the modified matrix and
@@ -86,14 +86,14 @@
 /** Initialize empty sparse storage dynamic. */
 SparseStorageDynamic::SparseStorageDynamic(int m_rows_, int n_cols_, int64_t len_, int n_spare_)
     : m_rows(m_rows_), m_rows_max(m_rows), n_cols(n_cols_), len_max(len_), len_used(0), first_free_nz(0), n_spare(n_spare_), n_realloc(0),
-      n_rebuild(0), row_ptr(m_rows, {0, 0}), idx(len_max, -1), val(len_max, 0.0), sorted(m_rows, true) {
+      n_rebuild(0), row_ptr(m_rows, {0, 0}), idx(len_max, -1), val(len_max, 0.0), sorted(m_rows, true), linked_transposed{nullptr} {
    assert(m_rows >= 0 && n_cols >= 0 && len_max >= 0 && n_spare >= 0);
 }
 
 /** Initialize a sparse storage dynamic from SparseStorage; leave n_spare empty non-zeros between the vectors */
 SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_spare)
     : m_rows(storage.m), m_rows_max(m_rows), n_cols(storage.n), len_max(storage.len + storage.m * n_spare), len_used(0), n_spare(n_spare),
-      n_realloc(0), n_rebuild(0), row_ptr(m_rows), idx(len_max), val(len_max), sorted(m_rows) {
+      n_realloc(0), n_rebuild(0), row_ptr(m_rows), idx(len_max), val(len_max), sorted(m_rows), linked_transposed{nullptr} {
    assert(m_rows >= 0 && n_cols >= 0 && n_spare >= 0);
 
    map.reserve(len_max);
@@ -150,14 +150,14 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
 SparseStorageDynamic::SparseStorageDynamic(const SparseStorageDynamic& other)
     : m_rows(other.m_rows), m_rows_max(m_rows), n_cols(other.n_cols), len_max(other.len_max), len_used(other.len_used),
       first_free_nz(other.first_free_nz), n_spare(other.n_spare), n_realloc(0), n_rebuild(0), row_ptr(other.row_ptr), idx(other.idx), val(other.val),
-      sorted(other.sorted) {
+      sorted(other.sorted), linked_transposed{nullptr} {
 }
 
-/** Return the transposed storage dynamic of the current matrix. If initialize_map == true, the internal mappings 'map' will be initialized for
- * both storages mapping non-zeros this <-> non-zeros transposed. For storages with initialized maps, all modifications must always be applied to
- * the matrix and its transposed. */
-std::unique_ptr<SparseStorageDynamic> SparseStorageDynamic::get_transposed(bool initialize_map) {
-   assert_if_then(initialize_map, map.empty());
+/** Return the transposed storage dynamic of the current matrix. If link_transposed == true, the internal mappings 'map' will be initialized for
+ * both storages mapping non-zeros this <-> non-zeros transposed. Each matrix will get a pointer to its linked, transposed storage. For storages
+ * with linked transposed matrices, all modifications are always applied to the matrix and its transposed. */
+std::unique_ptr<SparseStorageDynamic> SparseStorageDynamic::get_transposed(bool link_transposed) {
+   assert_if_then(link_transposed, map.empty() && linked_transposed == nullptr);
 
    /** Initialize the transposed matrix. */
    auto transposed = std::make_unique<SparseStorageDynamic>(n_cols, m_rows, len_used + n_cols * n_spare, n_spare);
@@ -194,10 +194,13 @@ std::unique_ptr<SparseStorageDynamic> SparseStorageDynamic::get_transposed(bool 
    else
       transposed->first_free_nz = 0;
 
-   /* Fill the transposed matrix and, if initialize_map == true, setup the two mappings. */
-   if (initialize_map) {
+   /* Fill the transposed matrix and, if link_transposed == true, setup the two mappings and the transposed pointers. */
+   if (link_transposed) {
       map.insert(map.end(), len_max, -1);
       transposed->map.insert(transposed->map.end(), transposed->len_max, -1);
+
+      this->linked_transposed = transposed.get();
+      transposed->linked_transposed = this;
    }
 
    for (int irow = 0; irow < m_rows; ++irow) {
@@ -222,7 +225,7 @@ std::unique_ptr<SparseStorageDynamic> SparseStorageDynamic::get_transposed(bool 
          /* The column is sorted if it was sorted and either this is the first element added or the added element is larger than the last one. */
          transposed->sorted[jcol] = transposed->sorted[jcol] && (tp_col_ptr.start == tp_col_ptr.end || transposed->idx[insert_pos - 1] < irow);
 
-         if (initialize_map) {
+         if (link_transposed) {
             map[inz] = insert_pos;
             transposed->map[insert_pos] = inz;
          }
@@ -231,18 +234,24 @@ std::unique_ptr<SparseStorageDynamic> SparseStorageDynamic::get_transposed(bool 
       }
    }
 
-   if (initialize_map)
-      assert_correct(transposed.get());
-   else
-      transposed->assert_correct(nullptr);
+   transposed->assert_correct();
 
    return transposed;
+}
+
+/** Initialize map of this and transposed and link the two matrices. After linking the matrices, calling any function that modifies one of the two
+ * matrices, will modify both matrices. */
+void SparseStorageDynamic::link_transposed(SparseStorageDynamic& transposed) {
+   assert(false);
 }
 
 /** Empties the internal map to the transposed matrix. From here on, this can be modified without supplying a transposed matrix. */
 void SparseStorageDynamic::unlink_transposed(SparseStorageDynamic& transposed) {
    map.clear();
    transposed.map.clear();
+
+   this->linked_transposed = nullptr;
+   transposed.linked_transposed = nullptr;
 }
 
 /** Initialize a static sparse storage from this storage; the vectors row_nnz and col_nnz are used for padding the created storage with empty
@@ -391,20 +400,19 @@ void SparseStorageDynamic::set_coef(int64_t inz, double value) {
 }
 
 /** Remove the entry at pos in irow. */
-void SparseStorageDynamic::remove_entry_at_pos(int irow, int64_t pos, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::remove_entry_at_pos(int irow, int64_t pos) {
    assert(0 <= irow && irow < m_rows);
    assert(row_ptr[irow].start <= pos && pos < row_ptr[irow].end);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    /* First, if we have a transposed matrix, remove the entry form the transposed and update our map. */
-   if (transposed != nullptr) {
+   if (linked_transposed != nullptr) {
       int64_t pos_tp = map[pos];
       int col = idx[pos];
 
-      assert(transposed->idx[pos_tp] == irow);
-      assert(transposed->val[pos_tp] == val[pos]);
+      assert(linked_transposed->idx[pos_tp] == irow);
+      assert(linked_transposed->val[pos_tp] == val[pos]);
 
-      transposed->remove_entry_at_pos_update_map(col, pos_tp, map);
+      linked_transposed->remove_entry_at_pos_update_transposed_map(col, pos_tp);
    }
 
    int64_t row_last = row_ptr[irow].end - 1;
@@ -412,9 +420,9 @@ void SparseStorageDynamic::remove_entry_at_pos(int irow, int64_t pos, SparseStor
    /* Swap the last and the to-be-deleted entry. */
    if (pos != row_last) {
       /* We moved the element at pos. Update the transposed mapping. */
-      if (transposed != nullptr) {
+      if (linked_transposed != nullptr) {
          map[pos] = map[row_last];
-         transposed->map[map[pos]] = pos;
+         linked_transposed->map[map[pos]] = pos;
       }
 
       idx[pos] = idx[row_last];
@@ -430,31 +438,28 @@ void SparseStorageDynamic::remove_entry_at_pos(int irow, int64_t pos, SparseStor
    idx[row_last] = -1;
    val[row_last] = 0.0;
 
-   if (transposed != nullptr)
+   if (linked_transposed != nullptr)
       map[row_last] = -1;
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Remove the entry col in row. Throws an assert if the entry (irow, jcol) is zero. */
-void SparseStorageDynamic::remove_entry_at_row_col(int irow, int jcol, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::remove_entry_at_row_col(int irow, int jcol) {
    assert(0 <= irow && irow < m_rows);
    assert(0 <= jcol && jcol < n_cols);
 
-   const auto pos = std::find(idx.begin() + row_ptr[irow].start, idx.begin() + row_ptr[irow].end, jcol);
-   assert(pos != idx.begin() + row_ptr[irow].end);
-   assert(*pos == jcol);
+   const int64_t pos = find_col_pos_in_row(irow, jcol);
+   assert(pos != -1);
 
-   remove_entry_at_pos(irow, std::distance(idx.begin(), pos), transposed);
-
-   assert_correct(transposed);
+   remove_entry_at_pos(irow, pos);
+   /* remove_entry_at_pos calls assert_correct in the end */
 }
 
 /** Add a new entry (irow, jcol) with coefficient coef to the storage. The entry must have been 0.0 before! */
-void SparseStorageDynamic::add_coef(double coef, int irow, int jcol, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::add_coef(double coef, int irow, int jcol) {
    assert(0 <= irow && irow < m_rows);
    assert(0 <= jcol && jcol < n_cols);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    const int64_t start = row_ptr[irow].start;
    const int64_t end = row_ptr[irow].end;
@@ -462,9 +467,9 @@ void SparseStorageDynamic::add_coef(double coef, int irow, int jcol, SparseStora
    /* Col is not already part of row! */
    assert(std::find(idx.begin() + start, idx.begin() + end, jcol) == idx.begin() + end);
 
-   ensure_space(irow, 1, transposed);
-   if (transposed != nullptr)
-      transposed->ensure_space(jcol, 1, this);
+   ensure_space(irow, 1);
+   if (linked_transposed != nullptr)
+      linked_transposed->ensure_space(jcol, 1);
 
    int64_t idx_insert;
 
@@ -492,49 +497,46 @@ void SparseStorageDynamic::add_coef(double coef, int irow, int jcol, SparseStora
    val[idx_insert] = coef;
    ++len_used;
 
-   /* Update both maps and the transposed if exists. */
-   if (transposed != nullptr) {
-      transposed->add_coef_transposed(irow, idx_insert, *this);
+   /* Update both maps and the linked_transposed if exists. */
+   if (linked_transposed != nullptr) {
+      linked_transposed->add_coef_transposed(irow, idx_insert);
    }
 
    assert(end - start + 1 == row_ptr[irow].end - row_ptr[irow].start);
-
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /**< Change the entry of irow at postion pos to coef_new. */
-void SparseStorageDynamic::change_coef(double coef_new, int irow, int64_t pos, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::change_coef(double coef_new, int irow, int64_t pos) {
    assert(coef_new != 0.0);
    assert(0 <= irow && irow < m_rows);
    assert(row_ptr[irow].start <= pos && pos < row_ptr[irow].end);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    val[pos] = coef_new;
-   if (transposed != nullptr)
-      transposed->val[map[pos]] = coef_new;
+   if (linked_transposed != nullptr)
+      linked_transposed->val[map[pos]] = coef_new;
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Replace the element in irow at pos by jcol_new and coef_new. */
-void SparseStorageDynamic::replace_entry_at_pos(int irow, int64_t pos, int jcol_new, double coef_new, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::replace_entry_at_pos(int irow, int64_t pos, int jcol_new, double coef_new) {
    assert(0 <= irow && irow < m_rows);
    assert(row_ptr[irow].start <= pos && pos < row_ptr[irow].end);
    assert(0 <= jcol_new && jcol_new < n_cols);
    assert(coef_new != 0.0);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    int jcol_old = idx[pos];
 
    /* If there is no actual update happening, just change the coefficient. */
    if (jcol_old == jcol_new) {
-      change_coef(coef_new, irow, pos, transposed);
+      change_coef(coef_new, irow, pos);
       return;
    }
 
    /* Ensure sparse before modifying the matrices. */
-   if (transposed != nullptr)
-      transposed->ensure_space(jcol_new, 1, this);
+   if (linked_transposed != nullptr)
+      linked_transposed->ensure_space(jcol_new, 1);
 
    idx[pos] = jcol_new;
    val[pos] = coef_new;
@@ -544,26 +546,25 @@ void SparseStorageDynamic::replace_entry_at_pos(int irow, int64_t pos, int jcol_
    const bool upper_sorted = (pos == row_ptr[irow].end - 1 || jcol_new <= idx[pos + 1]);
    sorted[irow] = sorted[irow] && lower_sorted && upper_sorted;
 
-   if (transposed) {
+   if (linked_transposed != nullptr) {
       /* First, remove the element from its current vector in the transposed, then add it to the new vector. */
-      transposed->remove_entry_at_pos_update_map(jcol_old, map[pos], map);
-      transposed->add_coef_transposed(irow, pos, *transposed);
+      linked_transposed->remove_entry_at_pos_update_transposed_map(jcol_old, map[pos]);
+      linked_transposed->add_coef_transposed(irow, pos);
    }
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Delete all non-zeros of irow. */
-void SparseStorageDynamic::clear_row(int irow, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::clear_row(int irow) {
    assert(0 <= irow && irow < m_rows);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    for (int64_t inz = row_ptr[irow].start; inz < row_ptr[irow].end; ++inz) {
       const int jcol = idx[inz];
 
-      if (transposed != nullptr) {
+      if (linked_transposed != nullptr) {
          const int64_t jcol_pos = map[inz];
-         transposed->remove_entry_at_pos_update_map(jcol, jcol_pos, map);
+         linked_transposed->remove_entry_at_pos_update_transposed_map(jcol, jcol_pos);
          map[inz] = -1;
       }
 
@@ -574,12 +575,11 @@ void SparseStorageDynamic::clear_row(int irow, SparseStorageDynamic* transposed)
 
    row_ptr[irow].end = row_ptr[irow].start;
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Delete all non-zeros in the matrix */
-void SparseStorageDynamic::clear_matrix(SparseStorageDynamic* transposed) {
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
+void SparseStorageDynamic::clear_matrix() {
 
    std::fill(row_ptr.begin(), row_ptr.end(), ROWPTRS{0, 0});
    std::fill(idx.begin(), idx.end(), -1);
@@ -588,30 +588,29 @@ void SparseStorageDynamic::clear_matrix(SparseStorageDynamic* transposed) {
    len_used = 0;
    first_free_nz = 0;
 
-   if (transposed != nullptr) {
+   if (linked_transposed != nullptr) {
       std::fill(map.begin(), map.end(), -1);
 
-      std::fill(transposed->row_ptr.begin(), transposed->row_ptr.end(), ROWPTRS{0, 0});
-      std::fill(transposed->val.begin(), transposed->val.end(), 0.0);
-      std::fill(transposed->idx.begin(), transposed->idx.end(), -1);
-      std::fill(transposed->map.begin(), transposed->map.end(), -1);
+      std::fill(linked_transposed->row_ptr.begin(), linked_transposed->row_ptr.end(), ROWPTRS{0, 0});
+      std::fill(linked_transposed->val.begin(), linked_transposed->val.end(), 0.0);
+      std::fill(linked_transposed->idx.begin(), linked_transposed->idx.end(), -1);
+      std::fill(linked_transposed->map.begin(), linked_transposed->map.end(), -1);
 
-      transposed->len_used = 0;
-      transposed->first_free_nz = 0;
+      linked_transposed->len_used = 0;
+      linked_transposed->first_free_nz = 0;
    }
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Append a new row to the matrix. Returns the index of the appended row. */
-int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz, SparseStorageDynamic* transposed) {
+int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz) {
    assert_if_then(val == nullptr || idx == nullptr, val == nullptr && idx == nullptr && nnz == 0);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    int irow_new = m_rows;
 
-   extend_rows(1, transposed);
-   ensure_space(irow_new, nnz, transposed);
+   extend_rows(1);
+   ensure_space(irow_new, nnz);
 
    for (int inz = 0; inz < nnz; ++inz) {
       const int jcol = idx[inz];
@@ -620,78 +619,72 @@ int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz,
       assert(0 <= jcol && jcol < n_cols);
       assert(coef != 0.0);
 
-      add_coef(coef, irow_new, jcol, transposed);
+      add_coef(coef, irow_new, jcol);
    }
 
-   assert_correct(transposed);
+   assert_correct();
    return irow_new;
 }
 
 /** Append irow from other to this matrix. */
-int SparseStorageDynamic::append_row(const SparseStorageDynamic& other, int irow, SparseStorageDynamic* transposed) {
+int SparseStorageDynamic::append_row(const SparseStorageDynamic& other, int irow) {
    assert(0 <= irow && irow < other.m_rows);
    assert(other.n_cols <= n_cols);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    const int64_t start = other.row_ptr[irow].start;
    const int64_t end = other.row_ptr[irow].end;
 
-   return append_row(other.val.data() + start, other.idx.data() + start, static_cast<int>(end - start), transposed);
+   return append_row(other.val.data() + start, other.idx.data() + start, static_cast<int>(end - start));
 }
 
 /** Append other to this as rows. */
-void SparseStorageDynamic::append_rows(const SparseStorageDynamic& other, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::append_rows(const SparseStorageDynamic& other) {
    assert(other.n_cols <= n_cols);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    reserve_rows(other.m_rows);
 
    for (int irow = 0; irow < other.m_rows; ++irow) {
-      append_row(other, irow, transposed);
+      append_row(other, irow);
    }
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Appends n_col columns. */
-void SparseStorageDynamic::append_empty_columns(int n_col, SparseStorageDynamic* transposed) {
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
-
-   if (transposed != nullptr) {
+void SparseStorageDynamic::append_empty_columns(int n_col) {
+   if (linked_transposed != nullptr) {
       for (int jcol = 0; jcol < n_col; ++jcol)
-         transposed->append_row(nullptr, nullptr, 0, this);
+         linked_transposed->append_row(nullptr, nullptr, 0);
    }
    else
       n_cols += n_col;
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
-void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<double>& diagonal, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<double>& diagonal) {
    assert(diagonal.size() == static_cast<size_t>(m_rows));
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    int n_cols_new = static_cast<int>(diagonal.size());
 
    /** Add rows to the transposed matrix, this also updates this->n_cols. */
-   if (transposed != nullptr)
-      transposed->extend_rows(n_cols_new, this);
+   if (linked_transposed != nullptr)
+      linked_transposed->extend_rows(n_cols_new);
    else
       this->n_cols += n_cols_new;
 
    for (int irow = 0; irow < m_rows; ++irow) {
       int jcol_new = irow + m_rows;
-      add_coef(diagonal[irow], irow, jcol_new, transposed);
+      add_coef(diagonal[irow], irow, jcol_new);
    }
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Sort irow. */
-void SparseStorageDynamic::sort(int irow, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::sort(int irow) {
    assert(0 <= irow && irow < m_rows);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    if (sorted[irow])
       return;
@@ -710,23 +703,21 @@ void SparseStorageDynamic::sort(int irow, SparseStorageDynamic* transposed) {
    permuteArray(permutation, idx.data() + start, len);
 
    /* Update the map and transposed->map if necessary. */
-   if (transposed != nullptr) {
+   if (linked_transposed != nullptr) {
       permuteArray(permutation, map.data() + start, len);
       for (int64_t inz = start; inz < end; ++inz) {
-         transposed->map[map[inz]] = inz;
+         linked_transposed->map[map[inz]] = inz;
       }
    }
 
    sorted[irow] = true;
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Sort all rows in the storage */
-void SparseStorageDynamic::sort(SparseStorageDynamic* transposed) {
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
-
+void SparseStorageDynamic::sort() {
    for (int irow = 0; irow < m_rows; ++irow)
-      sort(irow, transposed);
+      sort(irow);
 }
 
 /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
@@ -922,6 +913,8 @@ double SparseStorageDynamic::abminnormNonZero(double tol) const {
 
 /** Version without transposed. Allocates a buffer and attempts to rebuild spare structure.  */
 void SparseStorageDynamic::rebuild_spare_structure() {
+   assert(linked_transposed == nullptr);
+
    /* When having no transposed given and as the rows are not guaranteed to lie consecutively anywhere, we need to restore the structure by iterating
     * the row_ptr array and reallocating the matrix. */
    assert(len_max - len_used > m_rows * n_spare);
@@ -953,11 +946,13 @@ void SparseStorageDynamic::rebuild_spare_structure() {
 
    ++n_rebuild;
 
-   assert_correct(nullptr);
+   assert_correct();
 }
 
 /** Version with transposed initialized. Shifts all rows and attempts to restore the spare structure leaving n_spare after each row. */
-void SparseStorageDynamic::rebuild_spare_structure(SparseStorageDynamic& transposed) {
+void SparseStorageDynamic::rebuild_spare_structure_using_transposed() {
+   assert(linked_transposed != nullptr);
+
    /* Iterate the whole matrix once and try to shift all set entries. We only attempt to rebuild the spare structure. If the first few rows are packed
     * tightly, we leave them like that. */
    int64_t pos = -n_spare;
@@ -975,7 +970,7 @@ void SparseStorageDynamic::rebuild_spare_structure(SparseStorageDynamic& transpo
       if (inz == first_free_nz)
          break;
 
-      int irow = transposed.map[map[inz]];
+      int irow = linked_transposed->map[map[inz]];
       /* leave n_spare for the row before if possible */
       pos = std::min(pos + n_spare, inz);
 
@@ -989,12 +984,12 @@ void SparseStorageDynamic::rebuild_spare_structure(SparseStorageDynamic& transpo
       else {
          row_ptr[irow].start = pos;
          while (inz < row_ptr[irow].end) {
-            assert(transposed.idx[map[inz]] == irow);
+            assert(linked_transposed->idx[map[inz]] == irow);
             idx[pos] = idx[inz];
             val[pos] = val[inz];
             map[pos] = map[inz];
 
-            transposed.map[map[pos]] = pos;
+            linked_transposed->map[map[pos]] = pos;
             ++pos;
             ++inz;
          }
@@ -1012,13 +1007,14 @@ void SparseStorageDynamic::rebuild_spare_structure(SparseStorageDynamic& transpo
       ++n_rebuild;
    }
 
-   assert_correct(&transposed);
+   assert_correct();
 }
 
 /** Remove the entry at pos in row. Update map from the transposed matrix. Helper function for remove_entry_at_pos. */
-void SparseStorageDynamic::remove_entry_at_pos_update_map(int irow, int64_t pos, std::vector<int64_t>& map_transposed) {
+void SparseStorageDynamic::remove_entry_at_pos_update_transposed_map(int irow, int64_t pos) {
    assert(0 <= irow && irow < m_rows);
    assert(row_ptr[irow].start <= pos && pos < row_ptr[irow].end);
+   assert(linked_transposed != nullptr);
    assert(!map.empty());
 
    int64_t row_last = row_ptr[irow].end - 1;
@@ -1029,7 +1025,7 @@ void SparseStorageDynamic::remove_entry_at_pos_update_map(int irow, int64_t pos,
 
       assert(map[row_last] >= 0);
       /* We moved the element at pos. Update the transposed mapping. */
-      map_transposed[map[pos]] = pos;
+      linked_transposed->map[map[pos]] = pos;
 
       idx[pos] = idx[row_last];
       val[pos] = val[row_last];
@@ -1057,9 +1053,8 @@ void SparseStorageDynamic::reserve_rows(int n_rows) {
 }
 
 /** Appends n empty rows to the back of the matrix. */
-void SparseStorageDynamic::extend_rows(int n_rows, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::extend_rows(int n_rows) {
    assert(n_rows >= 0);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    if (n_rows == 0)
       return;
@@ -1070,8 +1065,8 @@ void SparseStorageDynamic::extend_rows(int n_rows, SparseStorageDynamic* transpo
    }
    assert(m_rows_max >= m_rows + n_rows);
 
-   if (transposed) {
-      transposed->n_cols += n_rows;
+   if (linked_transposed != nullptr) {
+      linked_transposed->n_cols += n_rows;
    }
    m_rows += n_rows;
 }
@@ -1083,10 +1078,9 @@ void SparseStorageDynamic::extend_rows(int n_rows, SparseStorageDynamic* transpo
  *
  * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
  */
-void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed, SparseStorageDynamic* transposed) {
+void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed) {
    assert(0 <= irow && irow < m_rows);
    assert(0 <= n_elem_needed);
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
 
    if (n_elem_needed <= 0)
       return;
@@ -1119,8 +1113,8 @@ void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed, SparseStora
       /* If the SparseStorageDynamic is quite empty, we compress it. Else, we extend it at the back. Only compress if
        * we end up with >= compress_ratio * len_max non-zeros at the back. */
       if (len_max - len_used - m_rows * n_spare - n_elem_needed > compress_ratio * len_max) {
-         if (transposed != nullptr)
-            rebuild_spare_structure(*transposed);
+         if (linked_transposed != nullptr)
+            rebuild_spare_structure_using_transposed();
          else
             rebuild_spare_structure();
       }
@@ -1131,7 +1125,7 @@ void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed, SparseStora
 
          idx.insert(idx.end(), len_added, -1);
          val.insert(val.end(), len_added, 0.0);
-         if (transposed != nullptr)
+         if (linked_transposed != nullptr)
             map.insert(map.end(), len_added, -1);
 
          ++n_realloc;
@@ -1155,12 +1149,12 @@ void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed, SparseStora
       val[pos_new] = val[inz_row];
       val[inz_row] = 0.0;
 
-      if (transposed != nullptr) {
+      if (linked_transposed != nullptr) {
          assert(map[pos_new] == -1);
          map[pos_new] = map[inz_row];
          map[inz_row] = -1;
 
-         transposed->map[map[pos_new]] = pos_new;
+         linked_transposed->map[map[pos_new]] = pos_new;
       }
    }
 
@@ -1171,18 +1165,18 @@ void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed, SparseStora
    first_free_nz = std::min(row_ptr[irow].end + n_elem_needed + n_spare, len_max);
    assert(first_free_nz >= row_ptr[irow].end + n_elem_needed);
 
-   assert_correct(transposed);
+   assert_correct();
 }
 
 /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this
  * method as ensure_space calls assert_correct and cannot be called during a partial modification! */
-void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig, SparseStorageDynamic& transposed) {
+void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig) {
    assert(0 <= jcol && jcol < n_cols);
-   assert(0 <= idx_orig && idx_orig < transposed.len_max);
-   assert(!map.empty());
+   assert(linked_transposed != nullptr);
+   assert(0 <= idx_orig && idx_orig < linked_transposed->len_max);
 
-   double coef = transposed.val[idx_orig];
-   int irow = transposed.idx[idx_orig];
+   double coef = linked_transposed->val[idx_orig];
+   int irow = linked_transposed->idx[idx_orig];
 
    const int64_t start = row_ptr[irow].start;
    const int64_t end = row_ptr[irow].end;
@@ -1215,20 +1209,21 @@ void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig, Spars
    idx[idx_insert] = jcol;
    val[idx_insert] = coef;
    map[idx_insert] = idx_orig;
-   transposed.map[idx_orig] = idx_insert;
+   linked_transposed->map[idx_orig] = idx_insert;
 
    ++len_used;
    assert(end - start + 1 == row_ptr[irow].end - row_ptr[irow].start);
 }
 
 /** Helper to assert correct matrix structure. Inactive when PIPS_DEBUG is not defined in SparseStorageDynamic.c. */
-void SparseStorageDynamic::assert_correct(const SparseStorageDynamic* transposed) const {
+void SparseStorageDynamic::assert_correct() const {
 #ifdef PIPS_DEBUG
-   assert_iff(map.empty(), len_max == 0 || transposed == nullptr);
+   assert_iff(map.empty(), len_max == 0 || linked_transposed == nullptr);
    int64_t nnz_total = 0;
    int64_t n_free_total = 0;
 
-   assert_if_then(transposed != nullptr, len_used == transposed->len_used && m_rows == transposed->n_cols && n_cols == transposed->m_rows);
+   assert_if_then(linked_transposed != nullptr,
+         len_used == linked_transposed->len_used && m_rows == linked_transposed->n_cols && n_cols == linked_transposed->m_rows);
 
    for (int irow = 0; irow < m_rows; ++irow) {
       const bool row_sorted = sorted[irow];
@@ -1245,9 +1240,9 @@ void SparseStorageDynamic::assert_correct(const SparseStorageDynamic* transposed
 
          assert(coef != 0.0);
          assert(0 <= jcol && jcol < n_cols);
-         assert_if_then(transposed != nullptr, transposed->map[map[inz]] == inz);
-         assert_if_then(transposed != nullptr, transposed->idx[map[inz]] == irow);
-         assert_if_then(transposed != nullptr, transposed->val[map[inz]] == coef);
+         assert_if_then(linked_transposed != nullptr, linked_transposed->map[map[inz]] == inz);
+         assert_if_then(linked_transposed != nullptr, linked_transposed->idx[map[inz]] == irow);
+         assert_if_then(linked_transposed != nullptr, linked_transposed->val[map[inz]] == coef);
 
          /* If the row is sorted, the next element is larger or we are the last element. */
          assert_if_then(row_sorted, inz == end - 1 || jcol < idx[inz + 1]);
@@ -1261,57 +1256,54 @@ void SparseStorageDynamic::assert_correct(const SparseStorageDynamic* transposed
 
       if (jcol == -1) {
          assert(val[inz] == 0.0);
-         assert_if_then(transposed != nullptr, map[inz] == -1);
+         assert_if_then(linked_transposed != nullptr, map[inz] == -1);
          ++n_free_total;
       }
    }
    assert(n_free_total + nnz_total == len_max);
 
    /* Now, also assert the transposed if it exists. */
-   if (transposed == nullptr)
+   if (linked_transposed == nullptr)
       return;
 
    nnz_total = 0;
    n_free_total = 0;
 
    for (int jcol = 0; jcol < n_cols; ++jcol) {
-      const bool col_sorted = transposed->sorted[jcol];
+      const bool col_sorted = linked_transposed->sorted[jcol];
 
-      const int64_t start = transposed->row_ptr[jcol].start;
-      const int64_t end = transposed->row_ptr[jcol].end;
-      assert(0 <= start && start <= end && end <= transposed->len_max);
+      const int64_t start = linked_transposed->row_ptr[jcol].start;
+      const int64_t end = linked_transposed->row_ptr[jcol].end;
+      assert(0 <= start && start <= end && end <= linked_transposed->len_max);
 
       nnz_total += (end - start);
 
       for (int64_t inz = start; inz < end; ++inz) {
-         int irow = transposed->idx[inz];
-         double coef = transposed->val[inz];
+         int irow = linked_transposed->idx[inz];
+         double coef = linked_transposed->val[inz];
 
          assert(coef != 0.0);
          assert(0 <= irow && irow < m_rows);
-         assert(map[transposed->map[inz]] == inz);
-         assert(idx[transposed->map[inz]] == jcol);
-         assert(val[transposed->map[inz]] == coef);
+         assert(map[linked_transposed->map[inz]] == inz);
+         assert(idx[linked_transposed->map[inz]] == jcol);
+         assert(val[linked_transposed->map[inz]] == coef);
 
          /* If the row is sorted, the next element is larger or we are the last element. */
-         assert_if_then(col_sorted, inz == end - 1 || irow < transposed->idx[inz + 1]);
+         assert_if_then(col_sorted, inz == end - 1 || irow < linked_transposed->idx[inz + 1]);
       }
    }
    assert(nnz_total == len_used);
 
    /* Count the free values. */
-   for (int64_t inz = 0; inz < transposed->len_max; ++inz) {
-      const int irow = transposed->idx[inz];
+   for (int64_t inz = 0; inz < linked_transposed->len_max; ++inz) {
+      const int irow = linked_transposed->idx[inz];
 
       if (irow == -1) {
-         assert(transposed->val[inz] == 0.0);
-         assert_if_then(transposed != nullptr, transposed->map[inz] == -1);
+         assert(linked_transposed->val[inz] == 0.0);
+         assert_if_then(linked_transposed != nullptr, linked_transposed->map[inz] == -1);
          ++n_free_total;
       }
    }
-   assert(n_free_total + nnz_total == transposed->len_max);
-
-#else
-   (void)transposed;
+   assert(n_free_total + nnz_total == linked_transposed->len_max);
 #endif
 }
