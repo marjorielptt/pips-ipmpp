@@ -104,7 +104,7 @@ void StochPresolverPermutation::move_linking_rows_to_b0(SystemType system, const
 
    const auto* val = currBlmat->get_coef();
    const auto* idx = currBlmat->get_idx();
-   const auto* row_ptr = currBlmat->getRowPtr();
+   const auto* row_ptr = currBlmat->getRowPtrs();
 
    const auto& lhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhsLink : *currIneqLhsLink;
    const auto& rhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhsLink : *currIneqRhsLink;

@@ -318,7 +318,7 @@ int SparseStorageDynamic::n_columns() const {
    return n_cols;
 }
 
-const ROWPTRS* SparseStorageDynamic::getRowPtr() const {
+const ROWPTRS* SparseStorageDynamic::getRowPtrs() const {
    return row_ptr.data();
 }
 

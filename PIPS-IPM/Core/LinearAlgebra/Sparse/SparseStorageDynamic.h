@@ -54,7 +54,7 @@ public:
    [[nodiscard]] int n_rows() const override;
    [[nodiscard]] int n_columns() const override;
 
-   [[nodiscard]] const ROWPTRS* getRowPtr() const;
+   [[nodiscard]] const ROWPTRS* getRowPtrs() const;
    [[nodiscard]] ROWPTRS getRowPtr(int irow) const;
 
    [[nodiscard]] int64_t get_nnz() const;

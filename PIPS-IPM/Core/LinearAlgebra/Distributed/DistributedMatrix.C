@@ -1611,8 +1611,8 @@ bool DistributedMatrix::isRootNodeInSync() const {
 
       /* row pointers Bmat into int array */
       for (int i = 0; i < length_rowoffset_bmat_dynamic; ++i) {
-         sendbuf_row_col_dynamic[count_row_col] = Bmat_dyn.getRowPtr()->start;
-         sendbuf_row_col_dynamic[count_row_col + 1] = Bmat_dyn.getRowPtr()->end;
+         sendbuf_row_col_dynamic[count_row_col] = Bmat_dyn.getRowPtrs()->start;
+         sendbuf_row_col_dynamic[count_row_col + 1] = Bmat_dyn.getRowPtrs()->end;
          count_row_col += 2;
       }
       assert(count_row_col == 2 * length_rowoffset_bmat_dynamic);
@@ -1642,8 +1642,8 @@ bool DistributedMatrix::isRootNodeInSync() const {
       /* row pointers Blmat into int array */
       for (int i = 0; i < length_rowoffset_blmat_dynamic; ++i) {
          assert(2 * length_rowoffset_bmat_dynamic + length_entries_bmat_dynamic + 2 * i + 1 < count_row_cols_dyn);
-         sendbuf_row_col_dynamic[count_row_col] = Blmat_dyn.getRowPtr()->start;
-         sendbuf_row_col_dynamic[count_row_col + 1] = Blmat_dyn.getRowPtr()->end;
+         sendbuf_row_col_dynamic[count_row_col] = Blmat_dyn.getRowPtrs()->start;
+         sendbuf_row_col_dynamic[count_row_col + 1] = Blmat_dyn.getRowPtrs()->end;
          count_row_col += 2;
       }
       assert(count_row_col ==
