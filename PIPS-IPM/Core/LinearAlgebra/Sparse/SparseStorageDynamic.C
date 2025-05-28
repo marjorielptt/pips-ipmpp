@@ -3,16 +3,17 @@
  * Basic structure:
  *
  * A SparseStorageDynamic is designed to be an easily modifiable matrix. Its design bases on the classic CSR matrix. Instead of a classic row pointer
- * array, the SparseStorageDynamic holds an array of m_rows ROWPTRS {start, end} marking start end end of each row. This gives the freedom to
+ * array, the SparseStorageDynamic holds an array of m_rows ROWPTRS {start, end} marking the range of each row [start, end) in the val and idx arrays.
+ * This gives the freedom to
  *
  *  1) leave sparse entries between the rows:
  *     Each storage is initialized with n_spare entires between each pair of tightly packed rows. A fresh SparseStorageDynamic with n_spare = 2:
  *
  *       val = [row1_val, 0.0, 0.0, row2_val, 0.0, 0.0, row3_val, 0.0, 0.0, ..]
  *       idx = [row1_idx,  -1,  -1, row2_idx,  -1,  -1, row3_idx,  -1,  -1, ..]
- *              ^      ^            ^      ^            ^      ^
- *              |      |            |      |            |      |
- *   row_ptr = [a1,   a2,          a3,    a4,          a5,    a6,           ..]
+ *              ^          ^        ^          ^        ^          ^
+ *              |          |        |          |        |          |
+ *   row_ptr = [a1,       a2,      a3,        a4,      a5,        a6,       ..]
  *
  *  2) move rows out of order:
  *     When extending rows by new entries, first, the storage tires to use adjacent entries around the row that are currently not occupied. These are
@@ -22,17 +23,26 @@
  *     Given a somewhat tight storage with 3 rows, n_spare = 2, and only idx array and row_ptr array displayed, like
  *
  *       idx = [row1_idx -1, row2_idx, row3_idx,  -1,  -1, ..]
- *       row_ptr = [a1, a2, a3, a4, a5, a6]
+ *              ^         ^  ^         ^          ^
+ *              |         |  |       / |          |
+ *   row_ptr = [a1,      a2, a3,    a4,a5,       a6]
  *
- *     we can add one entry b to row2 row2_idx' = [b, row2_idx]
+ *     we can add one entry b to the front of row2, as there is an empty entry there:
  *
- *       idx = [row1_idx, row2_idx', row3_idx,  -1,  -1, ..]
- *       row_ptr = [a1, a2, a3-1, a4, a5, a6]
+ *       idx = [row1_idx, b, row2_idx, row3_idx,  -1,  -1, ..]
+ *              ^         ^            ^          ^
+ *              |       / |          / |          |
+ *   row_ptr = [a1,    a2,a2,       a4,a5,       a6]
  *
+ *     the new range of row2 is [a3', a4)
  *     if we now attempt to add another entry c and if there is enough space left at the back of the idx array (which we assume here), we get
  *
- *       idx = [row1_idx, -1, -1, -1, .., -1, row3_idx,  -1,  -1, row2_idx', c, -1, -1, ..]
- *       row_ptr = [a1, a2, a6+3, a6+5+a3-a2, a5, a6]
+ *       idx = [row1_idx, -1, -1, -1, ......, -1, row3_idx,  -1,  -1, row2_idx', c, -1, -1, ..]
+ *              ^         ^                       ^          ^        ^             ^
+ *              |         |                       |          |        |             |
+ *   row_ptr = [a1,      a2, a6+2, a6+2+a4-a3+2   a5,      a6]        |             |
+ *                             |_________|____________________________|             |
+ *                                       |__________________________________________|
  *
  *  Should there not be enough space at the back of the matrix, we have two options: compress the matrix and rebuild its original spare structure or
  * extend idx/val arrays at the back. We only do one of the two.
