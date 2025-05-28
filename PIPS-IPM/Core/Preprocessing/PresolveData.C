@@ -632,7 +632,7 @@ void PresolveData::allreduceObjOffset() {
       PIPS_MPIgetSumInPlace(obj_offset_chgs);
 
    presProb->objective_constant += obj_offset_chgs;
-   obj_offset_chgs = 0;
+   obj_offset_chgs = 0.0;
 }
 
 void PresolveData::initNnzCounter(DistributedVector<int>& nnzs_row_A, DistributedVector<int>& nnzs_row_C, DistributedVector<int>& nnzs_col) const {
@@ -2921,17 +2921,17 @@ const DenseVector<double>& PresolveData::get_right_hand_sides(const BLOCK_INDEX&
       return getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, block);
 }
 
-/** Returns the lower bounds vector for the given column block.  */
+/** Returns the lower bounds vector for the given column block. */
 const DenseVector<double>& PresolveData::get_lower_bounds(const BLOCK_INDEX& block) const {
    return getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, block);
 }
 
-/** Returns the upper bounds vector for the given column block.  */
+/** Returns the upper bounds vector for the given column block. */
 const DenseVector<double>& PresolveData::get_upper_bounds(const BLOCK_INDEX& block) const {
    return getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, block);
 }
 
-/** Returns the objective vector for the given column block.  */
+/** Returns the objective vector for the given column block. */
 const DenseVector<double>& PresolveData::get_objective(const BLOCK_INDEX& block) const {
    return getSimpleVecFromColStochVec(*presProb->objective_gradient, block);
 }

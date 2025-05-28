@@ -16,11 +16,13 @@
 #include "DistributedMatrix.h"
 #include "Vector.hpp"
 #include "StochPostsolver.h"
+
 #include "StochPresolverBoundStrengthening.h"
-#include "StochPresolverModelCleanup.h"
 #include "StochPresolverColumnFixation.h"
-#include "StochPresolverSingletonRows.h"
+#include "StochPresolverDualTightening.h"
+#include "StochPresolverModelCleanup.h"
 #include "StochPresolverSingletonColumns.h"
+#include "StochPresolverSingletonRows.h"
 #include "StochPresolverParallelColumns.h"
 #include "StochPresolverParallelRows.h"
 #include "StochPresolverPermutation.h"
@@ -54,6 +56,9 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PERMUTATION"))
       presolvers.emplace_back(std::make_unique<StochPresolverPermutation>(presolve_data, sorigprob));
+
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_DUAL_TIGHTENING"))
+      presolvers.emplace_back(std::make_unique<StochPresolverDualTightening>(presolve_data, original_problem));
 }
 
 Problem* StochPresolver::presolve() {
