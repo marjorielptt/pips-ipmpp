@@ -50,10 +50,12 @@
  *
  * Sorted rows:
  *
- * The SparseStorageDynamic keeps track whether or not its rows are sorted. This is done heuristically and the only guarantee given is that a row is
- * sorted when the storage believes it is sorted, not the other way around.
+ * The SparseStorageDynamic keeps track of whether or not its rows are sorted. After creation, the SparseStorageDynamic marks all currently sorted
+ * rows as sorted. When modifying the matrix, it will mark rows as unsorted, if the modification breaks the sorting. It never marks rows as sorted
+ * again after modifications (as this is more complicated and expensive to track). The only way to have a row get marked sorted again is calling
+ * sort(int irow), or sort() for the whole storage.
  *
- * Calling sort(int irow) will either sort the row, if the storage believes it is unsorted, or leave it untouched.
+ * Calling sort(int irow) will either sort the row, if the storage has it marked as unsorted, or leave it untouched.
  */
 
 // #define PIPS_DEBUG
