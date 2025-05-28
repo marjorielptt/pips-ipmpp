@@ -1520,7 +1520,8 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
       nnzs += amount;
       assert(0 <= nnzs);
 
-      if (nnzs == 1)
+      /* Linking columns might have unkonwn non-zero changes. These are only added when allreducing linking column non-zero changes. */
+      if (nnzs == 1 && !col.is_linking_col())
          singleton_cols.push(col);
    }
 }
