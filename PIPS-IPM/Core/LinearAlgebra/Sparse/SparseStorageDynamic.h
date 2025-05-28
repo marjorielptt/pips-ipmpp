@@ -66,6 +66,9 @@ public:
    [[nodiscard]] const double* get_coef() const;
    [[nodiscard]] double get_coef(int64_t inz) const;
 
+   /** Linearly searches for jcol in the row irow. Returns jcol's position in the idx/val arrays. If jcol was not found, returns -1. */
+   [[nodiscard]] int64_t find_col_pos_in_row(int irow, int jcol) const;
+
    /** TODO: this is a legacy method only used by the ParallelRows presolver. It will be removed. Don't use this. */
    void set_coef(int64_t inz, double value);
 

@@ -2204,12 +2204,10 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
       postsolver->notifyRowModified(row);
    }
 
-   const int64_t row_start = mat.getRowPtr(row.index()).start;
-   const int64_t row_end = mat.getRowPtr(row.index()).end;
-   const auto pos = std::find(mat.get_idx() + row_start, mat.get_idx() + row_end, col.index());
+   int64_t col_pos = mat.find_col_pos_in_row(row.index(), col.index());
 
    /* only increase non-zero counters if coeff has not been in the row before */
-   if (pos == mat.get_idx() + row_end) {
+   if (col_pos == -1) {
       const bool at_root = row.node() == -1 && col.is_linking_col();
       increaseNnzCounterColumnBy(col, 1, at_root);
       increaseNnzCounterRowBy(row, 1, at_root);
@@ -2218,8 +2216,7 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
    }
    else
    {
-      int64_t inz = std::distance(mat.get_idx(), pos);
-      sparse_mat->change_coef(coeff + mat.get_coef(inz), row.index(), inz);
+      sparse_mat->change_coef(coeff + mat.get_coef(col_pos), row.index(), col_pos);
    }
 }
 

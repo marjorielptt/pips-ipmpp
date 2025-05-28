@@ -370,6 +370,19 @@ double SparseStorageDynamic::get_coef(int64_t inz) const {
    return val[inz];
 }
 
+/** Linearly searches for jcol in the row irow. Returns jcol's position in the idx/val arrays. If jcol was not found, returns -1. */
+int64_t SparseStorageDynamic::find_col_pos_in_row(int irow, int jcol) const {
+   const int64_t row_start = row_ptr[irow].start;
+   const int64_t row_end = row_ptr[irow].end;
+
+   const auto pos = std::find(idx.begin() + row_start, idx.begin() + row_end, jcol);
+
+   if (pos == idx.begin() + row_end)
+      return -1;
+   else
+      return std::distance(idx.begin(), pos);
+}
+
 void SparseStorageDynamic::set_coef(int64_t inz, double value) {
    assert(0 <= inz && inz < len_max);
    assert(idx[inz] != -1);
