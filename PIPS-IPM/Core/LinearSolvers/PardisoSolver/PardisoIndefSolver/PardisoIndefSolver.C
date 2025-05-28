@@ -52,6 +52,8 @@ bool PardisoIndefSolver::iparmUnchanged() {
 void PardisoIndefSolver::initPardiso() {
    const int myRank = PIPS_MPIgetRank();
 
+   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_ROOT_VERBOSE");
+
    iparm[0] = 0;
 
    pivotPerturbationExp = pipsipmpp_options::get_int_parameter("PARDISO_PIVOT_PERTURBATION_ROOT");

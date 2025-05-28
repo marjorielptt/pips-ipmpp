@@ -58,7 +58,7 @@ protected:
    // actual matrix (as in index from 1 to maxfct)
    const int mnum{1};
    // messaging level (0 = no output, 1 = statistical info to screen)
-   const int msglvl = 0;
+   int msglvl = 0;
 
    int phase{0};
    const int mtype{-2};
