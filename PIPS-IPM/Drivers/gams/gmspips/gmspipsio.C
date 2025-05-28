@@ -396,6 +396,7 @@ void freeBlock(GMSPIPSBlockData_t* blk)
       free(blk->xupp);
       free(blk->ixlow);
       free(blk->ixupp);
+      free(blk->ixtyp);
    }
    if (blk->mA)
    {

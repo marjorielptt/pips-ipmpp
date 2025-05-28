@@ -31,6 +31,9 @@ public:
    DistributedMatrix(long long global_m, long long global_n, int A_m, int A_n, int A_nnz, int B_m, int B_n, int B_nnz, int Bl_m, int Bl_n, int Bl_nnz,
          MPI_Comm mpiComm_);
 
+   /** Write the matrix as A =/<=/>= bounds where type is "="/"<="/">=". If indic != nullptr, skip lines where indic == 0.0. */
+   void write_lp_format(std::ostream& out, std::string type, const DistributedVector<double>* bounds, const DistributedVector<double>* indic) const;
+
    // constructor for combining scenarios
    ~DistributedMatrix() override = default;
 
@@ -141,8 +144,6 @@ public:
    void write_to_streamDense(std::ostream& out) const override { write_to_streamDense(out, 0); };
    void writeDashedLineToStream(std::ostream& out) const override { writeDashedLineToStream(out, 0); };
    virtual void writeDashedLineToStream(std::ostream& out, int offset) const;
-
-   void writeMPSformatRows(std::ostream& out, int rowType, const Vector<double>* irhs) const override;
 
    /** initialize (dynamic) transposed matrices for A, B, Bl */
    virtual void initTransposed() const {
@@ -308,8 +309,6 @@ public:
    void write_to_streamDenseBordered(const StripMatrix&, std::ostream&, int) const override {};
    void writeDashedLineToStream(std::ostream&) const override {};
    void writeDashedLineToStream(std::ostream&, int) const override {};
-
-   void writeMPSformatRows(std::ostream&, int, const Vector<double>*) const override {};
 
 protected:
    void write_to_streamDenseChild(std::ostream&, int) const override {};

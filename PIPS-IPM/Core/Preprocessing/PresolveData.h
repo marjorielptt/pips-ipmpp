@@ -167,14 +167,20 @@ public:
    /** Returns the rhs vector for the given row block. */
    [[nodiscard]] const DenseVector<double>& get_right_hand_sides(const BLOCK_INDEX& block) const;
 
-   /** Returns the lower bounds vector for the given column block.  */
+   /** Returns the lower bounds vector for the given column block. */
    [[nodiscard]] const DenseVector<double>& get_lower_bounds(const BLOCK_INDEX& block) const;
 
-   /** Returns the upper bounds vector for the given column block.  */
+   /** Returns the upper bounds vector for the given column block. */
    [[nodiscard]] const DenseVector<double>& get_upper_bounds(const BLOCK_INDEX& block) const;
 
-   /** Returns the objective vector for the given column block.  */
+   /** Returns the objective vector for the given column block. */
    [[nodiscard]] const DenseVector<double>& get_objective(const BLOCK_INDEX& block) const;
+
+   /** Returns the non-zero vector for the given column block. */
+   [[nodiscard]] const DenseVector<int>& get_nnz_col(const BLOCK_INDEX& block) const;
+
+   /** Returns the non-zero vector for the given row block. */
+   [[nodiscard]] const DenseVector<int>& get_nnz_row(const BLOCK_INDEX& block) const;
 
    [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
 

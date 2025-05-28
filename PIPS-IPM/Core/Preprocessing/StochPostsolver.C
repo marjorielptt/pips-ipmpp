@@ -1058,18 +1058,6 @@ bool StochPostsolver::postsolveRedundantRow(DistributedVariables& original_vars,
 bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
 
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int first_col_index = start_idx_col_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-   const unsigned int next_first_col_index = start_idx_col_indices.at(reduction_idx + 1);
-
-   assert(first_col_index + 2 == next_first_col_index);
-   assert(first_float_val + 7 == next_first_float_val);
-   assert(start_idx_row_indices.at(reduction_idx) == start_idx_row_indices.at(reduction_idx + 1));
-#endif
-
    /* get stored data for postsolve */
    assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
    const auto [colj, colk] = get_col_index_values<2>(reduction_idx);
@@ -1623,23 +1611,8 @@ void StochPostsolver::deleteRow(DistributedVariables& vars, const ROW_INDEX& row
 bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == ROW_MOVED);
 
-   const unsigned int first_index = start_idx_row_indices.at(reduction_idx);
-
-#ifndef NDEBUG
-   const unsigned int first_int_val = start_idx_int_values.at(reduction_idx);
-   const unsigned int first_float_val = start_idx_float_values.at(reduction_idx);
-   const unsigned int next_first_index = start_idx_row_indices.at(reduction_idx + 1);
-   const unsigned int next_first_int_val = start_idx_int_values.at(reduction_idx + 1);
-   const unsigned int next_first_float_val = start_idx_float_values.at(reduction_idx + 1);
-
-   assert(first_index + 2 == next_first_index);
-   assert(first_float_val == next_first_float_val);
-   assert(first_int_val == next_first_int_val);
-#endif
-
    /* If source is not empty, simply copy all values from target to source. */
-   const ROW_INDEX source = row_indices.at(first_index);
-   const ROW_INDEX target = row_indices.at(first_index + 1);
+   const auto [source, target] = get_row_index_values<2>(reduction_idx);
    bool sync_row_moving = false;
 
    /* Case 1. */

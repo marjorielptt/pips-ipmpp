@@ -1520,7 +1520,8 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
       nnzs += amount;
       assert(0 <= nnzs);
 
-      if (nnzs == 1)
+      /* Linking columns might have unkonwn non-zero changes. These are only added when allreducing linking column non-zero changes. */
+      if (nnzs == 1 && !col.is_linking_col())
          singleton_cols.push(col);
    }
 }
@@ -2915,19 +2916,32 @@ const DenseVector<double>& PresolveData::get_right_hand_sides(const BLOCK_INDEX&
       return getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, block);
 }
 
-/** Returns the lower bounds vector for the given column block.  */
+/** Returns the lower bounds vector for the given column block. */
 const DenseVector<double>& PresolveData::get_lower_bounds(const BLOCK_INDEX& block) const {
    return getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, block);
 }
 
-/** Returns the upper bounds vector for the given column block.  */
+/** Returns the upper bounds vector for the given column block. */
 const DenseVector<double>& PresolveData::get_upper_bounds(const BLOCK_INDEX& block) const {
    return getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, block);
 }
 
-/** Returns the objective vector for the given column block.  */
-[[nodiscard]] const DenseVector<double>& PresolveData::get_objective(const BLOCK_INDEX& block) const {
+/** Returns the objective vector for the given column block. */
+const DenseVector<double>& PresolveData::get_objective(const BLOCK_INDEX& block) const {
    return getSimpleVecFromColStochVec(*presProb->objective_gradient, block);
+}
+
+/** Returns the non-zero vector for the given column block. */
+const DenseVector<int>& PresolveData::get_nnz_col(const BLOCK_INDEX& block) const {
+   return getSimpleVecFromColStochVec(*nnzs_col, block);
+}
+
+/** Returns the non-zero vector for the given column block. */
+const DenseVector<int>& PresolveData::get_nnz_row(const BLOCK_INDEX& block) const {
+   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
+      return getSimpleVecFromRowStochVec(*nnzs_row_A, block);
+   else
+      return getSimpleVecFromRowStochVec(*nnzs_row_C, block);
 }
 
 void PresolveData::setRowBounds(const ROW_INDEX& row, double clow, double cupp) {
