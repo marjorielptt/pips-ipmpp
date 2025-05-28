@@ -92,7 +92,8 @@ SparseStorageDynamic::SparseStorageDynamic(int m_rows_, int n_cols_, int64_t len
 
 /** Initialize a sparse storage dynamic from SparseStorage; leave n_spare empty non-zeros between the vectors */
 SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_spare)
-    : m_rows(storage.m), m_rows_max(m_rows), n_cols(storage.n), len_max(storage.len + storage.m * n_spare), len_used(0), n_spare(n_spare), n_realloc(0), n_rebuild(0), row_ptr(m_rows), idx(len_max), val(len_max), sorted(m_rows) {
+    : m_rows(storage.m), m_rows_max(m_rows), n_cols(storage.n), len_max(storage.len + storage.m * n_spare), len_used(0), n_spare(n_spare),
+      n_realloc(0), n_rebuild(0), row_ptr(m_rows), idx(len_max), val(len_max), sorted(m_rows) {
    assert(m_rows >= 0 && n_cols >= 0 && n_spare >= 0);
 
    map.reserve(len_max);
@@ -128,8 +129,7 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
       row_ptr[irow].end = pos;
       sorted[irow] = row_is_sorted;
 
-      for (int inz = 0; inz < n_spare; ++inz)
-      {
+      for (int inz = 0; inz < n_spare; ++inz) {
          val[pos] = 0.0;
          idx[pos] = -1;
          ++pos;
