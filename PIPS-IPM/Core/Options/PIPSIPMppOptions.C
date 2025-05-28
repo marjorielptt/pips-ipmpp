@@ -220,6 +220,9 @@ namespace pipsipmpp_options {
       int_options["PARDISO_PIVOT_PERTURBATION_ROOT"] = -1;
       int_options["PARDISO_NITERATIVE_REFINS_ROOT"] = -1;
 
+      int_options["PARDISO_ROOT_VERBOSE"] = 0;
+      int_options["PARDISO_LEAF_VERBOSE"] = 0;
+
       /// Schur Complement Computation
       /// PRECONDITIONERS
       bool_options["SC_COMPUTE_BLOCKWISE"] = false;
@@ -320,6 +323,13 @@ namespace pipsipmpp_options {
       double_options["IPOPT_REGULARIZATION_MAX_PRIMAL"] = 1e40;
 
       bool_options["SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS"] = false;
+
+      /// MISC
+      /** should the original problem be written out in LP format (requires one MPI process) */
+      bool_options["WRITE_ORIGINAL_PROBLEM_TO_LP"] = false;
+      /** should the presolved problem be written out in LP format (requires one MPI process and presolve enabled) */
+      bool_options["WRITE_PRESOLVED_PROBLEM_TO_LP"] = false;
+
       setPresolveDefaults();
    }
 
@@ -333,8 +343,6 @@ namespace pipsipmpp_options {
       int_options["PRESOLVE_MAX_ROUNDS"] = 2;
       /** should the problem be written to std::cout before and after presolve */
       bool_options["PRESOLVE_PRINT_PROBLEM"] = false;
-      /** should the presolved problem be written out in MPS format */
-      bool_options["PRESOLVE_WRITE_PRESOLVED_PROBLEM_MPS"] = false;
       /** should free variables' bounds be reset after presolve (given the row implying these bounds was not removed */
       bool_options["PRESOLVE_RESET_FREE_VARIABLES"] = false;
       /** should inequalities be transformed into euqalities at the end of presolve */
@@ -373,6 +381,9 @@ namespace pipsipmpp_options {
       double_options["PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT"] = 1.0e-3; // was 1.0e-3
       /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
       double_options["PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST"] = 1.0e-2;  // for model cleanup // was 1.0e-2
+
+      /// PARALLEL COLUMNS
+      double_options["PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES"] = 1.0e-8;
 
       /// PARALLEL ROWS
       /** tolerance for comparing two double values in two different rows and for them being considered equal */

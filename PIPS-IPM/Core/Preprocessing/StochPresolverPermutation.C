@@ -100,24 +100,25 @@ void StochPresolverPermutation::collect_permutable_linking_rows(
 
 /** Given a set of linking rows, move them to B/D_0. The linking rows need to be non-zero only in BL_0. Executed by all processes in sync. */
 void StochPresolverPermutation::move_linking_rows_to_b0(SystemType system, const std::vector<int>& rows) {
-   updatePointersForCurrentNode(-1, system);
+   BLOCK_INDEX block(system, BlockType::BL_MAT, -1);
+   const auto& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
 
-   const auto* val = currBlmat->get_coef();
-   const auto* idx = currBlmat->get_idx();
-   const auto* row_ptr = currBlmat->getRowPtrs();
+   const auto* val = mat.get_coef();
+   const auto* idx = mat.get_idx();
+   const auto* row_ptr = mat.getRowPtrs();
 
-   const auto& lhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhsLink : *currIneqLhsLink;
-   const auto& rhs = (system == SystemType::EQUALITY_SYSTEM) ? *currEqRhsLink : *currIneqRhsLink;
+   const auto& lhs = presolve_data.get_left_hand_sides({system, BlockType::BL_MAT, -1});
+   const auto& rhs = presolve_data.get_right_hand_sides({system, BlockType::BL_MAT, -1});
 
    for (const auto& row : rows) {
       const ROW_INDEX old_row(system, -1, row, true);
       const int64_t row_start = row_ptr[row].start;
 
       assert(PIPS_MPIisValueEqual(row));
-      assert(presolve_data.get_nnz(ROW_INDEX(system, -1, row, true)) == currBlmat->get_nnz(row));
+      assert(presolve_data.get_nnz(ROW_INDEX(system, -1, row, true)) == mat.get_nnz(row));
 
       auto new_row =
-            presolve_data.append_row(system, -1, val + row_start, idx + row_start, currBlmat->get_nnz(row), nullptr, nullptr, 0, lhs[row], rhs[row]);
+            presolve_data.append_row(system, -1, val + row_start, idx + row_start, mat.get_nnz(row), nullptr, nullptr, 0, lhs[row], rhs[row]);
 
       // TODO: is the order important here?
       presolve_data.postsolver->notifyRowMoved(old_row, new_row);

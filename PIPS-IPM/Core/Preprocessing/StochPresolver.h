@@ -35,8 +35,6 @@ private:
    const bool reset_free_variables_after_presolve{false};
    /** should the problem be written to std::cout before and after presolve */
    const bool print_problem{false};
-   /** should the presolved problem be written out in MPS format */
-   const bool write_presolved_problem{false};
    /** should all inequalites be transformed into equalites + respecitve slack variables - will add on slack variable per inequality */
    const bool transform_inequalities_to_equalities{false};
 
@@ -52,7 +50,7 @@ private:
 
    void run_presolve_loop();
    void resetFreeVariables();
-   void write_presolved_problem_to_file() const;
+   void write_presolved_problem_to_file(const DistributedProblem& prob) const;
 public:
 
    StochPresolver(DistributedTree& tree, const Problem& prob, Postsolver* postsolver);

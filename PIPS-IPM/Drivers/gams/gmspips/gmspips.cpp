@@ -45,6 +45,8 @@ int main(int argc, char** argv) {
    if ((argc < 2) || (argc > 8)) {
       std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [scale] [stepLp] [presolve] [printsol] [hierarchical_approach]\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
+
+      MPI_Finalize();
       exit(1);
    }
 
