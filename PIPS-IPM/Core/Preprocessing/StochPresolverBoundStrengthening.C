@@ -61,20 +61,20 @@ bool StochPresolverBoundStrengthening::applyPresolving() {
       tightened = false;
       /* root nodes */
       /* it is important to do the root nodes first - we later communicate around bounds we found in BlockType::A_MAT and want to get all the tightenings we can get from the root node before */
-      if (strenghtenBoundsInNode(SystemType::EQUALITY_SYSTEM, -1))
+      if (strengthenBoundsInNode(SystemType::EQUALITY_SYSTEM, -1))
          tightened = true;
       MPI_Barrier(MPI_COMM_WORLD);
-      if (strenghtenBoundsInNode(SystemType::INEQUALITY_SYSTEM, -1))
+      if (strengthenBoundsInNode(SystemType::INEQUALITY_SYSTEM, -1))
          tightened = true;
 
       // children:
       for (int node = 0; node < nChildren; node++) {
          // dummy child?
          if (!presolve_data.nodeIsDummy(node)) {
-            if (strenghtenBoundsInNode(SystemType::EQUALITY_SYSTEM, node))
+            if (strengthenBoundsInNode(SystemType::EQUALITY_SYSTEM, node))
                tightened = true;
 
-            if (strenghtenBoundsInNode(SystemType::INEQUALITY_SYSTEM, node))
+            if (strengthenBoundsInNode(SystemType::INEQUALITY_SYSTEM, node))
                tightened = true;
          }
       }
@@ -153,21 +153,21 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds() {
    local_bound_tightenings = false;
 }
 
-bool StochPresolverBoundStrengthening::strenghtenBoundsInNode(SystemType system_type, int node) {
+bool StochPresolverBoundStrengthening::strengthenBoundsInNode(SystemType system_type, int node) {
    assert(-1 <= node && node < nChildren);
 
    bool tightened = false;
 
-   if (strenghtenBoundsInBlock({system_type, BlockType::B_MAT, node}))
+   if (strengthenBoundsInBlock({system_type, BlockType::B_MAT, node}))
       tightened = true;
 
    if (presolve_data.hasLinking(system_type)) {
-      if (strenghtenBoundsInBlock({system_type, BlockType::BL_MAT, node}))
+      if (strengthenBoundsInBlock({system_type, BlockType::BL_MAT, node}))
          tightened = true;
    }
 
    if (node != -1) {
-      if (strenghtenBoundsInBlock({system_type, BlockType::A_MAT, node}))
+      if (strengthenBoundsInBlock({system_type, BlockType::A_MAT, node}))
          tightened = true;
    }
 
@@ -178,7 +178,7 @@ bool StochPresolverBoundStrengthening::strenghtenBoundsInNode(SystemType system_
  * Strengthen the variable bounds in the block matrix. If childBlock==true, then a block B_i or D_i is considered.
  * partMinActivity and partMaxActivity represent the partial row activity of the respective other block.
  */
-bool StochPresolverBoundStrengthening::strenghtenBoundsInBlock(const BLOCK_INDEX& block) {
+bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX& block) {
    bool tightened = false;
 
    const SparseStorageDynamic& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
