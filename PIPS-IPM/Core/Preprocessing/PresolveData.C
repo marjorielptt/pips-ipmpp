@@ -2899,6 +2899,50 @@ std::pair<int, int> PresolveData::row_get_bound_indicators(const ROW_INDEX& row)
       return std::make_pair(presol_get_ineq_lhs_ind(row), presol_get_ineq_rhs_ind(row));
 }
 
+/** Returns the lhs vector for the given row block. */
+const DenseVector<double>& PresolveData::get_left_hand_sides(const BLOCK_INDEX& block) const {
+   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
+      return getSimpleVecFromRowStochVec(*presProb->equality_rhs, block);
+   else
+      return getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, block);
+}
+
+/** Returns the rhs vector for the given row block. */
+const DenseVector<double>& PresolveData::get_right_hand_sides(const BLOCK_INDEX& block) const {
+   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
+      return getSimpleVecFromRowStochVec(*presProb->equality_rhs, block);
+   else
+      return getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, block);
+}
+
+/** Returns the lower bounds vector for the given column block.  */
+const DenseVector<double>& PresolveData::get_lower_bounds(const BLOCK_INDEX& block) const {
+   return getSimpleVecFromColStochVec(*presProb->primal_lower_bounds, block);
+}
+
+/** Returns the upper bounds vector for the given column block.  */
+const DenseVector<double>& PresolveData::get_upper_bounds(const BLOCK_INDEX& block) const {
+   return getSimpleVecFromColStochVec(*presProb->primal_upper_bounds, block);
+}
+
+/** Returns the objective vector for the given column block.  */
+const DenseVector<double>& PresolveData::get_objective(const BLOCK_INDEX& block) const {
+   return getSimpleVecFromColStochVec(*presProb->objective_gradient, block);
+}
+
+/** Returns the non-zero vector for the given column block. */
+const DenseVector<int>& PresolveData::get_nnz_col(const BLOCK_INDEX& block) const {
+   return getSimpleVecFromColStochVec(*nnzs_col, block);
+}
+
+/** Returns the non-zero vector for the given column block. */
+const DenseVector<int>& PresolveData::get_nnz_row(const BLOCK_INDEX& block) const {
+   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
+      return getSimpleVecFromRowStochVec(*nnzs_row_A, block);
+   else
+      return getSimpleVecFromRowStochVec(*nnzs_row_C, block);
+}
+
 void PresolveData::setRowBounds(const ROW_INDEX& row, double clow, double cupp) {
    assert(!row.is_empty());
    assert(PIPSisLE(clow, cupp));

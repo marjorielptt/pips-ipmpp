@@ -47,8 +47,9 @@ private:
    void resetArrays();
    void communicateLinkingVarBounds();
 
-   bool strenghtenBoundsInNode(SystemType system_type, int node);
-   bool strenghtenBoundsInBlock(SystemType system_type, int node, BlockType block_type);
+   bool strengthenBoundsInNode(SystemType system_type, int node);
+   bool strengthenBoundsInBlock(SystemType system_type, BlockType block_type, int node);
+   bool strengthenBoundsInBlock(const BLOCK_INDEX& block);
 };
 
 
