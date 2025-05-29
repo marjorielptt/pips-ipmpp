@@ -1907,7 +1907,7 @@ std::vector<T> DistributedVector<T>::gatherStochVector() const {
       int mylength = int(gatheredVecLocal.size());
 
       // TODO: make this a PIPS_MPIallgather overload.
-      PIPS_MPIallgather(&mylength, 1, &recvcounts[0], 1, mpiComm);
+      PIPS_MPIallgather(&mylength, 1, recvcounts.data(), 1, mpiComm);
 
       // all-gather local components
       recvoffsets[0] = 0;
@@ -1918,11 +1918,11 @@ std::vector<T> DistributedVector<T>::gatherStochVector() const {
          solLength += recvoffsets[my_size - 1] + recvcounts[my_size - 1];
          gatheredVec = std::vector<T>(solLength);
 
-         PIPS_MPIgatherv(&gatheredVecLocal[0], mylength, &gatheredVec[0] + firstvec.length(), &recvcounts[0], &recvoffsets[0], 0, mpiComm);
+         PIPS_MPIgatherv(gatheredVecLocal.data(), mylength, gatheredVec.data() + firstvec.length(), recvcounts.data(), recvoffsets.data(), 0, mpiComm);
       }
       else {
          T dummy;
-         PIPS_MPIgatherv(&gatheredVecLocal[0], mylength, &dummy, &recvcounts[0], &recvoffsets[0], 0, mpiComm);
+         PIPS_MPIgatherv(gatheredVecLocal.data(), mylength, &dummy, recvcounts.data(), recvoffsets.data(), 0, mpiComm);
       }
    }
    else {
@@ -1934,7 +1934,7 @@ std::vector<T> DistributedVector<T>::gatherStochVector() const {
    }
 
    if (my_rank == 0) {
-      std::copy(&firstvec[0], &firstvec[0] + firstvec.length(), &gatheredVec[0]);
+      std::copy(&firstvec[0], &firstvec[0] + firstvec.length(), gatheredVec.data());
 
       if (last && last->length() > 0) {
          const auto& linkvec = dynamic_cast<const DenseVector<T>&>(*last);
@@ -1983,7 +1983,7 @@ bool DistributedVector<T>::isRootNodeInSync() const {
       const auto& vecl_simple = dynamic_cast<const DenseVector<T>&>(*last);
       std::copy(vecl_simple.elements(), vecl_simple.elements() + vecl_simple.length(), sendbuf.begin() + vec_simple.length());
    }
-   PIPS_MPImaxArray(&sendbuf[0], &recvbuf[0], count, mpiComm);
+   PIPS_MPImaxArray(sendbuf.data(), recvbuf.data(), count, mpiComm);
 
    for (int i = 0; i < count; ++i) {
       if (!PIPSisEQ(sendbuf[i], recvbuf[i]) && (sendbuf[i] != recvbuf[i]) && !(std::isnan(sendbuf[i]) && std::isnan(recvbuf[i]))) {

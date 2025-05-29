@@ -381,9 +381,9 @@ void DistributedMatrix::getLinkVarsNnz(std::vector<int>& vec) const {
 
    if (iAmDistrib) {
       int* buffer = new int[vec.size()];
-      MPI_Allreduce(&vec[0], buffer, static_cast<int>(vec.size()), MPI_INT, MPI_SUM, mpiComm);
+      MPI_Allreduce(vec.data(), buffer, static_cast<int>(vec.size()), MPI_INT, MPI_SUM, mpiComm);
 
-      std::memcpy(&vec[0], buffer, vec.size() * sizeof(int));
+      std::memcpy(vec.data(), buffer, vec.size() * sizeof(int));
 
       delete[] buffer;
    }
@@ -1149,7 +1149,7 @@ void DistributedMatrix::updateKLinkConsCount(std::vector<int>& linkCount) const 
    }
 
    if (iAmDistrib)
-      MPI_Allreduce(MPI_IN_PLACE, &linkCount[0], m_Blmat, MPI_INT, MPI_SUM, mpiComm);
+      MPI_Allreduce(MPI_IN_PLACE, linkCount.data(), m_Blmat, MPI_INT, MPI_SUM, mpiComm);
 }
 
 void DistributedMatrix::updateKLinkVarsCount(std::vector<int>& link_block_count) const {
@@ -1291,7 +1291,7 @@ std::vector<int> DistributedMatrix::get2LinkStartBlocks() const {
 
       const int localcount = static_cast<int>(localCandsIdx.size());
 
-      PIPS_MPIallgather(&localcount, 1, &candsPerProc[0], 1, mpiComm);
+      PIPS_MPIallgather(&localcount, 1, candsPerProc.data(), 1, mpiComm);
 
 #ifndef NDEBUG
       for (int i : candsPerProc)
@@ -1308,10 +1308,10 @@ std::vector<int> DistributedMatrix::get2LinkStartBlocks() const {
       std::vector<int> allCandsRow(nAllCands, -1);
       std::vector<int> allCandsBlock(nAllCands, -1);
 
-      MPI_Allgatherv(&localCandsIdx[0], localcount, MPI_INT, &allCandsRow[0], &candsPerProc[0], &displacements[0],
+      MPI_Allgatherv(localCandsIdx.data(), localcount, MPI_INT, allCandsRow.data(), candsPerProc.data(), displacements.data(),
          MPI_INT, mpiComm);
 
-      MPI_Allgatherv(&localCandsBlock[0], localcount, MPI_INT, &allCandsBlock[0], &candsPerProc[0], &displacements[0],
+      MPI_Allgatherv(localCandsBlock.data(), localcount, MPI_INT, allCandsBlock.data(), candsPerProc.data(), displacements.data(),
          MPI_INT, mpiComm);
 
 #ifndef NDEBUG
@@ -1484,10 +1484,10 @@ bool DistributedMatrix::isRootNodeInSync() const {
       sendbuf_row_col.begin() + length_rowoffset_bmat + length_entries_bmat + length_rowoffset_blmat);
 
    /* Reduce Bmat and Blmat buffers */
-   MPI_Allreduce(&sendbuf_entries[0], &recvbuf_entries[0], static_cast<int>(count_entries), MPI_DOUBLE, MPI_MAX,
+   MPI_Allreduce(sendbuf_entries.data(), recvbuf_entries.data(), static_cast<int>(count_entries), MPI_DOUBLE, MPI_MAX,
       mpiComm);
 
-   MPI_Allreduce(&sendbuf_row_col[0], &recvbuf_row_col[0], static_cast<int>(count_row_cols), MPI_INT, MPI_MAX,
+   MPI_Allreduce(sendbuf_row_col.data(), recvbuf_row_col.data(), static_cast<int>(count_row_cols), MPI_INT, MPI_MAX,
       mpiComm);
 
    /* check recvbuf_entries */
@@ -1617,10 +1617,10 @@ bool DistributedMatrix::isRootNodeInSync() const {
             length_columns_blmat_dynamic);
 
       /* Reduce Bmat and Blmat buffers */
-      MPI_Allreduce(&sendbuf_entries_dynamic[0], &recvbuf_entries_dynamic[0], static_cast<int>(count_entries_dyn),
+      MPI_Allreduce(sendbuf_entries_dynamic.data(), recvbuf_entries_dynamic.data(), static_cast<int>(count_entries_dyn),
          MPI_DOUBLE, MPI_MAX, mpiComm);
 
-      MPI_Allreduce(&sendbuf_row_col_dynamic[0], &recvbuf_row_coldynamic[0], static_cast<int>(count_row_cols_dyn),
+      MPI_Allreduce(sendbuf_row_col_dynamic.data(), recvbuf_row_coldynamic.data(), static_cast<int>(count_row_cols_dyn),
          MPI_INT, MPI_MAX, mpiComm);
 
       /* check recvbuf_entries */
