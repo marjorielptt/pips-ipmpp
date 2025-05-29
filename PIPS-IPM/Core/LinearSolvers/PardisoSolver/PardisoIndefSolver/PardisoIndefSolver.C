@@ -52,7 +52,7 @@ bool PardisoIndefSolver::iparmUnchanged() {
 void PardisoIndefSolver::initPardiso() {
    const int myRank = PIPS_MPIgetRank();
 
-   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_ROOT_VERBOSE");
+   msglvl = pipsipmpp_options::get_int_parameter("LINEARSOLVER_ROOT_VERBOSE");
 
    iparm[0] = 0;
 
