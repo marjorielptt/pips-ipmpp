@@ -14,70 +14,145 @@
 #include <vector>
 
 typedef struct {
-   int start;
-   int end;
+   int64_t start;
+   int64_t end;
 } ROWPTRS;
 
-struct first_is_smaller {
-   bool operator()(const std::pair<int, double>& x, const std::pair<int, double>& y) const {
-      return x.first < y.first;
-   }
-};
-
-/** A class for managing the matrix elements used by sparse matrices.
- *  @ingroup SparseLinearAlgebra
- */
+/** A class for managing the matrix elements used by sparse matrices. */
 class SparseStorageDynamic : public DoubleStorage {
-
-private:
-   const double spareRatio;
-
-   int m;      // rows
-   int m_len;  // length row array
-   int n;      // cols
-   int len;    // length col/value array
-   int len_free;
-
-   ROWPTRS* rowptr;
-   int* jcolM;
-   double* M;
-
-   /* doubles the size of rowptr */
-   void extendStorageRows();
-   void extend_at_end_by_n_rows(int n_rows);
-
-   /* compresses storage and doubles size of the col entry storage */
-   void extendStorageValues();
-   void extend_at_end_by_n_values(int n_values);
-
-   /* shifts all rows such that every row is again row + spareRatio length */
-   void rebuildSpareStructure(int guaranteed_spare = 0);
-
 public:
-   static int instances;
+   /** Initialize empty sparse storage dynamic. */
+   SparseStorageDynamic(int m_rows, int n_cols, int64_t len, int n_spare = 4);
 
-   [[nodiscard]] std::pair<int,int> n_rows_columns() const override;
+   /** Initialize a sparse storage dynamic from SparseStorage; leave n_spare empty non-zeros between the vectors; skips zero entries */
+   explicit SparseStorageDynamic(const SparseStorage& storage, int n_spare = 4);
+
+   /** Copy initialized a sparse storage. Does not copy the map! */
+   SparseStorageDynamic(const SparseStorageDynamic& other);
+
+   ~SparseStorageDynamic() override = default;
+
+   /** Return the transposed storage dynamic of the current matrix. If link_transposed == true, the internal mappings 'map' will be initialized for
+    * both storages mapping non-zeros this <-> non-zeros transposed. Each matrix will get a pointer to its linked, transposed storage. For storages
+    * with linked transposed matrices, all modifications are always applied to the matrix and its transposed. */
+   [[nodiscard]] std::unique_ptr<SparseStorageDynamic> get_transposed(bool link_transposed);
+
+   /** Initialize map of this and transposed and link the two matrices. After linking the matrices, calling any function that modifies one of the two
+    * matrices, will modify both matrices. */
+   void link_transposed(SparseStorageDynamic& transposed);
+
+   /** Empties the internal map to the transposed matrix. From here on, this can be modified without supplying a transposed matrix. */
+   void unlink_transposed(SparseStorageDynamic& transposed);
+
+   /** Initialize a static sparse storage from this storage; the vectors row_nnz and col_nnz are used for padding the created storage with empty
+    * rows/cols. The newly created storage will keep all rows/columns where row_nnz/col_nnz > 0.
+    *
+    * For each non-empty row in this storage, row_nnz must be > 0.
+    * For each non-empty column in this storage, col_nnz > 0.
+    *
+    * The created storage is sorted.
+    */
+   [[nodiscard]] std::unique_ptr<SparseStorage> get_compressed_static_storage(const int* row_nnz, const int* col_nnz) const;
+
+   [[nodiscard]] std::pair<int, int> n_rows_columns() const override;
    [[nodiscard]] int n_rows() const override;
    [[nodiscard]] int n_columns() const override;
 
-   [[nodiscard]] int getNVals() const { return len - len_free; };
-   [[nodiscard]] const ROWPTRS* getRowPtr() const { return rowptr; };
+   [[nodiscard]] const ROWPTRS* getRowPtrs() const;
+   [[nodiscard]] ROWPTRS getRowPtr(int irow) const;
 
-   [[nodiscard]] ROWPTRS getRowPtr(int i) const;
-   [[nodiscard]] const int* getJcolM() const { return jcolM; };
-   [[nodiscard]] int get_row_nnz(int i) const;
+   [[nodiscard]] int64_t get_nnz() const;
+   [[nodiscard]] int get_nnz(int irow) const;
 
-   [[nodiscard]] int getJcolM(int i) const;
-   [[nodiscard]] const double* getMat() const { return M; };
-   [[nodiscard]] double getMat(int i) const;
+   [[nodiscard]] const int* get_idx() const;
+   [[nodiscard]] int get_idx(int64_t inz) const;
 
-   void setMat(int i, double val);
-   explicit SparseStorageDynamic(const SparseStorage& storage, double spareRatio = 0.2);
-   SparseStorageDynamic(int m, int n, int len, double spareRatio = 0.2);
+   [[nodiscard]] const double* get_coef() const;
+   [[nodiscard]] double get_coef(int64_t inz) const;
 
-   SparseStorageDynamic(const SparseStorageDynamic& dynamicStorage);
+   /** Linearly searches for jcol in the row irow. Returns jcol's position in the idx/val arrays. If jcol was not found, returns -1. */
+   [[nodiscard]] int64_t find_col_pos_in_row(int irow, int jcol) const;
 
-   ~SparseStorageDynamic() override;
+   /** TODO: this is a legacy method only used by the ParallelRows presolver. It will be removed. Don't use this. */
+   void set_coef(int64_t inz, double value);
+
+   /** Remove the entry at pos in irow. */
+   void remove_entry_at_pos(int irow, int64_t pos);
+
+   /** Remove the entry col in row. Throws an assert if the entry (irow, jcol) is zero. */
+   void remove_entry_at_row_col(int irow, int jcol);
+
+   /** Add a new entry (irow, jcol) with coefficient coef to the storage. The entry must have been 0.0 before! */
+   void add_coef(double coef, int irow, int jcol);
+
+   /** Change the entry of irow at postion pos to coef_new. */
+   void change_coef(double coef_new, int irow, int64_t pos);
+
+   /** Replace the element in irow at pos by jcol_new and coef_new. */
+   void replace_entry_at_pos(int irow, int64_t pos, int jcol_new, double coef_new);
+
+   /** Delete all non-zeros of irow. */
+   void clear_row(int irow);
+
+   /** Delete all non-zeros in the matrix */
+   void clear_matrix();
+
+   /** Append a new row to the matrix. Returns the index of the appended row. */
+   int append_row(const double* val, const int* idx, int nnz);
+
+   /** Append irow from other to this matrix. */
+   int append_row(const SparseStorageDynamic& other, int irow);
+
+   /** Append other to this as rows. */
+   void append_rows(const SparseStorageDynamic& other);
+
+   /** Appends n_col columns. */
+   void append_empty_columns(int n_col);
+
+   /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
+   void append_diagonal_matrix_columns(const std::vector<double>& diagonal);
+
+   /** Sort irow. */
+   void sort(int irow);
+
+   /** Sort all rows in the storage */
+   void sort();
+
+   /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
+   void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+
+   /** For each irow add the number of nonzeros of irow to vec[irow]. */
+   void add_row_nnz(int* vec) const;
+
+   /** For each irow in [begin_rows, end_rows) add the number of nonzeros of irow to vec[irow]. */
+   void add_row_nnz(int* vec, int begin_rows, int end_rows) const;
+
+   /** Compute dot product of irow and the given vector. */
+   double dot(const double* vec, int length, int irow) const;
+
+   /** Compute y = alpha irow + beta y */
+   void axpby(double alpha, int irow, double beta, double* y, int length) const;
+
+   /** Compute y_pos - y_neg = alpha irow + beta y, with y_pos, y_neg >= 0. Guarantees that y_pos == 0.0 || y_neg == 0.0. */
+   void axpby_pos_neg(double alpha, int irow, double beta, double* y_pos, double* y_neg, int length) const;
+
+   /** Store max entry of each irow and vec[irow] in vec[irow]. If col_scale != nullptr, each entry (irow, jcol) is scaled by col_scale[jcol]. */
+   void getRowMinVec(const double* col_scale, double* vec) const;
+
+   /** Store max entry of each irow and vec[irow] in vec[irow]. If col_scale != nullptr, each entry (irow, jcol) is scaled by col_scale[jcol]. */
+   void getRowMaxVec(const double* col_scale, double* vec) const;
+
+   /** Store min or max entry of each irow and vec[irow] in vec[irow]. If col_scale != nullptr, each entry (irow, jcol) is scaled by col_scale[jcol].
+    */
+   void getRowMinMaxVec(bool getMin, const double* col_scale, double* vec) const;
+
+   /** Return maximum absolute entry in matrix. Returns 0.0 if matrix is empty. */
+   [[nodiscard]] double inf_norm() const override;
+
+   /** Return smallest absolute entry greater than tol. Returns -inf() if matrix is empty. */
+   [[nodiscard]] double abminnormNonZero(double tol) const override;
+
+   /** PIPS methods not used in presolve/postsolve. */
    void diagonal_set_to_constant_from(int, int, double) override { assert(false && "not implemented here"); };
    void diagonal_add_constant_from(int, int, double) override { assert(false && "not implemented here"); };
    void atPutDense(int, int, const double*, int, int, int) override { assert(0 && "not implemented here"); };
@@ -93,60 +168,60 @@ public:
    void symmetricScale(const Vector<double>&) override { assert(0 && "not implemented here"); };
    void columnScale(const Vector<double>&) override { assert(0 && "not implemented here"); };
    void rowScale(const Vector<double>&) override { assert(0 && "not implemented here"); };
-
    void scalarMult(double) override { assert(0 && "not implemented here"); };
 
-   void removeEntryAtIndex(int row, int col_idx);
-   void removeEntryAtRowCol(int row, int col);
+private:
+   int m_rows;            /**< number of rows */
+   int m_rows_max;        /**< size of row data structure */
+   int n_cols;            /**< number of columns */
+   int64_t len_max;       /**< maximum entries that can be stored in the matrix */
+   int64_t len_used;      /**< non-zeros in the matrix */
+   int64_t first_free_nz; /**< first unused non-zero in the matrix; this is needed as the matrix can commute its vectors within the allocated
+                               storage for efficiency; first_free_nnz points to the end of the last stored row + n_spare */
+   int n_spare;           /**< desired number of spare entires after each row */
+   int n_realloc;         /**< number of times the matrix has been reallocated */
+   int n_rebuild;         /**< number of times the matrix' spare structure was rebuilt */
 
-   bool addColToRow(double coeff, int col, int row);
+   std::vector<ROWPTRS> row_ptr; /**< vector storing begin and end of each row; size m_rows_max */
+   std::vector<int> idx;         /**< vector storing column indices for each nnz; size len_max */
+   std::vector<double> val;      /**< vector storing values for each nnz; size len_max */
 
-   void clearRow(int row);
-   void clearCol(int col);
+   std::vector<bool> sorted; /**< array storing for each row in the storage whether it is sorted */
+   std::vector<int64_t> map; /**< array storing for each non-zero entry the position in the transposed matrix (if there is a transposed) */
 
-   void clear_matrix();
-   void append_matrix_rows(const SparseStorageDynamic& other);
-   void append_empty_columns(int n_columns);
-   void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
+   SparseStorageDynamic* linked_transposed; /**< pointer the the linked transposed matrix; nullptr if none is linked */
 
-   /** Append a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the index
-    * of the appended row. */
-   int append_row(const double* val, const int* idx, int nnz);
+   const double compress_ratio = 0.6;
 
-   /** Append row from storage to this matrix. */
-   int append_row(const SparseStorageDynamic& storage, int row);
+   /** Version without transposed. Allocates a buffer and attempts to rebuild spare structure.  */
+   void rebuild_spare_structure();
 
-   /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
-    * index of the appended column. */
-   int append_col(const double* val, const int* idx, int nnz);
+   /** Version with transposed initialized. Shifts all rows and attempts to restore the spare structure leaving n_spare after each row. */
+   void rebuild_spare_structure_using_transposed();
 
-   double rowTimesVec(const double* vec, int length, int row) const;
-   void axpyWithRowAt(double alpha, double* y, int length, int row) const;
-   void axpyWithRowAtPosNeg(double alpha, double* y_pos, double* y_neg, int length, int row) const;
+   /** Remove the entry at pos in irow. Update map from the transposed matrix. Helper function for remove_entry_at_pos. */
+   void remove_entry_at_pos_update_transposed_map(int irow, int64_t pos);
 
-   void scaleRow(int row, double factor);
+   /** Extends the row arrays by n_rows without actually adding rows to the matrix. */
+   void reserve_rows(int n_rows);
 
+   /** Appends n empty rows to the back of the matrix. */
+   void extend_rows(int n_rows);
 
-   void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
+   /** Make sure that at least n elements can be added to row.
+    *
+    * @note: it is not allowed to ensure space for multiple rows one after the other as a later ensure_space call might use empty space used by an
+    * earlier call (since it was not filled in the meantime).
+    *
+    * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
+    */
+   void ensure_space(int irow, int n_elem);
 
-   void addNnzPerRow(int* vec) const { addNnzPerRow(vec, 0, m); };
-   void addNnzPerRow(int* vec, int begin_rows, int end_rows) const;
+   /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this
+    * method as ensure_space calls assert_correct and cannot be called during a partial modification! */
+   void add_coef_transposed(int irow, int64_t idx_orig);
 
-   void write_to_streamDense(std::ostream& out) const;
-   void write_to_streamDenseRow(std::ostream& out, int rowidx) const;
-
-   void restoreOrder();
-
-   [[nodiscard]] double inf_norm() const override;
-   [[nodiscard]] double abminnormNonZero(double tol) const override;
-
-   [[nodiscard]] std::unique_ptr<SparseStorage> getStaticStorage(const int* rowNnz, const int* colNnz) const;
-   [[nodiscard]] std::unique_ptr<SparseStorageDynamic> getTranspose() const;
-
-   void getRowMaxVec(const double* colScaleVec, double* vec) const;
-   void getRowMinMaxVec(bool getMin, const double* colScaleVec, double* vec) const;
-   void getRowMinVec(const double* colScaleVec, double* vec) const;
-
-   bool is_row_empty(int iRow) const;
+   /** Helper to assert correct matrix structure. Inactive when PIPS_DEBUG is not defined in SparseStorageDynamic.c. */
+   void assert_correct() const;
 };
 #endif /* PIPS_IPM_CORE_SPARSELINEARALGEBRA_SPARSESTORAGEDYNAMIC_H_ */

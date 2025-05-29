@@ -216,12 +216,12 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX
       if (std::fabs(actmin_part) >= limit_partial_activity && std::fabs(actmax_part) >= limit_partial_activity)
          continue;
 
-      for (int j = mat.getRowPtr(row).start; j < mat.getRowPtr(row).end; j++) {
+      for (int64_t j = mat.getRowPtr(row).start; j < mat.getRowPtr(row).end; j++) {
          assert(mat.getRowPtr(row).end - mat.getRowPtr(row).end < nnzs_row[row]);
 
          // compute the possible new bounds on variable x_colIdx:
-         const int col = mat.getJcolM(j);
-         const double a_ik = mat.getMat(j);
+         const int col = mat.get_idx(j);
+         const double a_ik = mat.get_coef(j);
 
          assert(!PIPSisZero(a_ik));
          if (PIPSisLT(std::fabs(a_ik), limit_entry))

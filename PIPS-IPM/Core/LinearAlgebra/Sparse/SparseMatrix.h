@@ -143,9 +143,16 @@ public:
       return *mStorageDynamic;
    }
 
+   /** Returns nullptr if this matrix has no dynamic storage. */
+   [[nodiscard]] SparseStorageDynamic* getStorageDynamicPtr() {
+      return mStorageDynamic.get();
+   }
+
+   /** Returns nullptr if this matrix has no dynamic storage. */
    [[nodiscard]] const SparseStorageDynamic* getStorageDynamicPtr() const {
       return mStorageDynamic.get();
    }
+
 
    [[nodiscard]] SparseStorage& getStorage() {
       assert(mStorage);
@@ -162,9 +169,19 @@ public:
       return m_Mt->getStorageDynamic();
    }
 
-   [[nodiscard]] const SparseStorageDynamic* getStorageDynamicTransposedPtr() const {
-      assert(m_Mt && m_Mt->hasDynamicStorage());
-      return m_Mt->getStorageDynamicPtr();
+   /** Returns nullptr if this matrix has no transposed or the transposed has not sparse storage dynamic. */
+   [[nodiscard]] SparseStorageDynamic* getStorageDynamicTransposedPtr() {
+      if (!m_Mt)         return nullptr;
+      else
+         return m_Mt->getStorageDynamicPtr();
+   }
+
+   /** Returns nullptr if this matrix has no transposed or the transposed has not sparse storage dynamic. */
+   [[nodiscard]] SparseStorageDynamic* getStorageDynamicTransposedPtr() const {
+      if (!m_Mt)
+         return nullptr;
+      else
+         return m_Mt->getStorageDynamicPtr();
    }
 
    [[nodiscard]] const SparseStorageDynamic& getStorageDynamicTransposed() const {
@@ -247,12 +264,8 @@ public:
    /** Append row from matrix to this matrix. */
    int append_row(const SparseMatrix& matrix, int row);
 
-   /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
-    * index of the appended column. */
-   int append_col(const double* val, const int* idx, int nnz);
-
    void append_matrix_rows(const SparseMatrix& other);
-   void append_diagonal_matrix_columns(const std::vector<int>& diagonal);
+   void append_diagonal_matrix_columns(const std::vector<double>& diagonal);
    void append_empty_columns(int n_columns);
    void append_empty_rows(int n_rows);
 
@@ -263,12 +276,13 @@ public:
    void removeRow(int row);
    void removeCol(int col);
 
-   void removeRowUsingTransposed(int row, SparseStorageDynamic& mat_trans);
-
    void removeEntryAtRowCol(int row, int col);
-   void removeEntryAtRowColIndex(int row, int col_index);
+   void removeEntryAtRowColIndex(int row, int64_t col_index);
 
    void addColToRow(double coeff, int col, int row);
+
+   /** Change the entry of irow at postion pos to coef_new. */
+   void change_coef(double coef_new, int irow, int64_t pos);
 
    std::unique_ptr<SparseMatrix> shaveLeft(int n_cols);
    std::unique_ptr<GeneralMatrix> shaveBottom(int n_rows) override;

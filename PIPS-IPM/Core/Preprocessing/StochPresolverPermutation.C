@@ -24,11 +24,11 @@ void StochPresolverPermutation::collect_nonlink_rows_with_empty_bmat(SystemType 
             continue;
 
          /* If B_MAT is empty, remember this row. */
-         if (currBmat->get_row_nnz(i_row) == 0) {
-            assert(currAmat->get_row_nnz(i_row) != 0);
+         if (currBmat->get_nnz(i_row) == 0) {
+            assert(currAmat->get_nnz(i_row) != 0);
 
             rows_with_empty_bmat.emplace_back(std::move(row));
-            nnz_rows += currAmat->get_row_nnz(i_row);
+            nnz_rows += currAmat->get_nnz(i_row);
          }
       }
    }
@@ -59,7 +59,7 @@ void StochPresolverPermutation::collect_permutable_linking_rows(
          continue;
       }
 
-      nnz_without_bl0[i_row] = presolve_data.get_nnz(row) - currBlmat->get_row_nnz(i_row);
+      nnz_without_bl0[i_row] = presolve_data.get_nnz(row) - currBlmat->get_nnz(i_row);
       assert(nnz_without_bl0[i_row] >= 0);
 
       /* All the rows non-zeros are in BL_0, move it to B0. */
@@ -78,12 +78,12 @@ void StochPresolverPermutation::collect_permutable_linking_rows(
       for (int i_row = 0; i_row < currBlmat->n_rows(); ++i_row) {
          if (!is_candidate[i_row])
             continue;
-         int row_nnz = currBlmat->get_row_nnz(i_row);
+         int row_nnz = currBlmat->get_nnz(i_row);
 
          if (row_nnz == 0)
             continue;
 
-         if (nnz_without_bl0[i_row] == currBlmat->get_row_nnz(i_row)) {
+         if (nnz_without_bl0[i_row] == currBlmat->get_nnz(i_row)) {
             /* If all remaining non-zeros are in this matrix, the row can become a local row. */
             is_candidate[i_row] = false;
             linking_to_local.emplace_back(i_row);
@@ -103,22 +103,22 @@ void StochPresolverPermutation::move_linking_rows_to_b0(SystemType system, const
    BLOCK_INDEX block(system, BlockType::BL_MAT, -1);
    const auto& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
 
-   const auto* val = mat.getMat();
-   const auto* idx = mat.getJcolM();
-   const auto* row_ptr = mat.getRowPtr();
+   const auto* val = mat.get_coef();
+   const auto* idx = mat.get_idx();
+   const auto* row_ptr = mat.getRowPtrs();
 
    const auto& lhs = presolve_data.get_left_hand_sides({system, BlockType::BL_MAT, -1});
    const auto& rhs = presolve_data.get_right_hand_sides({system, BlockType::BL_MAT, -1});
 
    for (const auto& row : rows) {
       const ROW_INDEX old_row(system, -1, row, true);
-      const int row_start = row_ptr[row].start;
+      const int64_t row_start = row_ptr[row].start;
 
       assert(PIPS_MPIisValueEqual(row));
-      assert(presolve_data.get_nnz(ROW_INDEX(system, -1, row, true)) == mat.get_row_nnz(row));
+      assert(presolve_data.get_nnz(ROW_INDEX(system, -1, row, true)) == mat.get_nnz(row));
 
       auto new_row =
-            presolve_data.append_row(system, -1, val + row_start, idx + row_start, mat.get_row_nnz(row), nullptr, nullptr, 0, lhs[row], rhs[row]);
+            presolve_data.append_row(system, -1, val + row_start, idx + row_start, mat.get_nnz(row), nullptr, nullptr, 0, lhs[row], rhs[row]);
 
       // TODO: is the order important here?
       presolve_data.postsolver->notifyRowMoved(old_row, new_row);
@@ -139,8 +139,8 @@ void StochPresolverPermutation::append_local_amat_row_to_arrays(const ROW_INDEX&
    /* arrays must be pre-allocated properly */
    assert(val.capacity() >= val.size() + (row_ptr.end - row_ptr.start));
 
-   val.insert(val.end(), currAmat->getMat() + row_ptr.start, currAmat->getMat() + row_ptr.end);
-   idx.insert(idx.end(), currAmat->getJcolM() + row_ptr.start, currAmat->getJcolM() + row_ptr.end);
+   val.insert(val.end(), currAmat->get_coef() + row_ptr.start, currAmat->get_coef() + row_ptr.end);
+   idx.insert(idx.end(), currAmat->get_idx() + row_ptr.start, currAmat->get_idx() + row_ptr.end);
    nnz.push_back(row_ptr.end - row_ptr.start);
 
    if (row.is_equality()) {
@@ -255,8 +255,8 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
          const double rhs = (system == SystemType::EQUALITY_SYSTEM) ? (*currEqRhsLink)[i_link_row] : (*currIneqRhsLink)[i_link_row];
 
          /* Our row, append it to the local B_MAT. */
-         new_row = presolve_data.append_row(system, new_node, currBlmat->getMat() + row_ptr_bli.start, currBlmat->getJcolM() + row_ptr_bli.start,
-               row_ptr_bli.end - row_ptr_bli.start, bl0_mat.getMat() + row_ptr_bl0.start, bl0_mat.getJcolM() + row_ptr_bl0.start,
+         new_row = presolve_data.append_row(system, new_node, currBlmat->get_coef() + row_ptr_bli.start, currBlmat->get_idx() + row_ptr_bli.start,
+               row_ptr_bli.end - row_ptr_bli.start, bl0_mat.get_coef() + row_ptr_bl0.start, bl0_mat.get_idx() + row_ptr_bl0.start,
                row_ptr_bl0.end - row_ptr_bl0.start, lhs, rhs);
       }
       else

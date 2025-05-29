@@ -159,7 +159,7 @@ void StochPresolverDualTightening::get_bounds_eq_node_and_obj(
       }
 
       /* Cannot deduce bounds for columns in equality rows. */
-      if (!mat.is_row_empty(column)) {
+      if (mat.get_nnz(column) > 0) {
          dual_lower_bound[column] = INF_NEG;
          dual_upper_bound[column] = INF_POS;
          continue;
@@ -212,8 +212,8 @@ void StochPresolverDualTightening::update_row_dual_implied_bound(const BLOCK_IND
    auto col_ptr = col_mat.getRowPtr(column);
    /* Calculate the bounds implied by each row this column appears in. */
    for (int inz = col_ptr.start; inz < col_ptr.end; ++inz) {
-      const double coef = col_mat.getMat(inz);
-      const double row = col_mat.getJcolM(inz);
+      const double coef = col_mat.get_coef(inz);
+      const double row = col_mat.get_idx(inz);
       const double row_lhs = lhs[row];
       const double row_rhs = rhs[row];
 
