@@ -86,7 +86,8 @@ void PardisoProjectIndefSolver::getIparm(int* iparm) const {
 void
 PardisoProjectIndefSolver::pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm,
       int* nrhs, int* iparm, int* msglvl, double* rhs, double* sol, int* error) {
-   pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, msglvl, rhs, sol, error, dparm);
+   int pmsglvl = *msglev > 2 ? 1 : 0;
+   pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, &pmsglev, rhs, sol, error, dparm);
 }
 
 
