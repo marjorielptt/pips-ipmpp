@@ -91,14 +91,14 @@ namespace rowlib {
          if (lengthB != other.lengthB)
             return false;
 
-         if (memcmp(static_cast<const void*>(colIndicesA),
+         if (lengthA > 0 && memcmp(static_cast<const void*>(colIndicesA),
                static_cast<const void*>(other.colIndicesA),
                lengthA * sizeof(int)))
             return false;
 
-         return !memcmp(static_cast<const void*>(colIndicesB),
+         return !(lengthB > 0 && memcmp(static_cast<const void*>(colIndicesB),
                static_cast<const void*>(other.colIndicesB),
-               lengthB * sizeof(int));
+               lengthB * sizeof(int)));
       }
    };
 

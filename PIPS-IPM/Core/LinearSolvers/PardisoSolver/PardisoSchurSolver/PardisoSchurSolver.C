@@ -1,4 +1,4 @@
-/* PIPS-IPM                                                             
+/* PIPS-IPM
  * Authors: Cosmin G. Petra, Miles Lubin
  * (C) 2012 Argonne National Laboratory, see documentation for copyright
  */
@@ -38,6 +38,7 @@ extern "C" {
 
 PardisoSchurSolver::PardisoSchurSolver(const SparseSymmetricMatrix& sgm) : Msys{&sgm} {
    const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
+   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
 
    useSparseRhs = pipsipmpp_options::get_bool_parameter("PARDISO_SPARSE_RHS_LEAF");
 
@@ -564,9 +565,9 @@ int dumpAugMatrix(int n, int nnz, int nSys,
 {
   char filename[1024];
   int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-  if(fname==nullptr) 
+  if(fname==nullptr)
     sprintf(filename, "augMat-r%d-i%g-s%g.dat", myRank, g_iterNumber,  g_scenNum+1);
-  else 
+  else
     sprintf(filename, "%s-r%d-i%g-s%g.dat", fname, myRank, g_iterNumber,  g_scenNum+1);
 
   cout << "saving to:" << filename << " ...";
@@ -587,9 +588,9 @@ int dumpAugMatrix(int n, int nnz, int nSys,
 int dumpSysMatrix(SparseSymMatrix* Msys, const char* fname)
 {
   char filename[1024];
-  if(fname==nullptr) 
+  if(fname==nullptr)
     sprintf(filename, "Qdump-%g-s%g.dat", g_iterNumber,  g_scenNum+1);
-  else 
+  else
     sprintf(filename, "%s-%g-s%g.dat", fname, g_iterNumber,  g_scenNum+1);
 
   cout << "saving to:" << filename << " ...";
@@ -597,7 +598,7 @@ int dumpSysMatrix(SparseSymMatrix* Msys, const char* fname)
   int n  =Msys->size();
   int nnz=Msys->numberOfNonZeros();
 
-  // we need to transpose to get the augmented system in the row-major upper triangular format of  PARDISO 
+  // we need to transpose to get the augmented system in the row-major upper triangular format of  PARDISO
   int* rowptr  = new int[n+1];
   int* colidx  = new int[nnz];
   double* elts = new double[nnz];
@@ -616,7 +617,7 @@ int dumpSysMatrix(SparseSymMatrix* Msys, const char* fname)
   delete[] rowptr; delete[] colidx; delete[] elts;
 
   cout << " Done!" << endl;
-  
+
 
   return 0;
 }
@@ -632,7 +633,7 @@ int dumpRhs(DenseVector<double>& v)
   fd.precision(16);
 
   fd << v.length() << endl;
-  for(int i=0; i<v.length(); i++) fd << v[i]   << " ";  
+  for(int i=0; i<v.length(); i++) fd << v[i]   << " ";
   fd << endl;
 
   cout << "done!" << endl;

@@ -69,7 +69,6 @@ protected:
    bool useSparseRhs{useSparseRhsDefault};
    bool solve_in_parallel;
 
-
    virtual void
    pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm, int* nrhs, int* iparm,
          int* msglvl, double* rhs, double* sol, int* error) = 0;

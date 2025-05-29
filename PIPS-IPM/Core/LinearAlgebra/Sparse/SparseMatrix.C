@@ -1040,3 +1040,21 @@ void SparseMatrix::dropNEmptyRowsTop(int n_rows) {
       this->initTransposed(false);
    }
 }
+
+void SparseMatrix::write_row_lp_format(std::ostream& out, int i_row, int block_idx) const
+{
+   assert(!hasDynamicStorage());
+   assert(0 <= i_row && i_row < mStorage->m);
+
+   int i_row_beg = mStorage->krowM[i_row];
+   int i_row_end = mStorage->krowM[i_row + 1];
+
+   /* write out the row */
+   for (int inz = i_row_beg; inz < i_row_end; ++inz)
+   {
+      int j_col = mStorage->jcolM[inz];
+      double coef = mStorage->M[inz];
+
+      out << " " << std::showpos << coef << std::noshowpos << " x_" << block_idx << "_" << j_col;
+   }
+}

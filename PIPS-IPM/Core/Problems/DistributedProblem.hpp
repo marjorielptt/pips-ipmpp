@@ -277,6 +277,9 @@ public:
 
    const std::vector<int>& getTwoLinksStartBlockC() { return linkStartBlockLengthsC; }
 
+   /** Write out the given distributed problem in .lp format. */
+   void write_lp_format(const std::string& out_file_name) const;
+
 private:
    /* how many two-links start in block i */
    std::vector<int> linkStartBlockLengthsA;
@@ -297,7 +300,11 @@ private:
    void permuteLinkingVars(const Permutation& perm);
 
    void permuteLinkingCons(const Permutation& permA, const Permutation& permC);
-};
 
+   /** Write the objective vector to ostream out. */
+   void write_lp_objective(std::ostream& out) const;
+   /** Write LP bounds section to out. */
+   void write_lp_bounds(std::ostream& out) const;
+};
 
 #endif

@@ -36,6 +36,8 @@ public:
    void updateTransposed() const;
    void deleteTransposed() const;
 
+   void write_row_lp_format(std::ostream& out, int i_row, int block_idx) const;
+
    SparseMatrix() : SparseMatrix(0,0,0) {};
    SparseMatrix(int rows, int cols, int nnz);
    SparseMatrix(int rows, int cols, int nnz, int krowM[], int jcolM[], double M[], int deleteElts = 0);
