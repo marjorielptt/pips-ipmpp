@@ -90,7 +90,7 @@ SparseStorageDynamic::SparseStorageDynamic(int m_rows_, int n_cols_, int64_t len
    assert(m_rows >= 0 && n_cols >= 0 && len_max >= 0 && n_spare >= 0);
 }
 
-/** Initialize a sparse storage dynamic from SparseStorage; leave n_spare empty non-zeros between the vectors */
+/** Initialize a sparse storage dynamic from SparseStorage; leave n_spare empty non-zeros between the vectors; skips zero entries */
 SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_spare)
     : m_rows(storage.m), m_rows_max(m_rows), n_cols(storage.n), len_max(storage.len + storage.m * n_spare), len_used(0), n_spare(n_spare),
       n_realloc(0), n_rebuild(0), row_ptr(m_rows), idx(len_max), val(len_max), sorted(m_rows), linked_transposed{nullptr} {
@@ -104,6 +104,7 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
 
    /* Iterate storage, check for each row whether it is sorted and remove entries == 0.0. */
    int64_t pos = 0;
+   int64_t zero_entries = 0;
    for (int irow = 0; irow < m_rows; ++irow) {
       const int orig_row_start = orig_row_ptr[irow];
       const int orig_row_end = orig_row_ptr[irow + 1];
@@ -112,7 +113,12 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
       row_ptr[irow].start = pos;
 
       for (int64_t inz = orig_row_start; inz < orig_row_end; ++inz) {
-         assert(!PIPSisZero(orig_val[inz]));
+
+         if (PIPSisZero(orig_val[inz]))
+         {
+            ++zero_entries;
+            continue;
+         }
 
          val[pos] = orig_val[inz];
          idx[pos] = orig_idx[inz];
@@ -137,7 +143,7 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
       assert(pos <= len_max);
    }
 
-   assert(pos == len_max);
+   assert(pos + zero_entries == len_max);
 
    /* Currently, the last row is actually at the back of the matrix. */
    if (m_rows > 0)

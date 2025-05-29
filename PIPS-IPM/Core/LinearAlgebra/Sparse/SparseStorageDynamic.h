@@ -24,7 +24,7 @@ public:
    /** Initialize empty sparse storage dynamic. */
    SparseStorageDynamic(int m_rows, int n_cols, int64_t len, int n_spare = 4);
 
-   /** Initialize a sparse storage dynamic from SparseStorage; leave n_spare empty non-zeros between the vectors */
+   /** Initialize a sparse storage dynamic from SparseStorage; leave n_spare empty non-zeros between the vectors; skips zero entries */
    explicit SparseStorageDynamic(const SparseStorage& storage, int n_spare = 4);
 
    /** Copy initialized a sparse storage. Does not copy the map! */
