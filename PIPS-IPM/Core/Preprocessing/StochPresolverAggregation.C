@@ -1,4 +1,4 @@
-// #define PIPS_DEBUG
+#define PIPS_DEBUG
 
 #include "StochPresolverAggregation.h"
 
@@ -14,23 +14,40 @@ bool StochPresolverAggregation::applyPresolving() {
 
    /* Process linking variables and then local nodes. We only aggregate linking variables in the B0 node. For other rows, we expect the permutation
     * presolver to permute these to the B0 block first. */
-   for (int iNode = -1; iNode < nChildren; ++iNode) {
-      const size_t n_aggr_node = apply_aggregation_block(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, iNode));
+   for (int node = -1; node < nChildren; ++node) {
+      bool is_infeasible;
+
+      if (presolve_data.nodeIsDummy(node))
+         continue;
+
+      const BLOCK_INDEX Bi(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+      const size_t n_aggr_node = apply_aggregation_block(Bi, is_infeasible);
+
+      if (is_infeasible)
+         PIPS_MPIabortInfeasible("Aggregation presolver found infeasibility.", "StochPresolverAggregation.C", "apply_aggregation_block");
+
       n_aggr += n_aggr_node;
    }
+
+   /* Aggregating local columns changes non-zeros and right hand sides in linking rows. */
+   presolve_data.allreduceAndApplyNnzChanges();
+   presolve_data.allreduceAndApplyBoundChanges();
+   presolve_data.allreduceAndApplyLinkingRowActivities();
+   presolve_data.allreduceObjOffset();
 
    /* TODO: local nodes to linking variables? Needs to communicate the changes in BL_0/DL_0. For now, we do not do this. */
    return n_aggr > 0;
 }
 
 /** For a given block, iterate all its rows and apply potential aggregations within the block. */
-size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& block) {
-   size_t n_aggr = 0;
+size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& block, bool& is_infeasible) {
    const auto& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
    const auto& nnzs = presolve_data.get_nnz(block);
    const auto& rhss = presolve_data.get_rhs(block);
-
    const auto* row_ptrs = mat.getRowPtrs();
+   size_t n_aggr = 0;
+
+   is_infeasible = false;
 
    /* Iterate the rows of the matrix. */
    for (int irow = 0; irow < mat.n_rows(); ++irow) {
@@ -54,11 +71,11 @@ size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& blo
       const int y = mat.get_idx(row_beg + 1);
 
       /* Try to aggregate y = rhs/b - a/b x. */
-      bool success, is_infeasible;
-      try_aggregate_columns(block.node(), x, y, a / b, rhs / b, success, is_infeasible);
+      bool success;
+      try_aggregate_columns(block.row_from_block(irow), block.node(), x, y, -a / b, rhs / b, success, is_infeasible);
 
       if (is_infeasible) {
-         // TODO
+         return n_aggr;
       }
 
       if (success) {
@@ -67,10 +84,10 @@ size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& blo
       }
 
       /* Try to aggregate x = rhs/a - b/a y. */
-      try_aggregate_columns(block.node(), y, x, b / a, rhs / a, success, is_infeasible);
+      try_aggregate_columns(block.row_from_block(irow), block.node(), y, x, -b / a, rhs / a, success, is_infeasible);
 
       if (is_infeasible) {
-         // TODO
+         return n_aggr;
       }
 
       if (success)
@@ -82,7 +99,7 @@ size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& blo
 
 /** Try to aggregate jcol2 = scalar * jcol1 - constant; jcol2 is removed from the problem. */
 void StochPresolverAggregation::try_aggregate_columns(
-      int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& is_infeasible) {
+      const ROW_INDEX& aggr_row, int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& is_infeasible) {
 
    success = false;
    is_infeasible = false;
@@ -93,10 +110,80 @@ void StochPresolverAggregation::try_aggregate_columns(
    if (constant > max_aggr_const)
       return;
 
+#ifdef PIPS_DEBUG
+   PIPSdebugMessage("Trying use %s for aggregation\n", to_string(aggr_row).c_str());
+   presolve_data.writeRowLocalToStreamDense(std::cout, aggr_row);
+#endif
+
    const COL_INDEX col1_INDEX(node, jcol1);
    const COL_INDEX col2_INDEX(node, jcol2);
+   const auto [lb1, ub1] = presolve_data.get_bounds(col1_INDEX);
+   const auto [lb2, ub2] = presolve_data.get_bounds(col2_INDEX);
 
+   /* First, propagate the aggregation and check whether the bound changes implied by the aggregation are feasible. Update col1's bounds wrt col2. */
+   double lb1_implied;
+   double ub1_implied;
+
+   if (scalar > 0.0) {
+      if (lb2 == INF_NEG)
+         lb1_implied = INF_NEG;
+      else
+         lb1_implied = (lb2 - constant) / scalar;
+
+      if (ub2 == INF_POS)
+         ub1_implied = INF_POS;
+      else
+         ub1_implied = (ub2 - constant) / scalar;
+   }
+   else {
+      if (ub2 == INF_POS)
+         lb1_implied = INF_NEG;
+      else
+         lb1_implied = (ub2 - constant) / scalar;
+
+      if (lb2 == INF_NEG)
+         ub1_implied = INF_POS;
+      else
+         ub1_implied = (ub2 - constant) / scalar;
+   }
+
+   if (lb1 < lb1_implied) {
+      bool updated;
+      presolve_data.update_bound(col1_INDEX, lb1_implied, BoundChangeType::LOWER, false, updated, is_infeasible);
+
+      if (updated) {
+         presolve_data.getPostsolver().notifyRowPropagatedBound(
+               aggr_row, col1_INDEX, lb1, lb1_implied, false, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
+      }
+
+      if (is_infeasible) {
+         printf("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
+               to_string(col1_INDEX).c_str(), lb1, ub1, constant);
+         return;
+      }
+   }
+
+   if (ub1_implied < ub1) {
+      bool updated;
+      presolve_data.update_bound(col2_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, is_infeasible);
+
+      if (updated) {
+         presolve_data.getPostsolver().notifyRowPropagatedBound(
+               aggr_row, col2_INDEX, ub1, ub1_implied, true, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
+      }
+
+      if (is_infeasible) {
+         printf("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
+               to_string(col2_INDEX).c_str(), lb1, ub1, constant);
+         return;
+      }
+   }
+
+   printf("AGGREGATING!\n");
    success = true;
-   // presolve_data.getPostsolver().notify_aggregation()
-   presolve_data.aggregate_columns(col1_INDEX, col2_INDEX, scalar, constant, is_infeasible);
+   presolve_data.getPostsolver().notify_aggregation(aggr_row, col1_INDEX, col2_INDEX, lb2, ub2, scalar, constant,
+         presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+
+   presolve_data.aggregate_columns(col1_INDEX, col2_INDEX, scalar, constant);
+   presolve_data.remove_row(aggr_row);
 }

@@ -371,10 +371,11 @@ public:
 
    /** Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem.
     *
+    * @note: does not check whether the aggregation is valid with respect to the bounds
     * @note: Currently only works with variables in the same column block.
     * TODO: allow aggregations of local columns with linking columns? How to communicate changes in Bl_0/Dl_0?
     */
-   void aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant, bool& is_infeasible);
+   void aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
 
 private:
    /** Block method of aggregate_columns(). Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem. */
