@@ -3364,15 +3364,14 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
 
 /** Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem.
  *
+ * @note: does not check whether the aggregation is valid with respect to the bounds
  * @note: Currently only works with variables in the same column block.
  * TODO: allow aggregations of local columns with linking columns? How to communicate changes in Bl_0/Dl_0?
  */
-void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant, bool& is_infeasible) {
+void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant) {
    assert(col1.node() == col2.node());
    assert(col1.index() != col2.index());
    assert(!col1.is_empty() && !col2.is_empty());
-
-   is_infeasible = false;
 
    if (isTrackedColumn(col1)) {
       printf("TRACKING_COLUMN: column is aggregating %s = %g * %s + %g; col stays active\n", to_string(col2).c_str(), scalar, to_string(col1).c_str(),
@@ -3383,82 +3382,46 @@ void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col
             to_string(col1).c_str(), constant);
    }
 
-   /* Check whether the bound changes implied by the aggregation are feasible. Update col2's bounds wrt col1. */
-   const auto [lb2, ub2] = get_bounds(col2);
-   const auto [lb1, ub1] = get_bounds(col1);
-   double lb1_implied;
-   double ub1_implied;
-
-   if (scalar > 0.0) {
-      if (lb2 == INF_NEG)
-         lb1_implied = INF_NEG;
-      else
-         lb1_implied = (lb2 - constant) / scalar;
-
-      if (ub2 == INF_POS)
-         ub1_implied = INF_POS;
-      else
-         ub1_implied = (ub2 - constant) / scalar;
-   }
-   else {
-      if (ub2 == INF_POS)
-         lb1_implied = INF_NEG;
-      else
-         lb1_implied = (ub2 - constant) / scalar;
-
-      if (lb2 == INF_NEG)
-         ub1_implied = INF_POS;
-      else
-         ub1_implied = (ub2 - constant) / scalar;
-   }
-
-   if (lb1 < lb1_implied) {
-      bool _;
-      update_bound(col1, lb1_implied, BoundChangeType::LOWER, false, _, is_infeasible);
-
-      if (is_infeasible) {
-         printf("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2).c_str(), lb2, ub2, scalar,
-               to_string(col1).c_str(), lb1, ub1, constant);
-         return;
-      }
-   }
-
-   if (ub1_implied < ub2) {
-      bool _;
-      update_bound(col1, ub1_implied, BoundChangeType::UPPER, false, _, is_infeasible);
-
-      if (is_infeasible) {
-         printf("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2).c_str(), lb2, ub2, scalar,
-               to_string(col1).c_str(), lb1, ub1, constant);
-         return;
-      }
-   }
-
    /* Iterate all column matrices and replace */
    if (col1.is_linking_col()) {
       /* B0, Bl0. */
-      aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1}, col1, col2, scalar, constant);
-      aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1}, col1, col2, scalar, constant);
+      const BLOCK_INDEX B0(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1);
+      const BLOCK_INDEX Bl0(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1);
+
+      aggregate_columns_in_block(B0, col1, col2, scalar, constant);
+      aggregate_columns_in_block(Bl0, col1, col2, scalar, constant);
 
       /* D0, Dl0. */
-      aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1}, col1, col2, scalar, constant);
-      aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1}, col1, col2, scalar, constant);
-      for (int node = -1; node < nChildren; ++node) {
+      const BLOCK_INDEX D0(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1);
+      const BLOCK_INDEX Dl0(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1);
+
+      aggregate_columns_in_block(D0, col1, col2, scalar, constant);
+      aggregate_columns_in_block(Dl0, col1, col2, scalar, constant);
+      for (int node = 0; node < nChildren; ++node) {
          /* Ai, Ci. */
-         aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node}, col1, col2, scalar, constant);
-         aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, node}, col1, col2, scalar, constant);
+         const BLOCK_INDEX Ai(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
+         const BLOCK_INDEX Ci(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, node);
+
+         aggregate_columns_in_block(Ai, col1, col2, scalar, constant);
+         aggregate_columns_in_block(Ci, col1, col2, scalar, constant);
       }
    }
    else {
       const int node = col1.node();
 
       /* Bi, Bli. */
-      aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node}, col1, col2, scalar, constant);
-      aggregate_columns_in_block({SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, node}, col1, col2, scalar, constant);
+      const BLOCK_INDEX Bi(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+      const BLOCK_INDEX Bli(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, node);
+
+      aggregate_columns_in_block(Bi, col1, col2, scalar, constant);
+      aggregate_columns_in_block(Bli, col1, col2, scalar, constant);
 
       /* Di, Dli. */
-      aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, node}, col1, col2, scalar, constant);
-      aggregate_columns_in_block({SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, node}, col1, col2, scalar, constant);
+      const BLOCK_INDEX Di(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, node);
+      const BLOCK_INDEX Dli(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, node);
+
+      aggregate_columns_in_block(Di, col1, col2, scalar, constant);
+      aggregate_columns_in_block(Dli, col1, col2, scalar, constant);
    }
 
    double& cost2 = presol_get_column_objective(col2);
@@ -3468,12 +3431,13 @@ void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col
    cost1 += scalar * cost2;
    cost2 = 0.0;
 
+   remove_column(col2);
+
    /* Local offset changes need to be buffered. */
    if (!col1.is_linking_col()) {
       presProb->objective_constant += offset;
    }
    else {
-      outdated_obj_vector = true;
       obj_offset_chgs += offset;
    }
 }
@@ -3529,13 +3493,21 @@ void PresolveData::aggregate_columns_in_block(
          assert(mat.get_idx(row_idx_col1) == jcol1);
 
          coef1 = mat.get_coef(row_idx_col1);
+         const double new_coef = coef1 + coef_change;
 
          /* Update jcol1 and remove jcol2. */
-         mat.change_coef(coef1 + coef_change, irow, row_idx_col1);
-         mat_tp.remove_entry_at_pos(jcol2, inz2);
+         if (PIPSisZero(new_coef))
+         {
+            mat.remove_entry_at_pos(irow, row_idx_col1);
+            reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
+            reduceNnzCounterColumnBy(col1, 1, do_not_buffer_changes);
+         }
+         else
+            mat.change_coef(coef1 + coef_change, irow, row_idx_col1);
 
+         mat_tp.remove_entry_at_pos(jcol2, inz2);
          /* This changes irow's nnz by -1. */
-         reduceNnzCounterRowBy(row, -1, do_not_buffer_changes);
+         reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
       }
       else {
          const int64_t row_idx_col2 = mat_tp.get_map(inz2);
@@ -3551,9 +3523,6 @@ void PresolveData::aggregate_columns_in_block(
       adjust_row_activity_from_coef_change(row, col1, coef1, coef1 + coef_change);
       adjust_row_activity_from_coef_change(row, col2, coef2, 0.0);
    }
-
-   /* Remove all non-zeros of col2 from the nnz counters. */
-   reduceNnzCounterColumnBy(col2, col2_ptr.end - col2_ptr.start, do_not_buffer_changes);
 }
 
 double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const {

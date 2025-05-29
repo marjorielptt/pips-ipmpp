@@ -104,6 +104,10 @@ public:
    void notifyParallelRowsBoundsTightened(const ROW_INDEX& row1, const ROW_INDEX& row2, double clow_old, double cupp_old, double clow_new, double cupp_new,
       double factor);
 
+   /** Store postsolve information to revert the aggregation col2 = scalar * col1 + constant; col2 was removed from the problem. */
+   void notify_aggregation(const ROW_INDEX& aggr_row, const COL_INDEX& col1, const COL_INDEX& col2, double lb2, double ub2, double scalar,
+         double constant, const DistributedMatrix& mat_A, const DistributedMatrix& mat_C);
+
    void notifyTransformedInequalitiesIntoEqualties();
 
    [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
@@ -165,6 +169,7 @@ private:
       BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 20,
       ROW_MOVED = 21,
       DUAL_TIGHTENED_COLUMN = 22,
+      AGGREGATION = 23,
    };
 
    const unsigned int n_rows_original;
@@ -271,6 +276,7 @@ private:
    bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_aggregation(DistributedVariables& original_vars, int reduction_idx);
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */
