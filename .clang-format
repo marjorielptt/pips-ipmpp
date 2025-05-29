@@ -31,5 +31,6 @@ AlignAfterOpenBracket: DontAlign
 AllowShortFunctionsOnASingleLine: InlineOnly
 AllowShortIfStatementsOnASingleLine: false
 IncludeBlocks: Preserve
-BreakTemplateDeclarations: Yes
+# clang-format-19 marks AlwaysBreakTemplateDeclarations deprecated and replaces it with BreakTemplateDeclarations
+AlwaysBreakTemplateDeclarations: Yes
 SortIncludes: false
