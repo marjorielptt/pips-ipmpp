@@ -27,7 +27,6 @@ bool PardisoIndefSolver::iparmUnchanged() {
    static const int check_iparm[] = {7, 10, 12, 23, 24};
 
    bool unchanged = true;
-   bool print = true;
 
    int iparm_compare[64];
    getIparm(iparm_compare);
@@ -38,7 +37,7 @@ bool PardisoIndefSolver::iparmUnchanged() {
       // if entry should be compared
       if (std::find(to_compare.begin(), to_compare.end(), i) != to_compare.end()) {
          if (iparm[i] != iparm_compare[i]) {
-            if (print)
+            if (msglvl >= 1)
                std::cout << "ERROR - PardisoIndefSolver: elements in iparm changed at " << i << ": " << iparm[i]
                          << " != " << iparm_compare[i]
                          << "(new)" << std::endl;
@@ -52,7 +51,7 @@ bool PardisoIndefSolver::iparmUnchanged() {
 void PardisoIndefSolver::initPardiso() {
    const int myRank = PIPS_MPIgetRank();
 
-   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_ROOT_VERBOSE");
+   msglvl = pipsipmpp_options::get_int_parameter("LINEARSOLVER_ROOT_VERBOSE");
 
    iparm[0] = 0;
 

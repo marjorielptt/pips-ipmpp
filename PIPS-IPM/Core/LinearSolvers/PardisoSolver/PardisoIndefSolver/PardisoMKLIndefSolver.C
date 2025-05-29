@@ -55,7 +55,8 @@ void PardisoMKLIndefSolver::initPardiso() {
 void
 PardisoMKLIndefSolver::pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm,
       int* nrhs, int* iparm, int* msglvl, double* rhs, double* sol, int* error) {
-   pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, msglvl, rhs, sol, error);
+   int pmsglvl = *msglev > 2 ? 1 : 0;
+   pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, &pmsglvl, rhs, sol, error);
 }
 
 void PardisoMKLIndefSolver::checkMatrix() {

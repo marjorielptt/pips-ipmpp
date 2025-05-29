@@ -19,14 +19,14 @@ PardisoSolver::PardisoSolver(const SparseSymmetricMatrix& sgm) : Msys{&sgm}, n{s
 
    nvec = new double[n];
 
-   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
+   msglvl = pipsipmpp_options::get_int_parameter("LINEARSOLVER_LEAF_VERBOSE");
 }
 
 PardisoSolver::PardisoSolver(const DenseSymmetricMatrix& m) : Mdsys{&m}, n{static_cast<int>(Mdsys->size())} {
    assert(m.size() < std::numeric_limits<int>::max());
    nvec = new double[n];
 
-   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
+   msglvl = pipsipmpp_options::get_int_parameter("LINEARSOLVER_LEAF_VERBOSE");
 }
 
 bool PardisoSolver::iparmUnchanged() const {
