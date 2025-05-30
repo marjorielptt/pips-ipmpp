@@ -63,11 +63,12 @@ bool StochPresolverSingletonRows::applyPresolving() {
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceLinkingVarBounds();
 
-#ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
       std::cout << "\tRemoved singleton rows during singleton row elimination: " << removed_rows << "\n";
    else if (my_rank == 0 && verbosity == 1)
       std::cout << "SinRow:\t removed " << removed_rows_local << " rows" << "\n";
+
+#ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After singleton row presolving:" << "\n";
    countRowsCols();
