@@ -521,7 +521,7 @@ StochPostsolver::notifyFixedEmptyColumn(const COL_INDEX& col, double value, doub
    finishNotify();
 }
 
-/** A dual bound tightened column is either tighened to its bound (a dual fixing), or the a bound is implied by implying_row. If the column has a
+/** A dual bound tightened column is either tightened to its bound (a dual fixing), or the a bound is implied by implying_row. If the column has a
  * non-zero dual in postsolve, implying_row needs to become active instead. */
 void StochPostsolver::notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, BoundChangeType type,
       const DistributedMatrix& ineq_mat, const ROW_INDEX implying_row) {
