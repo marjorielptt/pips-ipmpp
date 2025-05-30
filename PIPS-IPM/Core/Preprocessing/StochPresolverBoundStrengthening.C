@@ -95,12 +95,12 @@ bool StochPresolverBoundStrengthening::applyPresolving() {
    // TODO : bounds found with linking_rows: mark all rows that need to be stored by all procs and store them after tightening in the postsolver
    // later when postsolving and syncing the linking row multipliers use these rows to adjust all var bounds duals
 
-#ifndef NDEBUG
    tightenings = PIPS_MPIgetSum(tightenings, MPI_COMM_WORLD);
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After " << iter << " rounds of bound strengthening and " << tightenings << " times of tightening bounds:" << "\n";
    if (my_rank == 0 && verbosity == 1)
       std::cout << "Tight:\t tightened " << tightenings << "\n";
+#ifndef NDEBUG
    countRowsCols();
    if (my_rank == 0 && verbosity > 1)
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
