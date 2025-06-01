@@ -147,10 +147,10 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
    updatePointersForCurrentNode(col.node(), SystemType::EQUALITY_SYSTEM);
    const DenseVector<int>& nnzs_col = col.is_linking_col() ? *currNnzColParent : *currNnzColChild;
 
-   if (nnzs_col[col.index()] == 0 || presolve_data.was_removed(col))
+   /* Skip singleton columns that are no longer singleton. They might have been removed by someone else or the aggregation presolver might have used
+    * them to aggregate another column. */
+   if (presolve_data.was_removed(col) || nnzs_col[col.index()] != 1)
       return false;
-
-   assert(nnzs_col[col.index()] == 1);
 
    bool found = false;
    /* find the associated row via checking transposed matrices */
