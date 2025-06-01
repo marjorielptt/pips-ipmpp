@@ -2196,28 +2196,28 @@ void PresolveData::adjust_row_activity_from_coef_change(const ROW_INDEX& row, co
    /* Remove coef_old's contribution to the activity. */
    if (0.0 < coef_old) {
       if (ub != INF_POS)
-         actmax_change += -coef_old * ub;
+         actmax_change -= coef_old * ub;
       else {
-         actmax_unbounded_change += -1;
+         actmax_unbounded_change -= 1;
       }
 
       if (lb != INF_NEG)
-         actmin_change += -coef_old * lb;
+         actmin_change -= coef_old * lb;
       else {
-         actmin_unbounded_change += -1;
+         actmin_unbounded_change -= 1;
       }
    }
    else if (coef_old < 0.0) {
       if (lb != INF_NEG)
-         actmax_change += -coef_old * lb;
+         actmax_change -= coef_old * lb;
       else {
-         actmax_unbounded_change += -1;
+         actmax_unbounded_change -= 1;
       }
 
       if (ub != INF_POS)
-         actmin_change += -coef_old * ub;
+         actmin_change -= coef_old * ub;
       else {
-         actmin_unbounded_change += -1;
+         actmin_unbounded_change -= 1;
       }
    }
 
@@ -2784,7 +2784,7 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
       return;
 
    const SparseStorageDynamic& matrix_transp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
-   const bool do_not_buffer_changes = col.is_linking_col();
+   const bool do_not_buffer_changes = (block.node() == -1);
 
    assert(col.index() < matrix_transp.n_rows());
 
@@ -3085,7 +3085,7 @@ void PresolveData::aggregate_columns_in_block(
    /* Iterate col2. For rows where we have no col1 entry, replace the col2 one by col1. For rows where we already have col1, change its entry and
     * remove col2. */
    const auto col2_ptr = mat_tp.getRowPtr(jcol2);
-   const bool do_not_buffer_changes = col1.is_linking_col();
+   const bool do_not_buffer_changes = block.node() == -1;
 
    for (int64_t inz2 = col2_ptr.end - 1; inz2 >= col2_ptr.start; --inz2) {
       const int irow = col_idx[inz2];
@@ -3107,7 +3107,7 @@ void PresolveData::aggregate_columns_in_block(
          coef1 = mat.get_coef(row_idx_col1);
          const double new_coef = coef1 + coef_change;
 
-         /* Update jcol1 and remove jcol2. */
+         /* Update jcol1. */
          if (PIPSisZero(new_coef))
          {
             mat.remove_entry_at_pos(irow, row_idx_col1);
@@ -3116,10 +3116,6 @@ void PresolveData::aggregate_columns_in_block(
          }
          else
             mat.change_coef(coef1 + coef_change, irow, row_idx_col1);
-
-         mat_tp.remove_entry_at_pos(jcol2, inz2);
-         /* This changes irow's nnz by -1. */
-         reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
       }
       else {
          const int64_t row_idx_col2 = mat_tp.get_map(inz2);
@@ -3128,12 +3124,13 @@ void PresolveData::aggregate_columns_in_block(
          /* Row does not yet contain col1. Replace col2 with col1. */
          mat.replace_entry_at_pos(irow, row_idx_col2, jcol1, coef_change);
 
+         adjust_row_activity_from_coef_change(row, col2, coef2, 0.0);
+
          /* Row nnz do not change, col1's nonzeros increase by 1. */
          increaseNnzCounterColumnBy(col1, 1, do_not_buffer_changes);
       }
 
       adjust_row_activity_from_coef_change(row, col1, coef1, coef1 + coef_change);
-      adjust_row_activity_from_coef_change(row, col2, coef2, 0.0);
 
       if (isTrackedRow(row))
       {
