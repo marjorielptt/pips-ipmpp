@@ -54,7 +54,7 @@ protected:
    int maxfct{1};
    int mnum{1};
    int phase{11};
-   int msglvl{0};
+   int msglev{0};
 
    std::vector<int> ia;
    std::vector<int> ja{};
@@ -71,7 +71,7 @@ protected:
 
    virtual void
    pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm, int* nrhs, int* iparm,
-         int* msglvl, double* rhs, double* sol, int* error) = 0;
+         int* msglev, double* rhs, double* sol, int* error) = 0;
    virtual void checkMatrix() = 0;
    virtual void getIparm(int* iparm) const = 0;
 public:

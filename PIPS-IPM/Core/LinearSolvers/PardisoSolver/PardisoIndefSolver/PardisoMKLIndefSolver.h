@@ -19,7 +19,7 @@ public:
 protected:
    void
    pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm, int* nrhs, int* iparm,
-         int* msglvl, double* rhs, double* sol, int* error) override;
+         int* msglev, double* rhs, double* sol, int* error) override;
    void checkMatrix() override;
 
    void getIparm(int* iparm) const override;
