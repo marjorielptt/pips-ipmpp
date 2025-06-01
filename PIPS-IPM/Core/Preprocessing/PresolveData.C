@@ -429,9 +429,9 @@ void PresolveData::add_row_activity_of_block(const SparseStorageDynamic& matrix,
       double& actmax_part, int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const {
    const auto row_ptr = matrix.getRowPtr(row);
 
-   for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
-      const int col = matrix.getJcolM(inz);
-      const double entry = matrix.getMat(inz);
+   for (int64_t inz = row_ptr.start; inz < row_ptr.end; ++inz) {
+      const int col = matrix.get_idx(inz);
+      const double entry = matrix.get_coef(inz);
       assert(!PIPSisZero(entry));
 
       if (entry > 0.0) {
@@ -749,7 +749,7 @@ bool PresolveData::presolve_dataInSync() const {
 // also rhs lhs will be adjusted - this has to be reversed later - there will also be a problem with the reduced costs in than particular row ?
 // todo : postsolve if bounds adjusted because of deleted matrix entry simply reverse the adjustment - no changes in multipliers
 //- row stays active / inactive ? not true..
-void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int col_index) {
+void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index) {
    assert(!row.is_empty());
    assert(!col.is_empty());
    assert(row.is_node_valid(nChildren));
@@ -757,8 +757,8 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
 
    const SparseStorageDynamic& storage = getSparseGenMatrix(row, col)->getStorageDynamic();
 
-   const double val = storage.getMat(col_index);
-   assert(col.index() == storage.getJcolM(col_index));
+   const double val = storage.get_coef(col_index);
+   assert(col.index() == storage.get_idx(col_index));
    assert(storage.getRowPtr(row.index()).start <= col_index && col_index < storage.getRowPtr(row.index()).end);
 
    const bool at_root = (row.node() == -1 && col.node() == -1);
@@ -928,11 +928,11 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
 
    const int row_start = mat.getRowPtr(row.index()).start;
    const int row_end = mat.getRowPtr(row.index()).end;
-   int col_ptr;
+   int64_t col_ptr;
 
    /* find coefficient and column */
    for (col_ptr = row_start; col_ptr < row_end; ++col_ptr) {
-      int col_mat = mat.getJcolM(col_ptr);
+      int col_mat = mat.get_idx(col_ptr);
       if (col.index() == col_mat)
          break;
    }
@@ -942,7 +942,7 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
       return;
 
    /* coefficient of col in row */
-   const double coeff = mat.getMat(col_ptr);
+   const double coeff = mat.get_coef(col_ptr);
    assert(!PIPSisZero(coeff));
 
    /* current bounds */
@@ -1779,7 +1779,10 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
    }
 
    if (track_row && tracked_row == row)
+   {
       std::cout << "TRACKING_ROW: removal of tracked row as redundant row\n";
+      writeRowLocalToStreamDense(std::cout, row);
+   }
 
    remove_row(row);
 }
@@ -2077,8 +2080,8 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
    if (!col.is_empty()) {
       const SparseStorageDynamic& col_mat_tp = getSparseGenMatrix(row, col)->getStorageDynamicTransposed();
       assert((col_mat_tp.getRowPtr(col.index()).end - col_mat_tp.getRowPtr(col.index()).start) == 1);
-      assert(row.index() == col_mat_tp.getJcolM(col_mat_tp.getRowPtr(col.index()).start));
-      assert(col_coeff == col_mat_tp.getMat(col_mat_tp.getRowPtr(col.index()).start));
+      assert(row.index() == col_mat_tp.get_idx(col_mat_tp.getRowPtr(col.index()).start));
+      assert(col_coeff == col_mat_tp.get_coef(col_mat_tp.getRowPtr(col.index()).start));
       assert(obj_coeff == presol_get_column_objective(col));
    }
 #endif
@@ -2090,13 +2093,13 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       const BLOCK_INDEX bmat_block(row.system_type(), BlockType::B_MAT, row.node());
       const SparseStorageDynamic& b_mat = getSparseGenMatrix(bmat_block)->getStorageDynamic();
 
-      for (int i = b_mat.getRowPtr(row.index()).start; i < b_mat.getRowPtr(row.index()).end; ++i) {
-         const int col_idx = b_mat.getJcolM(i);
+      for (int64_t i = b_mat.getRowPtr(row.index()).start; i < b_mat.getRowPtr(row.index()).end; ++i) {
+         const int col_idx = b_mat.get_idx(i);
 
          if (col_idx != col.index() || block.block_type() == BlockType::A_MAT)
          {
             COL_INDEX col{row.node(), col_idx};
-            presol_get_column_objective(col) -= obj_coeff * b_mat.getMat(i) / col_coeff;
+            presol_get_column_objective(col) -= obj_coeff * b_mat.get_coef(i) / col_coeff;
          }
       }
 
@@ -2106,11 +2109,11 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
 
          const SparseStorageDynamic& a_mat = getSparseGenMatrix(amat_block)->getStorageDynamic();
 
-         for (int i = a_mat.getRowPtr(row.index()).start; i < a_mat.getRowPtr(row.index()).end; ++i) {
-            const int col_idx = a_mat.getJcolM(i);
+         for (int64_t i = a_mat.getRowPtr(row.index()).start; i < a_mat.getRowPtr(row.index()).end; ++i) {
+            const int col_idx = a_mat.get_idx(i);
 
             if (col_idx != col.index() || block.block_type() == BlockType::B_MAT) {
-               (*objective_vec_chgs)[col_idx] -= obj_coeff * a_mat.getMat(i) / col_coeff;
+               (*objective_vec_chgs)[col_idx] -= obj_coeff * a_mat.get_coef(i) / col_coeff;
                outdated_obj_vector = true;
             }
          }
@@ -2121,9 +2124,9 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       const BLOCK_INDEX b0mat_block(row.system_type(), BlockType::BL_MAT, -1);
       const SparseStorageDynamic& bl0_mat = getSparseGenMatrix(b0mat_block)->getStorageDynamic();
 
-      for (int i = bl0_mat.getRowPtr(row.index()).start; i < bl0_mat.getRowPtr(row.index()).end; ++i) {
-         const int col_ptr = bl0_mat.getJcolM(i);
-         const double aij = bl0_mat.getMat(i);
+      for (int64_t i = bl0_mat.getRowPtr(row.index()).start; i < bl0_mat.getRowPtr(row.index()).end; ++i) {
+         const int col_ptr = bl0_mat.get_idx(i);
+         const double aij = bl0_mat.get_coef(i);
          COL_INDEX col_updated{-1, col_ptr};
 
          if (col.is_empty())
@@ -2138,9 +2141,9 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
             const BLOCK_INDEX blimat_block(row.system_type(), BlockType::BL_MAT, node);
             const SparseStorageDynamic& bli_mat = getSparseGenMatrix(blimat_block)->getStorageDynamic();
 
-            for (int i = bli_mat.getRowPtr(row.index()).start; i < bli_mat.getRowPtr(row.index()).end; ++i) {
-               const int col_ptr = bli_mat.getJcolM(i);
-               const double aij = bli_mat.getMat(i);
+            for (int64_t i = bli_mat.getRowPtr(row.index()).start; i < bli_mat.getRowPtr(row.index()).end; ++i) {
+               const int col_ptr = bli_mat.get_idx(i);
+               const double aij = bli_mat.get_coef(i);
                COL_INDEX col_updated{node, col_ptr};
 
                if (col.is_empty())
@@ -2202,18 +2205,20 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
       postsolver->notifyRowModified(row);
    }
 
-   const int row_start = mat.getRowPtr(row.index()).start;
-   const int row_end = mat.getRowPtr(row.index()).end;
-   const bool new_coeff_in_row = (std::find(mat.getJcolM() + row_start, mat.getJcolM() + row_end, col.index()) == mat.getJcolM() + row_end);
+   int64_t col_pos = mat.find_col_pos_in_row(row.index(), col.index());
 
    /* only increase non-zero counters if coeff has not been in the row before */
-   if (new_coeff_in_row) {
+   if (col_pos == -1) {
       const bool at_root = row.node() == -1 && col.is_linking_col();
       increaseNnzCounterColumnBy(col, 1, at_root);
       increaseNnzCounterRowBy(row, 1, at_root);
-   }
 
-   sparse_mat->addColToRow(coeff, col.index(), row.index());
+      sparse_mat->addColToRow(coeff, col.index(), row.index());
+   }
+   else
+   {
+      sparse_mat->change_coef(coeff + mat.get_coef(col_pos), row.index(), col_pos);
+   }
 }
 
 /** Given a non-linking row, append it to the system and node specified. Returns index of the newly appended row.
@@ -2743,9 +2748,9 @@ bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
    const SparseStorageDynamic& mat_transp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
    assert(col.index() < mat_transp.n_rows());
 
-   for (int inz = mat_transp.getRowPtr(col.index()).start; inz < mat_transp.getRowPtr(col.index()).end; ++inz) {
-      const int row = mat_transp.getJcolM(inz);
-      const double coef = mat_transp.getMat(inz);
+   for (int64_t inz = mat_transp.getRowPtr(col.index()).start; inz < mat_transp.getRowPtr(col.index()).end; ++inz) {
+      const int row = mat_transp.get_idx(inz);
+      const double coef = mat_transp.get_coef(inz);
 
       assert(!PIPSisZero(coef));
       updated = true;
@@ -2791,8 +2796,8 @@ bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
       /* The tracked row potentially lies in this block. */
       if (tracked_row.system_type() == block.system_type() && tracked_row.node() == row_node && tracked_row.is_linking_row() == is_linking_row) {
          /* Check whether column has a non-zero in the tracked row. */
-         for (int inz = mat_transp.getRowPtr(col.index()).start; inz < mat_transp.getRowPtr(col.index()).end; ++inz) {
-            const int row = mat_transp.getJcolM(inz);
+         for (int64_t inz = mat_transp.getRowPtr(col.index()).start; inz < mat_transp.getRowPtr(col.index()).end; ++inz) {
+            const int row = mat_transp.get_idx(inz);
 
             if (row != tracked_row.index())
                continue;
@@ -3126,9 +3131,9 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
    assert(col.index() < matrix_transp.n_rows());
 
    /* Iterate the column and adjust all affected row non-zero counters, activities, and lhs/rhs values. */
-   for (int inz = matrix_transp.getRowPtr(col.index()).start; inz < matrix_transp.getRowPtr(col.index()).end; inz++) {
-      const auto row = block.row_from_block(matrix_transp.getJcolM(inz));
-      const double coef = matrix_transp.getMat(inz);
+   for (int64_t inz = matrix_transp.getRowPtr(col.index()).start; inz < matrix_transp.getRowPtr(col.index()).end; inz++) {
+      const auto row = block.row_from_block(matrix_transp.get_idx(inz));
+      const double coef = matrix_transp.get_coef(inz);
 
       if (track_row && tracked_row == row)
          std::cout << "TRACKING_ROW: " << col << " fixed to " << value << " in " << row << "\n";
@@ -3299,8 +3304,8 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
    const auto row_ptr = mat.getRowPtr(row.index());
 
    /* Iterate the row and update the column non-zero counters and notify the postsolver about the changes. */
-   for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
-      const auto col = block.col_from_block(mat.getJcolM(inz));
+   for (int64_t inz = row_ptr.start; inz < row_ptr.end; ++inz) {
+      const auto col = block.col_from_block(mat.get_idx(inz));
 
       postsolver->notifyColModified(col);
       /* We only buffer the non-zero changes if we are removing a local row. */
@@ -3318,14 +3323,14 @@ double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) con
 
    const SparseStorageDynamic& mat = getSparseGenMatrix(row, col)->getStorageDynamic();
 
-   const int row_start = mat.getRowPtr(row.index()).start;
-   const int row_end = mat.getRowPtr(row.index()).end;
+   const int64_t row_start = mat.getRowPtr(row.index()).start;
+   const int64_t row_end = mat.getRowPtr(row.index()).end;
 
    assert(row_start != row_end);
 
-   for (int i = row_start; i < row_end; ++i) {
-      if (mat.getJcolM(i) == col.index())
-         return mat.getMat(i);
+   for (int64_t i = row_start; i < row_end; ++i) {
+      if (mat.get_idx(i) == col.index())
+         return mat.get_coef(i);
    }
    assert(false && "could not find coefficient");
    return 0.0;
@@ -3456,12 +3461,12 @@ void PresolveData::writeMatrixRowToStreamDense(std::ostream& out, const SparseMa
       const DenseVector<double>& xupp, const DenseVector<double>& ixlow, const DenseVector<double>& xlow) const {
    const SparseStorageDynamic& storage = mat.getStorageDynamic();
 
-   const int start = storage.getRowPtr(row).start;
-   const int end = storage.getRowPtr(row).end;
+   const int64_t start = storage.getRowPtr(row).start;
+   const int64_t end = storage.getRowPtr(row).end;
 
-   for (int k = start; k < end; ++k) {
-      const double val = storage.getMat(k);
-      const int col = storage.getJcolM(k);
+   for (int64_t k = start; k < end; ++k) {
+      const double val = storage.get_coef(k);
+      const int col = storage.get_idx(k);
 
       out << " + " << val << " * x_" << node << "_" << col << " € ["
           << (PIPSisZero(ixlow[col]) ? -INF_NEG : xlow[col]) << ", "
@@ -3568,7 +3573,7 @@ void PresolveData::transform_inequalities_into_equalities(int node, bool linking
       return;
    }
 
-   std::vector<int> diagonal_for_identity = get_slack_diagonal_for_inequality_equality_tranformation(node, linking);
+   std::vector<double> diagonal_for_identity = get_slack_diagonal_for_inequality_equality_tranformation(node, linking);
    const int n_new_slacks = static_cast<int>(diagonal_for_identity.size());
 
    if (n_new_slacks == 0)
@@ -3580,8 +3585,10 @@ void PresolveData::transform_inequalities_into_equalities(int node, bool linking
       transform_matrices_inequalities_into_equalities(node, n_new_slacks, diagonal_for_identity);
    }
 
-   std::transform(diagonal_for_identity.begin(), diagonal_for_identity.end(), diagonal_for_identity.begin(), static_cast<double (*)(double)>(&std::abs));
-   DenseVector<int> nonzero_pattern_slacks(diagonal_for_identity.data(), diagonal_for_identity.size(), true);
+   std::vector<int> nnz(diagonal_for_identity.size());
+   for (size_t i = 0; i < diagonal_for_identity.size(); ++i)
+      nnz[i] = (diagonal_for_identity[i] == 0.0) ? 0 : 1;
+   DenseVector<int> nonzero_pattern_slacks(nnz.data(), nnz.size(), true);
 
    adjust_nonzeros_after_inequalities_to_equalities_transformation(node, linking, nonzero_pattern_slacks);
 
@@ -3647,7 +3654,7 @@ void PresolveData::adjust_nonzeros_after_inequalities_to_equalities_transformati
    nnzs_col.append_to_back(nonzero_pattern_slacks);
 }
 
-void PresolveData::transform_linking_matrices_inequalities_into_equalities(int n_new_slack_variables, const std::vector<int>& diagonal_for_identity){
+void PresolveData::transform_linking_matrices_inequalities_into_equalities(int n_new_slack_variables, const std::vector<double>& diagonal_for_identity){
    extend_linking_variable_child_matrices_by(n_new_slack_variables);
 
    getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::EQUALITY_SYSTEM), -1, BlockType::B_MAT)->append_empty_columns(n_new_slack_variables);
@@ -3665,7 +3672,7 @@ void PresolveData::transform_linking_matrices_inequalities_into_equalities(int n
    }
 }
 
-void PresolveData::transform_matrices_inequalities_into_equalities(int node, int n_new_slack_variables, const std::vector<int>& diagonal_for_identity) {
+void PresolveData::transform_matrices_inequalities_into_equalities(int node, int n_new_slack_variables, const std::vector<double>& diagonal_for_identity) {
    if (node == -1) {
       extend_linking_variable_child_matrices_by(n_new_slack_variables);
       dynamic_cast<SparseMatrix&>(*getSystemMatrix(SystemType::EQUALITY_SYSTEM).Amat).append_empty_rows(n_new_slack_variables);
@@ -3698,15 +3705,15 @@ void PresolveData::extend_linking_variable_child_matrices_by(int n_new_slack_var
    }
 }
 
-std::vector<int> PresolveData::get_slack_diagonal_for_inequality_equality_tranformation(int node, bool linking) {
+std::vector<double> PresolveData::get_slack_diagonal_for_inequality_equality_tranformation(int node, bool linking) {
    SparseMatrix& mat = *getSparseGenMatrixFromStochMat(getSystemMatrix(SystemType::INEQUALITY_SYSTEM), node, linking ? BlockType::BL_MAT : BlockType::B_MAT);
    const int n_new_slack_variables = mat.n_rows();
 
    assert(n_new_slack_variables >= 0);
-   std::vector<int> diagonal_for_identity(n_new_slack_variables, 0);
+   std::vector<double> diagonal_for_identity(n_new_slack_variables, 0.0);
    for (int i = 0; i < mat.n_rows(); ++i) {
       if (!was_removed(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, node, i, linking))) {
-         diagonal_for_identity[i] = -1;
+         diagonal_for_identity[i] = -1.0;
       }
    }
    return diagonal_for_identity;

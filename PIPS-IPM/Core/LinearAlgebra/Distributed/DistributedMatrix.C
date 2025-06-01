@@ -381,9 +381,9 @@ void DistributedMatrix::getLinkVarsNnz(std::vector<int>& vec) const {
 
    if (iAmDistrib) {
       int* buffer = new int[vec.size()];
-      MPI_Allreduce(&vec[0], buffer, static_cast<int>(vec.size()), MPI_INT, MPI_SUM, mpiComm);
+      MPI_Allreduce(vec.data(), buffer, static_cast<int>(vec.size()), MPI_INT, MPI_SUM, mpiComm);
 
-      std::memcpy(&vec[0], buffer, vec.size() * sizeof(int));
+      std::memcpy(vec.data(), buffer, vec.size() * sizeof(int));
 
       delete[] buffer;
    }
@@ -1214,7 +1214,7 @@ void DistributedMatrix::updateKLinkConsCount(std::vector<int>& linkCount) const 
    }
 
    if (iAmDistrib)
-      MPI_Allreduce(MPI_IN_PLACE, &linkCount[0], m_Blmat, MPI_INT, MPI_SUM, mpiComm);
+      MPI_Allreduce(MPI_IN_PLACE, linkCount.data(), m_Blmat, MPI_INT, MPI_SUM, mpiComm);
 }
 
 void DistributedMatrix::updateKLinkVarsCount(std::vector<int>& link_block_count) const {
@@ -1356,7 +1356,7 @@ std::vector<int> DistributedMatrix::get2LinkStartBlocks() const {
 
       const int localcount = static_cast<int>(localCandsIdx.size());
 
-      PIPS_MPIallgather(&localcount, 1, &candsPerProc[0], 1, mpiComm);
+      PIPS_MPIallgather(&localcount, 1, candsPerProc.data(), 1, mpiComm);
 
 #ifndef NDEBUG
       for (int i : candsPerProc)
@@ -1373,10 +1373,10 @@ std::vector<int> DistributedMatrix::get2LinkStartBlocks() const {
       std::vector<int> allCandsRow(nAllCands, -1);
       std::vector<int> allCandsBlock(nAllCands, -1);
 
-      MPI_Allgatherv(&localCandsIdx[0], localcount, MPI_INT, &allCandsRow[0], &candsPerProc[0], &displacements[0],
+      MPI_Allgatherv(localCandsIdx.data(), localcount, MPI_INT, allCandsRow.data(), candsPerProc.data(), displacements.data(),
          MPI_INT, mpiComm);
 
-      MPI_Allgatherv(&localCandsBlock[0], localcount, MPI_INT, &allCandsBlock[0], &candsPerProc[0], &displacements[0],
+      MPI_Allgatherv(localCandsBlock.data(), localcount, MPI_INT, allCandsBlock.data(), candsPerProc.data(), displacements.data(),
          MPI_INT, mpiComm);
 
 #ifndef NDEBUG
@@ -1506,17 +1506,17 @@ bool DistributedMatrix::isRootNodeInSync() const {
    assert(Amat->numberOfNonZeros() == 0);
 
    /* static storage */
-   const int lenght_entries_bmat = bmat_sp.getStorage().len;
+   const int length_entries_bmat = bmat_sp.getStorage().len;
    const int length_columns_bmat = bmat_sp.getStorage().len;
-   const int lenght_rowoffest_bmat = bmat_sp.getStorage().m + 1;
+   const int length_rowoffset_bmat = bmat_sp.getStorage().m + 1;
 
-   const int lenght_entries_blmat = blmat_sp.getStorage().len;
+   const int length_entries_blmat = blmat_sp.getStorage().len;
    const int length_columns_blmat = blmat_sp.getStorage().len;
-   const int lenght_rowoffest_blmat = blmat_sp.getStorage().m + 1;
+   const int length_rowoffset_blmat = blmat_sp.getStorage().m + 1;
 
    const long long count_row_cols =
-      length_columns_bmat + lenght_rowoffest_bmat + length_columns_blmat + lenght_rowoffest_blmat;
-   const long long count_entries = lenght_entries_bmat + lenght_entries_blmat;
+      length_columns_bmat + length_rowoffset_bmat + length_columns_blmat + length_rowoffset_blmat;
+   const long long count_entries = length_entries_bmat + length_entries_blmat;
 
    assert(count_row_cols < std::numeric_limits<int>::max());
    assert(count_entries < std::numeric_limits<int>::max());
@@ -1532,27 +1532,27 @@ bool DistributedMatrix::isRootNodeInSync() const {
    const int* krowM = bmat_sp.getStorage().krowM;
    const int* jColM = bmat_sp.getStorage().jcolM;
 
-   std::copy(M, M + lenght_entries_bmat, sendbuf_entries.begin());
+   std::copy(M, M + length_entries_bmat, sendbuf_entries.begin());
 
-   std::copy(krowM, krowM + lenght_rowoffest_bmat, sendbuf_row_col.begin());
-   std::copy(jColM, jColM + lenght_entries_bmat, sendbuf_row_col.begin() + lenght_rowoffest_bmat);
+   std::copy(krowM, krowM + length_rowoffset_bmat, sendbuf_row_col.begin());
+   std::copy(jColM, jColM + length_entries_bmat, sendbuf_row_col.begin() + length_rowoffset_bmat);
 
    /* fill Blmat into send buffers */
    const double* Ml = blmat_sp.getStorage().M;
    const int* krowMl = blmat_sp.getStorage().krowM;
    const int* jColMl = blmat_sp.getStorage().jcolM;
 
-   std::copy(Ml, Ml + lenght_entries_blmat, sendbuf_entries.begin() + lenght_entries_bmat);
-   std::copy(krowMl, krowMl + lenght_rowoffest_blmat,
-      sendbuf_row_col.begin() + lenght_rowoffest_bmat + lenght_entries_bmat);
-   std::copy(jColMl, jColMl + lenght_entries_blmat,
-      sendbuf_row_col.begin() + lenght_rowoffest_bmat + lenght_entries_bmat + lenght_rowoffest_blmat);
+   std::copy(Ml, Ml + length_entries_blmat, sendbuf_entries.begin() + length_entries_bmat);
+   std::copy(krowMl, krowMl + length_rowoffset_blmat,
+      sendbuf_row_col.begin() + length_rowoffset_bmat + length_entries_bmat);
+   std::copy(jColMl, jColMl + length_entries_blmat,
+      sendbuf_row_col.begin() + length_rowoffset_bmat + length_entries_bmat + length_rowoffset_blmat);
 
    /* Reduce Bmat and Blmat buffers */
-   MPI_Allreduce(&sendbuf_entries[0], &recvbuf_entries[0], static_cast<int>(count_entries), MPI_DOUBLE, MPI_MAX,
+   MPI_Allreduce(sendbuf_entries.data(), recvbuf_entries.data(), static_cast<int>(count_entries), MPI_DOUBLE, MPI_MAX,
       mpiComm);
 
-   MPI_Allreduce(&sendbuf_row_col[0], &recvbuf_row_col[0], static_cast<int>(count_row_cols), MPI_INT, MPI_MAX,
+   MPI_Allreduce(sendbuf_row_col.data(), recvbuf_row_col.data(), static_cast<int>(count_row_cols), MPI_INT, MPI_MAX,
       mpiComm);
 
    /* check recvbuf_entries */
@@ -1592,18 +1592,18 @@ bool DistributedMatrix::isRootNodeInSync() const {
       for (int i = 0; i < Blmat_dyn.n_rows(); ++i)
          blmat_dyn_len += (Blmat_dyn.getRowPtr(i).end - Blmat_dyn.getRowPtr(i).start);
 
-      const int lenght_entries_bmat_dynamic = bmat_dyn_len;
+      const int length_entries_bmat_dynamic = bmat_dyn_len;
       const int length_columns_bmat_dynamic = bmat_dyn_len;
-      const int lenght_rowoffest_bmat_dynamic = Bmat_dyn.n_rows() + 1;
+      const int length_rowoffset_bmat_dynamic = Bmat_dyn.n_rows();
 
-      const int lenght_entries_blmat_dynamic = blmat_dyn_len;
+      const int length_entries_blmat_dynamic = blmat_dyn_len;
       const int length_columns_blmat_dynamic = blmat_dyn_len;
-      const int lenght_rowoffest_blmat_dynamic = Blmat_dyn.n_rows() + 1;
+      const int length_rowoffset_blmat_dynamic = Blmat_dyn.n_rows();
 
       const long long count_row_cols_dyn =
-         length_columns_bmat_dynamic + 2 * lenght_rowoffest_bmat_dynamic + length_columns_blmat_dynamic +
-            2 * lenght_rowoffest_blmat_dynamic;
-      const long long count_entries_dyn = lenght_entries_bmat_dynamic + lenght_entries_blmat_dynamic;
+         length_columns_bmat_dynamic + 2 * length_rowoffset_bmat_dynamic + length_columns_blmat_dynamic +
+            2 * length_rowoffset_blmat_dynamic;
+      const long long count_entries_dyn = length_entries_bmat_dynamic + length_entries_blmat_dynamic;
 
       assert(count_row_cols_dyn < std::numeric_limits<int>::max());
       assert(count_entries_dyn < std::numeric_limits<int>::max());
@@ -1615,8 +1615,8 @@ bool DistributedMatrix::isRootNodeInSync() const {
       std::vector<int> recvbuf_row_coldynamic(count_row_cols_dyn, 0);;
 
       /* fill Bmat into send buffers */
-      const double* M_dyn = Bmat_dyn.getMat();
-      const int* jColM_dyn = Bmat_dyn.getJcolM();
+      const double* M_dyn = Bmat_dyn.get_coef();
+      const int* jColM_dyn = Bmat_dyn.get_idx();
 
       int count_entries_2 = 0;
       int count_row_col = 0;
@@ -1628,15 +1628,15 @@ bool DistributedMatrix::isRootNodeInSync() const {
             count_entries_2++;
          }
       }
-      assert(count_entries_2 == lenght_entries_bmat_dynamic);
+      assert(count_entries_2 == length_entries_bmat_dynamic);
 
       /* row pointers Bmat into int array */
-      for (int i = 0; i < lenght_rowoffest_bmat_dynamic; ++i) {
-         sendbuf_row_col_dynamic[count_row_col] = Bmat_dyn.getRowPtr()->start;
-         sendbuf_row_col_dynamic[count_row_col + 1] = Bmat_dyn.getRowPtr()->end;
+      for (int i = 0; i < length_rowoffset_bmat_dynamic; ++i) {
+         sendbuf_row_col_dynamic[count_row_col] = Bmat_dyn.getRowPtrs()->start;
+         sendbuf_row_col_dynamic[count_row_col + 1] = Bmat_dyn.getRowPtrs()->end;
          count_row_col += 2;
       }
-      assert(count_row_col == 2 * lenght_rowoffest_bmat_dynamic);
+      assert(count_row_col == 2 * length_rowoffset_bmat_dynamic);
 
       /* col indices of Bmat into int array */
       for (int i = 0; i < Bmat_dyn.n_rows(); ++i) {
@@ -1645,11 +1645,11 @@ bool DistributedMatrix::isRootNodeInSync() const {
             count_row_col++;
          }
       }
-      assert(count_row_col == 2 * lenght_rowoffest_bmat_dynamic + length_columns_bmat_dynamic);
+      assert(count_row_col == 2 * length_rowoffset_bmat_dynamic + length_columns_bmat_dynamic);
 
       /* fill Blmat into send buffers */
-      const double* Ml_dyn = Blmat_dyn.getMat();
-      const int* jColMl_dyn = Blmat_dyn.getJcolM();
+      const double* Ml_dyn = Blmat_dyn.get_coef();
+      const int* jColMl_dyn = Blmat_dyn.get_idx();
 
       /* entries Blmat into double array */
       for (int i = 0; i < Blmat_dyn.n_rows(); ++i) {
@@ -1658,17 +1658,17 @@ bool DistributedMatrix::isRootNodeInSync() const {
             count_entries_2++;
          }
       }
-      assert(count_entries_2 == lenght_entries_bmat_dynamic + lenght_entries_blmat_dynamic);
+      assert(count_entries_2 == length_entries_bmat_dynamic + length_entries_blmat_dynamic);
 
       /* row pointers Blmat into int array */
-      for (int i = 0; i < lenght_rowoffest_blmat_dynamic; ++i) {
-         assert(2 * lenght_rowoffest_bmat_dynamic + lenght_entries_bmat_dynamic + 2 * i + 1 < count_row_cols_dyn);
-         sendbuf_row_col_dynamic[count_row_col] = Blmat_dyn.getRowPtr()->start;
-         sendbuf_row_col_dynamic[count_row_col + 1] = Blmat_dyn.getRowPtr()->end;
+      for (int i = 0; i < length_rowoffset_blmat_dynamic; ++i) {
+         assert(2 * length_rowoffset_bmat_dynamic + length_entries_bmat_dynamic + 2 * i + 1 < count_row_cols_dyn);
+         sendbuf_row_col_dynamic[count_row_col] = Blmat_dyn.getRowPtrs()->start;
+         sendbuf_row_col_dynamic[count_row_col + 1] = Blmat_dyn.getRowPtrs()->end;
          count_row_col += 2;
       }
       assert(count_row_col ==
-         2 * lenght_rowoffest_bmat_dynamic + length_columns_bmat_dynamic + 2 * lenght_rowoffest_blmat_dynamic);
+         2 * length_rowoffset_bmat_dynamic + length_columns_bmat_dynamic + 2 * length_rowoffset_blmat_dynamic);
 
       /* col indices of Bmat into int array */
       for (int i = 0; i < Blmat_dyn.n_rows(); ++i) {
@@ -1678,14 +1678,14 @@ bool DistributedMatrix::isRootNodeInSync() const {
          }
       }
       assert(count_row_col ==
-         2 * lenght_rowoffest_bmat_dynamic + length_columns_bmat_dynamic + 2 * lenght_rowoffest_blmat_dynamic +
+         2 * length_rowoffset_bmat_dynamic + length_columns_bmat_dynamic + 2 * length_rowoffset_blmat_dynamic +
             length_columns_blmat_dynamic);
 
       /* Reduce Bmat and Blmat buffers */
-      MPI_Allreduce(&sendbuf_entries_dynamic[0], &recvbuf_entries_dynamic[0], static_cast<int>(count_entries_dyn),
+      MPI_Allreduce(sendbuf_entries_dynamic.data(), recvbuf_entries_dynamic.data(), static_cast<int>(count_entries_dyn),
          MPI_DOUBLE, MPI_MAX, mpiComm);
 
-      MPI_Allreduce(&sendbuf_row_col_dynamic[0], &recvbuf_row_coldynamic[0], static_cast<int>(count_row_cols_dyn),
+      MPI_Allreduce(sendbuf_row_col_dynamic.data(), recvbuf_row_coldynamic.data(), static_cast<int>(count_row_cols_dyn),
          MPI_INT, MPI_MAX, mpiComm);
 
       /* check recvbuf_entries */

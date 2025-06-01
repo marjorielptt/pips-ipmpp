@@ -119,12 +119,12 @@ bool StochPresolverColumnFixation::applyPresolving() {
    PIPS_MPIgetSumInPlace(fixed_columns_run, MPI_COMM_WORLD);
    fixed_columns += fixed_columns_run;
 
-#ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
       std::cout << "\tFixed columns during column fixation: " << fixed_columns << "\n";
    else if (my_rank == 0 && verbosity == 1)
       std::cout << "Colfix:\t removed " << fixed_columns << " columns" << "\n";
 
+#ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After column fixation presolving:" << "\n";
    countRowsCols();

@@ -27,6 +27,8 @@
 #include <string>
 #include <vector>
 
+// #define PIPS_DEBUG
+
 using Permutation = std::vector<unsigned int>;
 
 const double pips_eps = 1e-13;
@@ -76,7 +78,7 @@ inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
 
 #define assert_if_then_else(antecedent, consequent1, consequent2) assert((!(antecedent) || (consequent1)) && ((antecedent) || (consequent2)))
 #define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent))
-#define assert_iff(a, b) assert(((a) && b) || (!(a) && !(b)))
+#define assert_iff(a, b) assert(((a) && (b)) || (!(a) && !(b)))
 
 inline bool PIPSisEQFeas(double val1, double val2) {
    return (std::fabs(val1 - val2) <= feastol);
@@ -167,6 +169,18 @@ inline bool contains(const std::vector<T>& subset, const std::vector<T>& vec) {
 void doubleLexSort(int first[], int n, int second[], double data[]);
 
 template <typename T>
+void permuteArray(const Permutation& permutation, T* array, size_t size) {
+   assert(permutation.size() == size && "Permutation size must match array size");
+
+   std::vector<T> temp(array, array + size);
+
+   for (size_t i = 0; i < size; ++i) {
+      assert(permutation[i] < size && "Permutation index out of range");
+      array[i] = temp[permutation[i]];
+   }
+}
+
+template <typename T>
 inline void permuteVector(const Permutation& perm, std::vector<T>& vec) {
    assert(perm.size() == vec.size());
 
@@ -174,7 +188,7 @@ inline void permuteVector(const Permutation& perm, std::vector<T>& vec) {
 
    for (size_t i = 0; i < vec.size(); ++i)
       tmp[i] = vec[perm[i]];
-   vec = tmp;
+   vec = std::move(tmp);
 }
 
 inline Permutation getInversePermutation(const Permutation& perm) {

@@ -81,12 +81,12 @@ double StochRowStorage::getRowCoefficientAtColumn(const ROW_INDEX& row, const CO
    const auto& block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
    const SparseStorageDynamic& mat = getSparseGenMatrixFromStochMat(*row_storage, block.node(), block.block_type())->getStorageDynamic();
 
-   const int row_start = mat.getRowPtr(row.index()).start;
-   const int row_end = mat.getRowPtr(row.index()).end;
+   const int64_t row_start = mat.getRowPtr(row.index()).start;
+   const int64_t row_end = mat.getRowPtr(row.index()).end;
 
-   for (int i = row_start; i < row_end; ++i) {
-      if (mat.getJcolM(i) == col.index())
-         return mat.getMat(i);
+   for (int64_t i = row_start; i < row_end; ++i) {
+      if (mat.get_idx(i) == col.index())
+         return mat.get_coef(i);
    }
    return 0.0;
 }

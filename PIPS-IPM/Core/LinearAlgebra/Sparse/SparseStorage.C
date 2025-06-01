@@ -28,9 +28,9 @@ SparseStorage::SparseStorage(int m_, int n_, int len_) : m{m_}, n{n_}, len{len_}
    krowM = new int[m + 1];
    M = new double[len];
 
-   std::fill(krowM, krowM + m + 1, 0);
-   std::fill(jcolM, jcolM + len, 0);
-   std::fill(M, M + len, 0);
+   std::uninitialized_fill(krowM, krowM + m + 1, 0);
+   std::uninitialized_fill(jcolM, jcolM + len, 0);
+   std::uninitialized_fill(M, M + len, 0);
 
    SparseStorage::instances++;
 }

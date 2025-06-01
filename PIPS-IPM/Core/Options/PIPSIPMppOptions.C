@@ -220,8 +220,8 @@ namespace pipsipmpp_options {
       int_options["PARDISO_PIVOT_PERTURBATION_ROOT"] = -1;
       int_options["PARDISO_NITERATIVE_REFINS_ROOT"] = -1;
 
-      int_options["PARDISO_ROOT_VERBOSE"] = 0;
-      int_options["PARDISO_LEAF_VERBOSE"] = 0;
+      int_options["LINEARSOLVER_ROOT_VERBOSE"] = 0;
+      int_options["LINEARSOLVER_LEAF_VERBOSE"] = 0;
 
       /// Schur Complement Computation
       /// PRECONDITIONERS

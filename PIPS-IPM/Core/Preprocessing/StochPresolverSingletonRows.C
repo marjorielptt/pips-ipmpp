@@ -67,12 +67,12 @@ bool StochPresolverSingletonRows::applyPresolving() {
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceLinkingVarBounds();
 
-
-#ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
       std::cout << "\tRemoved singleton rows during singleton row elimination: " << removed_rows << "\n";
    else if (my_rank == 0 && verbosity == 1)
       std::cout << "SinRow:\t removed " << removed_rows_local << " rows" << "\n";
+
+#ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After singleton row presolving:" << "\n";
    countRowsCols();
@@ -217,8 +217,8 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDE
       if (node_row == -1) {
          assert(currBmat);
          assert(currBmat->getRowPtr(row_index).end - currBmat->getRowPtr(row_index).start == 1);
-         coeff_singleton = currBmat->getMat(currBmat->getRowPtr(row_index).start);
-         col_idx = currBmat->getJcolM(currBmat->getRowPtr(row_index).start);
+         coeff_singleton = currBmat->get_coef(currBmat->getRowPtr(row_index).start);
+         col_idx = currBmat->get_idx(currBmat->getRowPtr(row_index).start);
          node_col = -1;
       }
       else {
@@ -230,13 +230,13 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDE
                 (currBmat->getRowPtr(row_index).end - currBmat->getRowPtr(row_index).start == 1));
 
          if (currAmat->getRowPtr(row_index).end - currAmat->getRowPtr(row_index).start == 1) {
-            coeff_singleton = currAmat->getMat(currAmat->getRowPtr(row_index).start);
-            col_idx = currAmat->getJcolM(currAmat->getRowPtr(row_index).start);
+            coeff_singleton = currAmat->get_coef(currAmat->getRowPtr(row_index).start);
+            col_idx = currAmat->get_idx(currAmat->getRowPtr(row_index).start);
             node_col = -1;
          }
          else {
-            coeff_singleton = currBmat->getMat(currBmat->getRowPtr(row_index).start);
-            col_idx = currBmat->getJcolM(currBmat->getRowPtr(row_index).start);
+            coeff_singleton = currBmat->get_coef(currBmat->getRowPtr(row_index).start);
+            col_idx = currBmat->get_idx(currBmat->getRowPtr(row_index).start);
             node_col = node_row;
          }
       }
@@ -253,8 +253,8 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDE
                 currBlmat->getRowPtr(row_index).end - currBlmat->getRowPtr(row_index).start == 0);
 
          if (currBlmat->getRowPtr(row_index).end - currBlmat->getRowPtr(row_index).start == 1) {
-            coeff_singleton = currBlmat->getMat(currBlmat->getRowPtr(row_index).start);
-            col_idx = currBlmat->getJcolM(currBlmat->getRowPtr(row_index).start);
+            coeff_singleton = currBlmat->get_coef(currBlmat->getRowPtr(row_index).start);
+            col_idx = currBlmat->get_idx(currBlmat->getRowPtr(row_index).start);
             node_col = i;
             break;
          }

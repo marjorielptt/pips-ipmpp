@@ -117,7 +117,6 @@ bool StochPresolverSingletonColumns::applyPresolving() {
    PIPS_MPIgetSumInPlace(removed_cols_run, MPI_COMM_WORLD);
    removed_cols += removed_cols_run;
 
-#ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "--- After singleton columns presolving:\n";
       std::cout << "\tRemoved columns during singleton column elimination: " << removed_cols << "\n";
@@ -125,6 +124,7 @@ bool StochPresolverSingletonColumns::applyPresolving() {
    else if (my_rank == 0 && verbosity == 1)
       std::cout << "SinCol:\t removed " << removed_cols << " cols\n";
 
+#ifndef NDEBUG
    countRowsCols();
    if (my_rank == 0 && verbosity > 1)
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
@@ -414,7 +414,7 @@ bool StochPresolverSingletonColumns::findRowForSingletonColumnInMatrix(const Spa
    assert(col < mat.n_rows());
    if (mat.getRowPtr(col).start != mat.getRowPtr(col).end) {
       assert((mat.getRowPtr(col).end - mat.getRowPtr(col).start) == 1);
-      row = mat.getJcolM(mat.getRowPtr(col).start);
+      row = mat.get_idx(mat.getRowPtr(col).start);
       return true;
    }
    return false;
