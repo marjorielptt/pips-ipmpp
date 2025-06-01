@@ -156,8 +156,7 @@ void StochPresolverAggregation::try_aggregate_columns(
       presolve_data.update_bound(col1_INDEX, lb1_implied, BoundChangeType::LOWER, false, updated, is_infeasible);
 
       if (updated) {
-         PIPSdebugMessage(
-               "Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g propagated tighter lower bound on %s; new bounds [%g, %g]!\n",
+         PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g propagated tighter lower bound on %s; new bounds [%g, %g]!\n",
                to_string(col2_INDEX).c_str(), lb2, ub2, scalar, to_string(col1_INDEX).c_str(), lb1, ub1, constant, to_string(col1_INDEX).c_str(),
                lb1_implied, std::min(ub1_implied, ub1));
 
@@ -177,8 +176,7 @@ void StochPresolverAggregation::try_aggregate_columns(
       presolve_data.update_bound(col1_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, is_infeasible);
 
       if (updated) {
-         PIPSdebugMessage(
-               "Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g propagated tighter upper bound on %s; new bounds [%g, %g]!\n",
+         PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g propagated tighter upper bound on %s; new bounds [%g, %g]!\n",
                to_string(col2_INDEX).c_str(), lb2, ub2, scalar, to_string(col1_INDEX).c_str(), lb1, ub1, constant, to_string(col1_INDEX).c_str(),
                std::max(lb1, lb1_implied), ub1_implied);
 
@@ -195,8 +193,8 @@ void StochPresolverAggregation::try_aggregate_columns(
 
    PIPSdebugMessage("AGGREGATING!\n");
    success = true;
-   presolve_data.getPostsolver().notify_aggregation(aggr_row, col1_INDEX, col2_INDEX, lb2, ub2, scalar, constant,
-         presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+   presolve_data.getPostsolver().notify_aggregation(aggr_row, col1_INDEX, col2_INDEX, lb2, ub2, presolve_data.get_column_objective(col2_INDEX),
+         scalar, constant, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
    presolve_data.aggregate_columns(col1_INDEX, col2_INDEX, scalar, constant);
 
