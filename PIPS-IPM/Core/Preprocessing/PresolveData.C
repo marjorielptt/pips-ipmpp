@@ -3464,10 +3464,10 @@ void PresolveData::aggregate_columns_in_block(
 
    const auto col1_ptr = mat_tp.getRowPtr(jcol1);
 
-   /* For each row, remember the position col1 is in it. */
+   /* For each row, remember col1's position in it. These positions should not change as we do not add elements to rows. */
    std::vector<int> col1_in_row(mat.n_rows(), -1);
    for (int64_t inz1 = col1_ptr.start; inz1 < col1_ptr.end; ++inz1) {
-      col1_in_row[col_idx[inz1]] = inz1;
+      col1_in_row[col_idx[inz1]] = mat_tp.get_map(inz1);
    }
 
    /* Iterate col2. For rows where we have no col1 entry, replace the col2 one by col1. For rows where we already have col1, change its entry and
@@ -3489,7 +3489,7 @@ void PresolveData::aggregate_columns_in_block(
 
       if (col1_in_row[irow] != -1) {
          /* Row contains col1 already. Add coef_change to it. */
-         int64_t row_idx_col1 = mat_tp.get_map(col1_in_row[irow]);
+         int64_t row_idx_col1 = col1_in_row[irow];
          assert(mat.get_idx(row_idx_col1) == jcol1);
 
          coef1 = mat.get_coef(row_idx_col1);
@@ -3522,6 +3522,12 @@ void PresolveData::aggregate_columns_in_block(
 
       adjust_row_activity_from_coef_change(row, col1, coef1, coef1 + coef_change);
       adjust_row_activity_from_coef_change(row, col2, coef2, 0.0);
+
+      if (isTrackedRow(row))
+      {
+         printf("TRACKING_ROW: aggregated %s = %g %s + %g\n", to_string(col2).c_str(), scalar, to_string(col1).c_str(), constant);
+         writeRowLocalToStreamDense(std::cout, row);
+      }
    }
 }
 

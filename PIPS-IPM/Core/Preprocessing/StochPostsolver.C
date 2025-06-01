@@ -2774,6 +2774,16 @@ bool StochPostsolver::postsolve_aggregation(DistributedVariables& original_vars,
    COL_INDEX col2_stored(col2.node(), col2_stored_index);
    ROW_INDEX aggr_row_stored(SystemType::EQUALITY_SYSTEM, aggr_row.node(), aggr_row_stored_index, aggr_row.is_linking_row());
 
+   /* Adjust inequality slacks from reverting col2 = scalar col1 + constant, the slacks change by coef * constant. For linking rows we have to store
+    * the slack changes if they are not happening in the root node */
+   if (col2.is_linking_col())
+      col_storage.axpyAtCol(1.0, nullptr, &dynamic_cast<DistributedVector<double>&>(*original_vars.slacks), nullptr, nullptr, constant, col2_stored);
+   else {
+      outdated_inequality_linking_rows = true;
+      col_storage.axpyAtCol(
+            1.0, nullptr, &dynamic_cast<DistributedVector<double>&>(*original_vars.slacks), nullptr, s_changes.get(), constant, col2_stored);
+   }
+
    const double change_red_costs_col1 =
          col_storage.multColTimesVec(col2_stored, dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals),
                dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals)) /
