@@ -39,7 +39,7 @@ protected:
    virtual void setIparm(int* iparm) const = 0;
    virtual void
    pardisoCall(void* pt, const int* maxfct, const int* mnum, const int* mtype, const int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm,
-         int* nrhs, int* iparm, const int* msglvl, double* rhs, double* sol, int* error) = 0;
+         int* nrhs, int* iparm, const int* msglev, double* rhs, double* sol, int* error) = 0;
 
    void initSystem();
    [[nodiscard]] bool iparmUnchanged() const;
@@ -58,7 +58,7 @@ protected:
    // actual matrix (as in index from 1 to maxfct)
    const int mnum{1};
    // messaging level (0 = no output, 1 = statistical info to screen)
-   int msglvl = 0;
+   int msglev = 0;
 
    int phase{0};
    const int mtype{-2};

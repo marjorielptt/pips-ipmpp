@@ -23,7 +23,7 @@ protected:
 
    void
    pardisoCall(void* pt, const int* maxfct, const int* mnum, const int* mtype, const int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm,
-         int* nrhs, int* iparm, const int* msglvl, double* rhs, double* sol, int* error) override;
+         int* nrhs, int* iparm, const int* msglev, double* rhs, double* sol, int* error) override;
 
 
 private:

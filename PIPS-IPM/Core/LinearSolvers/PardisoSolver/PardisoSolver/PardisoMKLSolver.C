@@ -59,16 +59,16 @@ void PardisoMKLSolver::setIparm(int* iparm) const {
 }
 
 void PardisoMKLSolver::pardisoCall(void* pt, const int* maxfct, const int* mnum, const int* mtype, const int* phase, int* n, double* M, int* krowM,
-      int* jcolM, int* perm, int* nrhs, int* iparm, const int* msglvl, double* rhs, double* sol, int* error) {
-   int pmsglvl = *msglev > 2 ? 1 : 0;
-   pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, &pmsglvl, rhs, sol, error);
+      int* jcolM, int* perm, int* nrhs, int* iparm, const int* msglev, double* rhs, double* sol, int* error) {
+   int pmsglev = *msglev > 2 ? 1 : 0;
+   pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, &pmsglev, rhs, sol, error);
 }
 
 PardisoMKLSolver::~PardisoMKLSolver() {
    phase = -1; // release internal memory
    nrhs = 1;
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, krowM, jcolM, nullptr, &nrhs, iparm, &msglvl, nullptr, nullptr, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, krowM, jcolM, nullptr, &nrhs, iparm, &msglev, nullptr, nullptr, &error);
 
    if (error != 0)
       printf("PardisoMKLSolver - ERROR in pardiso release: %d", error);

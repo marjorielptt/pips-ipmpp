@@ -122,14 +122,14 @@ void PardisoMKLSchurSolver::solve(Vector<double>& rhs_in) {
    iparm[35] = 2;
 
    phase = 331;
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglvl, rhs_n, z_n, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglev, rhs_n, z_n, &error);
    assert(error == 0);
 
    // diagonal substitution
    phase = 332;
    double* y_n = new double[nvec_size];
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglvl, z_n, y_n, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglev, z_n, y_n, &error);
    assert(error == 0);
 
    // backward substitution
@@ -137,7 +137,7 @@ void PardisoMKLSchurSolver::solve(Vector<double>& rhs_in) {
       y_n[i] = 0.0;
    phase = 333;
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglvl, y_n, x_n, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglev, y_n, x_n, &error);
    assert(error == 0);
 
    iparm[35] = -2;
@@ -283,7 +283,7 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
    /* reordering and symbolic factorization */
    phase = 11;
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, perm, &nrhs, iparm, &msglvl, nullptr, nullptr, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, perm, &nrhs, iparm, &msglev, nullptr, nullptr, &error);
 
    /* iparm[35] should now contain the number of non-zero entries in the Schur-complement */
    /* if it does not most likely the general iparm setup is faulty */
@@ -312,7 +312,7 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
 #endif
 
    /* factorization call */
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, perm, &nrhs, iparm, &msglvl, nullptr, nullptr, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, perm, &nrhs, iparm, &msglev, nullptr, nullptr, &error);
 
 #ifdef TIMING_FLOPS
    HPM_Stop("PARDISOFact");
@@ -345,10 +345,10 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
 
 PardisoMKLSchurSolver::~PardisoMKLSchurSolver() {
    int phase = -1; /* Release internal memory . */
-   msglvl = 0;
+   msglev = 0;
    int error = 0;
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglvl, nullptr, nullptr, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglev, nullptr, nullptr, &error);
    if (error != 0) {
       printf("PardisoMKLSchurSolver - ERROR in pardiso release: %d", error);
    }
