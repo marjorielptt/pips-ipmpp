@@ -12,6 +12,9 @@ StochPresolverAggregation::~StochPresolverAggregation() {
 bool StochPresolverAggregation::applyPresolving() {
    size_t n_aggr = 0;
 
+   /* Aggregating a column might change the max/min activity of linking rows. */
+   presolve_data.getPostsolver().putLinkingRowIneqSyncEvent();
+
    /* Process linking variables and then local nodes. We only aggregate linking variables in the B0 node. For other rows, we expect the permutation
     * presolver to permute these to the B0 block first. */
    for (int node = -1; node < nChildren; ++node) {
@@ -111,7 +114,7 @@ void StochPresolverAggregation::try_aggregate_columns(
       return;
 
 #ifdef PIPS_DEBUG
-   PIPSdebugMessage("Trying use %s for aggregation\n", to_string(aggr_row).c_str());
+   PIPSdebugMessage("Trying %s for aggregation\n", to_string(aggr_row).c_str());
    presolve_data.writeRowLocalToStreamDense(std::cout, aggr_row);
 #endif
 
@@ -149,15 +152,21 @@ void StochPresolverAggregation::try_aggregate_columns(
 
    if (lb1 < lb1_implied) {
       bool updated;
+
       presolve_data.update_bound(col1_INDEX, lb1_implied, BoundChangeType::LOWER, false, updated, is_infeasible);
 
       if (updated) {
+         PIPSdebugMessage(
+               "Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g propagated tighter lower bound on %s; new bounds [%g, %g] is infeasible!\n",
+               to_string(col2_INDEX).c_str(), lb2, ub2, scalar, to_string(col1_INDEX).c_str(), lb1, ub1, constant, to_string(col1_INDEX).c_str(),
+               lb1_implied, std::min(ub1_implied, ub1));
+
          presolve_data.getPostsolver().notifyRowPropagatedBound(
                aggr_row, col1_INDEX, lb1, lb1_implied, false, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
       }
 
       if (is_infeasible) {
-         printf("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
+         PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
                to_string(col1_INDEX).c_str(), lb1, ub1, constant);
          return;
       }
@@ -165,21 +174,26 @@ void StochPresolverAggregation::try_aggregate_columns(
 
    if (ub1_implied < ub1) {
       bool updated;
-      presolve_data.update_bound(col2_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, is_infeasible);
+      presolve_data.update_bound(col1_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, is_infeasible);
 
       if (updated) {
+         PIPSdebugMessage(
+               "Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g propagated tighter upper bound on %s; new bounds [%g, %g] is infeasible!\n",
+               to_string(col2_INDEX).c_str(), lb2, ub2, scalar, to_string(col1_INDEX).c_str(), lb1, ub1, constant, to_string(col1_INDEX).c_str(),
+               std::max(lb1, lb1_implied), ub1_implied);
+
          presolve_data.getPostsolver().notifyRowPropagatedBound(
-               aggr_row, col2_INDEX, ub1, ub1_implied, true, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
+               aggr_row, col1_INDEX, ub1, ub1_implied, true, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
       }
 
       if (is_infeasible) {
-         printf("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
+         PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!\n", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
                to_string(col2_INDEX).c_str(), lb1, ub1, constant);
          return;
       }
    }
 
-   printf("AGGREGATING!\n");
+   PIPSdebugMessage("AGGREGATING!\n");
    success = true;
    presolve_data.getPostsolver().notify_aggregation(aggr_row, col1_INDEX, col2_INDEX, lb2, ub2, scalar, constant,
          presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
