@@ -63,7 +63,7 @@ void PardisoProjectSchurSolver::solve(Vector<double>& rhs_in) {
       iparm[30] = 0;
    }
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, rhsSparsity, &nrhs, iparm, &msglvl, rhs_n, x_n, &error, dparm);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, rhsSparsity, &nrhs, iparm, &msglev, rhs_n, x_n, &error, dparm);
 
    iparm[30] = 0;
    delete[] rhsSparsity;
@@ -249,7 +249,7 @@ void PardisoProjectSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const
    HPM_Start("PARDISOFact");
 #endif
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglvl, nullptr, nullptr, &error, dparm);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, eltsAug, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglev, nullptr, nullptr, &error, dparm);
 
 #ifdef TIMING_FLOPS
    HPM_Stop("PARDISOFact");
@@ -293,7 +293,7 @@ PardisoProjectSchurSolver::~PardisoProjectSchurSolver() {
    int phase = -1; /* Release internal memory . */
    int error = 0;
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglvl, nullptr, nullptr, &error, dparm);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglev, nullptr, nullptr, &error, dparm);
    if (error != 0) {
       printf("PardisoProjectSchurSolver - ERROR in pardiso release: %d", error);
    }

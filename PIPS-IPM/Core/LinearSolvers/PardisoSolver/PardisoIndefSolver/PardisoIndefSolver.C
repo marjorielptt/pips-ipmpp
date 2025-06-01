@@ -27,7 +27,6 @@ bool PardisoIndefSolver::iparmUnchanged() {
    static const int check_iparm[] = {7, 10, 12, 23, 24};
 
    bool unchanged = true;
-   bool print = true;
 
    int iparm_compare[64];
    getIparm(iparm_compare);
@@ -38,7 +37,7 @@ bool PardisoIndefSolver::iparmUnchanged() {
       // if entry should be compared
       if (std::find(to_compare.begin(), to_compare.end(), i) != to_compare.end()) {
          if (iparm[i] != iparm_compare[i]) {
-            if (print)
+            if (msglev >= 1)
                std::cout << "ERROR - PardisoIndefSolver: elements in iparm changed at " << i << ": " << iparm[i]
                          << " != " << iparm_compare[i]
                          << "(new)" << std::endl;
@@ -52,7 +51,7 @@ bool PardisoIndefSolver::iparmUnchanged() {
 void PardisoIndefSolver::initPardiso() {
    const int myRank = PIPS_MPIgetRank();
 
-   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_ROOT_VERBOSE");
+   msglev = pipsipmpp_options::get_int_parameter("LINEARSOLVER_ROOT_VERBOSE");
 
    iparm[0] = 0;
 
@@ -327,7 +326,7 @@ else
    phase = 11;
    assert(iparmUnchanged());
 
-   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, a.data(), ia.data(), ja.data(), &idum, &nrhs, iparm, &msglvl, &ddum, &ddum, &error);
+   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, a.data(), ia.data(), ja.data(), &idum, &nrhs, iparm, &msglev, &ddum, &ddum, &error);
 
    if (error != 0) {
       printf("\nERROR during symbolic factorization: %d", error);
@@ -342,7 +341,7 @@ else
    phase = 22;
    assert(iparmUnchanged());
 
-   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, a.data(), ia.data(), ja.data(), &idum, &nrhs, iparm, &msglvl, &ddum, &ddum, &error);
+   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, a.data(), ia.data(), ja.data(), &idum, &nrhs, iparm, &msglev, &ddum, &ddum, &error);
 
    if (error != 0) {
       printf("\nERROR during numerical factorization: %d", error);
@@ -396,7 +395,7 @@ void PardisoIndefSolver::solve(Vector<double>& v) {
          iparm[30] = 0;
       }
 
-      pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, a.data(), ia.data(), ja.data(), rhsSparsity, &nrhs, iparm, &msglvl, b, x, &error);
+      pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, a.data(), ia.data(), ja.data(), rhsSparsity, &nrhs, iparm, &msglev, b, x, &error);
       if (error != 0) {
          printf("\nERROR during solution: %d", error);
          exit(3);
@@ -522,7 +521,7 @@ void PardisoIndefSolver::solve(int nrhss, double* rhss, int* /*colSparsity*/ ) {
    assert(rhss);
    int error = 0;
 
-   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, a.data(), ia.data(), ja.data(), nullptr, &nrhss_local, iparm, &msglvl,
+   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, a.data(), ia.data(), ja.data(), nullptr, &nrhss_local, iparm, &msglev,
       rhss_nonzero.data(), sol.data(), &error);
 
    if (error != 0) {

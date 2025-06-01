@@ -38,7 +38,7 @@ extern "C" {
 
 PardisoSchurSolver::PardisoSchurSolver(const SparseSymmetricMatrix& sgm) : Msys{&sgm} {
    const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
-   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
+   msglev = pipsipmpp_options::get_int_parameter("LINEARSOLVER_LEAF_VERBOSE");
 
    useSparseRhs = pipsipmpp_options::get_bool_parameter("PARDISO_SPARSE_RHS_LEAF");
 

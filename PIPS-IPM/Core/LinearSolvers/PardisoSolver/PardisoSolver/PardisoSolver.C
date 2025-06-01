@@ -19,14 +19,14 @@ PardisoSolver::PardisoSolver(const SparseSymmetricMatrix& sgm) : Msys{&sgm}, n{s
 
    nvec = new double[n];
 
-   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
+   msglev = pipsipmpp_options::get_int_parameter("LINEARSOLVER_LEAF_VERBOSE");
 }
 
 PardisoSolver::PardisoSolver(const DenseSymmetricMatrix& m) : Mdsys{&m}, n{static_cast<int>(Mdsys->size())} {
    assert(m.size() < std::numeric_limits<int>::max());
    nvec = new double[n];
 
-   msglvl = pipsipmpp_options::get_int_parameter("PARDISO_LEAF_VERBOSE");
+   msglev = pipsipmpp_options::get_int_parameter("LINEARSOLVER_LEAF_VERBOSE");
 }
 
 bool PardisoSolver::iparmUnchanged() const {
@@ -201,7 +201,7 @@ void PardisoSolver::matrixChanged() {
 
    assert(iparmUnchanged());
 
-   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, nullptr, &nrhs, iparm, &msglvl, nullptr, nullptr, &error);
+   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, nullptr, &nrhs, iparm, &msglev, nullptr, nullptr, &error);
 
    if (error != 0) {
       printf("PardisoSolver - ERROR during factorization: %d\n", error);
@@ -222,7 +222,7 @@ void PardisoSolver::solve(Vector<double>& rhs_in) {
 
    assert(iparmUnchanged());
 
-   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, nullptr, &nrhs, iparm, &msglvl, rhs.elements(), sol_local, &error);
+   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, nullptr, &nrhs, iparm, &msglev, rhs.elements(), sol_local, &error);
 
    if (error != 0) {
       printf("PardisoSolver - ERROR during solve: %d", error);
@@ -246,7 +246,7 @@ void PardisoSolver::solve(GeneralMatrix& rhs_in) {
    iparm[30] = 0;
    assert(iparmUnchanged());
 
-   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, nullptr, &nrhs, iparm, &msglvl, &rhs[0][0], sol.data(), &error);
+   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, nullptr, &nrhs, iparm, &msglev, &rhs[0][0], sol.data(), &error);
 
    if (error != 0)
       printf("PardisoSolver - ERROR during solve: %d", error);
@@ -270,7 +270,7 @@ void PardisoSolver::solve(GeneralMatrix& rhs_in, int* colSparsity) {
 
    nrhs = static_cast<int>(ncols);
 
-   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, colSparsity, &nrhs, iparm, &msglvl, &rhs[0][0], sol.data(), &error);
+   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, colSparsity, &nrhs, iparm, &msglev, &rhs[0][0], sol.data(), &error);
 
    if (error != 0)
       printf("PardisoSolver - ERROR during solve: %d", error);
@@ -344,7 +344,7 @@ void PardisoSolver::solve(int nrhss, double* rhss, int* /*colSparsity*/ ) {
    assert(jcolM);
    assert(rhss);
 
-   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, nullptr, &nrhss_local, iparm, &msglvl, rhss_nonzero.data(), sol.data(),
+   pardisoCall(pt, &maxfct, &mnum, &mtype, &phase, &n, M, krowM, jcolM, nullptr, &nrhss_local, iparm, &msglev, rhss_nonzero.data(), sol.data(),
          &error);
 
    if (error != 0) {

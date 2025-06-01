@@ -38,7 +38,7 @@ bool StochPresolverDualTightening::applyPresolving() {
    tightened_columns += n_tightened_total;
 
    if (my_rank == 0 && verbosity >= 1) {
-      printf("DuTight: fixed %d and tighened %d columns\n", n_fixed_total, n_tightened_total);
+      printf("DuTight: fixed %d and tightened %d columns\n", n_fixed_total, n_tightened_total);
    }
 
    presolve_data.allreduceAndApplyLinkingRowActivities();

@@ -85,8 +85,9 @@ void PardisoProjectIndefSolver::getIparm(int* iparm) const {
 
 void
 PardisoProjectIndefSolver::pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm,
-      int* nrhs, int* iparm, int* msglvl, double* rhs, double* sol, int* error) {
-   pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, msglvl, rhs, sol, error, dparm);
+      int* nrhs, int* iparm, int* msglev, double* rhs, double* sol, int* error) {
+   int pmsglev = *msglev > 2 ? 1 : 0;
+   pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, &pmsglev, rhs, sol, error, dparm);
 }
 
 
@@ -104,7 +105,7 @@ void PardisoProjectIndefSolver::checkMatrix() {
 PardisoProjectIndefSolver::~PardisoProjectIndefSolver() {
    phase = -1; /* Release internal memory. */
    int error;
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, &ddum, ia.data(), ja.data(), &idum, &nrhs, iparm, &msglvl, &ddum, &ddum, &error, dparm);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, &ddum, ia.data(), ja.data(), &idum, &nrhs, iparm, &msglev, &ddum, &ddum, &error, dparm);
 
    if (error != 0) {
       printf("PardisoIndefSolver - ERROR in pardiso release: %d", error);

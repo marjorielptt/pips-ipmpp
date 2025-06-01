@@ -61,7 +61,6 @@ bool StochPresolverModelCleanup::applyPresolving() {
    removed_entries_total += n_removed_entries;
    removed_rows_total += n_removed_rows;
 
-#ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "\tRemoved redundant rows in model cleanup: " << removed_rows_total << "\n";
       std::cout << "\tRemoved tiny entries in model cleanup: " << removed_entries_total << "\n";
@@ -71,6 +70,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
    else if (my_rank == 0 && verbosity == 1)
       std::cout << "Clean:\t removed " << removed_rows_total << " rows, " << fixed_empty_cols_total << " cols, " << removed_entries_total << " entries\n";
 
+#ifndef NDEBUG
    countRowsCols();
    if (my_rank == 0 && verbosity > 1)
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";

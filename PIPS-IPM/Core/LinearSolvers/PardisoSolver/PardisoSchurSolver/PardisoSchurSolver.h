@@ -77,7 +77,7 @@ protected:
    int maxfct{1};
    int mnum{1};
    int phase{0};
-   int msglvl{0};
+   int msglev{0};
    int mtype{-2};
    int nrhs{1};
 
