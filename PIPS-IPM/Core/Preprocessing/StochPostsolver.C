@@ -722,8 +722,8 @@ void StochPostsolver::notifyRowPropagatedBound(const ROW_INDEX& row, const COL_I
 }
 
 /** Store postsolve information to revert the aggregation col2 = scalar * col1 + constant; col2 was removed from the problem. */
-void StochPostsolver::notify_aggregation(const ROW_INDEX& aggr_row, const COL_INDEX& col1, const COL_INDEX& col2, double lb2, double ub2, double scalar, double constant,
-      const DistributedMatrix& mat_A, const DistributedMatrix& mat_C) {
+void StochPostsolver::notify_aggregation(const ROW_INDEX& aggr_row, const COL_INDEX& col1, const COL_INDEX& col2, double lb2, double ub2, double obj2,
+      double scalar, double constant, const DistributedMatrix& mat_A, const DistributedMatrix& mat_C) {
    assert(!was_removed(col1) && !was_removed(col2));
    assert(!was_removed(aggr_row));
 
@@ -746,6 +746,7 @@ void StochPostsolver::notify_aggregation(const ROW_INDEX& aggr_row, const COL_IN
 
    float_values.push_back(lb2);
    float_values.push_back(ub2);
+   float_values.push_back(obj2);
    float_values.push_back(scalar);
    float_values.push_back(constant);
 
@@ -2897,20 +2898,20 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
  *
  * The aggregation row is a_i1 col1 + a_i2 col2 = b_i and we use it to compensate the reduced costs in col1 by setting
  *
- *   -a_i1 y_i = -scalar * (c_2 - a_2'y - d_2'z) <=> y_i = scalar / a_i1 * (c_2 - a_2'y - d_2'z)
+ *   -a_i1 y_i = scalar * (c_2 - a_2'y - d_2'z) <=> y_i = scalar / -a_i1 * (c_2 - a_2'y - d_2'z)
  *
  * and with scalar = -a_i1 / a_i2
  *
- *   y_i = -1 / a_i2 (c_2 - a_2'y - d_2'z).
+ *   y_i = 1 / a_i2 (c_2 - a_2'y - d_2'z).
  *
  * this gives us for col2's reduced costs:
  *
- *   c_2 - a_2'y - d_2'z - gamma_2 + phi_2 + y_i a_i2 = c_2 - a_2'y - d_2'z - gamma_2 + phi_2 - 1 / a_i2 (c_2 - a_2'y - d_2'z) * a_i2 = -gamma_2 +
+ *   c_2 - a_2'y - d_2'z - gamma_2 + phi_2 - y_i a_i2 = c_2 - a_2'y - d_2'z - gamma_2 + phi_2 - 1 / a_i2 (c_2 - a_2'y - d_2'z) * a_i2 = -gamma_2 +
  * phi_2 = 0
  *
  * and we set col2's bound duals to zero.
  *
- * After this, we might need to revert bound changes implied by the aggregation.
+ * After this, we might need to revert bound changes implied by the aggregation. This is done by the propagation postsolve.
  */
 bool StochPostsolver::postsolve_aggregation(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == AGGREGATION);
@@ -2918,7 +2919,7 @@ bool StochPostsolver::postsolve_aggregation(DistributedVariables& original_vars,
    auto [aggr_row] = get_row_index_values<1>(reduction_idx);
    auto [col1, col2] = get_col_index_values<2>(reduction_idx);
    auto [col2_stored_index, aggr_row_stored_index] = get_int_values<2>(reduction_idx);
-   auto [lb2, ub2, scalar, constant] = get_double_values<4>(reduction_idx);
+   auto [lb2, ub2, obj2, scalar, constant] = get_double_values<5>(reduction_idx);
 
    assert(was_removed(col2));
    assert(was_removed(aggr_row));
@@ -2958,14 +2959,13 @@ bool StochPostsolver::postsolve_aggregation(DistributedVariables& original_vars,
    }
 
    const double change_red_costs_col1 =
-         col_storage.multColTimesVec(col2_stored, dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals),
-               dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals)) /
-         scalar;
+         (obj2 - col_storage.multColTimesVec(col2_stored, dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals),
+                       dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals)));
 
    const double coef2_aggr_row = row_storage.getRowCoefficientAtColumn(aggr_row_stored, col2);
 
    /* Set the dual of aggr_row to compensate the reduced costs. */
-   get_equality_dual(original_vars, aggr_row) = -change_red_costs_col1 / coef2_aggr_row;
+   get_equality_dual(original_vars, aggr_row) = change_red_costs_col1 / coef2_aggr_row;
 
    assert(complementarySlackVariablesMet(original_vars, col1, postsolve_tol));
    assert(complementarySlackVariablesMet(original_vars, col2, postsolve_tol));

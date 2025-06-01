@@ -111,8 +111,8 @@ public:
       double factor);
 
    /** Store postsolve information to revert the aggregation col2 = scalar * col1 + constant; col2 was removed from the problem. */
-   void notify_aggregation(const ROW_INDEX& aggr_row, const COL_INDEX& col1, const COL_INDEX& col2, double lb2, double ub2, double scalar,
-         double constant, const DistributedMatrix& mat_A, const DistributedMatrix& mat_C);
+   void notify_aggregation(const ROW_INDEX& aggr_row, const COL_INDEX& col1, const COL_INDEX& col2, double lb2, double ub2, double obj2,
+         double scalar, double constant, const DistributedMatrix& mat_A, const DistributedMatrix& mat_C);
 
    void notifyTransformedInequalitiesIntoEqualties();
 
