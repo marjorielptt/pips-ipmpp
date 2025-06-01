@@ -415,8 +415,8 @@ void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(
 
       if (lower_bound_forcing || upper_bound_forcing) {
          auto row_ptr = Amat.getRowPtr(row_index);
-         const auto* row_idx = Amat.getJcolM();
-         const auto* row_val = Amat.getMat();
+         const auto* row_idx = Amat.get_idx();
+         const auto* row_val = Amat.get_coef();
 
          forcing_rows.push_back(row);
 
@@ -572,9 +572,9 @@ void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(int row, const
 
    /* Iterate row from the back to not mess with the entries. */
    for (int iNz = row_ptr.end - 1; iNz >= row_ptr.start; --iNz) {
-      const COL_INDEX col = block.col_from_block(matrix.getJcolM(iNz));
+      const COL_INDEX col = block.col_from_block(matrix.get_idx(iNz));
 
-      double coef = matrix.getMat(iNz);
+      double coef = matrix.get_coef(iNz);
       auto [lb, ub] = presolve_data.get_bounds(col);
 
       /* Continue if the column is fixed already. */

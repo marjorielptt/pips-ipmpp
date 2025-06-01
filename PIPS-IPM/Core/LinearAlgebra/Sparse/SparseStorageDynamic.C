@@ -919,7 +919,7 @@ double SparseStorageDynamic::abminnormNonZero(double tol) const {
  *             {vec_neg_i / |a_i|    a_i < 0
  */
 double SparseStorageDynamic::max_row_ratio_by_sign(int row, const double* vec_pos, const double* vec_neg) const {
-   assert(0 <= row && row < m);
+   assert(0 <= row && row < m_rows);
    double ratio = 0.0;
 
    if (n_columns() == 0)
@@ -928,9 +928,9 @@ double SparseStorageDynamic::max_row_ratio_by_sign(int row, const double* vec_po
    assert(vec_pos != nullptr && vec_neg != nullptr);
 
    /* For each non-zero in the row, compute the ratio of vec_pos/neg / |coef|. */
-   for (int inz = rowptr[row].start; inz < rowptr[row].end; ++inz) {
-      const double coef = M[inz];
-      const int jcol = jcolM[inz];
+   for (int inz = row_ptr[row].start; inz < row_ptr[row].end; ++inz) {
+      const double coef = val[inz];
+      const int jcol = idx[inz];
 
       if (coef > 0.0)
          ratio = std::max(ratio, vec_pos[jcol] / coef);
