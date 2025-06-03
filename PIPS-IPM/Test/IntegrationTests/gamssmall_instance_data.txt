@@ -7,8 +7,8 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_duplicate_row/test_duplicate_row 3 16.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_no_linking_vars/test_no_linking_vars 3 16.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_small_coef/test_small_coef 3 12.0
-# FAILS in presolve!
-#/PIPS-IPM/Test/Instances/GAMSsmall/test_redundant_row/test_redundant_row 3 19.0
+# FAILS in presolve at wrong ASSERT, removing the assert has the instance produce wrong optimal objectives.
+# /PIPS-IPM/Test/Instances/GAMSsmall/test_redundant_row/test_redundant_row 3 19.0
 ### Tests hierarchical approach
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_2blocks_2by2/test_hier_2blocks_2by2 4 10.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by2/test_hier_4blocks_2by2 5 14.0
@@ -18,7 +18,6 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_1/test_dual_tightening_1 4 -14
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_2/test_dual_tightening_2 4 -12
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_3/test_dual_tightening_3 4 -22
-# Cashes from bad cast - becomes pure feasibility problem
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_4/test_dual_tightening_4 4 -25
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_5/test_dual_tightening_5 4 -8.5
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_6/test_dual_tightening_6 4 -8.5
