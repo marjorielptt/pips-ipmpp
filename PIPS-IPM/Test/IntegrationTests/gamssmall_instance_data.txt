@@ -19,7 +19,7 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_2/test_dual_tightening_2 4 -12
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_3/test_dual_tightening_3 4 -22
 # Cashes from bad cast - becomes pure feasibility problem
-#/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_4/test_dual_tightening_4 4 -12
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_4/test_dual_tightening_4 4 -25
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_5/test_dual_tightening_5 4 -8.5
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_6/test_dual_tightening_6 4 -8.5
 /PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_7/test_dual_tightening_7 4 -17
@@ -30,7 +30,6 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_ineq/test_nearly_parallel_ineq 4 -72.7
 ### Tests parallel rows
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_1/test_parallel_rows_1 3 18
-# FAILS for NP=2!
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_2/test_parallel_rows_2 3 16
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq_ineq_1/test_parallel_rows_eq_ineq_1 4 -12.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq_ineq_2/test_parallel_rows_eq_ineq_2 4 -12.0
