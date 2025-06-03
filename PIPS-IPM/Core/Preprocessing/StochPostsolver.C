@@ -2221,7 +2221,7 @@ StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables&
          v_col1 -= v_col1_old;
 
       /* shift the dual of col1 to col2 */
-      if (!PIPSisZero(gamma_col1_old)) {
+      if (!PIPSisZero(gamma_col1_old * v_col1, postsolve_tol)) {
          /* set the dual of col1 to zero, compensate for the error made with the dual of row1, compensate that error with the dual of col2
           * and finally compensate the error in col2's row of the reduced costs with col2's dual
           */
@@ -2300,7 +2300,7 @@ StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables&
       else
          w_col1 -= w_col1_old;
 
-      if (!PIPSisZero(phi_col1_old)) {
+      if (!PIPSisZero(phi_col1_old * w_col1, postsolve_tol)) {
          /* set the dual of col1 to zero, compensate for the error made with the dual of row1, compensate that error with the dual of col2
           * and finally compensate the error in col2's row of the reduced costs with col2's dual
           */
