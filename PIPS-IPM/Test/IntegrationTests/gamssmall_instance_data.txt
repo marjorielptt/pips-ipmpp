@@ -2,6 +2,7 @@
 ################################################################################################################
 ### Aggregation
 /PIPS-IPM/Test/Instances/GAMSsmall/test_aggregation_1/test_aggregation_1 4 1.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_aggregation_2/test_aggregation_2 4 -7.0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_aggregation_3/test_aggregation_3 4 15.0
 ### MISC
 /PIPS-IPM/Test/Instances/GAMSsmall/test_1/test_1 3 17.0
