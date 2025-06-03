@@ -38,6 +38,12 @@ void EquilibriumScaler::scale_objective() const {
 void EquilibriumScaler::scale() {
    create_scaling_vectors();
 
+   if (scaling_factors_columns->length() == 0 || (scaling_factors_equalities->length() == 0 && scaling_factors_inequalities->length() == 0)) {
+      if (PIPS_MPIgetRank() == 0)
+         printf("Problem has no rows/columns; no scaling done\n");
+      return;
+   }
+
    /* We want to do the direction with lower maximal ratio first,
     * since the absolute smallest value in the scaled matrix is bounded from below by
     * the inverse of the maximum ratio of the direction that is done first
