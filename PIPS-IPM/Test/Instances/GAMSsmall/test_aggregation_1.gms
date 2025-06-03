@@ -11,7 +11,8 @@ parameter g(j) obj coefficients / j1 1, j2 1, j3 1, j4 1, j5 1, j6 1, j7 1, j8 -
 * [-1   0.5    -1] [-2] = [ 0]
 
 
-* Should aggregate 2 j1 - 4 j2 = 2 <=> j1 = 2 j2 + 1  and with j4 = -j5 + 2
+* Should aggregate in B0 : 2 j1 - 4 j2 = 2 <=> j1 = 2 j2 + 1; j4 = -j5 + 2
+
 Table A(i,j)
       j1    j2    j3    j4    j5    j6    j7    j8    j9   j10   j11   j12   j13   j14
 i1     2    -4
