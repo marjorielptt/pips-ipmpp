@@ -24,6 +24,7 @@ class SCsparsifier {
 public:
 
    unsigned diagDomBoundsPosition;
+   bool usePrecondSparse;
 
    constexpr static double epsilonZero = 1e-15;
 
