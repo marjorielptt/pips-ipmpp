@@ -10,9 +10,8 @@
 
 #include "mpi.h"
 #include "MumpsSolverBase.h"
-#include "SparseSymmetricMatrix.h"
-#include "Vector.hpp"
-#include "pipsport.h"
+#include "../../LinearAlgebra/Sparse/SparseSymmetricMatrix.h"
+#include "../../LinearAlgebra/Abstract/Vector.hpp"
 
 
 /** implements linear solver class for root nodes that uses the MUMPS solver

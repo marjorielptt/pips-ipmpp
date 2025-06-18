@@ -7,9 +7,8 @@
 
 #include <stdlib.h>
 #include "MumpsSolverBase.h"
-#include "DenseVector.hpp"
-#include "SparseMatrix.h"
-#include "pipsport.h"
+#include "../../LinearAlgebra/Dense/DenseVector.hpp"
+#include "../../LinearAlgebra/Sparse/SparseMatrix.h"
 
 static MUMPS_INT getFortranMPIComm(MPI_Comm mpiComm_c) {
    return MUMPS_INT(MPI_Comm_c2f(mpiComm_c));

@@ -7,8 +7,7 @@
 
 #include "mpi.h"
 #include "MumpsSolverBase.h"
-#include "SparseSymmetricMatrix.h"
-#include "pipsport.h"
+#include "../../LinearAlgebra/Sparse/SparseSymmetricMatrix.h"
 
 
 /** implements linear solver class for leaf nodes that uses the MUMPS solver

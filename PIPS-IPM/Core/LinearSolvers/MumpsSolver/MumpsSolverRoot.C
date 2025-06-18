@@ -7,8 +7,8 @@
 
 
 #include "MumpsSolverRoot.h"
-#include "DenseVector.hpp"
 #include <stdlib.h>
+#include "../../LinearAlgebra/Dense/DenseVector.hpp"
 
 MumpsSolverRoot::MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix* sgm, bool solve_in_parallel) : MumpsSolverBase(mpiComm, mpiComm, sgm),
       solve_in_parallel(solve_in_parallel) {

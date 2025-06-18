@@ -6,8 +6,8 @@
 
 #include "MumpsSolverLeaf.h"
 #include <stdlib.h>
-#include "DenseVector.hpp"
-#include "SparseMatrix.h"
+#include "../../LinearAlgebra/Dense/DenseVector.hpp"
+#include "../../LinearAlgebra/Sparse/SparseMatrix.h"
 
 MumpsSolverLeaf::MumpsSolverLeaf(const SparseSymmetricMatrix* sgm) : MumpsSolverBase(sgm) {
 }

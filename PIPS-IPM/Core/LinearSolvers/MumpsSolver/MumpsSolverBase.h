@@ -10,10 +10,9 @@
 
 #include "mpi.h"
 
-#include "DoubleLinearSolver.h"
-#include "SparseSymmetricMatrix.h"
-#include "Vector.hpp"
-#include "pipsport.h"
+#include "../DoubleLinearSolver.h"
+#include "../../LinearAlgebra/Sparse/SparseSymmetricMatrix.h"
+#include "../../LinearAlgebra/Abstract/Vector.hpp"
 #include "dmumps_c.h"
 
 enum MumpsVerbosity { verb_mute, verb_standard, verb_high };
