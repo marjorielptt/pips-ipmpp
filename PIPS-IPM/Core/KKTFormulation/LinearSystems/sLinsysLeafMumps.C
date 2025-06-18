@@ -170,8 +170,10 @@ void sLinsysLeafMumps::addTermToSchurComplMumps(bool sparseSC, SymmetricMatrix& 
       buildSchurRightMatrix(SC);
 
    const int nNzRhs = schurRightMatrix_csc->getStorage().m;
-   const int solSize = nNzRhs * mSchurRight;
+   if (nNzRhs==0)
+      return;
 
+   const int solSize = nNzRhs * mSchurRight;
    assert(solSize >= 1);
 
    if (bufferSize == -1) {
