@@ -17,7 +17,7 @@ class MumpsSolverLeaf : public MumpsSolverBase {
 
 public:
    using DoubleLinearSolver::solve;
-   MumpsSolverLeaf(const SparseSymmetricMatrix* sgm);
+   MumpsSolverLeaf(const SparseSymmetricMatrix& sgm);
 
    ~MumpsSolverLeaf() = default;
 

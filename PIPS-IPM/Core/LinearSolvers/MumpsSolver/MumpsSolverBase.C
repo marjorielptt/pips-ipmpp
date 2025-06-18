@@ -14,8 +14,8 @@ static MUMPS_INT getFortranMPIComm(MPI_Comm mpiComm_c) {
    return MUMPS_INT(MPI_Comm_c2f(mpiComm_c));
 }
 
-MumpsSolverBase::MumpsSolverBase(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c, const SparseSymmetricMatrix* sgm) :
-   verbosity(defaultVerbosity), maxNiterRefinments(defaultMaxNiterRefinments), Msys{sgm} {
+MumpsSolverBase::MumpsSolverBase(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c, const SparseSymmetricMatrix& sgm) :
+   verbosity(defaultVerbosity), maxNiterRefinments(defaultMaxNiterRefinments), Msys{&sgm} {
    PIPSdebugMessage("creating MUMPS solver \n");
    n = Msys->size();
    assert(sizeof(MUMPS_INT) == sizeof(int));
@@ -24,7 +24,7 @@ MumpsSolverBase::MumpsSolverBase(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c
    setUpMumps();
 }
 
-MumpsSolverBase::MumpsSolverBase(const SparseSymmetricMatrix* sgm) : MumpsSolverBase(MPI_COMM_WORLD, MPI_COMM_SELF, sgm) {}
+MumpsSolverBase::MumpsSolverBase(const SparseSymmetricMatrix& sgm) : MumpsSolverBase(MPI_COMM_WORLD, MPI_COMM_SELF, sgm) {}
 
 MumpsSolverBase::~MumpsSolverBase() {
    PIPSdebugMessage("deleting MUMPS solver \n");

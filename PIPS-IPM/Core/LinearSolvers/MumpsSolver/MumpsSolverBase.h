@@ -27,8 +27,8 @@ enum MumpsVerbosity { verb_mute, verb_standard, verb_high };
 class MumpsSolverBase : public DoubleLinearSolver {
 
 public:
-   explicit MumpsSolverBase(const SparseSymmetricMatrix* sgm);
-   MumpsSolverBase(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c, const SparseSymmetricMatrix* sgm);
+   explicit MumpsSolverBase(const SparseSymmetricMatrix& sgm);
+   MumpsSolverBase(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c, const SparseSymmetricMatrix& sgm);
 
    ~MumpsSolverBase() override;
 

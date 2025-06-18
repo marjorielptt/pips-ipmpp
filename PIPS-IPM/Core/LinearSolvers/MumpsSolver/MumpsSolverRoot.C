@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include "../../LinearAlgebra/Dense/DenseVector.hpp"
 
-MumpsSolverRoot::MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix* sgm, bool solve_in_parallel) : MumpsSolverBase(mpiComm, mpiComm, sgm),
+MumpsSolverRoot::MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix& sgm, bool solve_in_parallel) : MumpsSolverBase(mpiComm, mpiComm, sgm),
       solve_in_parallel(solve_in_parallel) {
    if (solve_in_parallel) {
       assert(false && "TODO : MUMPS NOT AVAILABLE FOR HIERARCHICAL APPROACH !! ");
@@ -20,14 +20,14 @@ MumpsSolverRoot::MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix* 
    assert(rankMumps == rankPips);
 }
 
-MumpsSolverRoot::MumpsSolverRoot(const SparseSymmetricMatrix* sgm, bool solve_in_parallel) : MumpsSolverBase(sgm), solve_in_parallel(solve_in_parallel) {
+MumpsSolverRoot::MumpsSolverRoot(const SparseSymmetricMatrix& sgm, bool solve_in_parallel) : MumpsSolverBase(sgm), solve_in_parallel(solve_in_parallel) {
 }
 
-void MumpsSolverRoot::matrixRebuild(AbstractMatrix& matrixNew) {
+void MumpsSolverRoot::matrixRebuild(const AbstractMatrix& matrixNew) {
    if (mpiCommMumps == MPI_COMM_NULL)
       return;
 
-   Msys = &dynamic_cast<SparseSymmetricMatrix&>(matrixNew);
+   Msys = &dynamic_cast<const SparseSymmetricMatrix&>(matrixNew);
    assert(n == Msys->size());
 
    delete[] tripletIrn;
@@ -37,7 +37,7 @@ void MumpsSolverRoot::matrixRebuild(AbstractMatrix& matrixNew) {
    tripletJcn = nullptr;
    tripletA = nullptr;
 
-   if (Msys->getStorageRef().fortranIndexed()) {
+   if (Msys->getStorage().fortranIndexed()) {
       Msys->getSparseTriplet_fortran2fortran(tripletIrn, tripletJcn, tripletA);
    } else {
       Msys->getSparseTriplet_c2fortran(tripletIrn, tripletJcn, tripletA);
