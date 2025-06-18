@@ -234,7 +234,7 @@ endif(MA57_LIBRARY)
 ########################################
 # MUMPS
 ########################################
-if( FALSE )
+
 message(STATUS "Looking for MUMPS")
 if(DEFINED ENV{MUMPS_DIR})
    set(MUMPS_DIR "$ENV{MUMPS_DIR}")
@@ -252,16 +252,16 @@ else(DEFINED ENV{PARMETIS_DIR})
    set(PARMETIS_DIR ${SHARED_DIR}/METIS)
 endif(DEFINED ENV{PARMETIS_DIR})
 
-find_library(MUMPS_D_LIBRARY libdmumps.so PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
-find_library(MUMPS_COMMON_LIBRARY libmumps_common.so PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
-find_library(MUMPS_PORD_LIBRARY libpord.so PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
+find_library(MUMPS_D_LIBRARY dmumps PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
+find_library(MUMPS_COMMON_LIBRARY mumps_common PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
+find_library(MUMPS_PORD_LIBRARY pord PATHS ${MUMPS_DIR}/lib NO_DEFAULT_PATH)
 
 find_path(MUMPS_INCLUDE_DIR NAME dmumps_c.h HINTS ${MUMPS_DIR}/include NO_DEFAULT_PATH)
 
 if( MUMPS_D_LIBRARY AND MUMPS_COMMON_LIBRARY AND MUMPS_PORD_LIBRARY AND MUMPS_INCLUDE_DIR )
 
-   find_library(PARMETIS_LIBRARY NAME libparmetis.a HINTS ${PARMETIS_DIR}/lib PATHS ${PARMETIS_DIR}/lib)
-   find_library(METIS_5_LIBRARY NAME libmetis.a HINTS ${PARMETIS_DIR}/lib PATHS ${PARMETIS_DIR}/lib)
+   find_library(PARMETIS_LIBRARY NAME parmetis HINTS ${PARMETIS_DIR}/lib ${PARMETIS_DIR}/libparmetis PATHS ${PARMETIS_DIR}/lib ${PARMETIS_DIR}/libparmetis)
+   find_library(METIS_5_LIBRARY NAME metis HINTS ${PARMETIS_DIR}/lib PATHS ${PARMETIS_DIR}/lib)
    if(NOT SCALAPACK_LIBRARIES)
       MESSAGE(STATUS "SCALAPACK_LIBRARIES for MUMPS not set. Try default linking to scalapack-openmpi.")
       find_library(SCALAPACK_OMPI_LIBRARY NAMES scalapack-openmpi)
@@ -296,9 +296,7 @@ else( MUMPS_D_LIBRARY AND MUMPS_COMMON_LIBRARY AND MUMPS_PORD_LIBRARY AND MUMPS_
    set(HAVE_MUMPS FALSE)
    message(STATUS "Did not find MUMPS")
 endif( MUMPS_D_LIBRARY AND MUMPS_COMMON_LIBRARY AND MUMPS_PORD_LIBRARY AND MUMPS_INCLUDE_DIR )
-else( FALSE )
-   set(HAVE_MUMPS FALSE)
-endif( FALSE )
+
 ########################################
 # MKL_PARDISO Solver
 ########################################

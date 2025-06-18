@@ -22,7 +22,7 @@ target_sources(pips-ipmpp
         )
 
 if (HAVE_MUMPS)
-    add_library(mumps_solver SHARED MumpsSolver/MumpsSolverBase.C MumpsSolver/MumpsSolverLeaf.C MumpsSolver/MumpsSolverRoot.C)
+    add_library(mumps_solver STATIC MumpsSolver/MumpsSolverBase.C MumpsSolver/MumpsSolverLeaf.C MumpsSolver/MumpsSolverRoot.C)
     target_include_directories(mumps_solver PRIVATE ${MUMPS_INCLUDE_DIR})
     target_link_libraries(mumps_solver
             PRIVATE ${MUMPS_D_LIBRARY}
@@ -32,11 +32,12 @@ if (HAVE_MUMPS)
             PRIVATE ${SCALAPACK_LIBRARIES}
             PRIVATE ${PARMETIS_LIBRARY}
             PRIVATE ${MATH_LIBS}
-            PRIVATE esmumps PRIVATE scotch PRIVATE scotcherr PRIVATE gfortran PRIVATE pthread PRIVATE m)
-    target_link_libraries(mumps_solver PRIVATE ${METIS_5_LIBRARY})
+            PRIVATE ${GFORTRAN_LIBRARY} PRIVATE pthread PRIVATE m)
+    target_link_libraries(mumps_solver PRIVATE ${METIS_5_LIBRARY} PRIVATE GKlib)
 
     target_include_directories(pips-ipmpp PRIVATE ${MUMPS_INCLUDE_DIR})
     target_sources(pips-ipmpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../KKTFormulation/LinearSystems/sLinsysLeafMumps.C)
+    target_include_directories(pips-ipmpp PRIVATE MumpsSolver)
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MUMPS)
 
     list(APPEND lin_solvers_list "mumps_solver")
