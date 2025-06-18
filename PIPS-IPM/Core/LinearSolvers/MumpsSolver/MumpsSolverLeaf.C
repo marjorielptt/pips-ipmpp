@@ -18,6 +18,9 @@ void MumpsSolverLeaf::matrixChanged() {
    if (mpiCommMumps == MPI_COMM_NULL)
       return;
 
+   if (n == 0)
+      return;
+
    // todo: update only diagonal!
    assert(Msys);
 

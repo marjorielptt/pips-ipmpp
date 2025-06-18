@@ -52,6 +52,9 @@ void MumpsSolverBase::solve(double* vec) {
    assert(vec);
    assert(mpiCommMumps != MPI_COMM_NULL);
 
+   if (n == 0)
+     return;
+
    mumps->rhs = vec;
 
    // solution phase
@@ -79,6 +82,9 @@ void MumpsSolverBase::solve(double* vec) {
 
 void MumpsSolverBase::solve(Vector<double>& rhs) {
    PIPSdebugMessage("MUMPS solver: solve (single rhs) \n");
+
+   if (n == 0)
+     return;
 
    auto& sv = dynamic_cast<DenseVector<double>&>(rhs);
 

@@ -27,6 +27,9 @@ void MumpsSolverRoot::matrixRebuild(const AbstractMatrix& matrixNew) {
    if (mpiCommMumps == MPI_COMM_NULL)
       return;
 
+   if (n == 0)
+      return;
+
    Msys = &dynamic_cast<const SparseSymmetricMatrix&>(matrixNew);
    assert(n == Msys->size());
 
@@ -53,6 +56,9 @@ void MumpsSolverRoot::matrixChanged() {
    if (mpiCommMumps == MPI_COMM_NULL)
       return;
 
+   if (n == 0)
+      return;
+
    assert(Msys);
 
 #ifdef TIME_Triplet_c2fortran
@@ -77,6 +83,8 @@ void MumpsSolverRoot::matrixChanged() {
 }
 
 void MumpsSolverRoot::factorize() {
+   if (n == 0)
+     return;
    mumps->n = n;
    mumps->nnz = Msys->numberOfNonZeros();
    mumps->irn = tripletIrn;
@@ -122,6 +130,9 @@ void MumpsSolverRoot::factorize() {
 
 void MumpsSolverRoot::solve(Vector<double>& rhs) {
    PIPSdebugMessage("MUMPS solver: solve (single rhs) \n");
+
+   if (n == 0)
+     return;
 
    DenseVector<double>& sv = dynamic_cast<DenseVector<double>&>(rhs);
 
