@@ -6,7 +6,8 @@ StochPresolverDualTightening::StochPresolverDualTightening(PresolveData& presolv
     : StochPresolverBase(presolve_data, orig_prob), fixed_columns(0), tightened_columns(0) {
 }
 
-bool StochPresolverDualTightening::applyPresolving() {
+PresolveStatus StochPresolverDualTightening::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
@@ -49,7 +50,8 @@ bool StochPresolverDualTightening::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   return n_fixed_total != 0 || n_tightened_total != 0;
+   return PresolveStatus::OKAY;
+   //return n_fixed_total != 0 || n_tightened_total != 0;
 }
 
 /** Apply dual tightening at a single node.

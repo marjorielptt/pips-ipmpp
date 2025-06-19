@@ -5,6 +5,7 @@
  *      Author: Svenja Uslu
  */
 
+#include "StochPresolver.h"
 #include "StochPresolverBoundStrengthening.h"
 #include <limits>
 #include <cmath>
@@ -34,7 +35,8 @@ void StochPresolverBoundStrengthening::resetArrays() {
    std::fill(used_linking_eq_row.begin(), used_linking_eq_row.end(), false);
 }
 
-bool StochPresolverBoundStrengthening::applyPresolving() {
+PresolveStatus StochPresolverBoundStrengthening::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
@@ -107,7 +109,8 @@ bool StochPresolverBoundStrengthening::applyPresolving() {
 #endif
 
 
-   return tightened;
+   //return tightened;
+   return PresolveStatus::OKAY;
 }
 
 void StochPresolverBoundStrengthening::communicateLinkingVarBounds() {

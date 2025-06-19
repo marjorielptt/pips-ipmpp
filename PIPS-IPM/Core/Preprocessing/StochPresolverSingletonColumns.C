@@ -18,7 +18,8 @@ StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& pre
       coeffs(n_linking_rows_ineq) {
 }
 
-bool StochPresolverSingletonColumns::applyPresolving() {
+PresolveStatus StochPresolverSingletonColumns::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
@@ -133,10 +134,11 @@ bool StochPresolverSingletonColumns::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (removed_cols_run != 0)
-      return true;
-   else
-      return false;
+   return PresolveStatus::OKAY;
+   //if (removed_cols_run != 0)
+      //return true;
+   //else
+      //return false;
 }
 
 bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col) {

@@ -172,7 +172,8 @@ public:
     * matrices in this presolve routine, as we are not detecting parallel columns in the linking variables.
     * TODO: extend the presolve to consider the linking variables
     */
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) override;
 
 private:
    /** tolerance for comparing two double values in two different columns and for them being considered equal */

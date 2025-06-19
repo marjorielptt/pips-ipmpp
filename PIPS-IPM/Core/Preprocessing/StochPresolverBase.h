@@ -15,12 +15,15 @@
 #include "StochPostsolver.h"
 #include <vector>
 
+enum class PresolveStatus {OKAY = 0, INFEASIBLE, UNBOUNDED, INFORUNBND, UNKNOWN, DIDNOTRUN};
+
 class StochPresolverBase {
 public:
    StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb);
    virtual ~StochPresolverBase() = default;
 
-   virtual bool applyPresolving() = 0;
+   virtual PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) = 0;
    void countRowsCols(); // theoretically const but sets pointers
 
 protected:

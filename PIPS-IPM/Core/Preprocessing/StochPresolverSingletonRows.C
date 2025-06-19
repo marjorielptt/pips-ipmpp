@@ -22,7 +22,8 @@ StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_
 StochPresolverSingletonRows::~StochPresolverSingletonRows() {
 }
 
-bool StochPresolverSingletonRows::applyPresolving() {
+PresolveStatus StochPresolverSingletonRows::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    assert(presolve_data.presolve_dataInSync());
    assert(presolve_data.reductionsEmpty());
 
@@ -79,10 +80,11 @@ bool StochPresolverSingletonRows::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (removed_rows_local != 0)
-      return true;
-   else
-      return false;
+   return PresolveStatus::OKAY;
+   //if (removed_rows_local != 0)
+      //return true;
+   //else
+      //return false;
 }
 
 /** Does one round of singleton row presolving for system A or C

@@ -19,7 +19,8 @@ StochPresolverColumnFixation::~StochPresolverColumnFixation() {
 }
 
 /* scan through columns and fix those that have tight bounds */
-bool StochPresolverColumnFixation::applyPresolving() {
+PresolveStatus StochPresolverColumnFixation::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
@@ -135,8 +136,9 @@ bool StochPresolverColumnFixation::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (fixed_columns_run != 0)
-      return true;
-   else
-      return false;
+   return PresolveStatus::OKAY;
+   //if (fixed_columns_run != 0)
+      //return true;
+   //else
+      //return false;
 }

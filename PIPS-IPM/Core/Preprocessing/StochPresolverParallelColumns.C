@@ -39,7 +39,8 @@ StochPresolverParallelColumns::~StochPresolverParallelColumns() {
  * matrices in this presolve routine, as we are not detecting parallel columns in the linking variables.
  * TODO: extend the presolve to consider the linking variables
  */
-bool StochPresolverParallelColumns::applyPresolving() {
+PresolveStatus StochPresolverParallelColumns::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
@@ -136,10 +137,11 @@ bool StochPresolverParallelColumns::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (n_removed_run != 0)
-      return true;
-   else
-      return false;
+   return PresolveStatus::OKAY;
+   //if (n_removed_run != 0)
+      //return true;
+   //else
+      //return false;
 }
 
 /** If it is no dummy child, sets pointers to the matrices:

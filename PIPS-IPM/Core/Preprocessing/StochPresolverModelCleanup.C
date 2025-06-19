@@ -18,7 +18,8 @@ StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_da
       removed_entries_total(0), fixed_empty_cols_total(0), removed_rows_total(0) {
 }
 
-bool StochPresolverModelCleanup::applyPresolving() {
+PresolveStatus StochPresolverModelCleanup::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
@@ -79,10 +80,11 @@ bool StochPresolverModelCleanup::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (n_removed_entries != 0 || n_removed_rows != 0 || n_fixed_empty_columns != 0)
-      return true;
-   else
-      return false;
+   return PresolveStatus::OKAY;
+   //if (n_removed_entries != 0 || n_removed_rows != 0 || n_fixed_empty_columns != 0)
+      //return true;
+   //else
+      //return false;
 }
 
 /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity

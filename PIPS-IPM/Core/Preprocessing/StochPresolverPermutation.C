@@ -269,7 +269,8 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
    return n_moved;
 }
 
-bool StochPresolverPermutation::applyPresolving() {
+PresolveStatus StochPresolverPermutation::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    bool applied = false;
    int n_moved = 0;
 
@@ -331,5 +332,6 @@ bool StochPresolverPermutation::applyPresolving() {
    presolve_data.allreduceAndApplyNnzChanges();
    assert(presolve_data.reductionsEmpty());
 
-   return applied;
+   return PresolveStatus::OKAY;
+   //return applied;
 }

@@ -146,16 +146,16 @@ void StochPresolver::run_presolve_loop() {
    presolverCleanup.countRowsCols();
 
    // some while iterating over the list over and over until either every presolver says I'm done or some iterlimit is reached?
-   presolverCleanup.applyPresolving();
+  apply_presolving(dynamic_cast<StochPresolverBase*>(&presolverCleanup));
 
    for (int i = 0; i < limit_max_rounds; ++i) {
       bool success = false;
       for (auto & presolver : presolvers) {
-         bool presolver_success = presolver->applyPresolving();
+         bool presolver_success = apply_presolving(presolver.get());
          success = success || presolver_success;
       }
 
-      presolverCleanup.applyPresolving();
+      apply_presolving(dynamic_cast<StochPresolverBase*>(&presolverCleanup));
    }
 
    if (my_rank == 0 && verbosity > 1)
@@ -164,4 +164,29 @@ void StochPresolver::run_presolve_loop() {
    if (my_rank == 0)
       std::cout << "Objective offset: " << presolve_data.getObjOffset() << "\n";
    assert(presolve_data.getPresProb().isRootNodeInSync());
+}
+
+bool StochPresolver::apply_presolving(StochPresolverBase* presolver) {
+   int num_fixed_cols_loc = 0;
+   int num_aggr_cols_loc = 0;
+   int num_chg_bounds_loc = 0;
+   int num_rows_removed_loc = 0;
+   int num_rows_tightened_loc = 0;
+
+   presolver->applyPresolving(num_fixed_cols_loc, num_aggr_cols_loc, num_chg_bounds_loc,
+      num_rows_removed_loc, num_rows_tightened_loc);
+
+   return update_presolve_statistics(num_fixed_cols_loc, num_aggr_cols_loc, num_chg_bounds_loc, num_rows_removed_loc, num_rows_tightened_loc);
+}
+
+bool StochPresolver::update_presolve_statistics(int new_fixed_cols, int new_aggr_cols, int new_chg_bounds,
+   int new_rows_removed, int new_rows_tightened) {
+   num_fixed_cols += new_fixed_cols;
+   num_aggr_cols += new_aggr_cols;
+   num_chg_bounds += new_chg_bounds;
+   num_rows_removed += new_rows_removed;
+   num_rows_tightened += new_rows_tightened;
+
+   /* if there has been any update, then we return true */
+   return (new_fixed_cols || new_aggr_cols || new_chg_bounds || new_rows_removed || new_rows_tightened);
 }

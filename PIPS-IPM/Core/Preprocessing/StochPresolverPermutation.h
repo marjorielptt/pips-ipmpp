@@ -17,7 +17,8 @@ public:
    StochPresolverPermutation(PresolveData& presolve_data, const DistributedProblem& origProb);
    ~StochPresolverPermutation() override = default;
 
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) override;
 
 private:
    /** Collect rows k in [A/C_i B/D_i] with (B/D_i)k. is empty (and which can be permuted into B/D_0). */

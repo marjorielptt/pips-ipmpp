@@ -17,7 +17,8 @@ public:
    ~StochPresolverModelCleanup() override = default;
 
    // remove small matrix entries
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) override;
 
 private:
    /** limit for the size of a matrix entry below which it will be removed from the problem */

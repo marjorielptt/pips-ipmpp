@@ -22,7 +22,8 @@ StochPresolverParallelRows::~StochPresolverParallelRows() {
 
 /// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be local up to that singleton column
 /// linking variables not in A0/C0 cannot be completely in the linking vars block etc.
-bool StochPresolverParallelRows::applyPresolving() {
+PresolveStatus StochPresolverParallelRows::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
@@ -174,10 +175,11 @@ bool StochPresolverParallelRows::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (n_removed_run != 0)
-      return true;
-   else
-      return false;
+   return PresolveStatus::OKAY;
+   //if (n_removed_run != 0)
+      //return true;
+   //else
+      //return false;
 }
 
 /** If it is no dummy child, sets normalized pointers:

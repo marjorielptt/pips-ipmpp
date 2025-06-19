@@ -124,7 +124,8 @@ public:
    ~StochPresolverParallelRows();
 
    // remove parallel rows
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) override;
 
 private:
 

@@ -35,7 +35,8 @@ public:
    ~StochPresolverDualTightening() override = default;
 
    /** apply dual tightening */
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
+      int& num_rows_removed, int& num_rows_tightened) override;
 
 private:
    const double tol_tiny_dual_bound_change = 1e-8;
