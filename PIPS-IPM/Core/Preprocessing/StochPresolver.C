@@ -61,7 +61,7 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
       presolvers.emplace_back(std::make_unique<StochPresolverDualTightening>(presolve_data, original_problem));
 }
 
-Problem* StochPresolver::presolve() {
+TerminationStatus StochPresolver::presolve() {
    if (my_rank == 0)
       std::cout << "starting distributed presolving\n";
    presolve_data.printRowColStats();
@@ -121,7 +121,11 @@ Problem* StochPresolver::presolve() {
    presolve_data.printRowColStats();
    finalPreDistributedQP->print_ranges();
 
-   return finalPreDistributedQP;
+   return TerminationStatus::SUCCESSFUL_TERMINATION;
+}
+
+Problem* StochPresolver::get_presolved_problem() {
+   return dynamic_cast<DistributedProblem*>(presolve_data.getPresProbPtr());
 }
 
 void StochPresolver::resetFreeVariables() {

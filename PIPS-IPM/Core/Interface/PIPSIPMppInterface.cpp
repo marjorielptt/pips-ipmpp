@@ -134,8 +134,11 @@ TerminationStatus PIPSIPMppInterface::presolve() {
 
       presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), presolver_type, postsolver.get());
 
+      // calling the presolver
+      presolver->presolve();
+
       // this changes the tree and switches it to the one of the presolved data!
-      presolved_problem.reset(dynamic_cast<DistributedProblem*>(presolver->presolve()));
+      presolved_problem.reset(dynamic_cast<DistributedProblem*>(presolver->get_presolved_problem()));
 
       MPI_Barrier(comm);
       const double t_presolve = MPI_Wtime();

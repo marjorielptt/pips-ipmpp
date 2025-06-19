@@ -10,6 +10,7 @@
 
 #include "Presolver.hpp"
 #include "PresolveData.h"
+#include "../InteriorPointMethod/TerminationStatus.hpp"
 #include <vector>
 #include <memory>
 
@@ -56,7 +57,8 @@ public:
    StochPresolver(DistributedTree& tree, const Problem& prob, Postsolver* postsolver);
    ~StochPresolver() override = default;
 
-   Problem* presolve() override;
+   TerminationStatus presolve() override;
+   Problem* get_presolved_problem() override;
 };
 
 //@}

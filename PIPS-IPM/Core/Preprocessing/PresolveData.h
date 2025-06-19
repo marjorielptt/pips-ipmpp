@@ -137,6 +137,7 @@ public:
    ~PresolveData();
 
    [[nodiscard]] const DistributedProblem& getPresProb() const { return *presProb; };
+   [[nodiscard]] DistributedProblem* getPresProbPtr() const { return presProb; };
    [[nodiscard]] StochPostsolver& getPostsolver() const { return *postsolver; };
 
    [[nodiscard]] double getObjOffset() const { return presProb->objective_constant; };
