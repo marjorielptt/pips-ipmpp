@@ -165,9 +165,6 @@ TerminationStatus PIPSIPMppInterface::run() {
          }
       }
    }
-#ifdef TIMING
-   double tmElapsed=MPI_Wtime();
-#endif
 
 #if defined(PRESOLVE_POSTSOLVE_ONLY) && !defined(NDEBUG)
    const int result = TerminationStatus::DID_NOT_RUN;
