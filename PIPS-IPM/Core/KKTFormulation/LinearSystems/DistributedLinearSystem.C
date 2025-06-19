@@ -75,9 +75,7 @@ void DistributedLinearSystem::factorize(const Variables& vars) {
 #ifdef TIMING
    tTot = MPI_Wtime() - tTot;
    MPI_Barrier(MPI_COMM_WORLD);
-   const int rank == PIPS_MPIgetRANK(MPI_COMM_WORLD);
-   //if( 128 * ( myRank / 128 ) == 0 )
-   if( 0 == myRank )
+   if( PIPS_MPIgetRank(MPI_COMM_WORLD) == 0 )
        std::cout << "Outer fact. total time " << tTot << std::endl;
 #endif
 }

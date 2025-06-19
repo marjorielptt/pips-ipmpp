@@ -742,7 +742,7 @@ void sLinsysRootAug::SCmult(double beta, DenseVector<double>& rxy, double alpha,
    }
 
 #ifdef TIMING
-   taux=MPI_Wtime();
+   double taux=MPI_Wtime();
 #endif
    // now children add [0 A^T C^T ]*inv(KKT)*[0;A;C] x
    DenseVector<double> xx((locmyl || locmzl) ? (locnx + locmy + locmyl + locmzl) : locnx);
@@ -779,7 +779,7 @@ void sLinsysRootAug::solveWithIterRef(DenseVector<double>& r) {
 
    //DenseVector<double> realRhs(&r[0], locnx+locmy);
 #ifdef TIMING
-   taux=MPI_Wtime();
+   double taux=MPI_Wtime();
 #endif
 
    double rhsNorm = r.two_norm(); //r== the initial rhs of the reduced system here
@@ -970,7 +970,7 @@ void sLinsysRootAug::solveWithBiCGStab(DenseVector<double>& b) {
    double iter=0.0;
    if( myRank == 0 )
       std::cout << "initial norm of b " << n2b << "\n";
-   taux = MPI_Wtime();
+   double taux = MPI_Wtime();
 #endif
    //initial guess
    x.copyFrom(b);

@@ -187,9 +187,9 @@ std::unique_ptr<Problem> DistributedFactory::make_problem() const {
    std::shared_ptr<DistributedVector<double>> ixupp(tree->createixupp());
 
 #ifdef TIMING
-   MPI_Barrier( tree->getCommWrkrs() );
+   MPI_Barrier( tree->getCommWorkers() );
    t2 = MPI_Wtime() - t2;
-   if ( PIPS_MPIgetRank(tree->getCommWorkers() == 0) )
+   if ( PIPS_MPIgetRank(tree->getCommWorkers()) == 0 )
          std::cout << "IO second part took " << t2 << " sec\n";
 #endif
 
@@ -316,9 +316,9 @@ void DistributedFactory::iterate_ended() {
    if (PIPS_MPIgetRank() == 0) {
 #ifdef TIMING
       extern double g_iterNumber;
-      printf("TIME %g SOFAR %g ITER %d\n", iterTmMonitor.tmIterate, m_tmTotal, (int)g_iterNumber);
+      printf("TIME %g SOFAR %g ITER %d\n", timer.end_time, total_time, (int)g_iterNumber);
       //#elseif STOCH_TESTING
-      //printf("ITERATION WALLTIME: iter=%g  Total=%g\n", iterTmMonitor.tmIterate, m_tmTotal);
+      //printf("ITERATION WALLTIME: iter=%g  Total=%g\n", total_time, m_tmTotal);
 #endif
    }
 }

@@ -93,6 +93,12 @@ private:
 
    std::vector<double> reduced_rhss_blocked;
    std::unique_ptr<DenseVector<double>> redRhs;
+
+#ifdef TIMING
+   double troot_total{0.0};
+   double tchild_total{0.0};
+   double tcomm_total{0.0};
+#endif
 };
 
 #endif

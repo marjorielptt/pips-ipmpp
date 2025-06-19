@@ -156,14 +156,14 @@ void DistributedLeafLinearSystem::Ltsolve2(DistributedVector<double>& x, DenseVe
    assert(b.children.empty());
 
 #ifdef TIMING
-   stochNode->resMon.eLtsolve.clear();
-   stochNode->resMon.recLtsolveTmLocal_start();
+   resource_monitor->eLtsolve.clear();
+   resource_monitor->recLtsolveTmLocal_start();
 #endif
 
    //b_i -= Lni^T x0
    LniTransMult(bi, -1.0, xp);
 #ifdef TIMING
-   stochNode->resMon.recLtsolveTmChildren_stop();
+   resource_monitor->recLtsolveTmChildren_stop();
 #endif
 }
 
