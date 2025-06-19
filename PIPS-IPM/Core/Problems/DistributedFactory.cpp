@@ -152,7 +152,7 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
 
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
 #ifdef WITH_MUMPS
-         return std::make_unique<sLinsysLeafMumps>(this, problem, primal_diagonal, dq, nomegaInv, primal_regularization, dual_equality_regularization,
+         return std::make_unique<sLinsysLeafMumps>(*this, problem, primal_diagonal, dq, nomegaInv, primal_regularization, dual_equality_regularization,
                dual_inequality_regularization, rhs);
 #endif
       }

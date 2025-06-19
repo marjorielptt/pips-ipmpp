@@ -8,7 +8,6 @@
 #define PIPS_IPM_CORE_QPSTOCH_SLINSYSLEAFMUMPS_H_
 
 #include "DistributedLeafLinearSystem.h"
-#include "pipsport.h"
 
 class sFactory;
 
@@ -20,8 +19,8 @@ class sLinsysLeafMumps : public DistributedLeafLinearSystem {
 public:
    static constexpr int bufferMaxSize = (1024 * 1024 * 64);
 
-   sLinsysLeafMumps(const DistributedFactory& factory, DistributedQP* prob_, Vector<double>* dd_, Vector<double>* dq_, Vector<double>* nomegaInv_,
-         Vector<double>* primal_reg_, Vector<double>* dual_y_reg_, Vector<double>* dual_z_reg_, Vector<double>* rhs_) : DistributedLeafLinearSystem(factory, prob_,
+   sLinsysLeafMumps(const DistributedFactory& factory, DistributedProblem* prob_, std::shared_ptr<Vector<double>>& dd_, std::shared_ptr<Vector<double>>& dq_, std::shared_ptr<Vector<double>>& nomegaInv_,
+         std::shared_ptr<Vector<double>>& primal_reg_, std::shared_ptr<Vector<double>>& dual_y_reg_, std::shared_ptr<Vector<double>>& dual_z_reg_, std::shared_ptr<Vector<double>>& rhs_) : DistributedLeafLinearSystem(factory, prob_,
          dd_, dq_, nomegaInv_, primal_reg_, dual_y_reg_, dual_z_reg_, rhs_) {};
 
    ~sLinsysLeafMumps();
