@@ -95,6 +95,10 @@ TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, R
          }
       }
    }
+
+   if (PIPS_MPIgetRank(MPI_COMM_WORLD) == 0)
+     factory.tree->resMon.print();
+
    return status;
 }
 

@@ -72,6 +72,7 @@ public:
    virtual void recReduceScatterTmLocal_start();
    virtual void recReduceScatterTmLocal_stop();
 
+   virtual void print();
 
 public:
 

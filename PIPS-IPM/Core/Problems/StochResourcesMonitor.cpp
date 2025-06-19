@@ -115,6 +115,20 @@ void StochNodeResourcesMonitor::recReduceScatterTmLocal_start() { eReduceScatter
 
 void StochNodeResourcesMonitor::recReduceScatterTmLocal_stop() { eReduceScatter.stop_local(); }
 
+void StochNodeResourcesMonitor::print() {
+   printf("Monitored Resources:    local children\n");
+   printf("  Fact:              %8.2g %8.2g\n", eFact.local_time, eFact.children_time);
+   printf("  Lsolve:            %8.2g %8.2g\n", eLsolve.local_time, eLsolve.children_time);
+   printf("  Dsolve:            %8.2g %8.2g\n", eDsolve.local_time, eDsolve.children_time);
+   printf("  Ltsolve:           %8.2g %8.2g\n", eLtsolve.local_time, eLtsolve.children_time);
+   printf("  Total:             %8.2g %8.2g\n", eTotal.local_time, eTotal.children_time);
+   printf("  Mult:              %8.2g %8.2g\n", eMult.local_time, eMult.children_time);
+   printf("  Reduce:            %8.2g %8.2g\n", eReduce.local_time, eReduce.children_time);
+   printf("  ReduceScatter:     %8.2g %8.2g\n", eReduceScatter.local_time, eReduceScatter.children_time);
+   printf("  Bcast:             %8.2g %8.2g\n", eBcast.local_time, eBcast.children_time);
+   // vcSchur and vcLsolve do not seem to be used
+}
+
 //**************************************************
 //*************  NodeExecEntry   *******************
 //**************************************************
