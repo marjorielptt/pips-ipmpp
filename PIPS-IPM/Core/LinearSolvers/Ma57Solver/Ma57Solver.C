@@ -7,6 +7,24 @@
 #include "Ma57Solver.h"
 #include "../../Options/PIPSIPMppOptions.h"
 
+#ifndef FNAME
+#define FNAME(f) f ## _
+#endif
+
+#ifdef WITH_MA57
+
+// MA57 functions from HSL library (symbols resolved at linktime)
+extern "C"
+{
+   PIPS_DECL_MA57AD(FNAME(ma57ad));
+   PIPS_DECL_MA57BD(FNAME(ma57bd));
+   PIPS_DECL_MA57CD(FNAME(ma57cd));
+   PIPS_DECL_MA57DD(FNAME(ma57dd));
+   PIPS_DECL_MA57ED(FNAME(ma57ed));
+   PIPS_DECL_MA57ID(FNAME(ma57id));
+}
+#endif
+
 Ma57Solver::Ma57Solver(const SparseSymmetricMatrix& sgm, std::string name_) : mat_storage{&sgm.getStorage()},
    n{mat_storage->n},
    nnz{mat_storage->numberOfNonZeros()}, lkeep{7 * n + nnz + 2 * std::max(n, nnz) + 42},
@@ -32,7 +50,27 @@ void Ma57Solver::init() {
    else
       msglev = pipsipmpp_options::get_int_parameter("LINEARSOLVER_ROOT_VERBOSE");
 
-   FNAME(ma57id)(cntl.data(), icntl.data());
+#ifdef WITH_MA57
+      // use HSL functions that should be available in linked HSL library
+    ma57ad = &::FNAME(ma57ad);
+    ma57bd = &::FNAME(ma57bd);
+    ma57cd = &::FNAME(ma57cd);
+    ma57dd = &::FNAME(ma57dd);
+    ma57ed = &::FNAME(ma57ed);
+    ma57id = &::FNAME(ma57id);
+#else
+    // try to load HSL functions from a shared library at runtime
+    assert(hslloader != NULL);
+
+    ma57ad = (PIPS_DECL_MA57AD(*))hslloader->loadSymbol("ma57ad");
+    ma57bd = (PIPS_DECL_MA57BD(*))hslloader->loadSymbol("ma57bd");
+    ma57cd = (PIPS_DECL_MA57CD(*))hslloader->loadSymbol("ma57cd");
+    ma57dd = (PIPS_DECL_MA57DD(*))hslloader->loadSymbol("ma57dd");
+    ma57ed = (PIPS_DECL_MA57ED(*))hslloader->loadSymbol("ma57ed");
+    ma57id = (PIPS_DECL_MA57ID(*))hslloader->loadSymbol("ma57id");
+#endif
+
+   ma57id(cntl.data(), icntl.data());
 
    if (msglev <= 2)
       icntl[4] = 0; // no messages
@@ -73,7 +111,7 @@ void Ma57Solver::firstCall() {
 
    iworkn.resize(std::max(5 * n, n_threads * n * 4));
 
-   FNAME(ma57ad)(&n, &nnz, irowM.data(), jcolM.data(), &lkeep, keep.data(), iworkn.data(), icntl.data(), info.data(),
+   ma57ad(&n, &nnz, irowM.data(), jcolM.data(), &lkeep, keep.data(), iworkn.data(), icntl.data(), info.data(),
       rinfo.data());
    assert(info[0] >= 0);
 
@@ -102,7 +140,7 @@ void Ma57Solver::matrixChanged() {
    int tries = 0;
 
    do {
-      FNAME(ma57bd)(&n, &nnz, mat_storage->M, fact.data(), &lfact, ifact.data(), &lifact, &lkeep, keep.data(),
+      ma57bd(&n, &nnz, mat_storage->M, fact.data(), &lfact, ifact.data(), &lifact, &lkeep, keep.data(),
          iworkn.data(), icntl.data(),
          cntl.data(), info.data(), rinfo.data());
       errors = checkErrorsAndReact();
@@ -157,7 +195,7 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
    bool done = false;
 
    while (!done) {
-      FNAME(ma57dd)(&job, &n, &nnz, mat_storage->M, irowM.data(), jcolM.data(), fact.data(), &lfact, ifact.data(),
+      ma57dd(&job, &n, &nnz, mat_storage->M, irowM.data(), jcolM.data(), fact.data(), &lfact, ifact.data(),
          &lifact, rhs.elements(),
          x_loc.elements(), resid_loc.elements(), dworkn_loc, iworkn_loc, icntl_loc, cntl.data(), info_loc, rinfo_loc);
 
@@ -215,7 +253,7 @@ void Ma57Solver::solve(int solveType, Vector<double>& rhs_in) {
 
       double* drhs = rhs.elements();
 
-      FNAME(ma57cd)(&job, &n, fact.data(), &lfact, ifact.data(), &lifact, &one_rhs, drhs, &n, dworkn.data(), &n,
+      ma57cd(&job, &n, fact.data(), &lfact, ifact.data(), &lifact, &one_rhs, drhs, &n, dworkn.data(), &n,
          iworkn.data(), icntl.data(),
          info.data());
    }
