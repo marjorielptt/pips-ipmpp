@@ -17,7 +17,7 @@
 class Ma57SolverRoot : public Ma57Solver {
 
 public:
-   Ma57SolverRoot(SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpiComm = MPI_COMM_WORLD, std::string name = "root");
+   Ma57SolverRoot(SparseSymmetricMatrix& sgm, bool solve_in_parallel, std::shared_ptr<LibraryLoader> hslloader_, MPI_Comm mpiComm = MPI_COMM_WORLD, std::string name = "root");
 
    ~Ma57SolverRoot() override = default;
 

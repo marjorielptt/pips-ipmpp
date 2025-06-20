@@ -223,7 +223,7 @@ protected:
    void getIndices(std::vector<int>& irowM, std::vector<int>& jcolM) const;
 
 public:
-   explicit Ma57Solver(const SparseSymmetricMatrix& sgm, std::string name = "leaf");
+   explicit Ma57Solver(const SparseSymmetricMatrix& sgm, std::shared_ptr<LibraryLoader> hslloader_, std::string name = "leaf");
 
    ~Ma57Solver() override = default;
 
@@ -242,7 +242,7 @@ protected:
 //   int* new_iworkn(int dim);
 //   double* new_dworkn(int dim);
 
-   std::unique_ptr<LibraryLoader> hslloader;
+   std::shared_ptr<LibraryLoader> hslloader;
 
    // symbolic factorization
    PIPS_DECL_MA57AD(*ma57ad){};

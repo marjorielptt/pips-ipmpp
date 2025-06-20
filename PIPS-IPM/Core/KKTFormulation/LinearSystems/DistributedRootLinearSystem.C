@@ -137,10 +137,10 @@ void DistributedRootLinearSystem::createSparseSolver(bool sub_root) {
       solver = std::make_unique<PardisoMKLIndefSolver>(kkt_sp, allreduce_kkt, mpiComm);
 #endif
    } else if (sparse_solver_type == SolverType::SOLVER_MA57) {
-      solver = std::make_unique<Ma57SolverRoot>(kkt_sp, allreduce_kkt, mpiComm, "sLinsysRootAug");
+      solver = std::make_unique<Ma57SolverRoot>(kkt_sp, allreduce_kkt, dynamic_cast<const DistributedFactory*>(&factory)->hslloader, mpiComm, "sLinsysRootAug");
    } else {
       assert(sparse_solver_type == SolverType::SOLVER_MA27);
-      solver = std::make_unique<Ma27SolverRoot>(kkt_sp, allreduce_kkt, mpiComm, "sLinsysRootAug");
+      solver = std::make_unique<Ma27SolverRoot>(kkt_sp, allreduce_kkt, dynamic_cast<const DistributedFactory*>(&factory)->hslloader, mpiComm, "sLinsysRootAug");
    }
 }
 

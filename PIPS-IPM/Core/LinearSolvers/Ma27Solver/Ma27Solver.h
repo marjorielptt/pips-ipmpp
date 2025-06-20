@@ -204,15 +204,14 @@ protected:
 
 //  void orderMatrix(); // TODO : implement..
 
-   std::unique_ptr<LibraryLoader> hslloader;
-
+   std::shared_ptr<LibraryLoader> hslloader;
    PIPS_DECL_MA27AD(*ma27ad){};
    PIPS_DECL_MA27BD(*ma27bd){};
    PIPS_DECL_MA27CD(*ma27cd){};
    PIPS_DECL_MA27ID(*ma27id){};
 
 public:
-   explicit Ma27Solver(const SparseSymmetricMatrix& sgm, std::string name_ = "leaf");
+   explicit Ma27Solver(const SparseSymmetricMatrix& sgm, std::shared_ptr<LibraryLoader> hslloader_, std::string name_ = "leaf");
 
    ~Ma27Solver() override;
 

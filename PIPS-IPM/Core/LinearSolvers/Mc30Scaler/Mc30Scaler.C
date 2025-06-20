@@ -29,9 +29,10 @@ Mc30Scaler::Mc30Scaler()
 #endif
 { }
 
-void Mc30Scaler::loadHSLFunction(std::unique_ptr<LibraryLoader>& hslloader)
+void Mc30Scaler::loadHSLFunction(std::shared_ptr<LibraryLoader>& hslloader)
 {
 #ifndef WITH_MC30
+   assert(hslloader != NULL);
    mc30ad = (PIPS_DECL_MC30AD(*))hslloader->loadSymbol("mc30ad");
 #endif
    assert(mc30ad != NULL);

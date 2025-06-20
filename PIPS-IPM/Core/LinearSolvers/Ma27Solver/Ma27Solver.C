@@ -21,8 +21,10 @@ extern "C"
 
 extern int print_level;
 
-Ma27Solver::Ma27Solver(const SparseSymmetricMatrix& sgm, std::string name_) : mat_storage(&sgm.getStorage()), n{mat_storage->n},
-      nnz{sgm.numberOfNonZeros()}, n_threads{PIPSgetnOMPthreads()}, name(std::move(name_))
+Ma27Solver::Ma27Solver(const SparseSymmetricMatrix& sgm, std::shared_ptr<LibraryLoader> hslloader_, std::string name_)
+   : mat_storage(&sgm.getStorage()), n{mat_storage->n},
+     nnz{sgm.numberOfNonZeros()}, n_threads{PIPSgetnOMPthreads()}, name(std::move(name_)),
+     hslloader(hslloader_)
 {
    assert(n_threads >= 1);
 
@@ -39,11 +41,6 @@ void Ma27Solver::init() {
    assert(mat_storage->n == mat_storage->m);
    assert(n > 0);
 
-   // try to load HSL functions from a shared library at runtime
-   assert(hslloader == NULL);
-
-   hslloader.reset(new LibraryLoader(PIPS_SHAREDLIBPRE "coinhsl" PIPS_SHAREDLIBEXT));
-
 #ifdef WITH_MA27
    // use HSL functions that should be available in linked HSL library
    ma27ad = &::FNAME(ma27ad);
@@ -51,6 +48,8 @@ void Ma27Solver::init() {
    ma27cd = &::FNAME(ma27cd);
    ma27id = &::FNAME(ma27id);
 #else
+   // try to load HSL functions from a shared library at runtime
+   assert(hslloader != NULL);
    ma27ad = (PIPS_DECL_MA27AD(*))hslloader->loadSymbol("ma27ad");
    ma27bd = (PIPS_DECL_MA27BD(*))hslloader->loadSymbol("ma27bd");
    ma27cd = (PIPS_DECL_MA27CD(*))hslloader->loadSymbol("ma27cd");

@@ -30,7 +30,7 @@ public:
 
    ~Mc30Scaler() override = default;
 
-   void loadHSLFunction(std::unique_ptr<LibraryLoader>& hslloader);
+   void loadHSLFunction(std::shared_ptr<LibraryLoader>& hslloader);
 
    [[nodiscard]] const double* getScaling() const override { return scaling_factors.data(); }
 
