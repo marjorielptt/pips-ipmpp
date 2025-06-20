@@ -72,6 +72,9 @@ namespace pipsipmpp_options {
 #ifndef WITH_MA57
          SolverType::SOLVER_MA57,
 #endif
+#ifndef WITH_MA27
+         SolverType::SOLVER_MA27,
+#endif
          SolverType::SOLVER_NONE};
 
    bool is_solver_available(SolverType solver) {

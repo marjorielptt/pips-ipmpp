@@ -10,6 +10,33 @@
 
 #include <algorithm>
 
+#ifndef FNAME
+#define FNAME(f) f ## _
+#endif
+
+#ifdef WITH_MC30
+/** MC30 function from HSL library (symbols resolved at linktime) */
+extern "C"
+{
+   PIPS_DECL_MC30AD(FNAME(mc30ad));
+}
+#endif
+
+Mc30Scaler::Mc30Scaler()
+#ifdef WITH_MC30
+   // use HSL functions that should be available in linked HSL library
+   : mc30ad(&::FNAME(mc30ad))
+#endif
+{ }
+
+void Mc30Scaler::loadHSLFunction(std::unique_ptr<LibraryLoader>& hslloader)
+{
+#ifndef WITH_MC30
+   mc30ad = (PIPS_DECL_MC30AD(*))hslloader->loadSymbol("mc30ad");
+#endif
+   assert(mc30ad != NULL);
+}
+
 void Mc30Scaler::getFortranIndex(const int* rowM, const int* colM, int length, int max_index) {
    assert(length > 0);
    if (static_cast<size_t>(length) > rowM_ft_indexed.size()) {
@@ -40,7 +67,7 @@ void Mc30Scaler::scaleMatrixTripletFormat(int n, int nnz, double* M, const int* 
    }
 
    /* compute the log scaling factors */
-   FNAME(mc30ad)(&n, &nnz, M, fortran_indexed ? rowM : rowM_ft_indexed.data(), fortran_indexed ? colM : colM_ft_indexed.data(),
+   mc30ad(&n, &nnz, M, fortran_indexed ? rowM : rowM_ft_indexed.data(), fortran_indexed ? colM : colM_ft_indexed.data(),
          scaling_factors.data(), scaling_workspace.data(), &scaling_output_control, &scaling_error);
    assert(scaling_error == 0);
 

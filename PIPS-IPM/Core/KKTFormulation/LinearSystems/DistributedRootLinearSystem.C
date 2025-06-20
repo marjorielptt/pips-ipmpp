@@ -24,10 +24,7 @@
 #endif
 
 #include "Ma57SolverRoot.h"
-
-#ifdef WITH_MA27
 #include "Ma27SolverRoot.h"
-#endif
 
 #ifdef WITH_MUMPS
 #include "MumpsSolverRoot.h"
@@ -143,9 +140,7 @@ void DistributedRootLinearSystem::createSparseSolver(bool sub_root) {
       solver = std::make_unique<Ma57SolverRoot>(kkt_sp, allreduce_kkt, mpiComm, "sLinsysRootAug");
    } else {
       assert(sparse_solver_type == SolverType::SOLVER_MA27);
-#ifdef WITH_MA27
       solver = std::make_unique<Ma27SolverRoot>(kkt_sp, allreduce_kkt, mpiComm, "sLinsysRootAug");
-#endif
    }
 }
 
