@@ -1,4 +1,5 @@
 #include "StochResourcesMonitor.hpp"
+#include "../Utilities/pipsdef.h"
 
 // save diagnostic state
 #pragma GCC diagnostic push
@@ -114,6 +115,25 @@ void StochNodeResourcesMonitor::recReduceTmLocal_stop() { eReduce.stop_local(); 
 void StochNodeResourcesMonitor::recReduceScatterTmLocal_start() { eReduceScatter.start_local(); }
 
 void StochNodeResourcesMonitor::recReduceScatterTmLocal_stop() { eReduceScatter.stop_local(); }
+
+void StochNodeResourcesMonitor::allreduce() {
+   computeTotal();
+
+   std::vector<NodeTimer*> timers = { &eFact, &eLsolve, &eDsolve, &eLtsolve, &eTotal, &eMult, &eReduce, &eReduceScatter, &eBcast };
+
+   std::vector<double> alltimes(2 * timers.size());
+   for( size_t i = 0; i < timers.size(); ++i ) {
+      alltimes[2*i] = timers[i]->local_time;
+      alltimes[2*i+1] = timers[i]->children_time;
+   }
+
+   PIPS_MPIsumArrayInPlace(alltimes);
+
+   for( size_t i = 0; i < timers.size(); ++i ) {
+      timers[i]->local_time = alltimes[2*i];
+      timers[i]->children_time = alltimes[2*i+1];
+   }
+}
 
 void StochNodeResourcesMonitor::print() {
    printf("Monitored Resources:    local children\n");
