@@ -2,26 +2,28 @@
  * StochPresolverSingletonColumns.C
  *
  *  Created on: 08.05.2018
- *      Author: bzfuslus
+ *    Author: bzfuslus
  */
 
 // TODO : distinguish between fixing and removals when printing the stats
 
+#include "StochPresolverBase.h"
 #include "StochPresolverSingletonColumns.h"
 #include "DistributedVectorUtilities.h"
 
-StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
-      presolve_data, origProb), removed_cols(0), local_singletons(false),
+StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb)
+    : StochPresolverBase(presolve_data, origProb), local_singletons(false),
       n_linking_rows_eq(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
       n_linking_rows_ineq(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_upper_bounds).last->length()),
       local_linking_column_for_row_in_proc(n_linking_rows_eq + n_linking_rows_ineq), cols(n_linking_rows_eq + n_linking_rows_ineq),
       coeffs(n_linking_rows_ineq) {
 }
 
-PresolveStatus StochPresolverSingletonColumns::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) {
+PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
+
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
 
    resetArrays();
    presolve_data.startSingletonColumnPresolve();
@@ -116,14 +118,17 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving(int& num_fixed_co
    presolve_data.allreduceObjOffset();
 
    PIPS_MPIgetSumInPlace(removed_cols_run, MPI_COMM_WORLD);
-   removed_cols += removed_cols_run;
+   statistics.num_fixed_cols += removed_cols_run;
+
+   if (removed_cols_run != 0)
+      status = PresolveStatus::SUCCESS;
 
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "--- After singleton columns presolving:\n";
-      std::cout << "\tRemoved columns during singleton column elimination: " << removed_cols << "\n";
+      std::cout << "\tRemoved columns during singleton column elimination: " << removed_cols_run << "\n";
    }
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "SinCol:\t removed " << removed_cols << " cols\n";
+      std::cout << "SinCol:\t removed " << removed_cols_run << " cols\n";
 
 #ifndef NDEBUG
    countRowsCols();
@@ -134,11 +139,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving(int& num_fixed_co
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   return PresolveStatus::OKAY;
-   //if (removed_cols_run != 0)
-      //return true;
-   //else
-      //return false;
+   return status;
 }
 
 bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col) {
@@ -214,7 +215,6 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
          }
          else
             presolve_data.removeImpliedFreeColumnSingletonEqualityRow(row, col);
-
       }
       else if (!PIPSisZero(iclow) && !PIPSisZero(icupp)) {
          assert(!PIPSisEQ(clow, cupp));
@@ -260,7 +260,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
                assert(!is_infeasible);
             }
          }
-            /* both negative */
+         /* both negative */
          else if (PIPSisLE(coeff_le_row, 0.0) && PIPSisLE(obj_coeff, 0.0)) {
             const double ixupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bound_indicators, col);
             const double xupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bounds, col);
@@ -299,7 +299,6 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
       return true;
    else
       return false;
-
 }
 
 ROW_INDEX StochPresolverSingletonColumns::findRowForColumnSingleton(const COL_INDEX& col, bool& found) {

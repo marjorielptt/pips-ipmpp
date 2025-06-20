@@ -19,12 +19,9 @@ public:
    ~StochPresolverSingletonRows();
 
    // remove singleton rows
-   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) override;
+   PresolveStatus applyPresolving() override;
 
 private:
-   long long removed_rows;
-
    std::vector<int> buffer_found_singleton_equality;
    std::vector<ROW_INDEX> buffer_rows_lower;
    std::vector<ROW_INDEX> buffer_rows_upper;

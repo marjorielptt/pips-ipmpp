@@ -61,8 +61,6 @@ public:
    Problem* get_presolved_problem() override;
 
 private:
-   bool apply_presolving(StochPresolverBase* presolver);
-
    bool update_presolve_statistics(int new_fixed_cols, int new_aggr_cols, int new_chg_bounds,
       int new_rows_removed, int new_rows_tightened);
    int num_fixed_cols;

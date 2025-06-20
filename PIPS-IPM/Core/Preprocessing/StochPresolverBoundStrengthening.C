@@ -6,6 +6,7 @@
  */
 
 #include "StochPresolver.h"
+#include "StochPresolverBase.h"
 #include "StochPresolverBoundStrengthening.h"
 #include <limits>
 #include <cmath>
@@ -35,10 +36,11 @@ void StochPresolverBoundStrengthening::resetArrays() {
    std::fill(used_linking_eq_row.begin(), used_linking_eq_row.end(), false);
 }
 
-PresolveStatus StochPresolverBoundStrengthening::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) {
+PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
+
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
@@ -98,6 +100,10 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving(int& num_fixed_
    // later when postsolving and syncing the linking row multipliers use these rows to adjust all var bounds duals
 
    tightenings = PIPS_MPIgetSum(tightenings, MPI_COMM_WORLD);
+   statistics.num_chg_bounds += tightenings;
+   if (tightened)
+      status = PresolveStatus::SUCCESS;
+
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After " << iter << " rounds of bound strengthening and " << tightenings << " times of tightening bounds:" << "\n";
    if (my_rank == 0 && verbosity == 1)
@@ -108,9 +114,7 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving(int& num_fixed_
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
 #endif
 
-
-   //return tightened;
-   return PresolveStatus::OKAY;
+   return status;
 }
 
 void StochPresolverBoundStrengthening::communicateLinkingVarBounds() {

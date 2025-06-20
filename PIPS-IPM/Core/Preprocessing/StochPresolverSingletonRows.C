@@ -6,6 +6,7 @@
  */
 
 //#define PIPS_DEBUG
+#include "StochPresolverBase.h"
 #include "StochPresolverSingletonRows.h"
 #include "DistributedVectorUtilities.h"
 
@@ -13,8 +14,8 @@
 #include <iostream>
 #include <algorithm>
 
-StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
-      presolve_data, origProb), removed_rows(0), buffer_found_singleton_equality(n_linking_vars), buffer_rows_lower(n_linking_vars),
+StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb)
+    : StochPresolverBase(presolve_data, origProb), buffer_found_singleton_equality(n_linking_vars), buffer_rows_lower(n_linking_vars),
       buffer_rows_upper(n_linking_vars), buffer_xlows(n_linking_vars), buffer_xupps(n_linking_vars), buffer_coeffs_lower(n_linking_vars),
       buffer_coeffs_upper(n_linking_vars) {
 }
@@ -22,10 +23,11 @@ StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_
 StochPresolverSingletonRows::~StochPresolverSingletonRows() {
 }
 
-PresolveStatus StochPresolverSingletonRows::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) {
+PresolveStatus StochPresolverSingletonRows::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
    assert(presolve_data.reductionsEmpty());
+
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
@@ -52,7 +54,9 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving(int& num_fixed_cols,
 
    PIPS_MPIgetSumInPlace(removed_rows_local, MPI_COMM_WORLD);
 
-   removed_rows += removed_rows_local;
+   statistics.num_rows_removed += removed_rows_local;
+   if (removed_rows_local != 0)
+      status = PresolveStatus::SUCCESS;
 
    assert(presolve_data.getSingletonRows().empty());
 
@@ -65,7 +69,7 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving(int& num_fixed_cols,
    presolve_data.allreduceLinkingVarBounds();
 
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tRemoved singleton rows during singleton row elimination: " << removed_rows << "\n";
+      std::cout << "\tRemoved singleton rows during singleton row elimination: " << removed_rows_local << "\n";
    else if (my_rank == 0 && verbosity == 1)
       std::cout << "SinRow:\t removed " << removed_rows_local << " rows" << "\n";
 
@@ -80,11 +84,7 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving(int& num_fixed_cols,
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   return PresolveStatus::OKAY;
-   //if (removed_rows_local != 0)
-      //return true;
-   //else
-      //return false;
+   return status;
 }
 
 /** Does one round of singleton row presolving for system A or C

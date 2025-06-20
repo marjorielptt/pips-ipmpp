@@ -16,8 +16,7 @@ public:
 
    ~StochPresolverBoundStrengthening() override = default;
 
-   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) override;
+   PresolveStatus applyPresolving() override;
 
 private:
    /** limit for rounds of bound strengthening per call of presolver */

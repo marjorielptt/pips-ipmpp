@@ -18,11 +18,9 @@ public:
 
    ~StochPresolverSingletonColumns() override = default;
 
-   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) override;
+   PresolveStatus applyPresolving() override;
 
 private:
-   long long removed_cols;
    bool local_singletons;
    const unsigned int n_linking_rows_eq;
    const unsigned int n_linking_rows_ineq;

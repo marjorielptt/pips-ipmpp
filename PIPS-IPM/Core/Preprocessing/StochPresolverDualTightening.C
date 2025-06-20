@@ -1,18 +1,19 @@
+#include "StochPresolverBase.h"
 #include "StochPresolverDualTightening.h"
 
 #include <vector>
 
 StochPresolverDualTightening::StochPresolverDualTightening(PresolveData& presolve_data, const DistributedProblem& orig_prob)
-    : StochPresolverBase(presolve_data, orig_prob), fixed_columns(0), tightened_columns(0) {
+    : StochPresolverBase(presolve_data, orig_prob) {
 }
 
-PresolveStatus StochPresolverDualTightening::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) {
+PresolveStatus StochPresolverDualTightening::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   int n_tightened_total = 0;
-   int n_fixed_total = 0;
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   int n_tightened = 0;
+   int n_fixed = 0;
 
    /* This presolver tightens column bounds. When lifting these bounds in postsolve, we potentially need to make the bound-implying row slack basic.
     * Currently, we are requiring that the associated row is non-linking, or all processes do this lifting at once. So, no row duals can become
@@ -22,24 +23,26 @@ PresolveStatus StochPresolverDualTightening::applyPresolving(int& num_fixed_cols
 
    auto [n_tightened_root, n_fixed_root] = apply_dual_tightening_node(-1);
    if (my_rank == 0) {
-      n_fixed_total += n_fixed_root;
-      n_tightened_total += n_tightened_root;
+      n_fixed += n_fixed_root;
+      n_tightened += n_tightened_root;
    }
 
    for (int i = 0; i < nChildren; ++i) {
       auto [n_tightened_child, n_fixed_child] = apply_dual_tightening_node(i);
-      n_fixed_total += n_fixed_child;
-      n_tightened_total += n_tightened_child;
+      n_fixed += n_fixed_child;
+      n_tightened += n_tightened_child;
    }
 
-   PIPS_MPIgetSumInPlace(n_fixed_total);
-   PIPS_MPIgetSumInPlace(n_tightened_total);
+   PIPS_MPIgetSumInPlace(n_fixed);
+   PIPS_MPIgetSumInPlace(n_tightened);
 
-   fixed_columns += n_fixed_total;
-   tightened_columns += n_tightened_total;
+   statistics.num_fixed_cols += n_fixed;
+   statistics.num_chg_bounds += n_tightened;
+   if (n_fixed || n_tightened)
+      status = PresolveStatus::SUCCESS;
 
    if (my_rank == 0 && verbosity >= 1) {
-      printf("DuTight: fixed %d and tightened %d columns\n", n_fixed_total, n_tightened_total);
+      printf("DuTight: fixed %d and tightened %d columns\n", n_fixed, n_tightened);
    }
 
    presolve_data.allreduceAndApplyLinkingRowActivities();
@@ -50,8 +53,7 @@ PresolveStatus StochPresolverDualTightening::applyPresolving(int& num_fixed_cols
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   return PresolveStatus::OKAY;
-   //return n_fixed_total != 0 || n_tightened_total != 0;
+   return status;
 }
 
 /** Apply dual tightening at a single node.

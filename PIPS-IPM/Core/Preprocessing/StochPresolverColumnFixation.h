@@ -17,15 +17,11 @@ public:
 
    virtual ~StochPresolverColumnFixation();
 
-   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) override;
+   PresolveStatus applyPresolving() override;
 
 private:
    /** limit on the possible impact a column can have on the problem */
    const double limit_fixation_max_fixing_impact;
-
-   int fixed_columns;
-
 };
 
 

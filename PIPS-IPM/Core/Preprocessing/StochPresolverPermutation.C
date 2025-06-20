@@ -1,3 +1,4 @@
+#include "StochPresolverBase.h"
 #include "StochPresolverPermutation.h"
 
 // #define PIPS_DEBUG
@@ -269,8 +270,7 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
    return n_moved;
 }
 
-PresolveStatus StochPresolverPermutation::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) {
+PresolveStatus StochPresolverPermutation::applyPresolving() {
    bool applied = false;
    int n_moved = 0;
 
@@ -332,6 +332,5 @@ PresolveStatus StochPresolverPermutation::applyPresolving(int& num_fixed_cols, i
    presolve_data.allreduceAndApplyNnzChanges();
    assert(presolve_data.reductionsEmpty());
 
-   return PresolveStatus::OKAY;
-   //return applied;
+   return applied ? PresolveStatus::SUCCESS : PresolveStatus::DIDNOTFIND;
 }

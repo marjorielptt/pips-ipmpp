@@ -17,8 +17,7 @@ public:
    ~StochPresolverModelCleanup() override = default;
 
    // remove small matrix entries
-   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) override;
+   PresolveStatus applyPresolving() override;
 
 private:
    /** limit for the size of a matrix entry below which it will be removed from the problem */
@@ -27,10 +26,6 @@ private:
    const double limit_max_matrix_entry_impact;
    /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
    const double limit_matrix_entry_impact_feasdist;
-
-   int removed_entries_total;
-   int fixed_empty_cols_total;
-   int removed_rows_total;
 
    int removeRedundantRows(SystemType system_type);
    int removeRedundantRows(SystemType system_type, int node);

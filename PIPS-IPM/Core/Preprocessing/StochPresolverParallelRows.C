@@ -22,10 +22,11 @@ StochPresolverParallelRows::~StochPresolverParallelRows() {
 
 /// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be local up to that singleton column
 /// linking variables not in A0/C0 cannot be completely in the linking vars block etc.
-PresolveStatus StochPresolverParallelRows::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) {
+PresolveStatus StochPresolverParallelRows::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
+
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
 
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;
@@ -158,11 +159,14 @@ PresolveStatus StochPresolverParallelRows::applyPresolving(int& num_fixed_cols, 
 
    PIPS_MPIgetSumInPlace(n_removed_run, MPI_COMM_WORLD);
 
-   n_rows_removed += n_removed_run;
+   statistics.num_rows_removed += n_removed_run;
+   if (n_removed_run != 0)
+      status = PresolveStatus::SUCCESS;
+
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tRemoved rows during parallel row detection: " << n_rows_removed << "\n";
+      std::cout << "\tRemoved rows during parallel row detection: " << n_removed_run << "\n";
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "ParRow:\t removed " << n_rows_removed << " rows\n";
+      std::cout << "ParRow:\t removed " << n_removed_run << " rows\n";
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
@@ -175,11 +179,7 @@ PresolveStatus StochPresolverParallelRows::applyPresolving(int& num_fixed_cols, 
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   return PresolveStatus::OKAY;
-   //if (n_removed_run != 0)
-      //return true;
-   //else
-      //return false;
+   return status;
 }
 
 /** If it is no dummy child, sets normalized pointers:

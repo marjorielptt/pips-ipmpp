@@ -35,13 +35,10 @@ public:
    ~StochPresolverDualTightening() override = default;
 
    /** apply dual tightening */
-   PresolveStatus applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) override;
+   PresolveStatus applyPresolving() override;
 
 private:
    const double tol_tiny_dual_bound_change = 1e-8;
-   int fixed_columns{};
-   int tightened_columns{};
 
    /** Apply dual tightening at a single node.
     * Dual tightening of linking columns needs communication among the processes. Dual tightening of local columns happens independently. */

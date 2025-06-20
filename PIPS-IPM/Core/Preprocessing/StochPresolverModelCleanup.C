@@ -5,23 +5,26 @@
  *      Author: bzfrehfe
  */
 
+#include "StochPresolverBase.h"
 #include "StochPresolverModelCleanup.h"
 
 #include "PIPSIPMppOptions.h"
+#include "StochPresolverParallelColumns.h"
 #include <cmath>
 #include <vector>
 
-StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(presolve_data,
-      origProb), limit_min_mat_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY")),
+StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb)
+    : StochPresolverBase(presolve_data, origProb),
+      limit_min_mat_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY")),
       limit_max_matrix_entry_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT")),
-      limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")),
-      removed_entries_total(0), fixed_empty_cols_total(0), removed_rows_total(0) {
+      limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")) {
 }
 
-PresolveStatus StochPresolverModelCleanup::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) {
+PresolveStatus StochPresolverModelCleanup::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
+
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
@@ -58,18 +61,22 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving(int& num_fixed_cols, 
    if (distributed)
       PIPS_MPIsumArrayInPlace(counts, MPI_COMM_WORLD);
 
-   fixed_empty_cols_total += n_fixed_empty_columns;
-   removed_entries_total += n_removed_entries;
-   removed_rows_total += n_removed_rows;
+   statistics.num_fixed_cols += n_fixed_empty_columns;
+   statistics.num_coeffs_removed += n_removed_entries;
+   statistics.num_rows_removed += n_removed_rows;
+
+   if (n_removed_entries != 0 || n_removed_rows != 0 || n_fixed_empty_columns != 0) {
+      status = PresolveStatus::SUCCESS;
+   }
 
    if (my_rank == 0 && verbosity > 1) {
-      std::cout << "\tRemoved redundant rows in model cleanup: " << removed_rows_total << "\n";
-      std::cout << "\tRemoved tiny entries in model cleanup: " << removed_entries_total << "\n";
-      std::cout << "\tFixed empty columns in model cleanup: " << fixed_empty_cols_total << "\n";
+      std::cout << "\tRemoved redundant rows in model cleanup: " << n_removed_rows << "\n";
+      std::cout << "\tRemoved tiny entries in model cleanup: " << n_removed_entries << "\n";
+      std::cout << "\tFixed empty columns in model cleanup: " << n_fixed_empty_columns << "\n";
       std::cout << "--- After model cleanup:" << "\n";
    }
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Clean:\t removed " << removed_rows_total << " rows, " << fixed_empty_cols_total << " cols, " << removed_entries_total << " entries\n";
+      std::cout << "Clean:\t removed " << n_removed_rows << " rows, " << n_fixed_empty_columns << " cols, " << n_removed_entries << " entries\n";
 
 #ifndef NDEBUG
    countRowsCols();
@@ -80,11 +87,7 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving(int& num_fixed_cols, 
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   return PresolveStatus::OKAY;
-   //if (n_removed_entries != 0 || n_removed_rows != 0 || n_fixed_empty_columns != 0)
-      //return true;
-   //else
-      //return false;
+   return status;
 }
 
 /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity

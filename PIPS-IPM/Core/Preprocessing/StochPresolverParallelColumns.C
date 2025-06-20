@@ -22,6 +22,7 @@
 #include <memory>
 
 #include "PresolveData.h"
+#include "StochPresolverBase.h"
 #include "StochPresolverParallelColumns.h"
 #include "PIPSIPMppOptions.h"
 #include "DistributedVectorUtilities.h"
@@ -39,10 +40,11 @@ StochPresolverParallelColumns::~StochPresolverParallelColumns() {
  * matrices in this presolve routine, as we are not detecting parallel columns in the linking variables.
  * TODO: extend the presolve to consider the linking variables
  */
-PresolveStatus StochPresolverParallelColumns::applyPresolving(int& num_fixed_cols, int& num_aggr_cols, int& num_chg_bounds,
-      int& num_rows_removed, int& num_rows_tightened) {
+PresolveStatus StochPresolverParallelColumns::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
+
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
 
    /* TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map. */
    col_hashtable col_support_hashtable;
@@ -120,11 +122,14 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving(int& num_fixed_col
 
    PIPS_MPIgetSumInPlace(n_removed_run, MPI_COMM_WORLD);
 
-   n_cols_removed += n_removed_run;
+   statistics.num_fixed_cols += n_removed_run;
+   if (n_removed_run)
+      status = PresolveStatus::SUCCESS;
+
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tRemoved columns during parallel columns detection: " << n_cols_removed << "\n";
+      std::cout << "\tRemoved columns during parallel columns detection: " << n_removed_run << "\n";
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "ParCol:\t removed " << n_cols_removed << " columns\n";
+      std::cout << "ParCol:\t removed " << n_removed_run << " columns\n";
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
@@ -137,11 +142,7 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving(int& num_fixed_col
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   return PresolveStatus::OKAY;
-   //if (n_removed_run != 0)
-      //return true;
-   //else
-      //return false;
+   return status;
 }
 
 /** If it is no dummy child, sets pointers to the matrices:
