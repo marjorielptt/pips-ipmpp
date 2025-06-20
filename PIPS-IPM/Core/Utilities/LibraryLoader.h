@@ -4,11 +4,14 @@
 #define __LIBRARYLOADER_HPP__
 
 #ifdef _WIN32
-# define PIPS_SHAREDLIBEXT "dll"
+# define PIPS_SHAREDLIBPRE ""
+# define PIPS_SHAREDLIBEXT ".dll"
 #elif defined(__APPLE__)
-# define PIPS_SHAREDLIBEXT "dylib"
+# define PIPS_SHAREDLIBPRE "lib"
+# define PIPS_SHAREDLIBEXT ".dylib"
 #else
-# define PIPS_SHAREDLIBEXT "so"
+# define PIPS_SHAREDLIBPRE "lib"
+# define PIPS_SHAREDLIBEXT ".so"
 #endif
 
 #include <string>

@@ -62,7 +62,7 @@ void Ma57Solver::init() {
     // try to load HSL functions from a shared library at runtime
     assert(hslloader == NULL);
 
-    hslloader.reset(new LibraryLoader("libcoinhsl.so"));
+    hslloader.reset(new LibraryLoader(PIPS_SHAREDLIBPRE "coinhsl" PIPS_SHAREDLIBEXT));
 
     ma57ad = (PIPS_DECL_MA57AD(*))hslloader->loadSymbol("ma57ad");
     ma57bd = (PIPS_DECL_MA57BD(*))hslloader->loadSymbol("ma57bd");
