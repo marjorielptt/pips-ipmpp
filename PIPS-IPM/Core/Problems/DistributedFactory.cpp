@@ -23,11 +23,7 @@
 #include "IpoptRegularization.hpp"
 #include "FriedlanderOrbanRegularization.hpp"
 
-#ifdef WITH_MA57
-
 #include "Ma57Solver.h"
-
-#endif
 
 #ifdef WITH_MA27
 
@@ -93,9 +89,7 @@ std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const A
          return std::make_unique<PardisoMKLSolver>(kkt);
 #endif
       } else if (leaf_solver == SolverType::SOLVER_MA57) {
-#ifdef WITH_MA57
          return std::make_unique<Ma57Solver>(kkt);
-#endif
       } else if (leaf_solver == SolverType::SOLVER_MA27) {
 #ifdef WITH_MA27
          return std::make_unique<Ma27Solver>(kkt);

@@ -56,18 +56,12 @@ if (HAVE_MA27)
    set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA27)
 
+target_sources(pips-ipmpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Ma57Solver/Ma57Solver.C ${CMAKE_CURRENT_SOURCE_DIR}/Ma57Solver/Ma57SolverRoot.C)
+target_include_directories(pips-ipmpp PRIVATE Ma57Solver)
 if (HAVE_MA57)
-    add_library(ma57_solver STATIC Ma57Solver/Ma57Solver.C Ma57Solver/Ma57SolverRoot.C)
-    target_link_libraries(ma57_solver
-            PRIVATE ${MA57_LIBRARY}
-            PRIVATE ${METIS_4_LIBRARY}
-            PRIVATE ${GFORTRAN_LIBRARY}
-            )
-
-    target_include_directories(pips-ipmpp PRIVATE Ma57Solver)
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MA57)
 
-    list(APPEND lin_solvers_list "ma57_solver")
+    list(APPEND lin_solvers_list ${MA57_LIBRARY} ${METIS_4_LIBRARY} ${GFORTRAN_LIBRARY})
     set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA57)
 

@@ -70,6 +70,13 @@ void Ma57Solver::init() {
     ma57id = (PIPS_DECL_MA57ID(*))hslloader->loadSymbol("ma57id");
 #endif
 
+   assert(ma57ad != NULL);
+   assert(ma57bd != NULL);
+   assert(ma57cd != NULL);
+   assert(ma57dd != NULL);
+   assert(ma57ed != NULL);
+   assert(ma57id != NULL);
+
    ma57id(cntl.data(), icntl.data());
 
    if (msglev <= 2)
