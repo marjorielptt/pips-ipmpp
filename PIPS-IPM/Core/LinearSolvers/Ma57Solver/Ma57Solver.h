@@ -9,8 +9,10 @@
 #include "../../LinearAlgebra/Dense/DenseVector.hpp"
 #include "../../LinearAlgebra/Sparse/SparseSymmetricMatrix.h"
 #include "../../LinearAlgebra/Dense/DenseMatrix.h"
+#include "../../Utilities/LibraryLoader.h"
 
 #include <vector>
+#include <memory>
 
 typedef int ma57int;
 
@@ -240,7 +242,7 @@ protected:
 //   int* new_iworkn(int dim);
 //   double* new_dworkn(int dim);
 
-   //std::smart_ptr<LibraryLoader> hslloader;
+   std::unique_ptr<LibraryLoader> hslloader;
 
    // symbolic factorization
    PIPS_DECL_MA57AD(*ma57ad){};
