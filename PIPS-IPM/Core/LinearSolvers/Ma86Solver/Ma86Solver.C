@@ -11,7 +11,7 @@ using namespace std;
 #include "SparseStorage.h"
 #include "SparseSymmetricMatrix.h"
 #include "DenseMatrix.h"
-#include "stdio.h"
+#include <cstdio>
 
 #ifdef HAVE_GETRUSAGE
 #include <sys/time.h>
@@ -19,40 +19,21 @@ using namespace std;
 #include <unistd.h>
 #endif
 
+#ifdef WITH_MA86
+PIPS_DECL_MA86_DEFAULT_CONTROL(ma86_default_control_d);
+PIPS_DECL_MA86_ANALYSE(ma86_analyse_d);
+PIPS_DECL_MA86_FACTOR(ma86_factor_d);
+PIPS_DECL_MA86_FACTOR_SOLVE(ma86_factor_solve_d);
+PIPS_DECL_MA86_SOLVE(ma86_solve_d);
+PIPS_DECL_MA86_FINALISE(ma86_finalise_d);
+
+PIPS_DECL_MC68_DEFAULT_CONTROL(mc68_default_control);
+PIPS_DECL_MC68_ORDER(mc68_order);
+#endif
+
 extern int print_level;
 
-
-/* Initialise control with default values */
-extern "C" void ma86_default_control_d(struct ma86_control_d* control);
-
-extern "C" void ma86_analyse_d(const int n, const int ptr[], const int row[], int order[], void** keep, const struct ma86_control_d* control,
-      struct ma86_info_d* info);
-
-extern "C" void ma86_factor_d(const int n, const int ptr[], const int row[], const ma86pkgtype_d_ val[], const int order[], void** keep,
-      const struct ma86_control_d* control, struct ma86_info_d* info, const ma86realtype_d_ scale[]);
-
-/* To factorize the matrix AND solve AX = B */
-extern "C" void ma86_factor_solve_d(const int n, const int ptr[], const int row[], const ma86pkgtype_d_ val[], const int order[], void** keep,
-      const struct ma86_control_d* control, struct ma86_info_d* info, const int nrhs, const int ldx, ma86pkgtype_d_ x[],
-      const ma86realtype_d_ scale[]);
-
-/* To solve AX = B using the computed factors */
-extern "C" void
-ma86_solve_d(const int job, const int nrhs, const int ldx, ma86pkgtype_d_* x, const int order[], void** keep, const struct ma86_control_d* control,
-      struct ma86_info_d* info, const ma86realtype_d_ scale[]);
-/* To clean up memory in keep */
-extern "C" void ma86_finalise_d(void** keep, const struct ma86_control_d* control);
-
-////////////////////////////////////////////////////////////////////
-/* Set default values for control struct */
-extern "C" void mc68_default_control(struct mc68_control* control);
-/* Perform ordering */
-extern "C" void
-mc68_order(const int ord, const int n, const int ptr[], const int row[], int perm[], const struct mc68_control* control, struct mc68_info* info);
-
-////////////////////////////////////////////////////////////////////
-
-Ma86Solver::Ma86Solver(SparseSymMatrix* sgm) {
+Ma86Solver::Ma86Solver(SparseSymMatrix* sgm, std::shared_ptr<LibraryLoader>& hslloader) {
 
    Msys = sgm;
    // Construct a copy matrix to work on.
@@ -73,6 +54,42 @@ Ma86Solver::Ma86Solver(SparseSymMatrix* sgm) {
 
    first = true;
    second = true;
+
+#if WITH_MA86
+   // use HSL functions that should be available in linked HSL library
+   ma86_default_control_d = &::ma86_default_control_d;
+   ma86_analyse_d = &::ma86_analyse_d;
+   ma86_factor_d = &::ma86_factor_d;
+   ma86_factor_solve_d = &::ma86_factor_solve_d;
+   ma86_solve_d = &::ma86_solve_d;
+   ma86_finalise_d = &::ma86_finalise_d;
+   mc68_default_control_d = &::mc68_default_control_d;
+   mc68_order_d = &::mc68_order_d;
+#else
+   // try to load HSL functions from a shared library at runtime
+   assert(hslloader != NULL);
+
+   ma86_default_control_d = (PIPS_DECL_MA86_DEFAULT_CONTROL(*))hslloader->loadSymbol("ma86_default_control_d");
+   ma86_analyse_d = (PIPS_DECL_MA86_ANALYSE(*))hslloader->loadSymbol("ma86_analyse_d");
+   ma86_factor_d = (PIPS_DECL_MA86_FACTOR(*))hslloader->loadSymbol("ma86_factor_d");
+   ma86_factor_solve_d = (PIPS_DECL_MA86_FACTOR_SOLVE(*))hslloader->loadSymbol("ma86_factor_solve_d");
+   ma86_solve_d = (PIPS_DECL_MA86_SOLVE(*))hslloader->loadSymbol("ma86_solve_d");
+   ma86_finalise_d = (PIPS_DECL_MA86_FINALISE(*))hslloader->loadSymbol("ma86_finalise_d");
+
+   mc68_default_control = (PIPS_DECL_MC68_DEFAULT_CONTROL(*))hslloader->loadSymbol("mc68_default_control");
+   mc68_order = (PIPS_DECL_MC68_ORDER(*))hslloader->loadSymbol("mc68_order");
+#endif
+
+   assert(ma86_default_control_d != NULL);
+   assert(ma86_analyse_d != NULL);
+   assert(ma86_factor_d != NULL);
+   assert(ma86_factor_solve_d != NULL);
+   assert(ma86_solve_d != NULL);
+   assert(ma86_finalise_d != NULL);
+
+   assert(mc68_default_control != NULL);
+   assert(mc68_order != NULL);
+
    ma86_default_control_d(&control);
    mc68_default_control(&control68);
 
