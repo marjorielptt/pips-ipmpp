@@ -53,6 +53,9 @@ std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver) {
 }
 
 namespace pipsipmpp_options {
+   // MA27 and MA57 are always available as solver option, because their interfaces are always included
+   // but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
+   // (unless also Pardiso and Mumps are not available), so they are moved to the end in this case
    const std::vector<SolverType> solvers_available{
 #ifdef WITH_MA57
          SolverType::SOLVER_MA57,
