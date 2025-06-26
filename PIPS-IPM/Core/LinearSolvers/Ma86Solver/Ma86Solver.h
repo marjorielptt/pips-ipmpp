@@ -10,12 +10,7 @@
 #include "Vector.hpp"
 #include "SparseStorage.h"
 #include "DenseVector.hpp"
-
-
-#ifndef FNAME
-#define FNAME(f) f ## _
-#endif
-
+#include "../../Utilities/LibraryLoader.h"
 
 typedef double ma86pkgtype_d_;
 typedef double ma86realtype_d_;
@@ -110,10 +105,82 @@ struct mc68_info {
    int duplicate;       /* holds number of duplicate entries */
    int n_compressions;  /* holds number of compressions in order */
    int n_zero_eigs;     /* holds the number of zero eigs from ma47 */
-   int l_workspace;     /* holds length of workspace iw used in order */
+   long l_workspace;    /* holds length of workspace iw used in order */
    int zb01_info;       /* holds flag from zb01_expand1 call */
    int n_dense_rows;    /* holds number of dense rows from amdd */
 };
+
+#define PIPS_DECL_MA86_DEFAULT_CONTROL(x) void (x)( \
+   struct ma86_control* control \
+)
+
+#define PIPS_DECL_MA86_ANALYSE(x) void (x)( \
+   const int                  n,       \
+   const int                  ptr[],   \
+   const int                  row[],   \
+   int                        order[], \
+   void**                     keep,    \
+   const struct ma86_control* control, \
+   struct ma86_info*          info     \
+)
+
+#define PIPS_DECL_MA86_FACTOR(x) void (x)( \
+   const int                  n,       \
+   const int                  ptr[],   \
+   const int                  row[],   \
+   const double               val[],   \
+   const int                  order[], \
+   void**                     keep,    \
+   const struct ma86_control* control, \
+   struct ma86_info*          info,    \
+   const double               scale[]  \
+)
+
+#define PIPS_DECL_MA86_FACTOR_SOLVE(x) void (x)( \
+   const int                  n,        \
+   const int                  ptr[],    \
+   const int                  row[],    \
+   const double               val[],    \
+   const int                  order[],  \
+   void**                     keep,     \
+   const struct ma86_control* control,  \
+   struct ma86_info*          info,     \
+   const int                  nrhs,     \
+   const int                  ldx,      \
+   double                     xx[],     \
+   const double               scale[]   \
+)
+
+#define PIPS_DECL_MA86_SOLVE(x) void (x)( \
+   const int                  job,    \
+   const int                  nrhs,   \
+   const int                  ldx,    \
+   double*                    xx,     \
+   const int                  order[],\
+   void**                     keep,   \
+   const struct ma86_control* control,\
+   struct ma86_info*          info,   \
+   const double               scale[] \
+)
+
+#define PIPS_DECL_MA86_FINALISE(x) void (x)( \
+   void**                     keep,   \
+   const struct ma86_control* control \
+)
+
+#define PIPS_DECL_MC68_DEFAULT_CONTROL(x) void (x)( \
+   struct mc68_control* control \
+)
+
+#define PIPS_DECL_MC68_ORDER(x) void (x)( \
+   const int                    ord,    \
+   const int                    n,      \
+   const int                    ptr[],  \
+   const int                    row[],  \
+   int                          perm[], \
+   const struct mc68_control*   control,\
+   struct mc68_info*            info    \
+)
 
 //////////////////////////////////////////////////////////////////////////
 
@@ -127,7 +194,7 @@ private:
 
 public:
 
-   Ma86Solver(SparseSymMatrix* sgm);
+   Ma86Solver(SparseSymMatrix* sgm, std::shared_ptr<LibraryLoader>& hslloader);
 
    virtual void firstCall();
    virtual void diagonalChanged(int idiag, int extent);
@@ -174,7 +241,21 @@ private:
    int* ptr;
    int* row;
 
+   /* Initialise control with default values */
+   PIPS_DECL_MA86_DEFAULT_CONTROL(*ma86_default_control_d){};
+   PIPS_DECL_MA86_ANALYSE(*ma86_analyse_d){};
+   PIPS_DECL_MA86_FACTOR(*ma86_factor_d){};
+   /* To factorize the matrix AND solve AX = B */
+   PIPS_DECL_MA86_FACTOR_SOLVE(*ma86_factor_solve_d){};
+   /* To solve AX = B using the computed factors */
+   PIPS_DECL_MA86_SOLVE(*ma86_solve_d){};
+   /* To clean up memory in keep */
+   PIPS_DECL_MA86_FINALISE(*ma86_finalise_d){};
 
+   /* Set default values for control struct */
+   PIPS_DECL_MC68_DEFAULT_CONTROL(*mc68_default_control){};
+   /* Perform ordering */
+   PIPS_DECL_MC68_ORDER(*mc68_order){};
 };
 
 #endif

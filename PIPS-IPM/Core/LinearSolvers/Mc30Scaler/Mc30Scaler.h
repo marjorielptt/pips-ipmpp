@@ -9,21 +9,28 @@
 #define PIPSIPM_CORE_LINEARSOLVERS_MC30SCALER_H
 
 #include "../DoubleLinearSolver.h"
+#include "../../Utilities/LibraryLoader.h"
 #include <vector>
 
-#ifndef FNAME
-#define FNAME(f) f ## _
-#endif
-
-extern "C" {
-void FNAME(mc30ad)(int* n, int* ne, const double a[], const int irn[], const int icn[], double s[], double w[], int* lp, int* ifail);
-}
+#define PIPS_DECL_MC30AD(x) void (x)( \
+   int*          n, \
+   int*          ne, \
+   const double* a, \
+   const int*    irn, \
+   const int*    icn, \
+   double*       s, \
+   double*       w, \
+   int*          lp, \
+   int*          ifail \
+)
 
 class Mc30Scaler : public SymmetricLinearScaler {
 public:
-   Mc30Scaler() = default;
+   Mc30Scaler();
 
    ~Mc30Scaler() override = default;
+
+   void loadHSLFunction(std::shared_ptr<LibraryLoader>& hslloader);
 
    [[nodiscard]] const double* getScaling() const override { return scaling_factors.data(); }
 
@@ -49,6 +56,8 @@ private:
 
    int scaling_output_control{1};
    int scaling_error{0};
+
+   PIPS_DECL_MC30AD(*mc30ad){};
 };
 
 #endif /* PIPSIPM_CORE_LINEARSOLVERS_MC30SCALER_H */

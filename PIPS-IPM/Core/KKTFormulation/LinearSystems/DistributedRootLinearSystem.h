@@ -8,6 +8,7 @@
 #include "DistributedLinearSystem.h"
 #include "DistributedMatrix.h"
 #include "SCsparsifier.h"
+#include "../../Utilities/LibraryLoader.h"
 
 class SCsparsifier;
 
