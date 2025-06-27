@@ -44,8 +44,9 @@ TerminationStatus PIPSIPMppInterface::run() {
    /* running presolve to create the problem and initialise solving data */
    TerminationStatus presolve_result = presolve();
 
-   if (presolve_result == TerminationStatus::INFEASIBLE) {
-      std::cout << "Instance found to be infeasible in presolve.\n";
+   if (presolve_result != TerminationStatus::SUCCESSFUL_TERMINATION) {
+      if (my_rank == 0)
+         std::cout << "Instance found to be infeasible or unbounded in presolve.\n";
       result = presolve_result;
       return result;
    }
@@ -242,7 +243,7 @@ int PIPSIPMppInterface::n_iterations() const {
 }
 
 double PIPSIPMppInterface::getObjective() {
-   if (result == TerminationStatus::INFEASIBLE) {
+   if (result != TerminationStatus::SUCCESSFUL_TERMINATION) {
       return std::numeric_limits<double>::infinity();
    }
 
