@@ -35,7 +35,8 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
       print_problem(pipsipmpp_options::get_bool_parameter("PRESOLVE_PRINT_PROBLEM")),
       transform_inequalities_to_equalities{pipsipmpp_options::get_bool_parameter("PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES")},
       verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")), tree(tree_), original_problem(dynamic_cast<const DistributedProblem&>(prob)),
-      presolve_data(dynamic_cast<const DistributedProblem&>(original_problem), dynamic_cast<StochPostsolver*>(postsolver)) {
+      presolve_data(dynamic_cast<const DistributedProblem&>(original_problem), dynamic_cast<StochPostsolver*>(postsolver)),
+      status(PresolveStatus::DIDNOTRUN) {
    const auto& sorigprob = dynamic_cast<const DistributedProblem&>(original_problem);
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_SINGLETON_ROWS"))
@@ -74,7 +75,8 @@ TerminationStatus StochPresolver::presolve() {
    if (print_problem)
       original_problem.write_to_streamDense(std::cout);
 
-   PresolveStatus status = run_presolve_loop();
+   /* running the presolve loop. The status of the presolve is set during the execution of the loop */
+   run_presolve_loop();
 
    if (status == PresolveStatus::INFEASIBLE) {
       if (my_rank == 0) {
@@ -83,6 +85,14 @@ TerminationStatus StochPresolver::presolve() {
       }
 
       return TerminationStatus::INFEASIBLE;
+   }
+   else if (status == PresolveStatus::UNBOUNDED) {
+      if (my_rank == 0) {
+         std::cout << "presolve detected unboundedness\n";
+         std::cout << "finished distributed presolving\n";
+      }
+
+      return TerminationStatus::UNBOUNDED;
    }
 
 
@@ -149,8 +159,8 @@ void StochPresolver::resetFreeVariables() {
    presolve_data.resetOriginallyFreeVarsBounds(sorigprob);
 }
 
-PresolveStatus StochPresolver::run_presolve_loop() {
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
+void StochPresolver::run_presolve_loop() {
+   status = PresolveStatus::DIDNOTFIND;
    PresolveStatus loc_status;
 
    /* initialize model clean up (necessary presolver) */
@@ -168,20 +178,19 @@ PresolveStatus StochPresolver::run_presolve_loop() {
          bool success = false;
          for (auto & presolver : presolvers) {
             loc_status = presolver->applyPresolving();
+            update_presolve_status(loc_status);
+
             success = success || (loc_status == PresolveStatus::SUCCESS);
 
-            /* in the presolve loop, we either want to know whether there was a success or that no reductions were
-             * found. */
-            if (loc_status == PresolveStatus::SUCCESS)
-               status = PresolveStatus::SUCCESS;
+            if (status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED)
+               break;
          }
 
          loc_status = presolverCleanup.applyPresolving();
-         if (loc_status == PresolveStatus::INFEASIBLE)
-         {
-            status = PresolveStatus::INFEASIBLE;
+         update_presolve_status(loc_status);
+
+         if (status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED)
             break;
-         }
       }
    }
 
@@ -191,6 +200,10 @@ PresolveStatus StochPresolver::run_presolve_loop() {
    if (my_rank == 0)
       std::cout << "Objective offset: " << presolve_data.getObjOffset() << "\n";
    assert(presolve_data.getPresProb().isRootNodeInSync());
+}
 
-   return status;
+/* updates the presolve status based on the local status from a presolve rule */
+void StochPresolver::update_presolve_status(PresolveStatus loc_status) {
+   if (loc_status == PresolveStatus::SUCCESS || loc_status == PresolveStatus::INFEASIBLE || loc_status == PresolveStatus::UNBOUNDED)
+      status = loc_status;
 }

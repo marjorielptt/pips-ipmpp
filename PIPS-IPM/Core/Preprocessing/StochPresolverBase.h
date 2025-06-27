@@ -16,7 +16,7 @@
 #include "StochPostsolver.h"
 #include <vector>
 
-enum class PresolveStatus { SUCCESS = 0, DIDNOTFIND, INFEASIBLE, UNKNOWN, DIDNOTRUN };
+enum class PresolveStatus { SUCCESS = 0, DIDNOTFIND, INFEASIBLE, UNBOUNDED, UNKNOWN, DIDNOTRUN };
 
 class StochPresolverBase {
 public:
