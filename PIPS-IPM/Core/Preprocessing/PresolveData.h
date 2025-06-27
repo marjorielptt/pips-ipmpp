@@ -9,6 +9,7 @@
 #define PIPS_IPM_CORE_QPPREPROCESS_PRESOLVEDATA_H_
 
 #include "BoundChangeType.h"
+#include "DistributedMatrixIndex.hpp"
 #include "DistributedProblem.hpp"
 #include "StochPostsolver.h"
 #include "SparseStorageDynamic.h"
@@ -251,11 +252,6 @@ public:
    void endBoundTightening();
 
    void startParallelRowPresolve();
-   void
-   substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double translation,
-         double parallelity);
-   void tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double xlow_new, double xupp_new,
-         double scalar, double translation, double parallel_factor);
 
    void removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row);
    void removeRedundantRow(const ROW_INDEX& row);
@@ -336,6 +332,29 @@ public:
     */
    void remove_row(const ROW_INDEX& row);
 
+   /** changes the objective coefficient for the given column by the supplied amount. If the column is not a linking
+    * variable, or is marked as being at the root, then the objective change will be immediately applied. If the column is
+    * linking, then the objective change will be added to the change buffer and then updated at the next allreduce.
+    */
+   void change_objective_coefficient(const COL_INDEX& col, double change_value, bool col_at_root);
+
+   /** changes the objective offset by the supplied amount. If the objective offset change comes from a linking variable,
+    * then the buffer_change flag should be set. In this case, the change is buffered, and then applied at the next
+    * allreduce call.
+    */
+   void change_objective_offset(double change_value, bool buffer_change);
+
+   /** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
+    * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
+    * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
+   void mark_linking_var_bounds_outdated();
+
+   /** Mark the objective vector as outdated. Setting this will make a subsequent call to allreduceAndApplyObjVecChanges
+    * communicate the changes to the objective vector
+    */
+   void mark_objective_vector_outdated();
+
+   void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
 private:
    /** Block method for fix_column(). */
    void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
@@ -352,7 +371,6 @@ private:
    }
 
    void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
-   void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
    void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
 
    void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
@@ -387,11 +405,6 @@ private:
     */
    bool updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
          DenseVector<double>& actmin, DenseVector<double>& actmax, DenseVector<int>& actmin_unbounded, DenseVector<int>& actmax_unbounded);
-
-   /** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
-    * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
-    * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
-   void mark_linking_var_bounds_outdated();
 
    /** Computes all partial row activities and unbounded counters. If linking_only, only recomputes linking rows. Sets activity/unbounded changes
     * arrays to zero. After calling this, all linking row activities/unbounded counters in sync. */
@@ -432,7 +445,6 @@ public:
    /** Return the SparseMatrix defined by the intersection of row and col. */
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
 
-private:
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
 
@@ -443,6 +455,7 @@ private:
 
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
 
+private:
    /** Return whether a bound change is infeasible. */
    void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
 

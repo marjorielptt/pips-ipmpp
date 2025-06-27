@@ -1431,164 +1431,8 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
    }
 }
 
-/* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
-void PresolveData::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor) {
-   // TODO track row and col..
-
-   assert(!row1.is_empty());
-   assert(!row2.is_empty());
-   assert(!row1.is_linking_row());
-   assert(!row2.is_linking_row());
-   assert(row1.is_equality());
-   assert(!was_removed(row1));
-   assert(!was_removed(row2));
-
-   assert_if_then(row2.is_inequality(), !col1.is_empty() && col2.is_empty() && scalar == INF_POS && translation == INF_POS);
-   assert_if_then(row2.is_equality(), !col2.is_empty());
-   assert(row1.node() == row2.node());
-   assert_if_then(!col1.is_empty(), !was_removed(col1));
-   assert_if_then(!col2.is_empty(), !was_removed(col2));
-
-   if (lb_new == INF_NEG && ub_new == INF_POS)
-      return;
-
-   const double lb1 = !col1.is_empty() ? presol_get_column_lb(col1) : INF_NEG;
-   const double ub1 = !col1.is_empty() ? presol_get_column_ub(col1) : INF_POS;
-
-   if(lb_new < lb1 && ub1 < ub_new)
-      return;
-
-   if (postsolver) {
-      const double lb2 = !col2.is_empty() ? presol_get_column_lb(col2) : INF_NEG;
-      const double ub2 = !col2.is_empty() ? presol_get_column_ub(col2) : INF_POS;
-
-      /* one of the bounds has to be a tightening one */
-      assert(PIPSisLE(lb1, lb_new) || PIPSisLE(ub_new, ub1));
-
-      const double coef1 = !col1.is_empty() ? getRowCoeff(row1, col1) : 0.0;
-      const double coef2 = !col2.is_empty() ? getRowCoeff(row2, col2) : 0.0;
-
-      assert_if_then(!col2.is_empty(), !PIPSisZero(coef2));
-
-      const double rhs1 = row2.is_inequality() ? presol_get_row_rhs(row1) : 0.0;
-
-      const double lhs2 = row2.is_inequality() ? presol_get_ineq_lhs(row2) : 0.0;
-      const double rhs2 = row2.is_inequality() ? presol_get_ineq_rhs(row2) : 0.0;
-
-      assert_if_then(!presol_has_row_lhs(row2), lhs2 == INF_NEG);
-      assert_if_then(!presol_has_row_rhs(row2), rhs2 == INF_POS);
-
-      postsolver->notifyNearlyParallelRowBoundsTightened(row1, row2, col1, col2, lb1, ub1, lb2, ub2, coef1, coef2,
-            scalar, translation, parallel_factor, rhs1, lhs2, rhs2);
-   }
-
-   /* adjust bounds and remove inequality row */
-   bool is_infeasible = false;
-   bool _;
-   if (lb_new > lb1) {
-      bool is_infeasible_lb;
-      /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
-      update_bound(col1, lb_new, BoundChangeType::LOWER, false, _, is_infeasible_lb);
-      if (col1.is_linking_col() && row1.node() != -1)
-         mark_linking_var_bounds_outdated();
-      is_infeasible = is_infeasible || is_infeasible_lb;
-   }
-
-   if (ub_new < ub1) {
-      bool is_infeasible_ub;
-      /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
-      update_bound(col1, ub_new, BoundChangeType::UPPER, false, _, is_infeasible_ub);
-
-      if (col1.is_linking_col() && row1.node() != -1)
-         mark_linking_var_bounds_outdated();
-
-      is_infeasible = is_infeasible || is_infeasible_ub;
-   }
-
-   if (is_infeasible) {
-      PIPS_MPIabortInfeasible("Detected infeasible bound!", "PresolveData.C", "tightenBoundsNearlyParallelRows");
-   }
-}
-
 void PresolveData::startParallelRowPresolve() {
    postsolver->putLinkingVarsSyncEvent();
-}
-
-/* a singleton variable is substituted out of the problem and then it's original row can be removed from the problem */
-void PresolveData::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double scalar,
-      double translation, double parallelity) {
-   assert(!row1.is_empty() && !row2.is_empty());
-   assert_if_then(col1.is_empty(), row1.is_equality());
-   assert(!col2.is_empty());
-   assert(row1.node() == row2.node());
-   assert_if_then(row1.is_inequality(), PIPSisZero(translation));
-
-   // TODO: track row
-   const double obj_col1 = !col1.is_empty() ? presol_get_column_objective(col1) : INF_POS;
-   const double obj_col2 = presol_get_column_objective(col2);
-
-   if (postsolver) {
-      const auto [lb_col2, ub_col2] = get_bounds(col2);
-
-      const double coeff_col1 = !col1.is_empty() ? getRowCoeff(row1, col1) : 0.0;
-      const double coeff_col2 = getRowCoeff(row2, col2);
-
-      postsolver->notifyNearlyParallelRowSubstitution(row1, row2, col1, col2, scalar, translation, obj_col1, obj_col2, lb_col2, ub_col2,
-            coeff_col1, coeff_col2, parallelity);
-   }
-
-   /* adapt the objective vector and the row2 */
-   const double val_offset = translation * obj_col2;
-   const double change_obj_var1 = scalar * obj_col2;
-
-   bool col1_at_root = col1.is_empty() ? false : (col1.is_linking_col() && row1.node() == -1);
-   bool col2_at_root = (col2.is_linking_col() && row1.node() == -1);
-
-   const double coeff_col2 = getRowCoeff(row2, col2);
-
-   /* add col1 with coefficient scalar * coeff_col2 to row */
-   if (!col1.is_empty()) {
-      const double coeff_col1_row2 = scalar * coeff_col2;
-      addCoeffColToRow(coeff_col1_row2, col1, row2);
-   }
-
-   /* remove old entry from matrix */
-   const double offset = translation * coeff_col2;
-
-   getSparseGenMatrix(row2, col2)->removeEntryAtRowCol(row2.index(), col2.index());
-   reduceNnzCounterRowBy(row2, 1, false);
-   reduceNnzCounterColumnBy(col2, 1, col2_at_root);
-
-   /* adjust right hand side / left hand side by  -d * coeff_col2 */
-   if (row2.is_inequality()) {
-      if (!PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_lower_bound_indicators, row2)))
-         getSimpleVecFromRowStochVec(*presProb->primal_lower_bounds, row2) -= offset;
-      if (!PIPSisZero(getSimpleVecFromRowStochVec(*presProb->inequality_upper_bound_indicators, row2)))
-         getSimpleVecFromRowStochVec(*presProb->primal_upper_bounds, row2) -= offset;
-   }
-   else
-      getSimpleVecFromRowStochVec(*presProb->equality_rhs, row2) -= offset;
-
-   if (!col1.is_empty()) {
-      if (!col1.is_linking_col() || col1_at_root) {
-         presol_get_column_objective(col1) += change_obj_var1;
-         presProb->objective_constant += val_offset;
-      }
-      else {
-         /* var1 is a linking variable - store objective adaption and allreduce them */
-         (*objective_vec_chgs)[col1.index()] += change_obj_var1;
-         outdated_obj_vector = true;
-         obj_offset_chgs += val_offset;
-      }
-   }
-
-   if (!col2.is_linking_col() || col2_at_root)
-      presol_get_column_objective(col2) = 0.0;
-   else {
-      (*objective_vec_chgs)[col2.index()] -= presol_get_column_objective(col2);
-      assert(PIPSisZero((*objective_vec_chgs)[col2.index()] + presol_get_column_objective(col2)));
-      outdated_obj_vector = true;
-   }
 }
 
 void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row) {
@@ -2726,6 +2570,13 @@ void PresolveData::mark_linking_var_bounds_outdated() {
    outdated_linking_var_bounds = true;
 }
 
+/** Mark the objective vector as outdated. Setting this will make a subsequent call to allreduceAndApplyObjVecChanges
+ * communicate the changes to the objective vector
+ */
+void PresolveData::mark_objective_vector_outdated() {
+   outdated_obj_vector = true;
+}
+
 /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded columns in the respective direction. */
 std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_INDEX& row) const {
    assert(!row.is_empty());
@@ -3235,6 +3086,34 @@ double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) con
    return 0.0;
 }
 
+
+/** changes the objective coefficient for the given column by the supplied amount. If the column is not a linking
+ * variable, or is marked as being at the root, then the objective change will be immediately applied. If the column is
+ * linking, then the objective change will be added to the change buffer and then updated at the next allreduce.
+ */
+void PresolveData::change_objective_coefficient(const COL_INDEX& col, double change_value, bool col_at_root) {
+   if (!col.is_linking_col() || col_at_root) {
+      presol_get_column_objective(col) += change_value;
+   }
+   else {
+      (*objective_vec_chgs)[col.index()] += change_value;
+      outdated_obj_vector = true;
+   }
+}
+
+/** changes the objective offset by the supplied amount. If the objective offset change comes from a linking variable,
+ * then the buffer_change flag should be set. In this case, the change is buffered, and then applied at the next
+ * allreduce call.
+ */
+void PresolveData::change_objective_offset(double change_value, bool buffer_change) {
+   if (buffer_change) {
+      obj_offset_chgs += change_value;
+      outdated_obj_vector = true;
+   }
+   else {
+      presProb->objective_constant += change_value;
+   }
+}
 
 DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) const {
    if (system_type == SystemType::EQUALITY_SYSTEM)

@@ -926,10 +926,10 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& 
    }
 
    /* tighten bounds of x1 */
-   presolve_data.tightenBoundsNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s);
+   tightenBoundsNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s);
 
    /* now variable substitution is possible */
-   presolve_data.substituteVariableNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, t, d, s);
+   substituteVariableNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, t, d, s);
 
    /* now row2 is redundant and can be discarded */
    presolve_data.removeRedundantParallelRow(row_singleton, row_other);
@@ -1195,7 +1195,7 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(const ROW_INDEX
    const double t = a_col1 / (s * a_col2);
 
    /* variable can be substituted */
-   presolve_data.substituteVariableNearlyParallelRows(row1, row2, col1, col2, t, 0.0, s);
+   substituteVariableNearlyParallelRows(row1, row2, col1, col2, t, 0.0, s);
 
    /* row2 is now redundant */
    presolve_data.removeRedundantParallelRow(row2, row1);
@@ -1244,9 +1244,148 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
    }
 
    if (clow_curr < xlow_new || xupp_new < cupp_curr)
-      presolve_data.tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), xlow_new, xupp_new, INF_POS, INF_POS, s);
+      tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), xlow_new, xupp_new, INF_POS, INF_POS, s);
 
    presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
 
    return true;
 }
+
+/* a singleton variable is substituted out of the problem and then it's original row can be removed from the problem */
+void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double scalar,
+      double translation, double parallelity) const {
+   assert(!row1.is_empty() && !row2.is_empty());
+   assert_if_then(col1.is_empty(), row1.is_equality());
+   assert(!col2.is_empty());
+   assert(row1.node() == row2.node());
+   assert_if_then(row1.is_inequality(), PIPSisZero(translation));
+
+   // TODO: track row
+   const double obj_col1 = !col1.is_empty() ? presolve_data.get_column_objective(col1) : INF_POS;
+   const double obj_col2 = presolve_data.get_column_objective(col2);
+
+   const auto [lb_col2, ub_col2] = presolve_data.get_bounds(col2);
+
+   const double coeff_col1 = !col1.is_empty() ? presolve_data.getRowCoeff(row1, col1) : 0.0;
+   const double coeff_col2 = presolve_data.getRowCoeff(row2, col2);
+
+   presolve_data.getPostsolver().notifyNearlyParallelRowSubstitution(row1, row2, col1, col2, scalar, translation, obj_col1, obj_col2, lb_col2, ub_col2,
+         coeff_col1, coeff_col2, parallelity);
+
+   /* adapt the objective vector and the row2 */
+   const double val_offset = translation * obj_col2;
+   const double change_obj_var1 = scalar * obj_col2;
+
+   bool col1_at_root = col1.is_empty() ? false : (col1.is_linking_col() && row1.node() == -1);
+   bool col2_at_root = (col2.is_linking_col() && row1.node() == -1);
+
+   /* add col1 with coefficient scalar * coeff_col2 to row */
+   if (!col1.is_empty()) {
+      const double coeff_col1_row2 = scalar * coeff_col2;
+      presolve_data.addCoeffColToRow(coeff_col1_row2, col1, row2);
+   }
+
+   /* remove old entry from matrix */
+   const double offset = translation * coeff_col2;
+
+   presolve_data.getSparseGenMatrix(row2, col2)->removeEntryAtRowCol(row2.index(), col2.index());
+   presolve_data.reduceNnzCounterRowBy(row2, 1, false);
+   presolve_data.reduceNnzCounterColumnBy(col2, 1, col2_at_root);
+
+   /* adjust right hand side / left hand side by  -d * coeff_col2 */
+   if (row2.is_inequality()) {
+      if (!PIPSisZero(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, row2)))
+         getSimpleVecFromRowStochVec(*presolve_data.getPresProb().primal_lower_bounds, row2) -= offset;
+      if (!PIPSisZero(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, row2)))
+         getSimpleVecFromRowStochVec(*presolve_data.getPresProb().primal_upper_bounds, row2) -= offset;
+   }
+   else
+      getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, row2) -= offset;
+
+   if (!col1.is_empty()) {
+      presolve_data.change_objective_coefficient(col1, change_obj_var1, col1_at_root);
+      presolve_data.change_objective_offset(val_offset, !col1.is_linking_col() || col1_at_root);
+   }
+
+   presolve_data.change_objective_coefficient(col2, -presolve_data.get_column_objective(col2), col2_at_root);
+}
+
+/* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
+void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor) const {
+   // TODO track row and col..
+
+   assert(!row1.is_empty());
+   assert(!row2.is_empty());
+   assert(!row1.is_linking_row());
+   assert(!row2.is_linking_row());
+   assert(row1.is_equality());
+   assert(!presolve_data.was_removed(row1));
+   assert(!presolve_data.was_removed(row2));
+
+   assert_if_then(row2.is_inequality(), !col1.is_empty() && col2.is_empty() && scalar == INF_POS && translation == INF_POS);
+   assert_if_then(row2.is_equality(), !col2.is_empty());
+   assert(row1.node() == row2.node());
+   assert_if_then(!col1.is_empty(), !presolve_data.was_removed(col1));
+   assert_if_then(!col2.is_empty(), !presolve_data.was_removed(col2));
+
+   if (lb_new == INF_NEG && ub_new == INF_POS)
+      return;
+
+   const auto [lb1, ub1] = presolve_data.get_bounds(col1);
+
+   if(lb_new < lb1 && ub1 < ub_new)
+      return;
+
+   const auto [lb2, ub2] = presolve_data.get_bounds(col2);
+
+   /* one of the bounds has to be a tightening one */
+   assert(PIPSisLE(lb1, lb_new) || PIPSisLE(ub_new, ub1));
+
+   const double coef1 = !col1.is_empty() ? presolve_data.getRowCoeff(row1, col1) : 0.0;
+   const double coef2 = !col2.is_empty() ? presolve_data.getRowCoeff(row2, col2) : 0.0;
+
+   assert_if_then(!col2.is_empty(), !PIPSisZero(coef2));
+
+   auto [lhs1, rhs1] = presolve_data.get_bounds(row1);
+   auto [lhs2, rhs2] = presolve_data.get_bounds(row2);
+   if (row2.is_equality()) {
+      lhs1 = 0.0;
+      rhs1 = 0.0;
+      lhs2 = 0.0;
+      rhs2 = 0.0;
+   }
+
+   //assert_if_then(!presol_has_row_lhs(row2), lhs2 == INF_NEG);
+   //assert_if_then(!presol_has_row_rhs(row2), rhs2 == INF_POS);
+
+   presolve_data.getPostsolver().notifyNearlyParallelRowBoundsTightened(row1, row2, col1, col2, lb1, ub1, lb2, ub2, coef1, coef2,
+         scalar, translation, parallel_factor, rhs1, lhs2, rhs2);
+
+   /* adjust bounds and remove inequality row */
+   bool is_infeasible = false;
+   bool _;
+   if (lb_new > lb1) {
+      bool is_infeasible_lb;
+      /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
+      presolve_data.update_bound(col1, lb_new, BoundChangeType::LOWER, false, _, is_infeasible_lb);
+      if (col1.is_linking_col() && row1.node() != -1)
+         presolve_data.mark_linking_var_bounds_outdated();
+      is_infeasible = is_infeasible || is_infeasible_lb;
+   }
+
+   if (ub_new < ub1) {
+      bool is_infeasible_ub;
+      /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
+      presolve_data.update_bound(col1, ub_new, BoundChangeType::UPPER, false, _, is_infeasible_ub);
+
+      if (col1.is_linking_col() && row1.node() != -1)
+         presolve_data.mark_linking_var_bounds_outdated();
+
+      is_infeasible = is_infeasible || is_infeasible_ub;
+   }
+
+   if (is_infeasible) {
+      PIPS_MPIabortInfeasible("Detected infeasible bound!", "PresolveData.C", "tightenBoundsNearlyParallelRows");
+   }
+}
+
