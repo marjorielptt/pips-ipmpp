@@ -99,13 +99,16 @@ int main(int argc, char** argv) {
       std::cout << "\n";
       std::cout << "PIPS-IPM++ completed\n";
       std::cout << "====================\n";
-      std::cout << "Status: ";
+      std::cout << "Status: " << status << "\n";
       switch (status) {
       case TerminationStatus::SUCCESSFUL_TERMINATION:
          std::cout << "Instance solved to optimality successfully.\n";
          break;
       case TerminationStatus::INFEASIBLE:
          std::cout << "Instance found to be infeasible.\n";
+         break;
+      case TerminationStatus::UNBOUNDED:
+         std::cout << "Instance found to be unbounded.\n";
          break;
       case TerminationStatus::MAX_ITS_EXCEEDED:
          std::cout << "Iteration limit was exceeded.\n";
