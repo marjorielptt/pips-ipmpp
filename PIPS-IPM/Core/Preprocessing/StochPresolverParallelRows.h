@@ -10,6 +10,7 @@
 
 #include "Hashing.h"
 #include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 
 #include <functional>
 #include <unordered_set>
@@ -192,10 +193,10 @@ private:
       const DenseVector<int>* nnz_row_orig);
    size_t getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
    void compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index,
-      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node);
+      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node, PIPS_Bool& infeasible);
    bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
-   void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
+   void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const;
 
    double getSingletonCoefficient(const COL_INDEX& col) const;
 
@@ -204,16 +205,15 @@ private:
 
    void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
 
-   bool twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
-   bool twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
+   bool twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const;
+   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, PIPS_Bool& infeasible) const;
+   bool twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const;
 
    bool twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
    bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
    bool twoNearlyParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
 
    void tightenLinkingVarsBounds();
-
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELROWS_H_ */
