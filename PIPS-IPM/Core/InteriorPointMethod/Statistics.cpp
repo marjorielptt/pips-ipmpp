@@ -77,6 +77,9 @@ alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
                case TerminationStatus::INFEASIBLE:
                   std::cout << "\n *** TERMINATION: PROBABLY INFEASIBLE ***\n";
                   break;
+               case TerminationStatus::UNBOUNDED:
+                  std::cout << "\n *** TERMINATION: PROBABLY UNBOUNDED ***\n";
+                  break;
                case TerminationStatus::UNKNOWN:
                   std::cout << "\n *** TERMINATION: STATUS UNKNOWN ***\n";
                   break;
