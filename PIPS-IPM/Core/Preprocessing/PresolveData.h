@@ -244,9 +244,6 @@ public:
    void remove_fixed_column(const COL_INDEX& col, double value);
    void fixEmptyColumn(const COL_INDEX& col, double val);
 
-   void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff);
-   void removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff);
-
    void syncPostsolveOfBoundsPropagatedByLinkingRows();
 
    void startBoundTightening();

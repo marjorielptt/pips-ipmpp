@@ -7,6 +7,7 @@
 
 //#define PIPS_DEBUG
 #include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 #include "StochPresolverSingletonRows.h"
 #include "DistributedVectorUtilities.h"
 
@@ -28,6 +29,7 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   PIPS_Bool infeasible = FALSE;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
@@ -40,12 +42,12 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
    int removed_rows_local = 0;
    resetBuffers();
    // main loop:
-   while (!presolve_data.getSingletonRows().empty()) {
+   while (!presolve_data.getSingletonRows().empty() && !infeasible) {
       bool removed = false;
       const ROW_INDEX& row = presolve_data.getSingletonRows().front();
       assert(!row.is_empty());
 
-      removed = removeSingletonRow(row);
+      removed = applySingletonRowPresolve(row, infeasible);
 
       if (removed && (row.node() >= 0 || my_rank == 0))
          ++removed_rows_local;
@@ -53,15 +55,23 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
    }
 
    PIPS_MPIgetSumInPlace(removed_rows_local, MPI_COMM_WORLD);
+   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
 
    statistics.num_rows_removed += removed_rows_local;
    if (removed_rows_local != 0)
       status = PresolveStatus::SUCCESS;
 
-   assert(presolve_data.getSingletonRows().empty());
+   if (infeasible)
+      status = PresolveStatus::INFEASIBLE;
+
+   assert(infeasible || presolve_data.getSingletonRows().empty());
 
    /* sync the removal of singleton linking rows in the Ai/Ci blocks */
-   removeSingletonLinkingColsSynced();
+   applySingletonLinkingColsSyncedPresolve(infeasible);
+
+   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
+   if (infeasible)
+      status = PresolveStatus::INFEASIBLE;
 
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
@@ -95,7 +105,7 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
  * in updateLinkingVarsBlocks() which should be called after this method.
  * Returns the number of newly found singleton rows (equality/inequality system) during adaption of B,D,Fi,Gi.
  */
-bool StochPresolverSingletonRows::removeSingletonRow(const ROW_INDEX& row) {
+bool StochPresolverSingletonRows::applySingletonRowPresolve(const ROW_INDEX& row, PIPS_Bool& infeasible) {
    assert(!presolve_data.nodeIsDummy(row.node()));
 
    if (presolve_data.get_nnz(row) != 1)
@@ -131,9 +141,10 @@ bool StochPresolverSingletonRows::removeSingletonRow(const ROW_INDEX& row) {
       if (PIPSisLT(xupp_new, buffer_xlows[col_idx]) || PIPSisLT(buffer_xupps[col_idx], xlow_new)) {
          if (my_rank == 0)
             presolve_data.writeRowLocalToStreamDense(std::cout, row);
-         MPI_Barrier(MPI_COMM_WORLD);
          std::cout << "[" << xlow_new << ", " << xupp_new << "] !C [" << buffer_xlows[col_idx] << ", " << buffer_xupps[col_idx] << "]" << "\n";
-         PIPS_MPIabortInfeasible("Found non-matching bounds on linking variables", "StochPresolverSingletonRows.C", "removeSingletonRow");
+         infeasible_message("Found non-matching bounds on linking variables", "StochPresolverSingletonRows.C", "applySingletonRowPresolve");
+         infeasible = TRUE;
+         return false;
       }
 
       /* if we already found a row - keep the better one */
@@ -189,7 +200,7 @@ bool StochPresolverSingletonRows::removeSingletonRow(const ROW_INDEX& row) {
    }
 
    assert(!PIPSisZero(coeff));
-   presolve_data.removeSingletonRow(row, COL_INDEX(node_col, col_idx), xlow_new, xupp_new, coeff);
+   removeSingletonRow(row, COL_INDEX(node_col, col_idx), xlow_new, xupp_new, coeff, infeasible);
 
    if (my_rank == 0 || row.node() != -1)
       return true;
@@ -298,7 +309,10 @@ void StochPresolverSingletonRows::getBoundsAndColFromSingletonRow(const ROW_INDE
 }
 
 
-void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
+void StochPresolverSingletonRows::applySingletonLinkingColsSyncedPresolve(PIPS_Bool& infeasible) {
+   if (infeasible)
+      return;
+
    /* if two procs found bounds on a variable then the better bound and after that the lower process index gets to tighten the variable */
 
    /* sync procs that found the best equality singleton rows */
@@ -318,9 +332,12 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
 
       const COL_INDEX col(-1, i);
       /* check for feasibility */
-      if (PIPSisLT(best_xupp, best_xlow))
-         PIPS_MPIabortInfeasible("Found non-matching bounds on linking variables", "StochPresolverSingletonRows.C",
+      if (PIPSisLT(best_xupp, best_xlow)) {
+         infeasible_message("Found non-matching bounds on linking variables", "StochPresolverSingletonRows.C",
                "removeSingletonLinkingColssSynced");
+         infeasible = TRUE;
+         return;
+      }
 
       assert(maxloc_singleton_eqrows[i].first == 1 || maxloc_singleton_eqrows[i].first == 0);
       const bool eq_row_found = (maxloc_singleton_eqrows[i].first == 1);
@@ -338,10 +355,10 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
             const ROW_INDEX& row = buffer_rows_lower[i];
             if (row.is_equality())
                assert(best_xlow == best_xupp);
-            presolve_data.removeSingletonRowSynced(row, col, best_xlow, best_xupp, buffer_coeffs_upper[i]);
+            removeSingletonRowSynced(row, col, best_xlow, best_xupp, buffer_coeffs_upper[i], infeasible);
          }
          else {
-            presolve_data.removeSingletonRowSynced(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, false), col, best_xlow, best_xupp, NAN);
+            removeSingletonRowSynced(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, -1, false), col, best_xlow, best_xupp, NAN, infeasible);
 
             // if i found a row that is now redundant - remove it as redundant
             if (!buffer_rows_lower[i].is_empty())
@@ -361,10 +378,10 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
                assert(buffer_xlows[i] == best_xlow);
 
                const ROW_INDEX& row = buffer_rows_lower[i];
-               presolve_data.removeSingletonRowSynced(row, col, best_xlow, INF_POS, buffer_coeffs_lower[i]);
+               removeSingletonRowSynced(row, col, best_xlow, INF_POS, buffer_coeffs_lower[i], infeasible);
             }
             else {
-               presolve_data.removeSingletonRowSynced(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, false), col, best_xlow, INF_POS, NAN);
+               removeSingletonRowSynced(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, false), col, best_xlow, INF_POS, NAN, infeasible);
 
                // if i found a row that is now redundant - remove it as redundant
                if (!buffer_rows_lower[i].is_empty())
@@ -377,10 +394,10 @@ void StochPresolverSingletonRows::removeSingletonLinkingColsSynced() {
                assert(buffer_xupps[i] == best_xupp);
 
                const ROW_INDEX& row = buffer_rows_upper[i];
-               presolve_data.removeSingletonRowSynced(row, col, INF_NEG, best_xupp, buffer_coeffs_upper[i]);
+               removeSingletonRowSynced(row, col, INF_NEG, best_xupp, buffer_coeffs_upper[i], infeasible);
             }
             else {
-               presolve_data.removeSingletonRowSynced(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, false), col, INF_NEG, best_xupp, NAN);
+               removeSingletonRowSynced(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, -1, false), col, INF_NEG, best_xupp, NAN, infeasible);
 
                // if i found a row that is now redundant - remove it as redundant
                if (!buffer_rows_upper[i].is_empty())
@@ -403,4 +420,75 @@ void StochPresolverSingletonRows::resetBuffers() {
 
    std::fill(buffer_coeffs_lower.begin(), buffer_coeffs_lower.end(), NAN);
    std::fill(buffer_coeffs_upper.begin(), buffer_coeffs_upper.end(), NAN);
+}
+
+/* an empty col indicates that a singleton row is being removed that is not on this process for Ai and Ci call the synced method */
+void StochPresolverSingletonRows::removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, PIPS_Bool& infeasible) {
+   assert(!row.is_empty());
+   assert(row.is_node_valid(nChildren));
+   assert(col.is_node_valid(nChildren));
+   assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
+   assert_if_then(col.is_linking_col(), row.node() == -1);
+   assert(presolve_data.get_nnz(row) == 1);
+
+   if (!col.is_empty()) {
+      assert(xlow_new != INF_NEG || xupp_new != INF_POS);
+      tightenColumnBounds(row, col, xlow_new, xupp_new, coeff, infeasible);
+   }
+
+   /* remove redundant row */
+   presolve_data.removeRedundantRow(row);
+}
+
+void StochPresolverSingletonRows::removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, PIPS_Bool& infeasible) {
+   assert(col.is_node_valid(nChildren));
+   assert(col.is_linking_col());
+
+   assert(PIPS_MPIisValueEqual(col.index()));
+   assert(PIPS_MPIisValueEqual(xlow_new));
+   assert(PIPS_MPIisValueEqual(xupp_new));
+   /* exactly one process should have a non-empty row */
+   assert(PIPS_MPIgetSum(row.is_empty() ? 0 : 1) == 1);
+   assert_if_then(!row.is_empty(), presolve_data.get_nnz(row) == 1);
+
+   tightenColumnBounds(row, col, xlow_new, xupp_new, coeff, infeasible);
+
+   if (!row.is_empty())
+      presolve_data.removeRedundantRow(row);
+}
+
+void StochPresolverSingletonRows::tightenColumnBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, PIPS_Bool& infeasible) {
+   assert_if_then_else(row.is_equality(), xlow_new == xupp_new, xlow_new == INF_NEG || xupp_new == INF_POS);
+   const auto [xlow_old, xupp_old] = presolve_data.get_bounds(col);
+
+   /* adjust bounds of column - singletons columns will always be used here since we want to remove the corresponding row */
+   bool updated = false;
+   bool is_infeasible = false;
+
+   if (xlow_new > xlow_old)
+   {
+      bool updated_lb, is_infeasible_lb;
+      presolve_data.update_bound(col, xlow_new, BoundChangeType::LOWER, false, updated_lb, is_infeasible_lb);
+
+      updated = updated || updated_lb;
+      is_infeasible = is_infeasible || is_infeasible_lb;
+   }
+
+   if (xupp_new < xupp_old)
+   {
+      bool updated_ub, is_infeasible_ub;
+      presolve_data.update_bound(col, xupp_new, BoundChangeType::UPPER, false, updated_ub, is_infeasible_ub);
+
+      updated = updated || updated_ub;
+      is_infeasible = is_infeasible || is_infeasible_ub;
+   }
+
+   if (is_infeasible)
+      infeasible_message("Detected infeasible bound!", "StochPresolverSingletonRows.C", "tightenColumnBounds");
+
+   /* notify postsolver */
+   if (updated) {
+      presolve_data.getPostsolver().notifySingletonRowBoundsTightened(row, col, xlow_old, xupp_old, xlow_new, xupp_new, coeff);
+   }
+
 }
