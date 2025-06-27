@@ -74,7 +74,17 @@ TerminationStatus StochPresolver::presolve() {
    if (print_problem)
       original_problem.write_to_streamDense(std::cout);
 
-   run_presolve_loop();
+   PresolveStatus status = run_presolve_loop();
+
+   if (status == PresolveStatus::INFEASIBLE) {
+      if (my_rank == 0) {
+         std::cout << "presolve detected infeasibility\n";
+         std::cout << "finished distributed presolving\n";
+      }
+
+      return TerminationStatus::INFEASIBLE;
+   }
+
 
    if (reset_free_variables_after_presolve) {
       resetFreeVariables();
@@ -139,7 +149,10 @@ void StochPresolver::resetFreeVariables() {
    presolve_data.resetOriginallyFreeVarsBounds(sorigprob);
 }
 
-void StochPresolver::run_presolve_loop() {
+PresolveStatus StochPresolver::run_presolve_loop() {
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   PresolveStatus loc_status;
+
    /* initialize model clean up (necessary presolver) */
    StochPresolverModelCleanup presolverCleanup(presolve_data, original_problem);
 
@@ -148,16 +161,28 @@ void StochPresolver::run_presolve_loop() {
    presolverCleanup.countRowsCols();
 
    // some while iterating over the list over and over until either every presolver says I'm done or some iterlimit is reached?
-   presolverCleanup.applyPresolving();
+   status = presolverCleanup.applyPresolving();
 
-   for (int i = 0; i < limit_max_rounds; ++i) {
-      bool success = false;
-      for (auto & presolver : presolvers) {
-         auto status = presolver->applyPresolving();
-         success = success || (status == PresolveStatus::SUCCESS);
+   if (status != PresolveStatus::INFEASIBLE) {
+      for (int i = 0; i < limit_max_rounds; ++i) {
+         bool success = false;
+         for (auto & presolver : presolvers) {
+            loc_status = presolver->applyPresolving();
+            success = success || (loc_status == PresolveStatus::SUCCESS);
+
+            /* in the presolve loop, we either want to know whether there was a success or that no reductions were
+             * found. */
+            if (loc_status == PresolveStatus::SUCCESS)
+               status = PresolveStatus::SUCCESS;
+         }
+
+         loc_status = presolverCleanup.applyPresolving();
+         if (loc_status == PresolveStatus::INFEASIBLE)
+         {
+            status = PresolveStatus::INFEASIBLE;
+            break;
+         }
       }
-
-      presolverCleanup.applyPresolving();
    }
 
    if (my_rank == 0 && verbosity > 1)
@@ -166,4 +191,6 @@ void StochPresolver::run_presolve_loop() {
    if (my_rank == 0)
       std::cout << "Objective offset: " << presolve_data.getObjOffset() << "\n";
    assert(presolve_data.getPresProb().isRootNodeInSync());
+
+   return status;
 }

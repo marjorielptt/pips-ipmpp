@@ -15,6 +15,7 @@
 #include "DistributedTreeCallbacks.h"
 
 #include <functional>
+#include <limits>
 #include <memory>
 
 PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType
@@ -41,7 +42,13 @@ PIPSIPMppInterface::~PIPSIPMppInterface() = default;
 
 TerminationStatus PIPSIPMppInterface::run() {
    /* running presolve to create the problem and initialise solving data */
-   presolve();
+   TerminationStatus presolve_result = presolve();
+
+   if (presolve_result == TerminationStatus::INFEASIBLE) {
+      std::cout << "Instance found to be infeasible in presolve.\n";
+      result = presolve_result;
+      return result;
+   }
 
    if (my_rank == 0)
       std::cout << "solving ...\n";
@@ -88,6 +95,7 @@ TerminationStatus PIPSIPMppInterface::run() {
 }
 
 TerminationStatus PIPSIPMppInterface::presolve() {
+   TerminationStatus status = TerminationStatus::SUCCESSFUL_TERMINATION;
    const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
 
    MPI_Barrier(comm);
@@ -135,23 +143,31 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), presolver_type, postsolver.get());
 
       // calling the presolver
-      presolver->presolve();
+      status = presolver->presolve();
 
       // this changes the tree and switches it to the one of the presolved data!
-      presolved_problem.reset(dynamic_cast<DistributedProblem*>(presolver->get_presolved_problem()));
+      if (status == TerminationStatus::SUCCESSFUL_TERMINATION)
+         presolved_problem.reset(dynamic_cast<DistributedProblem*>(presolver->get_presolved_problem()));
 
       MPI_Barrier(comm);
       const double t_presolve = MPI_Wtime();
       if (my_rank == 0)
          std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
 
-      if (pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP"))
+      if (status == TerminationStatus::SUCCESSFUL_TERMINATION &&
+         pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP"))
       {
          dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("presolved.lp");
       }
    }
-   assert(presolved_problem);
 
+   /* if presolve doesn't terminate successfully, then we return the termination status.
+    * This typically occurs if presolve detects infeasibility.
+    */
+   if (status != TerminationStatus::SUCCESSFUL_TERMINATION)
+      return status;
+
+   assert(presolved_problem);
 #ifdef TIMING
    if( my_rank == 0 ) printf("data created\n");
 #endif
@@ -211,7 +227,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if( my_rank == 0 ) printf("solver created\n");
 #endif
 
-   return TerminationStatus::SUCCESSFUL_TERMINATION;
+   return status;
 }
 
 TerminationStatus PIPSIPMppInterface::termination_status() const {
@@ -226,6 +242,9 @@ int PIPSIPMppInterface::n_iterations() const {
 }
 
 double PIPSIPMppInterface::getObjective() {
+   if (result == TerminationStatus::INFEASIBLE) {
+      return std::numeric_limits<double>::infinity();
+   }
 
    if (!ran_solver)
       throw std::logic_error("Must call run() and start solution process before trying to retrieve original solution");

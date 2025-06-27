@@ -11,6 +11,7 @@
 #include "Presolver.hpp"
 #include "PresolveData.h"
 #include "../InteriorPointMethod/TerminationStatus.hpp"
+#include "StochPresolverBase.h"
 #include <vector>
 #include <memory>
 
@@ -49,7 +50,7 @@ private:
 
    std::vector<std::unique_ptr<StochPresolverBase>> presolvers;
 
-   void run_presolve_loop();
+   PresolveStatus run_presolve_loop();
    void resetFreeVariables();
    void write_presolved_problem_to_file(const DistributedProblem& prob) const;
 public:

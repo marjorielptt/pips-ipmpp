@@ -6,6 +6,7 @@
  */
 
 #include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 #include "StochPresolverModelCleanup.h"
 
 #include "PIPSIPMppOptions.h"
@@ -34,14 +35,15 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
    countRowsCols();
 #endif
 
+   bool infeasible = false;
    std::vector<int> counts(3, 0);
    int& n_removed_entries = counts[0];
    int& n_fixed_empty_columns = counts[1];
    int& n_removed_rows = counts[2];
 
    // removal of redundant constraints
-   int n_removed_rows_eq = removeRedundantRows(SystemType::EQUALITY_SYSTEM);
-   int n_removed_rows_ineq = removeRedundantRows(SystemType::INEQUALITY_SYSTEM);
+   int n_removed_rows_eq = removeRedundantRows(SystemType::EQUALITY_SYSTEM, infeasible);
+   int n_removed_rows_ineq = removeRedundantRows(SystemType::INEQUALITY_SYSTEM, infeasible);
    n_removed_rows = n_removed_rows_eq + n_removed_rows_ineq;
 
    /* remove entries from A and C matrices and updates transposed systems */
@@ -51,15 +53,17 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
 
    presolve_data.allreduceAndApplyNnzChanges();
 
-   n_fixed_empty_columns = fixEmptyColumns();
+   n_fixed_empty_columns = fixEmptyColumns(infeasible);
 
    // update all nnzCounters - set reductionStochvecs to zero afterwards
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceAndApplyLinkingRowActivities();
 
-   if (distributed)
+   if (distributed) {
       PIPS_MPIsumArrayInPlace(counts, MPI_COMM_WORLD);
+      PIPS_MPIgetMinInPlace(infeasible, MPI_COMM_WORLD);
+   }
 
    statistics.num_fixed_cols += n_fixed_empty_columns;
    statistics.num_coeffs_removed += n_removed_entries;
@@ -68,6 +72,9 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
    if (n_removed_entries != 0 || n_removed_rows != 0 || n_fixed_empty_columns != 0) {
       status = PresolveStatus::SUCCESS;
    }
+
+   if (infeasible)
+      status = PresolveStatus::INFEASIBLE;
 
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "\tRemoved redundant rows in model cleanup: " << n_removed_rows << "\n";
@@ -94,11 +101,14 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
  * with the row bounds (lhs and rhs). If a row is found to be redundant, it is removed.
  * If infeasiblity is detected, then Abort.
  */
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type) {
+int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, bool& infeasible) {
+   if (infeasible)
+      return 0;
+
    int nRemovedRows = 0;
 
    // root:
-   int nRemovedRowsRoot = removeRedundantRows(system_type, -1);
+   int nRemovedRowsRoot = removeRedundantRows(system_type, -1, infeasible);
 
    if (my_rank == 0)
       nRemovedRows += nRemovedRowsRoot;
@@ -106,24 +116,28 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type) {
    // children:
    for (int node = 0; node < nChildren; node++)
       if (!presolve_data.nodeIsDummy(node))
-         nRemovedRows += removeRedundantRows(system_type, node);
+         nRemovedRows += removeRedundantRows(system_type, node, infeasible);
 
    return nRemovedRows;
 }
 
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int node) {
+int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int node, bool& infeasible) {
    assert(!presolve_data.nodeIsDummy(node));
+
+   if (infeasible)
+      return 0;
+
    int n_removed_rows = 0;
    int n_removed_rows_link = 0;
    if (node == -1)
-      n_removed_rows_link = removeRedundantRows(system_type, node, true);
+      n_removed_rows_link = removeRedundantRows(system_type, node, true, infeasible);
 
-   n_removed_rows += removeRedundantRows(system_type, node, false);
+   n_removed_rows += removeRedundantRows(system_type, node, false, infeasible);
 
    return n_removed_rows + n_removed_rows_link;
 }
 
-int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int node, bool linking) {
+int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int node, bool linking, bool& infeasible) {
    assert(-1 <= node && node < nChildren);
    assert((linking && node == -1) || !linking);
    assert(!presolve_data.nodeIsDummy(node));
@@ -160,8 +174,10 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
 
          if ((PIPSisLTFeas(clow, actmin_part) && has_min_activity) ||
              (PIPSisLTFeas(actmax_part, cupp) && has_max_activitiy)) {
-            PIPS_MPIabortInfeasible("Found row that cannot meet it's rhs with it's computed activities", "StochPresolverModelCleanup.C",
+            infeasible_message("Found row that cannot meet it's rhs with it's computed activities", "StochPresolverModelCleanup.C",
                   "removeRedundantRows");
+            infeasible = true;
+            return 0;
          }
          else if (PIPSisLEFeas(clow, actmin_part) && PIPSisLEFeas(actmax_part, cupp)) {
             presolve_data.removeRedundantRow(row);
@@ -172,9 +188,12 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
          assert(row.is_inequality());
 
          if ((has_clow && has_max_activitiy && PIPSisLTFeas(actmax_part, clow)) ||
-             (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part)))
-            PIPS_MPIabortInfeasible("Found row that cannot meet it's lhs or rhs with it's computed activities", "StochPresolverModelCleanup.C",
+             (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part))) {
+            infeasible_message("Found row that cannot meet it's lhs or rhs with it's computed activities", "StochPresolverModelCleanup.C",
                   "removeRedundantRows");
+            infeasible = true;
+            return 0;
+         }
          else if ((!has_clow || PIPSisLE(clow, -infinity)) &&
                   (!has_cupp || PIPSisLE(infinity, cupp))) {
             presolve_data.removeRedundantRow(row);
@@ -365,7 +384,10 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
 /* Go through columns and fix all empty ones to the current variables lower/upper bound (depending on objective)
  * Might detect unboundedness of problem.
  */
-int StochPresolverModelCleanup::fixEmptyColumns() {
+int StochPresolverModelCleanup::fixEmptyColumns(bool& infeasible) {
+   if (infeasible)
+      return 0;
+
    int fixations = 0;
 
    for (int node = -1; node < nChildren; ++node) {
@@ -401,8 +423,10 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
                   presolve_data.fixEmptyColumn(col, xupp[col_index]);
                }
                else {
-                  PIPS_MPIabortInfeasible("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
+                  infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
                         "StochPresolverModelCleanup.C", "fixEmptyColumns");
+                  infeasible = true;
+                  return 0;
                }
             }
             else if (PIPSisLT(0.0, g[col_index])) {
@@ -410,8 +434,10 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
                   presolve_data.fixEmptyColumn(col, xlow[col_index]);
                }
                else {
-                  PIPS_MPIabortInfeasible("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
+                  infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
                         "StochPresolverModelCleanup.C", "fixEmptyColumns");
+                  infeasible = true;
+                  return 0;
                }
             }
             else {
