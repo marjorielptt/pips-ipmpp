@@ -768,7 +768,7 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
             if (row1.is_equality() && row2.is_equality()) {
                /* check if one constraint contains a singleton variable */
                if (rowContainsSingletonVariable(row1) || rowContainsSingletonVariable(row2))
-                  removed = twoNearlyParallelEqualityRows(row1, row2);
+                  removed = twoNearlyParallelEqualityRows(row1, row2, infeasible);
                else
                   removed = twoParallelEqualityRows(row1, row2, infeasible);
             }
@@ -787,7 +787,7 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
                if (!rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
                   removed = parallelEqualityAndInequalityRow(row_eq, row_ineq, infeasible);
                else if (rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
-                  removed = nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq);
+                  removed = nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq, infeasible);
             }
          }
 
@@ -850,7 +850,7 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(const ROW_INDEX& row1, 
    return true;
 }
 
-bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const {
+bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_equality() && row2.is_equality());
@@ -926,7 +926,7 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& 
    }
 
    /* tighten bounds of x1 */
-   tightenBoundsNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s);
+   tightenBoundsNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s, infeasible);
 
    /* now variable substitution is possible */
    substituteVariableNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, t, d, s);
@@ -1203,7 +1203,7 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(const ROW_INDEX
    return true;
 }
 
-bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const {
+bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const {
    assert(rowContainsSingletonVariable(row_eq));
    assert(!rowContainsSingletonVariable(row_ineq));
 
@@ -1244,7 +1244,7 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
    }
 
    if (clow_curr < xlow_new || xupp_new < cupp_curr)
-      tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), xlow_new, xupp_new, INF_POS, INF_POS, s);
+      tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), xlow_new, xupp_new, INF_POS, INF_POS, s, infeasible);
 
    presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
 
@@ -1311,7 +1311,7 @@ void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_
 }
 
 /* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
-void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor) const {
+void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor, bool& infeasible) const {
    // TODO track row and col..
 
    assert(!row1.is_empty());
@@ -1385,7 +1385,8 @@ void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX
    }
 
    if (is_infeasible) {
-      PIPS_MPIabortInfeasible("Detected infeasible bound!", "PresolveData.C", "tightenBoundsNearlyParallelRows");
+      infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "tightenBoundsNearlyParallelRows");
+      infeasible = true;
    }
 }
 
