@@ -209,16 +209,16 @@ private:
    bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, PIPS_Bool& infeasible) const;
    bool twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const;
 
-   bool twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-   bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
+   bool twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const;
+   bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const;
    bool twoNearlyParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
 
    void tightenLinkingVarsBounds();
 
    void substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double translation,
          double parallelity) const;
-   void tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double xlow_new, double xupp_new,
-         double scalar, double translation, double parallel_factor) const;
+   void tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double xlow_new,
+         double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELROWS_H_ */

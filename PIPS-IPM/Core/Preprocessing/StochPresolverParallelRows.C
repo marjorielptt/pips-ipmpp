@@ -1331,12 +1331,12 @@ void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX
    if (lb_new == INF_NEG && ub_new == INF_POS)
       return;
 
-   const auto [lb1, ub1] = presolve_data.get_bounds(col1);
+   const auto [lb1, ub1] = !col1.is_empty() ? presolve_data.get_bounds(col1) : std::make_pair(INF_NEG, INF_POS);
 
    if(lb_new < lb1 && ub1 < ub_new)
       return;
 
-   const auto [lb2, ub2] = presolve_data.get_bounds(col2);
+   const auto [lb2, ub2] = !col2.is_empty() ? presolve_data.get_bounds(col2) : std::make_pair(INF_NEG, INF_POS);
 
    /* one of the bounds has to be a tightening one */
    assert(PIPSisLE(lb1, lb_new) || PIPSisLE(ub_new, ub1));
