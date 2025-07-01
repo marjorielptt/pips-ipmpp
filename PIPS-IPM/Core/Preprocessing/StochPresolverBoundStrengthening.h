@@ -31,7 +31,6 @@ private:
 
    const double limit_max_bound_accepted;
 
-
    long long tightenings;
 
    bool local_bound_tightenings;
