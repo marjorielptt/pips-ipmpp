@@ -14,13 +14,13 @@ public:
 
 	PresolveStatistics& operator+=(const PresolveStatistics& b);
 
-   int num_fixed_cols;
-   int num_aggr_cols;
-   int num_chg_bounds;
-   int num_cols_moved;
-   int num_rows_removed;
-   int num_rows_tightened;
-   int num_rows_moved;
-   int num_coeffs_removed;
-   int num_coeffs_changed;
+   long long num_fixed_cols;
+   long long num_aggr_cols;
+   long long num_chg_bounds;
+   long long num_cols_moved;
+   long long num_rows_removed;
+   long long num_rows_tightened;
+   long long num_rows_moved;
+   long long num_coeffs_removed;
+   long long num_coeffs_changed;
 };
