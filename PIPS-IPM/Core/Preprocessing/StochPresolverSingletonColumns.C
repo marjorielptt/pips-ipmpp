@@ -8,6 +8,7 @@
 // TODO : distinguish between fixing and removals when printing the stats
 
 #include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 #include "StochPresolverSingletonColumns.h"
 #include "DistributedVectorUtilities.h"
 
@@ -24,6 +25,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   PIPS_Bool infeasible = FALSE;
 
    resetArrays();
    presolve_data.startSingletonColumnPresolve();
@@ -46,9 +48,9 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    int removed_cols_run = 0;
 
    // main loop:
-   while (!presolve_data.getSingletonCols().empty()) {
+   while (!presolve_data.getSingletonCols().empty() && !infeasible) {
       const COL_INDEX& col = presolve_data.getSingletonCols().front();
-      const bool removed = removeSingletonColumn(col);
+      const bool removed = removeSingletonColumn(col, infeasible);
 
       if (removed)
          ++removed_cols_run;
@@ -58,7 +60,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
 
    /* check for local singletons and communicate */
    PIPS_MPIgetLogicOrInPlace(local_singletons);
-   if (local_singletons) {
+   if (local_singletons && !infeasible) {
       /* allreduce local singleton columns and coeffs */
 
       // TODO: change this - it should be the process that provides most numerical stability..
@@ -118,10 +120,15 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    presolve_data.allreduceObjOffset();
 
    PIPS_MPIgetSumInPlace(removed_cols_run, MPI_COMM_WORLD);
+   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
+
    statistics.num_fixed_cols += removed_cols_run;
 
    if (removed_cols_run != 0)
       status = PresolveStatus::SUCCESS;
+
+   if (infeasible)
+      status = PresolveStatus::INFEASIBLE;
 
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "--- After singleton columns presolving:\n";
@@ -142,10 +149,13 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    return status;
 }
 
-bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col) {
+bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col, PIPS_Bool& infeasible) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
    assert(!presolve_data.nodeIsDummy(col.node()));
+
+   if (infeasible)
+      return false;
 
    updatePointersForCurrentNode(col.node(), SystemType::EQUALITY_SYSTEM);
    const DenseVector<int>& nnzs_col = col.is_linking_col() ? *currNnzColParent : *currNnzColChild;
@@ -235,8 +245,11 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
          if (PIPSisLE(0.0, coeff_le_row) && PIPSisLE(0.0, obj_coeff)) {
             const double ixlow = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bound_indicators, col);
             const double xlow = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bounds, col);
-            if (PIPSisZero(ixlow) && PIPSisLT(0.0, obj_coeff))
-               PIPS_MPIabortInfeasible("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
+            if (PIPSisZero(ixlow) && PIPSisLT(0.0, obj_coeff)) {
+               infeasible_message("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
+               infeasible = TRUE;
+               return false;
+            }
 
             if (PIPSisZero(ixlow) && PIPSisZero(obj_coeff)) {
                if (row.is_linking_row() && !col.is_linking_col()) {
@@ -264,8 +277,11 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
          else if (PIPSisLE(coeff_le_row, 0.0) && PIPSisLE(obj_coeff, 0.0)) {
             const double ixupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bound_indicators, col);
             const double xupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bounds, col);
-            if (PIPSisZero(ixupp) && PIPSisLT(obj_coeff, 0.0))
-               PIPS_MPIabortInfeasible("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
+            if (PIPSisZero(ixupp) && PIPSisLT(obj_coeff, 0.0)) {
+               infeasible_message("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
+               infeasible = TRUE;
+               return false;
+            }
 
             if (PIPSisZero(ixupp) && PIPSisZero(obj_coeff)) {
                if (row.is_linking_row() && !col.is_linking_col()) {
