@@ -108,6 +108,9 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
 bool StochPresolverSingletonRows::applySingletonRowPresolve(const ROW_INDEX& row, PIPS_Bool& infeasible) {
    assert(!presolve_data.nodeIsDummy(row.node()));
 
+   if (infeasible)
+      return false;
+
    if (presolve_data.get_nnz(row) != 1)
       return false;
 
@@ -461,6 +464,9 @@ void StochPresolverSingletonRows::tightenColumnBounds(const ROW_INDEX& row, cons
    assert_if_then_else(row.is_equality(), xlow_new == xupp_new, xlow_new == INF_NEG || xupp_new == INF_POS);
    const auto [xlow_old, xupp_old] = presolve_data.get_bounds(col);
 
+   if (infeasible)
+      return;
+
    /* adjust bounds of column - singletons columns will always be used here since we want to remove the corresponding row */
    bool updated = false;
    bool is_infeasible = false;
@@ -483,8 +489,10 @@ void StochPresolverSingletonRows::tightenColumnBounds(const ROW_INDEX& row, cons
       is_infeasible = is_infeasible || is_infeasible_ub;
    }
 
-   if (is_infeasible)
+   if (is_infeasible) {
       infeasible_message("Detected infeasible bound!", "StochPresolverSingletonRows.C", "tightenColumnBounds");
+      infeasible = TRUE;
+   }
 
    /* notify postsolver */
    if (updated) {
