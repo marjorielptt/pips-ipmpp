@@ -27,6 +27,7 @@
 #define _PIPS_IPM_CORE_PREPROCESSING_STOCHPRESOLVERDUALTIGHTENING_H_
 
 #include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 
 class StochPresolverDualTightening : public StochPresolverBase {
 public:
@@ -42,7 +43,7 @@ private:
 
    /** Apply dual tightening at a single node.
     * Dual tightening of linking columns needs communication among the processes. Dual tightening of local columns happens independently. */
-   std::pair<int, int> apply_dual_tightening_node(int node);
+   std::pair<int, int> apply_dual_tightening_node(int node, PIPS_Bool& infeasible);
 
    /** For all columns in equality rows, set the dual lower/upper bounds to INF_NEG/INF_POS respectively, as we cannot deduce tighter dual bounds for
     * these. For columns with positive objective, set the dual_lower_bound to INF_NEG, for columns with negative objective, set dual_upper_bound to
@@ -67,7 +68,7 @@ private:
 
    /** Apply the dual bound tightening and call the respective postsolve routine. */
    std::pair<int, int> dual_tighten_columns(int node, const std::vector<double>& dual_lower_bound, const std::vector<ROW_INDEX>& dual_lower_bound_row,
-         const std::vector<double>& dual_upper_bound, const std::vector<ROW_INDEX>& dual_upper_bound_row);
+         const std::vector<double>& dual_upper_bound, const std::vector<ROW_INDEX>& dual_upper_bound_row, PIPS_Bool& infeasible);
 };
 
 #endif /* #define _PIPS_IPM_CORE_PREPROCESSING_STOCHPRESOLVERDUALTIGHTENING_H_ */

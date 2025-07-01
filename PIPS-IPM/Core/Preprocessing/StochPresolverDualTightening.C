@@ -12,6 +12,7 @@ PresolveStatus StochPresolverDualTightening::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   PIPS_Bool infeasible = FALSE;
    int n_tightened = 0;
    int n_fixed = 0;
 
@@ -21,25 +22,29 @@ PresolveStatus StochPresolverDualTightening::applyPresolving() {
    presolve_data.postsolver->putLinkingVarsSyncEvent();
    presolve_data.postsolver->putLinkingRowIneqSyncEvent();
 
-   auto [n_tightened_root, n_fixed_root] = apply_dual_tightening_node(-1);
+   auto [n_tightened_root, n_fixed_root] = apply_dual_tightening_node(-1, infeasible);
    if (my_rank == 0) {
       n_fixed += n_fixed_root;
       n_tightened += n_tightened_root;
    }
 
    for (int i = 0; i < nChildren; ++i) {
-      auto [n_tightened_child, n_fixed_child] = apply_dual_tightening_node(i);
+      auto [n_tightened_child, n_fixed_child] = apply_dual_tightening_node(i, infeasible);
       n_fixed += n_fixed_child;
       n_tightened += n_tightened_child;
    }
 
    PIPS_MPIgetSumInPlace(n_fixed);
    PIPS_MPIgetSumInPlace(n_tightened);
+   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
 
    statistics.num_fixed_cols += n_fixed;
    statistics.num_chg_bounds += n_tightened;
    if (n_fixed || n_tightened)
       status = PresolveStatus::SUCCESS;
+
+   if (infeasible)
+      status = PresolveStatus::INFEASIBLE;
 
    if (my_rank == 0 && verbosity >= 1) {
       printf("DuTight: fixed %d and tightened %d columns\n", n_fixed, n_tightened);
@@ -59,8 +64,8 @@ PresolveStatus StochPresolverDualTightening::applyPresolving() {
 /** Apply dual tightening at a single node.
  * Dual tightening of linking columns needs communication among the processes. Dual tightening of local columns happens independently. Returns
  * {n_tightened, n_fixed}. */
-std::pair<int, int> StochPresolverDualTightening::apply_dual_tightening_node(int node) {
-   if (presolve_data.nodeIsDummy(node))
+std::pair<int, int> StochPresolverDualTightening::apply_dual_tightening_node(int node, PIPS_Bool& infeasible) {
+   if (presolve_data.nodeIsDummy(node) || infeasible)
       return {0, 0};
 
    const BLOCK_INDEX block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
@@ -130,7 +135,7 @@ std::pair<int, int> StochPresolverDualTightening::apply_dual_tightening_node(int
    }
 
    /* Dual fix/tighten all columns that can be tightened. */
-   return dual_tighten_columns(node, dual_lower_bound, dual_lower_bound_row, dual_upper_bound, dual_upper_bound_row);
+   return dual_tighten_columns(node, dual_lower_bound, dual_lower_bound_row, dual_upper_bound, dual_upper_bound_row, infeasible);
 }
 
 /** For all columns in equality rows, set the dual lower/upper bounds to INF_NEG/INF_POS respectively, as we cannot deduce tighter dual bounds for
@@ -428,7 +433,10 @@ void StochPresolverDualTightening::sync_dual_implied_bounds(std::vector<double>&
 /** Apply the dual bound tightening and call the respective postsolve routine. Returns {n_tightened, n_fixed}. */
 std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node, const std::vector<double>& dual_lower_bound,
       const std::vector<ROW_INDEX>& dual_lower_bound_row, const std::vector<double>& dual_upper_bound,
-      const std::vector<ROW_INDEX>& dual_upper_bound_row) {
+      const std::vector<ROW_INDEX>& dual_upper_bound_row, PIPS_Bool& infeasible) {
+   if (infeasible)
+      return {0, 0};
+
    const BLOCK_INDEX block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
 
    size_t n_columns = dual_lower_bound.size();
@@ -447,8 +455,10 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
       assert(dual_lower_bound[column] <= ub[column] && dual_upper_bound[column] >= lb[column]);
 
       if ((obj_coef < 0.0 && dual_lower_bound[column] == INF_POS) || (obj_coef > 0.0 && dual_upper_bound[column] == INF_NEG)) {
-         PIPS_MPIabortInfeasible(
+         infeasible_message(
                "Duals fixing found unbounded variable! Unbounded or Infeasible!", "StochPresolverDualTightening.C", "applyDualTighteningNonRoot");
+         infeasible = TRUE;
+         return {n_tightened, n_fixed};
       }
 
       /* The column has no objective or locks in either direction. */
