@@ -173,24 +173,21 @@ void StochPresolver::run_presolve_loop() {
    // some while iterating over the list over and over until either every presolver says I'm done or some iterlimit is reached?
    status = presolverCleanup.applyPresolving();
 
-   if (status != PresolveStatus::INFEASIBLE) {
-      for (int i = 0; i < limit_max_rounds; ++i) {
-         bool success = false;
-         for (auto & presolver : presolvers) {
-            loc_status = presolver->applyPresolving();
-            update_presolve_status(loc_status);
-
-            success = success || (loc_status == PresolveStatus::SUCCESS);
-
-            if (status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED)
-               break;
-         }
-
-         loc_status = presolverCleanup.applyPresolving();
+   for (int i = 0; i < limit_max_rounds && !(status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED); ++i) {
+      bool success = false;
+      for (auto & presolver : presolvers) {
+         loc_status = presolver->applyPresolving();
          update_presolve_status(loc_status);
+
+         success = success || (loc_status == PresolveStatus::SUCCESS);
 
          if (status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED)
             break;
+      }
+
+      if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED) {
+         loc_status = presolverCleanup.applyPresolving();
+         update_presolve_status(loc_status);
       }
    }
 
