@@ -76,7 +76,7 @@ TerminationStatus PIPSIPMppInterface::run() {
    }
 
 #if defined(PRESOLVE_POSTSOLVE_ONLY) && !defined(NDEBUG)
-   const int result = TerminationStatus::DID_NOT_RUN;
+   result = TerminationStatus::DID_NOT_RUN;
 #else
    //---------------------------------------------
    result = solver->solve(*presolved_problem, *variables, *residuals);
