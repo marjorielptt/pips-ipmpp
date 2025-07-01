@@ -850,7 +850,7 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(const ROW_INDEX& row1, 
    return true;
 }
 
-bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const {
+bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_equality() && row2.is_equality());
@@ -1203,7 +1203,8 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(const ROW_INDEX
    return true;
 }
 
-bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const {
+bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(
+      const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, PIPS_Bool& infeasible) const {
    assert(rowContainsSingletonVariable(row_eq));
    assert(!rowContainsSingletonVariable(row_ineq));
 
@@ -1311,7 +1312,8 @@ void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_
 }
 
 /* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
-void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor, bool& infeasible) const {
+void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
+      const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor, PIPS_Bool& infeasible) const {
    // TODO track row and col..
 
    assert(!row1.is_empty());
@@ -1389,4 +1391,3 @@ void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX
       infeasible = true;
    }
 }
-
