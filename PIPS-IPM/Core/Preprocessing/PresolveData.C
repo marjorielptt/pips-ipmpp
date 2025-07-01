@@ -40,11 +40,10 @@ bool PresolveData::isTrackedRow(const ROW_INDEX row) const {
 }
 
 PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver) : postsolver(postsolver),
-      limit_max_bound_accepted(pipsipmpp_options::get_double_parameter("PRESOLVE_MAX_BOUND_ACCEPTED")),
       array_outdated_indicators(new bool[length_array_outdated_indicators]), outdated_lhsrhs(array_outdated_indicators[0]),
       outdated_nnzs(array_outdated_indicators[1]), outdated_linking_var_bounds(array_outdated_indicators[2]),
       outdated_activities(array_outdated_indicators[3]), outdated_obj_vector(array_outdated_indicators[4]),
-      postsolve_linking_row_propagation_needed(array_outdated_indicators[5]), nnzs_row_A{cloneStochVector<double, int>(*sorigprob.equality_rhs)},
+      nnzs_row_A{cloneStochVector<double, int>(*sorigprob.equality_rhs)},
       nnzs_row_C{cloneStochVector<double, int>(*sorigprob.inequality_upper_bound_indicators)}, nnzs_col{cloneStochVector<double, int>(*sorigprob.objective_gradient)},
       actmax_eq_part{cloneStochVector<int, double>(*nnzs_row_A)}, actmin_eq_part{dynamic_cast<DistributedVector<double>*>(actmax_eq_part->clone())},
       actmax_eq_ubndd{dynamic_cast<DistributedVector<int>*>(nnzs_row_A->clone())},
@@ -65,8 +64,7 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
       upper_bound_implied_by_row{dynamic_cast<DistributedVector<int>*>(nnzs_col->clone())},
       upper_bound_implied_by_node{dynamic_cast<DistributedVector<int>*>(nnzs_col->clone())},
       absmin_col{dynamic_cast<DistributedVector<double>*>(sorigprob.objective_gradient->clone())},
-      absmax_col{dynamic_cast<DistributedVector<double>*>(sorigprob.objective_gradient->clone())}, store_linking_row_boundTightening_A(nnzs_row_A->last->length(), 0),
-      store_linking_row_boundTightening_C(nnzs_row_C->last->length(), 0) {
+      absmax_col{dynamic_cast<DistributedVector<double>*>(sorigprob.objective_gradient->clone())} {
    std::memset(array_outdated_indicators, 0, length_array_outdated_indicators * sizeof(bool));
    outdated_activities = true;
 
@@ -207,8 +205,7 @@ DistributedProblem* PresolveData::finalize() {
    if (distributed) {
       PIPS_MPIlogicOrArrayInPlace(array_outdated_indicators, length_array_outdated_indicators);
    }
-   assert(!outdated_activities && !outdated_lhsrhs && !outdated_nnzs && !outdated_linking_var_bounds && !outdated_obj_vector &&
-          !postsolve_linking_row_propagation_needed);
+   assert(!outdated_activities && !outdated_lhsrhs && !outdated_nnzs && !outdated_linking_var_bounds && !outdated_obj_vector);
 #endif
 
    /* theoretically it should not matter but there is an assert later which needs all these to be zero */
@@ -737,8 +734,7 @@ bool PresolveData::reductionsEmpty() {
    if (recv != 0.0 && my_rank == 0)
       std::cout << "Error: objcetive offset not synced!\n";
 
-   return !outdated_obj_vector && !outdated_activities && !outdated_lhsrhs && !outdated_linking_var_bounds && !outdated_nnzs && (recv == 0.0) &&
-          !postsolve_linking_row_propagation_needed;
+   return !outdated_obj_vector && !outdated_activities && !outdated_lhsrhs && !outdated_linking_var_bounds && !outdated_nnzs && (recv == 0.0);
 }
 
 bool PresolveData::presolve_dataInSync() const {
@@ -1057,152 +1053,6 @@ void PresolveData::remove_fixed_column(const COL_INDEX& col, double value) {
    assert(!is_infeasible);
 }
 
-void PresolveData::startBoundTightening() {
-   if (postsolver)
-      postsolver->beginBoundTightening();
-
-   in_bound_tightening = true;
-}
-
-bool PresolveData::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new) {
-   assert(!col.is_empty());
-   assert(in_bound_tightening);
-   assert(col.is_node_valid(nChildren));
-   assert_if_then(!row.is_empty(), row.is_node_valid(nChildren));
-   assert_if_then(!row.is_empty(), !was_removed(row));
-   assert(!was_removed(col));
-
-   const bool at_root_node = !row.is_empty() && col.is_linking_col() && row.node() == -1;
-
-#ifndef NDEBUG
-   if (col.is_linking_col() && !at_root_node) {
-      assert(PIPS_MPIisValueEqual(col.index()));
-      assert(PIPS_MPIisValueEqual(xlow_new));
-      assert(PIPS_MPIisValueEqual(xupp_new));
-      assert(PIPS_MPIgetSum(row.is_empty() ? 0 : 1) == 1);
-   }
-   else if (col.is_linking_col() && at_root_node) {
-      assert(PIPS_MPIisValueEqual(col.index()));
-      assert(PIPS_MPIisValueEqual(xlow_new));
-      assert(PIPS_MPIisValueEqual(xupp_new));
-   }
-#endif
-
-   if (xlow_new == INF_NEG && xupp_new == INF_POS)
-      return false;
-
-   const auto [xlow_old, xupp_old] = get_bounds(col);
-
-   if (track_col && tracked_col == col) {
-      std::cout << "TRACKING_COLUMN: new bounds [" << xlow_new << ", " << xupp_new << "] propagated for column " << col << " from row " << row
-                << ":\n";
-      std::cout << "\tbounds were [" << xlow_old << ", " << xupp_old << "]\n";
-   }
-
-   /* adjust bounds */
-   bool upper_bound_changed = false;
-   bool lower_bound_changed = false;
-
-   const double min_impact_bound_change = feastol;
-   // TODO : do not tighten bounds if impact is too low or bound is bigger than threshold_bound_tightening
-   // if( fabs(ubx) < 1e8 && (PIPSisZero(ixupp) || feastol * 1e3 <= fabs(xupp- ubx) ) )
-
-   /// set upper bound
-   if (xupp_new < xupp_old) {
-      if (std::fabs(xupp_new) < limit_max_bound_accepted && min_impact_bound_change <= (xupp_old - xupp_new)) {
-         if (std::fabs(xupp_new) < 1e-8) {
-            xupp_new = 0.0;
-         }
-
-         assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(xupp_new));
-         assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(xupp_old));
-
-         bool updated = false;
-         bool is_infeasible = false;
-         update_bound(col, xupp_new, BoundChangeType::UPPER, false, updated, is_infeasible);
-
-         if (is_infeasible) {
-            PIPS_MPIabortInfeasible("Detected infeasible new upper bound!", "PresolveData.C", "rowPropagatedBounds");
-         }
-
-         if (updated) {
-            /* store node and row that implied the bound (necessary for resetting bounds later on) */
-            markRowAsImplyingColumnBound(col, row, true);
-            upper_bound_changed = true;
-         }
-      }
-   }
-   /// set lower bound
-   if (xlow_old < xlow_new) {
-      if (std::fabs(xlow_new) < limit_max_bound_accepted && min_impact_bound_change <= (xlow_old - xlow_new)) {
-         if (std::fabs(xlow_new) < 1e-8) {
-            xlow_new = 0.0;
-         }
-
-         assert_if_then (col.is_linking_col(), PIPS_MPIisValueEqual(xlow_new));
-         assert_if_then (col.is_linking_col(), PIPS_MPIisValueEqual(xlow_old));
-
-         bool updated = false;
-         bool is_infeasible = false;
-         update_bound(col, xlow_new, BoundChangeType::LOWER, false, updated, is_infeasible);
-
-         if (is_infeasible) {
-            PIPS_MPIabortInfeasible("Detected infeasible new lower bound!", "PresolveData.C", "rowPropagatedBounds");
-         }
-
-         if (updated) {
-            /* store node and row that implied the bound (necessary for resetting bounds later on) */
-            markRowAsImplyingColumnBound(col, row, false);
-            lower_bound_changed = true;
-         }
-      }
-   }
-
-   /// if a linking variable was tightened (with a row that is not in B0) it's dual has to be communicated in postsolve
-   /// if a linking row was used to tighten a bound it has to be stored on all processes and used for postsolve by all processes (if the bound was tight)
-   /// for linking variables we need to figure out a row that has been used for it's tightening
-
-   /// every process should have the same root node data thus all of them should propagate their rows similarly
-
-   /// linking rows require a different postsolve event since propagating linking rows need to be stored by every process and need to be postsolved at the same time
-   if (postsolver) {
-      if (lower_bound_changed)
-         postsolver->notifyRowPropagatedBound(row, col, xlow_old, xlow_new, false, getSystemMatrix(row.system_type()));
-      if (upper_bound_changed)
-         postsolver->notifyRowPropagatedBound(row, col, xupp_old, xupp_new, true, getSystemMatrix(row.system_type()));
-   }
-
-   if (!row.is_empty()) {
-      if ((lower_bound_changed || upper_bound_changed) && row.is_linking_row() && !at_root_node) {
-         postsolve_linking_row_propagation_needed = true;
-
-         if (row.is_equality())
-            store_linking_row_boundTightening_A[row.index()] = 1;
-         else
-            store_linking_row_boundTightening_C[row.index()] = 1;
-      }
-   }
-
-#ifndef NDEBUG
-   const auto [xlow_after, xupp_after] = get_bounds(col);
-   assert(xlow_after <= xupp_after);
-#endif
-   return (lower_bound_changed || upper_bound_changed);
-}
-
-void PresolveData::endBoundTightening() {
-   syncPostsolveOfBoundsPropagatedByLinkingRows();
-
-   if (postsolver)
-      postsolver->endBoundTightening(store_linking_row_boundTightening_A, store_linking_row_boundTightening_C, getSystemMatrix(SystemType::EQUALITY_SYSTEM),
-            getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
-
-   std::fill(store_linking_row_boundTightening_A.begin(), store_linking_row_boundTightening_A.end(), 0);
-   std::fill(store_linking_row_boundTightening_C.begin(), store_linking_row_boundTightening_C.end(), 0);
-
-   in_bound_tightening = false;
-}
-
 /** Return whether a bound change is infeasible. */
 void PresolveData::checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const {
    assert(!col.is_empty());
@@ -1223,19 +1073,6 @@ void PresolveData::checkBoundInfeasible(const COL_INDEX& col, double new_bound, 
          is_infeasible = true;
       }
    }
-}
-
-void PresolveData::syncPostsolveOfBoundsPropagatedByLinkingRows() {
-   PIPS_MPIgetLogicOrInPlace(postsolve_linking_row_propagation_needed);
-
-   if (!postsolve_linking_row_propagation_needed)
-      return;
-
-   // sync array of rows that propagated
-   PIPS_MPIsumArrayInPlace(store_linking_row_boundTightening_A);
-   PIPS_MPIsumArrayInPlace(store_linking_row_boundTightening_C);
-
-   postsolve_linking_row_propagation_needed = false;
 }
 
 /** Transform

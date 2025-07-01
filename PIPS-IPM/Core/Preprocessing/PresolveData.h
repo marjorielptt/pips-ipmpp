@@ -27,8 +27,6 @@ public:
 private:
    DistributedProblem* presProb;
 
-   const double limit_max_bound_accepted;
-
    const int length_array_outdated_indicators{6};
    bool* array_outdated_indicators;
    bool& outdated_lhsrhs;
@@ -37,7 +35,6 @@ private:
    /* Whether or not changes are stored in activity and unbounded counter changes arrays. */
    bool& outdated_activities;
    bool& outdated_obj_vector;
-   bool& postsolve_linking_row_propagation_needed;
 
    /* number of non-zero elements of each row / column */
    std::unique_ptr<DistributedVector<int>> nnzs_row_A;
@@ -128,10 +125,6 @@ private:
    /* storing biggest and smallest absolute nonzero-coefficient in system matrix (including objective vector) */
    std::unique_ptr<DistributedVector<double>> absmin_col{};
    std::unique_ptr<DistributedVector<double>> absmax_col{};
-
-   bool in_bound_tightening{false};
-   std::vector<int> store_linking_row_boundTightening_A;
-   std::vector<int> store_linking_row_boundTightening_C;
 
 public:
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
@@ -247,10 +240,6 @@ public:
 
    void syncPostsolveOfBoundsPropagatedByLinkingRows();
 
-   void startBoundTightening();
-   bool rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double ubx, double lbx);
-   void endBoundTightening();
-
    void startParallelRowPresolve();
 
    void removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row);
@@ -355,6 +344,9 @@ public:
    void mark_objective_vector_outdated();
 
    void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
+
+   void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
+
 private:
    /** Block method for fix_column(). */
    void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
@@ -371,7 +363,6 @@ private:
    }
 
    void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
-   void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
 
    void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
 
