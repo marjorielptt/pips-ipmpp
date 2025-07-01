@@ -43,7 +43,7 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   PIPS_Bool infeasible;
+   PIPS_Bool infeasible = FALSE;
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
@@ -424,7 +424,7 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row,
 
          if (is_infeasible) {
             infeasible_message("Detected infeasible new upper bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
-            infeasible = true;
+            infeasible = TRUE;
          }
 
          if (updated) {
@@ -450,7 +450,7 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row,
 
          if (is_infeasible) {
             infeasible_message("Detected infeasible new lower bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
-            infeasible = true;
+            infeasible = TRUE;
          }
 
          if (updated) {
