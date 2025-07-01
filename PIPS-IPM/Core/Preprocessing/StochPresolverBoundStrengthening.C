@@ -45,6 +45,9 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
    PIPS_Bool infeasible = FALSE;
 
+   tightenings = 0;
+   local_bound_tightenings = false;
+
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
