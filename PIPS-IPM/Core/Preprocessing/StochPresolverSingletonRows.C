@@ -131,10 +131,10 @@ bool StochPresolverSingletonRows::removeSingletonRow(const ROW_INDEX& row) {
       assert(!row.is_linking_row());
 
       if (PIPSisLT(xupp_new, buffer_xlows[col_idx]) || PIPSisLT(buffer_xupps[col_idx], xlow_new)) {
-         if (my_rank == 0)
-            presolve_data.writeRowLocalToStreamDense(std::cout, row);
-         MPI_Barrier(MPI_COMM_WORLD);
+#ifdef SS_DEBUG
+         presolve_data.writeRowLocalToStreamDense(std::cout, row);
          std::cout << "[" << xlow_new << ", " << xupp_new << "] !C [" << buffer_xlows[col_idx] << ", " << buffer_xupps[col_idx] << "]" << "\n";
+#endif
          PIPS_MPIabortInfeasible("Found non-matching bounds on linking variables", "StochPresolverSingletonRows.C", "removeSingletonRow");
       }
 
