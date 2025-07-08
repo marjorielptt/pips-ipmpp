@@ -96,13 +96,13 @@ double StochRowStorage::getRowCoefficientAtColumn(const ROW_INDEX& row, const CO
  *             {vec_neg_i / |a_i|    a_i < 0
  *
  * If this is a linking row, all processes need to call this function at the same time. */
-double StochRowStorage::max_row_ratio_by_sign(
+double StochRowStorage::max_row_ratio(
       const ROW_INDEX& row, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const {
    assert(!row.is_empty());
    /* Linking row computations required MPI communication and need to be done a the same time. */
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.node()));
 
-   double ratio = row_storage->max_row_ratio_by_sign(row.node(), row.index(), row.is_linking_row(), vec_pos, vec_neg);
+   double ratio = row_storage->max_row_ratio(row.node(), row.index(), row.is_linking_row(), vec_pos, vec_neg);
 
    if (row.is_linking_row())
       PIPS_MPIgetMaxInPlace(ratio);

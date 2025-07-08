@@ -34,7 +34,7 @@ public:
     *             {vec_neg_i / |a_i|    a_i < 0
     *
     * If this is a linking row, all processes need to call this function at the same time. */
-   double max_row_ratio_by_sign(const ROW_INDEX& row, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const;
+   double max_row_ratio(const ROW_INDEX& row, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const;
    // todo : deleteRowFromStorage
 private:
 

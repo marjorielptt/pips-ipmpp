@@ -918,7 +918,7 @@ double SparseStorageDynamic::abminnormNonZero(double tol) const {
  *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
  *             {vec_neg_i / |a_i|    a_i < 0
  */
-double SparseStorageDynamic::max_row_ratio_by_sign(int row, const double* vec_pos, const double* vec_neg) const {
+double SparseStorageDynamic::max_row_ratio(int row, const double* vec_pos, const double* vec_neg) const {
    assert(0 <= row && row < m_rows);
    double ratio = 0.0;
 

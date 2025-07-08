@@ -2565,9 +2565,9 @@ bool StochPostsolver::postsolve_forcing_row(DistributedVariables& original_vars,
    double row_dual;
 
    if (lower_bound_forcing)
-      row_dual = row_storage.max_row_ratio_by_sign(stored_row, gamma, phi);
+      row_dual = row_storage.max_row_ratio(stored_row, gamma, phi);
    else
-      row_dual = -row_storage.max_row_ratio_by_sign(stored_row, phi, gamma);
+      row_dual = -row_storage.max_row_ratio(stored_row, phi, gamma);
 
    /* Adjust the row's dual values. */
    if (row.is_equality()) {

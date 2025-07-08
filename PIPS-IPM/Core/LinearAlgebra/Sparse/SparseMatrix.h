@@ -277,7 +277,7 @@ public:
     *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
     *             {vec_neg_i / |a_i|    a_i < 0
     */
-   double max_row_ratio_by_sign(int row, const DenseVector<double>& vec_pos, const DenseVector<double>& vec_neg) const;
+   double max_row_ratio(int row, const DenseVector<double>& vec_pos, const DenseVector<double>& vec_neg) const;
 
    void removeRow(int row);
    void removeCol(int col);

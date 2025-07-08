@@ -806,7 +806,7 @@ void DistributedMatrix::sum_transform_columns(Vector<double>& result_, const std
  *             {vec_neg_i / |a_i|    a_i < 0
  *
  * If this is a linking row, all processes need to call this function at the same time. */
-double DistributedMatrix::max_row_ratio_by_sign(
+double DistributedMatrix::max_row_ratio(
       int child, int row, bool linking, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const {
    assert(hasSparseMatrices());
    assert(-1 <= child && child < static_cast<int>(children.size()));
@@ -818,7 +818,7 @@ double DistributedMatrix::max_row_ratio_by_sign(
       assert(vec_pos.first);
       assert(vec_neg.first);
 
-      double ratio_tmp = dynamic_cast<const SparseMatrix&>(*Blmat).max_row_ratio_by_sign(
+      double ratio_tmp = dynamic_cast<const SparseMatrix&>(*Blmat).max_row_ratio(
             row, dynamic_cast<const DenseVector<double>&>(*vec_pos.first), dynamic_cast<const DenseVector<double>&>(*vec_neg.first));
 
       ratio = std::max(ratio, ratio_tmp);
@@ -828,7 +828,7 @@ double DistributedMatrix::max_row_ratio_by_sign(
          assert(vec_pos.children[i]->first);
          assert(vec_neg.children[i]->first);
 
-         double ratio_tmp = children[i]->max_row_ratio_by_sign(child, row, linking, *vec_pos.children[i], *vec_neg.children[i]);
+         double ratio_tmp = children[i]->max_row_ratio(child, row, linking, *vec_pos.children[i], *vec_neg.children[i]);
 
          ratio = std::max(ratio, ratio_tmp);
       }
@@ -840,7 +840,7 @@ double DistributedMatrix::max_row_ratio_by_sign(
       if (child == -1) {
          assert(Bmat);
 
-         ratio = dynamic_cast<const SparseMatrix&>(*Bmat).max_row_ratio_by_sign(
+         ratio = dynamic_cast<const SparseMatrix&>(*Bmat).max_row_ratio(
                row, dynamic_cast<const DenseVector<double>&>(*vec_pos.first), dynamic_cast<const DenseVector<double>&>(*vec_neg.first));
       }
       else {
@@ -850,13 +850,13 @@ double DistributedMatrix::max_row_ratio_by_sign(
          assert(vec_neg.children[child]->first);
 
          double ratio_tmp = dynamic_cast<const SparseMatrix&>(*children[child]->Amat)
-                                  .max_row_ratio_by_sign(row, dynamic_cast<const DenseVector<double>&>(*vec_pos.first),
+                                  .max_row_ratio(row, dynamic_cast<const DenseVector<double>&>(*vec_pos.first),
                                         dynamic_cast<const DenseVector<double>&>(*vec_neg.first));
 
          ratio = std::max(ratio, ratio_tmp);
 
          ratio_tmp = dynamic_cast<const SparseMatrix&>(*children[child]->Bmat)
-                           .max_row_ratio_by_sign(row, dynamic_cast<const DenseVector<double>&>(*vec_pos.children[child]->first),
+                           .max_row_ratio(row, dynamic_cast<const DenseVector<double>&>(*vec_pos.children[child]->first),
                                  dynamic_cast<const DenseVector<double>&>(*vec_neg.children[child]->first));
 
          ratio = std::max(ratio, ratio_tmp);
