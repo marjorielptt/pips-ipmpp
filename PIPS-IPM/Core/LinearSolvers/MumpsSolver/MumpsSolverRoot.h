@@ -10,9 +10,8 @@
 
 #include "mpi.h"
 #include "MumpsSolverBase.h"
-#include "SparseSymmetricMatrix.h"
-#include "Vector.hpp"
-#include "pipsport.h"
+#include "../../LinearAlgebra/Sparse/SparseSymmetricMatrix.h"
+#include "../../LinearAlgebra/Abstract/Vector.hpp"
 
 
 /** implements linear solver class for root nodes that uses the MUMPS solver
@@ -21,12 +20,12 @@
 class MumpsSolverRoot : public MumpsSolverBase {
 
 public:
-   MumpsSolverRoot(const SparseSymmetricMatrix* sgm, bool solve_in_parallel);
-   MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix* sgm, bool solve_in_parallel);
+   MumpsSolverRoot(const SparseSymmetricMatrix& sgm, bool solve_in_parallel);
+   MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix& sgm, bool solve_in_parallel);
 
    ~MumpsSolverRoot() = default;
 
-   void matrixRebuild( AbstractMatrix& matrixNew) override;
+   void matrixRebuild(const AbstractMatrix& matrixNew) override;
    void matrixChanged() override;
 
    using DoubleLinearSolver::solve;

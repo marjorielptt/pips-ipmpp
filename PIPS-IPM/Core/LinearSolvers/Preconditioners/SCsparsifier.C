@@ -22,6 +22,7 @@ SCsparsifier::SCsparsifier(MPI_Comm mpiComm_) {
    diagDomBoundLeaf = diagDomBoundsLeaf[0];
    mpiComm = mpiComm_;
    diagDomBoundsPosition = 0;
+   usePrecondSparse = pipsipmpp_options::get_bool_parameter("PRECONDITION_DISTRIBUTED");
 
 #ifdef SCSPARSIFIER_SAVE_STATS
    nEntriesLocal = 0;
@@ -42,6 +43,11 @@ double SCsparsifier::getDiagDomBoundLeaf() const {
 
 
 void SCsparsifier::decreaseDiagDomBound(bool& success) {
+   if (!usePrecondSparse) {
+      success = false;
+      return;
+   }
+
    const size_t positionUpperBound = sizeof(diagDomBounds) / sizeof(diagDomBounds[0]);
 
    assert(positionUpperBound > 0);
@@ -66,6 +72,11 @@ void SCsparsifier::decreaseDiagDomBound(bool& success) {
 
 
 void SCsparsifier::increaseDiagDomBound(bool& success) {
+   if (!usePrecondSparse) {
+      success = false;
+      return;
+   }
+
    if (diagDomBoundsPosition > 0) {
       const int myRank = PIPS_MPIgetRank(mpiComm);
 
@@ -84,6 +95,9 @@ void SCsparsifier::increaseDiagDomBound(bool& success) {
 
 
 void SCsparsifier::updateStats() {
+   if (!usePrecondSparse)
+      return;
+
 #ifdef SCSPARSIFIER_SAVE_STATS
    const int myRank = PIPS_MPIgetRank(mpiComm);
 
@@ -107,6 +121,9 @@ void SCsparsifier::updateStats() {
 }
 
 void SCsparsifier::unmarkDominatedSCdistLocals(const DistributedProblem& prob, SparseSymmetricMatrix& sc) {
+   if (!usePrecondSparse)
+      return;
+
    const std::vector<bool>& rowIsMyLocal = prob.getSCrowMarkerMyLocal();
 
    const int* const krowM = sc.krowM();
@@ -180,6 +197,9 @@ void SCsparsifier::unmarkDominatedSCdistLocals(const DistributedProblem& prob, S
 
 
 void SCsparsifier::resetSCdistEntries(SparseSymmetricMatrix& sc) const {
+   if (!usePrecondSparse)
+      return;
+
    const int nnz = sc.numberOfNonZeros();
    int* const jcolM = sc.jcolM();
 
@@ -199,6 +219,17 @@ void SCsparsifier::getSparsifiedSC_fortran(const DistributedProblem& prob, Spars
    double* const M = sc.M();
    const int sizeSC = sc.size();
    const std::vector<bool>& rowIsLocal = prob.getSCrowMarkerLocal();
+
+   if (!usePrecondSparse) {
+      for (int j = 0; j < sc.getStorage().len; ++j)
+         ++jcolM[j];
+
+      for (int r = 0; r <= sizeSC; ++r)
+         ++krowM[r];
+
+      sc.getStorage().set2FortranIndexed();
+      return;
+   }
 
    std::vector<double> diag(sizeSC);
 
@@ -265,6 +296,9 @@ void SCsparsifier::getSparsifiedSC_fortran(const DistributedProblem& prob, Spars
 
 // todo should be done properly and needs to be tested....
 void SCsparsifier::updateDiagDomBound() {
+   if (!usePrecondSparse)
+      return;
+
    /* IP algorithm not started yet? */
    if (g_iterNumber <= 0.5)
       return;
@@ -310,6 +344,8 @@ void SCsparsifier::updateDiagDomBound() {
 
 
 std::vector<double> SCsparsifier::getDomDiagDist(const DistributedProblem& prob, SparseSymmetricMatrix& sc, bool isLeaf) const {
+   assert(usePrecondSparse);
+
    int* const krowM = sc.krowM();
    double* const M = sc.M();
    const int sizeSC = sc.size();

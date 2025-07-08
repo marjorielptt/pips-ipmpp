@@ -8,7 +8,7 @@
 
 #include "Ma27SolverRoot.h"
 
-Ma27SolverRoot::Ma27SolverRoot(const SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpiComm, const std::string& name) : Ma27Solver(sgm, name),
+Ma27SolverRoot::Ma27SolverRoot(const SparseSymmetricMatrix& sgm, bool solve_in_parallel, std::shared_ptr<LibraryLoader> hslloader_, MPI_Comm mpiComm, const std::string& name) : Ma27Solver(sgm, hslloader_, name),
       solve_in_parallel(solve_in_parallel), comm(mpiComm) {
    threshold_pivoting_max = 0.5;
    precision = 1e-7;

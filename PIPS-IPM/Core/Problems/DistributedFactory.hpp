@@ -7,6 +7,7 @@
 
 #include "DistributedTree.h"
 #include "ProblemFactory.h"
+#include "../Utilities/LibraryLoader.h"
 
 // save diagnostic state
 #pragma GCC diagnostic push
@@ -103,7 +104,7 @@ public:
       std::shared_ptr<Vector<double>> dual_inequality_regularization,
       std::shared_ptr<Vector<double>> rhs) const;
 
-   static std::unique_ptr<DoubleLinearSolver> make_leaf_solver(const AbstractMatrix* kkt);
+   std::unique_ptr<DoubleLinearSolver> make_leaf_solver(const AbstractMatrix* kkt) const;
 
    std::unique_ptr<DistributedTree> tree{};
 
@@ -117,6 +118,8 @@ public:
 
    Timer timer;
    double total_time{0.0};
+
+   std::shared_ptr<LibraryLoader> hslloader;
 
    ~DistributedFactory() override = default;
 

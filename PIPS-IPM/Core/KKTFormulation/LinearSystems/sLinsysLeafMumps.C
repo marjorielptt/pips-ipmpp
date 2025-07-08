@@ -39,7 +39,6 @@ void sLinsysLeafMumps::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC) {
 //
 // ... but leave out empty rows (columns in the original right Schur factor)
 void sLinsysLeafMumps::buildSchurRightMatrix(SymmetricMatrix& SC) {
-   assert(prob);
    assert(!schurRightMatrix_csc);
    assert(!schurRightNzColId);
    assert(nSC == -1 && mSchurRight == -1 && nSchurRight == -1);
@@ -66,18 +65,16 @@ void sLinsysLeafMumps::buildSchurRightMatrix(SymmetricMatrix& SC) {
    int* const csc_ja = schurRightMatrix_csc->jcolM();
    double* const csc_a = schurRightMatrix_csc->M();
 
-   int M, nxA, nxC, nxParent;
-
-   A.getSize(M, nxA);
+   const auto [M, nxA] = A.n_rows_columns();
 
    assert(M == locmy && locmyl >= 0 && locmzl >= 0);
 
    const int firstRowF = nSchurRight - locmyl - locmzl;
    const int firstRowG = nSchurRight - locmzl;
 
-   C.getSize(M, nxC);
+   auto nxC = C.n_columns();
 
-   nxParent = std::max(nxA, nxC);
+   auto nxParent = std::max(nxA, nxC);
 
    if (nxParent == -1)
       nxParent = 0;
@@ -160,11 +157,11 @@ void sLinsysLeafMumps::buildSchurRightMatrix(SymmetricMatrix& SC) {
    schurRightMatrix_csc->write_to_streamDense(cout);
 
    if( schurRightNzColId )
-      for( int i = 0; i < schurRightMatrix_csc->getStorageRef().m; i++ )
+      for( int i = 0; i < schurRightMatrix_csc->getStorage().m; i++ )
          std::cout << schurRightNzColId[i] << std::endl;
 #endif
 
-   schurRightMatrix_csc->getStorageRef().c2fortran();
+   schurRightMatrix_csc->getStorage().c2fortran();
 }
 
 
@@ -172,9 +169,11 @@ void sLinsysLeafMumps::addTermToSchurComplMumps(bool sparseSC, SymmetricMatrix& 
    if (!schurRightMatrix_csc)
       buildSchurRightMatrix(SC);
 
-   const int nNzRhs = schurRightMatrix_csc->getStorageRef().m;
-   const int solSize = nNzRhs * mSchurRight;
+   const int nNzRhs = schurRightMatrix_csc->getStorage().m;
+   if (nNzRhs==0)
+      return;
 
+   const int solSize = nNzRhs * mSchurRight;
    assert(solSize >= 1);
 
    if (bufferSize == -1) {
@@ -200,7 +199,7 @@ void sLinsysLeafMumps::addTermToSchurComplMumps(bool sparseSC, SymmetricMatrix& 
    assert(solverMumps);
 
    const int n_empty =
-      SC.size() - data->getLocalCrossHessian().getStorageRef().n - data->getLocalF().getStorageRef().m - data->getLocalG().getStorageRef().m;
+      SC.size() - data->getLocalCrossHessian().getStorage().n - data->getLocalF().getStorage().m - data->getLocalG().getStorage().m;
 
    //  do block-wise computation of
    //

@@ -23,17 +23,8 @@
 #include "IpoptRegularization.hpp"
 #include "FriedlanderOrbanRegularization.hpp"
 
-#ifdef WITH_MA57
-
 #include "Ma57Solver.h"
-
-#endif
-
-#ifdef WITH_MA27
-
 #include "Ma27Solver.h"
-
-#endif
 
 #ifdef WITH_PARDISO
 
@@ -61,9 +52,11 @@ DistributedFactory::DistributedFactory(DistributedInputTree* inputTree, MPI_Comm
    tree->computeGlobalSizes();
    // now the sizes of the problem are available, set them for the parent class
    tree->getGlobalSizes(nx, my, mz);
+
+   hslloader.reset(new LibraryLoader(PIPS_SHAREDLIBPRE "coinhsl" PIPS_SHAREDLIBEXT));
 }
 
-std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const AbstractMatrix* kkt_) {
+std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const AbstractMatrix* kkt_) const {
    const auto& kkt = dynamic_cast<const SparseSymmetricMatrix&>(*kkt_);
 
    const SolverType leaf_solver = pipsipmpp_options::get_solver_leaf();
@@ -93,13 +86,9 @@ std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const A
          return std::make_unique<PardisoMKLSolver>(kkt);
 #endif
       } else if (leaf_solver == SolverType::SOLVER_MA57) {
-#ifdef WITH_MA57
-         return std::make_unique<Ma57Solver>(kkt);
-#endif
+         return std::make_unique<Ma57Solver>(kkt, hslloader);
       } else if (leaf_solver == SolverType::SOLVER_MA27) {
-#ifdef WITH_MA27
-         return std::make_unique<Ma27Solver>(kkt);
-#endif
+         return std::make_unique<Ma27Solver>(kkt, hslloader);
       } else if (leaf_solver == SolverType::SOLVER_MUMPS) {
 #ifdef WITH_MUMPS
          return std::make_unique<MumpsSolverLeaf>(kkt);
@@ -152,7 +141,7 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
 
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
 #ifdef WITH_MUMPS
-         return std::make_unique<sLinsysLeafMumps>(this, problem, primal_diagonal, dq, nomegaInv, primal_regularization, dual_equality_regularization,
+         return std::make_unique<sLinsysLeafMumps>(*this, problem, primal_diagonal, dq, nomegaInv, primal_regularization, dual_equality_regularization,
                dual_inequality_regularization, rhs);
 #endif
       }
@@ -187,9 +176,9 @@ std::unique_ptr<Problem> DistributedFactory::make_problem() const {
    std::shared_ptr<DistributedVector<double>> ixupp(tree->createixupp());
 
 #ifdef TIMING
-   MPI_Barrier( tree->getCommWrkrs() );
+   MPI_Barrier( tree->getCommWorkers() );
    t2 = MPI_Wtime() - t2;
-   if ( PIPS_MPIgetRank(tree->getCommWorkers() == 0) )
+   if ( PIPS_MPIgetRank(tree->getCommWorkers()) == 0 )
          std::cout << "IO second part took " << t2 << " sec\n";
 #endif
 
@@ -316,9 +305,9 @@ void DistributedFactory::iterate_ended() {
    if (PIPS_MPIgetRank() == 0) {
 #ifdef TIMING
       extern double g_iterNumber;
-      printf("TIME %g SOFAR %g ITER %d\n", iterTmMonitor.tmIterate, m_tmTotal, (int)g_iterNumber);
+      printf("TIME %g SOFAR %g ITER %d\n", timer.end_time, total_time, (int)g_iterNumber);
       //#elseif STOCH_TESTING
-      //printf("ITERATION WALLTIME: iter=%g  Total=%g\n", iterTmMonitor.tmIterate, m_tmTotal);
+      //printf("ITERATION WALLTIME: iter=%g  Total=%g\n", total_time, m_tmTotal);
 #endif
    }
 }

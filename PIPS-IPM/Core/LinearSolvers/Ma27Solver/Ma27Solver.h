@@ -9,29 +9,66 @@
 
 #include "../LinearAlgebra/Sparse/SparseSymmetricMatrix.h"
 #include "../LinearAlgebra/Dense/DenseVector.hpp"
+#include "../Mc30Scaler/Mc30Scaler.h"
+#include "../../Utilities/LibraryLoader.h"
 
 #include <vector>
 #include <string>
 
+#define PIPS_DECL_MA27AD(x) void (x)( \
+   const int* N,     \
+   int*       NZ,    \
+   const int* IRN,   \
+   const int* ICN,   \
+   int*       IW,    \
+   int*       LIW,   \
+   int*       IKEEP, \
+   int*       IW1,   \
+   int*       NSTEPS,\
+   int*       IFLAG, \
+   int*       ICNTL, \
+   double*    CNTL,  \
+   int*       INFO,  \
+   double*    OPS    \
+)
 
-#ifndef FNAME
-#define FNAME(f) f ## _
-#endif
+#define PIPS_DECL_MA27BD(x) void (x)( \
+   const int* N,      \
+   const int* NZ,     \
+   const int* IRN,    \
+   const int* ICN,    \
+   double*    A,      \
+   int*       LA,     \
+   int*       IW,     \
+   int*       LIW,    \
+   int*       IKEEP,  \
+   int*       NSTEPS, \
+   int*       MAXFRT, \
+   int*       IW1,    \
+   int*       ICNTL,  \
+   double*    CNTL,   \
+   int*       INFO    \
+)
 
-extern "C" {
-void FNAME(ma27id)(int icntl[], double cntl[]);
+#define PIPS_DECL_MA27CD(x) void (x)( \
+   const int*    N,      \
+   const double* A,      \
+   const int*    LA,     \
+   const int*    IW,     \
+   const int*    LIW,    \
+   double*       W,      \
+   const int*    MAXFRT, \
+   double*       RHS,    \
+   int*          IW1,    \
+   const int*    NSTEPS, \
+   const int*    ICNTL,  \
+   int*          INFO    \
+)
 
-void FNAME(ma27ad)(const int* n, const int* nz, int irn[], int icn[], int iw[], int* liw, int ikeep[], int iw1[], int* nsteps, int* iflag, int icntl[],
-   double cntl[], int info[], double* ops);
-
-void FNAME(ma27bd)(const int* n, const int* nz, int irn[], int icn[], double a[], int* la, int iw[], int* liw, int ikeep[], int* nsteps, int* maxfrt,
-   int iw1[], int icntl[], double cntl[], int info[]);
-
-void
-FNAME(ma27cd)(const int* n, const double a[], const int* la, const int iw[], const int* liw, double w[], const int* maxfrt, double rhs[], int iw1[],
-   const int* nsteps, const int icntl[], int info[]);
-
-}
+#define PIPS_DECL_MA27ID(x) void (x)( \
+   int*    ICNTL, \
+   double* CNTL   \
+)
 
 /** implements the linear solver class using the HSL MA27 solver
  *
@@ -152,7 +189,7 @@ protected:
 
    /* scaler */
    bool apply_scaling{false};
-   std::unique_ptr<SymmetricLinearScaler> scaler{};
+   Mc30Scaler scaler;
 
    /* stuff for MA60 iterative refinement */
    int icntl_ma60[5]{};
@@ -166,8 +203,15 @@ protected:
    void getIndices(std::vector<int>& irow, std::vector<int>& jcol) const;
 
 //  void orderMatrix(); // TODO : implement..
+
+   std::shared_ptr<LibraryLoader> hslloader;
+   PIPS_DECL_MA27AD(*ma27ad){};
+   PIPS_DECL_MA27BD(*ma27bd){};
+   PIPS_DECL_MA27CD(*ma27cd){};
+   PIPS_DECL_MA27ID(*ma27id){};
+
 public:
-   explicit Ma27Solver(const SparseSymmetricMatrix& sgm, std::string name_ = "leaf");
+   explicit Ma27Solver(const SparseSymmetricMatrix& sgm, std::shared_ptr<LibraryLoader> hslloader_, std::string name_ = "leaf");
 
    ~Ma27Solver() override;
 
