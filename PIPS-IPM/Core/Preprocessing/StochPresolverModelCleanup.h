@@ -10,6 +10,8 @@
 
 #include "StochPresolverBase.h"
 
+enum class ForcingBound { NONE = 0, LOWER, UPPER };
+
 class StochPresolverModelCleanup : public StochPresolverBase {
 public:
    StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb);
@@ -42,8 +44,8 @@ private:
    void collect_forcing_rows_and_bound_changes(
          SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows, std::vector<double>& linking_vars_fixing, bool& is_infeasible);
 
-   /** Return {is_lower_forcing, is_upper_forcing} for a given row. Does not check infeasibility with respect to the row activities. */
-   std::pair<bool, bool> is_row_forcing(const ROW_INDEX& row) const;
+   /** Return the forcing bound for a given row. Does not check infeasibility with respect to the row activities. */
+   ForcingBound is_row_forcing(const ROW_INDEX& row) const;
 
    /** Remove a forcing row form the system. Fix all columns of the row in forcing direction and remove the row.
     *
@@ -51,8 +53,8 @@ private:
    void remove_forcing_row(const ROW_INDEX& row, bool& is_infeasible);
 
    /** Iterate a given row and fix all columns in the row towards their min or max activity. */
-   void fix_columns_in_forcing_row(const ROW_INDEX& row, bool towards_max_activity, bool& is_infeasible);
-   void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity, bool& is_infeasible);
+   void fix_columns_in_forcing_row(const ROW_INDEX& row, ForcingBound forcing_bound, bool& is_infeasible);
+   void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, ForcingBound forcing_bound, bool& is_infeasible);
 
    int removeTinyEntriesFromSystem(SystemType system_type);
    int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);

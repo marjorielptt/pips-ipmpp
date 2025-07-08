@@ -107,25 +107,24 @@ bool StochPresolverModelCleanup::applyPresolving() {
 /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is found
  * to be redundant, it is removed. */
 void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, bool& is_infeasible) {
-   bool is_infeasible_b0, is_infeasible_bl0;
    is_infeasible = false;
 
-   remove_redundant_rows(system_type, -1, false, is_infeasible_b0);
-   remove_redundant_rows(system_type, -1, true, is_infeasible_bl0);
+   remove_redundant_rows(system_type, -1, false, is_infeasible);
 
-   is_infeasible = is_infeasible_b0 || is_infeasible_bl0;
+   if (is_infeasible)
+      return;
+
+   remove_redundant_rows(system_type, -1, true, is_infeasible);
 
    if (is_infeasible)
       return;
 
    for (int node = 0; node < nChildren; node++) {
-      bool is_infeasible_child;
-      remove_redundant_rows(system_type, node, false, is_infeasible_child);
+      bool is_infeasible;
+      remove_redundant_rows(system_type, node, false, is_infeasible);
 
-      if (is_infeasible_child) {
-         is_infeasible = true;
+      if (is_infeasible)
          return;
-      }
    }
 }
 
@@ -228,21 +227,20 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
 
 /** Remove forcing rows from system. */
 void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, bool& is_infeasible) {
-   bool is_infeasible_b0 = false;
-   bool is_infeasible_bl0 = false;
-
    is_infeasible = false;
 
    /* Forcing rows at the root node can be removed directly, as all processes will detect the same rows as forcing. */
-   remove_forcing_rows_root(system_type, false, is_infeasible_b0);
+   remove_forcing_rows_root(system_type, false, is_infeasible);
+
+   if (is_infeasible)
+      return;
+
    if (presolve_data.hasLinking(system_type)) {
-      remove_forcing_rows_root(system_type, true, is_infeasible_bl0);
+      remove_forcing_rows_root(system_type, true, is_infeasible);
    }
 
-   if (is_infeasible_b0 || is_infeasible_bl0) {
-      is_infeasible = true;
+   if (is_infeasible)
       return;
-   }
 
    /* For local rows, we need to be more careful. We need to ensure that no two rows fix the same linking columns at the same time. Else,
     * postsolving this becomes messy. First, we collect the local forcing rows on this process all fixings that will be implied on linking
@@ -266,13 +264,10 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
 
    /* Collect forcing rows in all children. */
    for (int node = 0; node < nChildren; node++) {
-      bool is_infeasible_child;
-      collect_forcing_rows_and_bound_changes(system_type, node, forcing_rows, linking_vars_fixing, is_infeasible_child);
+      collect_forcing_rows_and_bound_changes(system_type, node, forcing_rows, linking_vars_fixing, is_infeasible);
 
-      if (is_infeasible_child) {
-         is_infeasible = true;
+      if (is_infeasible)
          break;
-      }
    }
 
    PIPS_MPIgetLogicOrInPlace(is_infeasible);
@@ -373,9 +368,9 @@ void StochPresolverModelCleanup::remove_forcing_rows_root(SystemType system_type
       if (presolve_data.get_nnz(row) <= 1)
          continue;
 
-      const auto [lower_bound_forcing, upper_bound_forcing] = is_row_forcing(row);
+      const auto forcing_bound = is_row_forcing(row);
 
-      if (lower_bound_forcing || upper_bound_forcing) {
+      if (forcing_bound != ForcingBound::NONE) {
          remove_forcing_row(row, is_infeasible);
          if (is_infeasible)
             return;
@@ -411,9 +406,9 @@ void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(
       if (presolve_data.get_nnz(row) <= 1)
          continue;
 
-      const auto [lower_bound_forcing, upper_bound_forcing] = is_row_forcing(row);
+      const auto forcing_bound = is_row_forcing(row);
 
-      if (lower_bound_forcing || upper_bound_forcing) {
+      if (forcing_bound != ForcingBound::NONE) {
          auto row_ptr = Amat.getRowPtr(row_index);
          const auto* row_idx = Amat.get_idx();
          const auto* row_val = Amat.get_coef();
@@ -427,13 +422,13 @@ void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(
             double fixing;
 
             if (coef > 0.0) {
-               if (lower_bound_forcing)
+               if (forcing_bound == ForcingBound::LOWER)
                   fixing = ubs[jcol];
                else
                   fixing = lbs[jcol];
             }
             else {
-               if (lower_bound_forcing)
+               if (forcing_bound == ForcingBound::LOWER)
                   fixing = lbs[jcol];
                else
                   fixing = ubs[jcol];
@@ -452,8 +447,8 @@ void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(
    }
 }
 
-/** Return {is_lower_forcing, is_upper_forcing} for a given row. Does not check infeasibility with respect to the row activities. */
-std::pair<bool, bool> StochPresolverModelCleanup::is_row_forcing(const ROW_INDEX& row) const {
+/** Return the forcing bound for a given row. Does not check infeasibility with respect to the row activities. */
+ForcingBound StochPresolverModelCleanup::is_row_forcing(const ROW_INDEX& row) const {
    /* Check whether the row is forcing. For lhs <= a'x <= rhs either side can be forcing if
     *   max{a'x} = lhs
     * or
@@ -465,10 +460,14 @@ std::pair<bool, bool> StochPresolverModelCleanup::is_row_forcing(const ROW_INDEX
    const bool has_min_activity = actmin_unbounded == 0;
    const bool has_max_activitiy = actmax_unbounded == 0;
 
-   const bool lower_bound_forcing = (lhs != INF_NEG && has_max_activitiy && PIPSisEQ(lhs, actmax_part, feastol * 0.01));
-   const bool upper_bound_forcing = (rhs != INF_POS && has_min_activity && PIPSisEQ(rhs, actmin_part, feastol * 0.01));
+   /* Check whether the lower bound is forcing. */
+   if (lhs != INF_NEG && has_max_activitiy && PIPSisEQ(lhs, actmax_part, feastol * 0.01))
+      return ForcingBound::LOWER;
 
-   return {lower_bound_forcing, upper_bound_forcing};
+   if (rhs != INF_POS && has_min_activity && PIPSisEQ(rhs, actmin_part, feastol * 0.01))
+      return ForcingBound::UPPER;
+
+   return ForcingBound::NONE;
 }
 
 /** Remove a forcing row form the system. Fix all columns of the row in forcing direction and remove the row.
@@ -479,8 +478,8 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
    assert(!presolve_data.was_removed(row));
    assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
 
-   const auto [lower_bound_forcing, upper_bound_forcing] = is_row_forcing(row);
-   assert(lower_bound_forcing || upper_bound_forcing);
+   const auto forcing_bound = is_row_forcing(row);
+   assert(forcing_bound != ForcingBound::NONE);
 
 #ifdef PIPS_DEBUG
    const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
@@ -493,36 +492,34 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
    /* Iterate the row and fix all columns in forcing direction. Then, remove the (now redundant) row. Notify the postsolver of the forcing row
     * removal. We need to first notify the postsolver of the forcing row as this needs to be postsolved after reintroducing the fixed columns. */
    const auto [lhs, rhs] = presolve_data.get_bounds(row);
-   presolve_data.postsolver->notify_forcing_row(row, lhs, rhs, lower_bound_forcing, presolve_data.getSystemMatrix(row.system_type()));
+   presolve_data.postsolver->notify_forcing_row(
+         row, lhs, rhs, forcing_bound == ForcingBound::LOWER, presolve_data.getSystemMatrix(row.system_type()));
 
-   fix_columns_in_forcing_row(row, lower_bound_forcing, is_infeasible);
+   fix_columns_in_forcing_row(row, forcing_bound, is_infeasible);
 
    /* Remove the empty row. */
    double lhs_new = INF_NEG, rhs_new = INF_POS;
 
    if (lhs != INF_NEG)
-      lhs_new = lower_bound_forcing ? 0.0 : lhs - rhs;
+      lhs_new = forcing_bound == ForcingBound::LOWER ? 0.0 : lhs - rhs;
    if (rhs != INF_POS)
-      rhs_new = upper_bound_forcing ? 0.0 : rhs - lhs;
+      rhs_new = forcing_bound == ForcingBound::UPPER ? 0.0 : rhs - lhs;
+
    presolve_data.postsolver->notify_empty_row(row, lhs_new, rhs_new);
    presolve_data.remove_row(row);
 }
 
-void StochPresolverModelCleanup::fix_columns_in_forcing_row(const ROW_INDEX& row, bool towards_max_activity, bool& is_infeasible) {
+void StochPresolverModelCleanup::fix_columns_in_forcing_row(const ROW_INDEX& row, ForcingBound forcing_bound, bool& is_infeasible) {
    is_infeasible = false;
 
    /* Iterate the row and fix all columns to their upper/lower bound. */
    if (row.is_linking_row()) {
       assert(row.node() == -1);
 
-      /* Bl0 */
-      bool is_infeasible_bl0;
-      fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1), towards_max_activity, is_infeasible_bl0);
+      fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1), forcing_bound, is_infeasible);
 
-      if (is_infeasible_bl0) {
-         is_infeasible = true;
+      if (is_infeasible)
          return;
-      }
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child) {
@@ -530,43 +527,34 @@ void StochPresolverModelCleanup::fix_columns_in_forcing_row(const ROW_INDEX& row
             if (presolve_data.nodeIsDummy(child))
                continue;
 
-            bool is_infeasible_bli;
-            fix_columns_in_forcing_row_block(
-                  row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child), towards_max_activity, is_infeasible_bli);
-            if (is_infeasible_bli) {
-               is_infeasible = true;
+            fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child), forcing_bound, is_infeasible);
+            if (is_infeasible)
                return;
-            }
          }
       }
    }
    else {
       /* Bmat */
-      bool is_infeasible_bi;
-      fix_columns_in_forcing_row_block(
-            row.index(), BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()), towards_max_activity, is_infeasible_bi);
-      if (is_infeasible_bi) {
-         is_infeasible = true;
+      fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()), forcing_bound, is_infeasible);
+      if (is_infeasible)
          return;
-      }
 
       /* Amat */
       if (row.node() != -1) {
-         bool is_infeasible_ai;
-         fix_columns_in_forcing_row_block(
-               row.index(), BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()), towards_max_activity, is_infeasible_ai);
-         if (is_infeasible_ai) {
-            is_infeasible = true;
+         fix_columns_in_forcing_row_block(row.index(), BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()), forcing_bound, is_infeasible);
+         if (is_infeasible)
             return;
-         }
       }
    }
 }
 
-void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, bool towards_max_activity, bool& is_infeasible) {
+void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(
+      int row, const BLOCK_INDEX& block, ForcingBound forcing_bound, bool& is_infeasible) {
    const SparseStorageDynamic& matrix = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
 
    is_infeasible = false;
+
+   assert(forcing_bound != ForcingBound::NONE);
 
    const auto row_ptr = matrix.getRowPtr(row);
 
@@ -584,13 +572,13 @@ void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(int row, const
       double fix_val;
 
       /* fix column to its upper bound */
-      if ((coef > 0.0 && towards_max_activity) || (coef < 0.0 && !towards_max_activity)) {
+      if ((coef > 0.0 && forcing_bound == ForcingBound::LOWER) || (coef < 0.0 && forcing_bound == ForcingBound::UPPER)) {
          assert(ub != INF_POS);
          fix_val = ub;
       }
       /* fix column to its lower bound */
       else {
-         assert((coef > 0.0 && !towards_max_activity) || (coef < 0.0 && towards_max_activity));
+         assert((coef > 0.0 && forcing_bound == ForcingBound::UPPER) || (coef < 0.0 && forcing_bound == ForcingBound::LOWER));
          assert(lb != INF_NEG);
          fix_val = lb;
       }
