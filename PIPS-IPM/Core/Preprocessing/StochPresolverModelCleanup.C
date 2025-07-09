@@ -23,14 +23,19 @@ StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_da
       limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")) {
 }
 
-bool StochPresolverModelCleanup::applyPresolving() {
+PresolveStatus StochPresolverModelCleanup::applyPresolving() {
    bool infeasible;
    bool infeasible_eq, infeasible_ineq;
 
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
+   std::vector<int> counts(3, 0);
+   int& n_removed_entries = counts[0];
+   int& n_fixed_empty_columns = counts[1];
+   int& n_removed_rows = counts[2];
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
+
+   assert(presolve_data.reductionsEmpty());
+   assert(presolve_data.presolve_dataInSync());
 
    /* First, remove all redundant rows. */
    remove_redundant_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
@@ -39,40 +44,38 @@ bool StochPresolverModelCleanup::applyPresolving() {
    infeasible = infeasible_eq || infeasible_ineq;
    PIPS_MPIgetLogicOrInPlace(infeasible);
    if (infeasible) {
-      PIPS_MPIabortInfeasible("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_redundant_rows");
+      infeasible_message("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_redundant_rows");
    }
 
-   /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero changes
-    * need not be buffered. */
-   presolve_data.allreduceAndApplyNnzChanges();
+   if (!infeasible) {
+      /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero changes
+       * need not be buffered. */
+      presolve_data.allreduceAndApplyNnzChanges();
 
-   /* Remove forcing rows and all columns within these rows. */
+      /* Remove forcing rows and all columns within these rows. */
 
-   /* Post-solving local (non-linking/non B/D0) forcing rows reintroduces linking columns selectively on some processes. We put a linking vars sync
-    * event onto the postsolve stack here, to communicate changed linking variable duals/slacks. */
-   presolve_data.postsolver->putLinkingVarsSyncEvent();
+      /* Post-solving local (non-linking/non B/D0) forcing rows reintroduces linking columns selectively on some processes. We put a linking vars sync
+       * event onto the postsolve stack here, to communicate changed linking variable duals/slacks. */
+      presolve_data.postsolver->putLinkingVarsSyncEvent();
 
-   remove_forcing_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
-   remove_forcing_rows(SystemType::INEQUALITY_SYSTEM, infeasible_ineq);
+      remove_forcing_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
+      remove_forcing_rows(SystemType::INEQUALITY_SYSTEM, infeasible_ineq);
 
-   infeasible = infeasible_eq || infeasible_ineq;
-   PIPS_MPIgetLogicOrInPlace(infeasible);
-   if (infeasible) {
-      PIPS_MPIabortInfeasible("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_forcing_rows");
+      infeasible = infeasible_eq || infeasible_ineq;
+      PIPS_MPIgetLogicOrInPlace(infeasible);
+      if (infeasible) {
+         infeasible_message("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_forcing_rows");
+      }
    }
-
-   bool infeasible = false;
-   std::vector<int> counts(3, 0);
-   int& n_removed_entries = counts[0];
-   int& n_fixed_empty_columns = counts[1];
-   int& n_removed_rows = counts[2];
 
    /* remove entries from A and C matrices and updates transposed systems */
-   int n_removed_entries_eq = removeTinyEntriesFromSystem(SystemType::EQUALITY_SYSTEM);
-   int n_removed_entries_ineq = removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
-   n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
+   if (!infeasible) {
+      int n_removed_entries_eq = removeTinyEntriesFromSystem(SystemType::EQUALITY_SYSTEM);
+      int n_removed_entries_ineq = removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
+      n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
 
-   presolve_data.allreduceAndApplyNnzChanges();
+      presolve_data.allreduceAndApplyNnzChanges();
+   }
 
    n_fixed_empty_columns = fixEmptyColumns(infeasible);
 
@@ -88,7 +91,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
 
    statistics.num_fixed_cols += n_fixed_empty_columns;
    statistics.num_coeffs_removed += n_removed_entries;
-   //statistics.num_rows_removed += n_removed_rows;
+   statistics.num_rows_removed += n_removed_rows;
 
    if (n_removed_entries != 0 || n_removed_rows != 0 || n_fixed_empty_columns != 0) {
       status = PresolveStatus::SUCCESS;

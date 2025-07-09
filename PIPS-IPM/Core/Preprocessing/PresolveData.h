@@ -443,13 +443,6 @@ private:
    int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
 
 public:
-   /// methods for querying the problem in order to get certain structures etc.
-   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type) const;
-   /** Return the SparseMatrix defined by the given block index. */
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
-   /** Return the SparseMatrix defined by the intersection of row and col. */
-   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
-
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
 
