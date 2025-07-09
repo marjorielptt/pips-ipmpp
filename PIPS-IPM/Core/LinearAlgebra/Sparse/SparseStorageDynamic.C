@@ -114,8 +114,7 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
 
       for (int64_t inz = orig_row_start; inz < orig_row_end; ++inz) {
 
-         if (PIPSisZero(orig_val[inz]))
-         {
+         if (PIPSisZero(orig_val[inz])) {
             ++zero_entries;
             continue;
          }
@@ -913,6 +912,33 @@ double SparseStorageDynamic::abminnormNonZero(double tol) const {
       }
    }
    return min;
+}
+
+/** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+ *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+ *             {vec_neg_i / |a_i|    a_i < 0
+ */
+double SparseStorageDynamic::max_row_ratio(int row, const double* vec_pos, const double* vec_neg) const {
+   assert(0 <= row && row < m_rows);
+   double ratio = 0.0;
+
+   if (n_columns() == 0)
+      return ratio;
+
+   assert(vec_pos != nullptr && vec_neg != nullptr);
+
+   /* For each non-zero in the row, compute the ratio of vec_pos/neg / |coef|. */
+   for (int inz = row_ptr[row].start; inz < row_ptr[row].end; ++inz) {
+      const double coef = val[inz];
+      const int jcol = idx[inz];
+
+      if (coef > 0.0)
+         ratio = std::max(ratio, vec_pos[jcol] / coef);
+      else
+         ratio = std::max(ratio, vec_neg[jcol] / (-coef));
+   }
+
+   return ratio;
 }
 
 /** Private member functions. */

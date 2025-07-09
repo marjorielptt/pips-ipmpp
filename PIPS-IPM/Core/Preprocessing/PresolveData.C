@@ -636,8 +636,8 @@ void PresolveData::allreduceObjOffset() {
 }
 
 void PresolveData::initNnzCounter(DistributedVector<int>& nnzs_row_A, DistributedVector<int>& nnzs_row_C, DistributedVector<int>& nnzs_col) const {
-   DistributedMatrix& A = getSystemMatrix(SystemType::EQUALITY_SYSTEM);
-   DistributedMatrix& C = getSystemMatrix(SystemType::INEQUALITY_SYSTEM);
+   const DistributedMatrix& A = getSystemMatrix(SystemType::EQUALITY_SYSTEM);
+   const DistributedMatrix& C = getSystemMatrix(SystemType::INEQUALITY_SYSTEM);
 
    std::unique_ptr<DistributedVector<int> > colClone(dynamic_cast<DistributedVector<int>*>(nnzs_col.clone()));
 
@@ -2523,7 +2523,7 @@ bool PresolveData::nodeIsDummy(int node) const {
    assert(getSystemMatrix(SystemType::EQUALITY_SYSTEM).children[node]->is_a(kStochGenDummyMatrix) ==
           getSystemMatrix(SystemType::INEQUALITY_SYSTEM).children[node]->is_a(kStochGenDummyMatrix));
 
-   DistributedMatrix& matrix = getSystemMatrix(SystemType::EQUALITY_SYSTEM);
+   const DistributedMatrix& matrix = getSystemMatrix(SystemType::EQUALITY_SYSTEM);
    // todo : asserts
    if (matrix.children[node]->is_a(kStochGenDummyMatrix)) {
       assert(dynamic_cast<DistributedVector<double>&>(*(presProb->primal_upper_bounds)).children[node]->isKindOf(kStochDummy));
@@ -3034,6 +3034,12 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
    return std::make_pair(lb, ub);
 }
 
+double PresolveData::get_objective(const COL_INDEX& col) const {
+   assert(!col.is_empty());
+
+   return presol_get_column_objective(col);
+}
+
 /** Fix a column to value and remove it from the problem.
  *
  * If a linking variable is fixed, the caller needs to make sure that all processes fix this column to the same value at some point.
@@ -3330,20 +3336,17 @@ double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) con
    return 0.0;
 }
 
+/** Return the SparseMatrix defined by the given block index. */
+const SparseMatrix* PresolveData::getSparseGenMatrix(const BLOCK_INDEX& block) const {
+   assert(block.is_node_valid(nChildren));
+   assert(!nodeIsDummy(block.node()));
 
-DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) const {
-   if (system_type == SystemType::EQUALITY_SYSTEM)
-      return dynamic_cast<DistributedMatrix&>(*presProb->equality_jacobian);
-   else
-   {
-      assert(system_type == SystemType::INEQUALITY_SYSTEM);
-      return dynamic_cast<DistributedMatrix&>(*presProb->inequality_jacobian);
-   }
+   const DistributedMatrix& mat = getSystemMatrix(block.system_type());
+   return getSparseGenMatrixFromStochMat(mat, block.node(), block.block_type());
 }
 
 /** Return the SparseMatrix defined by the given block index. */
-SparseMatrix* PresolveData::getSparseGenMatrix(const BLOCK_INDEX& block) const
-{
+SparseMatrix* PresolveData::getSparseGenMatrix(const BLOCK_INDEX& block) {
    assert(block.is_node_valid(nChildren));
    assert(!nodeIsDummy(block.node()));
 
@@ -3352,7 +3355,7 @@ SparseMatrix* PresolveData::getSparseGenMatrix(const BLOCK_INDEX& block) const
 }
 
 /** Return the SparseMatrix defined by the intersection of row and col. */
-SparseMatrix* PresolveData::getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const {
+const SparseMatrix* PresolveData::getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const {
    assert(row.is_node_valid(nChildren));
    assert(col.is_node_valid(nChildren));
 
@@ -3364,6 +3367,41 @@ SparseMatrix* PresolveData::getSparseGenMatrix(const ROW_INDEX& row, const COL_I
    SparseMatrix* res = getSparseGenMatrixFromStochMat(sMat, mat_node, block.block_type());
 
    return res;
+}
+
+/** Return the SparseMatrix defined by the intersection of row and col. */
+SparseMatrix* PresolveData::getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) {
+   assert(row.is_node_valid(nChildren));
+   assert(col.is_node_valid(nChildren));
+
+   const int mat_node = row.is_linking_row() ? col.node() : row.node();
+   const BLOCK_INDEX block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
+   assert(!nodeIsDummy(mat_node));
+
+   const DistributedMatrix& sMat = getSystemMatrix(row.system_type());
+   SparseMatrix* res = getSparseGenMatrixFromStochMat(sMat, mat_node, block.block_type());
+
+   return res;
+}
+
+/** Return the distributed system matrix. */
+const DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) const {
+   if (system_type == SystemType::EQUALITY_SYSTEM)
+      return dynamic_cast<const DistributedMatrix&>(*presProb->equality_jacobian);
+   else {
+      assert(system_type == SystemType::INEQUALITY_SYSTEM);
+      return dynamic_cast<const DistributedMatrix&>(*presProb->inequality_jacobian);
+   }
+}
+
+/** Return the distributed system matrix. */
+DistributedMatrix& PresolveData::getSystemMatrix(SystemType system_type) {
+   if (system_type == SystemType::EQUALITY_SYSTEM)
+      return dynamic_cast<DistributedMatrix&>(*presProb->equality_jacobian);
+   else {
+      assert(system_type == SystemType::INEQUALITY_SYSTEM);
+      return dynamic_cast<DistributedMatrix&>(*presProb->inequality_jacobian);
+   }
 }
 
 /* only prints the part of a linking constraint the current process knows about */

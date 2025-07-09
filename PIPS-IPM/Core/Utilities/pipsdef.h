@@ -53,11 +53,21 @@ std::string to_string(const T& value) {
    return oss.str();
 }
 
+/** Given a type that has '<<' implemented, return the std::string that is being printed to a stream (useful for printing objects via printf). */
+inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   if (mpiComm == MPI_COMM_NULL)
+      return 0;
+   int myrank;
+   MPI_Comm_rank(mpiComm, &myrank);
+   return myrank;
+}
+
 #ifdef PIPS_DEBUG
 #define PIPSdebugMessage(...)                                                                                                                        \
    do {                                                                                                                                              \
-      printf("[%s:%d] debug: ", __FILE__, __LINE__);                                                                                                 \
+      printf("[%s:%d] rank %d debug: ", __FILE__, __LINE__, PIPS_MPIgetRank());                                                                      \
       printf(__VA_ARGS__);                                                                                                                           \
+      printf("\n");                                                                                                                                  \
       fflush(stdout);                                                                                                                                \
    } while (0)
 #else
@@ -374,14 +384,6 @@ template <typename T>
 inline MPI_Datatype get_mpi_locdatatype(T*) {
    return get_mpi_locdatatype_t<T>::get();
 };
-
-inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   if (mpiComm == MPI_COMM_NULL)
-      return 0;
-   int myrank;
-   MPI_Comm_rank(mpiComm, &myrank);
-   return myrank;
-}
 
 template <typename T>
 inline std::vector<std::pair<T, int>> PIPS_MPIminlocArray(const T* localmin, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
