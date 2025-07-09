@@ -1,71 +1,72 @@
 ### if you want to add a (gams read) test put it as [path from root directory] [blocks] [expected objective] ###
 ################################################################################################################
 ### MISC
-/PIPS-IPM/Test/Instances/GAMSsmall/test_1/test_1 3 17.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_2/test_2 4 18.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_bound_tightening/test_bound_tightening 3 17.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_duplicate_row/test_duplicate_row 3 16.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_no_linking_vars/test_no_linking_vars 3 16.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_small_coef/test_small_coef 3 12.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_1/test_1 3 17.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_2/test_2 4 18.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_bound_tightening/test_bound_tightening 3 17.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_duplicate_row/test_duplicate_row 3 16.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_no_linking_vars/test_no_linking_vars 3 16.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_small_coef/test_small_coef 3 12.0 0
 # FAILS in presolve at wrong ASSERT, removing the assert has the instance produce wrong optimal objectives.
-# /PIPS-IPM/Test/Instances/GAMSsmall/test_redundant_row/test_redundant_row 3 19.0
+# /PIPS-IPM/Test/Instances/GAMSsmall/test_redundant_row/test_redundant_row 3 19.0 0
 ### Tests hierarchical approach
-/PIPS-IPM/Test/Instances/GAMSsmall/test_hier_2blocks_2by2/test_hier_2blocks_2by2 4 10.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by2/test_hier_4blocks_2by2 5 14.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by3/test_hier_4blocks_2by3 5 20.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_hier_8blocks_2by3/test_hier_8blocks_2by3 9 32.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_hier_2blocks_2by2/test_hier_2blocks_2by2 4 10.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by2/test_hier_4blocks_2by2 5 14.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_hier_4blocks_2by3/test_hier_4blocks_2by3 5 20.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_hier_8blocks_2by3/test_hier_8blocks_2by3 9 32.0 0
 ### Tests dual tightening
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_1/test_dual_tightening_1 4 -14
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_2/test_dual_tightening_2 4 -12
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_3/test_dual_tightening_3 4 -22
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_4/test_dual_tightening_4 4 -25
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_5/test_dual_tightening_5 4 -8.5
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_6/test_dual_tightening_6 4 -8.5
-/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_7/test_dual_tightening_7 4 -17
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_1/test_dual_tightening_1 4 -14 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_2/test_dual_tightening_2 4 -12 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_3/test_dual_tightening_3 4 -22 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_4/test_dual_tightening_4 4 -25 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_5/test_dual_tightening_5 4 -8.5 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_6/test_dual_tightening_6 4 -8.5 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_dual_tightening_7/test_dual_tightening_7 4 -17 0
 ### Tests nearly parallel rows
-/PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_ineq_all_with_singletons/test_nearly_parallel_eq_ineq_all_with_singletons 4 17.9
-/PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_ineq/test_nearly_parallel_eq_ineq 4 -21.6
-/PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_no_singletons/test_nearly_parallel_eq_no_singletons 4 17.5
-/PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_ineq/test_nearly_parallel_ineq 4 -72.7
+/PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_ineq_all_with_singletons/test_nearly_parallel_eq_ineq_all_with_singletons
+4 17.9 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_ineq/test_nearly_parallel_eq_ineq 4 -21.6 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_eq_no_singletons/test_nearly_parallel_eq_no_singletons 4 17.5 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_nearly_parallel_ineq/test_nearly_parallel_ineq 4 -72.7 0
 ### Tests parallel rows
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_1/test_parallel_rows_1 3 18
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_2/test_parallel_rows_2 3 16
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq_ineq_1/test_parallel_rows_eq_ineq_1 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq_ineq_2/test_parallel_rows_eq_ineq_2 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq/test_parallel_rows_eq 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_ineq/test_parallel_rows_ineq 4 -12.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_1/test_parallel_rows_1 3 18 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_2/test_parallel_rows_2 3 16 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq_ineq_1/test_parallel_rows_eq_ineq_1 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq_ineq_2/test_parallel_rows_eq_ineq_2 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_eq/test_parallel_rows_eq 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_rows_ineq/test_parallel_rows_ineq 4 -12.0 0
 ### Tests permutation presolver
-/PIPS-IPM/Test/Instances/GAMSsmall/test_row_permutation1/test_row_permutation1 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_row_permutation2/test_row_permutation2 4 -12.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_row_permutation1/test_row_permutation1 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_row_permutation2/test_row_permutation2 4 -12.0 0
 ### Tests singleton equality column
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_1/test_singleton_cols_eq_1 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_2/test_singleton_cols_eq_2 4 -14.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_3/test_singleton_cols_eq_3 4 -14.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_4/test_singleton_cols_eq_4 4 8.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_link_col_eq/test_singleton_link_col_eq 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_col_eq_1/test_singleton_nonlink_col_eq_1 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_col_eq_2/test_singleton_nonlink_col_eq_2 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_cols_eq_1/test_singleton_nonlink_cols_eq_1 4 -9.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_cols_eq_2/test_singleton_nonlink_cols_eq_2 4 -12.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_1/test_singleton_cols_eq_1 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_2/test_singleton_cols_eq_2 4 -14.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_3/test_singleton_cols_eq_3 4 -14.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_4/test_singleton_cols_eq_4 4 8.0 0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_link_col_eq/test_singleton_link_col_eq 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_col_eq_1/test_singleton_nonlink_col_eq_1 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_col_eq_2/test_singleton_nonlink_col_eq_2 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_cols_eq_1/test_singleton_nonlink_cols_eq_1 4 -9.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_nonlink_cols_eq_2/test_singleton_nonlink_cols_eq_2 4 -12.0 0
 ### Tests singleton inequality column
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_1/test_singleton_ineq_cols_1 4 -62.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_2/test_singleton_ineq_cols_2 4 -52.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_3/test_singleton_ineq_cols_3 4 -52.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_4/test_singleton_ineq_cols_4 4 -32.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_5/test_singleton_ineq_cols_5 4 -34.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_link_col/test_singleton_ineq_link_col 4 -32.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_link_root_col/test_singleton_ineq_link_root_col 4 -32.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_nonlink_col/test_singleton_ineq_nonlink_col 4 -32.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_1/test_singleton_ineq_cols_1 4 -62.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_2/test_singleton_ineq_cols_2 4 -52.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_3/test_singleton_ineq_cols_3 4 -52.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_4/test_singleton_ineq_cols_4 4 -32.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_cols_5/test_singleton_ineq_cols_5 4 -34.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_link_col/test_singleton_ineq_link_col 4 -32.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_link_root_col/test_singleton_ineq_link_root_col 4 -32.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_ineq_nonlink_col/test_singleton_ineq_nonlink_col 4 -32.0 0
 ### Tests singleton row
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_1/test_singleton_row_1 3 16.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_2/test_singleton_row_2 3 16.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_3/test_singleton_row_3 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_4/test_singleton_row_4 3 18.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_1/test_singleton_row_1 3 16.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_2/test_singleton_row_2 3 16.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_3/test_singleton_row_3 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_row_4/test_singleton_row_4 3 18.0 0
 ### Tests parallel columns
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_1/test_parallel_cols_eq_1 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_2/test_parallel_cols_eq_2 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_3/test_parallel_cols_eq_3 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_4/test_parallel_cols_eq_4 4 -114.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_5/test_parallel_cols_eq_5 4 -63.0
-# /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_6/test_parallel_cols_eq_6 4 -12.0
-/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_7/test_parallel_cols_eq_7 4 -12.0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_1/test_parallel_cols_eq_1 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_2/test_parallel_cols_eq_2 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_3/test_parallel_cols_eq_3 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_4/test_parallel_cols_eq_4 4 -114.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_5/test_parallel_cols_eq_5 4 -63.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_6/test_parallel_cols_eq_6 4 -12.0 5
+/PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_7/test_parallel_cols_eq_7 4 -12.0 0
