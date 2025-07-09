@@ -64,6 +64,9 @@ protected:
    // pointers to the currently needed matrices and vectors for presolving
    const DistributedProblem& origProb;
 
+   int currNode{-2};
+   SystemType currSystem{SystemType::EQUALITY_SYSTEM};
+
    const SparseStorageDynamic* currAmat;
    const SparseStorageDynamic* currAmatTrans;
    const SparseStorageDynamic* currBmat;
@@ -104,8 +107,6 @@ protected:
    int nChildren;
    /** number of entry eliminations on this process in the current elimination routine */
    int localNelims;
-
 };
-
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERBASE_H_ */

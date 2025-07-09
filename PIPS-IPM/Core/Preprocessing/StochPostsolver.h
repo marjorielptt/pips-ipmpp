@@ -74,6 +74,12 @@ public:
    void notify_dual_tightened_column(const COL_INDEX& col, double bound_old, double bound_new, BoundChangeType type,
          const DistributedMatrix& ineq_mat, const ROW_INDEX implying_row);
 
+   /* Notify about the removal of an empty row lhs <=  <= rhs. Marks row as deleted. */
+   void notify_empty_row(const ROW_INDEX& row, double lhs, double rhs);
+
+   /* Notify a forcing row. Records data necessary to undo the forcing row column bound changes. The row is not marked deleted. */
+   void notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, bool lower_bound_forcing, const DistributedMatrix& matrix_row);
+
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
    void putLinkingRowEqSyncEvent();
@@ -109,7 +115,7 @@ public:
    [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
    [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
-private:
+   private:
    void markColumnRemoved(const COL_INDEX& col);
    void markColumnAdded(const COL_INDEX& col);
    void markRowRemoved(const ROW_INDEX& row);
@@ -165,6 +171,8 @@ private:
       BOUND_TIGHTENING_LINKING_ROW_SYNC_EVENT = 20,
       ROW_MOVED = 21,
       DUAL_TIGHTENED_COLUMN = 22,
+      FORCING_ROW = 23,
+      EMPTY_ROW = 24,
    };
 
    const unsigned int n_rows_original;
@@ -271,6 +279,8 @@ private:
    bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_empty_row(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_forcing_row(DistributedVariables& original_vars, int reduction_idx);
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */

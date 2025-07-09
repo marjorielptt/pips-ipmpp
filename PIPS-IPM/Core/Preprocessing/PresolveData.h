@@ -151,6 +151,8 @@ public:
    /** Returns {lb, ub} for given column. */
    [[nodiscard]] std::pair<double,double> get_bounds(const COL_INDEX& col) const;
 
+   [[nodiscard]] double get_objective(const COL_INDEX& col) const;
+
    /** Returns the lower/upper bound indicators for any row. Returns {1,1} for equality rows.
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
     */
@@ -190,6 +192,18 @@ public:
 
    std::queue<ROW_INDEX>& getSingletonRows() { return singleton_rows; };
    std::queue<COL_INDEX>& getSingletonCols() { return singleton_cols; };
+
+   /** Return the SparseMatrix defined by the given block index. */
+   [[nodiscard]] const SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block);
+
+   /** Return the SparseMatrix defined by the intersection of row and col. */
+   [[nodiscard]] const SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col) const;
+   [[nodiscard]] SparseMatrix* getSparseGenMatrix(const ROW_INDEX& row, const COL_INDEX& col);
+
+   /** Return the distributed system matrix. */
+   [[nodiscard]] const DistributedMatrix& getSystemMatrix(SystemType system_type) const;
+   [[nodiscard]] DistributedMatrix& getSystemMatrix(SystemType system_type);
 
    void delete_transposed();
    DistributedProblem* finalize();

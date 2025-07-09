@@ -24,7 +24,7 @@ private:
    const int limit_iter;
    /** min entry to devide by in order to derive a bound */
    const double limit_entry;
-   /** max activity to be devided */
+   /** max activity to be divided */
    const double limit_partial_activity;
    /** max bounds proposed from bounds strengthening presolver */
    const double limit_bounds;

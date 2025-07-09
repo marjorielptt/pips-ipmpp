@@ -3,6 +3,10 @@
  *
  *  Created on: 09.04.2018
  *      Author: bzfuslus
+ *
+ * Presolver to eliminate singletons rows from the problem.
+ *
+ * TODO: this currently has no numerics thresholds. E.g. critical rows 1e-8 x = 1e-7 or 1e10 x = 1e10 are not treated with care.
  */
 
 //#define PIPS_DEBUG
@@ -49,7 +53,7 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
 
       removed = applySingletonRowPresolve(row, infeasible);
 
-      if (removed && (row.node() >= 0 || my_rank == 0))
+      if (removed && (row.node() > 0 || my_rank == 0))
          ++removed_rows_local;
       presolve_data.getSingletonRows().pop();
    }
@@ -99,7 +103,7 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
 
 /** Does one round of singleton row presolving for system A or C
  *
- * the blocks B,D,Fi,Gi (the blocks Bmat and Blmat of both A and C), the fixation and updating
+ * the blocks B, D, Fi, Gi (the blocks Bmat and Blmat of both A and C), the fixation and updating
  * of the columns is done. The fixed variables in one of the Amat blocks are stored in the
  * member variable colAdaptParent. Updating the blocks A,C,F0,G0 using colAdaptParent happens
  * in updateLinkingVarsBlocks() which should be called after this method.
@@ -142,9 +146,10 @@ bool StochPresolverSingletonRows::applySingletonRowPresolve(const ROW_INDEX& row
       assert(!row.is_linking_row());
 
       if (PIPSisLT(xupp_new, buffer_xlows[col_idx]) || PIPSisLT(buffer_xupps[col_idx], xlow_new)) {
-         if (my_rank == 0)
-            presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#ifdef SS_DEBUG
+         presolve_data.writeRowLocalToStreamDense(std::cout, row);
          std::cout << "[" << xlow_new << ", " << xupp_new << "] !C [" << buffer_xlows[col_idx] << ", " << buffer_xupps[col_idx] << "]" << "\n";
+#endif
          infeasible_message("Found non-matching bounds on linking variables", "StochPresolverSingletonRows.C", "applySingletonRowPresolve");
          infeasible = true;
          return false;
