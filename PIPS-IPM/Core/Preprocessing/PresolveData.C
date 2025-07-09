@@ -39,21 +39,25 @@ bool PresolveData::isTrackedRow(const ROW_INDEX row) const {
    return track_row && (tracked_row == row);
 }
 
-PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver) : postsolver(postsolver),
-      array_outdated_indicators(new bool[length_array_outdated_indicators]), outdated_lhsrhs(array_outdated_indicators[0]),
+PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver)
+    : postsolver(postsolver), array_outdated_indicators(new bool[length_array_outdated_indicators]), outdated_lhsrhs(array_outdated_indicators[0]),
       outdated_nnzs(array_outdated_indicators[1]), outdated_linking_var_bounds(array_outdated_indicators[2]),
       outdated_activities(array_outdated_indicators[3]), outdated_obj_vector(array_outdated_indicators[4]),
       nnzs_row_A{cloneStochVector<double, int>(*sorigprob.equality_rhs)},
-      nnzs_row_C{cloneStochVector<double, int>(*sorigprob.inequality_upper_bound_indicators)}, nnzs_col{cloneStochVector<double, int>(*sorigprob.objective_gradient)},
-      actmax_eq_part{cloneStochVector<int, double>(*nnzs_row_A)}, actmin_eq_part{dynamic_cast<DistributedVector<double>*>(actmax_eq_part->clone())},
+      nnzs_row_C{cloneStochVector<double, int>(*sorigprob.inequality_upper_bound_indicators)},
+      nnzs_col{cloneStochVector<double, int>(*sorigprob.objective_gradient)}, actmax_eq_part{cloneStochVector<int, double>(*nnzs_row_A)},
+      actmin_eq_part{dynamic_cast<DistributedVector<double>*>(actmax_eq_part->clone())},
       actmax_eq_ubndd{dynamic_cast<DistributedVector<int>*>(nnzs_row_A->clone())},
       actmin_eq_ubndd{dynamic_cast<DistributedVector<int>*>(nnzs_row_A->clone())}, actmax_ineq_part{cloneStochVector<int, double>(*nnzs_row_C)},
       actmin_ineq_part{dynamic_cast<DistributedVector<double>*>(actmax_ineq_part->clone())},
       actmax_ineq_ubndd{dynamic_cast<DistributedVector<int>*>(nnzs_row_C->clone())},
-      actmin_ineq_ubndd{dynamic_cast<DistributedVector<int>*>(nnzs_row_C->clone())}, INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
-      INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")), nChildren(nnzs_col->children.size()),
-      track_row(pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW")), track_col(pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_COL")),
-      tracked_row((pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_SYSTEM") == 0 ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM), pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_NODE"), pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_INDEX"),
+      actmin_ineq_ubndd{dynamic_cast<DistributedVector<int>*>(nnzs_row_C->clone())},
+      INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")), INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
+      nChildren(nnzs_col->children.size()), track_row(pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW")),
+      track_col(pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_COL")),
+      tracked_row(
+            (pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_SYSTEM") == 0 ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM),
+            pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_NODE"), pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_INDEX"),
             pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW_LINKING")),
       tracked_col(pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_COL_NODE"), pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_COL_INDEX")),
       objective_vec_chgs{new DenseVector<double>(nnzs_col->first->length())},
@@ -2922,7 +2926,6 @@ double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) con
    assert(false && "could not find coefficient");
    return 0.0;
 }
-
 
 /** changes the objective coefficient for the given column by the supplied amount. If the column is not a linking
  * variable, or is marked as being at the root, then the objective change will be immediately applied. If the column is

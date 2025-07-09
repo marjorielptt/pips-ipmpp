@@ -28,6 +28,7 @@ public:
    virtual TerminationStatus presolve() = 0;
 
    virtual Problem* get_presolved_problem() = 0;
+
 protected:
    const Problem& original_problem;
    Postsolver* const postsolver{};

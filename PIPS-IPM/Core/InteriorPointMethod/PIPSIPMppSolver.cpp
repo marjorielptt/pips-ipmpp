@@ -79,8 +79,8 @@ TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, R
       // termination test
       const auto [duality_gap, residual_norm] = this->compute_unscaled_gap_and_residual_norm(problem, residuals);
       this->update_history(duality_gap, residual_norm, this->iteration, mu);
-      status = this->compute_status(residuals.get_primal_objective(), residuals.get_dual_objective(), duality_gap, residual_norm, this->iteration,
-         mu);
+      status =
+            this->compute_status(residuals.get_primal_objective(), residuals.get_dual_objective(), duality_gap, residual_norm, this->iteration, mu);
 
       if (status == TerminationStatus::NOT_FINISHED) {
          this->factory.iterate_started();
@@ -157,8 +157,8 @@ void PIPSIPMppSolver::update_history(double duality_gap, double residual_norm, i
    }
 }
 
-TerminationStatus PIPSIPMppSolver::compute_status(double primal_objective, double dual_objective, double duality_gap, double residual_norm,
-   int iteration, double mu) {
+TerminationStatus PIPSIPMppSolver::compute_status(
+      double primal_objective, double dual_objective, double duality_gap, double residual_norm, int iteration, double mu) {
    const int myrank = PIPS_MPIgetRank();
    TerminationStatus status = TerminationStatus::NOT_FINISHED;
    double phi = (residual_norm + duality_gap) / dnorm_orig;

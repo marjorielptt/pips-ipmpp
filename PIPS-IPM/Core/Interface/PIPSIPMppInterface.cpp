@@ -18,9 +18,9 @@
 #include <limits>
 #include <memory>
 
-PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType
-scaler_type, PresolverType presolver_type, const std::string& settings)
-   : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(presolver_type), my_rank(PIPS_MPIgetRank(comm)) {
+PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType scaler_type,
+      PresolverType presolver_type, const std::string& settings)
+    : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(presolver_type), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
 
@@ -112,14 +112,12 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       {
          dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format("original.lp");
       }
-
    }
    else {
       presolved_problem = factory->make_problem();
 
       /* If we have not presolve, the original problem == the presolved problem. */
-      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
-      {
+      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP")) {
          dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("original.lp");
       }
    }
@@ -128,7 +126,6 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    const double t1_reading = MPI_Wtime();
    if (my_rank == 0)
       std::cout << "---reading time (in sec.): " << t1_reading - t0_reading << "\n";
-
 
    if (my_rank == 0)
       std::cout << "starting presolve ...\n";
@@ -155,9 +152,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       if (my_rank == 0)
          std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
 
-      if (status == TerminationStatus::SUCCESSFUL_TERMINATION &&
-         pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP"))
-      {
+      if (status == TerminationStatus::SUCCESSFUL_TERMINATION && pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP")) {
          dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("presolved.lp");
       }
    }

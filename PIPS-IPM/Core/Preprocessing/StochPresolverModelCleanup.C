@@ -174,8 +174,8 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
 
          if ((PIPSisLTFeas(clow, actmin_part) && has_min_activity) ||
              (PIPSisLTFeas(actmax_part, cupp) && has_max_activitiy)) {
-            infeasible_message("Found row that cannot meet it's rhs with it's computed activities", "StochPresolverModelCleanup.C",
-                  "removeRedundantRows");
+            infeasible_message(
+                  "Found row that cannot meet it's rhs with it's computed activities", "StochPresolverModelCleanup.C", "removeRedundantRows");
             infeasible = true;
             return 0;
          }
@@ -188,9 +188,9 @@ int StochPresolverModelCleanup::removeRedundantRows(SystemType system_type, int 
          assert(row.is_inequality());
 
          if ((has_clow && has_max_activitiy && PIPSisLTFeas(actmax_part, clow)) ||
-             (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part))) {
-            infeasible_message("Found row that cannot meet it's lhs or rhs with it's computed activities", "StochPresolverModelCleanup.C",
-                  "removeRedundantRows");
+               (has_cupp && has_min_activity && PIPSisLTFeas(cupp, actmin_part))) {
+            infeasible_message(
+                  "Found row that cannot meet it's lhs or rhs with it's computed activities", "StochPresolverModelCleanup.C", "removeRedundantRows");
             infeasible = true;
             return 0;
          }

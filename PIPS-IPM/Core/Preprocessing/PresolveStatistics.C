@@ -1,16 +1,8 @@
 #include "PresolveStatistics.h"
 
-PresolveStatistics::PresolveStatistics() :
-   num_fixed_cols(0),
-   num_aggr_cols(0),
-   num_chg_bounds(0),
-   num_cols_moved(0),
-   num_rows_removed(0),
-   num_rows_tightened(0),
-   num_rows_moved(0),
-   num_coeffs_removed(0),
-   num_coeffs_changed(0)
-{
+PresolveStatistics::PresolveStatistics()
+    : num_fixed_cols(0), num_aggr_cols(0), num_chg_bounds(0), num_cols_moved(0), num_rows_removed(0), num_rows_tightened(0), num_rows_moved(0),
+      num_coeffs_removed(0), num_coeffs_changed(0) {
 }
 
 PresolveStatistics& PresolveStatistics::operator+=(const PresolveStatistics& b) {

@@ -14,18 +14,19 @@
 #include "pipsdef.h"
 #include "PIPSIPMppOptions.h"
 
-
-StochPresolverBoundStrengthening::StochPresolverBoundStrengthening(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
-      presolve_data, origProb), limit_iter(pipsipmpp_options::get_int_parameter("PRESOLVE_BOUND_STR_MAX_ITER")),
+StochPresolverBoundStrengthening::StochPresolverBoundStrengthening(PresolveData& presolve_data, const DistributedProblem& origProb)
+    : StochPresolverBase(presolve_data, origProb), limit_iter(pipsipmpp_options::get_int_parameter("PRESOLVE_BOUND_STR_MAX_ITER")),
       limit_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY")),
       limit_partial_activity(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY")),
-      limit_bounds(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS")), limit_max_bound_accepted(pipsipmpp_options::get_double_parameter("PRESOLVE_MAX_BOUND_ACCEPTED")), tightenings(0), local_bound_tightenings(false),
-      n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.objective_gradient).first->length()),
+      limit_bounds(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS")),
+      limit_max_bound_accepted(pipsipmpp_options::get_double_parameter("PRESOLVE_MAX_BOUND_ACCEPTED")), tightenings(0),
+      local_bound_tightenings(false), n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.objective_gradient).first->length()),
       n_eq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
-      n_ineq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bounds).last->length()), ub_linking_var(n_linking_vars),
-      lb_linking_var(n_linking_vars), rows_ub(n_linking_vars), rows_lb(n_linking_vars), used_linking_eq_row(n_eq_linking_rows),
-      used_linking_ineq_row(n_ineq_linking_rows), store_linking_row_A(presolve_data.get_nnzRowA().last->length(), 0),
-      store_linking_row_C(presolve_data.get_nnzRowC().last->length(), 0), linking_row_propagation_needed(false) {
+      n_ineq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bounds).last->length()),
+      ub_linking_var(n_linking_vars), lb_linking_var(n_linking_vars), rows_ub(n_linking_vars), rows_lb(n_linking_vars),
+      used_linking_eq_row(n_eq_linking_rows), used_linking_ineq_row(n_ineq_linking_rows),
+      store_linking_row_A(presolve_data.get_nnzRowA().last->length(), 0), store_linking_row_C(presolve_data.get_nnzRowC().last->length(), 0),
+      linking_row_propagation_needed(false) {
 }
 
 void StochPresolverBoundStrengthening::resetArrays() {
@@ -100,7 +101,8 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
        * postsolve procedure
        */
       syncLinkingRowsStore();
-      presolve_data.getPostsolver().endBoundTightening(store_linking_row_A, store_linking_row_C, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+      presolve_data.getPostsolver().endBoundTightening(store_linking_row_A, store_linking_row_C,
+            presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
       /* clearing the storage */
       std::fill(store_linking_row_A.begin(), store_linking_row_A.end(), 0);
@@ -170,14 +172,14 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds(bool& infeasi
       else if (best_rank == my_rank) {
          is_lower_bound ? assert(lb_linking_var[i] == best_bound) : assert(ub_linking_var[i - n_linking_vars] == best_bound);
          const ROW_INDEX& row = is_lower_bound ? rows_lb[i] : rows_ub[i - n_linking_vars];
-         const bool propagated = rowPropagatedBounds(row, col, is_lower_bound ? best_bound : INF_NEG,
-               is_lower_bound ? INF_POS : -best_bound, infeasible);
+         const bool propagated =
+               rowPropagatedBounds(row, col, is_lower_bound ? best_bound : INF_NEG, is_lower_bound ? INF_POS : -best_bound, infeasible);
          if (propagated)
             ++tightenings;
       }
       else if (best_rank != -1) {
-         const bool propagated = rowPropagatedBounds(ROW_INDEX::EMPTY_ROW(), col, is_lower_bound ? best_bound : INF_NEG,
-               is_lower_bound ? INF_POS : -best_bound, infeasible);
+         const bool propagated = rowPropagatedBounds(
+               ROW_INDEX::EMPTY_ROW(), col, is_lower_bound ? best_bound : INF_NEG, is_lower_bound ? INF_POS : -best_bound, infeasible);
          if (propagated)
             ++tightenings;
       }
@@ -366,7 +368,8 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX
    return tightened;
 }
 
-bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, bool& infeasible) {
+bool StochPresolverBoundStrengthening::rowPropagatedBounds(
+      const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, bool& infeasible) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
    assert_if_then(!row.is_empty(), row.is_node_valid(nChildren));
@@ -444,8 +447,8 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row,
             xlow_new = 0.0;
          }
 
-         assert_if_then (col.is_linking_col(), PIPS_MPIisValueEqual(xlow_new));
-         assert_if_then (col.is_linking_col(), PIPS_MPIisValueEqual(xlow_old));
+         assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(xlow_new));
+         assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(xlow_old));
 
          bool updated = false;
          bool is_infeasible = false;
@@ -465,12 +468,13 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row,
    }
 
    /// if a linking variable was tightened (with a row that is not in B0) it's dual has to be communicated in postsolve
-   /// if a linking row was used to tighten a bound it has to be stored on all processes and used for postsolve by all processes (if the bound was tight)
-   /// for linking variables we need to figure out a row that has been used for it's tightening
+   /// if a linking row was used to tighten a bound it has to be stored on all processes and used for postsolve by all processes (if the bound was
+   /// tight) for linking variables we need to figure out a row that has been used for it's tightening
 
    /// every process should have the same root node data thus all of them should propagate their rows similarly
 
-   /// linking rows require a different postsolve event since propagating linking rows need to be stored by every process and need to be postsolved at the same time
+   /// linking rows require a different postsolve event since propagating linking rows need to be stored by every process and need to be postsolved at
+   /// the same time
    if (lower_bound_changed)
       presolve_data.getPostsolver().notifyRowPropagatedBound(row, col, xlow_old, xlow_new, false, presolve_data.getSystemMatrix(row.system_type()));
    if (upper_bound_changed)

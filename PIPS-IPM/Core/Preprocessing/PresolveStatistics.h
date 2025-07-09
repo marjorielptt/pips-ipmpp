@@ -3,9 +3,9 @@
 class PresolveStatistics {
 public:
    PresolveStatistics();
-	~PresolveStatistics() = default;
+   ~PresolveStatistics() = default;
 
-	PresolveStatistics& operator+=(const PresolveStatistics& b);
+   PresolveStatistics& operator+=(const PresolveStatistics& b);
 
    long long num_fixed_cols;
    long long num_aggr_cols;

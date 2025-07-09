@@ -29,12 +29,14 @@
 #include "StochPresolverParallelRows.h"
 #include "StochPresolverPermutation.h"
 
-StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Postsolver* postsolver = nullptr) : Presolver(prob, postsolver),
-      my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)), limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
+StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Postsolver* postsolver = nullptr)
+    : Presolver(prob, postsolver), my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)),
+      limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
       reset_free_variables_after_presolve(pipsipmpp_options::get_bool_parameter("PRESOLVE_RESET_FREE_VARIABLES")),
       print_problem(pipsipmpp_options::get_bool_parameter("PRESOLVE_PRINT_PROBLEM")),
       transform_inequalities_to_equalities{pipsipmpp_options::get_bool_parameter("PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES")},
-      verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")), tree(tree_), original_problem(dynamic_cast<const DistributedProblem&>(prob)),
+      verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")), tree(tree_),
+      original_problem(dynamic_cast<const DistributedProblem&>(prob)),
       presolve_data(dynamic_cast<const DistributedProblem&>(original_problem), dynamic_cast<StochPostsolver*>(postsolver)),
       status(PresolveStatus::DIDNOTRUN) {
    const auto& sorigprob = dynamic_cast<const DistributedProblem&>(original_problem);
@@ -94,7 +96,6 @@ TerminationStatus StochPresolver::presolve() {
 
       return TerminationStatus::UNBOUNDED;
    }
-
 
    if (reset_free_variables_after_presolve) {
       resetFreeVariables();
