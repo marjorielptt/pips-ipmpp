@@ -236,6 +236,10 @@ TerminationStatus PIPSIPMppInterface::termination_status() const {
 }
 
 int PIPSIPMppInterface::n_iterations() const {
+   if (result != TerminationStatus::SUCCESSFUL_TERMINATION && !ran_solver) {
+      return -1;
+   }
+
    if(!ran_solver)
       throw std::logic_error("Must call run() and start solution process before trying to retrieve the iteration count!");
 
