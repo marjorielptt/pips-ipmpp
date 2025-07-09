@@ -79,7 +79,8 @@ TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, R
       // termination test
       const auto [duality_gap, residual_norm] = this->compute_unscaled_gap_and_residual_norm(problem, residuals);
       this->update_history(duality_gap, residual_norm, this->iteration, mu);
-      status = this->compute_status(duality_gap, residual_norm, this->iteration, mu);
+      status = this->compute_status(residuals.get_primal_objective(), residuals.get_dual_objective(), duality_gap, residual_norm, this->iteration,
+         mu);
 
       if (status == TerminationStatus::NOT_FINISHED) {
          this->factory.iterate_started();
@@ -156,7 +157,8 @@ void PIPSIPMppSolver::update_history(double duality_gap, double residual_norm, i
    }
 }
 
-TerminationStatus PIPSIPMppSolver::compute_status(double duality_gap, double residual_norm, int iteration, double mu) {
+TerminationStatus PIPSIPMppSolver::compute_status(double primal_objective, double dual_objective, double duality_gap, double residual_norm,
+   int iteration, double mu) {
    const int myrank = PIPS_MPIgetRank();
    TerminationStatus status = TerminationStatus::NOT_FINISHED;
    double phi = (residual_norm + duality_gap) / dnorm_orig;
@@ -182,7 +184,18 @@ TerminationStatus PIPSIPMppSolver::compute_status(double duality_gap, double res
       if( myrank == 0 )
          std::cout << "possible INFEASIBLITY detected, phi: " << phi << std::endl;
 #endif
-      status = TerminationStatus::INFEASIBLE;
+      /* if the dual objective is tending towards +infinity, then the dual is probably unbounded and we have primal
+       * infeasibility.
+       * If the primal objective is tending towards -infinity, then the primal is probably unbounded, and we have dual
+       * infeasibility
+       *
+       * TODO: need to check whether instances terminate now. It could be that both these conditions are not satisfied,
+       * and the status is returned as NOT_FINISHED.
+       */
+      if (dual_objective > std::max(10.0 * std::abs(primal_objective), 1.0))
+         status = TerminationStatus::INFEASIBLE;
+      else if (primal_objective < -std::max(10.0 * std::abs(dual_objective), 1.0))
+         status = TerminationStatus::UNBOUNDED;
    }
 
    if (status != TerminationStatus::NOT_FINISHED)
