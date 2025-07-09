@@ -86,8 +86,9 @@ bool StochPresolverModelCleanup::applyPresolving() {
       std::cout << "\tFixed empty columns in model cleanup: " << fixed_empty_cols_total << "\n";
       std::cout << "--- After model cleanup:" << "\n";
    }
+   /* TODO: fix the removed rows prints when adding proper statistics. */
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Clean:\t removed " << fixed_empty_cols_total << " cols, " << removed_entries_total << " entries\n";
+      std::cout << "Clean:\t removed " << 0 << " rows, " << fixed_empty_cols_total << " cols, " << removed_entries_total << " entries\n";
 
 #ifndef NDEBUG
    countRowsCols();
