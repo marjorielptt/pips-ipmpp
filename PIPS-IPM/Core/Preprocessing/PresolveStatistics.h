@@ -1,10 +1,3 @@
-/*
- * PresolveStatistics.h
- *
- *  Created on: 20.06.2025
- *      Author: Stephen J. Maher
- */
-
 #pragma once
 
 class PresolveStatistics {

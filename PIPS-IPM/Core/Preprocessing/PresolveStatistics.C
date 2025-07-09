@@ -1,10 +1,3 @@
-/*
- * PresolveStatistics.C
- *
- *  Created on: 20.06.2025
- *      Author: Stephen J. Maher
- */
-
 #include "PresolveStatistics.h"
 
 PresolveStatistics::PresolveStatistics() :
