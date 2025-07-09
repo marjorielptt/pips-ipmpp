@@ -53,13 +53,13 @@ private:
    bool linking_row_propagation_needed;
 
    void resetArrays();
-   void communicateLinkingVarBounds(PIPS_Bool& infeasible);
+   void communicateLinkingVarBounds(bool& infeasible);
 
-   bool strengthenBoundsInNode(SystemType system_type, int node, PIPS_Bool& infeasible);
-   bool strengthenBoundsInBlock(SystemType system_type, BlockType block_type, int node, PIPS_Bool& infeasible);
-   bool strengthenBoundsInBlock(const BLOCK_INDEX& block, PIPS_Bool& infeasible);
+   bool strengthenBoundsInNode(SystemType system_type, int node, bool& infeasible);
+   bool strengthenBoundsInBlock(SystemType system_type, BlockType block_type, int node, bool& infeasible);
+   bool strengthenBoundsInBlock(const BLOCK_INDEX& block, bool& infeasible);
 
-   bool rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double ubx, double lbx, PIPS_Bool& infeasible);
+   bool rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double ubx, double lbx, bool& infeasible);
    void syncLinkingRowsStore();
 };
 

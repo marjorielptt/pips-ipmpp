@@ -47,8 +47,8 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving() {
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
 
-   PIPS_Bool infeasible = FALSE;
-   PIPS_Bool unbounded = FALSE;
+   bool infeasible = false;
+   bool unbounded = false;
 
    /* TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map. */
    col_hashtable col_support_hashtable;
@@ -128,8 +128,8 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving() {
    /* TODO: add detection for linking constraints */
 
    PIPS_MPIgetSumInPlace(n_removed_run, MPI_COMM_WORLD);
-   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
-   PIPS_MPIgetMaxInPlace(unbounded, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(unbounded, MPI_COMM_WORLD);
 
    statistics.num_fixed_cols += n_removed_run;
    if (n_removed_run)
@@ -347,7 +347,7 @@ size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col
  *  to the original matrices (not the copies).
  */
 void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
-      const std::vector<collib::colData>& col_data, int& nColElims, int node, PIPS_Bool& infeasible, PIPS_Bool& unbounded) {
+      const std::vector<collib::colData>& col_data, int& nColElims, int node, bool& infeasible, bool& unbounded) {
    assert(start >= 0);
    assert(start < end);
    assert(end <= col_data.size());
@@ -485,7 +485,7 @@ bool StochPresolverParallelColumns::two_parallel_columns(
  * In this case, one of the columns may be fixed based on the dual solutions
  */
 bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX& colj, const COL_INDEX& colk, const collib::colData& col_dataj,
-      const collib::colData& col_datak, PIPS_Bool& infeasible, PIPS_Bool& unbounded) const {
+      const collib::colData& col_datak, bool& infeasible, bool& unbounded) const {
    if (infeasible || unbounded)
       return false;
 

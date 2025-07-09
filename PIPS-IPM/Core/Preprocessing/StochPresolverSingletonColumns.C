@@ -25,7 +25,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   PIPS_Bool infeasible = FALSE;
+   bool infeasible = false;
 
    resetArrays();
    presolve_data.startSingletonColumnPresolve();
@@ -120,7 +120,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    presolve_data.allreduceObjOffset();
 
    PIPS_MPIgetSumInPlace(removed_cols_run, MPI_COMM_WORLD);
-   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
 
    statistics.num_fixed_cols += removed_cols_run;
 
@@ -149,7 +149,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    return status;
 }
 
-bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col, PIPS_Bool& infeasible) {
+bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col, bool& infeasible) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
    assert(!presolve_data.nodeIsDummy(col.node()));
@@ -247,7 +247,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
             const double xlow = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bounds, col);
             if (PIPSisZero(ixlow) && PIPSisLT(0.0, obj_coeff)) {
                infeasible_message("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
-               infeasible = TRUE;
+               infeasible = true;
                return false;
             }
 
@@ -279,7 +279,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
             const double xupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bounds, col);
             if (PIPSisZero(ixupp) && PIPSisLT(obj_coeff, 0.0)) {
                infeasible_message("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
-               infeasible = TRUE;
+               infeasible = true;
                return false;
             }
 

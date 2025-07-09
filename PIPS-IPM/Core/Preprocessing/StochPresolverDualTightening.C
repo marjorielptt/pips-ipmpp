@@ -12,7 +12,7 @@ PresolveStatus StochPresolverDualTightening::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   PIPS_Bool infeasible = FALSE;
+   bool infeasible = false;
    int n_tightened = 0;
    int n_fixed = 0;
 
@@ -36,7 +36,7 @@ PresolveStatus StochPresolverDualTightening::applyPresolving() {
 
    PIPS_MPIgetSumInPlace(n_fixed);
    PIPS_MPIgetSumInPlace(n_tightened);
-   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
 
    statistics.num_fixed_cols += n_fixed;
    statistics.num_chg_bounds += n_tightened;
@@ -64,7 +64,7 @@ PresolveStatus StochPresolverDualTightening::applyPresolving() {
 /** Apply dual tightening at a single node.
  * Dual tightening of linking columns needs communication among the processes. Dual tightening of local columns happens independently. Returns
  * {n_tightened, n_fixed}. */
-std::pair<int, int> StochPresolverDualTightening::apply_dual_tightening_node(int node, PIPS_Bool& infeasible) {
+std::pair<int, int> StochPresolverDualTightening::apply_dual_tightening_node(int node, bool& infeasible) {
    if (presolve_data.nodeIsDummy(node) || infeasible)
       return {0, 0};
 
@@ -433,7 +433,7 @@ void StochPresolverDualTightening::sync_dual_implied_bounds(std::vector<double>&
 /** Apply the dual bound tightening and call the respective postsolve routine. Returns {n_tightened, n_fixed}. */
 std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node, const std::vector<double>& dual_lower_bound,
       const std::vector<ROW_INDEX>& dual_lower_bound_row, const std::vector<double>& dual_upper_bound,
-      const std::vector<ROW_INDEX>& dual_upper_bound_row, PIPS_Bool& infeasible) {
+      const std::vector<ROW_INDEX>& dual_upper_bound_row, bool& infeasible) {
    if (infeasible)
       return {0, 0};
 
@@ -457,7 +457,7 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
       if ((obj_coef < 0.0 && dual_lower_bound[column] == INF_POS) || (obj_coef > 0.0 && dual_upper_bound[column] == INF_NEG)) {
          infeasible_message(
                "Duals fixing found unbounded variable! Unbounded or Infeasible!", "StochPresolverDualTightening.C", "applyDualTighteningNonRoot");
-         infeasible = TRUE;
+         infeasible = true;
          return {n_tightened, n_fixed};
       }
 

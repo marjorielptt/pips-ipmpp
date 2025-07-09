@@ -30,7 +30,7 @@ private:
    std::vector<double> coeffs;
 
 
-   bool removeSingletonColumn(const COL_INDEX& col, PIPS_Bool& infeasible);
+   bool removeSingletonColumn(const COL_INDEX& col, bool& infeasible);
    ROW_INDEX findRowForColumnSingleton(const COL_INDEX& col, bool& found);
    ROW_INDEX findRowForLinkingSingleton(int col, bool& found);
    ROW_INDEX findRowForLinkingSingletonInSystem(int col, SystemType system_type, bool& found);

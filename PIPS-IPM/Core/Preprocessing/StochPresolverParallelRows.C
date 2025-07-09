@@ -27,7 +27,7 @@ PresolveStatus StochPresolverParallelRows::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   PIPS_Bool infeasible = FALSE;
+   bool infeasible = false;
 
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;
@@ -106,7 +106,7 @@ PresolveStatus StochPresolverParallelRows::applyPresolving() {
    presolve_data.allreduceAndApplyBoundChanges();
 
    /* checking whether infeasibility has been detected */
-   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
    if (infeasible) {
       status = PresolveStatus::INFEASIBLE;
    }
@@ -161,7 +161,7 @@ PresolveStatus StochPresolverParallelRows::applyPresolving() {
       presolve_data.allreduceObjOffset();
 
       /* checking whether infeasibility has been detected */
-      PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
+      PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
       if (infeasible)
          status = PresolveStatus::INFEASIBLE;
 
@@ -710,7 +710,7 @@ size_t StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_inde
  * @param it represents the child number (or -1 for parent blocks)
  */
 void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index,
-      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node, PIPS_Bool& infeasible)
+      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node, bool& infeasible)
 {
    assert(start >= 0);
    assert(start < end);
@@ -829,7 +829,7 @@ bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowData& row
    return true;
 }
 
-bool StochPresolverParallelRows::twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const {
+bool StochPresolverParallelRows::twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(row1.is_equality());
    assert(!row2.is_empty());
@@ -841,7 +841,7 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(const ROW_INDEX& row1, 
    if (!PIPSisEQ((*norm_b)[row1.index()], (*norm_b)[row2.index()])) {
       infeasible_message("Found parallel equality rows with non-compatible right hand sides", "StochPresolverParallelRows.C",
             "compareRowsInCoeffHashTable");
-      infeasible = TRUE;
+      infeasible = true;
       return false;
    }
 
@@ -850,7 +850,7 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(const ROW_INDEX& row1, 
    return true;
 }
 
-bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const {
+bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_equality() && row2.is_equality());
@@ -937,7 +937,7 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& 
    return true;
 }
 
-bool StochPresolverParallelRows::twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const {
+bool StochPresolverParallelRows::twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_inequality());
@@ -963,7 +963,7 @@ bool StochPresolverParallelRows::twoParallelInequalityRows(const ROW_INDEX& row1
  * which value. The normalized bounds of row1 are also updated.
  * Assumes that both rows are inequality constraints.
  */
-void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2, PIPS_Bool& infeasible) const {
+void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_inequality());
@@ -991,7 +991,7 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(const ROW_INDEX& ro
    if ((!PIPSisZero(iclow_row1) && PIPSisLT(norm_cupp_row2, norm_clow_row1)) ||
        (!PIPSisZero(icupp_row1) && PIPSisLT(norm_cupp_row1, norm_clow_row2))) {
       infeasible_message("Found incompatible row rhs/lhs", "StochPresolverParallelRows.C", "tightenOriginalBoundsOfRow1");
-      infeasible = TRUE;
+      infeasible = true;
       return;
    }
 
@@ -1091,17 +1091,17 @@ bool StochPresolverParallelRows::rowContainsSingletonVariable(const ROW_INDEX& r
    }
 }
 
-bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, PIPS_Bool& infeasible) const {
+bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const {
    /* check for infeasibility */
    if (!PIPSisZero((*norm_iclow)[row_ineq.index()]) && PIPSisLT((*norm_b)[row_eq.index()], (*norm_clow)[row_ineq.index()])) {
       infeasible_message("Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C",
             "compareRowsInCoeffHashTable");
-      infeasible = TRUE;
+      infeasible = true;
    }
    if (!PIPSisZero((*norm_icupp)[row_ineq.index()]) && PIPSisLT((*norm_cupp)[row_ineq.index()], (*norm_b)[row_eq.index()])) {
       infeasible_message("Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C",
             "compareRowsInCoeffHashTable");
-      infeasible = TRUE;
+      infeasible = true;
    }
 
    if (infeasible)
@@ -1204,7 +1204,7 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(const ROW_INDEX
 }
 
 bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(
-      const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, PIPS_Bool& infeasible) const {
+      const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const {
    assert(rowContainsSingletonVariable(row_eq));
    assert(!rowContainsSingletonVariable(row_ineq));
 
@@ -1313,7 +1313,7 @@ void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_
 
 /* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
 void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
-      const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor, PIPS_Bool& infeasible) const {
+      const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor, bool& infeasible) const {
    // TODO track row and col..
 
    assert(!row1.is_empty());

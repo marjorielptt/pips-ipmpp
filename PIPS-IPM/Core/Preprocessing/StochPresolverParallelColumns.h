@@ -235,7 +235,7 @@ private:
     *  to the original matrices (not the normalized copies).
     */
    void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data,
-         int& nRowElims, int node, PIPS_Bool& infeasible, PIPS_Bool& unbounded);
+         int& nRowElims, int node, bool& infeasible, bool& unbounded);
 
    /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
@@ -247,7 +247,7 @@ private:
     * In this case, one of the columns may be fixed based on the dual solutions
     */
    bool two_nearly_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2,
-         PIPS_Bool& infeasible, PIPS_Bool& unbounded) const;
+         bool& infeasible, bool& unbounded) const;
 
    /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
     * columns. Column j is remove and column k becomes the aggregated column

@@ -32,15 +32,15 @@ private:
    std::vector<double> buffer_coeffs_lower;
    std::vector<double> buffer_coeffs_upper;
 
-   bool applySingletonRowPresolve(const ROW_INDEX& row, PIPS_Bool& infeasible);
+   bool applySingletonRowPresolve(const ROW_INDEX& row, bool& infeasible);
    void getBoundsAndColFromSingletonRow(const ROW_INDEX& row, int& node_col, int& col_idx, double& xlow_new, double& xupp_new, double& coeff);
 
-   void applySingletonLinkingColsSyncedPresolve(PIPS_Bool& infeasible);
+   void applySingletonLinkingColsSyncedPresolve(bool& infeasible);
    void resetBuffers();
 
-   void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, PIPS_Bool& infeasible);
-   void removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, PIPS_Bool& infeasible);
-   void tightenColumnBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, PIPS_Bool& infeasible);
+   void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
+   void removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
+   void tightenColumnBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERSINGLETONROWS_H_ */

@@ -28,12 +28,12 @@ private:
    /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
    const double limit_matrix_entry_impact_feasdist;
 
-   int removeRedundantRows(SystemType system_type, PIPS_Bool& infeasible);
-   int removeRedundantRows(SystemType system_type, int node, PIPS_Bool& infeasible);
-   int removeRedundantRows(SystemType system_type, int node, bool linking, PIPS_Bool& infeasible);
+   int removeRedundantRows(SystemType system_type, bool& infeasible);
+   int removeRedundantRows(SystemType system_type, int node, bool& infeasible);
+   int removeRedundantRows(SystemType system_type, int node, bool linking, bool& infeasible);
    int removeTinyEntriesFromSystem(SystemType system_type);
    int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
-   int fixEmptyColumns(PIPS_Bool& infeasible);
+   int fixEmptyColumns(bool& infeasible);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERMODELCLEANUP_H_ */

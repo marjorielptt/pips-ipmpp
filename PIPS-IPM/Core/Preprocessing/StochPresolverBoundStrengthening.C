@@ -43,7 +43,7 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
 
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   PIPS_Bool infeasible = FALSE;
+   bool infeasible = false;
 
    tightenings = 0;
    local_bound_tightenings = false;
@@ -118,7 +118,7 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
    // later when postsolving and syncing the linking row multipliers use these rows to adjust all var bounds duals
 
    tightenings = PIPS_MPIgetSum(tightenings, MPI_COMM_WORLD);
-   PIPS_MPIgetMaxInPlace(infeasible, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
 
    statistics.num_chg_bounds += tightenings;
    if (tightened)
@@ -140,7 +140,7 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
    return status;
 }
 
-void StochPresolverBoundStrengthening::communicateLinkingVarBounds(PIPS_Bool& infeasible) {
+void StochPresolverBoundStrengthening::communicateLinkingVarBounds(bool& infeasible) {
    if (infeasible)
       return;
 
@@ -187,7 +187,7 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds(PIPS_Bool& in
    local_bound_tightenings = false;
 }
 
-bool StochPresolverBoundStrengthening::strengthenBoundsInNode(SystemType system_type, int node, PIPS_Bool& infeasible) {
+bool StochPresolverBoundStrengthening::strengthenBoundsInNode(SystemType system_type, int node, bool& infeasible) {
    assert(-1 <= node && node < nChildren);
 
    if (infeasible)
@@ -211,7 +211,7 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInNode(SystemType system_
    return tightened;
 }
 
-bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(SystemType system_type, BlockType block_type, int node, PIPS_Bool& infeasible) {
+bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(SystemType system_type, BlockType block_type, int node, bool& infeasible) {
    if (infeasible)
       return false;
 
@@ -224,7 +224,7 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(SystemType system
  * Strengthen the variable bounds in the block matrix. If childBlock==true, then a block B_i or D_i is considered.
  * partMinActivity and partMaxActivity represent the partial row activity of the respective other block.
  */
-bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX& block, PIPS_Bool& infeasible) {
+bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX& block, bool& infeasible) {
    if (infeasible)
       return false;
 
@@ -366,7 +366,7 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX
    return tightened;
 }
 
-bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, PIPS_Bool& infeasible) {
+bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, bool& infeasible) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
    assert_if_then(!row.is_empty(), row.is_node_valid(nChildren));
@@ -427,7 +427,7 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row,
 
          if (is_infeasible) {
             infeasible_message("Detected infeasible new upper bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
-            infeasible = TRUE;
+            infeasible = true;
          }
 
          if (updated) {
@@ -453,7 +453,7 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(const ROW_INDEX& row,
 
          if (is_infeasible) {
             infeasible_message("Detected infeasible new lower bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
-            infeasible = TRUE;
+            infeasible = true;
          }
 
          if (updated) {

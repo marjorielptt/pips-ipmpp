@@ -1,9 +1,5 @@
 #pragma once
 
-#define PIPS_Bool int
-#define TRUE 1
-#define FALSE 0
-
 /* access to row data */
 #define presol_get_ineq_lhs(row) (getSimpleVecFromRowStochVec(*((presProb)->inequality_lower_bounds), (row)))
 #define presol_get_ineq_rhs(row) (getSimpleVecFromRowStochVec(*((presProb)->inequality_upper_bounds), (row)))
