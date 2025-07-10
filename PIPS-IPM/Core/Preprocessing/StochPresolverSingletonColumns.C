@@ -2,25 +2,30 @@
  * StochPresolverSingletonColumns.C
  *
  *  Created on: 08.05.2018
- *      Author: bzfuslus
+ *    Author: bzfuslus
  */
 
 // TODO : distinguish between fixing and removals when printing the stats
 
+#include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 #include "StochPresolverSingletonColumns.h"
 #include "DistributedVectorUtilities.h"
 
-StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
-      presolve_data, origProb), removed_cols(0), local_singletons(false),
+StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb)
+    : StochPresolverBase(presolve_data, origProb), local_singletons(false),
       n_linking_rows_eq(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
       n_linking_rows_ineq(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_upper_bounds).last->length()),
       local_linking_column_for_row_in_proc(n_linking_rows_eq + n_linking_rows_ineq), cols(n_linking_rows_eq + n_linking_rows_ineq),
       coeffs(n_linking_rows_ineq) {
 }
 
-bool StochPresolverSingletonColumns::applyPresolving() {
+PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
+
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   bool infeasible = false;
 
    resetArrays();
    presolve_data.startSingletonColumnPresolve();
@@ -43,9 +48,9 @@ bool StochPresolverSingletonColumns::applyPresolving() {
    int removed_cols_run = 0;
 
    // main loop:
-   while (!presolve_data.getSingletonCols().empty()) {
+   while (!presolve_data.getSingletonCols().empty() && !infeasible) {
       const COL_INDEX& col = presolve_data.getSingletonCols().front();
-      const bool removed = removeSingletonColumn(col);
+      const bool removed = removeSingletonColumn(col, infeasible);
 
       if (removed)
          ++removed_cols_run;
@@ -55,7 +60,7 @@ bool StochPresolverSingletonColumns::applyPresolving() {
 
    /* check for local singletons and communicate */
    PIPS_MPIgetLogicOrInPlace(local_singletons);
-   if (local_singletons) {
+   if (local_singletons && !infeasible) {
       /* allreduce local singleton columns and coeffs */
 
       // TODO: change this - it should be the process that provides most numerical stability..
@@ -115,14 +120,22 @@ bool StochPresolverSingletonColumns::applyPresolving() {
    presolve_data.allreduceObjOffset();
 
    PIPS_MPIgetSumInPlace(removed_cols_run, MPI_COMM_WORLD);
-   removed_cols += removed_cols_run;
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
+
+   statistics.num_fixed_cols += removed_cols_run;
+
+   if (removed_cols_run != 0)
+      status = PresolveStatus::SUCCESS;
+
+   if (infeasible)
+      status = PresolveStatus::INFEASIBLE;
 
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "--- After singleton columns presolving:\n";
-      std::cout << "\tRemoved columns during singleton column elimination: " << removed_cols << "\n";
+      std::cout << "\tRemoved columns during singleton column elimination: " << removed_cols_run << "\n";
    }
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "SinCol:\t removed " << removed_cols << " cols\n";
+      std::cout << "SinCol:\t removed " << removed_cols_run << " cols\n";
 
 #ifndef NDEBUG
    countRowsCols();
@@ -133,16 +146,16 @@ bool StochPresolverSingletonColumns::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (removed_cols_run != 0)
-      return true;
-   else
-      return false;
+   return status;
 }
 
-bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col) {
+bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col, bool& infeasible) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
    assert(!presolve_data.nodeIsDummy(col.node()));
+
+   if (infeasible)
+      return false;
 
    updatePointersForCurrentNode(col.node(), SystemType::EQUALITY_SYSTEM);
    const DenseVector<int>& nnzs_col = col.is_linking_col() ? *currNnzColParent : *currNnzColChild;
@@ -212,7 +225,6 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
          }
          else
             presolve_data.removeImpliedFreeColumnSingletonEqualityRow(row, col);
-
       }
       else if (!PIPSisZero(iclow) && !PIPSisZero(icupp)) {
          assert(!PIPSisEQ(clow, cupp));
@@ -233,8 +245,11 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
          if (PIPSisLE(0.0, coeff_le_row) && PIPSisLE(0.0, obj_coeff)) {
             const double ixlow = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bound_indicators, col);
             const double xlow = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_lower_bounds, col);
-            if (PIPSisZero(ixlow) && PIPSisLT(0.0, obj_coeff))
-               PIPS_MPIabortInfeasible("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
+            if (PIPSisZero(ixlow) && PIPSisLT(0.0, obj_coeff)) {
+               infeasible_message("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
+               infeasible = true;
+               return false;
+            }
 
             if (PIPSisZero(ixlow) && PIPSisZero(obj_coeff)) {
                if (row.is_linking_row() && !col.is_linking_col()) {
@@ -258,12 +273,15 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
                assert(!is_infeasible);
             }
          }
-            /* both negative */
+         /* both negative */
          else if (PIPSisLE(coeff_le_row, 0.0) && PIPSisLE(obj_coeff, 0.0)) {
             const double ixupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bound_indicators, col);
             const double xupp = getSimpleVecFromColStochVec(*presolve_data.getPresProb().primal_upper_bounds, col);
-            if (PIPSisZero(ixupp) && PIPSisLT(obj_coeff, 0.0))
-               PIPS_MPIabortInfeasible("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
+            if (PIPSisZero(ixupp) && PIPSisLT(obj_coeff, 0.0)) {
+               infeasible_message("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
+               infeasible = true;
+               return false;
+            }
 
             if (PIPSisZero(ixupp) && PIPSisZero(obj_coeff)) {
                if (row.is_linking_row() && !col.is_linking_col()) {
@@ -297,7 +315,6 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col)
       return true;
    else
       return false;
-
 }
 
 ROW_INDEX StochPresolverSingletonColumns::findRowForColumnSingleton(const COL_INDEX& col, bool& found) {

@@ -17,6 +17,9 @@ std::ostream& operator<<(std::ostream& os, TerminationStatus status) {
       case TerminationStatus::TIMELIMIT:
          os << "TIMELIMIT";
          break;
+      case TerminationStatus::UNBOUNDED:
+         os << "UNBOUNDED";
+         break;
       case TerminationStatus::INFEASIBLE:
          os << "INFEASIBLE";
          break;

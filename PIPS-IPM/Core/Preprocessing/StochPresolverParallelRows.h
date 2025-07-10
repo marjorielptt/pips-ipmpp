@@ -10,6 +10,7 @@
 
 #include "Hashing.h"
 #include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 
 #include <functional>
 #include <unordered_set>
@@ -124,13 +125,12 @@ public:
    ~StochPresolverParallelRows();
 
    // remove parallel rows
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving() override;
 
 private:
 
    /** tolerance for comparing two double values in two different rows and for them being considered equal */
    const double limit_tol_compare_entries;
-   int n_rows_removed{0};
 
    /// extension to the pointer set from StochPresolverBase to point to C and A at the same moment rather than
    /// distinguishing between EQUALITY and INEQUALITY constraints
@@ -192,11 +192,11 @@ private:
       const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_norm,
       const DenseVector<int>* nnz_row_orig);
    size_t getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
-   void compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index,
-      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node);
+   void compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int& nRowElims,
+         int node, bool& infeasible);
    bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
-   void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
+   void tightenOriginalBoundsOfRow1(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const;
 
    double getSingletonCoefficient(const COL_INDEX& col) const;
 
@@ -205,16 +205,20 @@ private:
 
    void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
 
-   bool twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
-   bool twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
+   bool twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const;
+   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const;
+   bool twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const;
 
-   bool twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
-   bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq) const;
+   bool twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, bool& infeasible) const;
+   bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const;
    bool twoNearlyParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2) const;
 
    void tightenLinkingVarsBounds();
 
+   void substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
+         double scalar, double translation, double parallelity) const;
+   void tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double xlow_new,
+         double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERPARALLELROWS_H_ */

@@ -14,6 +14,7 @@ class Problem;
 
 class Postsolver;
 
+enum class TerminationStatus;
 /**
  * Abstract base class for Presolvers.
  */
@@ -24,7 +25,9 @@ public:
    virtual ~Presolver() = default;
 
    /** presolve and return pointer to presolved data */
-   virtual Problem* presolve() = 0;
+   virtual TerminationStatus presolve() = 0;
+
+   virtual Problem* get_presolved_problem() = 0;
 
 protected:
    const Problem& original_problem;

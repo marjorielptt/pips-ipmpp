@@ -6,6 +6,7 @@ target_sources(pips-ipmpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/EquilibriumScaler.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GeometricMeanScaler.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/PresolveData.C
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/PresolveStatistics.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Postsolver.cpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Presolver.cpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Scaler.cpp

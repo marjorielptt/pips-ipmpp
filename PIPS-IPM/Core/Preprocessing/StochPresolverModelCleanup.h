@@ -9,6 +9,7 @@
 #define PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERMODELCLEANUP_H_
 
 #include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 
 enum class ForcingBound { NONE = 0, LOWER, UPPER };
 
@@ -19,7 +20,7 @@ public:
    ~StochPresolverModelCleanup() override = default;
 
    // remove small matrix entries
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving() override;
 
 private:
    /** limit for the size of a matrix entry below which it will be removed from the problem */
@@ -28,9 +29,6 @@ private:
    const double limit_max_matrix_entry_impact;
    /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
    const double limit_matrix_entry_impact_feasdist;
-
-   int removed_entries_total;
-   int fixed_empty_cols_total;
 
    /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is
     * found to be redundant, it is removed. */
@@ -58,7 +56,7 @@ private:
 
    int removeTinyEntriesFromSystem(SystemType system_type);
    int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
-   int fixEmptyColumns();
+   int fixEmptyColumns(bool& infeasible);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERMODELCLEANUP_H_ */

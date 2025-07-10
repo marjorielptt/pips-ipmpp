@@ -11,6 +11,7 @@
 #include "StochPresolverBase.h"
 #include "SparseStorageDynamic.h"
 #include "PresolveData.h"
+#include "StochPresolverDef.h"
 
 class StochPresolverSingletonRows : public StochPresolverBase {
 public:
@@ -19,11 +20,9 @@ public:
    ~StochPresolverSingletonRows();
 
    // remove singleton rows
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving() override;
 
 private:
-   long long removed_rows;
-
    std::vector<int> buffer_found_singleton_equality;
    std::vector<ROW_INDEX> buffer_rows_lower;
    std::vector<ROW_INDEX> buffer_rows_upper;
@@ -33,11 +32,15 @@ private:
    std::vector<double> buffer_coeffs_lower;
    std::vector<double> buffer_coeffs_upper;
 
-   bool removeSingletonRow(const ROW_INDEX& row);
+   bool applySingletonRowPresolve(const ROW_INDEX& row, bool& infeasible);
    void getBoundsAndColFromSingletonRow(const ROW_INDEX& row, int& node_col, int& col_idx, double& xlow_new, double& xupp_new, double& coeff);
 
-   void removeSingletonLinkingColsSynced();
+   void applySingletonLinkingColsSyncedPresolve(bool& infeasible);
    void resetBuffers();
+
+   void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
+   void removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
+   void tightenColumnBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERSINGLETONROWS_H_ */

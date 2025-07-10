@@ -12,15 +12,18 @@
 #include "DistributedMatrix.h"
 #include "PresolveData.h"
 #include "DistributedProblem.hpp"
+#include "PresolveStatistics.h"
 #include "StochPostsolver.h"
 #include <vector>
+
+enum class PresolveStatus { SUCCESS = 0, DIDNOTFIND, INFEASIBLE, UNBOUNDED, UNKNOWN, DIDNOTRUN };
 
 class StochPresolverBase {
 public:
    StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb);
    virtual ~StochPresolverBase() = default;
 
-   virtual bool applyPresolving() = 0;
+   virtual PresolveStatus applyPresolving() = 0;
    void countRowsCols(); // theoretically const but sets pointers
 
 protected:
@@ -41,6 +44,8 @@ private:
    void setPointersToNull();
 
 protected:
+   PresolveStatistics statistics;
+
    const int my_rank;
    const bool distributed;
 

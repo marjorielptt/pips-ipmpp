@@ -87,16 +87,8 @@ int main(int argc, char** argv) {
       std::cout << "Different steplengths in primal and dual direction are used.\n";
    }
 
-   if( my_rank == 0 )
-      std::cout << "Creating PIPSIpmInterface ...\n";
-
    PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD, scaler_type,
          presolve ? PresolverType::PRESOLVE : PresolverType::NONE);
-
-   if (my_rank == 0) {
-      std::cout << "PIPSIPMppInterface created\n";
-      std::cout << "solving...\n";
-   }
 
    const TerminationStatus status = pipsIpm.run();
    const double objective = pipsIpm.getObjective();
@@ -104,11 +96,36 @@ int main(int argc, char** argv) {
    const double t1 = MPI_Wtime();
 
    if (my_rank == 0){
-      if (status != TerminationStatus::SUCCESSFUL_TERMINATION) {
-         std::cout << "Failed to solve Instance successfully.\n";
-      } else {
-         std::cout << "Solving finished.\n";
+      std::cout << "\n";
+      std::cout << "PIPS-IPM++ completed\n";
+      std::cout << "====================\n";
+      std::cout << "Status: " << status << "\n";
+      switch (status) {
+      case TerminationStatus::SUCCESSFUL_TERMINATION:
+         std::cout << "Instance solved to optimality successfully.\n";
+         break;
+      case TerminationStatus::INFEASIBLE:
+         std::cout << "Instance found to be infeasible.\n";
+         break;
+      case TerminationStatus::UNBOUNDED:
+         std::cout << "Instance found to be unbounded.\n";
+         break;
+      case TerminationStatus::MAX_ITS_EXCEEDED:
+         std::cout << "Iteration limit was exceeded.\n";
+         break;
+      case TerminationStatus::TIMELIMIT:
+         std::cout << "Time limit was exceeded.\n";
+         break;
+      case TerminationStatus::NOT_FINISHED:
+         std::cout << "Solution algorithm was not finished successfully.\n";
+         break;
+      case TerminationStatus::DID_NOT_RUN:
+         std::cout << "Solution algorithm was not run.\n";
+         break;
+      default:
+         std::cout << "Termination status is unknown.\n";
       }
+      std::cout << "\n";
 
       std::cout << "---Objective value: " << objective << "\n";
       std::cout << "solving took " << t1 - t0 << " seconds\n";

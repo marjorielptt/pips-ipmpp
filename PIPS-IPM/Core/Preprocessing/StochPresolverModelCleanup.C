@@ -7,9 +7,12 @@
  *  - remove tiny coefficients
  */
 
+#include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
 #include "StochPresolverModelCleanup.h"
 
 #include "PIPSIPMppOptions.h"
+#include "StochPresolverParallelColumns.h"
 #include <cmath>
 #include <vector>
 
@@ -17,13 +20,19 @@ StochPresolverModelCleanup::StochPresolverModelCleanup(PresolveData& presolve_da
     : StochPresolverBase(presolve_data, origProb),
       limit_min_mat_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY")),
       limit_max_matrix_entry_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT")),
-      limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")),
-      removed_entries_total(0), fixed_empty_cols_total(0) {
+      limit_matrix_entry_impact_feasdist(pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST")) {
 }
 
-bool StochPresolverModelCleanup::applyPresolving() {
+PresolveStatus StochPresolverModelCleanup::applyPresolving() {
    bool infeasible;
    bool infeasible_eq, infeasible_ineq;
+
+   std::vector<int> counts(3, 0);
+   int& n_removed_entries = counts[0];
+   int& n_fixed_empty_columns = counts[1];
+   int& n_removed_rows = counts[2];
+
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
 
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
@@ -35,60 +44,71 @@ bool StochPresolverModelCleanup::applyPresolving() {
    infeasible = infeasible_eq || infeasible_ineq;
    PIPS_MPIgetLogicOrInPlace(infeasible);
    if (infeasible) {
-      PIPS_MPIabortInfeasible("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_redundant_rows");
+      infeasible_message("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_redundant_rows");
    }
 
-   /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero changes
-    * need not be buffered. */
-   presolve_data.allreduceAndApplyNnzChanges();
+   if (!infeasible) {
+      /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero changes
+       * need not be buffered. */
+      presolve_data.allreduceAndApplyNnzChanges();
 
-   /* Remove forcing rows and all columns within these rows. */
+      /* Remove forcing rows and all columns within these rows. */
 
-   /* Post-solving local (non-linking/non B/D0) forcing rows reintroduces linking columns selectively on some processes. We put a linking vars sync
-    * event onto the postsolve stack here, to communicate changed linking variable duals/slacks. */
-   presolve_data.postsolver->putLinkingVarsSyncEvent();
+      /* Post-solving local (non-linking/non B/D0) forcing rows reintroduces linking columns selectively on some processes. We put a linking vars sync
+       * event onto the postsolve stack here, to communicate changed linking variable duals/slacks. */
+      presolve_data.postsolver->putLinkingVarsSyncEvent();
 
-   remove_forcing_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
-   remove_forcing_rows(SystemType::INEQUALITY_SYSTEM, infeasible_ineq);
+      remove_forcing_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
+      remove_forcing_rows(SystemType::INEQUALITY_SYSTEM, infeasible_ineq);
 
-   infeasible = infeasible_eq || infeasible_ineq;
-   PIPS_MPIgetLogicOrInPlace(infeasible);
-   if (infeasible) {
-      PIPS_MPIabortInfeasible("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_forcing_rows");
+      infeasible = infeasible_eq || infeasible_ineq;
+      PIPS_MPIgetLogicOrInPlace(infeasible);
+      if (infeasible) {
+         infeasible_message("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_forcing_rows");
+      }
    }
-
-   std::vector<int> counts(3, 0);
-   int& n_removed_entries = counts[0];
-   int& n_fixed_empty_columns = counts[1];
 
    /* remove entries from A and C matrices and updates transposed systems */
-   int n_removed_entries_eq = removeTinyEntriesFromSystem(SystemType::EQUALITY_SYSTEM);
-   int n_removed_entries_ineq = removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
-   n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
+   if (!infeasible) {
+      int n_removed_entries_eq = removeTinyEntriesFromSystem(SystemType::EQUALITY_SYSTEM);
+      int n_removed_entries_ineq = removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
+      n_removed_entries = n_removed_entries_eq + n_removed_entries_ineq;
 
-   presolve_data.allreduceAndApplyNnzChanges();
+      presolve_data.allreduceAndApplyNnzChanges();
+   }
 
-   n_fixed_empty_columns = fixEmptyColumns();
+   n_fixed_empty_columns = fixEmptyColumns(infeasible);
 
    // update all nnzCounters - set reductionStochvecs to zero afterwards
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceAndApplyLinkingRowActivities();
 
-   if (distributed)
+   if (distributed) {
       PIPS_MPIsumArrayInPlace(counts, MPI_COMM_WORLD);
+      PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
+   }
 
-   fixed_empty_cols_total += n_fixed_empty_columns;
-   removed_entries_total += n_removed_entries;
+   statistics.num_fixed_cols += n_fixed_empty_columns;
+   statistics.num_coeffs_removed += n_removed_entries;
+   statistics.num_rows_removed += n_removed_rows;
+
+   if (n_removed_entries != 0 || n_removed_rows != 0 || n_fixed_empty_columns != 0) {
+      status = PresolveStatus::SUCCESS;
+   }
+
+   if (infeasible)
+      status = PresolveStatus::INFEASIBLE;
 
    if (my_rank == 0 && verbosity > 1) {
-      std::cout << "\tRemoved tiny entries in model cleanup: " << removed_entries_total << "\n";
-      std::cout << "\tFixed empty columns in model cleanup: " << fixed_empty_cols_total << "\n";
+      std::cout << "\tRemoved redundant rows in model cleanup: " << n_removed_rows << "\n";
+      std::cout << "\tRemoved tiny entries in model cleanup: " << n_removed_entries << "\n";
+      std::cout << "\tFixed empty columns in model cleanup: " << n_fixed_empty_columns << "\n";
       std::cout << "--- After model cleanup:" << "\n";
    }
    /* TODO: fix the removed rows prints when adding proper statistics. */
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Clean:\t removed " << 0 << " rows, " << fixed_empty_cols_total << " cols, " << removed_entries_total << " entries\n";
+      std::cout << "Clean:\t removed " << n_removed_rows << " rows, " << n_fixed_empty_columns << " cols, " << n_removed_entries << " entries\n";
 
 #ifndef NDEBUG
    countRowsCols();
@@ -99,10 +119,7 @@ bool StochPresolverModelCleanup::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (n_removed_entries != 0 || n_fixed_empty_columns != 0)
-      return true;
-   else
-      return false;
+   return status;
 }
 
 /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is found
@@ -769,7 +786,10 @@ int StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int 
 /* Go through columns and fix all empty ones to the current variables lower/upper bound (depending on objective)
  * Might detect unboundedness of problem.
  */
-int StochPresolverModelCleanup::fixEmptyColumns() {
+int StochPresolverModelCleanup::fixEmptyColumns(bool& infeasible) {
+   if (infeasible)
+      return 0;
+
    int fixations = 0;
 
    for (int node = -1; node < nChildren; ++node) {
@@ -805,8 +825,10 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
                   presolve_data.fixEmptyColumn(col, xupp[col_index]);
                }
                else {
-                  PIPS_MPIabortInfeasible("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
+                  infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
                         "StochPresolverModelCleanup.C", "fixEmptyColumns");
+                  infeasible = true;
+                  return 0;
                }
             }
             else if (PIPSisLT(0.0, g[col_index])) {
@@ -814,8 +836,10 @@ int StochPresolverModelCleanup::fixEmptyColumns() {
                   presolve_data.fixEmptyColumn(col, xlow[col_index]);
                }
                else {
-                  PIPS_MPIabortInfeasible("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
+                  infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
                         "StochPresolverModelCleanup.C", "fixEmptyColumns");
+                  infeasible = true;
+                  return 0;
                }
             }
             else {
