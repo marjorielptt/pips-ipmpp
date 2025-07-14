@@ -1,6 +1,7 @@
 #define PIPS_DEBUG
 
 #include "StochPresolverAggregation.h"
+#include "StochPresolverDef.h"
 
 StochPresolverAggregation::StochPresolverAggregation(PresolveData& presolve_data, const DistributedProblem& origProb)
     : StochPresolverBase(presolve_data, origProb) {
@@ -9,8 +10,10 @@ StochPresolverAggregation::StochPresolverAggregation(PresolveData& presolve_data
 StochPresolverAggregation::~StochPresolverAggregation() {
 }
 
-bool StochPresolverAggregation::applyPresolving() {
+PresolveStatus StochPresolverAggregation::applyPresolving() {
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
    size_t n_aggr = 0;
+   bool is_infeasible;
 
    /* Aggregating a column might change the max/min activity of linking rows. */
    presolve_data.getPostsolver().putLinkingRowIneqSyncEvent();
@@ -18,7 +21,6 @@ bool StochPresolverAggregation::applyPresolving() {
    /* Process linking variables and then local nodes. We only aggregate linking variables in the B0 node. For other rows, we expect the permutation
     * presolver to permute these to the B0 block first. */
    for (int node = -1; node < nChildren; ++node) {
-      bool is_infeasible;
 
       if (presolve_data.nodeIsDummy(node))
          continue;
@@ -27,9 +29,19 @@ bool StochPresolverAggregation::applyPresolving() {
       const size_t n_aggr_node = apply_aggregation_block(Bi, is_infeasible);
 
       if (is_infeasible)
-         PIPS_MPIabortInfeasible("Aggregation presolver found infeasibility.", "StochPresolverAggregation.C", "apply_aggregation_block");
+         break;
 
-      n_aggr += n_aggr_node;
+      if (node != -1 || my_rank == 0)
+         n_aggr += n_aggr_node;
+   }
+
+   if (n_aggr > 0)
+      status = PresolveStatus::SUCCESS;
+
+   PIPS_MPIgetLogicOrInPlace(is_infeasible);
+   if (is_infeasible) {
+      infeasible_message("Aggregation presolver found infeasibility.", "StochPresolverAggregation.C", "apply_aggregation_block");
+      status = PresolveStatus::INFEASIBLE;
    }
 
    /* Aggregating local columns changes non-zeros and right hand sides in linking rows. */
@@ -38,8 +50,8 @@ bool StochPresolverAggregation::applyPresolving() {
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceObjOffset();
 
-   /* TODO: local nodes to linking variables? Needs to communicate the changes in BL_0/DL_0. For now, we do not do this. */
-   return n_aggr > 0;
+   /* TODO: Aggregate local nodes to linking variables? Needs to communicate the changes in BL_0/DL_0. For now, we do not do this. */
+   return status;
 }
 
 /** For a given block, iterate all its rows and apply potential aggregations within the block. */

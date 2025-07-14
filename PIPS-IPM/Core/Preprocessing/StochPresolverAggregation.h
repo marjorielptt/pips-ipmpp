@@ -38,7 +38,7 @@ public:
 
    virtual ~StochPresolverAggregation();
 
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving() override;
 
 private:
    /** For a given block, iterate all its rows and apply potential aggregations within the block. */
