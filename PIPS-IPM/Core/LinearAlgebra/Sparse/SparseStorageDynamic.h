@@ -48,8 +48,10 @@ public:
     *
     * @note: it is not allowed to ensure space for multiple rows one after the other as a later ensure_space call might use empty space used by an
     * earlier call (since it was not filled in the meantime).
-    *
     * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
+    *
+    * Given a row, we check before and after the row whether there is enough space to add n_elem_needed to it. If not, the row is moved to the back of
+    * the storage (the storage might be extended/rebuilt). See comment at the top of this file.
     */
    void ensure_space(int irow, int n_elem);
 
