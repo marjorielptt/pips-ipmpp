@@ -555,6 +555,39 @@ void StochPostsolver::notify_dual_tightened_column(const COL_INDEX& col, double 
    finishNotify();
 }
 
+/* Notify about the removal of an empty row lhs <=  <= rhs. Marks row as deleted. */
+void StochPostsolver::notify_empty_row(const ROW_INDEX& row, double lhs, double rhs) {
+   assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
+
+   markRowRemoved(row);
+
+   reductions.push_back(EMPTY_ROW);
+   row_indices.push_back(row);
+   float_values.push_back(lhs);
+   float_values.push_back(rhs);
+
+   finishNotify();
+}
+
+/* Notify a forcing row. Records data necessary to undo the forcing row column bound changes. The row is not marked deleted. */
+void StochPostsolver::notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, bool lower_bound_forcing, const DistributedMatrix& matrix) {
+   assert_if_then_else(row.is_equality(), lhs == rhs, lhs != INF_NEG || rhs != INF_POS);
+   assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
+
+   reductions.push_back(FORCING_ROW);
+
+   row_indices.push_back(row);
+
+   float_values.push_back(lhs);
+   float_values.push_back(rhs);
+
+   const int index_stored_row = storeRow(row, matrix);
+   int_values.push_back(index_stored_row);
+   int_values.push_back(lower_bound_forcing);
+
+   finishNotify();
+}
+
 void StochPostsolver::notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs) {
    assert(!row.is_empty());
    assert(row.is_inequality());
@@ -941,6 +974,16 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case DUAL_TIGHTENED_COLUMN: {
             const bool success = postsolve_dual_tightened_column(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case FORCING_ROW: {
+            const bool success = postsolve_forcing_row(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case EMPTY_ROW: {
+            const bool success = postsolve_empty_row(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -2258,7 +2301,7 @@ StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables&
          v_col1 -= v_col1_old;
 
       /* shift the dual of col1 to col2 */
-      if (!PIPSisZero(gamma_col1_old)) {
+      if (!PIPSisZero(gamma_col1_old * v_col1, postsolve_tol)) {
          /* set the dual of col1 to zero, compensate for the error made with the dual of row1, compensate that error with the dual of col2
           * and finally compensate the error in col2's row of the reduced costs with col2's dual
           */
@@ -2337,7 +2380,7 @@ StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables&
       else
          w_col1 -= w_col1_old;
 
-      if (!PIPSisZero(phi_col1_old)) {
+      if (!PIPSisZero(phi_col1_old * w_col1, postsolve_tol)) {
          /* set the dual of col1 to zero, compensate for the error made with the dual of row1, compensate that error with the dual of col2
           * and finally compensate the error in col2's row of the reduced costs with col2's dual
           */
@@ -2483,6 +2526,115 @@ StochPostsolver::postsolveFreeColumnSingletonInequalityRow(DistributedVariables&
    /* slack for row is zero by construction */
    getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, row) = 0;
    getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, row) = 0;
+
+   return true;
+}
+
+/** Postsolve an empty row. Simply set its dual values to 0.0 and its slacks to -lhs/rhs. */
+bool StochPostsolver::postsolve_empty_row(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == EMPTY_ROW);
+
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [lhs, rhs] = get_double_values<2>(reduction_idx);
+
+   markRowAdded(row);
+
+   if (row.is_equality()) {
+      get_equality_dual(original_vars, row) = 0.0;
+   }
+   else {
+      auto [lambda, pi, z] = get_inequality_duals(original_vars, row);
+      lambda.get() = 0.0;
+      pi.get() = 0.0;
+      z.get() = 0.0;
+
+      /* Cx = s, s - lhs = t, rhs - s = u */
+      auto [t, u, s] = get_inequality_slacks(original_vars, row);
+      s.get() = 0.0;
+      t.get() = (lhs == INF_NEG) ? 0.0 : -lhs;
+      u.get() = (rhs == INF_POS) ? 0.0 : rhs;
+   }
+
+   return true;
+}
+
+/** Postsolve operation for notify_forcing row.
+ *
+ * Undo the bound changes implied by a forcing row. Assumes that the row as well as all of its columns have been added before.
+ *
+ * When undoing a forcing row bound rightening, we are lifting bounds of columns with potentially non-zero dual values. The forcing row needs
+ * to compensate for this, as the forcing row is tight in bound lifting direction. */
+bool StochPostsolver::postsolve_forcing_row(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == FORCING_ROW);
+
+   const auto [row] = get_row_index_values<1>(reduction_idx);
+   const auto [lhs, rhs] = get_double_values<2>(reduction_idx);
+   const auto [index_stored_row, lower_bound_forcing] = get_int_values<2>(reduction_idx);
+
+   assert(!row.is_empty());
+   assert(!was_removed(row));
+
+   /* A forcing root node row must have been processed by all MPI processes simultaneously. */
+   assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
+
+   const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
+
+   /* If the columns in the forcing row have non-zero duals for their lifted bounds, we need to compensate these to not violate the reduced costs
+    *   Qx + c - ATy - CTz - gamma + phi = 0.
+    * We need to figure out how much we need to change the row's dual y/z (which is 0.0 currently) to (over-)compensate each of its column's bound
+    * duals. This is given as the maximum of all duals divided by the row coefficients:
+    *
+    * If the row's lower bound was forcing, so max{a'x} = lhs, then for each column i
+    *  - if a_i > 0.0, x_i was fixed to u_i and gamma_i needs to become 0.0; we have y/z >= gamma_i / |a_i|
+    *  - if a_i < 0.0, x_i was fixed to l_i and phi_i needs to become 0.0; we have y/z >= phi_i / |a_i|
+    * If the row's upper bound was foxing, so min{a'x} = rhs, then
+    *  - if a_i > 0.0, x_i was fixed to l_i and phi_i needs to become 0.0; we have y/z <= -phi_i / |a_i|
+    *  - if a_i < 0.0, x_i was fixed to u_i and gamma_i needs to become 0.0; we have y/z <= -gamma_i / |a_i|
+    *
+    * If lower_bound_forcing == true, we compute as the row's new dual
+    *   y/z = max(max{gamma_i / |a_i|, a_i > 0.0}, max{phi_i / |a_i|, a_i < 0.0})
+    * For lower_bound_forcing == false, we instead compute
+    *   y/z = -max(max{phi_i / |a_i|, a_i > 0.0}, max{gamma_i / |a_i|, a_i < 0.0})
+    *
+    */
+   auto& gamma = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual);
+   auto& phi = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
+   double row_dual;
+
+   if (lower_bound_forcing)
+      row_dual = row_storage.max_row_ratio(stored_row, gamma, phi);
+   else
+      row_dual = -row_storage.max_row_ratio(stored_row, phi, gamma);
+
+   /* Adjust the row's dual values. */
+   if (row.is_equality()) {
+      get_equality_dual(original_vars, row) = row_dual;
+   }
+   else {
+      /* Set dual multipliers z = lambda - pi. */
+      auto [lambda, pi, z] = get_inequality_duals(original_vars, row);
+      if (row_dual > 0.0) {
+         lambda.get() = row_dual;
+         pi.get() = 0.0;
+         z.get() = row_dual;
+      }
+      else {
+         lambda.get() = 0.0;
+         pi.get() = -row_dual;
+         z.get() = row_dual;
+      }
+
+      /* While the row slacks don't change when reintroducing the fixed columns, the forcing row's activity needs to be adjusted properly. */
+      getSimpleVecFromRowStochVec(*original_vars.slacks, row) = lower_bound_forcing ? lhs : rhs;
+   }
+
+   /* Finally, compensate the column bound duals. Substract row * dual from the row's column duals. */
+   if (row.node() == -1)
+      row_storage.axpyAtRowPosNeg(1.0, &phi, nullptr, &gamma, nullptr, row_dual, stored_row);
+   else {
+      row_storage.axpyAtRowPosNeg(1.0, &phi, &(*phi_changes), &gamma, &(*gamma_changes), row_dual, stored_row);
+      outdated_linking_vars = true;
+   }
 
    return true;
 }
@@ -2846,6 +2998,13 @@ bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars)
          linking_w[i] += (*w_changes)[i];
          linking_gamma[i] += (*gamma_changes)[i];
          linking_phi[i] += (*phi_changes)[i];
+      }
+
+      /* Adjust linking variable bound duals to not be dual sub-optimal. */
+      if (linking_gamma[i] > 0.0 && linking_phi[i] > 0.0) {
+         const auto min_dual = std::min(linking_gamma[i], linking_phi[i]);
+         linking_gamma[i] -= min_dual;
+         linking_phi[i] -= min_dual;
       }
    }
 

@@ -9,6 +9,9 @@
 #define PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERMODELCLEANUP_H_
 
 #include "StochPresolverBase.h"
+#include "StochPresolverDef.h"
+
+enum class ForcingBound { NONE = 0, LOWER, UPPER };
 
 class StochPresolverModelCleanup : public StochPresolverBase {
 public:
@@ -17,7 +20,7 @@ public:
    ~StochPresolverModelCleanup() override = default;
 
    // remove small matrix entries
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving() override;
 
 private:
    /** limit for the size of a matrix entry below which it will be removed from the problem */
@@ -27,16 +30,33 @@ private:
    /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
    const double limit_matrix_entry_impact_feasdist;
 
-   int removed_entries_total;
-   int fixed_empty_cols_total;
-   int removed_rows_total;
+   /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is
+    * found to be redundant, it is removed. */
+   void remove_redundant_rows(SystemType system_type, bool& is_infeasible);
+   void remove_redundant_rows(SystemType system_type, int node, bool linking, bool& is_infeasible);
 
-   int removeRedundantRows(SystemType system_type);
-   int removeRedundantRows(SystemType system_type, int node);
-   int removeRedundantRows(SystemType system_type, int node, bool linking);
+   /** Remove forcing rows from system. */
+   void remove_forcing_rows(SystemType system_type, bool& is_infeasible);
+   void remove_forcing_rows_root(SystemType system_type, bool linking_rows, bool& is_infeasible);
+
+   void collect_forcing_rows_and_bound_changes(
+         SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows, std::vector<double>& linking_vars_fixing, bool& is_infeasible);
+
+   /** Return the forcing bound for a given row. Does not check infeasibility with respect to the row activities. */
+   ForcingBound is_row_forcing(const ROW_INDEX& row) const;
+
+   /** Remove a forcing row form the system. Fix all columns of the row in forcing direction and remove the row.
+    *
+    * Root node rows need to be removed by all processes at the same time to guarantee correct postsolve. */
+   void remove_forcing_row(const ROW_INDEX& row, bool& is_infeasible);
+
+   /** Iterate a given row and fix all columns in the row towards their min or max activity. */
+   void fix_columns_in_forcing_row(const ROW_INDEX& row, ForcingBound forcing_bound, bool& is_infeasible);
+   void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, ForcingBound forcing_bound, bool& is_infeasible);
+
    int removeTinyEntriesFromSystem(SystemType system_type);
    int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
-   int fixEmptyColumns();
+   int fixEmptyColumns(bool& infeasible);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERMODELCLEANUP_H_ */

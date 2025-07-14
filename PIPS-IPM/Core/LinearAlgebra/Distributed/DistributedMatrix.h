@@ -177,6 +177,14 @@ public:
    void addRowSums(Vector<double>& sumVec) const override { addRowSums(sumVec, nullptr); };
    void addColSums(Vector<double>& sumVec) const override { addColSums(sumVec, nullptr); };
 
+   /** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+    *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+    *             {vec_neg_i / |a_i|    a_i < 0
+    *
+    * If this is a linking row, all processes need to call this function at the same time. */
+   virtual double max_row_ratio(
+         int child, int row, bool linking, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const;
+
    virtual void initStaticStorageFromDynamic(const Vector<int>& rowNnzVec, const Vector<int>& colNnzVec) {
       initStaticStorageFromDynamic(rowNnzVec, colNnzVec, nullptr, nullptr);
    };
@@ -339,6 +347,11 @@ public:
    void addColSums(Vector<double>&, Vector<double>*) const override {};
    void addRowSums(Vector<double>&) const override {};
    void addColSums(Vector<double>&) const override {};
+
+   double max_row_ratio(
+         int child, int row, bool linking, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const override {
+      return 0.0;
+   };
 
    void freeDynamicStorage() override {};
 

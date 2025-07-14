@@ -1,17 +1,20 @@
+#include "StochPresolverBase.h"
 #include "StochPresolverDualTightening.h"
 
 #include <vector>
 
 StochPresolverDualTightening::StochPresolverDualTightening(PresolveData& presolve_data, const DistributedProblem& orig_prob)
-    : StochPresolverBase(presolve_data, orig_prob), fixed_columns(0), tightened_columns(0) {
+    : StochPresolverBase(presolve_data, orig_prob) {
 }
 
-bool StochPresolverDualTightening::applyPresolving() {
+PresolveStatus StochPresolverDualTightening::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   int n_tightened_total = 0;
-   int n_fixed_total = 0;
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   bool infeasible = false;
+   int n_tightened = 0;
+   int n_fixed = 0;
 
    /* This presolver tightens column bounds. When lifting these bounds in postsolve, we potentially need to make the bound-implying row slack basic.
     * Currently, we are requiring that the associated row is non-linking, or all processes do this lifting at once. So, no row duals can become
@@ -19,26 +22,32 @@ bool StochPresolverDualTightening::applyPresolving() {
    presolve_data.postsolver->putLinkingVarsSyncEvent();
    presolve_data.postsolver->putLinkingRowIneqSyncEvent();
 
-   auto [n_tightened_root, n_fixed_root] = apply_dual_tightening_node(-1);
+   auto [n_tightened_root, n_fixed_root] = apply_dual_tightening_node(-1, infeasible);
    if (my_rank == 0) {
-      n_fixed_total += n_fixed_root;
-      n_tightened_total += n_tightened_root;
+      n_fixed += n_fixed_root;
+      n_tightened += n_tightened_root;
    }
 
    for (int i = 0; i < nChildren; ++i) {
-      auto [n_tightened_child, n_fixed_child] = apply_dual_tightening_node(i);
-      n_fixed_total += n_fixed_child;
-      n_tightened_total += n_tightened_child;
+      auto [n_tightened_child, n_fixed_child] = apply_dual_tightening_node(i, infeasible);
+      n_fixed += n_fixed_child;
+      n_tightened += n_tightened_child;
    }
 
-   PIPS_MPIgetSumInPlace(n_fixed_total);
-   PIPS_MPIgetSumInPlace(n_tightened_total);
+   PIPS_MPIgetSumInPlace(n_fixed);
+   PIPS_MPIgetSumInPlace(n_tightened);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
 
-   fixed_columns += n_fixed_total;
-   tightened_columns += n_tightened_total;
+   statistics.num_fixed_cols += n_fixed;
+   statistics.num_chg_bounds += n_tightened;
+   if (n_fixed || n_tightened)
+      status = PresolveStatus::SUCCESS;
+
+   if (infeasible)
+      status = PresolveStatus::INFEASIBLE;
 
    if (my_rank == 0 && verbosity >= 1) {
-      printf("DuTight: fixed %d and tightened %d columns\n", n_fixed_total, n_tightened_total);
+      printf("DuTight: fixed %d and tightened %d columns\n", n_fixed, n_tightened);
    }
 
    presolve_data.allreduceAndApplyLinkingRowActivities();
@@ -49,14 +58,14 @@ bool StochPresolverDualTightening::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   return n_fixed_total != 0 || n_tightened_total != 0;
+   return status;
 }
 
 /** Apply dual tightening at a single node.
  * Dual tightening of linking columns needs communication among the processes. Dual tightening of local columns happens independently. Returns
  * {n_tightened, n_fixed}. */
-std::pair<int, int> StochPresolverDualTightening::apply_dual_tightening_node(int node) {
-   if (presolve_data.nodeIsDummy(node))
+std::pair<int, int> StochPresolverDualTightening::apply_dual_tightening_node(int node, bool& infeasible) {
+   if (presolve_data.nodeIsDummy(node) || infeasible)
       return {0, 0};
 
    const BLOCK_INDEX block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
@@ -126,7 +135,7 @@ std::pair<int, int> StochPresolverDualTightening::apply_dual_tightening_node(int
    }
 
    /* Dual fix/tighten all columns that can be tightened. */
-   return dual_tighten_columns(node, dual_lower_bound, dual_lower_bound_row, dual_upper_bound, dual_upper_bound_row);
+   return dual_tighten_columns(node, dual_lower_bound, dual_lower_bound_row, dual_upper_bound, dual_upper_bound_row, infeasible);
 }
 
 /** For all columns in equality rows, set the dual lower/upper bounds to INF_NEG/INF_POS respectively, as we cannot deduce tighter dual bounds for
@@ -424,7 +433,10 @@ void StochPresolverDualTightening::sync_dual_implied_bounds(std::vector<double>&
 /** Apply the dual bound tightening and call the respective postsolve routine. Returns {n_tightened, n_fixed}. */
 std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node, const std::vector<double>& dual_lower_bound,
       const std::vector<ROW_INDEX>& dual_lower_bound_row, const std::vector<double>& dual_upper_bound,
-      const std::vector<ROW_INDEX>& dual_upper_bound_row) {
+      const std::vector<ROW_INDEX>& dual_upper_bound_row, bool& infeasible) {
+   if (infeasible)
+      return {0, 0};
+
    const BLOCK_INDEX block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
 
    size_t n_columns = dual_lower_bound.size();
@@ -443,8 +455,10 @@ std::pair<int, int> StochPresolverDualTightening::dual_tighten_columns(int node,
       assert(dual_lower_bound[column] <= ub[column] && dual_upper_bound[column] >= lb[column]);
 
       if ((obj_coef < 0.0 && dual_lower_bound[column] == INF_POS) || (obj_coef > 0.0 && dual_upper_bound[column] == INF_NEG)) {
-         PIPS_MPIabortInfeasible(
+         infeasible_message(
                "Duals fixing found unbounded variable! Unbounded or Infeasible!", "StochPresolverDualTightening.C", "applyDualTighteningNonRoot");
+         infeasible = true;
+         return {n_tightened, n_fixed};
       }
 
       /* The column has no objective or locks in either direction. */

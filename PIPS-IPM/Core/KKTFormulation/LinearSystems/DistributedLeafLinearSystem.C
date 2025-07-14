@@ -16,7 +16,7 @@ DistributedLeafLinearSystem::DistributedLeafLinearSystem(const DistributedFactor
 
    create_kkt();
    sparse_solver_type = pipsipmpp_options::get_solver_leaf();
-   solver = DistributedFactory::make_leaf_solver(kkt.get());
+   solver = factory_.make_leaf_solver(kkt.get());
 
    if (apply_regularization) {
       regularization_strategy = factory.make_regularization_strategy(static_cast<unsigned int>(locnx), static_cast<unsigned int>(locmy + locmz));
@@ -156,14 +156,14 @@ void DistributedLeafLinearSystem::Ltsolve2(DistributedVector<double>& x, DenseVe
    assert(b.children.empty());
 
 #ifdef TIMING
-   stochNode->resMon.eLtsolve.clear();
-   stochNode->resMon.recLtsolveTmLocal_start();
+   resource_monitor->eLtsolve.clear();
+   resource_monitor->recLtsolveTmLocal_start();
 #endif
 
    //b_i -= Lni^T x0
    LniTransMult(bi, -1.0, xp);
 #ifdef TIMING
-   stochNode->resMon.recLtsolveTmChildren_stop();
+   resource_monitor->recLtsolveTmChildren_stop();
 #endif
 }
 

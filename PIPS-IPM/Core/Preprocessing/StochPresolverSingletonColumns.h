@@ -18,10 +18,9 @@ public:
 
    ~StochPresolverSingletonColumns() override = default;
 
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving() override;
 
 private:
-   long long removed_cols;
    bool local_singletons;
    const unsigned int n_linking_rows_eq;
    const unsigned int n_linking_rows_ineq;
@@ -30,8 +29,7 @@ private:
    std::vector<COL_INDEX> cols;
    std::vector<double> coeffs;
 
-
-   bool removeSingletonColumn(const COL_INDEX& col);
+   bool removeSingletonColumn(const COL_INDEX& col, bool& infeasible);
    ROW_INDEX findRowForColumnSingleton(const COL_INDEX& col, bool& found);
    ROW_INDEX findRowForLinkingSingleton(int col, bool& found);
    ROW_INDEX findRowForLinkingSingletonInSystem(int col, SystemType system_type, bool& found);

@@ -53,6 +53,9 @@ std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver) {
 }
 
 namespace pipsipmpp_options {
+   // MA27 and MA57 are always available as solver option, because their interfaces are always included
+   // but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
+   // (unless also Pardiso and Mumps are not available), so they are moved to the end in this case
    const std::vector<SolverType> solvers_available{
 #ifdef WITH_MA57
          SolverType::SOLVER_MA57,
@@ -68,6 +71,12 @@ namespace pipsipmpp_options {
 #endif
 #ifdef WITH_MUMPS
          SolverType::SOLVER_MUMPS,
+#endif
+#ifndef WITH_MA57
+         SolverType::SOLVER_MA57,
+#endif
+#ifndef WITH_MA27
+         SolverType::SOLVER_MA27,
 #endif
          SolverType::SOLVER_NONE};
 
@@ -226,8 +235,8 @@ namespace pipsipmpp_options {
       /// Schur Complement Computation
       /// PRECONDITIONERS
       bool_options["SC_COMPUTE_BLOCKWISE"] = false;
-      bool_options["PRECONDITION_DISTRIBUTED"] = true;
-      bool_options["PRECONDITION_SPARSE"] = true;
+      bool_options["PRECONDITION_DISTRIBUTED"] = false;
+      bool_options["PRECONDITION_SPARSE"] = false;
 
       int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 20;
 
@@ -367,7 +376,7 @@ namespace pipsipmpp_options {
       int_options["PRESOLVE_BOUND_STR_MAX_ITER"] = 2;
       /** min entry to devide by in order to derive a bound */
       double_options["PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY"] = 1e-7;
-      /** max activity to be devided */
+      /** max activity to be divided */
       double_options["PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY"] = std::numeric_limits<double>::max();
       /** max bounds proposed from bounds strengthening presolver */
       double_options["PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS"] = 1e12;

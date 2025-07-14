@@ -716,17 +716,9 @@ void PrimalInteriorPointMethod::mehrotra_step_length(Variables& iterate, Variabl
          break;
       case 1:
          this->primal_step_length = (-primalValue + mu_full / (dualValue + maximum_step_length * dualStep)) / primalStep;
-#ifdef TIMING
-         if( myrank == 0 )
-            std::cout << "(primal) original alpha " << alpha << std::endl;
-#endif
          break;
       case 2:
          this->primal_step_length = (-dualValue + mu_full / (primalValue + maximum_step_length * primalStep)) / dualStep;
-#ifdef TIMING
-         if( myrank == 0 )
-            std::cout << "(dual) original alpha " << alpha << std::endl;
-#endif
          break;
       default:
          std::cout << "Can't get here: firstOrSecond=" << firstOrSecond << std::endl;

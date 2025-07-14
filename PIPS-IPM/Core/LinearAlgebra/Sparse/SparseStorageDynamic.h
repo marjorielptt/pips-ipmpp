@@ -164,6 +164,12 @@ public:
    /** Return smallest absolute entry greater than tol. Returns -inf() if matrix is empty. */
    [[nodiscard]] double abminnormNonZero(double tol) const override;
 
+   /** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+    *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+    *             {vec_neg_i / |a_i|    a_i < 0
+    */
+   double max_row_ratio(int row, const double* vec_pos, const double* vec_neg) const;
+
    /** PIPS methods not used in presolve/postsolve. */
    void diagonal_set_to_constant_from(int, int, double) override { assert(false && "not implemented here"); };
    void diagonal_add_constant_from(int, int, double) override { assert(false && "not implemented here"); };

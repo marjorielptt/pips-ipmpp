@@ -6,16 +6,19 @@
 
 #include "MumpsSolverLeaf.h"
 #include <stdlib.h>
-#include "DenseVector.hpp"
-#include "SparseMatrix.h"
+#include "../../LinearAlgebra/Dense/DenseVector.hpp"
+#include "../../LinearAlgebra/Sparse/SparseMatrix.h"
 
-MumpsSolverLeaf::MumpsSolverLeaf(const SparseSymmetricMatrix* sgm) : MumpsSolverBase(sgm) {
+MumpsSolverLeaf::MumpsSolverLeaf(const SparseSymmetricMatrix& sgm) : MumpsSolverBase(sgm) {
 }
 
 void MumpsSolverLeaf::matrixChanged() {
    PIPSdebugMessage("matrix changed \n");
 
    if (mpiCommMumps == MPI_COMM_NULL)
+      return;
+
+   if (n == 0)
       return;
 
    // todo: update only diagonal!
@@ -96,10 +99,7 @@ void MumpsSolverLeaf::solve(GeneralMatrix& rhs_f, int startRow, int range, doubl
    if (mpiCommMumps == MPI_COMM_NULL)
       return;
 
-   int m_org;
-   int n_org;
-
-   rhs_matrix.getSize(m_org, n_org);
+   const auto[m_org, n_org] = rhs_matrix.n_rows_columns();
 
    assert(startRow + range <= m_org);
 
@@ -111,7 +111,7 @@ void MumpsSolverLeaf::solve(GeneralMatrix& rhs_f, int startRow, int range, doubl
    double* const a_org = rhs_matrix.M();
 
    // matrix should be in Fortran format
-   assert(ia_org[0] == 1 && rhs_matrix.getStorageRef().len == ia_org[m_org] - 1);
+   assert(ia_org[0] == 1 && rhs_matrix.getStorage().len == ia_org[m_org] - 1);
 
 
    int* const ia_sub = new int[m_sub + 1];

@@ -172,7 +172,7 @@ public:
     * matrices in this presolve routine, as we are not detecting parallel columns in the linking variables.
     * TODO: extend the presolve to consider the linking variables
     */
-   bool applyPresolving() override;
+   PresolveStatus applyPresolving() override;
 
 private:
    /** tolerance for comparing two double values in two different columns and for them being considered equal */
@@ -234,8 +234,8 @@ private:
     *  If so, consider the different possible cases. If a row can be removed, the action is applied
     *  to the original matrices (not the normalized copies).
     */
-   void compare_columns_in_bucket(
-         size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, int& nRowElims, int node);
+   void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data,
+         int& nRowElims, int node, bool& infeasible, bool& unbounded);
 
    /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
@@ -246,8 +246,8 @@ private:
    /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
     * In this case, one of the columns may be fixed based on the dual solutions
     */
-   bool two_nearly_parallel_columns(
-         const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2) const;
+   bool two_nearly_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2,
+         bool& infeasible, bool& unbounded) const;
 
    /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
     * columns. Column j is remove and column k becomes the aggregated column

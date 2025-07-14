@@ -37,6 +37,7 @@ public:
    ~PIPSIPMppInterface();
 
    TerminationStatus run();
+   TerminationStatus presolve();
    TerminationStatus termination_status() const;
 
    double getObjective();
@@ -122,6 +123,10 @@ protected:
    std::unique_ptr<PIPSIPMppSolver> solver;
 
    MPI_Comm comm = MPI_COMM_NULL;
+   InteriorPointMethodType ipm_type;
+   ScalerType scaler_type;
+   PresolverType presolver_type;
+
    const int my_rank = -1;
    TerminationStatus result{TerminationStatus::DID_NOT_RUN};
    bool ran_solver = false;

@@ -4,25 +4,27 @@
  *  Created on: 15.05.2019
  *      Author: bzfkempk
  */
+#include "StochPresolverBase.h"
 #include "StochPresolverColumnFixation.h"
 
 #include "pipsdef.h"
 #include "PIPSIPMppOptions.h"
 #include <cmath>
 
-StochPresolverColumnFixation::StochPresolverColumnFixation(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(
-      presolve_data, origProb), limit_fixation_max_fixing_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT")),
-      fixed_columns(0) {
+StochPresolverColumnFixation::StochPresolverColumnFixation(PresolveData& presolve_data, const DistributedProblem& origProb)
+    : StochPresolverBase(presolve_data, origProb),
+      limit_fixation_max_fixing_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT")) {
 }
 
 StochPresolverColumnFixation::~StochPresolverColumnFixation() {
 }
 
 /* scan through columns and fix those that have tight bounds */
-bool StochPresolverColumnFixation::applyPresolving() {
+PresolveStatus StochPresolverColumnFixation::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
@@ -117,12 +119,14 @@ bool StochPresolverColumnFixation::applyPresolving() {
    presolve_data.allreduceObjOffset();
 
    PIPS_MPIgetSumInPlace(fixed_columns_run, MPI_COMM_WORLD);
-   fixed_columns += fixed_columns_run;
+   statistics.num_fixed_cols += fixed_columns_run;
+   if (fixed_columns_run)
+      status = PresolveStatus::SUCCESS;
 
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tFixed columns during column fixation: " << fixed_columns << "\n";
+      std::cout << "\tFixed columns during column fixation: " << fixed_columns_run << "\n";
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Colfix:\t removed " << fixed_columns << " columns" << "\n";
+      std::cout << "Colfix:\t removed " << fixed_columns_run << " columns" << "\n";
 
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1)
@@ -135,8 +139,5 @@ bool StochPresolverColumnFixation::applyPresolving() {
    assert(presolve_data.reductionsEmpty());
    assert(presolve_data.presolve_dataInSync());
 
-   if (fixed_columns_run != 0)
-      return true;
-   else
-      return false;
+   return status;
 }

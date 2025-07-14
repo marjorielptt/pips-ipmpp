@@ -273,6 +273,12 @@ public:
    void axpyWithRowAt(double alpha, DenseVector<double>& y, int row) const;
    void axpyWithRowAtPosNeg(double alpha, DenseVector<double>& y_pos, DenseVector<double>& y_neg, int row) const;
 
+   /** For the row a and each non-zero entry i, compute the maximum of the conditional ratio
+    *   ratio_i = {vec_pos_i / |a_i|    a_i > 0
+    *             {vec_neg_i / |a_i|    a_i < 0
+    */
+   double max_row_ratio(int row, const DenseVector<double>& vec_pos, const DenseVector<double>& vec_neg) const;
+
    void removeRow(int row);
    void removeCol(int col);
 

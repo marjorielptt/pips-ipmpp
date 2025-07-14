@@ -22,60 +22,37 @@ target_sources(pips-ipmpp
         )
 
 if (HAVE_MUMPS)
-    add_library(mumps_solver SHARED MumpsSolver/MumpsSolverBase.C MumpsSolver/MumpsSolverLeaf.C MumpsSolver/MumpsSolverRoot.C)
+    add_library(mumps_solver STATIC MumpsSolver/MumpsSolverBase.C MumpsSolver/MumpsSolverLeaf.C MumpsSolver/MumpsSolverRoot.C)
     target_include_directories(mumps_solver PRIVATE ${MUMPS_INCLUDE_DIR})
-    target_link_libraries(mumps_solver
-            PRIVATE ${MUMPS_D_LIBRARY}
-            PRIVATE ${MUMPS_COMMON_LIBRARY}
-            PRIVATE ${MUMPS_FORT_LIB}
-            PRIVATE ${MUMPS_PORD_LIBRARY}
-            PRIVATE ${SCALAPACK_LIBRARIES}
-            PRIVATE ${PARMETIS_LIBRARY}
-            PRIVATE ${MATH_LIBS}
-            PRIVATE esmumps PRIVATE scotch PRIVATE scotcherr PRIVATE gfortran PRIVATE pthread PRIVATE m)
-    target_link_libraries(mumps_solver PRIVATE ${METIS_5_LIBRARY})
+    target_link_libraries(mumps_solver PRIVATE ${MUMPS_D_LIBRARY})
 
     target_include_directories(pips-ipmpp PRIVATE ${MUMPS_INCLUDE_DIR})
     target_sources(pips-ipmpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../KKTFormulation/LinearSystems/sLinsysLeafMumps.C)
+    target_include_directories(pips-ipmpp PRIVATE MumpsSolver)
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MUMPS)
 
     list(APPEND lin_solvers_list "mumps_solver")
     set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MUMPS)
 
+target_sources(pips-ipmpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Mc30Scaler/Mc30Scaler.C ${CMAKE_CURRENT_SOURCE_DIR}/Ma27Solver/Ma27Solver.C ${CMAKE_CURRENT_SOURCE_DIR}/Ma27Solver/Ma27SolverRoot.C)
+target_include_directories(pips-ipmpp PRIVATE Mc30Scaler Ma27Solver)
 if (HAVE_MA27)
    if(WITH_MC30)
-      add_library(ma27_solver STATIC Mc30Scaler/Mc30Scaler.C Ma27Solver/Ma27Solver.C Ma27Solver/Ma27SolverRoot.C)
-      target_compile_definitions(ma27solver PRIVATE -DWITH_MC30)
-      target_include_directories(ma27solver PRIVATE Mc30Scaler)
-   else(WITH_MC30)
-      add_library(ma27_solver STATIC Ma27Solver/Ma27Solver.C Ma27Solver/Ma27SolverRoot.C)
+      target_compile_definitions(pips-ipmpp PRIVATE -DWITH_MC30)
    endif(WITH_MC30)
-
-   target_include_directories(ma27_solver PRIVATE ./)
-   target_link_libraries(ma27_solver
-            PRIVATE ${MA27_LIBRARY}
-            PRIVATE ${GFORTRAN_LIBRARY}
-            )
-
-   target_include_directories(pips-ipmpp PRIVATE Ma27Solver)
    target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MA27)
-   list(APPEND lin_solvers_list "ma27_solver")
+
+   list(APPEND lin_solvers_list ${MA27_LIBRARY} ${GFORTRAN_LIBRARY})
    set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA27)
 
+target_sources(pips-ipmpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Ma57Solver/Ma57Solver.C ${CMAKE_CURRENT_SOURCE_DIR}/Ma57Solver/Ma57SolverRoot.C)
+target_include_directories(pips-ipmpp PRIVATE Ma57Solver)
 if (HAVE_MA57)
-    add_library(ma57_solver STATIC Ma57Solver/Ma57Solver.C Ma57Solver/Ma57SolverRoot.C)
-    target_link_libraries(ma57_solver
-            PRIVATE ${MA57_LIBRARY}
-            PRIVATE ${METIS_4_LIBRARY}
-            PRIVATE ${GFORTRAN_LIBRARY}
-            )
-
-    target_include_directories(pips-ipmpp PRIVATE Ma57Solver)
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MA57)
 
-    list(APPEND lin_solvers_list "ma57_solver")
+    list(APPEND lin_solvers_list ${MA57_LIBRARY} ${METIS_4_LIBRARY} ${GFORTRAN_LIBRARY})
     set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA57)
 

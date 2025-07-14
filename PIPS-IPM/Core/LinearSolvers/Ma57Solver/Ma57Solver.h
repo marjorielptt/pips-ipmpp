@@ -9,33 +9,102 @@
 #include "../../LinearAlgebra/Dense/DenseVector.hpp"
 #include "../../LinearAlgebra/Sparse/SparseSymmetricMatrix.h"
 #include "../../LinearAlgebra/Dense/DenseMatrix.h"
+#include "../../Utilities/LibraryLoader.h"
 
 #include <vector>
+#include <memory>
 
-#ifndef FNAME
-#define FNAME(f) f ## _
-#endif
+typedef int ma57int;
 
-extern "C" {
-void FNAME(ma57id)(double cntl[], int icntl[]);
+#define PIPS_DECL_MA57AD(x) void (x)( \
+   const ma57int* n,     /**< Order of matrix. */ \
+   const ma57int* ne,    /**< Number of entries. */ \
+   ma57int*       irn,   /**< Matrix nonzero row structure */ \
+   ma57int*       jcn,   /**< Matrix nonzero column structure */ \
+   const ma57int* lkeep, /**< Workspace for the pivot order of lenght 3*n */ \
+   ma57int*       keep,  /**< Workspace for the pivot order of lenght 3*n */ \
+   /* Automatically iflag = 0; ikeep pivot order iflag = 1 */ \
+   ma57int*       iwork, /**< Integer work space. */ \
+   ma57int*       icntl, /**< Integer Control parameter of length 30 */ \
+   ma57int*       info,  /**< Statistical Information; Integer array of length 20 */ \
+   double*        rinfo  /**< Double Control parameter of length 5 */ \
+)
 
-void
-FNAME(ma57ad)(const int* n, const int* ne, int irn[], int jcn[], const int* lkeep, int keep[], int iwork[], int icntl[], int info[], double rinfo[]);
+#define PIPS_DECL_MA57BD(x) void (x)( \
+   const ma57int* n,      /**< Order of matrix. */ \
+   const ma57int* ne,     /**< Number of entries. */ \
+   const double*  a,      /**< Numerical values. */ \
+   double*        fact,   /**< Entries of factors. */ \
+   const ma57int* lfact,  /**< Length of array `fact'. */ \
+   ma57int*       ifact,  /**< Indexing info for factors. */ \
+   const ma57int* lifact, /**< Length of array `ifact'. */ \
+   const ma57int* lkeep,  /**< Length of array `keep'. */ \
+   const ma57int* keep,   /**< Integer array. */ \
+   ma57int*       iwork,  /**< Workspace of length `n'. */ \
+   ma57int*       icntl,  /**< Integer Control parameter of length 20. */ \
+   double*        cntl,   /**< Double Control parameter of length 5. */ \
+   ma57int*       info,   /**< Statistical Information; Integer array of length 40. */ \
+   double*        rinfo   /**< Statistical Information; Real array of length 20. */ \
+)
 
-void FNAME(ma57bd)(const int* n, const int* ne, const double a[], double fact[], const int* lfact, int ifact[], const int* lifact, const int* lkeep,
-      const int keep[], int work[], int* icntl, double cntl[], int info[], double rinfo[]);
+#define PIPS_DECL_MA57CD(x) void (x)( \
+   const ma57int* job,    /**< Solution job. */ \
+   const ma57int* n,      /**< Order of matrix. */ \
+   const double*  fact,   /**< Entries of factors. */ \
+   const ma57int* lfact,  /**< Length of array `fact'. */ \
+   const ma57int* ifact,  /**< Indexing info for factors. */ \
+   const ma57int* lifact, /**< Length of array `ifact'. */ \
+   const ma57int* nrhs,   /**< Number of right hand sides. */ \
+   double*        rhs,    /**< Numerical Values. */ \
+   const ma57int* lrhs,   /**< Leading dimensions of `rhs'. */ \
+   double*        work,   /**< Real workspace. */ \
+   const ma57int* lwork,  /**< Length of `work', >= N*NRHS. */ \
+   ma57int*       iwork,  /**< Integer array of length `n'. */ \
+   ma57int*       icntl,  /**< Integer Control parameter array of length 20. */ \
+   ma57int*       info    /**< Statistical Information; Integer array of length 40. */ \
+)
 
-void FNAME(ma57cd)(const int* job, const int* n, const double fact[], const int* lfact, const int ifact[], const int* lifact, const int* nrhs,
-      double rhs[], const int* lrhs, double w[], const int* lw, int iw1[], int icntl[], int info[]);
+#define PIPS_DECL_MA57DD(x) void (x)( \
+    const ma57int* job,     \
+    const ma57int* n,       \
+    const ma57int* ne,      \
+    const double*  a,       \
+    const ma57int* irn,     \
+    const ma57int* jcn,     \
+    const double*  fact,    \
+    const ma57int* lfact,   \
+    const ma57int* ifact,   \
+    const ma57int* lifact,  \
+    const double*  rhs,     \
+    double*        x_,      \
+    double*        resid,   \
+    double*        w,       \
+    ma57int*       iw,      \
+    ma57int*       icntl,   \
+    double*        cntl,    \
+    ma57int*       info,    \
+    double*        rinfo    \
+)
 
-void
-FNAME(ma57dd)(const int* job, const int* n, const int* ne, const double a[], const int irn[], const int jcn[], const double fact[], const int* lfact,
-      const int ifact[], const int* lifact, const double rhs[], double x[], double resid[], double w[], int iw[], int icntl[], double cntl[],
-      int info[], double rinfo[]);
+#define PIPS_DECL_MA57ED(x) void (x)( \
+   const ma57int*  n,      \
+   ma57int*        ic,  /**< 0: copy real array.  >=1:  copy integer array. */ \
+   ma57int*        keep,   \
+   const double*   fact,   \
+   const ma57int*  lfact,  \
+   double*         newfac, \
+   const ma57int*  lnew,   \
+   const ma57int*  ifact,  \
+   const ma57int*  lifact, \
+   ma57int*        newifc, \
+   const ma57int*  linew,  \
+   ma57int*        info    \
+)
 
-void FNAME(ma57ed)(const int* n, int* ic, int keep[], const double fact[], const int* lfact, double* newfac, const int* lnew, const int ifact[],
-      const int* lifact, int newifc[], const int* linew, int* info);
-}
+#define PIPS_DECL_MA57ID(x) void (x)( \
+   double*  cntl, \
+   ma57int* icntl \
+)
 
 /** implements the linear solver class using the HSL MA57 solver
  *
@@ -154,7 +223,7 @@ protected:
    void getIndices(std::vector<int>& irowM, std::vector<int>& jcolM) const;
 
 public:
-   explicit Ma57Solver(const SparseSymmetricMatrix& sgm, std::string name = "leaf");
+   explicit Ma57Solver(const SparseSymmetricMatrix& sgm, std::shared_ptr<LibraryLoader> hslloader_, std::string name = "leaf");
 
    ~Ma57Solver() override = default;
 
@@ -172,6 +241,22 @@ protected:
    void solve(int solveType, Vector<double>& rhs);
 //   int* new_iworkn(int dim);
 //   double* new_dworkn(int dim);
+
+   std::shared_ptr<LibraryLoader> hslloader;
+
+   // symbolic factorization
+   PIPS_DECL_MA57AD(*ma57ad){};
+   // numerical factorization
+   PIPS_DECL_MA57BD(*ma57bd){};
+   // solution
+   PIPS_DECL_MA57CD(*ma57cd){};
+   // ?
+   PIPS_DECL_MA57DD(*ma57dd){};
+   // copy arrays
+   PIPS_DECL_MA57ED(*ma57ed){};
+   // initialize solver
+   PIPS_DECL_MA57ID(*ma57id){};
+
 };
 
 #endif

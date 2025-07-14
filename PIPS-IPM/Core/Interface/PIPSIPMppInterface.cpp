@@ -15,16 +15,16 @@
 #include "DistributedTreeCallbacks.h"
 
 #include <functional>
+#include <limits>
 #include <memory>
 
-PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType
-scaler_type, PresolverType presolver_type, const std::string& settings) : comm(comm), my_rank(PIPS_MPIgetRank(comm)) {
+PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType scaler_type,
+      PresolverType presolver_type, const std::string& settings)
+    : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(presolver_type), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
-   const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
 
    MPI_Barrier(comm);
-   const double t0 = MPI_Wtime();
 
 #ifdef TIMING
    if( my_rank == 0 ) printf("factory created\n");
@@ -35,7 +35,76 @@ scaler_type, PresolverType presolver_type, const std::string& settings) : comm(c
    if( my_rank == 0 ) printf("prefactory created\n");
 #endif
 
-   // presolving activated?
+   MPI_Barrier(comm);
+}
+
+PIPSIPMppInterface::~PIPSIPMppInterface() = default;
+
+TerminationStatus PIPSIPMppInterface::run() {
+   /* running presolve to create the problem and initialise solving data */
+   TerminationStatus presolve_result = presolve();
+
+   if (presolve_result != TerminationStatus::SUCCESSFUL_TERMINATION) {
+      if (my_rank == 0)
+         std::cout << "Instance found to be infeasible or unbounded in presolve.\n";
+      result = presolve_result;
+      return result;
+   }
+
+   if (my_rank == 0)
+      std::cout << "solving ...\n";
+
+   if (my_rank == 0) {
+      const auto& qp_presolved_problem = dynamic_cast<DistributedProblem&>(*presolved_problem);
+      // TODO : use unlifted data....
+      if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
+         std::cout << "1st stage " << qp_presolved_problem.getLocalnx() << " variables, " << qp_presolved_problem.getLocalmy()
+                   << " equality constraints, " << qp_presolved_problem.getLocalmz() << " inequality constraints.\n";
+
+         const size_t nscens = qp_presolved_problem.children.size();
+         if (nscens) {
+            std::cout << "2nd stage " << qp_presolved_problem.children[0]->getLocalnx() << " variables, "
+                      << qp_presolved_problem.children[0]->getLocalmy() << " equality constraints, " << qp_presolved_problem.children[0]->getLocalmz()
+                      << " inequality constraints.\n";
+
+            std::cout << nscens << " scenarios." << "\n";
+            std::cout << "Total " << qp_presolved_problem.getLocalnx() + nscens * qp_presolved_problem.children[0]->getLocalnx() << " variables, "
+                      << qp_presolved_problem.getLocalmy() + nscens * qp_presolved_problem.children[0]->getLocalmy() << " equality constraints, "
+                      << qp_presolved_problem.getLocalmz() + nscens * qp_presolved_problem.children[0]->getLocalmz() << " inequality constraints.\n";
+         }
+      }
+   }
+
+#if defined(PRESOLVE_POSTSOLVE_ONLY) && !defined(NDEBUG)
+   result = TerminationStatus::DID_NOT_RUN;
+#else
+   //---------------------------------------------
+   result = solver->solve(*presolved_problem, *variables, *residuals);
+   //---------------------------------------------
+#endif
+
+   if (result != TerminationStatus::SUCCESSFUL_TERMINATION && my_rank == 0)
+      std::cout << "failed to solve instance, result code: " << result << "\n";
+
+   ran_solver = true;
+
+#if !defined(NDEBUG) && defined(PRESOLVE_POSTSOLVE_ONLY)
+   postsolveComputedSolution();
+#endif
+
+   return result;
+}
+
+TerminationStatus PIPSIPMppInterface::presolve() {
+   TerminationStatus status = TerminationStatus::SUCCESSFUL_TERMINATION;
+   const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
+
+   MPI_Barrier(comm);
+   const double t0_reading = MPI_Wtime();
+
+   if (my_rank == 0)
+      std::cout << "starting reading ...\n";
+
    if (presolver_type != PresolverType::NONE) {
       original_problem = factory->make_problem();
 
@@ -43,7 +112,26 @@ scaler_type, PresolverType presolver_type, const std::string& settings) : comm(c
       {
          dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format("original.lp");
       }
+   }
+   else {
+      presolved_problem = factory->make_problem();
 
+      /* If we have not presolve, the original problem == the presolved problem. */
+      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP")) {
+         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("original.lp");
+      }
+   }
+
+   MPI_Barrier(comm);
+   const double t1_reading = MPI_Wtime();
+   if (my_rank == 0)
+      std::cout << "---reading time (in sec.): " << t1_reading - t0_reading << "\n";
+
+   if (my_rank == 0)
+      std::cout << "starting presolve ...\n";
+
+   // presolving activated?
+   if (presolver_type != PresolverType::NONE) {
       MPI_Barrier(comm);
       const double t0_presolve = MPI_Wtime();
 
@@ -52,31 +140,30 @@ scaler_type, PresolverType presolver_type, const std::string& settings) : comm(c
 
       presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), presolver_type, postsolver.get());
 
+      // calling the presolver
+      status = presolver->presolve();
+
       // this changes the tree and switches it to the one of the presolved data!
-      presolved_problem.reset(dynamic_cast<DistributedProblem*>(presolver->presolve()));
+      if (status == TerminationStatus::SUCCESSFUL_TERMINATION)
+         presolved_problem.reset(dynamic_cast<DistributedProblem*>(presolver->get_presolved_problem()));
 
       MPI_Barrier(comm);
       const double t_presolve = MPI_Wtime();
       if (my_rank == 0)
          std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
 
-      if (pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP"))
-      {
+      if (status == TerminationStatus::SUCCESSFUL_TERMINATION && pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP")) {
          dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("presolved.lp");
       }
-
-      }
-   else {
-      presolved_problem = factory->make_problem();
-
-      /* If we have not presolve, the original problem == the presolved problem. */
-      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
-      {
-         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("original.lp");
-      }
    }
-   assert(presolved_problem);
 
+   /* if presolve doesn't terminate successfully, then we return the termination status.
+    * This typically occurs if presolve detects infeasibility.
+    */
+   if (status != TerminationStatus::SUCCESSFUL_TERMINATION)
+      return status;
+
+   assert(presolved_problem);
 #ifdef TIMING
    if( my_rank == 0 ) printf("data created\n");
 #endif
@@ -118,6 +205,9 @@ scaler_type, PresolverType presolver_type, const std::string& settings) : comm(c
       MPI_Barrier(comm);
       const double t0_scaling = MPI_Wtime();
 
+      if (my_rank == 0)
+         std::cout << "starting scaling ...\n";
+
       scaler->scale();
 
       MPI_Barrier(comm);
@@ -128,65 +218,12 @@ scaler_type, PresolverType presolver_type, const std::string& settings) : comm(c
       presolved_problem->print_ranges();
    }
 
-   solver = std::make_unique<PIPSIPMppSolver>(*factory, *presolved_problem, mehrotra_heuristic, scaler.get());
+   solver = std::make_unique<PIPSIPMppSolver>(*factory, *presolved_problem, ipm_type, scaler.get());
 #ifdef TIMING
    if( my_rank == 0 ) printf("solver created\n");
 #endif
 
-   MPI_Barrier(comm);
-   const double t1 = MPI_Wtime();
-   if (my_rank == 0)
-      std::cout << "---reading time (in sec.): " << t1 - t0 << "\n";
-}
-
-PIPSIPMppInterface::~PIPSIPMppInterface() = default;
-
-TerminationStatus PIPSIPMppInterface::run() {
-   if (my_rank == 0)
-      std::cout << "solving ...\n";
-
-   if (my_rank == 0) {
-      const auto& qp_presolved_problem = dynamic_cast<DistributedProblem&>(*presolved_problem);
-      // TODO : use unlifted data....
-      if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
-         std::cout << "1st stage " << qp_presolved_problem.getLocalnx() << " variables, " << qp_presolved_problem.getLocalmy()
-                   << " equality constraints, " << qp_presolved_problem.getLocalmz() << " inequality constraints.\n";
-
-         const size_t nscens = qp_presolved_problem.children.size();
-         if (nscens) {
-            std::cout << "2nd stage " << qp_presolved_problem.children[0]->getLocalnx() << " variables, "
-                      << qp_presolved_problem.children[0]->getLocalmy() << " equality constraints, " << qp_presolved_problem.children[0]->getLocalmz()
-                      << " inequality constraints.\n";
-
-            std::cout << nscens << " scenarios." << "\n";
-            std::cout << "Total " << qp_presolved_problem.getLocalnx() + nscens * qp_presolved_problem.children[0]->getLocalnx() << " variables, "
-                      << qp_presolved_problem.getLocalmy() + nscens * qp_presolved_problem.children[0]->getLocalmy() << " equality constraints, "
-                      << qp_presolved_problem.getLocalmz() + nscens * qp_presolved_problem.children[0]->getLocalmz() << " inequality constraints.\n";
-         }
-      }
-   }
-#ifdef TIMING
-   double tmElapsed=MPI_Wtime();
-#endif
-
-#if defined(PRESOLVE_POSTSOLVE_ONLY) && !defined(NDEBUG)
-   const int result = TerminationStatus::DID_NOT_RUN;
-#else
-   //---------------------------------------------
-   result = solver->solve(*presolved_problem, *variables, *residuals);
-   //---------------------------------------------
-#endif
-
-   if (result != TerminationStatus::SUCCESSFUL_TERMINATION && my_rank == 0)
-      std::cout << "failed to solve instance, result code: " << result << "\n";
-
-   ran_solver = true;
-
-#if !defined(NDEBUG) && defined(PRESOLVE_POSTSOLVE_ONLY)
-   postsolveComputedSolution();
-#endif
-
-   return result;
+   return status;
 }
 
 TerminationStatus PIPSIPMppInterface::termination_status() const {
@@ -194,6 +231,10 @@ TerminationStatus PIPSIPMppInterface::termination_status() const {
 }
 
 int PIPSIPMppInterface::n_iterations() const {
+   if (result != TerminationStatus::SUCCESSFUL_TERMINATION && !ran_solver) {
+      return -1;
+   }
+
    if(!ran_solver)
       throw std::logic_error("Must call run() and start solution process before trying to retrieve the iteration count!");
 
@@ -201,6 +242,9 @@ int PIPSIPMppInterface::n_iterations() const {
 }
 
 double PIPSIPMppInterface::getObjective() {
+   if (result != TerminationStatus::SUCCESSFUL_TERMINATION) {
+      return std::numeric_limits<double>::infinity();
+   }
 
    if (!ran_solver)
       throw std::logic_error("Must call run() and start solution process before trying to retrieve original solution");

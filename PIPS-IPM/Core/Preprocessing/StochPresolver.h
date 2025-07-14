@@ -10,6 +10,8 @@
 
 #include "Presolver.hpp"
 #include "PresolveData.h"
+#include "../InteriorPointMethod/TerminationStatus.hpp"
+#include "StochPresolverBase.h"
 #include <vector>
 #include <memory>
 
@@ -56,7 +58,14 @@ public:
    StochPresolver(DistributedTree& tree, const Problem& prob, Postsolver* postsolver);
    ~StochPresolver() override = default;
 
-   Problem* presolve() override;
+   TerminationStatus presolve() override;
+   Problem* get_presolved_problem() override;
+
+private:
+   /* updates the presolve status based on the local status from a presolve rule */
+   void update_presolve_status(PresolveStatus loc_status);
+
+   PresolveStatus status;
 };
 
 //@}

@@ -52,3 +52,10 @@
 #define presol_get_column_nnz(col) (getSimpleVecFromColStochVec(*nnzs_col, (col)))
 #define presol_get_linkcol_nnz_changes(col) ((*(nnzs_col_chgs))[(col).index()])
 #define presol_get_column_nnz_changes(col) ((col).is_linking_col() ? (*(nnzs_col_chgs))[(col).index()] : 0)
+
+void inline infeasible_message(const std::string& message, const std::string& file, const std::string& function) {
+
+   std::cerr << "Infeasibility detected in " << file << " function " << function << "!\n";
+   std::cerr << "Message: " << message << "\n";
+   std::cout << "Infeasibility detected: " << message << "\n";
+}

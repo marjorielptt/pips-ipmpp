@@ -4,17 +4,27 @@
 
 #include "Ma27Solver.h"
 
-#ifdef WITH_MC30
-#include "../Mc30Scaler/Mc30Scaler.h"
+#ifndef FNAME
+#define FNAME(f) f ## _
+#endif
+
+#ifdef WITH_MA27
+/** MA27 functions from HSL library (symbols resolved at linktime) */
+extern "C"
+{
+   PIPS_DECL_MA27AD(FNAME(ma27ad));
+   PIPS_DECL_MA27BD(FNAME(ma27bd));
+   PIPS_DECL_MA27CD(FNAME(ma27cd));
+   PIPS_DECL_MA27ID(FNAME(ma27id));
+}
 #endif
 
 extern int print_level;
 
-Ma27Solver::Ma27Solver(const SparseSymmetricMatrix& sgm, std::string name_) : mat_storage(&sgm.getStorage()), n{mat_storage->n},
-      nnz{sgm.numberOfNonZeros()}, n_threads{PIPSgetnOMPthreads()}, name(std::move(name_))
-#ifdef WITH_MC30
-      ,scaler{std::make_unique<Mc30Scaler>() )
-#endif
+Ma27Solver::Ma27Solver(const SparseSymmetricMatrix& sgm, std::shared_ptr<LibraryLoader> hslloader_, std::string name_)
+   : mat_storage(&sgm.getStorage()), n{mat_storage->n},
+     nnz{sgm.numberOfNonZeros()}, n_threads{PIPSgetnOMPthreads()}, name(std::move(name_)),
+     hslloader(hslloader_)
 {
    assert(n_threads >= 1);
 
@@ -31,7 +41,35 @@ void Ma27Solver::init() {
    assert(mat_storage->n == mat_storage->m);
    assert(n > 0);
 
-   FNAME(ma27id)(icntl.data(), cntl.data());
+#ifdef WITH_MA27
+   // use HSL functions that should be available in linked HSL library
+   ma27ad = &::FNAME(ma27ad);
+   ma27bd = &::FNAME(ma27bd);
+   ma27cd = &::FNAME(ma27cd);
+   ma27id = &::FNAME(ma27id);
+#else
+   // try to load HSL functions from a shared library at runtime
+   assert(hslloader != NULL);
+   ma27ad = (PIPS_DECL_MA27AD(*))hslloader->loadSymbol("ma27ad");
+   ma27bd = (PIPS_DECL_MA27BD(*))hslloader->loadSymbol("ma27bd");
+   ma27cd = (PIPS_DECL_MA27CD(*))hslloader->loadSymbol("ma27cd");
+   ma27id = (PIPS_DECL_MA27ID(*))hslloader->loadSymbol("ma27id");
+#endif
+
+   try {
+      if( apply_scaling )
+         scaler.loadHSLFunction(hslloader);
+   } catch (std::runtime_error&) {
+      // could not load MC30AD
+      apply_scaling = false;
+   }
+
+   assert(ma27ad != NULL);
+   assert(ma27bd != NULL);
+   assert(ma27cd != NULL);
+   assert(ma27id != NULL);
+
+   ma27id(icntl.data(), cntl.data());
 
    setThresholdPivoting(default_pivoting);
    setFratio(default_fratio);
@@ -66,7 +104,7 @@ void Ma27Solver::firstCall() {
    bool errors{false};
    int tries = 0;
    do {
-      FNAME(ma27ad)(&n, &nnz, irowM.data(), jcolM.data(), iw, &liw, ikeep, iw1, &nsteps, &iflag, icntl.data(), cntl.data(), info.data(), &ops);
+      ma27ad(&n, &nnz, irowM.data(), jcolM.data(), iw, &liw, ikeep, iw1, &nsteps, &iflag, icntl.data(), cntl.data(), info.data(), &ops);
       errors = checkErrorsAndReact();
       ++tries;
    } while (errors && tries < max_tries);
@@ -100,10 +138,10 @@ void Ma27Solver::matrixChanged() {
    do {
       // copy M to fact
       copyMatrixElements(fact, la);
-      if (scaler && apply_scaling)
-         scaler->scaleMatrixTripletFormat(n, nnz, fact.data(), irowM.data(), jcolM.data(), true);
+      if (apply_scaling)
+         scaler.scaleMatrixTripletFormat(n, nnz, fact.data(), irowM.data(), jcolM.data(), true);
 
-      FNAME(ma27bd)(&n, &nnz, irowM.data(), jcolM.data(), fact.data(), &la, iw, &liw, ikeep, &nsteps, &maxfrt, iw1, icntl.data(), cntl.data(),
+      ma27bd(&n, &nnz, irowM.data(), jcolM.data(), fact.data(), &la, iw, &liw, ikeep, &nsteps, &maxfrt, iw1, icntl.data(), cntl.data(),
             info.data());
 
       done = !checkErrorsAndReact();
@@ -188,12 +226,12 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
       assert(iw1_loc);
 
       /* solve DAD y = D*residual */
-      if (scaler && apply_scaling)
-         scaler->scaleVector(residual_loc);
-      FNAME(ma27cd)(&n, fact.data(), &la, iw, &liw, ww_loc, &maxfrt, residual_loc.elements(), iw1_loc, &nsteps, icntl.data(), info_loc);
+      if (apply_scaling)
+         scaler.scaleVector(residual_loc);
+      ma27cd(&n, fact.data(), &la, iw, &liw, ww_loc, &maxfrt, residual_loc.elements(), iw1_loc, &nsteps, icntl.data(), info_loc);
       /* Dy = x */
-      if (scaler && apply_scaling)
-         scaler->scaleVector(residual_loc);
+      if (apply_scaling)
+         scaler.scaleVector(residual_loc);
 
       iter_loc.add(1.0, residual_loc);
 
