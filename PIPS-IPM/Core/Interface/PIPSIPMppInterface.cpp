@@ -60,8 +60,9 @@ TerminationStatus PIPSIPMppInterface::run() {
          printf("Problem was solved in presolve!\n");
 
       ran_solver = true;
+      result = TerminationStatus::SUCCESSFUL_TERMINATION;
       postsolveComputedSolution();
-      return TerminationStatus::SUCCESSFUL_TERMINATION;
+      return result;
    }
 
    if (my_rank == 0)
