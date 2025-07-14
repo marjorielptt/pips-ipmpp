@@ -263,8 +263,10 @@ void SparseStorageDynamic::unlink_transposed(SparseStorageDynamic& transposed) {
  *
  * @note: it is not allowed to ensure space for multiple rows one after the other as a later ensure_space call might use empty space used by an
  * earlier call (since it was not filled in the meantime).
- *
  * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
+ *
+ * Given a row, we check before and after the row whether there is enough space to add n_elem_needed to it. If not, the row is moved to the back of
+ * the storage (the storage might be extended/rebuilt). See comment at the top of this file.
  */
 void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed) {
    assert(0 <= irow && irow < m_rows);
@@ -273,7 +275,7 @@ void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed) {
    if (n_elem_needed <= 0)
       return;
 
-   /* Count empty elements before and after the row. */
+   /* Count empty elements before and after the row. Empty elements are marked by -1 in the index array. */
    int n_after = 0;
    int n_before = 0;
 
@@ -285,7 +287,7 @@ void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed) {
    for (int64_t inz = row_ptr[irow].start - 1; inz >= 0 && idx[inz] == -1 && n_before + n_after < n_elem_needed; --inz)
       ++n_before;
 
-   /* If this suffices, return. */
+   /* If the empty elements before and after this row suffices to add n_elem_needed, return. */
    if (n_before + n_after >= n_elem_needed) {
       /* If we are reserving space at the end of the matrix, update first_free_nz. */
       if (first_free_nz < row_ptr[irow].end + n_after)
@@ -293,10 +295,10 @@ void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed) {
       return;
    }
 
-   /* The more complicated case - we did not find enough space around our current row. */
+   /* The more complicated case - we did not find enough space around our current row. First, try to move the row to the end of the storage. */
    const int64_t row_len = row_ptr[irow].end - row_ptr[irow].start;
 
-   /* If the row cannot be moved to the end of the matrix, we need to make space. */
+   /* If the row cannot be moved to the end of the matrix du to insufficient space, we need to make some space. */
    if (len_max - first_free_nz < row_len + n_elem_needed) {
       /* If the SparseStorageDynamic is quite empty, we compress it. Else, we extend it at the back. Only compress if
        * we end up with >= compress_ratio * len_max non-zeros at the back. */
