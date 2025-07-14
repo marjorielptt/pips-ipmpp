@@ -58,7 +58,10 @@ TerminationStatus PIPSIPMppInterface::run() {
       assert(presolved_problem->my == 0 && presolved_problem->mz == 0 && presolved_problem->nx == 0);
       if (my_rank == 0)
          printf("Problem was solved in presolve!\n");
-      return result;
+
+      ran_solver = true;
+      postsolveComputedSolution();
+      return TerminationStatus::SUCCESSFUL_TERMINATION;
    }
 
    if (my_rank == 0)
