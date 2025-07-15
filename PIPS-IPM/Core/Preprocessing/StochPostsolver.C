@@ -2970,7 +2970,6 @@ bool StochPostsolver::postsolve_aggregation(DistributedVariables& original_vars,
 
    assert(complementarySlackVariablesMet(original_vars, col1, postsolve_tol));
    assert(complementarySlackVariablesMet(original_vars, col2, postsolve_tol));
-   assert(complementarySlackRowMet(original_vars, aggr_row, postsolve_tol));
 
    return true;
 }
@@ -3619,6 +3618,7 @@ StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars
 bool StochPostsolver::complementarySlackRowMet(const DistributedVariables& vars, const ROW_INDEX& row, double tol) const {
    assert(!row.is_empty());
    assert(!was_removed(row));
+   assert(!row.is_equality());
    assert(tol > 0);
 
    const double t = getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row);
