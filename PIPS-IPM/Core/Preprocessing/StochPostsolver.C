@@ -821,6 +821,7 @@ void StochPostsolver::markRowAdded(const ROW_INDEX& row) {
 
 void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
    int node = row.node();
+   // TODO: should we allow for appending linking rows, we also need to change the size of the linking row changes buffers!
    assert(row.is_linking_row() == false);
 
    /* Set the correct padding for this row and extend all affected vectors and the column storage. */
@@ -2865,7 +2866,7 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
  * We have for col1 after the aggregation, with c_i being the column's cost, y being the equality duals, z, the inequality duals, a_i column i in the
  * equality and d_i column i in the inequality matrix, gamma_i and phi_i the column's lower and upper bound duals:
  *
- *   c_1 - a_1'y - d_1'z + scalar * (c_2 - a_2'y - d_2'z) - gamma + phi = 0.
+ *   c_1 - a_1'y - d_1'z + scalar * (c_2 - a_2'y - d_2'z) - gamma_1 + phi_1 = 0.
  *
  * The dual of the aggregation row i, y_i is zero here. Reversing the aggregation leaves us with two rows in the reduced costs
  *
@@ -2948,6 +2949,7 @@ bool StochPostsolver::postsolve_aggregation(DistributedVariables& original_vars,
 
    assert(complementarySlackVariablesMet(original_vars, col1, postsolve_tol));
    assert(complementarySlackVariablesMet(original_vars, col2, postsolve_tol));
+   assert(complementarySlackRowMet(original_vars, aggr_row, postsolve_tol));
 
    return true;
 }
