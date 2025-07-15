@@ -185,13 +185,9 @@ void LinearSystem::factorize(const Variables& iterate) {
 
    reset_regularization();
 
-   if (nxlow + nxupp > 0) {
-      put_primal_diagonal();
-   }
+   put_primal_diagonal();
 
-   if (mclow + mcupp > 0) {
-      put_dual_inequalites_diagonal();
-   }
+   put_dual_inequalites_diagonal();
 
    if (print_linear_system_diagonal_statistics)
       print_diagonal_statistics(*iterate.slack_lower_bound_gap, *iterate.slack_lower_bound_gap_dual, *iterate.slack_upper_bound_gap,
