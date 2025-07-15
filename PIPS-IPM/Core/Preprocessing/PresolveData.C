@@ -2985,6 +2985,9 @@ void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col
    assert(col1.index() != col2.index());
    assert(!col1.is_empty() && !col2.is_empty());
 
+   postsolver->notifyColModified(col1);
+   postsolver->notifyColModified(col2);
+
    if (isTrackedColumn(col1)) {
       printf("TRACKING_COLUMN: column is aggregating %s = %g * %s + %g; col stays active\n", to_string(col2).c_str(), scalar, to_string(col1).c_str(),
             constant);
@@ -3092,6 +3095,8 @@ void PresolveData::aggregate_columns_in_block(
       const ROW_INDEX row = block.row_from_block(irow);
       const double coef2 = col_val[inz2];
       double coef1 = 0.0;
+
+      postsolver->notifyRowModified(row);
 
       /* add a_ij2 (scalar x_j1 + constant) to x_j1. */
       const double rhs_change = -coef2 * constant;
