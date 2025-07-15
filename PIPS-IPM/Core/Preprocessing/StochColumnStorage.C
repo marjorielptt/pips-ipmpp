@@ -101,7 +101,7 @@ void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_ro
    else {
       if (node == -1)
          B0_ineq->append_empty_columns(n_rows);
-      {
+      else {
          SparseMatrix& Ci_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::BL_MAT);
          SparseMatrix& Di_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::B_MAT);
          Ci_storage.append_empty_columns(n_rows);
