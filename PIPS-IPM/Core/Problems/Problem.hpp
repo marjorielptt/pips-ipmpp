@@ -114,6 +114,9 @@ public:
    virtual void datainput(MpsReader* reader, int& iErr);
 
    void print_ranges() const;
+
+   /** No primal variables are left; problem is empty. */
+   bool is_empty() const { return nx == 0; };
 };
 
 #endif
