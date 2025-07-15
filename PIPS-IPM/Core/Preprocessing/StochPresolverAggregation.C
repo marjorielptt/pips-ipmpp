@@ -51,6 +51,7 @@ PresolveStatus StochPresolverAggregation::applyPresolving() {
    presolve_data.allreduceObjOffset();
 
    /* TODO: Aggregate local nodes to linking variables? Needs to communicate the changes in BL_0/DL_0. For now, we do not do this. */
+   assert(presolve_data.presolve_dataInSync());
    return status;
 }
 
