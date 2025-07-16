@@ -83,6 +83,12 @@ public:
 
    [[nodiscard]] long long n_columns() const override;
 
+   /** Recompute size of the matrix. Return value is the size of the matrix, but only returned by MPI process iAmSpecial (process 0 in the matrix'
+    * communicator). This way, we ensure that, should this matrix be handled by multiple processes and be the child of another DistributedMatrix, its
+    * size contribution to the parent matrix is only counted once - by iAmSpecial.
+    */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override;
+
    void getRowMinMaxVec(bool getMin, bool initializeVec, const Vector<double>* colScaleVec,
       Vector<double>& minmaxVec) const override;
 

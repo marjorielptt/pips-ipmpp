@@ -28,6 +28,9 @@ public:
 
    [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override;
 
+   /** As this matrix is not distributed, simply return its size. */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override { return {n_rows(), n_columns()}; };
+
    void atPutDense(int row, int col, const double* A, int lda, int rowExtent, int colExtent) override;
 
    /** Fill a region of this matrix with zeros.

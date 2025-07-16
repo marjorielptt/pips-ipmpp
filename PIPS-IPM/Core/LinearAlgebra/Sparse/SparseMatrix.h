@@ -54,6 +54,8 @@ public:
    [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override;
    [[nodiscard]] long long n_rows() const override;
    [[nodiscard]] long long n_columns() const override;
+   /** This matrix is not distributed so no recomputation is necessary. Simply return the matrix size. */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() { return {n_rows(), n_columns()}; }
 
    /** The actual number of structural non-zero elements in this sparse
     *  matrix. This includes so-called "accidental" zeros, elements that

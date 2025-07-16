@@ -32,7 +32,7 @@ DistributedMatrix::DistributedMatrix(std::unique_ptr<GeneralMatrix> Amat_in, std
    }
 #endif
 
-   recomputeSize();
+   (void)recompute_size();
 }
 
 DistributedMatrix::DistributedMatrix(long long global_m, long long global_n, int A_m, int A_n, int A_nnz, int B_m,
@@ -119,6 +119,39 @@ long long DistributedMatrix::n_rows() const {
 
 long long DistributedMatrix::n_columns() const {
    return n;
+}
+
+/** Recompute size of the matrix. A DistributedMatrix can be distributed via its children. Return value is the size of the matrix, but
+ * only returned by MPI process iAmSpecial (process 0 in the matrix' communicator). This way, we ensure that, should this matrix be handled by
+ * multiple processes and be the child of another DistributedMatrix, its size contribution to the parent matrix is only counted once - by
+ * iAmSpecial.
+ */
+std::pair<long long, long long> DistributedMatrix::recompute_size() {
+   m = 0;
+   n = 0;
+
+   for (auto& it : children) {
+      const auto [m_child, n_child] = it->recompute_size();
+
+      m += m_child;
+      n += n_child;
+   }
+
+   PIPS_MPIgetSumInPlace(m, mpiComm);
+   PIPS_MPIgetSumInPlace(n, mpiComm);
+
+   const auto [m_bmat, n_bmat] = Bmat->recompute_size();
+   m += m_bmat;
+   n += n_bmat;
+
+   const auto [m_blmat, n_blmat] = Blmat->recompute_size();
+   m += m_blmat;
+   n += n_blmat;
+
+   if (PIPS_MPIiAmSpecial(iAmDistrib, mpiComm))
+      return {m, n};
+   else
+      return {0, 0};
 }
 
 void DistributedMatrix::columnScale2(const Vector<double>& vec) {
@@ -1165,37 +1198,6 @@ void DistributedMatrix::freeDynamicStorage() {
       it->freeDynamicStorage();
 }
 
-void DistributedMatrix::recomputeSize(DistributedMatrix* parent) {
-   m = 0;
-   n = 0;
-
-   if (Bmat->is_a(kDistributedMatrix)) {
-      assert(children.empty());
-      assert(inner_leaf);
-
-      dynamic_cast<DistributedMatrix&>(*Bmat).recomputeSize();
-   }
-
-   if (!inner_root)
-      std::tie(m, n) = Bmat->n_rows_columns();
-
-   assert(m >= 0);
-   assert(n >= 0);
-
-   for (auto& it : children) {
-      it->recomputeSize(this);
-
-      const auto[m_child, n_child] = it->n_rows_columns();
-
-      m += m_child;
-      n += n_child;
-   }
-
-   if (!parent) {
-      m += Blmat->n_rows();
-   }
-}
-
 void DistributedMatrix::updateKLinkConsCount(std::vector<int>& linkCount) const {
    assert(hasSparseMatrices());
 
@@ -2117,7 +2119,7 @@ void DistributedMatrix::splitMatrix(const std::vector<int>& twolinks_start_in_bl
             Bmat_loc->AddChild(child);
       }
       if (Bmat_loc)
-         Bmat_loc->recomputeSize();
+         Bmat_loc->recompute_size();
 
       /* create child holding the new Bmat_loc and it's Blmat part */
       if (child_comms[i] == MPI_COMM_NULL) {
@@ -2149,7 +2151,7 @@ void DistributedMatrix::splitMatrix(const std::vector<int>& twolinks_start_in_bl
    Blmat = std::move(Blmat_new->first);
    Blmat_new->first = nullptr;
 
-   recomputeSize();
+   recompute_size();
 }
 
 /** Write the matrix as A =/<=/>= bounds where type is "="/"<="/">=". If indic != nullptr, skip lines where indic == 0.0. */

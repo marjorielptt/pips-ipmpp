@@ -100,6 +100,13 @@ public:
    [[nodiscard]] long long n_rows() const override;
    [[nodiscard]] long long n_columns() const override;
 
+   /** Recompute size of the matrix. A DistributedMatrix can be distributed via its children. Return value is the size of the matrix, but
+    * only returned by MPI process iAmSpecial (process 0 in the matrix' communicator). This way, we ensure that, should this matrix be handled by
+    * multiple processes and be the child of another DistributedMatrix, its size contribution to the parent matrix is only counted once - by
+    * iAmSpecial.
+    */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override;
+
    /** The actual number of structural non-zero elements in this sparse
     *  matrix. This includes so-called "accidental" zeros, elements that
     *  are treated as non-zero even though their value happens to be zero.
@@ -189,7 +196,6 @@ public:
       initStaticStorageFromDynamic(rowNnzVec, colNnzVec, nullptr, nullptr);
    };
    virtual void freeDynamicStorage();
-   void recomputeSize(DistributedMatrix* parent = nullptr);
 
    /** returns Simple Vector indicating which linking rows have entries in exactly two blocks (indicated by 1.0 versus 0.0)*/
    virtual void get2LinkStartBlocksAndCountsNew(std::vector<int>& block_start, std::vector<int>& block_count) const;
@@ -262,6 +268,7 @@ public:
    [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override { return {0,0}; };
    [[nodiscard]] long long n_rows() const override { return 0; };
    [[nodiscard]] long long n_columns() const override { return 0; };
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override { return {0, 0}; };
 
    using GeneralMatrix::clone_full;
    using GeneralMatrix::cloneEmptyRows;

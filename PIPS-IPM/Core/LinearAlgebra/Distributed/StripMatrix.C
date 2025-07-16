@@ -86,6 +86,54 @@ long long StripMatrix::n_columns() const {
    return n;
 }
 
+/** Recompute size of the matrix. A StripMatrix can be distributed via its children. Return value is the size of the matrix, but
+ * only returned by MPI process iAmSpecial (process 0 in the matrix' communicator). This way, we ensure that, should this matrix be handled by
+ * multiple processes and be the child of another DistributedMatrix, its size contribution to the parent matrix is only counted once - by
+ * iAmSpecial.
+ */
+std::pair<long long, long long> StripMatrix::recompute_size() {
+   m = 0;
+   n = 0;
+
+   for (auto& child : children) {
+      const auto [m_child, n_child] = child->recompute_size();
+
+      if (is_vertical) {
+         assert(n == n_child);
+         m += m_child;
+      }
+      else {
+         assert(m == m_child);
+         n += n_child;
+      }
+   }
+
+   PIPS_MPIgetSumInPlace(m, mpi_comm);
+   PIPS_MPIgetSumInPlace(n, mpi_comm);
+
+   const auto [m_first, n_first] = first->recompute_size();
+   m += m_first;
+   n += n_first;
+
+   if (last) {
+      const auto [m_last, n_last] = last->recompute_size();
+
+      if (is_vertical) {
+         assert(n == n_last);
+         m += m_last;
+      }
+      else {
+         assert(m == m_last);
+         n += n_last;
+      }
+   }
+
+   if (PIPS_MPIiAmSpecial(distributed, mpi_comm))
+      return {m, n};
+   else
+      return {0, 0};
+}
+
 bool StripMatrix::isEmpty() const {
    return !first && !last && children.empty() && m == 0 && n == 0;
 }

@@ -15,7 +15,6 @@
 
 class BorderedSymmetricMatrix;
 
-
 /*
  * [ Q0  R1^T ... RN^T ]
  * [ R1  Q1            ]
@@ -103,7 +102,13 @@ public:
    virtual BorderedSymmetricMatrix* raiseBorder(int n_vars);
    virtual void splitMatrix(const std::vector<unsigned int>& map_blocks_children, const std::vector<MPI_Comm>& child_comms);
 
-   void recomputeSize();
+   /** Recompute size of the matrix. A DistributedSymmetricMatrix can be distributed via its children. Return value is the size of the matrix, but
+    * only returned by MPI process iAmSpecial (process 0 in the matrix' communicator). This way, we ensure that, should this matrix be handled by
+    * multiple processes and be the child of another DistributedMatrix, its size contribution to the parent matrix is only counted once - by
+    * iAmSpecial.
+    */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override;
+
 protected:
    virtual StripMatrix* shaveBorder(int n_vars);
    virtual StripMatrix* shaveBorder2(int n_vars);
@@ -111,7 +116,7 @@ protected:
    DistributedSymmetricMatrix* parent{};
 };
 
-/** 
+/**
  * Dummy stochastic symmetric matrix
  */
 
@@ -160,6 +165,7 @@ public:
       return nullptr;
    };
    void splitMatrix(const std::vector<unsigned int>&, const std::vector<MPI_Comm>&) override {};
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override { return {0, 0}; };
 
 protected:
    StripMatrix* shaveBorder(int) override { return new StringGenDummyMatrix(); };

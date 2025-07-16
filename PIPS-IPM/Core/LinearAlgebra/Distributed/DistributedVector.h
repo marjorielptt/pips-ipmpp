@@ -140,7 +140,11 @@ public:
    [[nodiscard]] virtual int getSize() const { return this->n; };
    [[nodiscard]] int get_nnz() const override;
 
-   virtual void recomputeSize();
+   /** Recompute size of StochVector. A StochVector can be distributed via its children. Return value is the size of the vector, but only returned by
+    * MPI process iAmSpecial (process 0 in the vector's communicator). This way, we ensure that, should this vector be handled by multiple processes
+    * and be the child of another StochVector, its size contribution to the parent vector is only counted once - by iAmSpecial.
+    */
+   [[nodiscard]] long long recompute_size() override;
 
    [[nodiscard]] virtual bool isRootNodeInSync() const;
 
@@ -279,7 +283,7 @@ public:
    [[nodiscard]] int getSize() const override { return 0; };
    [[nodiscard]] int get_nnz() const override { return 0; };
 
-   void recomputeSize() override {};
+   [[nodiscard]] long long recompute_size() override { return 0; };
 
    [[nodiscard]] bool isRootNodeInSync() const override { return true; };
 

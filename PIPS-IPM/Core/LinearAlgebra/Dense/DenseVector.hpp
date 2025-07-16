@@ -73,6 +73,9 @@ public:
    void absminNonZero(T& m, T zero_eps) const override;
    int get_nnz() const override;
 
+   /** Simply returns size of this vector. */
+   [[nodiscard]] long long recompute_size() override { return this->n; };
+
    void componentMult(const Vector<T>& v) override;
    void scalarMult(T num) override;
    void componentDiv(const Vector<T>& v) override;

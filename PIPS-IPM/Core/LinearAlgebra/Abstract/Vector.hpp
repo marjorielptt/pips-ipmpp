@@ -25,10 +25,10 @@
 template<typename T>
 class Vector : public std::enable_shared_from_this<Vector<T>> {
 protected:
-   int n{0};
+   long long n{0};
 public:
    /** Return the length of this vector. */
-   int length() const { return n; }
+   long long length() const { return n; }
 
    Vector(int n_);
 
@@ -55,6 +55,9 @@ public:
 
    /** Return number of elements in this vector not considered zero */
    [[nodiscard]] virtual int get_nnz() const = 0;
+
+   /** Recompute this vectors size (relevant for distributed vectors). */
+   [[nodiscard]] virtual long long recompute_size() = 0;
 
    /** Multiply the components of this Vector<double> by the components of v. */
    virtual void componentMult(const Vector<T>& v) = 0;

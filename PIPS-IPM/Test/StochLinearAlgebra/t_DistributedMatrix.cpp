@@ -26,7 +26,7 @@ DistributedMatrixSplittingTest::createTestMatrix(unsigned int n_link_vars, unsig
       root->AddChild(std::move(child));
    }
 
-   root->recomputeSize();
+   root->recompute_size();
    return root;
 }
 

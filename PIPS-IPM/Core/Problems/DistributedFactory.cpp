@@ -159,21 +159,34 @@ std::unique_ptr<Problem> DistributedFactory::make_problem() const {
 
    std::shared_ptr<GeneralMatrix> A(tree->createA());
    std::shared_ptr<DistributedVector<double>> b(tree->createb());
+   A->recompute_size();
+   b->recompute_size();
 
    std::shared_ptr<GeneralMatrix> C(tree->createC());
    std::shared_ptr<DistributedVector<double>> clow(tree->createclow());
    std::shared_ptr<DistributedVector<double>> iclow(tree->createiclow());
    std::shared_ptr<DistributedVector<double>> cupp(tree->createcupp());
    std::shared_ptr<DistributedVector<double>> icupp(tree->createicupp());
+   C->recompute_size();
+   clow->recompute_size();
+   iclow->recompute_size();
+   cupp->recompute_size();
+   icupp->recompute_size();
 
    std::shared_ptr<SymmetricMatrix> Q(tree->createQ());
    std::shared_ptr<DistributedVector<double>> c(tree->createc());
+   Q->recompute_size();
+   c->recompute_size();
    double objconst = tree->createobjconst();
 
    std::shared_ptr<DistributedVector<double>> xlow(tree->createxlow());
    std::shared_ptr<DistributedVector<double>> ixlow(tree->createixlow());
    std::shared_ptr<DistributedVector<double>> xupp(tree->createxupp());
    std::shared_ptr<DistributedVector<double>> ixupp(tree->createixupp());
+   xlow->recompute_size();
+   ixlow->recompute_size();
+   xupp->recompute_size();
+   ixupp->recompute_size();
 
 #ifdef TIMING
    MPI_Barrier( tree->getCommWorkers() );
@@ -202,6 +215,19 @@ std::unique_ptr<Variables> DistributedFactory::make_variables(const Problem& pro
    std::unique_ptr<Vector<double>> u(make_inequalities_dual_vector());
    std::unique_ptr<Vector<double>> pi(make_inequalities_dual_vector());
 
+   x->recompute_size();
+   s->recompute_size();
+   y->recompute_size();
+   z->recompute_size();
+   v->recompute_size();
+   gamma->recompute_size();
+   w->recompute_size();
+   phi->recompute_size();
+   t->recompute_size();
+   lambda->recompute_size();
+   u->recompute_size();
+   pi->recompute_size();
+
    assert(problem.primal_lower_bound_indicators && problem.primal_upper_bound_indicators && problem.inequality_lower_bound_indicators && problem.inequality_upper_bound_indicators);
    return std::make_unique<DistributedVariables>(tree.get(), std::move(x), std::move(s), std::move(y), std::move(z),
       std::move(v), std::move(gamma), std::move(w), std::move(phi), std::move(t), std::move(lambda), std::move(u),
@@ -212,27 +238,39 @@ std::unique_ptr<Variables> DistributedFactory::make_variables(const Problem& pro
 std::unique_ptr<Residuals> DistributedFactory::make_residuals(const Problem& problem) const {
 
    std::unique_ptr<Vector<double>> lagrangian_gradient{make_primal_vector()};
+   lagrangian_gradient->recompute_size();
 
    std::unique_ptr<Vector<double>> rA{make_equalities_dual_vector()};
    std::unique_ptr<Vector<double>> rC{make_inequalities_dual_vector()};
+   rA->recompute_size();
+   rC->recompute_size();
 
    std::unique_ptr<Vector<double>> rz{make_inequalities_dual_vector()};
+   rz->recompute_size();
 
    const bool mclow_empty = problem.number_inequality_lower_bounds <= 0;
    std::unique_ptr<Vector<double>> rt{tree->new_inequalities_dual_vector<double>(mclow_empty)};
    std::unique_ptr<Vector<double>> rlambda{tree->new_inequalities_dual_vector<double>(mclow_empty)};
+   rt->recompute_size();
+   rlambda->recompute_size();
 
    const bool mcupp_empty = problem.number_inequality_upper_bounds <= 0;
    std::unique_ptr<Vector<double>> ru{tree->new_inequalities_dual_vector<double>(mcupp_empty)};
    std::unique_ptr<Vector<double>> rpi{tree->new_inequalities_dual_vector<double>(mcupp_empty)};
+   ru->recompute_size();
+   rpi->recompute_size();
 
    const bool nxlow_empty = problem.number_primal_lower_bounds <= 0;
    std::unique_ptr<Vector<double>> rv{tree->new_primal_vector<double>(nxlow_empty)};
    std::unique_ptr<Vector<double>> rgamma{tree->new_primal_vector<double>(nxlow_empty)};
+   rv->recompute_size();
+   rgamma->recompute_size();
 
    const bool nxupp_empty = problem.number_primal_upper_bounds <= 0;
    std::unique_ptr<Vector<double>> rw{tree->new_primal_vector<double>(nxupp_empty)};
    std::unique_ptr<Vector<double>> rphi{tree->new_primal_vector<double>(nxupp_empty)};
+   rw->recompute_size();
+   rphi->recompute_size();
 
    assert(problem.primal_lower_bound_indicators && problem.primal_upper_bound_indicators && problem.inequality_lower_bound_indicators && problem.inequality_upper_bound_indicators);
    return std::make_unique<DistributedResiduals>(std::move(lagrangian_gradient), std::move(rA), std::move(rC), std::move(rz),
@@ -249,15 +287,21 @@ std::unique_ptr<AbstractLinearSystem> DistributedFactory::make_linear_system(Pro
 }
 
 std::unique_ptr<Vector<int>> DistributedFactory::make_primal_integral_vector() const {
-   return tree->new_primal_vector<int>();
+   auto vec = tree->new_primal_vector<int>();
+   vec->recompute_size();
+   return vec;
 }
 
 std::unique_ptr<Vector<int>> DistributedFactory::make_equalities_dual_integral_vector() const {
-   return tree->new_equalities_dual_vector<int>();
+   auto vec = tree->new_equalities_dual_vector<int>();
+   vec->recompute_size();
+   return vec;
 }
 
 std::unique_ptr<Vector<int>> DistributedFactory::make_inequalities_dual_integral_vector() const {
-   return tree->new_inequalities_dual_vector<int>();
+   auto vec = tree->new_inequalities_dual_vector<int>();
+   vec->recompute_size();
+   return vec;
 }
 
 std::unique_ptr<RegularizationStrategy> DistributedFactory::make_regularization_strategy(unsigned int positive_eigenvalues, unsigned int negative_eigenvalues) const {
@@ -272,19 +316,27 @@ std::unique_ptr<RegularizationStrategy> DistributedFactory::make_regularization_
 }
 
 std::unique_ptr<Vector<double>> DistributedFactory::make_primal_vector() const {
-   return tree->new_primal_vector<double>();
+   auto vec = tree->new_primal_vector<double>();
+   vec->recompute_size();
+   return vec;
 }
 
 std::unique_ptr<Vector<double>> DistributedFactory::make_equalities_dual_vector() const {
-   return tree->new_equalities_dual_vector<double>();
+   auto vec = tree->new_equalities_dual_vector<double>();
+   vec->recompute_size();
+   return vec;
 }
 
 std::unique_ptr<Vector<double>> DistributedFactory::make_inequalities_dual_vector() const {
-   return tree->new_inequalities_dual_vector<double>();
+   auto vec = tree->new_inequalities_dual_vector<double>();
+   vec->recompute_size();
+   return vec;
 }
 
 std::unique_ptr<Vector<double>> DistributedFactory::make_right_hand_side() const {
-   return tree->new_right_hand_side();
+   auto vec = tree->new_right_hand_side();
+   vec->recompute_size();
+   return vec;
 }
 
 void DistributedFactory::iterate_started() {

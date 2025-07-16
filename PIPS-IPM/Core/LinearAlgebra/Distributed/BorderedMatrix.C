@@ -172,6 +172,33 @@ long long BorderedMatrix::n_columns() const {
    return n;
 }
 
+/** Recompute size of the matrix. Return value is the size of the matrix, but only returned by MPI process iAmSpecial (process 0 in the matrix'
+ * communicator). This way, we ensure that, should this matrix be handled by multiple processes and be the child of another DistributedMatrix, its
+ * size contribution to the parent matrix is only counted once - by iAmSpecial.
+ */
+std::pair<long long, long long> BorderedMatrix::recompute_size() {
+   m = 0;
+   n = 0;
+
+   m += border_left->n_rows();
+   n += border_bottom->n_columns();
+
+   const auto [m_bottom_left, n_bottom_left] = bottom_left_block->recompute_size();
+   m += m_bottom_left;
+   n += n_bottom_left;
+
+   const auto [m_border_left, _1] = border_left->recompute_size();
+   m += m_border_left;
+
+   const auto [_2, n_border_bottom] = border_bottom->recompute_size();
+   n += n_border_bottom;
+
+   if (PIPS_MPIiAmSpecial(distributed, mpi_comm))
+      return {m, n};
+   else
+      return {0, 0};
+}
+
 void BorderedMatrix::getRowMinMaxVec(bool get_min, bool initialize_vec, const Vector<double>* col_scale_in, Vector<double>& minmax_in) const {
    assert(hasVecStructureForBorderedMat(minmax_in, false));
 

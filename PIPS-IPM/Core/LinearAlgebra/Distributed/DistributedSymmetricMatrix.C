@@ -9,7 +9,8 @@ DistributedSymmetricMatrix::DistributedSymmetricMatrix(std::unique_ptr<Symmetric
    std::unique_ptr<GeneralMatrix> border_, MPI_Comm mpiComm_) : diag{std::move(diag_)}, border{std::move(border_)}, mpiComm{mpiComm_},
    iAmDistrib(PIPS_MPIgetDistributed(mpiComm)) {
    assert(diag);
-   recomputeSize();
+
+   (void)recompute_size();
 }
 
 /**
@@ -51,29 +52,39 @@ std::unique_ptr<SymmetricMatrix> DistributedSymmetricMatrix::clone() const {
    for (const auto& it : children) {
       std::shared_ptr<DistributedSymmetricMatrix> child{dynamic_cast<DistributedSymmetricMatrix*>(it->clone().release())};
       clone->AddChild(child);
-      clone->n += child->n;
    }
 
-   assert(size() == clone->size());
    return clone;
 }
 
-void DistributedSymmetricMatrix::recomputeSize() {
-   assert(diag);
+/** Recompute size of the matrix. A DistributedSymmetrixMatrix can be distributed via its children. Return value is the size of the matrix, but
+ * only returned by MPI process iAmSpecial (process 0 in the matrix' communicator). This way, we ensure that, should this matrix be handled by
+ * multiple processes and be the child of another DistributedMatrix, its size contribution to the parent matrix is only counted once - by
+ * iAmSpecial.
+ */
+std::pair<long long, long long> DistributedSymmetricMatrix::recompute_size() {
+   long long m = 0;
    n = 0;
+
+   assert(diag);
+
    for (auto& child : children) {
-      if (!child->is_a(kStochSymDummyMatrix)) {
-         child->recomputeSize();
-      }
-
-      n += child->size();
+      const auto [m_child, n_child] = child->recompute_size();
+      m += m_child;
+      n += n_child;
    }
 
-   if (diag->is_a(kStochSymMatrix) && !diag->is_a(kStochSymDummyMatrix)) {
-      dynamic_cast<DistributedSymmetricMatrix&>(*diag).recomputeSize();
-   }
+   PIPS_MPIgetSumInPlace(m, mpiComm);
+   PIPS_MPIgetSumInPlace(n, mpiComm);
 
-   n += diag->size();
+   const auto [m_diag, n_diag] = diag->recompute_size();
+   m += m_diag;
+   n += n_diag;
+
+   if (PIPS_MPIiAmSpecial(iAmDistrib, mpiComm))
+      return {m, n};
+   else
+      return {0, 0};
 }
 
 int DistributedSymmetricMatrix::is_a(int type) const {
@@ -439,7 +450,7 @@ void DistributedSymmetricMatrix::splitMatrix(const std::vector<unsigned int>& ma
             diag_new->AddChild(child);
       }
       if (diag_new)
-         diag_new->recomputeSize();
+         diag_new->recompute_size();
 
       /* create child holding the new Bmat and it's Blmat part */
       new_children[i].reset((child_comms[i] != MPI_COMM_NULL) ? new DistributedSymmetricMatrix(std::move(diag_new), nullptr,
@@ -456,10 +467,10 @@ void DistributedSymmetricMatrix::splitMatrix(const std::vector<unsigned int>& ma
    children.insert(children.end(), new_children.begin(), new_children.end());
 
    for (auto& child : children) {
-      child->recomputeSize();
+      child->recompute_size();
       child->parent = this;
    }
-   this->recomputeSize();
+   this->recompute_size();
 }
 
 BorderedSymmetricMatrix* DistributedSymmetricMatrix::raiseBorder(int n_vars) {

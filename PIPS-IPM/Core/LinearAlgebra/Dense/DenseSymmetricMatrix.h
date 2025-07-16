@@ -78,6 +78,9 @@ public:
 
    [[nodiscard]] long long size() const override;
 
+   /* Simply return size of this matrix as this matrix is not distributed. */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override { return {n_rows(), n_columns()}; };
+
    [[nodiscard]] DenseStorage& getStorage() { return *mStorage; }
    [[nodiscard]] const DenseStorage& getStorage() const { return *mStorage; }
 

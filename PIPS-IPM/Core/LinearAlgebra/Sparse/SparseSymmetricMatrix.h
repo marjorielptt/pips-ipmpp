@@ -59,6 +59,8 @@ public:
    [[nodiscard]] long long n_rows() const override;
    [[nodiscard]] long long n_columns() const override;
    [[nodiscard]] long long size() const override;
+   /** This matrix is not distributed so no recomputation is necessary. Simply return the matrix size. */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() { return {n_rows(), n_columns()}; }
 
    void getDiagonal(Vector<double>& vec) const override;
    void setToDiagonal(const Vector<double>& vec) override;

@@ -52,6 +52,12 @@ public:
    [[nodiscard]] long long n_columns() const override;
    [[nodiscard]] long long size() const override;
 
+   /** Recompute size of the matrix. Return value is the size of the matrix, but only returned by MPI process iAmSpecial (process 0 in the matrix'
+    * communicator). This way, we ensure that, should this matrix be handled by multiple processes and be the child of another DistributedMatrix, its
+    * size contribution to the parent matrix is only counted once - by iAmSpecial.
+    */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override;
+
    // ignored methods
    [[nodiscard]] double abminnormNonZero(double) const override {
       assert(false && "TODO: implement");

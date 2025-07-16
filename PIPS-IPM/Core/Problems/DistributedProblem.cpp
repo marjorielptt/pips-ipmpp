@@ -1649,24 +1649,24 @@ void DistributedProblem::splitData() {
    }
 }
 
-void DistributedProblem::recomputeSize() {
-   dynamic_cast<DistributedSymmetricMatrix&>(*hessian).recomputeSize();
-   dynamic_cast<DistributedMatrix&>(*equality_jacobian).recomputeSize();
-   dynamic_cast<DistributedMatrix&>(*inequality_jacobian).recomputeSize();
+void DistributedProblem::recompute_size() {
+   dynamic_cast<DistributedSymmetricMatrix&>(*hessian).recompute_size();
+   dynamic_cast<DistributedMatrix&>(*equality_jacobian).recompute_size();
+   dynamic_cast<DistributedMatrix&>(*inequality_jacobian).recompute_size();
 
-   dynamic_cast<DistributedVector<double>&>(*objective_gradient).recomputeSize();
+   objective_gradient->recompute_size();
 
-   dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).recomputeSize();
-   dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).recomputeSize();
-   dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).recomputeSize();
-   dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).recomputeSize();
+   primal_upper_bounds->recompute_size();
+   primal_upper_bound_indicators->recompute_size();
+   primal_lower_bounds->recompute_size();
+   primal_lower_bound_indicators->recompute_size();
 
-   dynamic_cast<DistributedVector<double>&>(*equality_rhs).recomputeSize();
+   equality_rhs->recompute_size();
 
-   dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).recomputeSize();
-   dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).recomputeSize();
-   dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).recomputeSize();
-   dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).recomputeSize();
+   inequality_upper_bounds->recompute_size();
+   inequality_upper_bound_indicators->recompute_size();
+   inequality_lower_bounds->recompute_size();
+   inequality_lower_bound_indicators->recompute_size();
 }
 
 void DistributedProblem::splitStringMatricesAccordingToSubtreeStructure() {
@@ -2578,7 +2578,7 @@ DistributedProblem::cleanUpPresolvedData(const DistributedVector<int>& rowNnzVec
    auto& Q_stoch = dynamic_cast<DistributedSymmetricMatrix&>(*hessian);
    // todo only works if Q is empty - not existent
    Q_stoch.deleteEmptyRowsCols(colNnzVec);
-   Q_stoch.recomputeSize();
+   Q_stoch.recompute_size();
 
    // clean up equality system
    auto& A_stoch = dynamic_cast<DistributedMatrix&>(*equality_jacobian);
@@ -2586,7 +2586,7 @@ DistributedProblem::cleanUpPresolvedData(const DistributedVector<int>& rowNnzVec
 
    A_stoch.initStaticStorageFromDynamic(rowNnzVecA, colNnzVec);
    A_stoch.freeDynamicStorage();
-   A_stoch.recomputeSize();
+   A_stoch.recompute_size();
 
    b_Astoch.removeEntries(rowNnzVecA);
 
@@ -2606,19 +2606,28 @@ DistributedProblem::cleanUpPresolvedData(const DistributedVector<int>& rowNnzVec
 
    C_stoch.initStaticStorageFromDynamic(rowNnzVecC, colNnzVec);
    C_stoch.freeDynamicStorage();
-   C_stoch.recomputeSize();
+   C_stoch.recompute_size();
 
    g_stoch.removeEntries(colNnzVec);
+   g_stoch.recompute_size();
 
    blx_stoch.removeEntries(colNnzVec);
    ixlow_stoch.removeEntries(colNnzVec);
    bux_stoch.removeEntries(colNnzVec);
    ixupp_stoch.removeEntries(colNnzVec);
+   blx_stoch.recompute_size();
+   ixlow_stoch.recompute_size();
+   bux_stoch.recompute_size();
+   ixupp_stoch.recompute_size();
 
    bl_stoch.removeEntries(rowNnzVecC);
    iclow_stoch.removeEntries(rowNnzVecC);
    bu_stoch.removeEntries(rowNnzVecC);
    icupp_stoch.removeEntries(rowNnzVecC);
+   bl_stoch.recompute_size();
+   iclow_stoch.recompute_size();
+   bu_stoch.recompute_size();
+   icupp_stoch.recompute_size();
 
    nx = g_stoch.length();
    my = A_stoch.n_rows();
@@ -2628,6 +2637,10 @@ DistributedProblem::cleanUpPresolvedData(const DistributedVector<int>& rowNnzVec
    number_primal_upper_bounds = ixupp_stoch.number_nonzeros();
    number_inequality_lower_bounds = iclow_stoch.number_nonzeros();
    number_inequality_upper_bounds = icupp_stoch.number_nonzeros();
+
+   assert(PIPS_MPIisValueEqual(nx));
+   assert(PIPS_MPIisValueEqual(my));
+   assert(PIPS_MPIisValueEqual(mz));
 }
 
 void DistributedProblem::initDistMarker(int blocksStart, int blocksEnd) const {

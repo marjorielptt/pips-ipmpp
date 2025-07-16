@@ -67,7 +67,9 @@ Vector<T>* DistributedVector<T>::clone() const {
       clone->AddChild(std::move(clone_child));
    }
 
+   clone->recompute_size();
    assert(this->n == clone->n);
+
    return clone;
 }
 
@@ -85,7 +87,9 @@ Vector<T>* DistributedVector<T>::clone_full() const {
       clone->AddChild(clone_child);
    }
 
+   clone->recompute_size();
    assert(this->n == clone->n);
+
    return clone;
 }
 
@@ -1824,23 +1828,30 @@ int DistributedVector<T>::get_nnz() const {
    return non_zeros;
 }
 
+/** Recompute size of StochVector. A StochVector can be distributed via its children. Return value is the size of the vector, but only returned by MPI
+ * process iAmSpecial (process 0 in the vector's communicator). This way, we ensure that, should this vector be handled by multiple processes and be
+ * the child of another StochVector, its size contribution to the parent vector is only counted once - by iAmSpecial.
+ */
 template<typename T>
-void DistributedVector<T>::recomputeSize() {
-   if (first && first->isKindOf(kStochVector))
-      dynamic_cast<DistributedVector<double>&>(*first).recomputeSize();
-   if (last && last->isKindOf(kStochVector))
-      dynamic_cast<DistributedVector<double>&>(*last).recomputeSize();
-
+long long DistributedVector<T>::recompute_size() {
    this->n = 0;
-   if (first)
-      this->n += first->length();
-   if (last)
-      this->n += last->length();
 
    for (auto& child : children) {
-      child->recomputeSize();
-      this->n += child->length();
+      this->n += child->recompute_size();
    }
+
+   PIPS_MPIgetSumInPlace(this->n, mpiComm);
+
+   if (first)
+      this->n += first->recompute_size();
+   if (last)
+      this->n += first->recompute_size();
+
+   /* Only one process involved in this vectors communicator should return its size (else the above computations might count sizes multiple times). */
+   if (iAmSpecial)
+      return this->n;
+   else
+      return 0;
 }
 
 template<typename T>

@@ -134,7 +134,7 @@ public:
 
    void splitDataAccordingToTree();
 
-   void recomputeSize();
+   void recompute_size();
 
    void splitStringMatricesAccordingToSubtreeStructure();
 

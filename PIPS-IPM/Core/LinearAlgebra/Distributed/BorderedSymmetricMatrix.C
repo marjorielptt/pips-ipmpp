@@ -109,3 +109,25 @@ void BorderedSymmetricMatrix::scalarMult(double num) {
 long long BorderedSymmetricMatrix::size() const {
    return n;
 }
+
+/** Recompute size of the matrix. Return value is the size of the matrix, but only returned by MPI process iAmSpecial (process 0 in the matrix'
+ * communicator). This way, we ensure that, should this matrix be handled by multiple processes and be the child of another DistributedMatrix, its
+ * size contribution to the parent matrix is only counted once - by iAmSpecial.
+ */
+std::pair<long long, long long> BorderedSymmetricMatrix::recompute_size() {
+   long long m = 0;
+   this->n = 0;
+
+   const auto [m_top_left, n_top_left] = top_left_block->recompute_size();
+   m += m_top_left;
+   n += n_top_left;
+
+   const auto [m_inner, n_inner] = inner_matrix->recompute_size();
+   m += m_inner;
+   n += n_inner;
+
+   if (PIPS_MPIiAmSpecial(iAmDistrib, mpiComm))
+      return {m, n};
+   else
+      return {0, 0};
+}

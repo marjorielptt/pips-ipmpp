@@ -266,8 +266,11 @@ double DenseVector<double>::inf_norm() const {
    if (this->n == 0)
       return 0.0;
 
+   assert(this->n < std::numeric_limits<int>::max());
+
+   const int n = static_cast<int>(this->n);
    const int one = 1;
-   return std::fabs(v[idamax_(&this->n, v, &one) - 1]);
+   return std::fabs(v[idamax_(&n, v, &one) - 1]);
 }
 
 template<typename T>
@@ -366,8 +369,11 @@ void DenseVector<double>::scale(double alpha) {
    if (this->n == 0)
       return;
 
+   assert(this->n < std::numeric_limits<int>::max());
+
+   const int n = static_cast<int>(this->n);
    const int one = 1;
-   dscal_(&this->n, &alpha, v, &one);
+   dscal_(&n, &alpha, v, &one);
 }
 
 // generic implementation without boost
@@ -383,9 +389,12 @@ void DenseVector<double>::add(double alpha, const Vector<double>& vec) {
    if (this->n == 0)
       return;
 
+   assert(this->n < std::numeric_limits<int>::max());
+
    const auto& sv = dynamic_cast<const DenseVector<double>&>(vec);
+   const int n = static_cast<int>(this->n);
    const int one = 1;
-   daxpy_(&this->n, &alpha, sv.v, &one, v, &one);
+   daxpy_(&n, &alpha, sv.v, &one, v, &one);
 }
 
 template<typename T>
@@ -517,10 +526,12 @@ double DenseVector<double>::dotProductWith(const Vector<double>& vec) const {
    if (this->n == 0)
       return 0.0;
 
-   const auto& svec = dynamic_cast<const DenseVector<double>&>(vec);
+   assert(this->n < std::numeric_limits<int>::max());
 
+   const int n = static_cast<int>(this->n);
+   const auto& sv = dynamic_cast<const DenseVector<double>&>(vec);
    const int incx = 1;
-   return ddot_(&this->n, v, &incx, svec.v, &incx);
+   return ddot_(&n, v, &incx, sv.v, &incx);
 }
 
 template<typename T>

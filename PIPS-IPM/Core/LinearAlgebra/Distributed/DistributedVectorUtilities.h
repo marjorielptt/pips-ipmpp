@@ -217,6 +217,9 @@ inline DistributedVector<U>* cloneStochVector(const DistributedVector<T>& stoch_
    for (size_t it = 0; it < stoch_vec.children.size(); it++) {
       clone->AddChild(std::shared_ptr<DistributedVector<U>>(cloneStochVector<T, U>(*stoch_vec.children[it])));
    }
+
+   clone->recompute_size();
+
    return clone;
 }
 
@@ -227,10 +230,16 @@ inline DistributedDummyVector<U>* cloneStochVector(const DistributedDummyVector<
 
 template <typename T, typename U>
 inline DistributedVector<U>* cloneStochVector(const Vector<T>& stoch_vec) {
+   DistributedVector<U>* clone;
+
    if (stoch_vec.isKindOf(kStochDummy))
       return cloneStochVector<T, U>(dynamic_cast<const DistributedDummyVector<T>&>(stoch_vec));
    else
-      return cloneStochVector<T, U>(dynamic_cast<const DistributedVector<T>&>(stoch_vec));
+      clone = cloneStochVector<T, U>(dynamic_cast<const DistributedVector<T>&>(stoch_vec));
+
+   clone->recompute_size();
+
+   return clone;
 }
 
 inline void writeLBltXltUBToStreamAllStringStream(std::stringstream& sout, const DenseVector<double>& lb, const DenseVector<double>& ixlow,

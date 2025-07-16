@@ -1194,7 +1194,7 @@ std::pair<int, int> DistributedTreeCallbacks::splitTree(int n_layers, Distribute
    MZL -= deleted_children.second;
 
    assertTreeStructureCorrect();
-   data_to_split->recomputeSize();
+   data_to_split->recompute_size();
    return std::make_pair<int, int>(deleted_myl_mzl.first + deleted_children.first, deleted_myl_mzl.second + deleted_children.second);
 }
 

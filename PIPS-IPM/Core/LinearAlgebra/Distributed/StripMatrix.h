@@ -79,6 +79,13 @@ public:
    [[nodiscard]] long long n_rows() const override;
    [[nodiscard]] long long n_columns() const override;
 
+   /** Recompute size of the matrix. A StripMatrix can be distributed via its children. Return value is the size of the matrix, but
+    * only returned by MPI process iAmSpecial (process 0 in the matrix' communicator). This way, we ensure that, should this matrix be handled by
+    * multiple processes and be the child of another DistributedMatrix, its size contribution to the parent matrix is only counted once - by
+    * iAmSpecial.
+    */
+   [[nodiscard]] std::pair<long long, long long> recompute_size() override;
+
    /** split the current children according to map_child_subchild: the new StringGenMatrices has one additional layer of StringGenMatrices */
    virtual void combineChildrenInNewChildren(const std::vector<unsigned int>& map_child_subchild, const std::vector<MPI_Comm>& child_comms);
    virtual void splitAlongTree(const DistributedTreeCallbacks& tree);
@@ -152,6 +159,8 @@ public:
    ~StringGenDummyMatrix() override = default;
 
    void addChild(std::unique_ptr<StripMatrix>) override {};
+
+   [[nodiscard]] std::pair<long long, long long> recompute_size() { return {0, 0}; };
 
    [[nodiscard]] bool isEmpty() const override { return true; };
    [[nodiscard]] int is_a(int type) const override { return type == kStringGenDummyMatrix || type == kStringMatrix || type == kStripMatrix; };

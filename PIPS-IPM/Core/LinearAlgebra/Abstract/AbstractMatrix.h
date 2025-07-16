@@ -178,6 +178,8 @@ public:
    [[nodiscard]] virtual long long n_rows() const = 0;
    [[nodiscard]] virtual long long n_columns() const = 0;
 
+   /* Recompute the size of a matrix (relevant for distributed matrices). */
+   [[nodiscard]] virtual std::pair<long long,long long> recompute_size() = 0;
 
    void printSize() const {
       std::cout << this->n_rows() << " x " << this->n_columns() << " (rows x cols)\n";
@@ -186,7 +188,7 @@ public:
    virtual ~AbstractMatrix() = default;
 };
 
-/** Parent of all Symmetric matrices. 
+/** Parent of all Symmetric matrices.
  * @ingroup AbstractLinearAlgebra
  */
 class SymmetricMatrix : public AbstractMatrix {
