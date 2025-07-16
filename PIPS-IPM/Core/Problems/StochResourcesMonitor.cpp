@@ -127,7 +127,7 @@ void StochNodeResourcesMonitor::allreduce() {
       alltimes[2*i+1] = timers[i]->children_time;
    }
 
-   PIPS_MPIsumArrayInPlace(alltimes);
+   PIPS_MPImaxArrayInPlace(alltimes);
 
    for( size_t i = 0; i < timers.size(); ++i ) {
       timers[i]->local_time = alltimes[2*i];
