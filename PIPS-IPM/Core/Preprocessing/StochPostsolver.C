@@ -1839,7 +1839,7 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
 
       if (ub_old == INF_POS) {
          slack_upper.get() = 0.0;
-         error_in_reduced_costs += dual_upper;
+         error_in_reduced_costs -= dual_upper;
          dual_upper.get() = 0.0;
       }
       else {
@@ -1847,7 +1847,7 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
 
          /* We do not move the dual if the error introduced by reverting the slack change is small. */
          if (!PIPSisZero(slack_upper * dual_upper, postsolve_tol)) {
-            error_in_reduced_costs += dual_upper;
+            error_in_reduced_costs -= dual_upper;
             dual_upper.get() = 0.0;
          }
       }
