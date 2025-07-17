@@ -467,7 +467,7 @@ void StochPresolverSingletonRows::removeSingletonRowSynced(
 
 void StochPresolverSingletonRows::tightenColumnBounds(
       const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible) {
-   assert_if_then_else(row.is_equality(), xlow_new == xupp_new, xlow_new == INF_NEG || xupp_new == INF_POS);
+   assert_if_then_else(row.is_equality(), xlow_new == xupp_new, xlow_new <= xupp_new);
    const auto [xlow_old, xupp_old] = presolve_data.get_bounds(col);
 
    if (infeasible)

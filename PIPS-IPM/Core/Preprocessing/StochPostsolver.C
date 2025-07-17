@@ -1786,69 +1786,82 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
 
    const auto [row] = get_row_index_values<1>(reduction_idx);
    const auto [col] = get_col_index_values<1>(reduction_idx);
-   const auto [xlow_old, xupp_old, xlow_new, xupp_new, coeff] = get_double_values<5>(reduction_idx);
-   (void) get_int_values<0>(reduction_idx);
+   const auto [lb_old, ub_old, lb_new, ub_new, coeff] = get_double_values<5>(reduction_idx);
+   (void)get_int_values<0>(reduction_idx);
 
    assert_if_then(!row.is_empty(), (row.system_type() == SystemType::INEQUALITY_SYSTEM) && !was_removed(row));
    assert(!was_removed(col));
    assert(!PIPSisZero(coeff) || coeff == NAN);
-   assert(xlow_new == INF_NEG || xupp_new == INF_POS);
-   assert(xlow_new != INF_NEG || xupp_new != INF_POS);
+   assert(lb_new != INF_NEG || ub_new != INF_POS);
+   assert(lb_new < ub_new);
 
-   bool lower_bound_changed = (xlow_new != INF_NEG);
+   bool lower_bound_changed = (lb_new != INF_NEG);
+   bool upper_bound_changed = (ub_new != INF_POS);
 
-   const double curr_x = getSimpleVecFromColStochVec(*original_vars.primals, col);
-   double& slack = lower_bound_changed ? getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col)
-      : getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap, col);
-   double& dual_bound = lower_bound_changed ? getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual,
-      col) : getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual,
-      col);
+   const double x_val = get_primal(original_vars, col);
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+   auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
+   auto [lambda, pi, z] = get_inequality_duals(original_vars, row);
 
-   const double old_bound = lower_bound_changed ? xlow_old : xupp_old;
-#ifndef NDEBUG
-   const double new_bound = lower_bound_changed ? xlow_new : xupp_new; // TODO : remove
-   assert_if_then_else(lower_bound_changed, PIPSisLT(old_bound, new_bound), PIPSisLT(new_bound, old_bound));
-#endif
+   /* The row should have been removed after using it to tighten the column bounds. It became redundant, so its duals should be zero. */
+   assert(lambda == 0.0);
+   assert(pi == 0.0);
+   assert(z == 0.0);
 
    double error_in_reduced_costs = 0.0;
-   /* adjust bounds slacks and duals so that complementarity condition stays valid*/
-   if (std::fabs(old_bound) == INF_POS) {
-      slack = 0.0;
 
-      error_in_reduced_costs += lower_bound_changed ? dual_bound : -dual_bound;
-      dual_bound = 0.0;
-   } else {
-      slack = std::fabs(old_bound - curr_x);
-      assert(PIPSisLT(0.0, slack));
-      assert(std::fabs(slack) != INF_POS);
+   /* Lift the column bounds inferred by the singleton row. Adjust column slacks and set the bound duals to zero. Non-zero bound duals will be moved
+    * to the row instead. The row might be empty, in that case, the row lives on another process and the we do not need to adapt the row's dual, this
+    * is done on the respective process and communicated later. */
+   if (lower_bound_changed) {
+      assert(lb_old < lb_new && PIPSisLE(lb_new, x_val, postsolve_tol));
 
-      if (!PIPSisZero(slack * dual_bound, postsolve_tol)) {
-         error_in_reduced_costs += lower_bound_changed ? dual_bound : -dual_bound;
-         dual_bound = 0.0;
+      if (lb_old == INF_NEG) {
+         slack_lower.get() = 0.0;
+         error_in_reduced_costs += dual_lower;
+         dual_lower.get() = 0.0;
       }
+      else {
+         slack_lower.get() = x_val - lb_old;
+
+         /* We do not move the dual if the error introduced by reverting the slack change is small. */
+         if (!PIPSisZero(slack_lower * dual_lower, postsolve_tol)) {
+            error_in_reduced_costs += dual_lower;
+            dual_lower.get() = 0.0;
+         }
+      }
+      assert(PIPSisZero(dual_lower * slack_lower, postsolve_tol));
    }
-   assert(PIPSisZero(dual_bound * slack, postsolve_tol));
 
-   /* if we are the corresponding process owning the row and we have an error in the reduced costs */
-   if (!row.is_empty()) {
-      /* correct optimality conditions and reduced costs */
-      if (!PIPSisZero(error_in_reduced_costs)) {
-         double& dual_singelton_row = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row);
-         assert(PIPSisZero(dual_singelton_row));
-         assert(PIPSisZero(getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row)));
-         assert(PIPSisZero(getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row)));
+   /* Same but for the upper bound change. */
+   if (upper_bound_changed) {
+      assert(PIPSisLE(x_val, ub_new, postsolve_tol) && ub_new < ub_old);
 
-         /* we use the coeff * dual_singleton_row to balance the error in the reduced costs */
-         const double diff_dual_row = error_in_reduced_costs / coeff;
-         dual_singelton_row += diff_dual_row;
-
-         getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row) = std::max(0.0,
-            dual_singelton_row);
-         getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = -std::min(0.0,
-            dual_singelton_row);
-
-         assert(PIPSisEQ(diff_dual_row * coeff, error_in_reduced_costs, postsolve_tol));
+      if (ub_old == INF_POS) {
+         slack_upper.get() = 0.0;
+         error_in_reduced_costs += dual_upper;
+         dual_upper.get() = 0.0;
       }
+      else {
+         slack_upper.get() = ub_new - x_val;
+
+         /* We do not move the dual if the error introduced by reverting the slack change is small. */
+         if (!PIPSisZero(slack_upper * dual_upper, postsolve_tol)) {
+            error_in_reduced_costs += dual_upper;
+            dual_upper.get() = 0.0;
+         }
+      }
+      assert(PIPSisZero(dual_upper * slack_upper, postsolve_tol));
+   }
+
+   /* If this was our row and the error is non-zero, correct optimality conditions and reduced costs. */
+   if (!row.is_empty() && !PIPSisZero(error_in_reduced_costs)) {
+
+      /* we use the coeff * dual_singleton_row to balance the error in the reduced costs */
+      const double diff_dual_row = error_in_reduced_costs / coeff;
+
+      addIneqRowDual(z, lambda, pi, diff_dual_row);
+      assert(PIPSisEQ(diff_dual_row * coeff, error_in_reduced_costs, postsolve_tol));
    }
    return true;
 }
