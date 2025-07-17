@@ -1370,6 +1370,9 @@ void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX
    if (lb_new < lb1 && ub1 < ub_new)
       return;
 
+   PIPSdebugMessage("Tightening singleton %s [%g, %g] to [%g, %g] (in %s), implied by %s and singleton %s", to_string(col1).c_str(), lb1, ub1, lb_new,
+         ub_new, to_string(row1).c_str(), to_string(row2).c_str(), to_string(col2).c_str());
+
    const auto [lb2, ub2] = !col2.is_empty() ? presolve_data.get_bounds(col2) : std::make_pair(INF_NEG, INF_POS);
 
    /* one of the bounds has to be a tightening one */

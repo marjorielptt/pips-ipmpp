@@ -2293,7 +2293,7 @@ StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables&
          v_col1 -= v_col1_old;
 
       /* shift the dual of col1 to col2 */
-      if (!PIPSisZero(gamma_col1_old * v_col1, postsolve_tol)) {
+      if (xlow_col1 == INF_NEG || !PIPSisZero(gamma_col1_old * v_col1, postsolve_tol)) {
          /* set the dual of col1 to zero, compensate for the error made with the dual of row1, compensate that error with the dual of col2
           * and finally compensate the error in col2's row of the reduced costs with col2's dual
           */
@@ -2350,6 +2350,7 @@ StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables&
 
    /* upper bound was implied by substituted column + it's row */
    if (PIPSisLT(xupp_implied, xupp_col1)) {
+
       assert(PIPSisLT(val_col1, xupp_col1));
 
       if (local_linking_col1)
@@ -2372,7 +2373,7 @@ StochPostsolver::postsolveNearlyParallelRowBoundsTightened(DistributedVariables&
       else
          w_col1 -= w_col1_old;
 
-      if (!PIPSisZero(phi_col1_old * w_col1, postsolve_tol)) {
+      if (xupp_col1 == INF_POS || !PIPSisZero(phi_col1_old * w_col1, postsolve_tol)) {
          /* set the dual of col1 to zero, compensate for the error made with the dual of row1, compensate that error with the dual of col2
           * and finally compensate the error in col2's row of the reduced costs with col2's dual
           */
@@ -2714,7 +2715,7 @@ StochPostsolver::postsolveParallelRowsBoundsTightened(DistributedVariables& orig
    return true;
 }
 
-/** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the column in the row respectively to
+/** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the columns in the row respectively to
  * still fulfill the reduced cost equation.
  * @note: changes in linking variable duals are being buffered and will need to be synchronized with a LINKING_VARS_SYNC_EVENT later.
  * @note: the column cannot be empty.

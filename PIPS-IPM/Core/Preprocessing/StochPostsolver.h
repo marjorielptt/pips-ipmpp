@@ -247,7 +247,7 @@ private:
 
    void finishNotify();
 
-   /** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the column in the row respectively
+   /** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the columns in the row respectively
     * to still fulfill the reduced cost equation.
     * @note: changes in linking variable duals are being buffered and will need to be synchronized with a LINKING_VARS_SYNC_EVENT later.
     * @note: the column cannot be empty.
