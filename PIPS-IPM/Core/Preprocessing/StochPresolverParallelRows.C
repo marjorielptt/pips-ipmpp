@@ -1,11 +1,4 @@
-/*
- * StochPresolverParallelRows.C
- *
- *  Created on: 02.05.2018
- *      Author: bzfuslus
- */
-
-//#define PIPS_DEBUG
+// #define PIPS_DEBUG
 #include <cstdint>
 #include <memory>
 
@@ -760,6 +753,8 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
          bool removed = false;
          /* When two parallel rows are found, check if they are both =, both <=, or = and <= */
          if (checkRowsAreParallel(row_data[r1], row_data[r2])) {
+
+            PIPSdebugMessage("Rows are parallel!");
             if (row1.is_equality() && row2.is_equality()) {
                /* check if one constraint contains a singleton variable */
                if (rowContainsSingletonVariable(row1) || rowContainsSingletonVariable(row2))
@@ -833,6 +828,12 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(const ROW_INDEX& row1, 
    assert(row2.is_node_valid(nChildren));
    assert(row1.index() < mA && row2.index() < mA);
 
+   PIPSdebugMessage("Found two parallel equality rows: %s and %s", to_string(row1).c_str(), to_string(row2).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row1);
+   presolve_data.writeRowLocalToStreamDense(std::cout, row2);
+#endif
+
    if (!PIPSisEQ((*norm_b)[row1.index()], (*norm_b)[row2.index()])) {
       infeasible_message(
             "Found parallel equality rows with non-compatible right hand sides", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
@@ -849,6 +850,12 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& 
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_equality() && row2.is_equality());
+
+   PIPSdebugMessage("Found two parallel equality rows: %s and %s", to_string(row1).c_str(), to_string(row2).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row1);
+   presolve_data.writeRowLocalToStreamDense(std::cout, row2);
+#endif
 
    /* make sure that row2 contains the singleton variable, otherwise switch row1 and row2 */
    const ROW_INDEX& row_singleton = rowContainsSingletonVariable(row2) ? row2 : row1;
@@ -938,12 +945,24 @@ bool StochPresolverParallelRows::twoParallelInequalityRows(const ROW_INDEX& row1
    assert(row1.is_inequality());
    assert(row2.is_inequality());
 
+   PIPSdebugMessage("Found two parallel inequality rows: %s and %s", to_string(row1).c_str(), to_string(row2).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row1);
+   presolve_data.writeRowLocalToStreamDense(std::cout, row2);
+#endif
+
    /* tighten bounds in original and normalized system */
    tightenOriginalBoundsOfRow1(row1, row2, infeasible);
 
    /* infeasibility could be detected when tightening bounds. If so, then we abort the row removal. */
    if (infeasible)
       return false;
+
+   PIPSdebugMessage("Tightened %s. Removing %s", to_string(row1).c_str(), to_string(row2).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row1);
+#endif
+
 
    /* delete row2 in the original system */
    presolve_data.removeRedundantParallelRow(row2, row1);
@@ -1087,6 +1106,13 @@ bool StochPresolverParallelRows::rowContainsSingletonVariable(const ROW_INDEX& r
 }
 
 bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const {
+
+   PIPSdebugMessage("Found parallel equality and inequality rows: %s and %s", to_string(row_eq).c_str(), to_string(row_ineq).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row_eq);
+   presolve_data.writeRowLocalToStreamDense(std::cout, row_ineq);
+#endif
+
    /* check for infeasibility */
    if (!PIPSisZero((*norm_iclow)[row_ineq.index()]) && PIPSisLT((*norm_b)[row_eq.index()], (*norm_clow)[row_ineq.index()])) {
       infeasible_message(
@@ -1126,6 +1152,13 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(const ROW_INDEX
    const int row2_index = row2.index();
 
    assert(!PIPSisZero((*norm_factorC)[row2_index]));
+
+   PIPSdebugMessage("Found two parallel inequality rows: %s and %s", to_string(row1).c_str(), to_string(row2).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row1);
+   presolve_data.writeRowLocalToStreamDense(std::cout, row2);
+#endif
+
    /* s > 0 */
    const double s = (*norm_factorC)[row1_index] / (*norm_factorC)[row2_index];
 
@@ -1200,6 +1233,12 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(const ROW_INDEX
 bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const {
    assert(rowContainsSingletonVariable(row_eq));
    assert(!rowContainsSingletonVariable(row_ineq));
+
+   PIPSdebugMessage("Found nearly parallel equality and inequality row: %s and %s", to_string(row_eq).c_str(), to_string(row_ineq).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row_eq);
+   presolve_data.writeRowLocalToStreamDense(std::cout, row_ineq);
+#endif
 
    // TODO - don't do anything if a_col is far too small...
    /* compute the new variable bounds for row_eq */
