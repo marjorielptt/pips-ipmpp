@@ -118,6 +118,12 @@ bool StochPresolverSingletonRows::applySingletonRowPresolve(const ROW_INDEX& row
    if (presolve_data.get_nnz(row) != 1)
       return false;
 
+
+   PIPSdebugMessage("Removing singleton row %s.", to_string(row).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
+
    double xlow_new = INF_NEG;
    double xupp_new = INF_POS;
 
@@ -207,8 +213,11 @@ bool StochPresolverSingletonRows::applySingletonRowPresolve(const ROW_INDEX& row
       return true;
    }
 
+   const COL_INDEX col (node_col, col_idx);
+   PIPSdebugMessage("Removed singleton row and updated %s bounds to [%g, %g]", to_string(col).c_str(), xlow_new, xupp_new);
+
    assert(!PIPSisZero(coeff));
-   removeSingletonRow(row, COL_INDEX(node_col, col_idx), xlow_new, xupp_new, coeff, infeasible);
+   removeSingletonRow(row, col, xlow_new, xupp_new, coeff, infeasible);
 
    if (my_rank == 0 || row.node() != -1)
       return true;
