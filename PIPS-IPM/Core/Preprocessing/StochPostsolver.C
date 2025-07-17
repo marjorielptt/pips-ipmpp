@@ -1866,6 +1866,21 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
    return true;
 }
 
+/** We have given a singleton column y and its row a'x:
+ *
+ * d y + a'x = b, l_y <= y <= u_y.
+ *
+ * In presolve, we noted that y is implied free, e.g.
+ *
+ *   [min{(b - a'x) / d}; max{(b - a'x) / d}] \subset [l_y, u_y]
+ *
+ * We thus substituted the y with a'x, as in postsolve we can always recover y's value (and will be guaranteed it is within its bounds).
+ *
+ * On the primal side, we reintroduce the y and its row and recover y's value and set its slacks correctly.
+ * On the dual side, we need to fulfill reduced costs of the newly introduced row. As y transferred its (potentially nonzero) objective to x_i via the
+ * row, we should be able to simply compute the rows dual via y's objective and coefficient. The x_i's duals should be compensated automatically by
+ * the change in x_i's objectives.
+ */
 bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx) {
    /* row can be an equality row but then it must have clow == cupp */
    assert(reductions.at(reduction_idx) == FREE_COLUMN_SINGLETON_EQUALITY);
