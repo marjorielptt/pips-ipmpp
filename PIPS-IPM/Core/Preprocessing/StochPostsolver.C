@@ -1508,11 +1508,11 @@ bool StochPostsolver::postsolveFixedEmptyColumn(DistributedVariables& original_v
       if (PIPSisLT(obj_coeff, 0.0)) {
          assert(xupp != INF_POS);
          assert(PIPSisEQ(value, xupp));
-         getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col) = obj_coeff;
+         getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col) = -obj_coeff;
       } else if (PIPSisLT(0.0, obj_coeff)) {
          assert(xlow != INF_NEG);
          assert(PIPSisEQ(value, xlow));
-         getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col) = obj_coeff;
+         getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col) = -obj_coeff;
       }
    }
 
