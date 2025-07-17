@@ -1844,7 +1844,7 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
          dual_upper.get() = 0.0;
       }
       else {
-         slack_upper.get() = ub_new - x_val;
+         slack_upper.get() = ub_old - x_val;
 
          /* We do not move the dual if the error introduced by reverting the slack change is small. */
          if (!PIPSisZero(slack_upper * dual_upper, postsolve_tol)) {
