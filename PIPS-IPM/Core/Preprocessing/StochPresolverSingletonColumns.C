@@ -162,12 +162,18 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
 
    if (nnzs_col[col.index()] == 0 || presolve_data.was_removed(col))
       return false;
+   PIPSdebugMessage("Removing singleton column %s", to_string(col).c_str());
 
    assert(nnzs_col[col.index()] == 1);
 
    bool found = false;
    /* find the associated row via checking transposed matrices */
    ROW_INDEX row = findRowForColumnSingleton(col, found);
+
+   PIPSdebugMessage("Column appears in %s", to_string(row).c_str());
+#ifdef PIPS_DEBUG
+   presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
 
    /* the singleton is a linking variable located on another process */
    if (!found) {
@@ -192,6 +198,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
    checkColImpliedFree(col, row, lb_implied_free, ub_implied_free);
    bool implied_free = lb_implied_free && ub_implied_free;
 
+   PIPSdebugMessage("Check column implied free: %s", implied_free ? "true" : "false");
    /* equality singleton variables */
    if (row.is_equality() && implied_free) {
       /* store local singleton cols for later */

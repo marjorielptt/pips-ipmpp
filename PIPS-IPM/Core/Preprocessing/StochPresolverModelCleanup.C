@@ -48,8 +48,8 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
    }
 
    if (!infeasible) {
-      /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero changes
-       * need not be buffered. */
+      /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero
+       * changes need not be buffered. */
       presolve_data.allreduceAndApplyNnzChanges();
 
       /* Remove forcing rows and all columns within these rows. */
@@ -818,43 +818,60 @@ int StochPresolverModelCleanup::fixEmptyColumns(bool& infeasible) {
 
             continue;
          }
+
+         if (nnzs_col[col_index] > 0)
+            continue;
+
+         PIPSdebugMessage("Removing empty column %s [%g, %g], cost %g", to_string(col).c_str(), xlow[col_index], xupp[col_index], g[col_index]);
+
          /* column fixation candidate */
-         if (nnzs_col[col_index] == 0) {
-            if (PIPSisLT(g[col_index], 0.0)) {
-               if (!PIPSisZero(ixupp[col_index])) {
-                  presolve_data.fixEmptyColumn(col, xupp[col_index]);
-               }
-               else {
-                  infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
-                        "StochPresolverModelCleanup.C", "fixEmptyColumns");
-                  infeasible = true;
-                  return 0;
-               }
-            }
-            else if (PIPSisLT(0.0, g[col_index])) {
-               if (!PIPSisZero(ixlow[col_index])) {
-                  presolve_data.fixEmptyColumn(col, xlow[col_index]);
-               }
-               else {
-                  infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
-                        "StochPresolverModelCleanup.C", "fixEmptyColumns");
-                  infeasible = true;
-                  return 0;
-               }
+         if (PIPSisLT(g[col_index], 0.0)) {
+            PIPSdebugMessage("Column has negative objective, fixing to upper bound.");
+
+            if (!PIPSisZero(ixupp[col_index])) {
+               presolve_data.fixEmptyColumn(col, xupp[col_index]);
             }
             else {
-               assert(PIPSisEQ(g[col_index], 0.0));
-               if (!PIPSisZero(ixlow[col_index]))
-                  presolve_data.fixEmptyColumn(col, xlow[col_index]);
-               else if (!PIPSisZero(ixlow[col_index]))
-                  presolve_data.fixEmptyColumn(col, xlow[col_index]);
-               else
-                  presolve_data.fixEmptyColumn(col, 0.0);
+               infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
+                     "StochPresolverModelCleanup.C", "fixEmptyColumns");
+               infeasible = true;
+               return 0;
             }
-
-            if (my_rank == 0 || !col.is_linking_col())
-               ++fixations;
          }
+         else if (PIPSisLT(0.0, g[col_index])) {
+            PIPSdebugMessage("Column has positive objective, fixing to lower bound.");
+
+            if (!PIPSisZero(ixlow[col_index])) {
+               presolve_data.fixEmptyColumn(col, xlow[col_index]);
+            }
+            else {
+               infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
+                     "StochPresolverModelCleanup.C", "fixEmptyColumns");
+               infeasible = true;
+               return 0;
+            }
+         }
+         else {
+            assert(PIPSisEQ(g[col_index], 0.0));
+            PIPSdebugMessage("Column has no objective");
+
+            if (!PIPSisZero(ixlow[col_index])) {
+               PIPSdebugMessage("Fixing to lower bound %g", xlow[col_index]);
+               presolve_data.fixEmptyColumn(col, xlow[col_index]);
+            }
+            else if (!PIPSisZero(ixupp[col_index])) {
+               PIPSdebugMessage("Fixing to upper bound %g", xupp[col_index]);
+               presolve_data.fixEmptyColumn(col, xupp[col_index]);
+            }
+            else
+            {
+               PIPSdebugMessage("Fixing to 0.0");
+               presolve_data.fixEmptyColumn(col, 0.0);
+            }
+         }
+
+         if (my_rank == 0 || !col.is_linking_col())
+            ++fixations;
       }
    }
 
