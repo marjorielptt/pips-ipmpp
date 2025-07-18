@@ -58,6 +58,10 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
        * event onto the postsolve stack here, to communicate changed linking variable duals/slacks. */
       presolve_data.postsolver->putLinkingVarsSyncEvent();
 
+      /* The forcing rows presolver fixed columns. This might affect lhs/rhs of linking rows which might change their slack. Communicate these slack
+       * changes in postsolve. */
+      presolve_data.postsolver->putLinkingRowIneqSyncEvent();
+
       remove_forcing_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
       remove_forcing_rows(SystemType::INEQUALITY_SYSTEM, infeasible_ineq);
 
@@ -81,6 +85,7 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
 
    // update all nnzCounters - set reductionStochvecs to zero afterwards
    presolve_data.allreduceAndApplyBoundChanges();
+   presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceAndApplyLinkingRowActivities();
 
@@ -515,13 +520,15 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
 
    fix_columns_in_forcing_row(row, forcing_bound, is_infeasible);
 
-   /* Remove the empty row. */
-   double lhs_new = INF_NEG, rhs_new = INF_POS;
+   /* Remove the empty row. We don't use get_bounds here as the row could have been a linking row. Linking rows have their lhs/rhs changes buffered
+    * and might not be up to date at this point. */
+   double lhs_new = INF_NEG;
+   double rhs_new = INF_NEG;
 
    if (lhs != INF_NEG)
-      lhs_new = forcing_bound == ForcingBound::LOWER ? 0.0 : lhs - rhs;
+      lhs_new = (forcing_bound == ForcingBound::LOWER) ? 0.0 : lhs - rhs;
    if (rhs != INF_POS)
-      rhs_new = forcing_bound == ForcingBound::UPPER ? 0.0 : rhs - lhs;
+      rhs_new = (forcing_bound == ForcingBound::UPPER) ? 0.0 : rhs - lhs;
 
    presolve_data.postsolver->notify_empty_row(row, lhs_new, rhs_new);
    presolve_data.remove_row(row);
@@ -582,11 +589,6 @@ void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(
 
       double coef = matrix.get_coef(iNz);
       auto [lb, ub] = presolve_data.get_bounds(col);
-
-      /* Continue if the column is fixed already. */
-      if (lb == ub)
-         continue;
-
       double fix_val;
 
       /* fix column to its upper bound */
@@ -863,8 +865,7 @@ int StochPresolverModelCleanup::fixEmptyColumns(bool& infeasible) {
                PIPSdebugMessage("Fixing to upper bound %g", xupp[col_index]);
                presolve_data.fixEmptyColumn(col, xupp[col_index]);
             }
-            else
-            {
+            else {
                PIPSdebugMessage("Fixing to 0.0");
                presolve_data.fixEmptyColumn(col, 0.0);
             }

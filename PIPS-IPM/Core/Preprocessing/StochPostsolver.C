@@ -2616,9 +2616,6 @@ bool StochPostsolver::postsolve_forcing_row(DistributedVariables& original_vars,
          pi.get() = -row_dual;
          z.get() = row_dual;
       }
-
-      /* While the row slacks don't change when reintroducing the fixed columns, the forcing row's activity needs to be adjusted properly. */
-      getSimpleVecFromRowStochVec(*original_vars.slacks, row) = lower_bound_forcing ? lhs : rhs;
    }
 
    /* Finally, compensate the column bound duals. Substract row * dual from the row's column duals. */
