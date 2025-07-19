@@ -570,16 +570,12 @@ void StochPostsolver::notify_empty_row(const ROW_INDEX& row, double lhs, double 
 }
 
 /* Notify a forcing row. Records data necessary to undo the forcing row column bound changes. The row is not marked deleted. */
-void StochPostsolver::notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, bool lower_bound_forcing, const DistributedMatrix& matrix) {
-   assert_if_then_else(row.is_equality(), lhs == rhs, lhs != INF_NEG || rhs != INF_POS);
+void StochPostsolver::notify_forcing_row(const ROW_INDEX& row, bool lower_bound_forcing, const DistributedMatrix& matrix) {
    assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
 
    reductions.push_back(FORCING_ROW);
 
    row_indices.push_back(row);
-
-   float_values.push_back(lhs);
-   float_values.push_back(rhs);
 
    const int index_stored_row = storeRow(row, matrix);
    int_values.push_back(index_stored_row);
@@ -2561,7 +2557,6 @@ bool StochPostsolver::postsolve_forcing_row(DistributedVariables& original_vars,
    assert(reductions.at(reduction_idx) == FORCING_ROW);
 
    const auto [row] = get_row_index_values<1>(reduction_idx);
-   const auto [lhs, rhs] = get_double_values<2>(reduction_idx);
    const auto [index_stored_row, lower_bound_forcing] = get_int_values<2>(reduction_idx);
 
    assert(!row.is_empty());

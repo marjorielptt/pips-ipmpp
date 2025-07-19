@@ -516,7 +516,7 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
     * removal. We need to first notify the postsolver of the forcing row as this needs to be postsolved after reintroducing the fixed columns. */
    const auto [lhs, rhs] = presolve_data.get_bounds(row);
    presolve_data.postsolver->notify_forcing_row(
-         row, lhs, rhs, forcing_bound == ForcingBound::LOWER, presolve_data.getSystemMatrix(row.system_type()));
+         row, forcing_bound == ForcingBound::LOWER, presolve_data.getSystemMatrix(row.system_type()));
 
    fix_columns_in_forcing_row(row, forcing_bound, is_infeasible);
 

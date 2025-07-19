@@ -78,7 +78,7 @@ public:
    void notify_empty_row(const ROW_INDEX& row, double lhs, double rhs);
 
    /* Notify a forcing row. Records data necessary to undo the forcing row column bound changes. The row is not marked deleted. */
-   void notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, bool lower_bound_forcing, const DistributedMatrix& matrix_row);
+   void notify_forcing_row(const ROW_INDEX& row, bool lower_bound_forcing, const DistributedMatrix& matrix_row);
 
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
