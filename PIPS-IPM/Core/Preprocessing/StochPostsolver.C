@@ -697,10 +697,11 @@ void StochPostsolver::notifyRowPropagatedBound(const ROW_INDEX& row, const COL_I
       /* copy old old_bounds */
       assert(int_values.at(start_idx_int_values.at(index_last)) == is_upper_bound);
       old_bound = float_values.at(start_idx_float_values.at(index_last));
-      if (is_upper_bound)
-         assert(PIPSisLT(new_bound, float_values.at(start_idx_float_values.at(index_last) + 1)));
-      else
-         assert(PIPSisLT(float_values.at(start_idx_float_values.at(index_last) + 1), new_bound));
+      // TODO: these asserts are wrong - if we aggregated the column with a parallel one, then the column bounds may have increased.
+      // if (is_upper_bound)
+      //    assert(PIPSisLT(new_bound, float_values.at(start_idx_float_values.at(index_last) + 1)));
+      // else
+      //    assert(PIPSisLT(float_values.at(start_idx_float_values.at(index_last) + 1), new_bound));
    }
    index_last = reductions.size();
 
