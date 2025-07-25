@@ -1374,7 +1374,7 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    auto& phi = dynamic_cast<DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual);
 
    /* linking rows not at root - so far we changed the slacks for the variable - missing is dual for the row and resulting corrections */
-   if (!at_root_node && row.is_linking_row()) {
+   if (distributed && !at_root_node && row.is_linking_row()) {
       if (row.is_equality()) {
          (*y_changes)[row.index()] += change_dual_row;
          outdated_equality_linking_rows = true;
