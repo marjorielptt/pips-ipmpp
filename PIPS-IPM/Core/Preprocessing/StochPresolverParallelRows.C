@@ -1260,6 +1260,7 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
    double xupp_new = INF_POS;
 
    const auto [clow_curr, cupp_curr] = presolve_data.get_bounds(row_ineq);
+   const auto [lb_old, ub_old] = presolve_data.get_bounds(col);
    const auto [rhs_curr, dummy] = presolve_data.get_bounds(row_eq);
    (void) dummy;
 
@@ -1276,7 +1277,7 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
          xlow_new = (rhs_curr - clow_curr * s) / a_col;
    }
 
-   if (clow_curr < xlow_new || xupp_new < cupp_curr)
+   if (lb_old < xlow_new || xupp_new < ub_old)
       tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), xlow_new, xupp_new, INF_POS, INF_POS, s, infeasible);
 
    presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
