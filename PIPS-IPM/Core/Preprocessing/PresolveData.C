@@ -1294,7 +1294,11 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
    }
 
    if (track_row && tracked_row == rm_row)
+   {
       std::cout << "TRACKING_ROW: removal of tracked row as parallel and redundant row to " << par_row << "\n";
+      writeRowLocalToStreamDense(std::cout, rm_row);
+      writeRowLocalToStreamDense(std::cout, par_row);
+   }
 
    remove_row(rm_row);
 }
