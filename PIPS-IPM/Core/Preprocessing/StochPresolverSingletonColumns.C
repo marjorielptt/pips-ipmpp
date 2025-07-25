@@ -172,7 +172,8 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
 
    PIPSdebugMessage("Column appears in %s", to_string(row).c_str());
 #ifdef PIPS_DEBUG
-   presolve_data.writeRowLocalToStreamDense(std::cout, row);
+   if (!row.is_empty())
+      presolve_data.writeRowLocalToStreamDense(std::cout, row);
 #endif
 
    /* the singleton is a linking variable located on another process */
