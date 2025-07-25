@@ -66,7 +66,8 @@ void GeometricMeanScaler::scale_objective() const {
 void GeometricMeanScaler::scale() {
    create_scaling_vectors();
 
-   if (scaling_factors_columns->length() == 0 || (scaling_factors_equalities->length() == 0 && scaling_factors_inequalities->length() == 0)) {
+   if (PIPS_MPIgetSum(scaling_factors_columns->length()) == 0 ||
+         (PIPS_MPIgetSum(scaling_factors_equalities->length()) == 0 && PIPS_MPIgetSum(scaling_factors_inequalities->length()) == 0)) {
       if (PIPS_MPIgetRank() == 0)
          printf("Problem has no rows/columns; no scaling done\n");
       return;

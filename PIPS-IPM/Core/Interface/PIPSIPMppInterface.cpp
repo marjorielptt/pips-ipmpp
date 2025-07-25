@@ -52,7 +52,7 @@ TerminationStatus PIPSIPMppInterface::run() {
    }
 
    /* Solved in presolve. */
-   if (presolved_problem->is_empty()) {
+   if (PIPS_MPIgetLogicOr(presolved_problem->is_empty())) {
       /* The presolved problem should be completely empty. Model cleanup is called at the end of presolve, so if the problem has no rows/columns, it
        * should be empty after cleanup. */
       assert(presolved_problem->my == 0 && presolved_problem->mz == 0 && presolved_problem->nx == 0);
