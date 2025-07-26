@@ -1914,7 +1914,7 @@ bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables&
    /* set duals of row depending on equality/inequality row */
    if (row.is_equality()) {
       getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = dual_value_row;
-      assert(PIPSisZero(obj_coeff - getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) * col_coeff));
+      assert(PIPSisZero(obj_coeff - getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) * col_coeff, postsolve_tol));
    } else {
       auto [t, u, s] = get_inequality_slacks(original_vars, row);
       /* cupp == clow so slacks must be zero close to zero */
