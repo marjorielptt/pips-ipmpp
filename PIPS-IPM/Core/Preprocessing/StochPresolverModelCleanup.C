@@ -143,7 +143,6 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, b
       return;
 
    for (int node = 0; node < nChildren; node++) {
-      bool is_infeasible;
       remove_redundant_rows(system_type, node, false, is_infeasible);
 
       if (is_infeasible)
@@ -187,7 +186,7 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
 
          /* rhs < min{a'x} || max{a'x} < rhs */
          if ((PIPSisLTFeas(rhs, actmin_part)) || (PIPSisLTFeas(actmax_part, rhs))) {
-            std::cout << "Row " << row << " cannot meet it's rhs with it's computed activities: " << rhs << " \\notin " << actmin_part << ","
+            std::cout << "Row " << row << " cannot meet it's rhs with it's computed activities: " << rhs << " \\notin [" << actmin_part << ","
                       << actmax_part << "]\n";
             is_infeasible = true;
             return;
