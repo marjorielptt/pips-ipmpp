@@ -2118,7 +2118,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
       if (local_linking_col2) {
          const int col2_idx = col2.index();
          (*gamma_changes)[col2_idx] = std::max(0.0, row2_bound_duals);
-         (*phi_changes)[col2_idx] = std::min(0.0, row2_bound_duals);
+         (*phi_changes)[col2_idx] = -std::min(0.0, row2_bound_duals);
          outdated_linking_vars = true;
 
          assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - (gamma_col2 + (*gamma_changes)[col2_idx]) +
@@ -2126,7 +2126,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
             postsolve_tol));
       } else {
          gamma_col2.get() = std::max(0.0, row2_bound_duals);
-         phi_col2.get() = std::min(0.0, row2_bound_duals);
+         phi_col2.get() = -std::min(0.0, row2_bound_duals);
 
          assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - gamma_col2 + phi_col2, postsolve_tol));
       }
