@@ -192,7 +192,7 @@ private:
    /// has a column been modified
    std::unique_ptr<DistributedVector<int>> column_marked_modified{};
 
-   /// vectors for storing ints and doubles containting information needed by postsolve
+   /// vectors for storing ints and doubles containing information needed by postsolve
    std::vector<ReductionType> reductions;
    std::vector<ROW_INDEX> row_indices;
    std::vector<size_t> start_idx_row_indices;
@@ -296,6 +296,7 @@ private:
    int findNextRowInStored(int pos_reduction, unsigned int& start, const ROW_INDEX& row) const;
 
    void addIneqRowDual(double& z, double& lambda, double& pi, double value) const;
+   void set_inequality_row_dual(double& z, double& lambda, double& pi, double value) const;
 
    /** Using the padding vectors, match reduced variables to presolved variables. Reduced variables live in the reduced problem space, after
     * shrinking the presolved problem. Presolved variables are the variable vectors after presolve and may contain, additionally to (potentially

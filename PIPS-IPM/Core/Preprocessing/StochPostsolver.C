@@ -1916,12 +1916,17 @@ bool StochPostsolver::postsolveFreeColumnSingletonEquality(DistributedVariables&
       getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) = dual_value_row;
       assert(PIPSisZero(obj_coeff - getSimpleVecFromRowStochVec(*original_vars.equality_duals, row) * col_coeff));
    } else {
+      auto [t, u, s] = get_inequality_slacks(original_vars, row);
       /* cupp == clow so slacks must be zero close to zero */
-      getSimpleVecFromRowStochVec(*original_vars.slacks, row) = 0.0;
-      getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap, row) = 0.0;
-      getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap, row) = 0.0;
+      t.get() = 0.0;
+      u.get() = 0.0;
+      s.get() = 0.0;
 
       /* set dual */
+      auto [lambda, pi, z] = get_inequality_duals(original_vars, row);
+
+      set_inequality_row_dual(z.get(), lambda.get(), pi.get(), dual_value_row);
+
       getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row) = dual_value_row;
       if (PIPSisLT(0.0, dual_value_row))
          getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row) = dual_value_row;
@@ -3132,6 +3137,14 @@ void StochPostsolver::addIneqRowDual(double& z, double& lambda, double& pi, doub
    }
 
    assert(PIPSisEQ(z, lambda - pi, postsolve_tol));
+}
+
+void StochPostsolver::set_inequality_row_dual(double& z, double& lambda, double& pi, double value) const {
+   z = 0.0;
+   lambda = 0.0;
+   pi = 0.0;
+
+   addIneqRowDual(z, lambda, pi, value);
 }
 
 bool StochPostsolver::sameNonZeroPatternDistributed(const DistributedVector<double>& vec) const {
