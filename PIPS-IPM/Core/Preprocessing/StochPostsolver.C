@@ -2026,8 +2026,9 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
    assert(PIPSisLEFeas(xlow_col2, val_col2));
    assert(PIPSisLEFeas(val_col2, xupp_col2));
 
-   assert(PIPSisZero(getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col2)));
-   assert(PIPSisZero(getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col2)));
+   assert(PIPSisZero(getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col2), postsolve_tol));
+   assert(PIPSisZero(getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col2), postsolve_tol));
+
    /* slacks for bounds */
    /* bound duals to zero */
    if (local_linking_col2) {
@@ -2051,8 +2052,8 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
 
    /* postsolve two equalities */
    if (row1.is_equality()) {
-      double& dual_row1 = getSimpleVecFromRowStochVec(*original_vars.equality_duals, row1);
-      double& dual_row2 = getSimpleVecFromRowStochVec(*original_vars.equality_duals, row2);
+      auto& dual_row1 = get_equality_dual(original_vars, row1);
+      auto& dual_row2 = get_equality_dual(original_vars, row2);
 
       assert(PIPSisZero(dual_row2));
 
@@ -2081,34 +2082,26 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
       const double factor_row1 = obj_col1 / (obj_col1 + change_objective_row1);
 
       /* shift duals from row1 to row2 */
-      double& z_row1 = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row1);
-      double& lambda_row1 = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row1);
-      double& pi_row1 = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row1);
-
-      double& z_row2 = getSimpleVecFromRowStochVec(*original_vars.inequality_duals, row2);
-      double& lambda_row2 = getSimpleVecFromRowStochVec(*original_vars.slack_lower_bound_gap_dual, row2);
-      double& pi_row2 = getSimpleVecFromRowStochVec(*original_vars.slack_upper_bound_gap_dual, row2);
+      auto [lambda_row1, pi_row1, z_row1] = get_inequality_duals(original_vars, row1);
+      auto [lambda_row2, pi_row2, z_row2] = get_inequality_duals(original_vars, row2);
 
       assert(PIPSisZero(z_row2));
       assert(PIPSisZero(pi_row2));
       assert(PIPSisZero(lambda_row2));
 
       /* bound duals */
-      double& gamma_row1 = getSimpleVecFromRowStochVec(*original_vars.primal_lower_bound_gap_dual, row1);
-      double& phi_row1 = getSimpleVecFromRowStochVec(*original_vars.primal_upper_bound_gap_dual, row1);
-
-      double& gamma_row2 = getSimpleVecFromRowStochVec(*original_vars.primal_lower_bound_gap_dual, row2);
-      double& phi_row2 = getSimpleVecFromRowStochVec(*original_vars.primal_upper_bound_gap_dual, row2);
+      auto [gamma_col1, phi_col1] = get_varbound_duals(original_vars, col1);
+      auto [gamma_col2, phi_col2] = get_varbound_duals(original_vars, col2);
 
 #ifndef NDEBUG
-      assert(PIPSisZero(gamma_row2));
-      assert(PIPSisZero(phi_row2));
+      assert(PIPSisZero(gamma_col2));
+      assert(PIPSisZero(phi_col2));
       assert(PIPSisZero(z_row1 - lambda_row1 + pi_row1, postsolve_tol));
       assert(PIPSisZero(z_row2 - lambda_row2 + pi_row2, postsolve_tol));
 
-      assert(PIPSisZero((obj_col1 + scalar * obj_col2) - coeff_col1 * z_row1 - gamma_row1 + phi_row1, postsolve_tol));
-      const double gamma_row1_old = gamma_row1;
-      const double phi_row1_old = phi_row1;
+      assert(PIPSisZero((obj_col1 + scalar * obj_col2) - coeff_col1 * z_row1 - gamma_col1 + phi_col1, postsolve_tol));
+      const double gamma_col1_old = gamma_col1;
+      const double phi_col1_old = phi_col1;
 #endif
 
       /* z = lambda - pi */
@@ -2128,33 +2121,33 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
          (*phi_changes)[col2_idx] = std::min(0.0, row2_bound_duals);
          outdated_linking_vars = true;
 
-         assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - (gamma_row2 + (*gamma_changes)[col2_idx]) +
-               (phi_row2 + (*phi_changes)[col2_idx]),
+         assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - (gamma_col2 + (*gamma_changes)[col2_idx]) +
+               (phi_col2 + (*phi_changes)[col2_idx]),
             postsolve_tol));
       } else {
-         gamma_row2 = std::max(0.0, row2_bound_duals);
-         phi_row2 = std::min(0.0, row2_bound_duals);
+         gamma_col2.get() = std::max(0.0, row2_bound_duals);
+         phi_col2.get() = std::min(0.0, row2_bound_duals);
 
-         assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - gamma_row2 + phi_row2, postsolve_tol));
+         assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - gamma_col2 + phi_col2, postsolve_tol));
       }
 
       if (local_linking_col1) {
          const int col1_idx = col1.index();
-         (*gamma_changes)[col1_idx] = (factor_row1 - 1) * gamma_row1;
-         (*phi_changes)[col1_idx] = (factor_row1 - 1) * phi_row1;
+         (*gamma_changes)[col1_idx] = (factor_row1 - 1) * gamma_col1;
+         (*phi_changes)[col1_idx] = (factor_row1 - 1) * phi_col1;
          outdated_linking_vars = true;
 
-         assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - (gamma_row1 + (*gamma_changes)[col1_idx]) +
-               (phi_row1 + (*phi_changes)[col1_idx]),
+         assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - (gamma_col1 + (*gamma_changes)[col1_idx]) +
+               (phi_col1 + (*phi_changes)[col1_idx]),
             postsolve_tol));
       } else {
-         gamma_row1 *= factor_row1;
-         phi_row1 *= factor_row1;
+         gamma_col1 *= factor_row1;
+         phi_col1 *= factor_row1;
 
-         assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - gamma_row1 + phi_row1, postsolve_tol));
+         assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - gamma_col1 + phi_col1, postsolve_tol));
       }
 
-      assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - gamma_row1_old * factor_row1 + phi_row1_old * factor_row1,
+      assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - gamma_col1_old * factor_row1 + phi_col1_old * factor_row1,
          postsolve_tol));
       assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - row2_bound_duals, postsolve_tol));
 
