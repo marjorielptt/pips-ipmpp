@@ -262,14 +262,6 @@ public:
    void removeRedundantRow(const ROW_INDEX& row);
    void removeRedundantSide(const ROW_INDEX& row, bool is_rhs);
 
-   void startSingletonColumnPresolve();
-   void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, bool& is_infeasible);
-   void removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& row, const COL_INDEX& col);
-   void removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_INDEX& row, const COL_INDEX& col);
-
-   void removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
-   void removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
-
    void tightenRowBoundsParallelRow(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor);
 
    void transfrom_ineqalities_to_equalities();
@@ -349,6 +341,9 @@ public:
     */
    void change_objective_offset(double change_value, bool buffer_change);
 
+   /* Multi-aggregate column col in the objective with row. */
+   void multi_aggregate_in_objective(const ROW_INDEX& row, const COL_INDEX& col, double obj_coef, double col_coef, BoundChangeType dir);
+
    /** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
     * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
     * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
@@ -377,8 +372,6 @@ private:
    void setRowLowerBound(const ROW_INDEX& row, double lhs) {
       row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS);
    }
-
-   void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
 
    void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
 

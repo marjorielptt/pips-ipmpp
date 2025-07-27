@@ -85,12 +85,8 @@ public:
    void putLinkingRowEqSyncEvent();
    void putBoundTighteningLinkingRowSyncEvent();
 
-   void
-      notifyFreeColumnSingletonEquality(const ROW_INDEX& row, const COL_INDEX& col, double rhs, double obj_coeff, double col_coeff, double xlow, double xupp,
-         const DistributedMatrix& matrix_row);
-   void notifyFixedSingletonFromInequalityColumn(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, double xlow_old, double xupp_old);
-   void notifyFreeColumnSingletonInequalityRow(const ROW_INDEX& row, const COL_INDEX& col, double rhs, double coeff, double xlow, double xupp,
-      const DistributedMatrix& matrix_row);
+   void notify_singleton_column(const ROW_INDEX& row, const COL_INDEX& col, double lhs, double rhs, double obj_coef, double col_coef, double lb,
+         double ub, const DistributedMatrix& matrix_row, bool aggr_with_rhs);
 
    void beginBoundTightening();
    void notifyRowPropagatedBound(const ROW_INDEX& row, const COL_INDEX& col, double old_bound, double new_bound, bool is_upper_bound,
@@ -158,11 +154,11 @@ private:
       SINGLETON_EQUALITY_ROW = 7,
       SINGLETON_INEQUALITY_ROW = 8,
       FIXED_EMPTY_COLUMN = 9,
-      FREE_COLUMN_SINGLETON_EQUALITY = 10,
+      SINGLETON_COLUMN = 10,
       NEARLY_PARALLEL_ROW_SUBSTITUTION = 11,
       DELETED = 12,
-      FIXED_COLUMN_SINGLETON_FROM_INEQUALITY = 13,
-      FREE_COLUMN_SINGLETON_INEQUALITY_ROW = 14,
+      FREE_1 = 13,
+      FREE_2 = 14,
       PARALLEL_ROWS_BOUNDS_TIGHTENED = 15,
       NEARLY_PARALLEL_ROW_BOUNDS_TIGHTENED = 16,
       LINKING_INEQ_ROW_SYNC_EVENT = 17,
@@ -270,14 +266,12 @@ private:
    bool postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFixedColumn(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFixedEmptyColumn(DistributedVariables& original_vars, int reduction_idx);
-   bool postsolveFixedColumnSingletonFromInequality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveSingletonEqualityRow(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveNearlyParallelRowSubstitution(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveNearlyParallelRowBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveParallelRowsBoundsTightened(DistributedVariables& original_vars, int reduction_idx) const;
-   bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
-   bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_singleton_column(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_empty_row(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_forcing_row(DistributedVariables& original_vars, int reduction_idx);
