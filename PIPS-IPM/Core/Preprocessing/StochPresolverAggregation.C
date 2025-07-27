@@ -1,4 +1,4 @@
-#define PIPS_DEBUG
+// #define PIPS_DEBUG
 
 #include "StochPresolverAggregation.h"
 #include "StochPresolverDef.h"
