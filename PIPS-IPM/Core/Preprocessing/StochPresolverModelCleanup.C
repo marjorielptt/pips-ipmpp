@@ -478,7 +478,7 @@ ForcingBound StochPresolverModelCleanup::is_row_forcing(const ROW_INDEX& row) co
     *   min{a'x} = rhs
     * TODO: make tolerance a macro? The tolerance is not really well motivated. */
    const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row, false);
-   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+   const auto [lhs, rhs] = presolve_data.get_bounds(row, false);
 
    const bool has_min_activity = actmin_unbounded == 0;
    const bool has_max_activitiy = actmax_unbounded == 0;
@@ -517,7 +517,7 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
 
    /* Iterate the row and fix all columns in forcing direction. Then, remove the (now redundant) row. Notify the postsolver of the forcing row
     * removal. We need to first notify the postsolver of the forcing row as this needs to be postsolved after reintroducing the fixed columns. */
-   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+   const auto [lhs, rhs] = presolve_data.get_bounds(row, false);
    presolve_data.postsolver->notify_forcing_row(
          row, forcing_bound == ForcingBound::LOWER, presolve_data.getSystemMatrix(row.system_type()));
 

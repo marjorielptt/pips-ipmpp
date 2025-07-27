@@ -2454,7 +2454,7 @@ double PresolveData::get_column_objective(const COL_INDEX& col) const {
  * @note adds the current bound_chgs buffers to the returned bounds.
  * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
  */
-std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row) const {
+std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row, bool with_buffered_changes) const {
    assert(!row.is_empty());
 
    double lhs, rhs;
@@ -2462,7 +2462,7 @@ std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row) const {
    if (row.is_equality()) {
       rhs = presol_get_eq_rhs(row);
 
-      if (row.is_linking_row() && outdated_lhsrhs) {
+      if (with_buffered_changes && row.is_linking_row() && outdated_lhsrhs) {
          rhs += (*bound_chgs_A)[row.index()];
       }
 
@@ -2473,7 +2473,7 @@ std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row) const {
       rhs = presol_get_ineq_rhs(row);
       lhs = presol_get_ineq_lhs(row);
 
-      if (row.is_linking_row() && outdated_lhsrhs) {
+      if (with_buffered_changes && row.is_linking_row() && outdated_lhsrhs) {
          rhs += (*bound_chgs_C)[row.index()];
          lhs += (*bound_chgs_C)[row.index()];
       }

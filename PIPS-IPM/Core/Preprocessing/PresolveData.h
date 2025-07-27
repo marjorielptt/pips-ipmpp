@@ -149,7 +149,7 @@ public:
     * @note adds the current bound_chgs buffers to the returned bounds.
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
     */
-   [[nodiscard]] std::pair<double,double> get_bounds(const ROW_INDEX& row) const;
+   [[nodiscard]] std::pair<double,double> get_bounds(const ROW_INDEX& row, bool with_buffered_changes = true) const;
    /** Returns {lb, ub} for given column. */
    [[nodiscard]] std::pair<double,double> get_bounds(const COL_INDEX& col) const;
 
