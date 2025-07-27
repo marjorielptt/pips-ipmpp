@@ -2422,8 +2422,10 @@ void PresolveData::mark_objective_vector_outdated() {
    outdated_obj_vector = true;
 }
 
-/** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded columns in the respective direction. */
-std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_INDEX& row) const {
+/** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded
+ * columns in the respective direction. If with_buffered_changes = false, then the current linking row activites do not contain the locally buffered
+ * changes. */
+std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_INDEX& row, bool with_buffered_changes) const {
    assert(!row.is_empty());
    assert(!nodeIsDummy(row.node()));
 
@@ -2433,7 +2435,7 @@ std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_IN
    auto max_act = presol_get_row_maxact(row);
    auto min_act = presol_get_row_minact(row);
 
-   if (row.is_linking_row()) {
+   if (with_buffered_changes && row.is_linking_row()) {
       max_ubndd += presol_get_linkrow_maxact_unbounded_changes(row);
       min_ubndd += presol_get_linkrow_minact_unbounded_changes(row);
       max_act += presol_get_linkrow_maxact_changes(row);

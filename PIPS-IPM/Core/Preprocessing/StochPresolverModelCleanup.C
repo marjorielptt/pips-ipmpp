@@ -6,6 +6,7 @@
  *  - fix all columns in forcing rows
  *  - remove tiny coefficients
  */
+// #define PIPS_DEBUG
 
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"
@@ -476,11 +477,14 @@ ForcingBound StochPresolverModelCleanup::is_row_forcing(const ROW_INDEX& row) co
     * or
     *   min{a'x} = rhs
     * TODO: make tolerance a macro? The tolerance is not really well motivated. */
-   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
+   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row, false);
    const auto [lhs, rhs] = presolve_data.get_bounds(row);
 
    const bool has_min_activity = actmin_unbounded == 0;
    const bool has_max_activitiy = actmax_unbounded == 0;
+
+   PIPSdebugMessage("Checking whether %s is forcing. activity [%g, %g]; counters %d/%d", to_string(row).c_str(), actmin_part, actmax_part,
+         actmin_unbounded, actmax_unbounded);
 
    /* Check whether the lower bound is forcing. */
    if (lhs != INF_NEG && has_max_activitiy && PIPSisEQ(lhs, actmax_part, feastol * 0.01))
@@ -504,7 +508,7 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
    assert(forcing_bound != ForcingBound::NONE);
 
 #ifdef PIPS_DEBUG
-   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
+   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row, false);
 
    PIPSdebugMessage("Removing forcing row %s; min/max activity %g/%g; min/max unbounded %d/%d", to_string(row).c_str(), actmin_part, actmax_part,
          actmin_unbounded, actmax_unbounded);
