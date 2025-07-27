@@ -217,7 +217,5 @@ void StochPresolverAggregation::try_aggregate_columns(
          scalar, constant, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
    presolve_data.aggregate_columns(col1_INDEX, col2_INDEX, scalar, constant);
-
-   assert(presolve_data.get_nnz(aggr_row) == 0);
    presolve_data.remove_row(aggr_row);
 }

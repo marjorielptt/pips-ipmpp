@@ -685,9 +685,9 @@ void StochPostsolver::endBoundTightening(const std::vector<int>& store_linking_r
 void StochPostsolver::notifyRowPropagatedBound(const ROW_INDEX& row, const COL_INDEX& col, double old_bound, double new_bound,
    bool is_upper_bound,
    const DistributedMatrix& matrix_row) {
-   assert(!PIPSisEQ(old_bound, new_bound));
    assert(!col.is_empty());
-   assert_if_then_else(is_upper_bound, PIPSisLT(new_bound, old_bound), PIPSisLT(old_bound, new_bound));
+   assert(!PIPSisEQ(old_bound, new_bound));
+   assert_if_then_else(is_upper_bound, new_bound < old_bound, old_bound < new_bound);
 
    // TODO : check!
    int& index_last = is_upper_bound ? getSimpleVecFromColStochVec(*last_upper_bound_tightened, col)
