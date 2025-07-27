@@ -222,8 +222,11 @@ DistributedProblem* PresolveData::finalize() {
    return presProb;
 }
 
-int PresolveData::get_nnz(const ROW_INDEX& row) const {
-   return presol_get_row_nnz(row) + presol_get_row_nnz_changes(row);
+int PresolveData::get_nnz(const ROW_INDEX& row, bool with_buffered_changes) const {
+   if (with_buffered_changes)
+      return presol_get_row_nnz(row) + presol_get_row_nnz_changes(row);
+   else
+     return presol_get_row_nnz(row);
 }
 
 int PresolveData::get_nnz(const COL_INDEX& col) const {

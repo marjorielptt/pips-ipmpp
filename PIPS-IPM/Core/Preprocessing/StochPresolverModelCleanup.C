@@ -388,7 +388,7 @@ void StochPresolverModelCleanup::remove_forcing_rows_root(SystemType system_type
       const ROW_INDEX row(system_type, -1, row_index, linking_rows);
 
       /* Skip deleted and singleton rows */
-      if (presolve_data.get_nnz(row) <= 1)
+      if (presolve_data.get_nnz(row, false) <= 1)
          continue;
 
       const auto forcing_bound = is_row_forcing(row);
