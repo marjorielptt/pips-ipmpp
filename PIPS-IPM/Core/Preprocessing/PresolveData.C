@@ -1395,6 +1395,11 @@ void PresolveData::multi_aggregate_in_objective(const ROW_INDEX& row, const COL_
    assert_if_then (col.is_empty(), row.is_linking_row());
    assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
    assert(row.is_node_valid(nChildren));
+   assert(!PIPSisZero(col_coef));
+
+   /* Nothing to do here. */
+   if (PIPSisZero(obj_coef))
+      return;
 
    if (track_col && tracked_col == col)
    {

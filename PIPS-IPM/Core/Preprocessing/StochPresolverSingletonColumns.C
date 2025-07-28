@@ -199,11 +199,17 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
       const double obj_coef = presolve_data.get_column_objective(col);
       const double singleton_coef = presolve_data.getRowCoeff(row, col);
 
-      const BoundChangeType dir = (obj_coef * singleton_coef > 0.0) ? BoundChangeType::LOWER : BoundChangeType::UPPER;
+      BoundChangeType dir;
+      if (PIPSisZero(obj_coef))
+         dir = (rhs == INF_POS) ? BoundChangeType::LOWER : BoundChangeType::UPPER;
+      else
+         dir = (obj_coef * singleton_coef > 0.0) ? BoundChangeType::LOWER : BoundChangeType::UPPER;
+
       const auto [lb, ub] = presolve_data.get_bounds(col);
 
       /* Check for unboundedness. */
-      if ((dir == BoundChangeType::LOWER && lhs == INF_NEG && lb == INF_NEG) || (dir == BoundChangeType::UPPER && rhs == INF_POS && ub == INF_POS)) {
+      if (!PIPSisZero(obj_coef) && ((dir == BoundChangeType::LOWER && lhs == INF_NEG && lb == INF_NEG) ||
+                                         (dir == BoundChangeType::UPPER && rhs == INF_POS && ub == INF_POS))) {
          infeasible_message("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
          unbounded = true;
          return false;
@@ -213,7 +219,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
       if (row.is_linking_row() && !col.is_linking_col()) {
          local_singletons = true;
 
-         PIPSdebugMessage("Storing %s, %s for later\n", to_string(col).c_str(), to_string(row).c_str());
+         PIPSdebugMessage("Storing %s, %s for later", to_string(col).c_str(), to_string(row).c_str());
 
          const int index_row = row.is_equality() ? row.index() : n_linking_rows_eq + row.index();
          local_linking_column_for_row_in_proc.at(index_row) = my_rank;
@@ -399,7 +405,8 @@ void StochPresolverSingletonColumns::remove_column_singleton(
       std::tie(lb, ub) = presolve_data.get_bounds(col);
 
    if (!col.is_empty())
-      PIPSdebugMessage("Aggregating implied free %s with %s\n", to_string(col).c_str(), to_string(row).c_str());
+      PIPSdebugMessage("Aggregating implied free %s \\in [%g, %g], cost %g, with %s to %s", to_string(col).c_str(), lb, ub, obj_coef,
+            to_string(row).c_str(), dir == BoundChangeType::LOWER ? "lhs" : "rhs");
 
    presolve_data.postsolver->notify_singleton_column(
          row, col, lhs, rhs, obj_coef, col_coef, lb, ub, presolve_data.getSystemMatrix(row.system_type()), dir == BoundChangeType::UPPER);
