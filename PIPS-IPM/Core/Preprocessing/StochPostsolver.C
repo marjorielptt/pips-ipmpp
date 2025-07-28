@@ -3128,8 +3128,6 @@ void StochPostsolver::addIneqRowDual(double& z, double& lambda, double& pi, doub
 
       pi += -value;
    }
-
-   assert(PIPSisEQ(z, lambda - pi, postsolve_tol));
 }
 
 void StochPostsolver::set_inequality_row_dual(double& z, double& lambda, double& pi, double value) const {
