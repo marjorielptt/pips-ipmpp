@@ -1802,6 +1802,7 @@ bool StochPostsolver::postsolve_singleton_column(DistributedVariables& original_
    assert_if_then_else(aggr_with_rhs, rhs != INF_POS, lhs != INF_NEG);
 
    const ROW_INDEX stored_row(row.system_type(), row.node(), stored_row_idx, row.is_linking_row());
+   const double aggr_rhs = aggr_with_rhs ? rhs : lhs;
 
    assert(!PIPSisZero(col_coef));
 
@@ -1827,7 +1828,7 @@ bool StochPostsolver::postsolve_singleton_column(DistributedVariables& original_
    } else {
       auto [t, u, s] = get_inequality_slacks(original_vars, row);
 
-      s.get() = aggr_with_rhs ? rhs : lhs;
+      s.get() = aggr_rhs;
       t.get() = (lhs == INF_NEG) ? 0.0 : s - lhs;
       u.get() = (rhs == INF_POS) ? 0.0 : rhs - s;
 
@@ -1850,7 +1851,7 @@ bool StochPostsolver::postsolve_singleton_column(DistributedVariables& original_
       markColumnAdded(col);
 
       /* recover primal value */
-      x_val = (rhs - value_row) / col_coef;
+      x_val = (aggr_rhs - value_row) / col_coef;
 
       /* compute slacks and set duals for bounds to zero */
       auto [v, w] = get_primal_slacks(original_vars, col);
