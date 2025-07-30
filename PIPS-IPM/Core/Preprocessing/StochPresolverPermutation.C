@@ -372,6 +372,8 @@ void StochPresolverPermutation::collect_permutable_linking_columns(std::vector<i
       if (block_per_column[j_col] > 1)
          linking_to_local[j_col] = -1;
    }
+
+   PIPS_MPIminArrayInPlace(linking_to_local);
 }
 
 /** For each linking column, if linking_to_local >= 0, move the column to a local column in that node. */
@@ -459,18 +461,21 @@ PresolveStatus StochPresolverPermutation::applyPresolving() {
    assert(presolve_data.presolve_dataInSync());
    assert(presolve_data.reductionsEmpty());
 
-   /* Do the row permutation. */
-   const auto n_rows_moved = permute_rows();
-   if (my_rank == 0)
-      PIPSdebugMessage("Moved %d rows in total.", n_rows_moved);
-
-   /* Do the column permutation. */
+   /* Do the column permutation. We do column permutation first as we then don't have to care for the row permutation presolver permuting rows to B/D0
+    * which could break potential column permutations. */
    const auto n_cols_moved = permute_columns();
    if (my_rank == 0)
       PIPSdebugMessage("Moved %d columns in total.", n_cols_moved);
 
+   /* Do the row permutation. */
+   const auto n_rows_moved = permute_rows();
+   if (my_rank == 0)
+   PIPSdebugMessage("Moved %d rows in total.", n_rows_moved);
+
    presolve_data.allreduceAndApplyNnzChanges();
+
    assert(presolve_data.reductionsEmpty());
+   assert(presolve_data.presolve_dataInSync());
 
    return (n_rows_moved + n_cols_moved > 0) ? PresolveStatus::SUCCESS : PresolveStatus::DIDNOTFIND;
 }
