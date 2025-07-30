@@ -2185,7 +2185,7 @@ void PresolveData::adjust_row_activiy_from_coef_change(const ROW_INDEX& row, con
          actmin_unbounded_change -= 1;
       }
    }
-   else if (old_coef > 0.0) {
+   else if (old_coef < 0.0) {
       if (lb != INF_NEG)
          actmax_change -= old_coef * lb;
       else {
@@ -2213,7 +2213,7 @@ void PresolveData::adjust_row_activiy_from_coef_change(const ROW_INDEX& row, con
          actmin_unbounded_change += 1;
       }
    }
-   else if (new_coef > 0.0) {
+   else if (new_coef < 0.0) {
       if (lb != INF_NEG)
          actmax_change += new_coef * lb;
       else {

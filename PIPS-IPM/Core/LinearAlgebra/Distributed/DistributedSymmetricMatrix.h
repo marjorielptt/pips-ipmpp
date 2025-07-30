@@ -117,12 +117,14 @@ private:
    void write_to_streamDenseChild(std::stringstream&, int) const override {};
 
 public:
-
    StochSymDummyMatrix() : DistributedSymmetricMatrix(0, 0, 0, MPI_COMM_NULL) {};
 
    ~StochSymDummyMatrix() override = default;
 
    [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone() const override { return std::make_unique<StochSymDummyMatrix>(); };
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool switch_to_dynamic_storage) const override {
+      return std::make_unique<StochSymDummyMatrix>();
+   };
 
    [[nodiscard]] int is_a(int type) const override;
 

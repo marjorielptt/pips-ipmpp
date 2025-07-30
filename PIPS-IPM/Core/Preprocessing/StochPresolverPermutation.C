@@ -358,9 +358,13 @@ void StochPresolverPermutation::collect_permutable_linking_columns(std::vector<i
    std::fill(linking_to_local.begin(), linking_to_local.end(), -1);
    std::vector<int> block_per_column(linking_to_local.size(), 0);
 
-   for (int node = -1; node < nChildren; ++node) {
+   for (int node = 0; node < nChildren; ++node) {
       count_nonempty_columns(node, block_per_column, linking_to_local);
    }
+   PIPS_MPIsumArrayInPlace(block_per_column);
+
+   /* Do node == -1 last, to not count it twice. */
+   count_nonempty_columns(-1, block_per_column, linking_to_local);
 
    /* Each column that appears in more than one node cannot be moved. Columns that only appear in the root node also cannot be moved but in that case,
     * linking_to_local is set to -1 already. */
