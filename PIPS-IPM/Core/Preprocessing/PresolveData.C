@@ -2762,7 +2762,7 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
       }
    }
    /* After adjusting activities and non-zero counters, delete colum in the matrix and its transposed. */
-   getSparseGenMatrix(block)->removeCol(col.index());
+   getSparseGenMatrix(block)->clear_column(col.index());
 }
 
 /** removes a column from the problem
@@ -2780,6 +2780,71 @@ void PresolveData::remove_column(const COL_INDEX& col) {
 
    bool is_infeasible;
    fix_column(col, 0.0, is_infeasible, true);
+}
+
+/** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
+ * cannot be fully empty and at least one of nnz_b/nn_d must be > 0; else it should actually be moved to B/Dl0. */
+COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
+      const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost) {
+   assert(nnz_b + nnz_d > 0);
+   assert_if_then(nnz_b != 0, val_b != nullptr && idx_b != nullptr);
+   assert_if_then(nnz_d != 0, val_d != nullptr && idx_d != nullptr);
+
+   assert_if_then(nnz_bl != 0, val_bl != nullptr && idx_bl != nullptr);
+   assert_if_then(nnz_dl != 0, val_dl != nullptr && idx_dl != nullptr);
+
+   /* Append b part to B_MAT in the EQUALITY_SYSTEM. */
+   BLOCK_INDEX b_mat(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+   const int new_col_index = append_col_to_block(b_mat, val_b, idx_b, nnz_b);
+
+   /* Append bl part to BL_MAT in the EQUALITY_SYSTEM. */
+   BLOCK_INDEX bl_mat(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, node);
+   append_col_to_block(bl_mat, val_bl, idx_bl, nnz_bl);
+
+   /* Append d part to B_MAT in the INEQUALITY_SYSTEM. */
+   BLOCK_INDEX d_mat(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, node);
+   append_col_to_block(d_mat, val_d, idx_d, nnz_d);
+
+   /* Append dl part to BL_MAT in the INEQUALITY_SYSTEM. */
+   BLOCK_INDEX dl_mat(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, node);
+   append_col_to_block(dl_mat, val_dl, idx_dl, nnz_dl);
+
+   /* Now, extend the vector data. Affected arrays are the nonzeros and bound implied by arrays. */
+
+   nnzs_col->append_to_back(node, false, 1, nnz_b + nnz_d + nnz_bl + nnz_dl);
+
+   upper_bound_implied_by_system->append_to_back(node, false, 1, -10);
+   lower_bound_implied_by_row->append_to_back(node, false, 1, -10);
+   lower_bound_implied_by_node->append_to_back(node, false, 1, -10);
+
+   lower_bound_implied_by_system->append_to_back(node, false, 1, -10);
+   upper_bound_implied_by_row->append_to_back(node, false, 1, -10);
+   upper_bound_implied_by_node->append_to_back(node, false, 1, -10);
+
+   return COL_INDEX(node, new_col_index);
+}
+
+/** Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an empty column. Returns index of
+ * appended column in block. */
+int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
+   assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
+   assert(block.node() != -1 && block.block_type() != BlockType::A_MAT);
+
+   const bool at_root = false;
+   SparseMatrix* mat = getSparseGenMatrix(block);
+   assert(mat != nullptr);
+
+   /* Change non-zero counters and mark the rows modified. */
+   for (int inz = 0; inz < nnz; ++inz) {
+      const int i_row = idx[inz];
+      const auto row_modified = block.row_from_block(i_row);
+
+      if (postsolver)
+         postsolver->notifyRowModified(row_modified);
+      increaseNnzCounterRowBy(row_modified, 1, at_root);
+   }
+
+   return mat->append_column(val, idx, nnz);
 }
 
 /** Update the bound of a column.
@@ -2851,19 +2916,19 @@ void PresolveData::remove_row(const ROW_INDEX& row) {
 
    if (row.is_linking_row()) {
       /* Bl0 */
-      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1));
+      clear_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1));
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child)
-         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child));
+         clear_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child));
    }
    else {
       /* Bmat */
-      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()));
+      clear_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()));
 
       /* Amat */
       if (row.node() != -1)
-         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()));
+         clear_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()));
    }
 
    /* The row has been removed from the system. Update the rows lhs/rhs, activities, and nonzeros. */
@@ -2900,8 +2965,8 @@ void PresolveData::remove_row(const ROW_INDEX& row) {
    presol_get_row_nnz(row) = 0;
 }
 
-/** Block method for remove_row(). */
-void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
+/** Block method for clear_row(). */
+void PresolveData::clear_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
 
    if (nodeIsDummy(block.node()))
       return;
@@ -2919,7 +2984,7 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
    }
 
    /* Acutally remove the row form the matrix and its transposed. */
-   getSparseGenMatrix(block)->removeRow(row.index());
+   getSparseGenMatrix(block)->clear_row(row.index());
 }
 
 double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const {

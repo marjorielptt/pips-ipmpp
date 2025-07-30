@@ -106,8 +106,14 @@ public:
    /** Append other to this as rows. */
    void append_rows(const SparseStorageDynamic& other);
 
-   /** Appends n_col columns. */
-   void append_empty_columns(int n_col);
+   /** Append a new column to the matrix. Returns the index of the appended column. */
+   int append_column(const double* val, const int* idx, int nnz);
+
+   /** Appends n_cols columns. */
+   void append_empty_columns(int n_cols);
+
+   /** Removes n_cols columns from the back of the storage. If the transposed is not initialized, does not actively clear non-zeros in columns. */
+   void remove_columns_from_back(int n_cols);
 
    /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
    void append_diagonal_matrix_columns(const std::vector<double>& diagonal);
@@ -213,6 +219,9 @@ private:
 
    /** Appends n empty rows to the back of the matrix. */
    void extend_rows(int n_rows);
+
+   /** Appends n empty columns to the back of the matrix. */
+   void extend_columns(int n_cols);
 
    /** Make sure that at least n elements can be added to row.
     *

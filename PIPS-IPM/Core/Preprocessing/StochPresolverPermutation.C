@@ -1,7 +1,7 @@
+// #define PIPS_DEBUG
+
 #include "StochPresolverBase.h"
 #include "StochPresolverPermutation.h"
-
-// #define PIPS_DEBUG
 
 StochPresolverPermutation::StochPresolverPermutation(PresolveData& presolve_data, const DistributedProblem& origProb)
     : StochPresolverBase(presolve_data, origProb) {
@@ -157,7 +157,6 @@ void StochPresolverPermutation::append_local_amat_row_to_arrays(const ROW_INDEX&
 /** Given on each MPI process the local_rows array, consisting of rows local to this MPI process and only non-zero in A_i, allreduce these rows and
  * append them to the B/D_0 block. Returns number of moved rows. */
 size_t StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, const std::vector<ROW_INDEX>& local_rows, int nnz_local_rows) {
-
    /* Don't do anything if there are no local_rows to move. */
    if (PIPS_MPIgetSum(local_rows.size()) == 0)
       return 0;
@@ -189,7 +188,7 @@ size_t StochPresolverPermutation::allreduce_and_append_to_b0(SystemType system, 
    auto row_nnz_gathered = PIPS_MPIallgather(row_nnz, my_nnz_beg, my_nnz_end);
 
    if (my_rank == 0) {
-      PIPSdebugMessage("Gathered %zu new %s A0 rows.\n", row_nnz_gathered.size(), to_string(system).c_str());
+      PIPSdebugMessage("Gathered %zu new %s A0 rows.", row_nnz_gathered.size(), to_string(system).c_str());
    }
 
    /* Append the rows to A_0/D_0. */
@@ -232,7 +231,7 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
    const auto linking_to_local_gathered = PIPS_MPIallgather(linking_to_local, my_linking_beg, my_linking_end);
 
    if (my_rank == 0) {
-      PIPSdebugMessage("Moving %zu linking rows to local rows\n", n_moved);
+      PIPSdebugMessage("Moving %zu linking rows to local rows.", n_moved);
    }
 
    /* We will need BL0 when moving rows to local rows. */
@@ -270,12 +269,21 @@ size_t StochPresolverPermutation::allreduce_and_append_to_local_rows(
    return n_moved;
 }
 
-PresolveStatus StochPresolverPermutation::applyPresolving() {
-   bool applied = false;
-   int n_moved = 0;
-
-   assert(presolve_data.presolve_dataInSync());
-   assert(presolve_data.reductionsEmpty());
+/** Applies the row permutation and returns number of moved rows.
+ *
+ * We
+ *  - move linking rows that only appear in B/Dl0 to B/D0.
+ *  - move linking rows that appear in only one B/Dli to a local row [A/C_i | B/D_i].
+ *  - move local rows that appear only in A/C_i to B/D0.
+ *
+ * We should not touch columns that can become local/enable the column permutation presolver:
+ * TODO: for the last point, move only rows that contain columns appearing in more than one block. Rows [A/C_i B/D_i] where
+ * any column in A/C_i only appears in A_i/C_i/Bl_0/Dl_0 should be moved to B/D_i completely instead.
+ * TODO: rows in B/D0 which columns only appear in B/D0, Bl_0/Dl_0 and A/C_i for exactly one i should be moved to A/C_i. The column permutation
+ * presolve will move them to B/D_i and Bl/Dl_i then. The rows and their columns become fully local.
+ */
+int StochPresolverPermutation::permute_rows() {
+   int n_rows_moved = 0;
 
    /* Detect rows in [A/C_i B/D_i] which this process wants to move to B/D_0. */
    std::vector<ROW_INDEX> local_rows_to_b0;
@@ -304,33 +312,160 @@ PresolveStatus StochPresolverPermutation::applyPresolving() {
     * to be allgathered to all processes. */
    move_linking_rows_to_b0(SystemType::EQUALITY_SYSTEM, linking_to_b0);
    move_linking_rows_to_b0(SystemType::INEQUALITY_SYSTEM, linking_to_d0);
-   if (my_rank == 0)
-      n_moved += linking_to_b0.size() + linking_to_d0.size();
 
-   if (linking_to_b0.size() > 0 || linking_to_d0.size() > 0) {
-      applied = true;
-   }
+   n_rows_moved += linking_to_b0.size() + linking_to_d0.size();
 
    /* Communicate and move local rows into B/D_0. */
-   const size_t moved_local_to_b0 = allreduce_and_append_to_b0(SystemType::EQUALITY_SYSTEM, local_rows_to_b0, nnz_local_rows_to_b0);
-   const size_t moved_local_to_d0 = allreduce_and_append_to_b0(SystemType::INEQUALITY_SYSTEM, local_rows_to_d0, nnz_local_rows_to_d0);
-
-   if (moved_local_to_b0 > 0 || moved_local_to_d0 > 0) {
-
-      applied = true;
-   }
+   n_rows_moved += allreduce_and_append_to_b0(SystemType::EQUALITY_SYSTEM, local_rows_to_b0, nnz_local_rows_to_b0);
+   n_rows_moved += allreduce_and_append_to_b0(SystemType::INEQUALITY_SYSTEM, local_rows_to_d0, nnz_local_rows_to_d0);
 
    /* Finally, communicate linking rows that will become local rows. */
-   const bool moved_linking_to_local_eq =
-         allreduce_and_append_to_local_rows(SystemType::EQUALITY_SYSTEM, linking_to_local_eq, linking_to_local_node_eq);
-   const bool moved_linking_to_local_ineq =
-         allreduce_and_append_to_local_rows(SystemType::INEQUALITY_SYSTEM, linking_to_local_ineq, linking_to_local_node_ineq);
+   n_rows_moved += allreduce_and_append_to_local_rows(SystemType::EQUALITY_SYSTEM, linking_to_local_eq, linking_to_local_node_eq);
+   n_rows_moved += allreduce_and_append_to_local_rows(SystemType::INEQUALITY_SYSTEM, linking_to_local_ineq, linking_to_local_node_ineq);
 
-   if (moved_linking_to_local_eq || moved_linking_to_local_ineq)
-      applied = true;
+   return n_rows_moved;
+}
+
+/** Iterate all linking columns. If the linking column j appears in B/D0 for node 0 or A/Ci for node i, add one to column_in_node[j] and
+ * set last_node[j] = node. */
+void StochPresolverPermutation::count_nonempty_columns(int node, std::vector<int>& column_in_node, std::vector<int>& last_node) const {
+   assert(column_in_node.size() == last_node.size());
+
+   if (presolve_data.nodeIsDummy(node))
+      return;
+
+   const BlockType linking_block_type = (node == -1) ? BlockType::B_MAT : BlockType::A_MAT;
+
+   BLOCK_INDEX eq_block(SystemType::EQUALITY_SYSTEM, linking_block_type, node);
+   BLOCK_INDEX ineq_block(SystemType::INEQUALITY_SYSTEM, linking_block_type, node);
+
+   const auto& eq_mat_tp = presolve_data.getSparseGenMatrix(eq_block)->getStorageDynamicTransposed();
+   const auto& ineq_mat_tp = presolve_data.getSparseGenMatrix(ineq_block)->getStorageDynamicTransposed();
+
+   for (size_t j_col = 0; j_col < column_in_node.size(); ++j_col) {
+      if (eq_mat_tp.get_nnz(j_col) + ineq_mat_tp.get_nnz(j_col) > 0) {
+         ++column_in_node[j_col];
+         last_node[j_col] = node;
+      }
+   }
+}
+
+/** Columns are movable if they appear in exactly one set of A_i/C_i/Bl_i/Dl_i (and have not become 0-link variables during row permutation).
+ *
+ * On exit, linking_to_local[i] is -1 if the column cannot be moved; i if the column can be moved to a local column in block i.
+ */
+void StochPresolverPermutation::collect_permutable_linking_columns(std::vector<int>& linking_to_local) const {
+   std::fill(linking_to_local.begin(), linking_to_local.end(), -1);
+   std::vector<int> block_per_column(linking_to_local.size(), 0);
+
+   for (int node = -1; node < nChildren; ++node) {
+      count_nonempty_columns(node, block_per_column, linking_to_local);
+   }
+
+   /* Each column that appears in more than one node cannot be moved. Columns that only appear in the root node also cannot be moved but in that case,
+    * linking_to_local is set to -1 already. */
+   for (size_t j_col = 0; j_col < linking_to_local.size(); ++j_col) {
+      if (block_per_column[j_col] > 1)
+         linking_to_local[j_col] = -1;
+   }
+}
+
+/** For each linking column, if linking_to_local >= 0, move the column to a local column in that node. */
+int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<int>& linking_to_local) {
+   int n_cols_moved = 0;
+
+   for (size_t j_col = 0; j_col < linking_to_local.size(); ++j_col) {
+      const COL_INDEX old_col(-1, j_col);
+
+      const int target_node = linking_to_local[j_col];
+
+      if (target_node == -1)
+         continue;
+
+      if (!presolve_data.nodeIsDummy(target_node)) {
+         const auto& a_mat_tp =
+               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, -1))->getStorageDynamicTransposed();
+         const auto& bl_mat_tp =
+               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1))->getStorageDynamicTransposed();
+         const auto& c_mat_tp =
+               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, -1))->getStorageDynamicTransposed();
+         const auto& dl_mat_tp =
+               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1))->getStorageDynamicTransposed();
+
+         const auto row_ptr_a = a_mat_tp.getRowPtr(j_col);
+         const auto nnz_a = row_ptr_a.end - row_ptr_a.start;
+         const auto* val_a = a_mat_tp.get_coef() + row_ptr_a.start;
+         const auto* idx_a = a_mat_tp.get_idx() + row_ptr_a.start;
+
+         const auto row_ptr_bl = bl_mat_tp.getRowPtr(j_col);
+         const auto nnz_bl = row_ptr_bl.end - row_ptr_bl.start;
+         const auto* val_bl = bl_mat_tp.get_coef() + row_ptr_bl.start;
+         const auto* idx_bl = bl_mat_tp.get_idx() + row_ptr_bl.start;
+
+         const auto row_ptr_c = c_mat_tp.getRowPtr(j_col);
+         const auto nnz_c = row_ptr_c.end - row_ptr_c.start;
+         const auto* val_c = c_mat_tp.get_coef() + row_ptr_c.start;
+         const auto* idx_c = c_mat_tp.get_idx() + row_ptr_c.start;
+
+         const auto row_ptr_dl = dl_mat_tp.getRowPtr(j_col);
+         const auto nnz_dl = row_ptr_dl.end - row_ptr_dl.start;
+         const auto* val_dl = dl_mat_tp.get_coef() + row_ptr_dl.start;
+         const auto* idx_dl = dl_mat_tp.get_idx() + row_ptr_dl.start;
+
+         const auto cost = presolve_data.get_column_objective(old_col);
+         const auto [lb, ub] = presolve_data.get_bounds(old_col);
+
+         const auto new_col = presolve_data.append_column(
+               target_node, val_a, idx_a, nnz_a, val_bl, idx_bl, nnz_bl, val_c, idx_c, nnz_c, val_dl, idx_dl, nnz_dl, lb, ub, cost);
+
+         PIPSdebugMessage("Moving %s to local column in node %d", to_string(old_col).c_str(), target_node);
+
+         presolve_data.postsolver->notify_column_moved(old_col, new_col);
+      }
+      else {
+         const COL_INDEX empty_col = COL_INDEX::EMPTY_COL();
+         presolve_data.postsolver->notify_column_moved(old_col, empty_col);
+         presolve_data.remove_column(old_col);
+      }
+
+      ++n_cols_moved;
+   }
+
+   return n_cols_moved;
+}
+
+/** Applies the column permutation and returns number of moved columns.
+ *
+ * We
+ *  - move columns that appear in only one set of A_i/C_i and Bl_0/Dl_0 (so for exactly one i) to B_i/Bl_i/D_i/Dl_i (they become local).
+ */
+int StochPresolverPermutation::permute_columns() {
+   int n_cols_moved = 0;
+
+   std::vector<int> linking_to_local;
+   collect_permutable_linking_columns(linking_to_local);
+
+   n_cols_moved = move_linking_columns_to_local(linking_to_local);
+
+   return n_cols_moved;
+}
+
+PresolveStatus StochPresolverPermutation::applyPresolving() {
+   assert(presolve_data.presolve_dataInSync());
+   assert(presolve_data.reductionsEmpty());
+
+   /* Do the row permutation. */
+   const auto n_rows_moved = permute_rows();
+   if (my_rank == 0)
+      PIPSdebugMessage("Moved %d rows in total.", n_rows_moved);
+
+   /* Do the column permutation. */
+   const auto n_cols_moved = permute_columns();
+   if (my_rank == 0)
+      PIPSdebugMessage("Moved %d columns in total.", n_cols_moved);
 
    presolve_data.allreduceAndApplyNnzChanges();
    assert(presolve_data.reductionsEmpty());
 
-   return applied ? PresolveStatus::SUCCESS : PresolveStatus::DIDNOTFIND;
+   return (n_rows_moved + n_cols_moved > 0) ? PresolveStatus::SUCCESS : PresolveStatus::DIDNOTFIND;
 }

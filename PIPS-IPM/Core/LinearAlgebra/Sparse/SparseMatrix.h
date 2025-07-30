@@ -261,6 +261,10 @@ public:
     * of the appended row. */
    int append_row(const double* val, const int* idx, int nnz);
 
+   /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
+    * index of the appended row. */
+   int append_column(const double* val, const int* idx, int nnz);
+
    /** Append row from matrix to this matrix. */
    int append_row(const SparseMatrix& matrix, int row);
 
@@ -279,8 +283,14 @@ public:
     */
    double max_row_ratio(int row, const DenseVector<double>& vec_pos, const DenseVector<double>& vec_neg) const;
 
-   void removeRow(int row);
-   void removeCol(int col);
+   /** Remove all non-zeros for a given row. Does not change the size of the matrix. */
+   void clear_row(int row);
+
+   /** Remove all non-zeros for a given column. Does not change the size of the matrix. */
+   void clear_column(int col);
+
+   /** Remove the last n_cols from this storage. Only clears the columns if the transposed storage is initialized. */
+   void remove_columns_from_back(int n_cols);
 
    void removeEntryAtRowCol(int row, int col);
    void removeEntryAtRowColIndex(int row, int64_t col_index);

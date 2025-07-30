@@ -123,6 +123,7 @@ private:
    std::unique_ptr<DistributedVector<int>> upper_bound_implied_by_node{};
 
    /* storing biggest and smallest absolute nonzero-coefficient in system matrix (including objective vector) */
+   // TODO: remove?
    std::unique_ptr<DistributedVector<double>> absmin_col{};
    std::unique_ptr<DistributedVector<double>> absmax_col{};
 
@@ -247,7 +248,7 @@ public:
          int nnz_a, double lhs, double rhs);
 
    /** Remove a row from the problem. No postsolve called. */
-   void removeRow(const ROW_INDEX& row);
+   void clear_row(const ROW_INDEX& row);
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
@@ -315,6 +316,11 @@ public:
     */
    void remove_column(const COL_INDEX& col);
 
+   /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
+    * cannot be fully empty and at least one of nnz_b/nn_d must be > 0; else it should actually be moved to B/Dl0. */
+   COL_INDEX append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
+         const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost);
+
    /** Update the bound of a column.
     *
     * If a linking variable bound is updated, the caller needs to make sure that all processes apply this changes at some point.
@@ -367,8 +373,8 @@ private:
    /** Block method for fix_column(). */
    void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
 
-   /** Block method for remove_row(). */
-   void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
+   /** Block method for clear_row(). */
+   void clear_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
@@ -440,9 +446,13 @@ private:
    void add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part,
          int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const;
 
-   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of
-    * appended row in block. */
+   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz == 0, appends an empty row. Returns index of appended row in
+    * block. */
    int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
+
+   /** Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an empty column. Returns index of
+    * appended column in block. */
+   int append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
 
 public:
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);

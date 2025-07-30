@@ -44,4 +44,39 @@ private:
 
    /** Given a set of linking rows, move them to B/D_0. The linking rows need to be non-zero only in BL_0. Executed by all processes in sync. */
    void move_linking_rows_to_b0(SystemType system, const std::vector<int>& rows);
+
+   /** Iterate all linking columns. If the linking column j appears in B/D0 for node 0 or A/Ci for node i, add one to column_in_node[j] and
+    * set last_node[j] = node. */
+   void count_nonempty_columns(int node, std::vector<int>& column_in_node, std::vector<int>& last_node) const;
+
+   /** Columns are movable if they appear in exactly one set of A_i/C_i/Bl_i/Dl_i (and have not become 0-link variables during row permutation).
+    *
+    * On exit, linking_to_local[i] is -1 if the column cannot be moved; i if the column can be moved to a local column in block i.
+    */
+   void collect_permutable_linking_columns(std::vector<int>& linking_to_local) const;
+
+   /** For each linking column, if linking_to_local >= 0, move the column to a local column in that node. */
+   int move_linking_columns_to_local(const std::vector<int>& linking_to_local);
+
+   /** Applies the row permutation and returns number of moved rows.
+    *
+    * We
+    *  - move linking rows that only appear in B/Dl0 to B/D0.
+    *  - move linking rows that appear in only one B/Dli to a local row [A/C_i | B/D_i].
+    *  - move local rows that appear only in A/C_i to B/D0.
+    *
+    * We should not touch columns that can become local/enable the column permutation presolver:
+    * TODO: for the last point, move only rows that contain columns appearing in more than one block. Rows [A/C_i B/D_i] where
+    * any column in A/C_i only appears in A_i/C_i/Bl_0/Dl_0 should be moved to B/D_i completely instead.
+    * TODO: rows in B/D0 which columns only appear in B/D0, Bl_0/Dl_0 and A/C_i for exactly one i should be moved to A/C_i. The column permutation
+    * presolve will move them to B/D_i and Bl/Dl_i then. The rows and their columns become fully local.
+    */
+   int permute_rows();
+
+   /** Applies the column permutation and returns number of moved columns.
+    *
+    * We
+    *  - move columns that appear in only one set of A_i/C_i and Bl_0/Dl_0 (so for exactly one i) to B_i/Bl_i/D_i/Dl_i (they become local).
+    */
+   int permute_columns();
 };

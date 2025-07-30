@@ -1757,6 +1757,30 @@ int DistributedMatrix::append_row(const DistributedMatrix& matrix_row, int child
    return index_row;
 };
 
+/** Append n_columns to the node. For now, node has to be > -1. */
+void DistributedMatrix::append_empty_columns(int node, int n_columns) {
+   assert(hasSparseMatrices());
+   assert(node > -1);
+
+   if (n_columns == 0)
+      return;
+
+   dynamic_cast<SparseMatrix&>(*children[node]->Amat).append_empty_columns(n_columns);
+   dynamic_cast<SparseMatrix&>(*children[node]->Blmat).append_empty_columns(n_columns);
+}
+
+/** Remove n_columns from the given node. For now, node has to be > -1. Only clears the columns, if the transposed storage is initialized. */
+void DistributedMatrix::remove_columns_from_back(int node, int n_columns) {
+   assert(hasSparseMatrices());
+   assert(node > -1);
+
+   if (n_columns == 0)
+      return;
+
+   dynamic_cast<SparseMatrix&>(*children[node]->Amat).remove_columns_from_back(n_columns);
+   dynamic_cast<SparseMatrix&>(*children[node]->Blmat).remove_columns_from_back(n_columns);
+}
+
 /* y += alpha RowAt(child, row, linking) */
 void
 DistributedMatrix::axpyWithRowAt(double alpha, DistributedVector<double>* y, DenseVector<double>* y_linking, int child,

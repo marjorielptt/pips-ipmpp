@@ -287,6 +287,25 @@ void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& t
    finishNotify();
 }
 
+/** Notify postsolver that a column was moved. There are 2 cases:
+ *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
+ *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+ */
+void StochPostsolver::notify_column_moved(const COL_INDEX& source, const COL_INDEX& target) {
+   assert(!source.is_empty());
+
+   markColumnRemoved(source);
+
+   if (!target.is_empty())
+      mark_column_appended(target);
+
+   reductions.push_back(COL_MOVED);
+   col_indices.push_back(source);
+   col_indices.push_back(target);
+
+   finishNotify();
+}
+
 void
 StochPostsolver::notifyFreeColumnSingletonEquality(const ROW_INDEX& row, const COL_INDEX& col, double rhs, double obj_coeff,
    double col_coeff, double xlow, double xupp, const DistributedMatrix& matrix_row) {
@@ -757,6 +776,20 @@ void StochPostsolver::markColumnAdded(const COL_INDEX& col) {
    getSimpleVecFromColStochVec(*padding_origcol, col) = PADDING_UNTOUCHED;
 }
 
+void StochPostsolver::mark_column_appended(const COL_INDEX& col) {
+   assert(col.node() != -1);
+
+   const int node = col.node();
+   padding_origcol->append_to_back(node, false, 1, PADDING_APPENDED);
+   column_marked_modified->append_to_back(node, false, 1, 1);
+   col_stored_last_at->append_to_back(node, false, 1, -1);
+
+   last_upper_bound_tightened->append_to_back(node, false, 1, -1);
+   last_lower_bound_tightened->append_to_back(node, false, 1, -1);
+
+   row_storage.append_empty_columns(node, 1);
+}
+
 bool StochPostsolver::was_removed(const ROW_INDEX& row) const {
    assert(!row.is_empty());
    if (row.is_equality())
@@ -774,7 +807,6 @@ void StochPostsolver::markRowRemoved(const ROW_INDEX& row) {
       getSimpleVecFromRowStochVec(*padding_origrow_inequality, row) = PADDING_REMOVED;
 }
 
-// todo use somehow?
 void StochPostsolver::markRowAdded(const ROW_INDEX& row) {
    assert(!row.is_empty());
    assert(was_removed(row));
@@ -934,6 +966,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case ROW_MOVED: {
             const bool success = postsolveMovedRow(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case COL_MOVED: {
+            const bool success = postsolve_moved_column(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -1574,9 +1611,8 @@ bool StochPostsolver::postsolveFixedColumnSingletonFromInequality(DistributedVar
 
 /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process and
  * the values are communicated first. */
-void StochPostsolver::copySourceToTarget(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync) {
+void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync) {
    assert_if_then(sync, PIPS_MPIgetSum(int(!source.is_empty())) == 1);
-
    if (target.is_equality()) {
 
       double source_dual = source.is_empty() ? 0.0 : getSimpleVecFromRowStochVec(*vars.equality_duals, source);
@@ -1616,6 +1652,31 @@ void StochPostsolver::copySourceToTarget(DistributedVariables& vars, const ROW_I
    }
 }
 
+/** Copy all variables associated with the column source to the column target. Source is assumed to lie on a single process and the values need to
+ * be communicated. */
+void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const COL_INDEX& source, const COL_INDEX& target) {
+   assert(PIPS_MPIgetSum(int(!source.is_empty())) == 1);
+
+   double vals[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+   if (!source.is_empty()) {
+      vals[0] = get_primal(vars, source);
+      std::tie(vals[1], vals[2]) = get_primal_slacks(vars, source);
+      std::tie(vals[3], vals[4]) = get_varbound_duals(vars, source);
+   }
+
+   auto& primal_target = get_primal(vars, target);
+   auto [slack_lb_target, slack_ub_target] = get_primal_slacks(vars, target);
+   const auto [dual_lb_target, dual_ub_target] = get_varbound_duals(vars, target);
+
+   primal_target = vals[0];
+
+   slack_lb_target.get() = vals[1];
+   slack_ub_target.get() = vals[2];
+
+   dual_lb_target.get() = vals[3];
+   dual_ub_target.get() = vals[4];
+}
+
 /** Removes a row from all data structures. */
 void StochPostsolver::deleteRow(DistributedVariables& vars, const ROW_INDEX& row) {
    /* Remove the appended row. The appended vector should be the last entry of the current original vector. */
@@ -1636,7 +1697,20 @@ void StochPostsolver::deleteRow(DistributedVariables& vars, const ROW_INDEX& row
       getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row.node(), false).remove_from_back(1);
    }
 
-   col_storage.append_empty_rows(row.system_type(), row.node(), -1);
+   col_storage.remove_rows_from_back(row.system_type(), row.node(), 1);
+}
+
+/** Removes a column from all data structures. */
+void StochPostsolver::deleteCol(DistributedVariables& vars, const COL_INDEX& col) {
+   const int node = col.node();
+
+   getSimpleVecFromColStochVec(*vars.primals, node).remove_from_back(1);
+   getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap, node).remove_from_back(1);
+   getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, node).remove_from_back(1);
+   getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap_dual, node).remove_from_back(1);
+   getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap_dual, node).remove_from_back(1);
+
+   row_storage.delete_columns_from_back(node, 1);
 }
 
 /** Postsolve a moved row. There are 3 cases:
@@ -1691,9 +1765,9 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
 
    if (!source.is_empty())
    {
-      /* Move the row back and mark it added. Not that copySourceToTarget switches target and source. */
+      /* Move the row back and mark it added. Not that copy_source_to_target switches target and source. */
       assert(was_removed(source));
-      copySourceToTarget(original_vars, target, source, sync_row_moving);
+      copy_source_to_target(original_vars, target, source, sync_row_moving);
       markRowAdded(source);
    }
 
@@ -1703,6 +1777,34 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
       assert(!was_removed(target));
       deleteRow(original_vars, target);
       markRowRemoved(target);
+   }
+
+   return true;
+}
+
+/** Postsolve a moved column. There are two cases:
+ *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
+ *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+ *
+ * Exactly one process will move the column from its local columns to the linking columns. This will happen synchornized.
+ */
+bool StochPostsolver::postsolve_moved_column(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == COL_MOVED);
+
+   /* If source is not empty, simply copy all values from target to source. */
+   const auto [source, target] = get_col_index_values<2>(reduction_idx);
+   assert(!source.is_empty());
+
+   /* Move the row back and mark it added. Not that copy_source_to_target switches target and source. */
+   assert(was_removed(source));
+   copy_source_to_target(original_vars, target, source);
+   markColumnAdded(source);
+
+   if (!target.is_empty()) {
+      /* Delete the old col and mark it removed. */
+      assert(!was_removed(target));
+      deleteCol(original_vars, target);
+      markColumnRemoved(target);
    }
 
    return true;
