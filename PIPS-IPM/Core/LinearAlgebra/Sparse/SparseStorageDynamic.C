@@ -704,6 +704,20 @@ void SparseStorageDynamic::remove_columns_from_back(int n_cols) {
    }
 }
 
+/** Append an empty diagonal to this storage A, e.g build
+ * [ A 0 ]
+ * [ 0 0 ]
+ *
+ * Requires that A was symmetric before!
+ */
+void SparseStorageDynamic::append_empty_diagonal(int n_diag) {
+   assert(n_diag >= 0);
+   assert(m_rows == n_cols);
+
+   this->extend_rows(n_diag);
+   this->extend_columns(n_diag);
+}
+
 /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
 void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<double>& diagonal) {
    assert(diagonal.size() == static_cast<size_t>(m_rows));

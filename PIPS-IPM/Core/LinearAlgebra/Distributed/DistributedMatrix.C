@@ -1150,7 +1150,6 @@ void DistributedMatrix::initStaticStorageFromDynamic(const Vector<int>& rowNnzVe
       if (rowLinkVec != nullptr)
          dynamic_cast<SparseMatrix&>(*Blmat).initStaticStorageFromDynamic(*rowLinkVec, colvec);
    }
-
 }
 
 void DistributedMatrix::freeDynamicStorage() {
@@ -1765,7 +1764,7 @@ void DistributedMatrix::append_empty_columns(int node, int n_columns) {
    if (n_columns == 0)
       return;
 
-   dynamic_cast<SparseMatrix&>(*children[node]->Amat).append_empty_columns(n_columns);
+   dynamic_cast<SparseMatrix&>(*children[node]->Bmat).append_empty_columns(n_columns);
    dynamic_cast<SparseMatrix&>(*children[node]->Blmat).append_empty_columns(n_columns);
 }
 
@@ -1777,7 +1776,7 @@ void DistributedMatrix::remove_columns_from_back(int node, int n_columns) {
    if (n_columns == 0)
       return;
 
-   dynamic_cast<SparseMatrix&>(*children[node]->Amat).remove_columns_from_back(n_columns);
+   dynamic_cast<SparseMatrix&>(*children[node]->Bmat).remove_columns_from_back(n_columns);
    dynamic_cast<SparseMatrix&>(*children[node]->Blmat).remove_columns_from_back(n_columns);
 }
 

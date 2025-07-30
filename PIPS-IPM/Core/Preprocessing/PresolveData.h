@@ -305,16 +305,21 @@ public:
     * are buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
     *
     * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
+    * Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being
+    * permuted.
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false);
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_activities = true);
 
    /** removes a column from the problem
     *
     *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
     *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
     *  problem.
+    *
+    *  Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being
+    *  permuted.
     */
-   void remove_column(const COL_INDEX& col);
+   void remove_column(const COL_INDEX& col, bool update_row_activities = true);
 
    /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
     * cannot be fully empty and at least one of nnz_b/nn_d must be > 0; else it should actually be moved to B/Dl0. */
@@ -370,8 +375,8 @@ public:
    void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
 
 private:
-   /** Block method for fix_column(). */
-   void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
+   /** Block method for fix_column(). If update_row_activities == false, row activities do not get updated. */
+   void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_activities);
 
    /** Block method for clear_row(). */
    void clear_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
@@ -401,8 +406,15 @@ private:
    long resetOriginallyFreeVarsBounds(const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig, int node);
 
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
+
    /// methods for modifying the problem
-   void adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
+
+   /** Change the row activity given a coeficient change from old_coef to new_coef (and col \in [lb, ub]).
+    *
+    * @note Adjusts unbounded counters in case old_coef == 0.0 or new_coef == 0.0.
+    * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local
+    * columns to linking rows get buffered. */
+   void adjust_row_activiy_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double old_coef, double new_coef);
 
    /** Goes through given column and adjusts row activities according to the given bound change.
     *

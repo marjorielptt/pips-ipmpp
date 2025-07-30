@@ -383,12 +383,12 @@ int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<i
          continue;
 
       if (!presolve_data.nodeIsDummy(target_node)) {
-         const auto& a_mat_tp =
-               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, -1))->getStorageDynamicTransposed();
+         const auto& a_mat_tp = presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, target_node))
+                                      ->getStorageDynamicTransposed();
          const auto& bl_mat_tp =
                presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1))->getStorageDynamicTransposed();
-         const auto& c_mat_tp =
-               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, -1))->getStorageDynamicTransposed();
+         const auto& c_mat_tp = presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, target_node))
+                                      ->getStorageDynamicTransposed();
          const auto& dl_mat_tp =
                presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1))->getStorageDynamicTransposed();
 
@@ -425,9 +425,10 @@ int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<i
       else {
          const COL_INDEX empty_col = COL_INDEX::EMPTY_COL();
          presolve_data.postsolver->notify_column_moved(old_col, empty_col);
-         presolve_data.remove_column(old_col);
       }
 
+      const bool update_row_activities = false;
+      presolve_data.remove_column(old_col, update_row_activities);
       ++n_cols_moved;
    }
 
@@ -442,7 +443,7 @@ int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<i
 int StochPresolverPermutation::permute_columns() {
    int n_cols_moved = 0;
 
-   std::vector<int> linking_to_local;
+   std::vector<int> linking_to_local(n_linking_vars);
    collect_permutable_linking_columns(linking_to_local);
 
    n_cols_moved = move_linking_columns_to_local(linking_to_local);

@@ -58,6 +58,22 @@ std::unique_ptr<SymmetricMatrix> DistributedSymmetricMatrix::clone() const {
    return clone;
 }
 
+std::unique_ptr<SymmetricMatrix> DistributedSymmetricMatrix::clone_full(bool switch_to_dynamic_storage) const {
+   std::unique_ptr<SymmetricMatrix> diag_clone{diag->clone_full(switch_to_dynamic_storage)};
+   std::unique_ptr<GeneralMatrix> border_clone = border ? border->clone_full(switch_to_dynamic_storage) : nullptr;
+
+   auto clone = std::make_unique<DistributedSymmetricMatrix>(std::move(diag_clone), std::move(border_clone), mpiComm);
+
+   for (const auto& it : children) {
+      std::shared_ptr<DistributedSymmetricMatrix> child{dynamic_cast<DistributedSymmetricMatrix*>(it->clone_full(switch_to_dynamic_storage).release())};
+      clone->AddChild(child);
+      clone->n += child->n;
+   }
+
+   assert(size() == clone->size());
+   return clone;
+}
+
 void DistributedSymmetricMatrix::recomputeSize() {
    assert(diag);
    n = 0;
@@ -362,49 +378,39 @@ void DistributedSymmetricMatrix::scalarMult(double num) {
       it->scalarMult(num);
 }
 
-void DistributedSymmetricMatrix::deleteEmptyRowsCols(const Vector<int>& nnzVec, const Vector<int>* linkParent) {
-   const auto& nnzVecStoch = dynamic_cast<const DistributedVector<int>&>(nnzVec);
-   assert(children.size() == nnzVecStoch.children.size());
+int StochSymDummyMatrix::is_a(int type) const {
+   return type == kStochSymDummyMatrix || type == kStochSymMatrix;
+}
 
-   const auto* vec = dynamic_cast<const DenseVector<int>*>(nnzVecStoch.first.get());
-   assert(vec);
+void DistributedSymmetricMatrix::init_static_storage_from_dynamic(const Vector<int>& nnz_vec) {
+   const auto& nnz_vec_dist = dynamic_cast<const DistributedVector<int>&>(nnz_vec);
 
-   const long long n_old = n;
-   for (size_t it = 0; it < children.size(); it++)
-      children[it]->deleteEmptyRowsCols(*nnzVecStoch.children[it], vec);
+   dynamic_cast<SparseSymmetricMatrix&>(*diag).init_static_storage_from_dynamic(*nnz_vec_dist.first);
+   assert(!border);
 
-   if (linkParent != nullptr) {
-      assert(border);
-      assert(children.empty());
-      // adapt border
-      assert(dynamic_cast<const DenseVector<int>*>(linkParent));
-      dynamic_cast<SparseMatrix&>(*border).deleteEmptyRowsCols(*vec, *linkParent);
-   } else
-      assert(!border);
+   for (size_t i_child = 0; i_child < children.size(); ++i_child)
+   {
+      if (children[i_child]->is_a(kStochSymDummyMatrix))
+         continue;
 
-   assert(diag->is_a(kSparseSymMatrix));
-   dynamic_cast<SparseSymmetricMatrix&>(*diag).deleteEmptyRowsCols(*vec);
+      const DistributedVector<int>& nnz_vec_child = *nnz_vec_dist.children[i_child];
 
-   const int nnzs = vec->get_nnz();
-   const int length = vec->length();
+      SparseSymmetricMatrix& diag_child = dynamic_cast<SparseSymmetricMatrix&>(*children[i_child]->diag);
+      SparseMatrix& border_child = dynamic_cast<SparseMatrix&>(*children[i_child]->border);
 
-   assert(nnzs <= length);
-   n -= (length - nnzs);
-
-   assert(n <= n_old);
-   assert(n >= 0);
-
-   const long long n_changes = n_old - n;
-
-   if (linkParent != nullptr) {
-      assert(parent != nullptr);
-      parent->n -= n_changes;
+      diag_child.init_static_storage_from_dynamic(*nnz_vec_child.first);
+      border_child.initStaticStorageFromDynamic(*nnz_vec_child.first, nnz_vec_dist.first.get());
    }
 }
 
+void DistributedSymmetricMatrix::free_dynamic_storage() {
+   dynamic_cast<SparseSymmetricMatrix&>(*diag).free_dynamic_storage();
 
-int StochSymDummyMatrix::is_a(int type) const {
-   return type == kStochSymDummyMatrix || type == kStochSymMatrix;
+   if (border)
+      dynamic_cast<SparseMatrix&>(*border).freeDynamicStorage();
+
+   for (auto& child : children)
+      child->free_dynamic_storage();
 }
 
 void DistributedSymmetricMatrix::splitMatrix(const std::vector<unsigned int>& map_blocks_children,

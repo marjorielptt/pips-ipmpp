@@ -1182,7 +1182,7 @@ void DistributedProblem::write_to_streamDense(std::ostream& out) const {
 
 std::unique_ptr<DistributedProblem> DistributedProblem::clone_full(bool switchToDynamicStorage) const {
    // todo Q is empty!
-   std::shared_ptr<SymmetricMatrix> Q_clone(hessian->clone());
+   std::shared_ptr<SymmetricMatrix> Q_clone(dynamic_cast<const DistributedSymmetricMatrix&>(*hessian).clone_full(switchToDynamicStorage));
    std::shared_ptr<GeneralMatrix> A_clone(dynamic_cast<const DistributedMatrix&>(*equality_jacobian).clone_full(switchToDynamicStorage));
    std::shared_ptr<GeneralMatrix> C_clone(dynamic_cast<const DistributedMatrix&>(*inequality_jacobian).clone_full(switchToDynamicStorage));
 
@@ -2576,8 +2576,9 @@ void
 DistributedProblem::cleanUpPresolvedData(const DistributedVector<int>& rowNnzVecA, const DistributedVector<int>& rowNnzVecC,
    const DistributedVector<int>& colNnzVec) {
    auto& Q_stoch = dynamic_cast<DistributedSymmetricMatrix&>(*hessian);
-   // todo only works if Q is empty - not existent
-   Q_stoch.deleteEmptyRowsCols(colNnzVec);
+
+   Q_stoch.init_static_storage_from_dynamic(colNnzVec);
+   Q_stoch.free_dynamic_storage();
    Q_stoch.recomputeSize();
 
    // clean up equality system

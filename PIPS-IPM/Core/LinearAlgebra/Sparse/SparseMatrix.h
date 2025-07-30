@@ -235,8 +235,6 @@ public:
    const SparseMatrix& getTranspose() const;
    SparseMatrix& getTranspose();
 
-   void deleteEmptyRowsCols(const Vector<int>& rowNnzVec, const Vector<int>& colNnzVec);
-
    void deleteEmptyRows(int*& orgIndex);
 
    void fromGetRowsBlock(const int* rowIndices, int nRows, int arrayLineSize, int arrayLineOffset, double* rowsArrayDense,

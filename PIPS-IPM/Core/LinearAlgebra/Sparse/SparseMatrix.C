@@ -629,13 +629,6 @@ void SparseMatrix::initStaticStorageFromDynamic(const Vector<int>& rowNnzVec, co
       (colNnzVecSimple == nullptr) ? nullptr : colNnzVecSimple->elements());
 }
 
-void SparseMatrix::deleteEmptyRowsCols(const Vector<int>& rowNnzVec, const Vector<int>& colNnzVec) {
-   const auto& rowNnzVecSimple = dynamic_cast<const DenseVector<int>&>(rowNnzVec);
-   const auto& colNnzVecSimple = dynamic_cast<const DenseVector<int>&>(colNnzVec);
-
-   mStorage->deleteEmptyRowsCols(rowNnzVecSimple.elements(), colNnzVecSimple.elements());
-}
-
 void SparseMatrix::fromGetRowsBlock(const int* rowIndices, int nRows, int arrayLineSize, int arrayLineOffset,
    double* rowsArrayDense,
    int* rowSparsity) const {

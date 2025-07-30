@@ -168,8 +168,6 @@ public:
 
    void dump(const std::string& filename) const;
 
-   void deleteEmptyRowsCols(const int* nnzRowVec, const int* nnzColVec);
-
    void getSparseTriplet_c2fortran(int*& irn, int*& jcn, double*& val) const;
 
    void getSparseTriplet_fortran2fortran(int*& irn, int*& jcn, double*& val) const;

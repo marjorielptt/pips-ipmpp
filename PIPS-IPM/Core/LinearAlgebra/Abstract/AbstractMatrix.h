@@ -186,7 +186,7 @@ public:
    virtual ~AbstractMatrix() = default;
 };
 
-/** Parent of all Symmetric matrices. 
+/** Parent of all Symmetric matrices.
  * @ingroup AbstractLinearAlgebra
  */
 class SymmetricMatrix : public AbstractMatrix {
@@ -227,6 +227,10 @@ public:
       return nullptr;
    };
 
+   [[nodiscard]] virtual std::unique_ptr<SymmetricMatrix> clone_full(bool /* switch_to_dynamic_storage */) const {
+      assert(false && "not implemented");
+      return nullptr;
+   };
 };
 
 /** Parent of all non-symmetric, possibly non-square, matrices.

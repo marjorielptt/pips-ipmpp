@@ -115,6 +115,14 @@ public:
    /** Removes n_cols columns from the back of the storage. If the transposed is not initialized, does not actively clear non-zeros in columns. */
    void remove_columns_from_back(int n_cols);
 
+   /** Append an empty diagonal to this storage A, e.g build
+    * [ A 0 ]
+    * [ 0 0 ]
+    *
+    * Requires that A was symmetric before!
+    */
+   void append_empty_diagonal(int n_diag);
+
    /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
    void append_diagonal_matrix_columns(const std::vector<double>& diagonal);
 
