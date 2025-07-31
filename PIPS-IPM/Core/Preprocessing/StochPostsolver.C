@@ -1664,6 +1664,8 @@ void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const CO
       std::tie(vals[3], vals[4]) = get_varbound_duals(vars, source);
    }
 
+   PIPS_MPIsumArrayInPlace(vals, 5);
+
    auto& primal_target = get_primal(vars, target);
    auto [slack_lb_target, slack_ub_target] = get_primal_slacks(vars, target);
    const auto [dual_lb_target, dual_ub_target] = get_varbound_duals(vars, target);

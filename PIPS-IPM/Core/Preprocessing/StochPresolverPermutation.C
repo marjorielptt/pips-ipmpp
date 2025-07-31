@@ -373,7 +373,8 @@ void StochPresolverPermutation::collect_permutable_linking_columns(std::vector<i
          linking_to_local[j_col] = -1;
    }
 
-   PIPS_MPIminArrayInPlace(linking_to_local);
+   /* At this point, all appearing in 2+ blocks are set to -1 on every process. Communicate the node each column will be moved to. */
+   PIPS_MPImaxArrayInPlace(linking_to_local);
 }
 
 /** For each linking column, if linking_to_local >= 0, move the column to a local column in that node. */
@@ -466,6 +467,8 @@ PresolveStatus StochPresolverPermutation::applyPresolving() {
    const auto n_cols_moved = permute_columns();
    if (my_rank == 0)
       PIPSdebugMessage("Moved %d columns in total.", n_cols_moved);
+
+   presolve_data.allreduceAndApplyNnzChanges();
 
    /* Do the row permutation. */
    const auto n_rows_moved = permute_rows();
