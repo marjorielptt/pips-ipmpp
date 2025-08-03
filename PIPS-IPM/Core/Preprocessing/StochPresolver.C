@@ -22,6 +22,7 @@
 #include "StochPresolverBoundStrengthening.h"
 #include "StochPresolverColumnFixation.h"
 #include "StochPresolverDualTightening.h"
+#include "StochPresolverLinearDependencies.h"
 #include "StochPresolverModelCleanup.h"
 #include "StochPresolverSingletonColumns.h"
 #include "StochPresolverSingletonRows.h"
@@ -65,6 +66,9 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_COLUMN_FIXATION"))
       presolvers.emplace_back(std::make_unique<StochPresolverColumnFixation>(presolve_data, sorigprob));
 
+   // TODO: with this presolver, we will definitely need presolver priorities.
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES"))
+      presolvers.emplace_back(std::make_unique<StochPresolverLinearDependencies>(presolve_data, sorigprob));
 }
 
 TerminationStatus StochPresolver::presolve() {
