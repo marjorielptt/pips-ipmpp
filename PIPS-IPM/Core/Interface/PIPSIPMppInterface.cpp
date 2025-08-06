@@ -55,7 +55,7 @@ TerminationStatus PIPSIPMppInterface::run() {
    if (PIPS_MPIgetLogicAnd(presolved_problem->is_empty())) {
       /* The presolved problem should be completely empty. Model cleanup is called at the end of presolve, so if the problem has no rows/columns, it
        * should be empty after cleanup. */
-      assert(presolved_problem->my == 0 && presolved_problem->mz == 0 && presolved_problem->nx == 0);
+      assert(PIPS_MPIgetSum(presolved_problem->my) == 0 && PIPS_MPIgetSum(presolved_problem->mz) == 0 && PIPS_MPIgetSum(presolved_problem->nx) == 0);
       if (my_rank == 0)
          printf("Problem was solved in presolve!\n");
 
