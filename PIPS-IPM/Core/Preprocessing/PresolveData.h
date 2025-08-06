@@ -190,6 +190,15 @@ public:
    [[nodiscard]] DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
    [[nodiscard]] DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
 
+   /** Returns the row non-zeros associated with a given block. */
+   [[nodiscard]] const DenseVector<int>& get_nnz(const BLOCK_INDEX& block);
+
+   /** Returns the lhs vector associated with a given block. */
+   [[nodiscard]] const DenseVector<double>& get_lhs(const BLOCK_INDEX& block);
+
+   /** Returns the rhs vector associated with a given block. */
+   [[nodiscard]] const DenseVector<double>& get_rhs(const BLOCK_INDEX& block);
+
    [[nodiscard]] int get_nnz(const ROW_INDEX& row, bool with_buffered_changes = true) const;
    [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
 
@@ -374,7 +383,18 @@ public:
 
    void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
 
+   /** Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem.
+    *
+    * @note: does not check whether the aggregation is valid with respect to the bounds
+    * @note: Currently only works with variables in the same column block.
+    * TODO: allow aggregations of local columns with linking columns? How to communicate changes in Bl_0/Dl_0?
+    */
+   void aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
+
 private:
+   /** Block method of aggregate_columns(). Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem. */
+   void aggregate_columns_in_block(const BLOCK_INDEX& block, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
+
    /** Block method for fix_column(). If update_row_activities == false, row activities do not get updated. */
    void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_activities);
 
@@ -414,7 +434,7 @@ private:
     * @note Adjusts unbounded counters in case old_coef == 0.0 or new_coef == 0.0.
     * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local
     * columns to linking rows get buffered. */
-   void adjust_row_activiy_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double old_coef, double new_coef);
+   void adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double old_coef, double new_coef);
 
    /** Goes through given column and adjusts row activities according to the given bound change.
     *

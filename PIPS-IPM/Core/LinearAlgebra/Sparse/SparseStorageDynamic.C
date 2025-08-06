@@ -259,6 +259,105 @@ void SparseStorageDynamic::unlink_transposed(SparseStorageDynamic& transposed) {
    transposed.linked_transposed = nullptr;
 }
 
+/** Make sure that at least n elements can be added to irow.
+ *
+ * @note: it is not allowed to ensure space for multiple rows one after the other as a later ensure_space call might use empty space used by an
+ * earlier call (since it was not filled in the meantime).
+ * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
+ *
+ * Given a row, we check before and after the row whether there is enough space to add n_elem_needed to it. If not, the row is moved to the back of
+ * the storage (the storage might be extended/rebuilt). See comment at the top of this file.
+ */
+void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed) {
+   assert(0 <= irow && irow < m_rows);
+   assert(0 <= n_elem_needed);
+
+   if (n_elem_needed <= 0)
+      return;
+
+   /* Count empty elements before and after the row. Empty elements are marked by -1 in the index array. */
+   int n_after = 0;
+   int n_before = 0;
+
+   /* After the row. */
+   for (int64_t inz = row_ptr[irow].end; inz < len_max && idx[inz] == -1 && n_after < n_elem_needed; ++inz)
+      ++n_after;
+
+   /* In front of the row. */
+   for (int64_t inz = row_ptr[irow].start - 1; inz >= 0 && idx[inz] == -1 && n_before + n_after < n_elem_needed; --inz)
+      ++n_before;
+
+   /* If the empty elements before and after this row suffices to add n_elem_needed, return. */
+   if (n_before + n_after >= n_elem_needed) {
+      /* If we are reserving space at the end of the matrix, update first_free_nz. */
+      if (first_free_nz < row_ptr[irow].end + n_after)
+         first_free_nz = row_ptr[irow].end + n_after;
+      return;
+   }
+
+   /* The more complicated case - we did not find enough space around our current row. First, try to move the row to the end of the storage. */
+   const int64_t row_len = row_ptr[irow].end - row_ptr[irow].start;
+
+   /* If the row cannot be moved to the end of the matrix du to insufficient space, we need to make some space. */
+   if (len_max - first_free_nz < row_len + n_elem_needed) {
+      /* If the SparseStorageDynamic is quite empty, we compress it. Else, we extend it at the back. Only compress if
+       * we end up with >= compress_ratio * len_max non-zeros at the back. */
+      if (len_max - len_used - m_rows * n_spare - n_elem_needed > compress_ratio * len_max) {
+         if (linked_transposed != nullptr)
+            rebuild_spare_structure_using_transposed();
+         else
+            rebuild_spare_structure();
+      }
+      else {
+         /* Expand matrix by 60%; add at least space for the extended row at the back. */
+         int64_t len_added = std::max(std::max((int64_t)(1.6 * len_max), len_max + row_len + n_elem_needed + n_spare), (int64_t)1000) - len_max;
+         assert(len_added > 0);
+
+         idx.insert(idx.end(), len_added, -1);
+         val.insert(val.end(), len_added, 0.0);
+         if (linked_transposed != nullptr)
+            map.insert(map.end(), len_added, -1);
+
+         ++n_realloc;
+         len_max += len_added;
+      }
+   }
+
+   assert(len_max - first_free_nz >= row_len + n_elem_needed);
+
+   /* Move row to the back. */
+
+   /* First, move all entries of the row. */
+   for (int64_t inz_row = row_ptr[irow].start; inz_row < row_ptr[irow].end; ++inz_row) {
+      const int64_t pos_new = first_free_nz + (inz_row - row_ptr[irow].start);
+
+      assert(idx[pos_new] == -1);
+      assert(val[pos_new] == 0.0);
+
+      idx[pos_new] = idx[inz_row];
+      idx[inz_row] = -1;
+      val[pos_new] = val[inz_row];
+      val[inz_row] = 0.0;
+
+      if (linked_transposed != nullptr) {
+         assert(map[pos_new] == -1);
+         map[pos_new] = map[inz_row];
+         map[inz_row] = -1;
+
+         linked_transposed->map[map[pos_new]] = pos_new;
+      }
+   }
+
+   /* Update the row pointers. */
+   row_ptr[irow].start = first_free_nz;
+   row_ptr[irow].end = first_free_nz + row_len;
+
+   first_free_nz = std::min(row_ptr[irow].end + n_elem_needed + n_spare, len_max);
+   assert(first_free_nz >= row_ptr[irow].end + n_elem_needed);
+
+   assert_correct();
+}
+
 /** Initialize a static sparse storage from this storage; the vectors row_nnz and col_nnz are used for padding the created storage with empty
  * rows/cols. The newly created storage will keep all rows/columns where row_nnz/col_nnz > 0.
  *
@@ -382,6 +481,18 @@ double SparseStorageDynamic::get_coef(int64_t inz) const {
    assert(idx[inz] != -1);
 
    return val[inz];
+}
+
+const int64_t* SparseStorageDynamic::get_map() const {
+   assert_if_then(len_max > 0, !map.empty());
+   return map.data();
+}
+
+int64_t SparseStorageDynamic::get_map(int64_t inz) const {
+   assert(0 <= inz && inz < len_max);
+   assert(map[inz] != -1);
+
+   return map[inz];
 }
 
 /** Linearly searches for jcol in the row irow. Returns jcol's position in the idx/val arrays. If jcol was not found, returns -1. */
@@ -1172,103 +1283,6 @@ void SparseStorageDynamic::extend_columns(int n_cols) {
       assert(linked_transposed->m_rows_max >= linked_transposed->m_rows + n_cols);
       linked_transposed->m_rows += n_cols;
    }
-}
-
-/** Make sure that at least n elements can be added to irow.
- *
- * @note: it is not allowed to ensure space for multiple rows one after the other as a later ensure_space call might use empty space used by an
- * earlier call (since it was not filled in the meantime).
- *
- * @note: this is the only method that can extend the matrix non-zeros/trigger a rebuild.
- */
-void SparseStorageDynamic::ensure_space(int irow, int n_elem_needed) {
-   assert(0 <= irow && irow < m_rows);
-   assert(0 <= n_elem_needed);
-
-   if (n_elem_needed <= 0)
-      return;
-
-   /* Count empty elements before and after the row. */
-   int n_after = 0;
-   int n_before = 0;
-
-   /* After the row. */
-   for (int64_t inz = row_ptr[irow].end; inz < len_max && idx[inz] == -1 && n_after < n_elem_needed; ++inz)
-      ++n_after;
-
-   /* In front of the row. */
-   for (int64_t inz = row_ptr[irow].start - 1; inz >= 0 && idx[inz] == -1 && n_before + n_after < n_elem_needed; --inz)
-      ++n_before;
-
-   /* If this suffices, return. */
-   if (n_before + n_after >= n_elem_needed) {
-      /* If we are reserving space at the end of the matrix, update first_free_nz. */
-      if (first_free_nz < row_ptr[irow].end + n_after)
-         first_free_nz = row_ptr[irow].end + n_after;
-      return;
-   }
-
-   /* The more complicated case - we did not find enough space around our current row. */
-   const int64_t row_len = row_ptr[irow].end - row_ptr[irow].start;
-
-   /* If the row cannot be moved to the end of the matrix, we need to make space. */
-   if (len_max - first_free_nz < row_len + n_elem_needed) {
-      /* If the SparseStorageDynamic is quite empty, we compress it. Else, we extend it at the back. Only compress if
-       * we end up with >= compress_ratio * len_max non-zeros at the back. */
-      if (len_max - len_used - m_rows * n_spare - n_elem_needed > compress_ratio * len_max) {
-         if (linked_transposed != nullptr)
-            rebuild_spare_structure_using_transposed();
-         else
-            rebuild_spare_structure();
-      }
-      else {
-         /* Expand matrix by 60%; add at least space for the extended row at the back. */
-         int64_t len_added = std::max(std::max((int64_t)(1.6 * len_max), len_max + row_len + n_elem_needed + n_spare), (int64_t)1000) - len_max;
-         assert(len_added > 0);
-
-         idx.insert(idx.end(), len_added, -1);
-         val.insert(val.end(), len_added, 0.0);
-         if (linked_transposed != nullptr)
-            map.insert(map.end(), len_added, -1);
-
-         ++n_realloc;
-         len_max += len_added;
-      }
-   }
-
-   assert(len_max - first_free_nz >= row_len + n_elem_needed);
-
-   /* Move row to the back. */
-
-   /* First, move all entries of the row. */
-   for (int64_t inz_row = row_ptr[irow].start; inz_row < row_ptr[irow].end; ++inz_row) {
-      const int64_t pos_new = first_free_nz + (inz_row - row_ptr[irow].start);
-
-      assert(idx[pos_new] == -1);
-      assert(val[pos_new] == 0.0);
-
-      idx[pos_new] = idx[inz_row];
-      idx[inz_row] = -1;
-      val[pos_new] = val[inz_row];
-      val[inz_row] = 0.0;
-
-      if (linked_transposed != nullptr) {
-         assert(map[pos_new] == -1);
-         map[pos_new] = map[inz_row];
-         map[inz_row] = -1;
-
-         linked_transposed->map[map[pos_new]] = pos_new;
-      }
-   }
-
-   /* Update the row pointers. */
-   row_ptr[irow].start = first_free_nz;
-   row_ptr[irow].end = first_free_nz + row_len;
-
-   first_free_nz = std::min(row_ptr[irow].end + n_elem_needed + n_spare, len_max);
-   assert(first_free_nz >= row_ptr[irow].end + n_elem_needed);
-
-   assert_correct();
 }
 
 /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this
