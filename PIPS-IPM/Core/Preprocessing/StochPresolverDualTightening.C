@@ -238,17 +238,17 @@ void StochPresolverDualTightening::update_row_dual_implied_bound(const BLOCK_IND
             /* The row has no finite partial activity if 2 columns are unbounded or the unbounded column is not the current one. */
             if (min_unbounded >= 2 || (min_unbounded == 1 && ub != INF_POS)) {
                dual_lower_bound = INF_NEG;
-               continue;
             }
+            else {
+               /* Compute row minimum activity without the current column. */
+               if (ub != INF_POS)
+                  min_act -= ub * coef;
 
-            /* Compute row minimum activity without the current column. */
-            if (ub != INF_POS)
-               min_act -= ub * coef;
-
-            double dual_lower_new = (min_act - row_lhs) / -coef;
-            if (dual_lower_new < dual_lower_bound) {
-               dual_lower_bound = dual_lower_new;
-               dual_lower_bound_row = row_index;
+               double dual_lower_new = (min_act - row_lhs) / -coef;
+               if (dual_lower_new < dual_lower_bound) {
+                  dual_lower_bound = dual_lower_new;
+                  dual_lower_bound_row = row_index;
+               }
             }
          }
          else if (coef > 0.0 && dual_upper_bound != INF_POS) {
@@ -257,17 +257,17 @@ void StochPresolverDualTightening::update_row_dual_implied_bound(const BLOCK_IND
             /* The row has no finite partial activity if 2 columns are unbounded or the unbounded column is not the current one. */
             if (min_unbounded >= 2 || (min_unbounded == 1 && lb != INF_NEG)) {
                dual_upper_bound = INF_POS;
-               continue;
             }
+            else {
+               /* Compute row minumum activity without the current column. */
+               if (lb != INF_NEG)
+                  min_act -= lb * coef;
 
-            /* Compute row minumum activity without the current column. */
-            if (lb != INF_NEG)
-               min_act -= lb * coef;
-
-            double dual_upper_new = (row_lhs - min_act) / coef;
-            if (dual_upper_new > dual_upper_bound) {
-               dual_upper_bound = dual_upper_new;
-               dual_upper_bound_row = row_index;
+               double dual_upper_new = (row_lhs - min_act) / coef;
+               if (dual_upper_new > dual_upper_bound) {
+                  dual_upper_bound = dual_upper_new;
+                  dual_upper_bound_row = row_index;
+               }
             }
          }
       }
@@ -279,17 +279,17 @@ void StochPresolverDualTightening::update_row_dual_implied_bound(const BLOCK_IND
             /* The row has no finite partial activity if 2 columns are unbounded or the unbounded column is not the current one. */
             if (max_unbounded >= 2 || (max_unbounded == 1 && lb != INF_NEG)) {
                dual_upper_bound = INF_POS;
-               continue;
             }
+            else {
+               /* Compute row maximum activity without the current column. */
+               if (lb != INF_NEG)
+                  max_act -= lb * coef;
 
-            /* Compute row maximum activity without the current column. */
-            if (lb != INF_NEG)
-               max_act -= lb * coef;
-
-            double dual_upper_new = (max_act - row_rhs) / -coef;
-            if (dual_upper_new > dual_upper_bound) {
-               dual_upper_bound = dual_upper_new;
-               dual_upper_bound_row = row_index;
+               double dual_upper_new = (max_act - row_rhs) / -coef;
+               if (dual_upper_new > dual_upper_bound) {
+                  dual_upper_bound = dual_upper_new;
+                  dual_upper_bound_row = row_index;
+               }
             }
          }
          else if (coef > 0.0 && dual_lower_bound != INF_NEG) {
@@ -298,17 +298,17 @@ void StochPresolverDualTightening::update_row_dual_implied_bound(const BLOCK_IND
             /* The row has no finite partial activity if 2 columns are unbounded or the unbounded column is not the current one. */
             if (max_unbounded >= 2 || (max_unbounded == 1 && ub != INF_POS)) {
                dual_lower_bound = INF_NEG;
-               continue;
             }
+            else {
+               /* Compute row maximum activity without the current column. */
+               if (ub != INF_POS)
+                  max_act -= ub * coef;
 
-            /* Compute row maximum activity without the current column. */
-            if (ub != INF_POS)
-               max_act -= ub * coef;
-
-            double dual_lower_new = (row_rhs - max_act) / coef;
-            if (dual_lower_new < dual_lower_bound) {
-               dual_lower_bound = dual_lower_new;
-               dual_lower_bound_row = row_index;
+               double dual_lower_new = (row_rhs - max_act) / coef;
+               if (dual_lower_new < dual_lower_bound) {
+                  dual_lower_bound = dual_lower_new;
+                  dual_lower_bound_row = row_index;
+               }
             }
          }
       }

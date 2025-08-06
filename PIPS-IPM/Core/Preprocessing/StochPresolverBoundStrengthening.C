@@ -77,7 +77,6 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
        * tightenings we can get from the root node before */
       if (strengthenBoundsInNode(SystemType::EQUALITY_SYSTEM, -1, infeasible))
          tightened = true;
-      MPI_Barrier(MPI_COMM_WORLD);
       if (strengthenBoundsInNode(SystemType::INEQUALITY_SYSTEM, -1, infeasible))
          tightened = true;
 

@@ -583,8 +583,7 @@ void DistributedMatrix::write_to_streamDense(std::ostream& out, int offset) cons
    for (const auto& it : children) {
       MPI_Barrier(mpiComm);
       it->write_to_streamDenseChild(child_stream, offset);
-      offset += static_cast<int>(PIPS_MPIgetSum(it->n_rows(), mpiComm));
-
+      offset += static_cast<int>(PIPS_MPIgetSum(it->n_columns(), mpiComm));
       MPI_Barrier(mpiComm);
    }
 

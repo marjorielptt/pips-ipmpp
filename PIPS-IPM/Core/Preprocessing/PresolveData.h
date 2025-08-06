@@ -137,8 +137,10 @@ public:
    [[nodiscard]] double getObjOffset() const { return presProb->objective_constant; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
-   /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded columns in the respective direction. */
-   [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row) const;
+   /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded
+    * columns in the respective direction. If with_buffered_changes = false, then the current linking row activites do not contain the locally
+    * buffered changes. */
+   [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row, bool with_buffered_changes = true) const;
 
    /** returns the objective coefficient for the given column */
    [[nodiscard]] double get_column_objective(const COL_INDEX& col) const;
@@ -147,7 +149,7 @@ public:
     * @note adds the current bound_chgs buffers to the returned bounds.
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
     */
-   [[nodiscard]] std::pair<double,double> get_bounds(const ROW_INDEX& row) const;
+   [[nodiscard]] std::pair<double,double> get_bounds(const ROW_INDEX& row, bool with_buffered_changes = true) const;
    /** Returns {lb, ub} for given column. */
    [[nodiscard]] std::pair<double,double> get_bounds(const COL_INDEX& col) const;
 
@@ -187,7 +189,7 @@ public:
    [[nodiscard]] DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
    [[nodiscard]] DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
 
-   [[nodiscard]] int get_nnz(const ROW_INDEX& row) const;
+   [[nodiscard]] int get_nnz(const ROW_INDEX& row, bool with_buffered_changes = true) const;
    [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
 
    std::queue<ROW_INDEX>& getSingletonRows() { return singleton_rows; };

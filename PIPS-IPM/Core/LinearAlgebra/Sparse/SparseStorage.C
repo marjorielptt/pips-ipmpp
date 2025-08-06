@@ -692,19 +692,19 @@ void SparseStorage::write_to_streamDense(std::ostream& out) const {
 }
 
 void SparseStorage::write_to_streamDenseRow(std::ostream& out, int rowidx) const {
-   int j = 0; // Column j
-   for (int k = krowM[rowidx]; k < krowM[rowidx + 1]; k++) {
-      while (jcolM[k] > j) {
-         out << 0 << '\t';
-         j++;
+   int pos_sparse = krowM[rowidx];
+
+   for (int jcol = 0; jcol < n_columns(); ++jcol) {
+      if (pos_sparse < krowM[rowidx + 1] && jcolM[pos_sparse] == jcol) {
+         out << M[pos_sparse] << '\t';
+         ++pos_sparse;
       }
-      out << M[k] << '\t';
-      j++;
+      else {
+         out << "0\t";
+      }
    }
-   while (j < n) {
-      out << 0 << '\t';
-      j++;
-   }
+
+   assert(pos_sparse == krowM[rowidx + 1]);
 }
 
 void indexedLexSort(int first[], int n, int swapFirst, int second[], int swapSecond, int index[]) {

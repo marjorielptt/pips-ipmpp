@@ -1147,8 +1147,8 @@ void DistributedProblem::write_to_streamDense(std::ostream& out) const {
    (*inequality_jacobian).write_to_streamDense(out);
    if (myRank == 0) {
       out << "obj:\n";
-      if (objective_constant != 0.0 )
-	out << "const:" << objective_constant << '\t';
+      if (objective_constant != 0.0)
+         out << "const:" << objective_constant << '\n';
    }
    (*objective_gradient).write_to_stream(out);
    if (myRank == 0)

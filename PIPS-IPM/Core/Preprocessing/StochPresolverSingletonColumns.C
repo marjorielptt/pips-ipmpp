@@ -162,12 +162,19 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
 
    if (nnzs_col[col.index()] == 0 || presolve_data.was_removed(col))
       return false;
+   PIPSdebugMessage("Removing singleton column %s", to_string(col).c_str());
 
    assert(nnzs_col[col.index()] == 1);
 
    bool found = false;
    /* find the associated row via checking transposed matrices */
    ROW_INDEX row = findRowForColumnSingleton(col, found);
+
+   PIPSdebugMessage("Column appears in %s", to_string(row).c_str());
+#ifdef PIPS_DEBUG
+   if (!row.is_empty())
+      presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
 
    /* the singleton is a linking variable located on another process */
    if (!found) {
@@ -192,6 +199,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
    checkColImpliedFree(col, row, lb_implied_free, ub_implied_free);
    bool implied_free = lb_implied_free && ub_implied_free;
 
+   PIPSdebugMessage("Check column implied free: %s", implied_free ? "true" : "false");
    /* equality singleton variables */
    if (row.is_equality() && implied_free) {
       /* store local singleton cols for later */
@@ -240,6 +248,9 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
 
          /* convert row to less equal row */
          const double coeff_le_row = PIPSisZero(iclow) ? coeff : -coeff;
+         const double rhs = PIPSisZero(iclow) ? cupp : clow;
+
+         /* coeff_le_row y + a'x <= rhs */
 
          /* both positive */
          if (PIPSisLE(0.0, coeff_le_row) && PIPSisLE(0.0, obj_coeff)) {
@@ -252,6 +263,21 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
             }
 
             if (PIPSisZero(ixlow) && PIPSisZero(obj_coeff)) {
+               /* If the objective of y is zero, we can try aggregating y = (rhs - a'x) / coeff_le_row if the upper bound of y, ub, is implied by
+                * the aggregation: ub >= max(rhs - a'x) / coeff_le_row. */
+
+               const auto [lb, ub] = presolve_data.get_bounds(col);
+               if (ub != INF_POS) {
+                  auto [min_act, max_act, min_unbounded, max_unbounded] = presolve_data.getRowActivities(row);
+
+                  /* ixlow is zero and the coefficient is positive, so the one unbounded variable must be the current one. */
+                  if (min_unbounded > 1)
+                     return false;
+
+                  if (ub < (rhs - min_act) / coeff_le_row)
+                     return false;
+               }
+
                if (row.is_linking_row() && !col.is_linking_col()) {
                   local_singletons = true;
 
@@ -284,6 +310,21 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
             }
 
             if (PIPSisZero(ixupp) && PIPSisZero(obj_coeff)) {
+               /* If the objective of y is zero, we can try aggregating y = (rhs - a'x) / coeff_le_row if the lower bound of y, lb, is implied by
+                * the aggregation: lb <= min(rhs - a'x) / coeff_le_row. */
+
+               const auto [lb, ub] = presolve_data.get_bounds(col);
+               if (lb != INF_NEG) {
+                  auto [min_act, max_act, min_unbounded, max_unbounded] = presolve_data.getRowActivities(row);
+
+                  /* ixlow is zero and the coefficient is positive, so the one unbounded variable must be the current one. */
+                  if (max_unbounded > 1)
+                     return false;
+
+                  if (lb > (rhs - max_act) / coeff_le_row)
+                     return false;
+               }
+
                if (row.is_linking_row() && !col.is_linking_col()) {
                   local_singletons = true;
 
@@ -299,6 +340,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
             }
             else {
                bool is_infeasible = false;
+
                /* fix variable to upper bound */
                assert(xupp != INF_POS);
                presolve_data.fixColumnInequalitySingleton(col, row, xupp, coeff, is_infeasible);

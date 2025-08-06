@@ -44,9 +44,6 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_SINGLETON_ROWS"))
       presolvers.emplace_back(std::make_unique<StochPresolverSingletonRows>(presolve_data, sorigprob));
 
-   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_COLUMN_FIXATION"))
-      presolvers.emplace_back(std::make_unique<StochPresolverColumnFixation>(presolve_data, sorigprob));
-
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PARALLEL_ROWS"))
       presolvers.emplace_back(std::make_unique<StochPresolverParallelRows>(presolve_data, sorigprob));
 
@@ -64,6 +61,10 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_DUAL_TIGHTENING"))
       presolvers.emplace_back(std::make_unique<StochPresolverDualTightening>(presolve_data, original_problem));
+
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_COLUMN_FIXATION"))
+      presolvers.emplace_back(std::make_unique<StochPresolverColumnFixation>(presolve_data, sorigprob));
+
 }
 
 TerminationStatus StochPresolver::presolve() {

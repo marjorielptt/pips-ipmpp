@@ -78,7 +78,7 @@ public:
    void notify_empty_row(const ROW_INDEX& row, double lhs, double rhs);
 
    /* Notify a forcing row. Records data necessary to undo the forcing row column bound changes. The row is not marked deleted. */
-   void notify_forcing_row(const ROW_INDEX& row, double lhs, double rhs, bool lower_bound_forcing, const DistributedMatrix& matrix_row);
+   void notify_forcing_row(const ROW_INDEX& row, bool lower_bound_forcing, const DistributedMatrix& matrix_row);
 
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
@@ -192,7 +192,7 @@ private:
    /// has a column been modified
    std::unique_ptr<DistributedVector<int>> column_marked_modified{};
 
-   /// vectors for storing ints and doubles containting information needed by postsolve
+   /// vectors for storing ints and doubles containing information needed by postsolve
    std::vector<ReductionType> reductions;
    std::vector<ROW_INDEX> row_indices;
    std::vector<size_t> start_idx_row_indices;
@@ -247,7 +247,7 @@ private:
 
    void finishNotify();
 
-   /** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the column in the row respectively
+   /** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the columns in the row respectively
     * to still fulfill the reduced cost equation.
     * @note: changes in linking variable duals are being buffered and will need to be synchronized with a LINKING_VARS_SYNC_EVENT later.
     * @note: the column cannot be empty.
@@ -296,6 +296,7 @@ private:
    int findNextRowInStored(int pos_reduction, unsigned int& start, const ROW_INDEX& row) const;
 
    void addIneqRowDual(double& z, double& lambda, double& pi, double value) const;
+   void set_inequality_row_dual(double& z, double& lambda, double& pi, double value) const;
 
    /** Using the padding vectors, match reduced variables to presolved variables. Reduced variables live in the reduced problem space, after
     * shrinking the presolved problem. Presolved variables are the variable vectors after presolve and may contain, additionally to (potentially

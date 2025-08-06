@@ -6,6 +6,7 @@
  *  - fix all columns in forcing rows
  *  - remove tiny coefficients
  */
+// #define PIPS_DEBUG
 
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"
@@ -48,8 +49,8 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
    }
 
    if (!infeasible) {
-      /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero changes
-       * need not be buffered. */
+      /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero
+       * changes need not be buffered. */
       presolve_data.allreduceAndApplyNnzChanges();
 
       /* Remove forcing rows and all columns within these rows. */
@@ -57,6 +58,10 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
       /* Post-solving local (non-linking/non B/D0) forcing rows reintroduces linking columns selectively on some processes. We put a linking vars sync
        * event onto the postsolve stack here, to communicate changed linking variable duals/slacks. */
       presolve_data.postsolver->putLinkingVarsSyncEvent();
+
+      /* The forcing rows presolver fixed columns. This might affect lhs/rhs of linking rows which might change their slack. Communicate these slack
+       * changes in postsolve. */
+      presolve_data.postsolver->putLinkingRowIneqSyncEvent();
 
       remove_forcing_rows(SystemType::EQUALITY_SYSTEM, infeasible_eq);
       remove_forcing_rows(SystemType::INEQUALITY_SYSTEM, infeasible_ineq);
@@ -81,6 +86,7 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
 
    // update all nnzCounters - set reductionStochvecs to zero afterwards
    presolve_data.allreduceAndApplyBoundChanges();
+   presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceObjOffset();
    presolve_data.allreduceAndApplyLinkingRowActivities();
 
@@ -138,7 +144,6 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, b
       return;
 
    for (int node = 0; node < nChildren; node++) {
-      bool is_infeasible;
       remove_redundant_rows(system_type, node, false, is_infeasible);
 
       if (is_infeasible)
@@ -182,7 +187,7 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
 
          /* rhs < min{a'x} || max{a'x} < rhs */
          if ((PIPSisLTFeas(rhs, actmin_part)) || (PIPSisLTFeas(actmax_part, rhs))) {
-            std::cout << "Row " << row << " cannot meet it's rhs with it's computed activities: " << rhs << " \\notin " << actmin_part << ","
+            std::cout << "Row " << row << " cannot meet it's rhs with it's computed activities: " << rhs << " \\notin [" << actmin_part << ","
                       << actmax_part << "]\n";
             is_infeasible = true;
             return;
@@ -383,7 +388,7 @@ void StochPresolverModelCleanup::remove_forcing_rows_root(SystemType system_type
       const ROW_INDEX row(system_type, -1, row_index, linking_rows);
 
       /* Skip deleted and singleton rows */
-      if (presolve_data.get_nnz(row) <= 1)
+      if (presolve_data.get_nnz(row, false) <= 1)
          continue;
 
       const auto forcing_bound = is_row_forcing(row);
@@ -472,11 +477,14 @@ ForcingBound StochPresolverModelCleanup::is_row_forcing(const ROW_INDEX& row) co
     * or
     *   min{a'x} = rhs
     * TODO: make tolerance a macro? The tolerance is not really well motivated. */
-   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
-   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row, false);
+   const auto [lhs, rhs] = presolve_data.get_bounds(row, false);
 
    const bool has_min_activity = actmin_unbounded == 0;
    const bool has_max_activitiy = actmax_unbounded == 0;
+
+   PIPSdebugMessage("Checking whether %s is forcing. activity [%g, %g]; counters %d/%d", to_string(row).c_str(), actmin_part, actmax_part,
+         actmin_unbounded, actmax_unbounded);
 
    /* Check whether the lower bound is forcing. */
    if (lhs != INF_NEG && has_max_activitiy && PIPSisEQ(lhs, actmax_part, feastol * 0.01))
@@ -500,7 +508,7 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
    assert(forcing_bound != ForcingBound::NONE);
 
 #ifdef PIPS_DEBUG
-   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row);
+   const auto [actmin_part, actmax_part, actmin_unbounded, actmax_unbounded] = presolve_data.getRowActivities(row, false);
 
    PIPSdebugMessage("Removing forcing row %s; min/max activity %g/%g; min/max unbounded %d/%d", to_string(row).c_str(), actmin_part, actmax_part,
          actmin_unbounded, actmax_unbounded);
@@ -509,19 +517,21 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
 
    /* Iterate the row and fix all columns in forcing direction. Then, remove the (now redundant) row. Notify the postsolver of the forcing row
     * removal. We need to first notify the postsolver of the forcing row as this needs to be postsolved after reintroducing the fixed columns. */
-   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+   const auto [lhs, rhs] = presolve_data.get_bounds(row, false);
    presolve_data.postsolver->notify_forcing_row(
-         row, lhs, rhs, forcing_bound == ForcingBound::LOWER, presolve_data.getSystemMatrix(row.system_type()));
+         row, forcing_bound == ForcingBound::LOWER, presolve_data.getSystemMatrix(row.system_type()));
 
    fix_columns_in_forcing_row(row, forcing_bound, is_infeasible);
 
-   /* Remove the empty row. */
-   double lhs_new = INF_NEG, rhs_new = INF_POS;
+   /* Remove the empty row. We don't use get_bounds here as the row could have been a linking row. Linking rows have their lhs/rhs changes buffered
+    * and might not be up to date at this point. */
+   double lhs_new = INF_NEG;
+   double rhs_new = INF_NEG;
 
    if (lhs != INF_NEG)
-      lhs_new = forcing_bound == ForcingBound::LOWER ? 0.0 : lhs - rhs;
+      lhs_new = (forcing_bound == ForcingBound::LOWER) ? 0.0 : lhs - rhs;
    if (rhs != INF_POS)
-      rhs_new = forcing_bound == ForcingBound::UPPER ? 0.0 : rhs - lhs;
+      rhs_new = (forcing_bound == ForcingBound::UPPER) ? 0.0 : rhs - lhs;
 
    presolve_data.postsolver->notify_empty_row(row, lhs_new, rhs_new);
    presolve_data.remove_row(row);
@@ -582,11 +592,6 @@ void StochPresolverModelCleanup::fix_columns_in_forcing_row_block(
 
       double coef = matrix.get_coef(iNz);
       auto [lb, ub] = presolve_data.get_bounds(col);
-
-      /* Continue if the column is fixed already. */
-      if (lb == ub)
-         continue;
-
       double fix_val;
 
       /* fix column to its upper bound */
@@ -818,43 +823,59 @@ int StochPresolverModelCleanup::fixEmptyColumns(bool& infeasible) {
 
             continue;
          }
+
+         if (nnzs_col[col_index] > 0)
+            continue;
+
+         PIPSdebugMessage("Removing empty column %s [%g, %g], cost %g", to_string(col).c_str(), xlow[col_index], xupp[col_index], g[col_index]);
+
          /* column fixation candidate */
-         if (nnzs_col[col_index] == 0) {
-            if (PIPSisLT(g[col_index], 0.0)) {
-               if (!PIPSisZero(ixupp[col_index])) {
-                  presolve_data.fixEmptyColumn(col, xupp[col_index]);
-               }
-               else {
-                  infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
-                        "StochPresolverModelCleanup.C", "fixEmptyColumns");
-                  infeasible = true;
-                  return 0;
-               }
-            }
-            else if (PIPSisLT(0.0, g[col_index])) {
-               if (!PIPSisZero(ixlow[col_index])) {
-                  presolve_data.fixEmptyColumn(col, xlow[col_index]);
-               }
-               else {
-                  infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
-                        "StochPresolverModelCleanup.C", "fixEmptyColumns");
-                  infeasible = true;
-                  return 0;
-               }
+         if (PIPSisLT(g[col_index], 0.0)) {
+            PIPSdebugMessage("Column has negative objective, fixing to upper bound.");
+
+            if (!PIPSisZero(ixupp[col_index])) {
+               presolve_data.fixEmptyColumn(col, xupp[col_index]);
             }
             else {
-               assert(PIPSisEQ(g[col_index], 0.0));
-               if (!PIPSisZero(ixlow[col_index]))
-                  presolve_data.fixEmptyColumn(col, xlow[col_index]);
-               else if (!PIPSisZero(ixlow[col_index]))
-                  presolve_data.fixEmptyColumn(col, xlow[col_index]);
-               else
-                  presolve_data.fixEmptyColumn(col, 0.0);
+               infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
+                     "StochPresolverModelCleanup.C", "fixEmptyColumns");
+               infeasible = true;
+               return 0;
             }
-
-            if (my_rank == 0 || !col.is_linking_col())
-               ++fixations;
          }
+         else if (PIPSisLT(0.0, g[col_index])) {
+            PIPSdebugMessage("Column has positive objective, fixing to lower bound.");
+
+            if (!PIPSisZero(ixlow[col_index])) {
+               presolve_data.fixEmptyColumn(col, xlow[col_index]);
+            }
+            else {
+               infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
+                     "StochPresolverModelCleanup.C", "fixEmptyColumns");
+               infeasible = true;
+               return 0;
+            }
+         }
+         else {
+            assert(PIPSisEQ(g[col_index], 0.0));
+            PIPSdebugMessage("Column has no objective");
+
+            if (!PIPSisZero(ixlow[col_index])) {
+               PIPSdebugMessage("Fixing to lower bound %g", xlow[col_index]);
+               presolve_data.fixEmptyColumn(col, xlow[col_index]);
+            }
+            else if (!PIPSisZero(ixupp[col_index])) {
+               PIPSdebugMessage("Fixing to upper bound %g", xupp[col_index]);
+               presolve_data.fixEmptyColumn(col, xupp[col_index]);
+            }
+            else {
+               PIPSdebugMessage("Fixing to 0.0");
+               presolve_data.fixEmptyColumn(col, 0.0);
+            }
+         }
+
+         if (my_rank == 0 || !col.is_linking_col())
+            ++fixations;
       }
    }
 

@@ -222,8 +222,11 @@ DistributedProblem* PresolveData::finalize() {
    return presProb;
 }
 
-int PresolveData::get_nnz(const ROW_INDEX& row) const {
-   return presol_get_row_nnz(row) + presol_get_row_nnz_changes(row);
+int PresolveData::get_nnz(const ROW_INDEX& row, bool with_buffered_changes) const {
+   if (with_buffered_changes)
+      return presol_get_row_nnz(row) + presol_get_row_nnz_changes(row);
+   else
+     return presol_get_row_nnz(row);
 }
 
 int PresolveData::get_nnz(const COL_INDEX& col) const {
@@ -1294,7 +1297,11 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
    }
 
    if (track_row && tracked_row == rm_row)
+   {
       std::cout << "TRACKING_ROW: removal of tracked row as parallel and redundant row to " << par_row << "\n";
+      writeRowLocalToStreamDense(std::cout, rm_row);
+      writeRowLocalToStreamDense(std::cout, par_row);
+   }
 
    remove_row(rm_row);
 }
@@ -2418,8 +2425,10 @@ void PresolveData::mark_objective_vector_outdated() {
    outdated_obj_vector = true;
 }
 
-/** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded columns in the respective direction. */
-std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_INDEX& row) const {
+/** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded
+ * columns in the respective direction. If with_buffered_changes = false, then the current linking row activites do not contain the locally buffered
+ * changes. */
+std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_INDEX& row, bool with_buffered_changes) const {
    assert(!row.is_empty());
    assert(!nodeIsDummy(row.node()));
 
@@ -2429,7 +2438,7 @@ std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_IN
    auto max_act = presol_get_row_maxact(row);
    auto min_act = presol_get_row_minact(row);
 
-   if (row.is_linking_row()) {
+   if (with_buffered_changes && row.is_linking_row()) {
       max_ubndd += presol_get_linkrow_maxact_unbounded_changes(row);
       min_ubndd += presol_get_linkrow_minact_unbounded_changes(row);
       max_act += presol_get_linkrow_maxact_changes(row);
@@ -2448,7 +2457,7 @@ double PresolveData::get_column_objective(const COL_INDEX& col) const {
  * @note adds the current bound_chgs buffers to the returned bounds.
  * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
  */
-std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row) const {
+std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row, bool with_buffered_changes) const {
    assert(!row.is_empty());
 
    double lhs, rhs;
@@ -2456,7 +2465,7 @@ std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row) const {
    if (row.is_equality()) {
       rhs = presol_get_eq_rhs(row);
 
-      if (row.is_linking_row() && outdated_lhsrhs) {
+      if (with_buffered_changes && row.is_linking_row() && outdated_lhsrhs) {
          rhs += (*bound_chgs_A)[row.index()];
       }
 
@@ -2467,7 +2476,7 @@ std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row) const {
       rhs = presol_get_ineq_rhs(row);
       lhs = presol_get_ineq_lhs(row);
 
-      if (row.is_linking_row() && outdated_lhsrhs) {
+      if (with_buffered_changes && row.is_linking_row() && outdated_lhsrhs) {
          rhs += (*bound_chgs_C)[row.index()];
          lhs += (*bound_chgs_C)[row.index()];
       }

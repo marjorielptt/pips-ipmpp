@@ -657,10 +657,10 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    assert(presolve_data.was_removed(colj));
 
    if (presolve_data.isTrackedColumn(colj))
-      std::cout << "TRACKING_col: removal of tracked col " << colj << " as parallel and redundant to col " << colk << "\n";
+      std::cout << "TRACKING_COLUMN: removal of tracked col " << colj << " as parallel and redundant to col " << colk << "\n";
 
    if (presolve_data.isTrackedColumn(colk))
-      std::cout << "TRACKING_col: removal of col " << colj << " as parallel and redundant to tracked col " << colk << "\n";
+      std::cout << "TRACKING_COLUMN: removal of col " << colj << " as parallel and redundant to tracked col " << colk << "\n";
 
    /* removing the column from the problem. The variable is fixed to zero, because its value is aggregated into the new
     * variable k.

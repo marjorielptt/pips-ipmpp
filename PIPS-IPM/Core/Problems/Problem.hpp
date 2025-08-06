@@ -116,7 +116,7 @@ public:
    void print_ranges() const;
 
    /** No primal variables are left; problem is empty. */
-   bool is_empty() const { return nx == 0; };
+   bool is_empty() const { return nx == 0 && my == 0 && mz == 0; };
 };
 
 #endif
