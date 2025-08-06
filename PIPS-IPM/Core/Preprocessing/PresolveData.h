@@ -429,12 +429,12 @@ private:
 
    /// methods for modifying the problem
 
-   /** Change the row activity given a coeficient change from old_coef to new_coef (and col \in [lb, ub]).
+   /** Change the row activity given a coeficient change from coef_old to coef_new (and col \in [lb, ub]).
     *
-    * @note Adjusts unbounded counters in case old_coef == 0.0 or new_coef == 0.0.
+    * @note Adjusts unbounded counters in case coef_old == 0.0 or coef_new == 0.0.
     * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local
     * columns to linking rows get buffered. */
-   void adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double old_coef, double new_coef);
+   void adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double coef_old, double coef_new);
 
    /** Goes through given column and adjusts row activities according to the given bound change.
     *

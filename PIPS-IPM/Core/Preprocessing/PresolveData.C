@@ -2174,16 +2174,16 @@ bool PresolveData::hasLinking(SystemType system_type) const {
       return nnzs_row_C->last && nnzs_row_C->last->length() > 0;
 }
 
-/** Change the row activity given a coeficient change from old_coef to new_coef (and col \in [lb, ub]).
+/** Change the row activity given a coeficient change from coef_old to coef_new (and col \in [lb, ub]).
  *
- * @note Adjusts unbounded counters in case old_coef == 0.0 or new_coef == 0.0.
+ * @note Adjusts unbounded counters in case coef_old == 0.0 or coef_new == 0.0.
  * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local columns
  * to linking rows get buffered. */
-void PresolveData::adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double old_coef, double new_coef) {
+void PresolveData::adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double coef_old, double coef_new) {
    assert(!row.is_empty());
    assert(!col.is_empty());
 
-   if (old_coef == new_coef)
+   if (coef_old == coef_new)
       return;
 
    const bool local_linking_row = (row.is_linking_row() && !col.is_linking_col());
@@ -2195,57 +2195,57 @@ void PresolveData::adjust_row_activity_from_coef_change(const ROW_INDEX& row, co
    int actmax_unbounded_change = 0;
    int actmin_unbounded_change = 0;
 
-   /* Remove col's impact on the activity of the row. */
-   if (0.0 < old_coef) {
+   /* Remove coef_old's contribution to the activity. */
+   if (0.0 < coef_old) {
       if (ub != INF_POS)
-         actmax_change -= old_coef * ub;
+         actmax_change -= coef_old * ub;
       else {
          actmax_unbounded_change -= 1;
       }
 
       if (lb != INF_NEG)
-         actmin_change -= old_coef * lb;
+         actmin_change -= coef_old * lb;
       else {
          actmin_unbounded_change -= 1;
       }
    }
-   else if (old_coef < 0.0) {
+   else if (coef_old < 0.0) {
       if (lb != INF_NEG)
-         actmax_change -= old_coef * lb;
+         actmax_change -= coef_old * lb;
       else {
          actmax_unbounded_change -= 1;
       }
 
       if (ub != INF_POS)
-         actmin_change -= old_coef * ub;
+         actmin_change -= coef_old * ub;
       else {
          actmin_unbounded_change -= 1;
       }
    }
 
-   /* Add new_coef's impact on the activity of the row. */
-   if (0.0 < new_coef) {
+   /* Add coef_new's contribution to the activity. */
+   if (0.0 < coef_new) {
       if (ub != INF_POS)
-         actmax_change += new_coef * ub;
+         actmax_change += coef_new * ub;
       else {
          actmax_unbounded_change += 1;
       }
 
       if (lb != INF_NEG)
-         actmin_change += new_coef * lb;
+         actmin_change += coef_new * lb;
       else {
          actmin_unbounded_change += 1;
       }
    }
-   else if (new_coef < 0.0) {
+   else if (coef_new < 0.0) {
       if (lb != INF_NEG)
-         actmax_change += new_coef * lb;
+         actmax_change += coef_new * lb;
       else {
          actmax_unbounded_change += 1;
       }
 
       if (ub != INF_POS)
-         actmin_change += new_coef * ub;
+         actmin_change += coef_new * ub;
       else {
          actmin_unbounded_change += 1;
       }
@@ -2277,7 +2277,7 @@ void PresolveData::adjust_row_activity_from_coef_change(const ROW_INDEX& row, co
 
    if (track_row && tracked_row == row) {
       auto [minact_new, maxact_new, min_unbounded_new, max_unbounded_new] = getRowActivities(row);
-      std::cout << "TRACKING_ROW: coefficent of " << col << " changed from " << old_coef << " to " << new_coef
+      std::cout << "TRACKING_ROW: coefficent of " << col << " changed from " << coef_old << " to " << coef_new
                 << "; activities changed to [min,max]=[" << minact_new << "," << maxact_new << "] with unbounded counters [" << min_unbounded_new
                 << "," << max_unbounded_new << "]\n";
    }
