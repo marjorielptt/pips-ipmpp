@@ -5,7 +5,279 @@ StochPresolverLinearDependencies::StochPresolverLinearDependencies(PresolveData&
 }
 
 PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
-    PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   int n_rows_removed = 0;
 
-    return status;
+   for (int i_node = 0; i_node < nChildren; ++i_node) {
+      n_rows_removed += eliminate_linear_dependencies(i_node);
+   }
+
+   if (n_rows_removed > 0)
+      status = PresolveStatus::SUCCESS;
+
+   return status;
+}
+
+int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node) {
+   int n_rows_removed = 0;
+
+   if (presolve_data.nodeIsDummy(node))
+      return n_rows_removed;
+
+   BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+   const auto& bi_mat = *presolve_data.getSparseGenMatrix(bi_block);
+   const auto& rhs_i = presolve_data.get_right_hand_sides(bi_block);
+
+   /* Prefer shorter rows for pivoting. We bias the Markovitz criterion with the full row length. */
+   BLOCK_INDEX ai_block(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
+   const auto& ai_mat = presolve_data.getSparseGenMatrix(bi_block)->getStorageDynamic();
+
+   std::vector<int> amat_len(ai_mat.n_rows());
+   for (int i_row = 0; i_row < ai_mat.n_rows(); ++i_row)
+      amat_len[i_row] = ai_mat.get_nnz(i_row);
+
+   /* Reset switching criterion. */
+   switch_to_dense = false;
+   setup_and_run_sparse(bi_mat, rhs_i, amat_len);
+
+   if (switch_to_dense) {
+      setup_and_run_dense();
+   }
+
+   /* Remove the linearly dependent rows and store on poststack. */
+   assert(false && "TODO");
+
+   return n_rows_removed;
+}
+
+/** Run sparse elimination. Breaks when matrix becomes too dense and sets switch_to_dense = true. */
+void StochPresolverLinearDependencies::setup_and_run_sparse(
+      const SparseMatrix& mat, const DenseVector<double>& rhs, const std::vector<int>& row_bias) {
+   setup_sparse(mat, rhs);
+
+   for (int i_pivot = 0; i_pivot < m_row_remaining; ++i_pivot) {
+      /* Check density criterion. */
+
+      const auto [irow_pivot, jcol_pivot, irow_col_pos] = find_pivot_sparse(row_bias);
+
+      /* Maybe break. */
+      if (jcol_pivot == -1)
+         break;
+
+      eliminate_pivot_sparse(irow_pivot, jcol_pivot, irow_col_pos);
+   }
+}
+
+/** Setup sparse elimination. Initialized elimination matrices and column length lists. */
+void StochPresolverLinearDependencies::setup_sparse(const SparseMatrix& mat, const DenseVector<double>& rhs) {
+   std::tie(m_rows, n_cols) = mat.n_rows_columns();
+   std::tie(m_row_remaining, n_col_remaining) = mat.n_rows_columns();
+
+   /* Setup the elimination matrices. */
+   auto [elimination_matrix_copy, elimination_matrix_transposed_copy] = mat.getStorageDynamic().copy_initialize_transposed();
+
+   elimination_matrix.reset(elimination_matrix_copy.release());
+   elimination_matrix_transposed.reset(elimination_matrix_transposed_copy.release());
+
+   /* Add the diagonal to the matrices. */
+   std::vector<double> ones(m_rows, 1.0);
+   elimination_matrix->append_dense_column(rhs.elements());
+   elimination_matrix->append_diagonal_matrix_columns(ones);
+
+   elim_idx_buffer.resize(n_cols);
+   elim_val_buffer.resize(n_cols);
+
+   lookup.resize(n_cols + m_rows);
+
+   /* Iterate all columns and setup the double linked column length lists. */
+   list_n_elem_head.resize(n_cols);
+   std::fill(list_n_elem_head.begin(), list_n_elem_head.end(), -1);
+
+   /* Note, that we do not add our artificial columns to the lists, so these can never be picked as pivots. */
+   for (int jcol = 0; jcol < n_cols; ++jcol) {
+      const int nnz = elimination_matrix_transposed->get_nnz(jcol);
+      assert(0 <= nnz && nnz < m_rows);
+
+      /* Push jcol to the front if its length list. */
+      if (nnz == 0)
+         --n_col_remaining;
+      else {
+         const int head = list_n_elem_head[nnz];
+         list_n_elem_head[nnz] = jcol;
+         next[jcol] = head;
+         prev[jcol] = -1;
+         if (head != -1) {
+            prev[head] = jcol;
+         }
+      }
+   }
+
+   /* Count empty rows. */
+   for (int irow = 0; irow < m_rows; ++irow) {
+      if (elimination_matrix->get_nnz(irow) == 0)
+         --m_row_remaining;
+   }
+}
+
+/** Search for the next pivot of the gaussian elimination. Returns {irow_pivot, jcol_pivot, irow_col_pos} where irow_col_pos is the position of
+ * irow_pivot in jcol_pivot (using the CSC matrix format). */
+std::tuple<int, int, int> StochPresolverLinearDependencies::find_pivot_sparse(const std::vector<int>& row_bias) {
+   int irow_pivot = -1;
+   int jcol_pivot = -1;
+   int irow_col_pos = -1;
+   int n_col_searched = 0;
+   int64_t best_markovitz_count = std::numeric_limits<int64_t>::infinity();
+   double best_pivot_to_max_ratio = 0.0;
+
+   if (n_col_remaining == 0 || m_row_remaining == 0)
+      return {irow_pivot, jcol_pivot, irow_col_pos};
+
+   /* Starting from 1, walk short columns and search for a suitable pivot. */
+   for (int col_len = 1; col_len <= m_rows; ++col_len) {
+
+      /* Check all columns with length col_len. */
+      for (int jcol = list_n_elem_head[col_len]; jcol >= -1; jcol = next[jcol]) {
+         const double absmax_col_elem = elimination_matrix_transposed->get_abs_max(jcol);
+
+         assert(elimination_matrix_transposed->get_nnz(jcol) == col_len);
+
+         /* Skip the column and do not count it as searched if its abs_max is too small. */
+         if (absmax_col_elem < minimum_pivot)
+            continue;
+
+         const double markovitz_criterion = std::min(minimum_pivot, markovitz_tol * absmax_col_elem);
+
+         /* Iterate the column and find the best pivot. */
+         const auto& col_ptr = elimination_matrix_transposed->getRowPtr(jcol);
+         const int* row_idx = elimination_matrix_transposed->get_idx() + col_ptr.start;
+         const double* val = elimination_matrix_transposed->get_coef();
+
+         for (int inz = 0; inz < col_len; ++inz) {
+            const double abs_pivot = std::fabs(val[inz]);
+            /* Require |a_ij| > markovitz_tol * max_k |a_kj|. */
+            if (abs_pivot < markovitz_criterion)
+               continue;
+            const int irow = row_idx[inz];
+            const int row_len = elimination_matrix->get_nnz(irow);
+
+            /* Compute Markovitz count but bias it with the row length of the associated Amat. */
+            const int64_t markovitz_count = (int64_t)(row_len - 1 + row_bias[irow]) * (int64_t)(col_len - 1);
+
+            if (markovitz_count > best_markovitz_count)
+               continue;
+
+            /* Prefer large pivots (relative within the column). */
+            const double pivot_to_max_ratio = abs_pivot / absmax_col_elem;
+            if (markovitz_count == best_markovitz_count && pivot_to_max_ratio <= best_pivot_to_max_ratio)
+               continue;
+
+            /* Update pivot candidate. */
+            best_pivot_to_max_ratio = pivot_to_max_ratio;
+            best_markovitz_count = markovitz_count;
+            irow_pivot = irow;
+            jcol_pivot = jcol;
+            irow_col_pos = inz;
+         }
+
+         ++n_col_searched;
+         if (n_col_searched >= ncol_search && best_pivot_to_max_ratio >= 0)
+            break;
+      }
+
+      if (n_col_searched >= ncol_search && best_pivot_to_max_ratio >= 0)
+         break;
+   }
+
+   return {irow_pivot, jcol_pivot, irow_col_pos};
+}
+
+void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, int jcol_pivot, int irow_col_pos) {
+
+   /* Eliminate the pivot and update the column length lists. First, pop all columns from the length lists that appear in the pivot row. We iterate
+    * the pivot column and eliminate jcol in every row (except irow_pivot). Afterwards, get the new columns counts and push the columns of irow_pivot
+    * back into the linked lists. */
+
+   const auto row_ptr = elimination_matrix->getRowPtr(irow_pivot);
+   const int* row_idx = elimination_matrix->get_idx() + row_ptr.start;
+
+   /* Iterate the pivot row once, and pop all columns from the column length lists. Also, setup the lookup table for irow_pivot. */
+   for (int inz = 0; inz < elimination_matrix->get_nnz(irow_pivot); ++inz) {
+      const int jcol = row_idx[inz];
+
+      lookup[jcol] = inz;
+
+      /* Skip artificially added columns. */
+      if (jcol >= n_cols)
+         continue;
+
+      const int jcol_next = next[jcol];
+      const int jcol_prev = prev[jcol];
+
+      if (jcol_next >= 0)
+         prev[jcol_next] = jcol_prev;
+
+      if (jcol_prev >= 0)
+         next[jcol_prev] = jcol_next;
+      else {
+         const int jcol_len = elimination_matrix_transposed->get_nnz(jcol);
+         assert(list_n_elem_head[jcol_len] == jcol);
+         list_n_elem_head[jcol_len] = jcol_next;
+      }
+   }
+
+   /* Copy the pivot column into our buffers. */
+   const auto col_ptr = elimination_matrix_transposed->getRowPtr(jcol_pivot);
+   const int* col_idx = elimination_matrix_transposed->get_idx() + col_ptr.start;
+   const double* col_val = elimination_matrix_transposed->get_coef() + col_ptr.start;
+
+   std::copy(col_idx, col_idx + col_ptr.end, elim_idx_buffer.begin());
+   std::copy(col_val, col_val + col_ptr.end, elim_val_buffer.begin());
+
+   assert(col_idx[irow_col_pos] == irow_pivot);
+   const double pivot_elem = col_val[irow_col_pos];
+
+   /* Iterate the column and eliminate. */
+   for (int inz = 0; inz < col_ptr.end - col_ptr.start; ++inz) {
+
+      /* Skip the pivot row. */
+      if (inz == irow_col_pos)
+         continue;
+
+      const int irow_other = col_idx[inz];
+      const int irow_other_pivot_col_coef = col_val[inz];
+      assert(irow_other != irow_pivot);
+
+      /* We add -irow_other/col_val * irow_pivot to irow_other */
+      const double factor = -irow_other_pivot_col_coef / pivot_elem;
+
+      elimination_matrix->add_row_mult(irow_pivot, irow_other, factor, lookup, zero_tol);
+   }
+   --n_col_remaining;
+   --m_row_remaining;
+
+   /* Only the pivot row should be left. */
+   assert(elimination_matrix_transposed->get_nnz(jcol_pivot) == 1);
+
+   const auto row_ptr_after = elimination_matrix->getRowPtr(irow_pivot);
+   const int* row_idx_after = elimination_matrix->get_idx() + row_ptr_after.start;
+
+   /* Finally, re-add all columns (except the pivot column) in our pivot row with their new lengths. Reset the lookup array. */
+   for (int inz = 0; inz < elimination_matrix->get_nnz(irow_pivot); ++inz) {
+      const int jcol = row_idx_after[inz];
+
+      lookup[jcol] = -1;
+
+      /* Skip artificially added columns and the pivot column. */
+      if (jcol >= n_cols || jcol == jcol_pivot)
+         continue;
+
+      const int col_len = elimination_matrix_transposed->get_nnz(jcol);
+
+      const int head = list_n_elem_head[col_len];
+      list_n_elem_head[col_len] = jcol;
+      next[jcol] = head;
+      prev[jcol] = -1;
+      if (head != -1)
+         prev[head] = jcol;
+   }
 }

@@ -158,6 +158,14 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorageDynamic& other)
       sorted(other.sorted), linked_transposed{nullptr} {
 }
 
+/** Copy the given sparse storage dynamic and its transposed. */
+std::pair<std::unique_ptr<SparseStorageDynamic>, std::unique_ptr<SparseStorageDynamic>> SparseStorageDynamic::copy_initialize_transposed() const {
+   // TODO!
+   assert(false);
+
+   return {nullptr, nullptr};
+}
+
 /** Return the transposed storage dynamic of the current matrix. If link_transposed == true, the internal mappings 'map' will be initialized for
  * both storages mapping non-zeros this <-> non-zeros transposed. Each matrix will get a pointer to its linked, transposed storage. For storages
  * with linked transposed matrices, all modifications are always applied to the matrix and its transposed. */
@@ -667,6 +675,23 @@ void SparseStorageDynamic::append_empty_columns(int n_col) {
    assert_correct();
 }
 
+/** Append one dense column to the back of this matrix. */
+void SparseStorageDynamic::append_dense_column(const double* val) {
+   int jcol_new = n_cols + 1;
+
+   /** Add rows to the transposed matrix, this also updates this->n_cols. */
+   if (linked_transposed != nullptr)
+      linked_transposed->extend_rows(1);
+   else
+      this->n_cols += 1;
+
+   for (int irow = 0; irow < m_rows; ++irow) {
+      add_coef(val[irow], irow, jcol_new);
+   }
+
+   assert_correct();
+}
+
 /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
 void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<double>& diagonal) {
    assert(diagonal.size() == static_cast<size_t>(m_rows));
@@ -723,6 +748,18 @@ void SparseStorageDynamic::sort(int irow) {
 void SparseStorageDynamic::sort() {
    for (int irow = 0; irow < m_rows; ++irow)
       sort(irow);
+}
+
+/** Return the max of irow; 0 if irow is empty. */
+double SparseStorageDynamic::get_abs_max(int irow) {
+   assert(0 <= irow && irow < m_rows);
+
+   const auto ptr = row_ptr[irow];
+
+   if (ptr.start == ptr.end)
+      return 0.0;
+
+   return *std::max_element(val.begin() + ptr.start, val.end() + ptr.end, [](const int& a, const int& b) { return abs(a) < abs(b); });
 }
 
 /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
@@ -939,6 +976,109 @@ double SparseStorageDynamic::max_row_ratio(int row, const double* vec_pos, const
    }
 
    return ratio;
+}
+
+/** Add alpha * source_row to target_row to.
+ *
+ * The lookup is of size n_columns() and contains for each column its position in source_row, so getRowPtr(source_row) + lookup[j] gives the column's
+ * postion. For columns j not contained in source_row, lookup[j] < 0.
+ *
+ * The lookup-array is returned the same as it was input to the function. It is being modified temporarily though, so it cannot be const.
+ *
+ * A custom elimination tolerance can be supplied.
+ */
+void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double alpha, std::vector<int>& lookup, double elimination_tolerance) {
+   assert(source_row != target_row);
+   assert(linked_transposed != nullptr);
+   assert(0 <= source_row && source_row < n_rows());
+   assert(0 <= target_row && target_row < n_rows());
+   assert(static_cast<int>(lookup.size()) >= n_columns());
+
+   auto row_ptr_source = row_ptr[source_row];
+   const int64_t beg_target = row_ptr[target_row].start;
+   int64_t end_target = row_ptr[target_row].end;
+
+   const auto len_source = row_ptr_source.end - row_ptr_source.start;
+
+   if (len_source == 0)
+      return;
+
+   int n_added = 0;
+
+   /* Sum common part. */
+   for (int64_t inz_target = beg_target; inz_target < end_target; ++inz_target) {
+      int jcol_target = idx[inz_target];
+
+      /* If the target row exists in the source column, change it. */
+      if (lookup[jcol_target] > 0) {
+         const int64_t inz_source = row_ptr_source.start + lookup[jcol_target];
+         assert(row_ptr_source.start <= inz_source && inz_source < row_ptr_source.end);
+
+         const double source_val = val[inz_source];
+         const double target_val = val[inz_target];
+         const double new_val = source_val * alpha + target_val;
+
+         if (std::fabs(new_val) > elimination_tolerance) {
+            remove_entry_at_pos(target_row, inz_target);
+            --end_target;
+         }
+         else
+            change_coef(new_val, jcol_target, inz_target);
+
+         /* Mark the element as processed. */
+         ++n_added;
+         lookup[jcol_target] = -lookup[jcol_target];
+      }
+   }
+
+   /* Now deal with the non-overlapping part. */
+   const int n_fill_in = len_source - n_added;
+
+   /* We are done if there is no fill-in. */
+   if (n_fill_in == 0) {
+      for (int64_t inz_source = row_ptr_source.start; inz_source < row_ptr_source.end; ++inz_source) {
+         const int jcol_source = idx[inz_source];
+         assert(lookup[jcol_source] < 0);
+         lookup[jcol_source] = -lookup[jcol_source];
+      }
+      return;
+   }
+
+   /* This does not affect lookup, as lookup is relative to the source row's begin and the row gets moved (if at all) as a compact sequence. */
+   ensure_space(target_row, n_fill_in);
+   /* Update the invalidated source pointer. */
+   row_ptr_source = row_ptr[source_row];
+
+   for (int64_t inz_source = row_ptr_source.start; inz_source < row_ptr_source.end; ++inz_source) {
+      const int jcol_source = idx[inz_source];
+
+      /* Skip the overlap elements. */
+      if (lookup[jcol_source] < 0) {
+         lookup[jcol_source] = -lookup[jcol_source];
+         continue;
+      }
+
+      const double new_coef = alpha * val[inz_source];
+
+      if (std::fabs(new_coef) < elimination_tolerance)
+         continue;
+
+      add_coef(new_coef, target_row, jcol_source);
+   }
+
+   /* Assert that the loopup array is still correct. */
+#ifndef NDEBUG
+   int n_lookup = 0;
+   for (int j_col = 0; j_col < n_cols; ++j_col) {
+      if (lookup[j_col] < 0)
+         continue;
+
+      ++n_lookup;
+      assert(idx[row_ptr[source_row].start + lookup[j_col]] == j_col);
+   }
+   assert(n_lookup == row_ptr[source_row].end - row_ptr[source_row].start);
+#endif
+   assert_correct();
 }
 
 /** Private member functions. */

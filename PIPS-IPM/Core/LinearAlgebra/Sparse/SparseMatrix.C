@@ -156,11 +156,12 @@ void SparseMatrix::atPutSpRow(int row, const double A[], int lenA, const int jco
    assert(m_Mt == nullptr);
 }
 
-
 int SparseMatrix::numberOfNonZeros() const {
-   return mStorage->numberOfNonZeros();
+   if (mStorageDynamic)
+      return mStorageDynamic->get_nnz();
+   else
+      return mStorage->numberOfNonZeros();
 }
-
 
 void SparseMatrix::symmetrize(int& info) {
    mStorage->symmetrize(info);

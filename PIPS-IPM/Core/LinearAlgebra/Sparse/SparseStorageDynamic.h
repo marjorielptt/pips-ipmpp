@@ -32,6 +32,9 @@ public:
 
    ~SparseStorageDynamic() override = default;
 
+   /** Copy the given sparse storage dynamic and its transposed. */
+   std::pair<std::unique_ptr<SparseStorageDynamic>, std::unique_ptr<SparseStorageDynamic>> copy_initialize_transposed() const;
+
    /** Return the transposed storage dynamic of the current matrix. If link_transposed == true, the internal mappings 'map' will be initialized for
     * both storages mapping non-zeros this <-> non-zeros transposed. Each matrix will get a pointer to its linked, transposed storage. For storages
     * with linked transposed matrices, all modifications are always applied to the matrix and its transposed. */
@@ -109,6 +112,9 @@ public:
    /** Appends n_col columns. */
    void append_empty_columns(int n_col);
 
+   /** Append one dense column to the back of this matrix. */
+   void append_dense_column(const double* val);
+
    /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
    void append_diagonal_matrix_columns(const std::vector<double>& diagonal);
 
@@ -117,6 +123,9 @@ public:
 
    /** Sort all rows in the storage */
    void sort();
+
+   /** Return the max of irow; 0 if irow is empty. */
+   double get_abs_max(int irow);
 
    /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
    void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;
@@ -157,6 +166,19 @@ public:
     *             {vec_neg_i / |a_i|    a_i < 0
     */
    double max_row_ratio(int row, const double* vec_pos, const double* vec_neg) const;
+
+   /** Add alpha * source_row to target_row to.
+    *
+    * The lookup is of size n_columns() and contains for each column its position in source_row, so getRowPtr(source_row) + lookup[j] gives the
+    * column's postion. For columns j not contained in source_row, lookup[j] < 0.
+    *
+    * The lookup-array is returned the same as it was input to the function. It is being modified temporarily though, so it cannot be const.
+    *
+    * A custom elimination tolerance can be supplied.
+    *
+    * Must have a linked transposed.
+    */
+   void add_row_mult(int source_row, int target_row, double alpha, std::vector<int>& lookup, double elimination_tolerance = pips_eps);
 
    /** PIPS methods not used in presolve/postsolve. */
    void diagonal_set_to_constant_from(int, int, double) override { assert(false && "not implemented here"); };
