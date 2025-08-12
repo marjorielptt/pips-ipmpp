@@ -17,7 +17,6 @@
  * Defines default options for StochPIPS.
  */
 
-
 enum SolverType {
    SOLVER_NONE = 0, SOLVER_MA27 = 1, SOLVER_MA57 = 2, SOLVER_PARDISO = 3, SOLVER_MKL_PARDISO = 4, SOLVER_MUMPS = 5
 };
@@ -44,10 +43,12 @@ namespace pipsipmpp_options {
    void set_int_parameter(const std::string& identifier, int value);
    void set_double_parameter(const std::string& identifier, double value);
    void set_bool_parameter(const std::string& identifier, bool value);
+   void set_string_parameter(const std::string& identifier, const std::string& value);
 
    int get_int_parameter(const std::string& identifier);
    double get_double_parameter(const std::string& identifier);
    bool get_bool_parameter(const std::string& identifier);
+   const std::string& get_string_parameter(const std::string& identifier);
 
    class PIPSIPMppOptions : public options::Options {
 
@@ -55,11 +56,13 @@ namespace pipsipmpp_options {
       friend void set_int_parameter(const std::string& identifier, int value);
       friend void set_double_parameter(const std::string& identifier, double value);
       friend void set_bool_parameter(const std::string& identifier, bool value);
+      friend void set_string_parameter(const std::string& identifier, const std::string& value);
       friend void set_options(const std::string& opt_file);
       friend void activate_hierarchial_approach();
       friend int get_int_parameter(const std::string& identifier);
       friend double get_double_parameter(const std::string& identifier);
       friend bool get_bool_parameter(const std::string& identifier);
+      friend const std::string& get_string_parameter(const std::string& identifier);
 
       static PIPSIPMppOptions& getInstance() {
          static PIPSIPMppOptions opt;

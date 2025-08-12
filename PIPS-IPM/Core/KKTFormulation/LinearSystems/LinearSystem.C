@@ -22,8 +22,8 @@ extern double g_iterNumber;
 
 static std::vector<int> bicgIters;
 
-LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& problem, bool create_iter_ref_vecs) : factory(factory_),
-      apply_regularization(options::get_bool_parameter("REGULARIZATION")), outerSolve(options::get_int_parameter("OUTER_SOLVE")),
+LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& problem, bool create_iter_ref_vecs)
+    : factory(factory_), apply_regularization(options::get_bool_parameter("REGULARIZATION")), outerSolve(options::get_int_parameter("OUTER_SOLVE")),
       innerSCSolve(options::get_int_parameter("INNER_SC_SOLVE")),
       outer_solve_refine_original_system{options::get_bool_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM")},
       outer_bicg_print_statistics(options::get_bool_parameter("OUTER_BICG_PRINT_STATISTICS")),

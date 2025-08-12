@@ -53,32 +53,32 @@ std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver) {
 }
 
 namespace pipsipmpp_options {
-   // MA27 and MA57 are always available as solver option, because their interfaces are always included
-   // but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
-   // (unless also Pardiso and Mumps are not available), so they are moved to the end in this case
-   const std::vector<SolverType> solvers_available{
+// MA27 and MA57 are always available as solver option, because their interfaces are always included
+// but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
+// (unless also Pardiso and Mumps are not available), so they are moved to the end in this case
+const std::vector<SolverType> solvers_available{
 #ifdef WITH_MA57
-         SolverType::SOLVER_MA57,
+      SolverType::SOLVER_MA57,
 #endif
 #ifdef WITH_PARDISO
-         SolverType::SOLVER_PARDISO,
+      SolverType::SOLVER_PARDISO,
 #endif
 #ifdef WITH_MKL_PARDISO
-         SolverType::SOLVER_MKL_PARDISO,
+      SolverType::SOLVER_MKL_PARDISO,
 #endif
 #ifdef WITH_MA27
-         SolverType::SOLVER_MA27,
+      SolverType::SOLVER_MA27,
 #endif
 #ifdef WITH_MUMPS
-         SolverType::SOLVER_MUMPS,
+      SolverType::SOLVER_MUMPS,
 #endif
 #ifndef WITH_MA57
-         SolverType::SOLVER_MA57,
+      SolverType::SOLVER_MA57,
 #endif
 #ifndef WITH_MA27
-         SolverType::SOLVER_MA27,
+      SolverType::SOLVER_MA27,
 #endif
-         SolverType::SOLVER_NONE};
+      SolverType::SOLVER_NONE};
 
    bool is_solver_available(SolverType solver) {
       return std::find(solvers_available.begin(), solvers_available.end(), solver) != solvers_available.end();
@@ -106,7 +106,7 @@ namespace pipsipmpp_options {
       SolverType solver_root = static_cast<SolverType>(solver_int);
       if (!is_solver_available(solver_root)) {
          if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: sprecified root solver \"" << solver_root << "\" is not available\n";
+            std::cout << "Error: specified root solver \"" << solver_root << "\" is not available\n";
             printAvailableSolvers();
          }
          MPI_Barrier(MPI_COMM_WORLD);
@@ -129,7 +129,7 @@ namespace pipsipmpp_options {
       SolverType solver_sub_root = static_cast<SolverType>(solver_int);
       if (!is_solver_available(solver_sub_root)) {
          if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: sprecified sub-root solver \"" << solver_sub_root << "\" is not available\n";
+            std::cout << "Error: specified sub-root solver \"" << solver_sub_root << "\" is not available\n";
             printAvailableSolvers();
          }
          MPI_Barrier(MPI_COMM_WORLD);
@@ -165,7 +165,7 @@ namespace pipsipmpp_options {
       SolverType solver_leaf = static_cast<SolverType>(solver_int);
       if (!is_solver_available(solver_leaf)) {
          if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: sprecified leaf solver \"" << solver_leaf << "\" is not available\n";
+            std::cout << "Error: specified leaf solver \"" << solver_leaf << "\" is not available\n";
             printAvailableSolvers();
          }
          MPI_Barrier(MPI_COMM_WORLD);
@@ -176,19 +176,19 @@ namespace pipsipmpp_options {
    }
 
    void PIPSIPMppOptions::setHierarchical() {
-      bool_options["HIERARCHICAL"] = true;
+      set_bool_param("HIERARCHICAL", true);
 
-      bool_options["SC_COMPUTE_BLOCKWISE"] = true;
-      bool_options["ALLREDUCE_SCHUR_COMPLEMENT"] = true;
-      bool_options["PRECONDITION_DISTRIBUTED"] = false;
+      set_bool_param("SC_COMPUTE_BLOCKWISE", true);
+      set_bool_param("ALLREDUCE_SCHUR_COMPLEMENT", true);
+      set_bool_param("PRECONDITION_DISTRIBUTED", false);
 
-      int_options["GONDZIO_MAX_CORRECTORS"] = 5;
-      int_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX"] = 3;
+      set_int_param("GONDZIO_MAX_CORRECTORS", 5);
+      set_int_param("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
 
       if (is_solver_available(SolverType::SOLVER_MA57)) {
-         int_options["LINEAR_LEAF_SOLVER"] = SolverType::SOLVER_MA57;
-         int_options["LINEAR_ROOT_SOLVER"] = SolverType::SOLVER_MA57;
-         int_options["LINEAR_SUB_ROOT_SOLVER"] = SolverType::SOLVER_MA57;
+         set_int_param("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
+         set_int_param("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+         set_int_param("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
       }
    }
 
@@ -201,244 +201,206 @@ namespace pipsipmpp_options {
    }
 
    void PIPSIPMppOptions::setDefaults() {
-      /// GENERAL
-      bool_options["PRINT_TREESIZES_ON_READ"] = false;
-      /* surpresses some of the output */
-      bool_options["SILENT"] = false;
+      // GENERAL
+      add_parameter("PRINT_TREESIZES_ON_READ", "", false);
+      add_parameter("SILENT", "suppress some of the output", false);
 
-      /// SCALER
-      bool_options["SCALER_OUTPUT"] = true;
+      // SCALER
+      add_parameter("SCALER_OUTPUT", "", true);
 
-      /// LINEAR SOLVERS
+      // LINEAR SOLVERS
       assert(solvers_available.size() > 1);
 
       const SolverType default_solver = solvers_available[0];
 
-      int_options["LINEAR_LEAF_SOLVER"] = default_solver;
-      int_options["LINEAR_ROOT_SOLVER"] = default_solver;
-      int_options["LINEAR_SUB_ROOT_SOLVER"] = default_solver;
+      add_parameter("LINEAR_LEAF_SOLVER", "", (int)default_solver);
+      add_parameter("LINEAR_ROOT_SOLVER", "", (int)default_solver);
+      add_parameter("LINEAR_SUB_ROOT_SOLVER", "", (int)default_solver);
 
-      int_options["LINEAR_DENSE_SOLVER"] = SolverTypeDense::SOLVER_DENSE_SYM_INDEF;
+      add_parameter("LINEAR_DENSE_SOLVER", "", (int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF);
 
-      bool_options["PARDISO_FOR_GLOBAL_SC"] = true;
-      bool_options["PARDISO_SPARSE_RHS_LEAF"] = false;
-      /** -1 is choose default */
-      int_options["PARDISO_SYMB_INTERVAL"] = -1;
-      int_options["PARDISO_PIVOT_PERTURBATION"] = -1;
-      int_options["PARDISO_NITERATIVE_REFINS"] = -1;
-      int_options["PARDISO_PIVOT_PERTURBATION_ROOT"] = -1;
-      int_options["PARDISO_NITERATIVE_REFINS_ROOT"] = -1;
+      add_parameter("PARDISO_FOR_GLOBAL_SC", "", true);
+      add_parameter("PARDISO_SPARSE_RHS_LEAF", "", false);
+      /* -1 is choose default */
+      add_parameter("PARDISO_SYMB_INTERVAL", "", -1);
+      add_parameter("PARDISO_PIVOT_PERTURBATION", "", -1);
+      add_parameter("PARDISO_NITERATIVE_REFINS", "", -1);
+      add_parameter("PARDISO_PIVOT_PERTURBATION_ROOT", "", -1);
+      add_parameter("PARDISO_NITERATIVE_REFINS_ROOT", "", -1);
 
-      int_options["LINEARSOLVER_ROOT_VERBOSE"] = 0;
-      int_options["LINEARSOLVER_LEAF_VERBOSE"] = 0;
+      add_parameter("LINEARSOLVER_ROOT_VERBOSE", "", 0);
+      add_parameter("LINEARSOLVER_LEAF_VERBOSE", "", 0);
 
-      /// Schur Complement Computation
-      /// PRECONDITIONERS
-      bool_options["SC_COMPUTE_BLOCKWISE"] = false;
-      bool_options["PRECONDITION_DISTRIBUTED"] = false;
-      bool_options["PRECONDITION_SPARSE"] = false;
+      // Schur Complement Computation
+      // PRECONDITIONERS
+      add_parameter("SC_COMPUTE_BLOCKWISE", "", false);
+      add_parameter("PRECONDITION_DISTRIBUTED", "", false);
+      add_parameter("PRECONDITION_SPARSE", "", false);
 
-      int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 20;
+      add_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX", "", 20);
 
-      /// HIERARCHICAL APPROACH
-      bool_options["HIERARCHICAL"] = false;
-      bool_options["HIERARCHICAL_APPLY_SPLIT"] = true;
-      bool_options["HIERARCHICAL_TESTING"] = false;
-      bool_options["HIERARCHICAL_PRINT_HIER_DATA"] = false;
-      bool_options["HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER"] = false;
-      int_options["HIERARCHICAL_FORCE_N_SUBROOTS"] = -1;
+      // HIERARCHICAL APPROACH
+      add_parameter("HIERARCHICAL", "", false);
+      add_parameter("HIERARCHICAL_APPLY_SPLIT", "", true);
+      add_parameter("HIERARCHICAL_TESTING", "", false);
+      add_parameter("HIERARCHICAL_PRINT_HIER_DATA", "", false);
+      add_parameter("HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER", "", false);
+      add_parameter("HIERARCHICAL_FORCE_N_SUBROOTS", "", -1);
 
-      /** should all columns be computed at once when computing the hierarchical schur complements ?
-       * this will render SC_BLOCKSIZE_HIERARCHICAL obsolete but might consume big amounts of memory and
+      /* this will render SC_BLOCKSIZE_HIERARCHICAL obsolete but might consume big amounts of memory and
        * might fail if columns * length columns is too big (stroage allocation might fail)
        */
-      bool_options["SC_HIERARCHICAL_COMPUTE_BLOCKWISE"] = true;
+      add_parameter(
+            "SC_HIERARCHICAL_COMPUTE_BLOCKWISE", "should all columns be computed at once when computing the hierarchical schur complements?", true);
 
-      /** columns to solve for at once when computing the hierarchical schur complements*/
-      int_options["SC_BLOCKSIZE_HIERARCHICAL"] = 20;
+      add_parameter("SC_BLOCKSIZE_HIERARCHICAL", "columns to solve for at once when computing the hierarchical schur complements", 20);
 
-      /** 1 -> only dense border, 2 -> dense border + 1 additional layer ... */
-      int_options["HIERARCHICAL_APPROACH_N_LAYERS"] = 2;
+      add_parameter("HIERARCHICAL_APPROACH_N_LAYERS", "1: only dense border, 2: dense border + 1 additional layer, ...", 2);
 
-      /// SCHUR COMPLEMENT
-      /** should the schur complement be allreduced to all processes or to a single one */
-      bool_options["ALLREDUCE_SCHUR_COMPLEMENT"] = false;
-      /// GONDZIO SOLVERS
-      /** should adaptive linesearch be applied in the GondzioStoch solvers */
-      bool_options["GONDZIO_STOCH_ADAPTIVE_LINESEARCH"] = false;
-      /** if GONDZIO adaptive linesearch is true determines number of linesearch points */
-      int_options["GONDZIO_STOCH_N_LINESEARCH"] = 10;
-      /** should additional corrector steps for small complementarity pairs be applied */
-      bool_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS"] = true;
-      /** how many additional steps should be applied at most (in addition to the still existing gondzio corrector limit) */
-      int_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX"] = 1;
-      /** first iteration at which to look for small corrector steps */
-      int_options["GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS"] = 10;
-      /** alpha must be lower equal to this value for the IPM to try and apply small corrector steps */
-      double_options["GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS"] = 0.95;
-      /** should the amount of gondzio correctors be scheduled dynamically - invalidates the max correctors setting */
-      bool_options["GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE"] = false;
+      // SCHUR COMPLEMENT
+      add_parameter("ALLREDUCE_SCHUR_COMPLEMENT", "should the Schur complement be allreduced to all processes or to a single one?", false);
+      // GONDZIO SOLVERS
+      add_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", "should adaptive linesearch be applied in the GondzioStoch solvers?", false);
+      add_parameter("GONDZIO_STOCH_N_LINESEARCH", "number of linesearch points if GONDZIO adaptive linesearch enabled", 10);
+      add_parameter(
+            "GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS", "should additional corrector steps for small complementarity pairs be applied", true);
+      add_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX",
+            "how many additional steps should be applied at most (in addition to the still existing gondzio corrector limit)", 1);
+      add_parameter("GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS", "first iteration at which to look for small corrector steps", 10);
+      add_parameter("GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS",
+            "alpha must be lower equal to this value for the IPM to try and apply small corrector steps", 0.95);
+      add_parameter("GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE",
+            "should the amount of Gondzio correctors be scheduled dynamically? - invalidates the max correctors setting", false);
 
-      /** should relatively early converged variables be pushed away artificially from their bounds */
-      bool_options["GONDZIO_STOCH_PUSH_CONVERGED_VARS_FROM_BOUND"] = false;
-      /** at which frequency should converged variables be pushed away from their bounds */
-      int_options["GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS"] = 4;
-      /** starting with which mu should the pushing be done */
-      double_options["GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS"] = 1e-3;
+      add_parameter("GONDZIO_STOCH_PUSH_CONVERGED_VARS_FROM_BOUND",
+            "should relatively early converged variables be pushed away artificially from their bounds?", false);
+      add_parameter(
+            "GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS", "frequency by which converged variables should be pushed away from their bounds", 4);
+      add_parameter("GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS",
+            "from which value of mu on should converged variables be pushed away from their bounds", 1e-3);
 
-      /// SOLVER CONTROLS
+      // SOLVER CONTROLS
 
-      /// ERROR ABSORBTION / ITERATIVE REFINEMENT
-      // controls the type of error absorbtion at the outer level of the linear system
-      // - 0:no error absortion (OOQP works just fine)
-      // - 1:iterative refinement (used when error absortion is
-      // also done at a lower level, for example in the solve with
-      // the dense Schur complement
-      // - 2:BiCGStab with the factorization as preconditioner
-      int_options["OUTER_SOLVE"] = 2;
-      bool_options["OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM"] = false;
+      // ERROR ABSORBTION / ITERATIVE REFINEMENT
+      set_parameter_default("OUTER_SOLVE", 2);
+      set_parameter_default("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM", false);
 
-      // controls the type of error absortion/correction at the inner level when solving
-      //with the dense Schur complement
-      // - 0: no error correction
-      // - 1: iter. refin.
-      // - 2: BiCGStab
-      int_options["INNER_SC_SOLVE"] = 0;
+      set_parameter_default("INNER_SC_SOLVE", 0);
 
-      /// OUTER BIGCSTAB
-      double_options["OUTER_BICG_TOL"] = 1e-10;
-      double_options["OUTER_BICG_EPSILON"] = 1e-15;
+      // OUTER BIGCSTAB
+      set_parameter_default("OUTER_BICG_TOL", 1e-10);
+      set_parameter_default("OUTER_BICG_EPSILON", 1e-15);
 
-      bool_options["OUTER_BICG_PRINT_STATISTICS"] = false;
+      set_parameter_default("OUTER_BICG_PRINT_STATISTICS", false);
 
-      int_options["OUTER_BICG_MAX_ITER"] = 75;
-      int_options["OUTER_BICG_MAX_NORMR_DIVERGENCES"] = 4;
-      int_options["OUTER_BICG_MAX_STAGNATIONS"] = 4;
+      set_parameter_default("OUTER_BICG_MAX_ITER", 75);
+      set_parameter_default("OUTER_BICG_MAX_NORMR_DIVERGENCES", 4);
+      set_parameter_default("OUTER_BICG_MAX_STAGNATIONS", 4);
 
-      bool_options["XYZS_SOLVE_PRINT_RESISDUAL"] = false;
+      set_parameter_default("XYZS_SOLVE_PRINT_RESISDUAL", false);
 
-      /// REGULARIZATION FOR LINEAR SYSTEM
-      bool_options["REGULARIZATION"] = false;
-      bool_options["REGULARIZATION_VERBOSE"] = false;
-      int_options["REGULARIZATION_STRATEGY"] = 1; // 0 -> Ipopt, 1 -> FriedlanderOrban
+      // REGULARIZATION FOR LINEAR SYSTEM
+      set_parameter_default("REGULARIZATION", false);
+      add_parameter("REGULARIZATION_VERBOSE", "", false);
+      add_parameter("REGULARIZATION_STRATEGY", "0: Ipopt, 1: FriedlanderOrban", 1);
 
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL"] = 1;
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y"] = 1;
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Z"] = 1;
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_PRIMAL_MIN"] = 1e-10;
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_DUAL_MIN"] = 1e-10;
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL", "", 1.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y", "", 1.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Z", "", 1.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_PRIMAL_MIN", "", 1e-10);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_DUAL_MIN", "", 1e-10);
 
-      double_options["IPOPT_REGULARIZATION_MIN_PRIMAL"] = 1e-20;
-      double_options["IPOPT_REGULARIZATION_MAX_PRIMAL"] = 1e40;
+      add_parameter("IPOPT_REGULARIZATION_MIN_PRIMAL", "", 1e-20);
+      add_parameter("IPOPT_REGULARIZATION_MAX_PRIMAL", "", 1e40);
 
-      bool_options["SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS"] = false;
+      add_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", "", false);
 
       /// MISC
-      /** should the original problem be written out in LP format (requires one MPI process) */
-      bool_options["WRITE_ORIGINAL_PROBLEM_TO_LP"] = false;
-      /** should the presolved problem be written out in LP format (requires one MPI process and presolve enabled) */
-      bool_options["WRITE_PRESOLVED_PROBLEM_TO_LP"] = false;
+      add_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP", "should the original problem be written out in LP format? (requires one MPI process)", false);
+      add_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP",
+            "should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled)", false);
 
       setPresolveDefaults();
    }
 
    void PIPSIPMppOptions::setPresolveDefaults() {
-      /** all presolve/postsolve constants and settings */
+      /* all presolve/postsolve constants and settings */
       // TODO : many of these need adjustments/ have to be thought about
-      double_options["PRESOLVE_INFINITY"] = std::numeric_limits<double>::infinity();
 
-      /// STOCH PRESOLVER
-      /** limit for max rounds to apply all presolvers */
-      int_options["PRESOLVE_MAX_ROUNDS"] = 2;
-      /** should the problem be written to std::cout before and after presolve */
-      bool_options["PRESOLVE_PRINT_PROBLEM"] = false;
-      /** should free variables' bounds be reset after presolve (given the row implying these bounds was not removed */
-      bool_options["PRESOLVE_RESET_FREE_VARIABLES"] = false;
-      /** should inequalities be transformed into euqalities at the end of presolve */
-      bool_options["PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES"] = false;
+      add_parameter("PRESOLVE_INFINITY", "", std::numeric_limits<double>::infinity());
 
-      /** verbosity */
-      int_options["PRESOLVE_VERBOSITY"] = 1;
+      // STOCH PRESOLVER
+      add_parameter("PRESOLVE_MAX_ROUNDS", "limit for max rounds to apply all presolvers", 2);
+      add_parameter("PRESOLVE_PRINT_PROBLEM", "should the problem be written to stdout before and after presolve", false);
+      add_parameter("PRESOLVE_RESET_FREE_VARIABLES",
+            "should free variables' bounds be reset after presolve (given the row implying these bounds was not removed", false);
+      add_parameter(
+            "PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES", "should inequalities be transformed into euqalities at the end of presolve", false);
 
-      /** turn respective presolvers on/off */
-      bool_options["PRESOLVE_BOUND_STRENGTHENING"] = true;
-      bool_options["PRESOLVE_PARALLEL_ROWS"] = true;
-      bool_options["PRESOLVE_PARALLEL_COLUMNS"] = true;
-      bool_options["PRESOLVE_COLUMN_FIXATION"] = true;
-      bool_options["PRESOLVE_SINGLETON_ROWS"] = true;
-      bool_options["PRESOLVE_SINGLETON_COLUMNS"] = true;
-      bool_options["PRESOLVE_PERMUTATION"] = true;
-      bool_options["PRESOLVE_DUAL_TIGHTENING"] = true;
-      bool_options["PRESOLVE_LINEAR_DEPENDENCIES"] = true;
-      bool_options["PRESOLVE_AGGREGATION"] = true;
+      add_parameter("PRESOLVE_VERBOSITY", "", 1);
 
-      /// BOUND STRENGTHENING
-      /** limit for rounds of bound strengthening per call of presolver */
-      int_options["PRESOLVE_BOUND_STR_MAX_ITER"] = 2;
-      /** min entry to devide by in order to derive a bound */
-      double_options["PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY"] = 1e-7;
-      /** max activity to be divided */
-      double_options["PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY"] = std::numeric_limits<double>::max();
-      /** max bounds proposed from bounds strengthening presolver */
-      double_options["PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS"] = 1e12;
+      /* turn respective presolvers on/off */
+      add_parameter("PRESOLVE_BOUND_STRENGTHENING", "", true);
+      add_parameter("PRESOLVE_PARALLEL_ROWS", "", true);
+      add_parameter("PRESOLVE_PARALLEL_COLUMNS", "", true);
+      add_parameter("PRESOLVE_COLUMN_FIXATION", "", true);
+      add_parameter("PRESOLVE_SINGLETON_ROWS", "", true);
+      add_parameter("PRESOLVE_SINGLETON_COLUMNS", "", true);
+      add_parameter("PRESOLVE_PERMUTATION", "", true);
+      add_parameter("PRESOLVE_DUAL_TIGHTENING", "", true);
+      add_parameter("PRESOLVE_LINEAR_DEPENDENCIES", "", true);
+      add_parameter("PRESOLVE_AGGREGATION", "", true);
 
-      /// COLUMN FIXATION
-      /** limit on the possible impact a column can have on the problem */
-      double_options["PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT"] = 1.0e-12; // for variable fixing
+      // BOUND STRENGTHENING
+      add_parameter("PRESOLVE_BOUND_STR_MAX_ITER", "limit for rounds of bound strengthening per call of presolver", 2);
+      add_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY", "min entry to devide by in order to derive a bound", 1e-7);
+      add_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY", "max activity to be divided", std::numeric_limits<double>::max());
+      add_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS", "max bounds proposed from bounds strengthening presolver", 1e12);
 
-      /// MODEL CLEANUP
-      /** limit for the size of a matrix entry below which it will be removed from the problem */
-      double_options["PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY"] = 1.0e-10;//1.0e-10; // for model cleanup // was 1.0e-10
-      /** max for the matrix entry when the impact of entry times (bux-blx) is considered */
-      double_options["PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT"] = 1.0e-3; // was 1.0e-3
-      /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
-      double_options["PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST"] = 1.0e-2;  // for model cleanup // was 1.0e-2
+      // COLUMN FIXATION
+      add_parameter("PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT", "limit on the possible impact a column can have on the problem", 1e-12);
 
-      /// PARALLEL COLUMNS
-      double_options["PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES"] = 1.0e-8;
+      // MODEL CLEANUP
+      add_parameter(
+            "PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY", "limit for the size of a matrix entry below which it will be removed from the problem", 1e-10);
+      add_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT",
+            "max for the matrix entry when the impact of entry times (bux-blx) is considered", 1e-3);
+      add_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST",
+            "difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed", 1e-2);
 
-      /// PARALLEL ROWS
-      /** tolerance for comparing two double values in two different rows and for them being considered equal */
-      double_options["PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES"] = 1.0e-8;
+      // PARALLEL COLUMNS
+      add_parameter("PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES", "", 1e-8);
 
-      /// PRESOLVE DATA
-      /** absolute maximum for newly found bounds accepted by presolve */
-      double_options["PRESOLVE_MAX_BOUND_ACCEPTED"] = 1e10;
+      // PARALLEL ROWS
+      add_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES",
+            "tolerance for comparing two double values in two different rows and for them being considered equal", 1e-8);
 
-      /** track row/column through presolve */
-      bool_options["PRESOLVE_TRACK_ROW"] = false;
-      bool_options["PRESOLVE_TRACK_COL"] = false;
-      /** the row */
-      int_options["PRESOLVE_TRACK_ROW_INDEX"] = -1;
-      int_options["PRESOLVE_TRACK_ROW_NODE"] = -1;
-      int_options["PRESOLVE_TRACK_ROW_SYSTEM"] = 0; // 0 -> EQ, 1 -> INEQ
-      bool_options["PRESOLVE_TRACK_ROW_LINKING"] = false;
-      /** the column */
-      int_options["PRESOLVE_TRACK_COL_INDEX"] = -1;
-      int_options["PRESOLVE_TRACK_COL_NODE"] = -1;
+      // PRESOLVE DATA
+      add_parameter("PRESOLVE_MAX_BOUND_ACCEPTED", "absolute maximum for newly found bounds accepted by presolve", 1e10);
 
-      /// POSTSOLVE
-      /** should postsolve be applied */
-      bool_options["POSTSOLVE"] = true;
+      // track row/col through presolve
+      add_parameter("PRESOLVE_TRACK_ROW", "track a row through presolve", false);
+      add_parameter("PRESOLVE_TRACK_COL", "track a column through presolve", false);
+      /* the row */
+      add_parameter("PRESOLVE_TRACK_ROW_INDEX", "the index of the row to track", -1);
+      add_parameter("PRESOLVE_TRACK_ROW_NODE", "the node of the row to track", -1);
+      add_parameter("PRESOLVE_TRACK_ROW_SYSTEM", "the system of the row: 0 for equalities, 1 for inequalities", 0);
+      add_parameter("PRESOLVE_TRACK_ROW_LINKING", "row to track in linking", false);
+      /* the column */
+      add_parameter("PRESOLVE_TRACK_COL_INDEX", "the index of the column to track", -1);
+      add_parameter("PRESOLVE_TRACK_COL_NODE", "the node of the column to track", -1);
 
-      /// SINGLETON COLUMNS
-      /** maximum removal rounds in the singleton column presolver */
-      int_options["PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS"] = 2;
+      add_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS", "maximum removal rounds in the singleton column presolver", 2);
+      add_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS", "maximum removal rounds in the singleton row presolver", 2);
 
-      /// SINGLETON ROWS
-      /** maximum removal rounds in the singleton row presolver */
-      int_options["PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS"] = 2;
-
-      /** tolerance used for checking residuals after postsolve */
-      double_options["POSTSOLVE_TOLERANCE"] = feastol * 1e2;
-
-      /** should the residuals before unscaling, after unscaling before postsolve, after postsolve be printed */
-      bool_options["POSTSOLVE_PRINT_RESIDS"] = true;
+      // POSTSOLVE
+      add_parameter("POSTSOLVE", "should postsolve be applied?", true);
+      add_parameter("POSTSOLVE_TOLERANCE", "tolerance used for checking residuals after postsolve", feastol * 1e2);
+      add_parameter("POSTSOLVE_PRINT_RESIDS", "should the residuals before and after unscaling and before and after postsolve be printed?", true);
 
       /// FILTER
-      bool_options["FILTER_VERBOSE"] = false;
+      add_parameter("FILTER_VERBOSE", "", false);
    }
-
 
    void activate_hierarchial_approach() {
       PIPSIPMppOptions::getInstance().setHierarchical();
@@ -460,6 +422,10 @@ namespace pipsipmpp_options {
       PIPSIPMppOptions::getInstance().set_bool_param(identifier, value);
    }
 
+   void set_string_parameter(const std::string& identifier, const std::string& value) {
+      PIPSIPMppOptions::getInstance().set_string_param(identifier, value);
+   }
+
    int get_int_parameter(const std::string& identifier) {
       return PIPSIPMppOptions::getInstance().get_int_param(identifier);
    }
@@ -472,4 +438,7 @@ namespace pipsipmpp_options {
       return PIPSIPMppOptions::getInstance().get_double_param(identifier);
    }
 
+   const std::string& get_string_parameter(const std::string& identifier) {
+      return PIPSIPMppOptions::getInstance().get_string_param(identifier);
+   }
 }
