@@ -69,10 +69,10 @@ build_docker:
       - TAGNAME=${CI_COMMIT_REF_NAME/main/latest}
 
    variables:
-      GIT_SUBMODULE_STRATEGY: normal
       DOCKER_TLS_CERTDIR: "/certs"
 
    script:
+      - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
         # building the PIPS image with a debian base
       - docker build -t pips-ipmpp docker/
       - docker tag pips-ipmpp registry.gitlab.com/pips-ipmpp/pips-ipmpp/pips-ipmpp:${TAGNAME}
