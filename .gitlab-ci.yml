@@ -60,10 +60,16 @@ build:
 build_docker:
    when: manual
 
+   image: docker:24.0.5
+
+   services:
+      - docker:24.0.5-dind
+
    before_script:
       - TAGNAME=${CI_COMMIT_REF_NAME/main/latest}
 
    variables:
+      GIT_SUBMODULE_STRATEGY: normal
       DOCKER_TLS_CERTDIR: "/certs"
 
    script:
