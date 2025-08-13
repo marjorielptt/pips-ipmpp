@@ -56,3 +56,24 @@ build:
       # https://github.com/pmodels/mpich/blob/main/doc/wiki/faq/Frequently_Asked_Questions.md#q-why-mpi_put-raises-sigbus-error-inside-docker
       - MPIR_CVAR_NOLOCAL=1 ctest --output-on-failure -j4
       - MPIR_CVAR_NOLOCAL=1 /usr/lib64/mpich/bin/mpiexec -n 2 ./PIPS-IPM/Test/IntegrationTests/pipsTest
+
+build_docker:
+   when: manual
+
+   image: docker:24.0.5
+
+   services:
+      - docker:24.0.5-dind
+
+   before_script:
+      - TAGNAME=${CI_COMMIT_REF_NAME/main/latest}
+
+   variables:
+      DOCKER_TLS_CERTDIR: "/certs"
+
+   script:
+      - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+        # building the PIPS image with a debian base
+      - docker build -t pips-ipmpp docker/
+      - docker tag pips-ipmpp registry.gitlab.com/pips-ipmpp/pips-ipmpp/pips-ipmpp:${TAGNAME}
+      - docker push registry.gitlab.com/pips-ipmpp/pips-ipmpp/pips-ipmpp:${TAGNAME}
