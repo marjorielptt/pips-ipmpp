@@ -58,6 +58,9 @@ build:
       - MPIR_CVAR_NOLOCAL=1 /usr/lib64/mpich/bin/mpiexec -n 2 ./PIPS-IPM/Test/IntegrationTests/pipsTest
 
 build_docker:
+   tags:
+      - gitlab-org-docker
+
    when: manual
 
    image: docker:24.0.5
