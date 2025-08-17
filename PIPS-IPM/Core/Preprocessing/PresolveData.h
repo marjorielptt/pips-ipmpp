@@ -189,6 +189,15 @@ public:
    [[nodiscard]] DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
    [[nodiscard]] DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
 
+   /** Returns the row non-zeros associated with a given block. */
+   [[nodiscard]] const DenseVector<int>& get_nnz(const BLOCK_INDEX& block);
+
+   /** Returns the lhs vector associated with a given block. */
+   [[nodiscard]] const DenseVector<double>& get_lhs(const BLOCK_INDEX& block);
+
+   /** Returns the rhs vector associated with a given block. */
+   [[nodiscard]] const DenseVector<double>& get_rhs(const BLOCK_INDEX& block);
+
    [[nodiscard]] int get_nnz(const ROW_INDEX& row, bool with_buffered_changes = true) const;
    [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
 
@@ -245,9 +254,6 @@ public:
     */
    ROW_INDEX append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a, const int* idx_a,
          int nnz_a, double lhs, double rhs);
-
-   /** Remove a row from the problem. No postsolve called. */
-   void removeRow(const ROW_INDEX& row);
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
@@ -358,7 +364,18 @@ public:
 
    void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
 
+   /** Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem.
+    *
+    * @note: does not check whether the aggregation is valid with respect to the bounds
+    * @note: Currently only works with variables in the same column block.
+    * TODO: allow aggregations of local columns with linking columns? How to communicate changes in Bl_0/Dl_0?
+    */
+   void aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
+
 private:
+   /** Block method of aggregate_columns(). Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem. */
+   void aggregate_columns_in_block(const BLOCK_INDEX& block, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
+
    /** Block method for fix_column(). */
    void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
 
@@ -389,7 +406,11 @@ private:
 
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
    /// methods for modifying the problem
-   void adjustRowActivityFromDeletion(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
+
+   /** adjusts row activity and unbounded counters
+    * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local
+    * columns to linking rows get buffered. */
+   void adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double coef_old, double coef_new);
 
    /** Goes through given column and adjusts row activities according to the given bound change.
     *

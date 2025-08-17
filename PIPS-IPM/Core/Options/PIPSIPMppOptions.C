@@ -369,6 +369,7 @@ namespace pipsipmpp_options {
       bool_options["PRESOLVE_SINGLETON_COLUMNS"] = true;
       bool_options["PRESOLVE_PERMUTATION"] = true;
       bool_options["PRESOLVE_DUAL_TIGHTENING"] = true;
+      bool_options["PRESOLVE_AGGREGATION"] = true;
 
       /// BOUND STRENGTHENING
       /** limit for rounds of bound strengthening per call of presolver */

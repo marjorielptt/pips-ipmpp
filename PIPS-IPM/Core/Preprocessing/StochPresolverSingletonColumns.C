@@ -160,11 +160,12 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
    if (unbounded)
       return false;
 
-   if (presolve_data.get_nnz(col) == 0 || presolve_data.was_removed(col))
+   /* Skip singleton columns that are no longer singleton. They might have been removed by someone else or the aggregation presolver might have used
+    * them to aggregate another column. */
+   if (presolve_data.was_removed(col) || presolve_data.get_nnz(col) != 1)
       return false;
 
    PIPSdebugMessage("Checking singleton column %s", to_string(col).c_str());
-   assert(presolve_data.get_nnz(col) == 1);
 
    bool found = false;
    /* find the associated row via checking transposed matrices */

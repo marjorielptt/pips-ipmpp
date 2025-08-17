@@ -1,4 +1,5 @@
 #include "StochResourcesMonitor.hpp"
+#include "../Utilities/pipsdef.h"
 
 // save diagnostic state
 #pragma GCC diagnostic push
@@ -114,6 +115,39 @@ void StochNodeResourcesMonitor::recReduceTmLocal_stop() { eReduce.stop_local(); 
 void StochNodeResourcesMonitor::recReduceScatterTmLocal_start() { eReduceScatter.start_local(); }
 
 void StochNodeResourcesMonitor::recReduceScatterTmLocal_stop() { eReduceScatter.stop_local(); }
+
+void StochNodeResourcesMonitor::allreduce() {
+   computeTotal();
+
+   std::vector<NodeTimer*> timers = { &eFact, &eLsolve, &eDsolve, &eLtsolve, &eTotal, &eMult, &eReduce, &eReduceScatter, &eBcast };
+
+   std::vector<double> alltimes(2 * timers.size());
+   for( size_t i = 0; i < timers.size(); ++i ) {
+      alltimes[2*i] = timers[i]->local_time;
+      alltimes[2*i+1] = timers[i]->children_time;
+   }
+
+   PIPS_MPImaxArrayInPlace(alltimes);
+
+   for( size_t i = 0; i < timers.size(); ++i ) {
+      timers[i]->local_time = alltimes[2*i];
+      timers[i]->children_time = alltimes[2*i+1];
+   }
+}
+
+void StochNodeResourcesMonitor::print() {
+   printf("Monitored Resources:    local children\n");
+   printf("  Fact:              %8.2g %8.2g\n", eFact.local_time, eFact.children_time);
+   printf("  Lsolve:            %8.2g %8.2g\n", eLsolve.local_time, eLsolve.children_time);
+   printf("  Dsolve:            %8.2g %8.2g\n", eDsolve.local_time, eDsolve.children_time);
+   printf("  Ltsolve:           %8.2g %8.2g\n", eLtsolve.local_time, eLtsolve.children_time);
+   printf("  Total:             %8.2g %8.2g\n", eTotal.local_time, eTotal.children_time);
+   printf("  Mult:              %8.2g %8.2g\n", eMult.local_time, eMult.children_time);
+   printf("  Reduce:            %8.2g %8.2g\n", eReduce.local_time, eReduce.children_time);
+   printf("  ReduceScatter:     %8.2g %8.2g\n", eReduceScatter.local_time, eReduceScatter.children_time);
+   printf("  Bcast:             %8.2g %8.2g\n", eBcast.local_time, eBcast.children_time);
+   // vcSchur and vcLsolve do not seem to be used
+}
 
 //**************************************************
 //*************  NodeExecEntry   *******************

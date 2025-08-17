@@ -124,6 +124,38 @@ cmake -DCMAKE_TOOLCHAIN_FILE=../Toolchain.cmake -DWITH_TIMING=ON ..
 ```
 This is an expert option and requires in-depth knowledge of the PIPS-IPM++ algorithm. It is in refactoring currently.
 
+# DOCKER IMAGE
+
+A Docker image for PIPS-IPM++ is available in the container registry `registry.gitlab.com/pips-ipmpp/pips-ipmpp`. The
+image is based on debian:stable and has a build of PIPS-IPM++ in the directory `/pips-ipmpp`. The build uses MUMPS as
+the linear system solver.
+
+To use the PIPS-IPM++ Docker container, you should create a working directory `/path/to/workdir` and place the annotated
+GDX file in this directory. If specific options are required, create a file called "PIPSIPMpp.opt" with the
+options specified and place this in `/path/to/workdir`. PIPS-IPM++ is executed in two steps: first `gmschk` is called to
+split the annotated GDX file into a set of GDX files, one for each block in the matrix. Second, `gmspips` is executed to
+solve the instance using PIPS-IPM++.
+
+As a example, consider the instance `annot_6blocks.gdx`, which is an annotated instance with 6 blocks. PIPS-IPM++ is
+executed to solve this instance by calling:
+```
+docker run -v /path/to/workdir:/workdir -w /workdir -it pips-ipmpp gmschk 7 annot_6blocks.gdx
+docker run -v /path/to/workdir:/workdir -w /workdir -it pips-ipmpp gmspips 7 annot_6blocks.gdx
+```
+
+It is possible to use a HSL solver, such as MA27 or MA57, as the linear system solver in PIPS-IPM++. This requires the
+user to have a library containing the HSL solver of choice, which must be named `libcoinhsl.so`. Then the HSL solver is
+used in PIPS-IPM++ by adding the following to "PIPSIPMpp.opt"
+```
+LINEAR_LEAF_SOLVER 2 int
+LINEAR_ROOT_SOLVER 2 int
+LINEAR_SUB_ROOT_SOLVER 2 int
+```
+and changing the `gmspips` call to
+```
+docker run -v /path/to/workdir:/workdir -v /path/to/hsl/lib:/workdir/lib -w /workdir -it pips-ipmpp -l /workdir/lib gmspips 7 annot_6blocks.gdx
+```
+
 # CONTRIBUTIONS
 (in alphabetical order)
 
