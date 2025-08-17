@@ -19,6 +19,7 @@
 #include "StochPostsolver.h"
 #include "PresolveStatistics.h"
 
+#include "StochPresolverAggregation.h"
 #include "StochPresolverBoundStrengthening.h"
 #include "StochPresolverColumnFixation.h"
 #include "StochPresolverDualTightening.h"
@@ -62,6 +63,9 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_DUAL_TIGHTENING"))
       presolvers.emplace_back(std::make_unique<StochPresolverDualTightening>(presolve_data, original_problem));
+
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_AGGREGATION"))
+   presolvers.emplace_back(std::make_unique<StochPresolverAggregation>(presolve_data, sorigprob));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_COLUMN_FIXATION"))
       presolvers.emplace_back(std::make_unique<StochPresolverColumnFixation>(presolve_data, sorigprob));

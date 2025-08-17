@@ -685,9 +685,9 @@ void StochPostsolver::endBoundTightening(const std::vector<int>& store_linking_r
 void StochPostsolver::notifyRowPropagatedBound(const ROW_INDEX& row, const COL_INDEX& col, double old_bound, double new_bound,
    bool is_upper_bound,
    const DistributedMatrix& matrix_row) {
-   assert(!PIPSisEQ(old_bound, new_bound));
    assert(!col.is_empty());
-   assert_if_then_else(is_upper_bound, PIPSisLT(new_bound, old_bound), PIPSisLT(old_bound, new_bound));
+   assert(!PIPSisEQ(old_bound, new_bound));
+   assert_if_then_else(is_upper_bound, new_bound < old_bound, old_bound < new_bound);
 
    // TODO : check!
    int& index_last = is_upper_bound ? getSimpleVecFromColStochVec(*last_upper_bound_tightened, col)
@@ -717,6 +717,38 @@ void StochPostsolver::notifyRowPropagatedBound(const ROW_INDEX& row, const COL_I
 
    float_values.push_back(old_bound);
    float_values.push_back(new_bound);
+
+   finishNotify();
+}
+
+/** Store postsolve information to revert the aggregation col2 = scalar * col1 + constant; col2 was removed from the problem. */
+void StochPostsolver::notify_aggregation(const ROW_INDEX& aggr_row, const COL_INDEX& col1, const COL_INDEX& col2, double lb2, double ub2, double obj2,
+      double scalar, double constant, const DistributedMatrix& mat_A, const DistributedMatrix& mat_C) {
+   assert(!was_removed(col1) && !was_removed(col2));
+   assert(!was_removed(aggr_row));
+
+   markColumnRemoved(col2);
+   markRowRemoved(aggr_row);
+
+   reductions.push_back(AGGREGATION);
+
+   row_indices.push_back(aggr_row);
+
+   col_indices.push_back(col1);
+   col_indices.push_back(col2);
+
+   /* TODO: need to store full col1 ? Not sure. */
+   const int col2_stored_index = storeColumn(col2, mat_A, mat_C);
+   const int aggr_row_stored_index = storeRow(aggr_row, mat_A);
+
+   int_values.push_back(col2_stored_index);
+   int_values.push_back(aggr_row_stored_index);
+
+   float_values.push_back(lb2);
+   float_values.push_back(ub2);
+   float_values.push_back(obj2);
+   float_values.push_back(scalar);
+   float_values.push_back(constant);
 
    finishNotify();
 }
@@ -786,6 +818,7 @@ void StochPostsolver::markRowAdded(const ROW_INDEX& row) {
 
 void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
    int node = row.node();
+   // TODO: should we allow for appending linking rows, we also need to change the size of the linking row changes buffers!
    assert(row.is_linking_row() == false);
 
    /* Set the correct padding for this row and extend all affected vectors and the column storage. */
@@ -949,6 +982,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case EMPTY_ROW: {
             const bool success = postsolve_empty_row(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case AGGREGATION: {
+            const bool success = postsolve_aggregation(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -2839,6 +2877,103 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
    return true;
 }
 
+/** Postsolve an aggregation col2 = scalar col1 + constant.
+ *
+ * We need to:
+ *  - use the aggregation row to compensate for the reduced cost change in col1
+ *  - set the bound duals for col2 to fullfill reduced costs
+ *  - set lower upper bound slacks for col2
+ *
+ * We have for col1 after the aggregation, with c_i being the column's cost, y being the equality duals, z, the inequality duals, a_i column i in the
+ * equality and d_i column i in the inequality matrix, gamma_i and phi_i the column's lower and upper bound duals:
+ *
+ *   c_1 - a_1'y - d_1'z + scalar * (c_2 - a_2'y - d_2'z) - gamma_1 + phi_1 = 0.
+ *
+ * The dual of the aggregation row i, y_i is zero here. Reversing the aggregation leaves us with two rows in the reduced costs
+ *
+ *   c_1 - a_1'y - d_1'z - gamma_1 + phi_1 = -scalar * (c_2 - a_2'y - d_2'z)
+ *
+ * and
+ *
+ *   c_2 - a_2'y - d_2'z - gamma_2 + phi_2 != 0.
+ *
+ * The aggregation row is a_i1 col1 + a_i2 col2 = b_i and we use it to compensate the reduced costs in col1 by setting
+ *
+ *   -a_i1 y_i = scalar * (c_2 - a_2'y - d_2'z) <=> y_i = scalar / -a_i1 * (c_2 - a_2'y - d_2'z)
+ *
+ * and with scalar = -a_i1 / a_i2
+ *
+ *   y_i = 1 / a_i2 (c_2 - a_2'y - d_2'z).
+ *
+ * this gives us for col2's reduced costs:
+ *
+ *   c_2 - a_2'y - d_2'z - gamma_2 + phi_2 - y_i a_i2 = c_2 - a_2'y - d_2'z - gamma_2 + phi_2 - 1 / a_i2 (c_2 - a_2'y - d_2'z) * a_i2 = -gamma_2 +
+ * phi_2 = 0
+ *
+ * and we set col2's bound duals to zero.
+ *
+ * After this, we might need to revert bound changes implied by the aggregation. This is done by the propagation postsolve.
+ */
+bool StochPostsolver::postsolve_aggregation(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == AGGREGATION);
+
+   auto [aggr_row] = get_row_index_values<1>(reduction_idx);
+   auto [col1, col2] = get_col_index_values<2>(reduction_idx);
+   auto [col2_stored_index, aggr_row_stored_index] = get_int_values<2>(reduction_idx);
+   auto [lb2, ub2, obj2, scalar, constant] = get_double_values<5>(reduction_idx);
+
+   assert(was_removed(col2));
+   assert(was_removed(aggr_row));
+   markColumnAdded(col2);
+   markRowAdded(aggr_row);
+
+   /* We aggregated col2 = scalar col1 + constant */
+   const double val_col2 = scalar * get_primal(original_vars, col1) + constant;
+   assert(PIPSisLE(lb2, val_col2, postsolve_tol) && PIPSisLE(val_col2, ub2, postsolve_tol));
+
+   /* Set primal value and slacks. */
+   get_primal(original_vars, col2) = val_col2;
+
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col2);
+   slack_lower.get() = (lb2 == INF_NEG) ? 0.0 : val_col2 - lb2;
+   slack_upper.get() = (ub2 == INF_POS) ? 0.0 : ub2 - val_col2;
+   auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col2);
+   dual_lower.get() = 0.0;
+   dual_upper.get() = 0.0;
+
+   /* Set the row's dual to 0 initially (for the dot product with the stored column). */
+   get_equality_dual(original_vars, aggr_row) = 0.0;
+
+   /* We compute the change in the reduced cost vector, use the aggregation row to translate compensate for it, and adjust the column duals of col2 to
+    * compensate again. */
+   COL_INDEX col2_stored(col2.node(), col2_stored_index);
+   ROW_INDEX aggr_row_stored(SystemType::EQUALITY_SYSTEM, aggr_row.node(), aggr_row_stored_index, aggr_row.is_linking_row());
+
+   /* Adjust inequality slacks from reverting col2 = scalar col1 + constant, the slacks change by coef * constant. For linking rows we have to store
+    * the slack changes if they are not happening in the root node */
+   if (col2.is_linking_col())
+      col_storage.axpyAtCol(1.0, nullptr, &dynamic_cast<DistributedVector<double>&>(*original_vars.slacks), nullptr, nullptr, constant, col2_stored);
+   else {
+      outdated_inequality_linking_rows = true;
+      col_storage.axpyAtCol(
+            1.0, nullptr, &dynamic_cast<DistributedVector<double>&>(*original_vars.slacks), nullptr, s_changes.get(), constant, col2_stored);
+   }
+
+   const double change_red_costs_col1 =
+         (obj2 - col_storage.multColTimesVec(col2_stored, dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals),
+                       dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals)));
+
+   const double coef2_aggr_row = row_storage.getRowCoefficientAtColumn(aggr_row_stored, col2);
+
+   /* Set the dual of aggr_row to compensate the reduced costs. */
+   get_equality_dual(original_vars, aggr_row) = change_red_costs_col1 / coef2_aggr_row;
+
+   assert(complementarySlackVariablesMet(original_vars, col1, postsolve_tol));
+   assert(complementarySlackVariablesMet(original_vars, col2, postsolve_tol));
+
+   return true;
+}
+
 /* sync linking variables - either the variables are not set everywhere or on some procs they are set to something non-zero while on others they are zero */
 bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars) {
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primals).isRootNodeInSync());
@@ -3483,6 +3618,7 @@ StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars
 bool StochPostsolver::complementarySlackRowMet(const DistributedVariables& vars, const ROW_INDEX& row, double tol) const {
    assert(!row.is_empty());
    assert(!was_removed(row));
+   assert(!row.is_equality());
    assert(tol > 0);
 
    const double t = getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row);

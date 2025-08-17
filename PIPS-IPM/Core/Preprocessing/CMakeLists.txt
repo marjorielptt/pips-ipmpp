@@ -13,6 +13,7 @@ target_sources(pips-ipmpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochColumnStorage.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPostsolver.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolver.C
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverAggregation.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverBase.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverBoundStrengthening.C
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/StochPresolverColumnFixation.C

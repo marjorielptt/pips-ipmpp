@@ -96,6 +96,13 @@ TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, R
          }
       }
    }
+
+   // TODO the StochNodeResourcesMonitor needs to be revised thoroughly before it can be used
+   //   is it called at all necessary points? are things counted multiple times? can it be adjusted to be usable with the hierarchical approach?
+   // factory.tree->resMon.allreduce();
+   // if (PIPS_MPIgetRank(MPI_COMM_WORLD) == 0)
+   //  factory.tree->resMon.print();
+
    return status;
 }
 
