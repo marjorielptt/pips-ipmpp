@@ -1835,7 +1835,7 @@ bool StochPostsolver::postsolve_moved_column(DistributedVariables& original_vars
    const auto [source, target] = get_col_index_values<2>(reduction_idx);
    assert(!source.is_empty());
 
-   /* Move the row back and mark it added. Not that copy_source_to_target switches target and source. */
+   /* Move the row back and mark it added. Note that copy_source_to_target switches target and source. */
    assert(was_removed(source));
    copy_source_to_target(original_vars, target, source);
    markColumnAdded(source);
