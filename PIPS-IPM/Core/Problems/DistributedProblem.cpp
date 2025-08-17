@@ -1180,8 +1180,11 @@ void DistributedProblem::write_to_streamDense(std::ostream& out) const {
    (*inequality_lower_bound_indicators).write_to_stream(out);
 }
 
+/** Deep clone the given problem and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+ * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+ * `switch_to_dynamic_storage` has no effect. */
 std::unique_ptr<DistributedProblem> DistributedProblem::clone_full(bool switchToDynamicStorage) const {
-   // todo Q is empty!
+
    std::shared_ptr<SymmetricMatrix> Q_clone(dynamic_cast<const DistributedSymmetricMatrix&>(*hessian).clone_full(switchToDynamicStorage));
    std::shared_ptr<GeneralMatrix> A_clone(dynamic_cast<const DistributedMatrix&>(*equality_jacobian).clone_full(switchToDynamicStorage));
    std::shared_ptr<GeneralMatrix> C_clone(dynamic_cast<const DistributedMatrix&>(*inequality_jacobian).clone_full(switchToDynamicStorage));
@@ -1202,9 +1205,8 @@ std::unique_ptr<DistributedProblem> DistributedProblem::clone_full(bool switchTo
 
    // TODO : proper copy ctor..
    return std::make_unique<DistributedProblem>(tree_clone, std::move(c_clone), std::move(Q_clone), objective_constant, std::move(xlow_clone),
-      std::move(ixlow_clone), std::move(xupp_clone), std::move(ixupp_clone),
-      std::move(A_clone), std::move(bA_clone),
-      std::move(C_clone), std::move(clow_clone), std::move(iclow_clone), std::move(cupp_clone), std::move(icupp_clone));
+         std::move(ixlow_clone), std::move(xupp_clone), std::move(ixupp_clone), std::move(A_clone), std::move(bA_clone), std::move(C_clone),
+         std::move(clow_clone), std::move(iclow_clone), std::move(cupp_clone), std::move(icupp_clone));
 }
 
 void DistributedProblem::createChildren() {
@@ -2031,10 +2033,8 @@ void DistributedProblem::add_child(DistributedProblem* child) {
 }
 
 double DistributedProblem::evaluate_objective(const Variables& variables) const {
-   const auto& x = dynamic_cast<const DistributedVector<double>&>(*variables.primals);
-   std::unique_ptr<Vector<double> > temp(x.clone());
+   std::unique_ptr<Vector<double> > temp(objective_gradient->clone_full());
 
-   this->get_objective_gradient(*temp);
    this->hessian_multiplication(1.0, *temp, 0.5, *variables.primals);
    return temp->dotProductWith(*variables.primals) + objective_constant;
 }

@@ -249,8 +249,10 @@ public:
    virtual void pushSmallComplementarityPairs(Vector<T>& /*other_vec*/, const Vector<T>& /*select_in*/, double /*tol_this*/, double /*tol_other*/,
          double /*tol_pairs*/) = 0;
 
+   /** Shallow clone the given vector and return a vector of the same size (entries not copied). */
    virtual Vector<T>* clone() const = 0;
 
+   /** Deep clone the given vector and return an exact copy of it.  */
    virtual Vector<T>* clone_full() const = 0;
 
    /** copy [this] = [vx, vy, vz] */

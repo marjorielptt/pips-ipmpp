@@ -43,8 +43,10 @@ public:
    SparseMatrix(int rows, int cols, int nnz, int krowM[], int jcolM[], double M[], int deleteElts = 0);
    explicit SparseMatrix(std::unique_ptr<SparseStorage> m_storage);
 
-   using GeneralMatrix::clone_full;
-   std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override;
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override;
 
    using GeneralMatrix::cloneEmptyRows;
    std::unique_ptr<GeneralMatrix> cloneEmptyRows(bool switchToDynamicStorage) const override;

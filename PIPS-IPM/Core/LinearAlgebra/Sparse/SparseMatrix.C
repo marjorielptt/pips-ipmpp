@@ -62,6 +62,9 @@ std::unique_ptr<SparseMatrix> SparseMatrix::cloneEmptyRowsTransposed(bool switch
    return clone;
 }
 
+/** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+ * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+ * `switch_to_dynamic_storage` has no effect. */
 std::unique_ptr<GeneralMatrix> SparseMatrix::clone_full(bool switchToDynamicStorage) const {
    std::unique_ptr<SparseMatrix> clone;
 
@@ -69,7 +72,8 @@ std::unique_ptr<GeneralMatrix> SparseMatrix::clone_full(bool switchToDynamicStor
       clone = std::make_unique<SparseMatrix>();
       clone->mStorageDynamic = std::make_unique<SparseStorageDynamic>(*mStorage);
       assert(!m_Mt);
-   } else {
+   }
+   else {
       clone = std::make_unique<SparseMatrix>(mStorage->m, mStorage->n, mStorage->len);
       mStorage->copyFrom(clone->krowM(), clone->jcolM(), clone->M());
    }
@@ -84,7 +88,6 @@ std::unique_ptr<GeneralMatrix> SparseMatrix::clone_full(bool switchToDynamicStor
 
    return clone;
 }
-
 
 void SparseMatrix::atPutDense(int row, int col, const double* A, int lda, int rowExtent, int colExtent) {
    mStorage->atPutDense(row, col, A, lda, rowExtent, colExtent);

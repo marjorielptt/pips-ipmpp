@@ -52,8 +52,11 @@ public:
 
    void AddChild(std::shared_ptr<DistributedSymmetricMatrix> child);
 
-   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone() const override;
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
    [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool switch_to_dynamic_storage) const override;
+
    [[nodiscard]] int is_a(int type) const override;
 
    virtual void init_static_storage_from_dynamic(const Vector<int>& nnz_vec);
@@ -121,7 +124,9 @@ public:
 
    ~StochSymDummyMatrix() override = default;
 
-   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone() const override { return std::make_unique<StochSymDummyMatrix>(); };
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
    [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool switch_to_dynamic_storage) const override {
       return std::make_unique<StochSymDummyMatrix>();
    };

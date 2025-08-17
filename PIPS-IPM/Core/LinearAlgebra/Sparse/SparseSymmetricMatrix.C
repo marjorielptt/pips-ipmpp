@@ -41,10 +41,9 @@ void SparseSymmetricMatrix::putSparseTriple(const int irow[], int len, const int
    mStorage->putSparseTriple(irow, len, jcol, A, info);
 }
 
-std::unique_ptr<SymmetricMatrix> SparseSymmetricMatrix::clone() const {
-   return std::make_unique<SparseSymmetricMatrix>(*this);
-}
-
+/** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+ * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+ * `switch_to_dynamic_storage` has no effect. */
 std::unique_ptr<SymmetricMatrix> SparseSymmetricMatrix::clone_full(bool switch_to_dynamic_storage) const {
    std::unique_ptr<SparseSymmetricMatrix> clone;
 
@@ -53,8 +52,7 @@ std::unique_ptr<SymmetricMatrix> SparseSymmetricMatrix::clone_full(bool switch_t
       clone->mStorageDynamic = std::make_unique<SparseStorageDynamic>(*mStorage);
    }
    else {
-      clone = std::make_unique<SparseSymmetricMatrix>(mStorage->m, mStorage->numberOfNonZeros(), this->isLower);
-      mStorage->copyFrom(clone->krowM(), clone->jcolM(), clone->M());
+      clone = std::make_unique<SparseSymmetricMatrix>(*this);
    }
 
    return clone;

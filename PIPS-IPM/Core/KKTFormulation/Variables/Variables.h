@@ -104,7 +104,9 @@ public:
 
    Variables(const Variables& vars);
 
+   /** Deep clone the given variables and return an exact copy. */
    [[nodiscard]] virtual std::unique_ptr<Variables> clone_full() const;
+
    /** computes mu = (t'lambda +u'pi + v'gamma + w'phi)/(mclow+mcupp+nxlow+nxupp) */
    [[nodiscard]] double mu() const;
 

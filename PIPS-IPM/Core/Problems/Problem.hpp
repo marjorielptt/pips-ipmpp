@@ -82,7 +82,9 @@ public:
 
    Vector<double>& scale() { return *sc; };
 
+   /** Deep clone the given problem and return an exact copy of it.  */
    [[nodiscard]] virtual std::unique_ptr<Problem> clone_full() const = 0;
+
    virtual void write_to_streamDense(std::ostream& out) const = 0;
 
    /** y = beta * y + alpha * Q * x */

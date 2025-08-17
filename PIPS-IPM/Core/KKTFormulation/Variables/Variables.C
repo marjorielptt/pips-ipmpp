@@ -54,6 +54,7 @@ Variables::Variables(const Variables& other)  :
    slack_upper_bound_gap{other.slack_upper_bound_gap->clone_full()}, slack_upper_bound_gap_dual{other.slack_upper_bound_gap_dual->clone_full()}
    {}
 
+/** Deep clone the given variables and return an exact copy. */
 std::unique_ptr<Variables> Variables::clone_full() const {
    return std::make_unique<Variables>(*this);
 }

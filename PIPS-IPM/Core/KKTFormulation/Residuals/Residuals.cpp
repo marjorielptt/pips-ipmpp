@@ -38,6 +38,7 @@ Residuals::Residuals(const Residuals& residuals) : residual_norm{residuals.resid
    rphi{residuals.rphi->clone_full()},
    rlambda{residuals.rlambda->clone_full()}, rpi{residuals.rpi->clone_full()} {}
 
+/** Deep clone the given residuals and return an exact copy. */
 std::unique_ptr<Residuals> Residuals::clone_full() const {
    return std::make_unique<Residuals>(*this);
 }

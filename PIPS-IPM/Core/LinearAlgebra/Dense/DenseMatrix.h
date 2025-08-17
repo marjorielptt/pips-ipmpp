@@ -21,6 +21,10 @@ public:
    DenseMatrix(int m, int n);
    DenseMatrix(double A[], int m, int n);
 
+   /** Deep clone the given matrix and return an exact copy of it. As this matrix is dense and the underlying storage a DenseStorage,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override { assert(0 && "not implemented"); };
+
    [[nodiscard]] int is_a(int matType) const override;
 
    [[nodiscard]] long long n_rows() const override;

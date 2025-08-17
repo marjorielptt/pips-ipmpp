@@ -53,7 +53,8 @@ void DistributedVector<T>::AddChild(std::shared_ptr<DistributedVector<T>> child)
    this->n += child->n;
 }
 
-template<typename T>
+/** Shallow clone the given vector and return a vector of the same size (entries not copied). */
+template <typename T>
 Vector<T>* DistributedVector<T>::clone() const {
    assert(first || last);
 
@@ -71,12 +72,13 @@ Vector<T>* DistributedVector<T>::clone() const {
    return clone;
 }
 
-template<typename T>
+/** Deep clone the given vector and return an exact copy of it.  */
+template <typename T>
 Vector<T>* DistributedVector<T>::clone_full() const {
    assert(first || last);
+
    std::unique_ptr<Vector<T>> clone_first{first ? first->clone_full() : nullptr};
    std::unique_ptr<Vector<T>> clone_last{last ? last->clone_full() : nullptr};
-   assert(clone_first || clone_last);
 
    auto* clone = new DistributedVector<T>(std::move(clone_first), std::move(clone_last), mpiComm);
 

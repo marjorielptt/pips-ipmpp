@@ -42,23 +42,9 @@ void DistributedSymmetricMatrix::AddChild(std::shared_ptr<DistributedSymmetricMa
    children.push_back(child);
 }
 
-std::unique_ptr<SymmetricMatrix> DistributedSymmetricMatrix::clone() const {
-   std::unique_ptr<SymmetricMatrix> diag_clone{diag->clone()};
-   std::unique_ptr<GeneralMatrix> border_clone = border ? border->clone_full() : nullptr;
-
-   auto clone = std::make_unique<DistributedSymmetricMatrix>(std::move(diag_clone), std::move(border_clone), mpiComm);
-
-   for (const auto& it : children) {
-      std::shared_ptr<DistributedSymmetricMatrix> child{dynamic_cast<DistributedSymmetricMatrix*>(it->clone().release())};
-      clone->AddChild(child);
-      clone->n += child->n;
-   }
-
-   assert(size() == clone->size());
-   return clone;
-}
-
-/** Deep clone the given Distribuged matrix. */
+/** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+ * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+ * `switch_to_dynamic_storage` has no effect. */
 std::unique_ptr<SymmetricMatrix> DistributedSymmetricMatrix::clone_full(bool switch_to_dynamic_storage) const {
    std::unique_ptr<SymmetricMatrix> diag_clone{diag->clone_full(switch_to_dynamic_storage)};
    std::unique_ptr<GeneralMatrix> border_clone = border ? border->clone_full(switch_to_dynamic_storage) : nullptr;
@@ -66,7 +52,8 @@ std::unique_ptr<SymmetricMatrix> DistributedSymmetricMatrix::clone_full(bool swi
    auto clone = std::make_unique<DistributedSymmetricMatrix>(std::move(diag_clone), std::move(border_clone), mpiComm);
 
    for (const auto& it : children) {
-      std::shared_ptr<DistributedSymmetricMatrix> child{dynamic_cast<DistributedSymmetricMatrix*>(it->clone_full(switch_to_dynamic_storage).release())};
+      std::shared_ptr<DistributedSymmetricMatrix> child{
+            dynamic_cast<DistributedSymmetricMatrix*>(it->clone_full(switch_to_dynamic_storage).release())};
       clone->AddChild(child);
       clone->n += child->n;
    }

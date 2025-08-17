@@ -46,8 +46,10 @@ public:
    const bool iAmDistrib{false};
    const bool iAmSpecial{false};
 
+   /** Shallow clone the given vector and return a vector of the same size (entries not copied). */
    [[nodiscard]] Vector<T>* clone() const override;
-   /* copy vector entries as well */
+
+   /** Deep clone the given vector and return an exact copy of it.  */
    [[nodiscard]] Vector<T>* clone_full() const override;
 
    void jointCopyFrom(const Vector<T>& vx, const Vector<T>& vy, const Vector<T>& vz) override;
@@ -190,7 +192,10 @@ public:
 
    void AddChild(std::shared_ptr<DistributedVector<T>>) override {};
 
+   /** Shallow clone the given vector and return a vector of the same size (entries not copied). */
    [[nodiscard]] DistributedVector<T>* clone() const override { return new DistributedDummyVector<T>(); }
+
+   /** Deep clone the given vector and return an exact copy of it.  */
    [[nodiscard]] DistributedVector<T>* clone_full() const override { return new DistributedDummyVector<T>(); }
 
    void jointCopyFrom(const Vector<T>&, const Vector<T>&, const Vector<T>&) override {};

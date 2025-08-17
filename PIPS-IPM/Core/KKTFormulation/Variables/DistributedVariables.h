@@ -24,6 +24,7 @@ public:
 
    DistributedVariables(const DistributedVariables& vars);
 
+   /** Deep clone the given variables and return an exact copy. */
    [[nodiscard]] std::unique_ptr<Variables> clone_full() const override;
 
    ~DistributedVariables() override = default;
