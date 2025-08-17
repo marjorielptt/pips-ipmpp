@@ -58,6 +58,7 @@ std::unique_ptr<SymmetricMatrix> DistributedSymmetricMatrix::clone() const {
    return clone;
 }
 
+/** Deep clone the given Distribuged matrix. */
 std::unique_ptr<SymmetricMatrix> DistributedSymmetricMatrix::clone_full(bool switch_to_dynamic_storage) const {
    std::unique_ptr<SymmetricMatrix> diag_clone{diag->clone_full(switch_to_dynamic_storage)};
    std::unique_ptr<GeneralMatrix> border_clone = border ? border->clone_full(switch_to_dynamic_storage) : nullptr;

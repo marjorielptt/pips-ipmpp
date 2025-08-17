@@ -256,9 +256,6 @@ public:
    ROW_INDEX append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a, const int* idx_a,
          int nnz_a, double lhs, double rhs);
 
-   /** Remove a row from the problem. No postsolve called. */
-   void clear_row(const ROW_INDEX& row);
-
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
    void remove_fixed_column(const COL_INDEX& col, double value);
@@ -331,7 +328,10 @@ public:
    void remove_column(const COL_INDEX& col, bool update_row_activities = true);
 
    /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
-    * cannot be fully empty and at least one of nnz_b/nn_d must be > 0; else it should actually be moved to B/Dl0. */
+    * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0.
+    *
+    * TODO: extend to appent columns with nnz_b + nnz_d == 0 to B/Dl0.
+    */
    COL_INDEX append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
          const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost);
 
@@ -398,8 +398,8 @@ private:
    /** Block method for fix_column(). If update_row_activities == false, row activities do not get updated. */
    void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_activities);
 
-   /** Block method for clear_row(). */
-   void clear_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
+   /** Block method for remove_row(). */
+   void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) {
       row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);

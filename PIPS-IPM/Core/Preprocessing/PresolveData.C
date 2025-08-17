@@ -2845,7 +2845,10 @@ void PresolveData::remove_column(const COL_INDEX& col, bool update_row_activitie
 }
 
 /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
- * cannot be fully empty and at least one of nnz_b/nn_d must be > 0; else it should actually be moved to B/Dl0. */
+ * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0.
+ *
+ * TODO: extend to appent columns with nnz_b + nnz_d == 0 to B/Dl0.
+ */
 COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
       const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost) {
    assert(nnz_b + nnz_d > 0);
@@ -2989,19 +2992,19 @@ void PresolveData::remove_row(const ROW_INDEX& row) {
 
    if (row.is_linking_row()) {
       /* Bl0 */
-      clear_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1));
+      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1));
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child)
-         clear_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child));
+         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child));
    }
    else {
       /* Bmat */
-      clear_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()));
+      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()));
 
       /* Amat */
       if (row.node() != -1)
-         clear_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()));
+         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()));
    }
 
    /* The row has been removed from the system. Update the rows lhs/rhs, activities, and nonzeros. */
@@ -3039,7 +3042,7 @@ void PresolveData::remove_row(const ROW_INDEX& row) {
 }
 
 /** Block method for clear_row(). */
-void PresolveData::clear_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
+void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
 
    if (nodeIsDummy(block.node()))
       return;

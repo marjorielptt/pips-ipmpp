@@ -5,7 +5,7 @@ parameter g(j) obj coefficients / j1 1, j2 1, j3 1, j4 1, j5 1, j6 1, j7 1, j8 1
           bA(i) right hand side  / i1 1, i2 -2, i3 0, i4 1, i5 -2, i6 0, i7 1, i8 -2, i9 0, i10 1, i11 -2, i12 0, i13 -10 /
           cupp(i) c right hand side   / i1 1, i2 -1, i3 100, i4 100, i5 100, i6 100, i7 100, i8 100, i9 100, i10 1, i11 0, i12 0, i13 100, i14 100 /
 
-* Move columns j1 and node 0 behind j7 and j6 to node 1 behind j9
+* Move columns j1 and node 1 behind j8, j3 to node 3 behind j12, and j6 to node 2 behind j10.
 
 Table A(i,j)
     j1    j2    j3    j4    j5    j6    j7    j8    j9   j10   j11   j12

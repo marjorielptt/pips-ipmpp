@@ -377,7 +377,12 @@ void StochPresolverPermutation::collect_permutable_linking_columns(std::vector<i
    PIPS_MPImaxArrayInPlace(linking_to_local);
 }
 
-/** For each linking column, if linking_to_local >= 0, move the column to a local column in that node. */
+/** For each linking column, if linking_to_local >= 0, move the column to a local column in that node. Returns number of moved columns.
+ *
+ * During postsolve, we move the local column back into the linking columns. This requires communication of the local column's values from the owning
+ * process to all other processes. We thus put a postsolve event on the stack of every MPI process for each moved column. Non-owning processes put an
+ * EMTPY_COL() as target on the poststack signalling, that they are about to reintroduce a linking column they do not own.
+ */
 int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<int>& linking_to_local) {
    int n_cols_moved = 0;
 
@@ -446,6 +451,8 @@ int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<i
  *
  * We
  *  - move columns that appear in only one set of A_i/C_i and Bl_0/Dl_0 (so for exactly one i) to B_i/Bl_i/D_i/Dl_i (they become local).
+ *
+ * TODO: move columns that appear only in B/Dl_i to B/Dl_0.
  */
 int StochPresolverPermutation::permute_columns() {
    int n_cols_moved = 0;
@@ -473,7 +480,7 @@ PresolveStatus StochPresolverPermutation::applyPresolving() {
    /* Do the row permutation. */
    const auto n_rows_moved = permute_rows();
    if (my_rank == 0)
-   PIPSdebugMessage("Moved %d rows in total.", n_rows_moved);
+      PIPSdebugMessage("Moved %d rows in total.", n_rows_moved);
 
    presolve_data.allreduceAndApplyNnzChanges();
 
