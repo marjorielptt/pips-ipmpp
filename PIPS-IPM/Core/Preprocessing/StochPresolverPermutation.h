@@ -51,7 +51,22 @@ private:
 
    /** Columns are movable if they appear in exactly one set of A_i/C_i/Bl_i/Dl_i (and have not become 0-link variables during row permutation).
     *
-    * On exit, linking_to_local[i] is -1 if the column cannot be moved; i if the column can be moved to a local column in block i.
+    * For each linking column:
+    *  - On each process, in block_per_column, count the number of non-root blocks pairs A/C_i a column appears in. This is done in
+    * count_nonempty_columns. Simultaneously, remember the last block a column appeared in in linking_to_local.
+    *  - Sum block_per_column for each linking column over all MPI processes. This gives, on each process, the number of non-root block pairs (e.g.
+    * A/C_i) a column appears in.
+    *  - Count whether the column appears in the root node B/D_0. This will set linking_to_local to -1 if a column appears non-empty in the root node.
+    * As the root node is the same on all processes, we do not allreduce this result.
+    *  - Set linking_to_local[i] to -1 if a column appears in more than one block, e.g. block_per_column[i] > 1;
+    *  - Now, each process has linking_to_local[i] == -1 if either the column appears in the root node (and) or the column appears in more than two
+    * blocks; linking_to_local[i] = j > -1 only if the column appears on this process in exactly one block pair A/C_j.
+    *  - We max linking_to_local over all processes and obtain for each linking column the node j this column can be moved to (not necessarily on this
+    * process!) or -1 if the column cannot be moved.
+    *
+    * On exit:
+    *   linking_to_local[i] == -1 if the column cannot be moved
+    *   linking_to_local[i] == j > -1 if the column can be moved to a local column in A/C_j.
     */
    void collect_permutable_linking_columns(std::vector<int>& linking_to_local) const;
 
