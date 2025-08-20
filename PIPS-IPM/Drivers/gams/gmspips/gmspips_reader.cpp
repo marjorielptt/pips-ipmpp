@@ -12,7 +12,7 @@
 
 #include <cstring>
 
-const size_t MAX_PATH_LENGHT = 256;
+const size_t MAX_PATH_LENGHT = 1024;
 
 extern "C" typedef int (* FNNZ)(void* user_data, int id, int* nnz);
 

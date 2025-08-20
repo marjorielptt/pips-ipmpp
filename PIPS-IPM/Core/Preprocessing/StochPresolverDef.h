@@ -51,6 +51,7 @@
 /* the non-zeros of a column might be outdated; changes in linking columns are cached in nnzs_col_chgs and need to be reduced */
 #define presol_get_column_nnz(col) (getSimpleVecFromColStochVec(*nnzs_col, (col)))
 #define presol_get_linkcol_nnz_changes(col) ((*(nnzs_col_chgs))[(col).index()])
+#define presol_get_linkcol_obj_changes(col) ((*(objective_vec_chgs))[(col.index())])
 #define presol_get_column_nnz_changes(col) ((col).is_linking_col() ? (*(nnzs_col_chgs))[(col).index()] : 0)
 
 void inline infeasible_message(const std::string& message, const std::string& file, const std::string& function) {
