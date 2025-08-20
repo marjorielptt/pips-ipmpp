@@ -1326,7 +1326,7 @@ void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_
    presolve_data.reduceNnzCounterRowBy(row2, 1, false);
    presolve_data.reduceNnzCounterColumnBy(col2, 1, col2_at_root);
 
-   /* adjust right hand side / left hand side by  -d * coeff_col2 */
+   /* adjust right hand side / left hand side by -d * coeff_col2 */
    if (row2.is_inequality()) {
       if (!PIPSisZero(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, row2)))
          getSimpleVecFromRowStochVec(*presolve_data.getPresProb().primal_lower_bounds, row2) -= offset;

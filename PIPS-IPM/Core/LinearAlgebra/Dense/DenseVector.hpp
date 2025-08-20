@@ -47,8 +47,10 @@ public:
    }
    //@}
 
+   /** Shallow clone the given vector and return a vector of the same size (entries not copied). */
    Vector<T>* clone() const override;
-   /* copy vector entries as well */
+
+   /** Deep clone the given vector and return an exact copy of it.  */
    Vector<T>* clone_full() const override;
 
    // this virtual AND override need to stay - Intel's icpc has a bug in its compiler triggering warnings if either is deleted...

@@ -15,7 +15,8 @@ DistributedResiduals::DistributedResiduals(std::unique_ptr<Vector<double>> rQ_, 
    std::move(rpi_), std::move(rv_), std::move(rgamma_), std::move(rw_), std::move(rphi_), std::move(ixlow_), std::move(ixupp_), std::move(iclow_),
    std::move(icupp_)) {}
 
-std::unique_ptr<Residuals> DistributedResiduals::clone_full() const{
+/** Deep clone the given residuals and return an exact copy. */
+std::unique_ptr<Residuals> DistributedResiduals::clone_full() const {
    return std::make_unique<DistributedResiduals>(*this);
 };
 

@@ -146,6 +146,9 @@ public:
    void atPutDense(int, int, const double*, int, int, int) override { assert(0 && "not implemented"); };
 
    void atPutSpRow(int, const double*, int, const int*, int&) override { assert(0 && "not implemented"); };
+
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switch_to_dynamic_storage) const override { assert(0 && "not implemented"); };
+
 private:
    template<typename T>
    bool hasVecStructureForBorderedMat(const Vector<T>& vec, bool row_vec) const;

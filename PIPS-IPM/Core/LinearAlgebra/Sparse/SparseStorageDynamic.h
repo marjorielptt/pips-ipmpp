@@ -120,8 +120,22 @@ public:
    /** Append other to this as rows. */
    void append_rows(const SparseStorageDynamic& other);
 
-   /** Appends n_col columns. */
-   void append_empty_columns(int n_col);
+   /** Append a new column to the matrix. Returns the index of the appended column. */
+   int append_column(const double* val, const int* idx, int nnz);
+
+   /** Appends n_cols columns. */
+   void append_empty_columns(int n_cols);
+
+   /** Removes n_cols columns from the back of the storage. If the transposed is not initialized, does not actively clear non-zeros in columns. */
+   void remove_columns_from_back(int n_cols);
+
+   /** Append an empty diagonal to this storage A, e.g build
+    * [ A 0 ]
+    * [ 0 0 ]
+    *
+    * Requires that A was symmetric before!
+    */
+   void append_empty_diagonal(int n_diag);
 
    /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
    void append_diagonal_matrix_columns(const std::vector<double>& diagonal);
@@ -227,6 +241,9 @@ private:
 
    /** Appends n empty rows to the back of the matrix. */
    void extend_rows(int n_rows);
+
+   /** Appends n empty columns to the back of the matrix. */
+   void extend_columns(int n_cols);
 
    /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this
     * method as ensure_space calls assert_correct and cannot be called during a partial modification! */

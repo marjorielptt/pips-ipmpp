@@ -449,7 +449,7 @@ void LinearSystem::solveXYZS(Vector<double>& stepx, Vector<double>& stepy, Vecto
 
    std::unique_ptr<Vector<double>> residual;
    if (xyzs_solve_print_residuals) {
-      residual.reset(rhs->clone_full());
+      residual.reset(rhs->clone());
       joinRHS(*residual, stepx, stepy, stepz);
 
       const double xinf = stepx.inf_norm();

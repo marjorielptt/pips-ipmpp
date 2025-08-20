@@ -7,6 +7,7 @@
 
 #include "../Abstract/AbstractMatrix.h"
 #include "./SparseStorage.h"
+#include "./SparseStorageDynamic.h"
 
 class SparseMatrix;
 
@@ -17,6 +18,7 @@ class SparseMatrix;
 class SparseSymmetricMatrix : public SymmetricMatrix {
 private:
    std::unique_ptr<SparseStorage> mStorage;
+   std::unique_ptr<SparseStorageDynamic> mStorageDynamic;
 
    // is lower part of matrix stored? (otherwise upper part is stored)
    const bool isLower;
@@ -95,8 +97,6 @@ public:
 
    [[nodiscard]] bool is_lower() const { return isLower; };
 
-   void deleteEmptyRowsCols(const Vector<int>& nnzVec);
-
    void deleteZeroRowsCols(int*& new2orgIdx);
 
    void getSparseTriplet_c2fortran(int*& irn, int*& jcn, double*& val) const;
@@ -107,7 +107,13 @@ public:
 
    ~SparseSymmetricMatrix() override = default;
 
-   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone() const override;
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool switch_to_dynamic_storage) const override;
+
+   void init_static_storage_from_dynamic(const Vector<int>& nnz);
+   void free_dynamic_storage();
 
    void append_empty_diagonal(int n_values);
 };

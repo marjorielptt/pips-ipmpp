@@ -54,7 +54,6 @@ SparseSymmetricMatrix& getSparseSymmetricDiagFromStochMat(const DistributedSymme
    }
 }
 
-
 SparseMatrix& getSparseBorderFromStochMat(const DistributedSymmetricMatrix& mat, int node)
 {
    assert(0 <= node && node <= static_cast<int>(mat.children.size()));

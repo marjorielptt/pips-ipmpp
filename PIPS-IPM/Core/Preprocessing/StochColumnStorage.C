@@ -31,8 +31,8 @@
 #include "DistributedMatrixUtilities.h"
 #include "DistributedVectorUtilities.h"
 
-StochColumnStorage::StochColumnStorage(const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part) : nChildren(
-   matrix_eq_part.children.size()) {
+StochColumnStorage::StochColumnStorage(const DistributedMatrix& matrix_eq_part, const DistributedMatrix& matrix_ineq_part)
+    : nChildren(matrix_eq_part.children.size()) {
    assert(matrix_ineq_part.children.size() == nChildren);
 
    createStorageMatrix(SystemType::EQUALITY_SYSTEM, matrix_eq_part);
@@ -48,7 +48,6 @@ void StochColumnStorage::createStorageMatrix(SystemType system_type, const Distr
    b0_block_storage = dynamic_cast<const SparseMatrix&>(*sys_matrix.Bmat).cloneEmptyRowsTransposed(true);
 
    // todo : n, m are wrong here but the counters are broken anyways?
-
 
    /* the rest of the matrix is going to get transposed - note that this would normally reverse the dummy non-dummy structure of the matrix
     * we will not reverse it here but rather permute the child array such that the dummy non dummy structure stays the same as before
@@ -79,7 +78,8 @@ void StochColumnStorage::createStorageMatrix(SystemType system_type, const Distr
       if (child.is_a(kStochGenDummyMatrix))
          child_clone = std::make_unique<StochGenDummyMatrix>();
       else
-         child_clone = std::make_unique<DistributedMatrix>(std::move(Amat_child_clone), std::move(Bmat_child_clone), std::move(Blmat_child_clone), child.mpiComm);
+         child_clone = std::make_unique<DistributedMatrix>(
+               std::move(Amat_child_clone), std::move(Bmat_child_clone), std::move(Blmat_child_clone), child.mpiComm);
 
       col_storage->children.push_back(child_clone);
    }
@@ -106,6 +106,35 @@ void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_ro
          SparseMatrix& Di_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::B_MAT);
          Ci_storage.append_empty_columns(n_rows);
          Di_storage.append_empty_columns(n_rows);
+      }
+   }
+}
+
+/** Removes n_rows from the back of the storage. Only [B/D0] and [A/Ci B/Di] supported for now.
+ *
+ * This does not actually clear the rows, rather, from now on, all columns passed to this storage are assumed to be shorter and cannot have entries
+ * with deleted indices. This is the reverse operation for append_empty_rows during presolve, when iterating through the reverse postsolve stack.
+ */
+void StochColumnStorage::remove_rows_from_back(SystemType system, int node, int n_rows) {
+   /* As we store the columns transposed, remove columns instead of rows. */
+   if (system == SystemType::EQUALITY_SYSTEM) {
+      if (node == -1)
+         B0_eq->remove_columns_from_back(n_rows);
+      else {
+         SparseMatrix& Ai_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::BL_MAT);
+         SparseMatrix& Bi_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::B_MAT);
+         Ai_storage.remove_columns_from_back(n_rows);
+         Bi_storage.remove_columns_from_back(n_rows);
+      }
+   }
+   else {
+      if (node == -1)
+         B0_ineq->remove_columns_from_back(n_rows);
+      else {
+         SparseMatrix& Ci_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::BL_MAT);
+         SparseMatrix& Di_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::B_MAT);
+         Ci_storage.remove_columns_from_back(n_rows);
+         Di_storage.remove_columns_from_back(n_rows);
       }
    }
 }
@@ -217,7 +246,7 @@ int StochColumnStorage::storeLocalCol(const COL_INDEX& col, const DistributedMat
 }
 
 void StochColumnStorage::axpyAtCol(double beta, DistributedVector<double>* eq_vec, DistributedVector<double>* ineq_vec, DenseVector<double>* eq_link,
-   DenseVector<double>* ineq_link, double alpha, const COL_INDEX& col) const {
+      DenseVector<double>* ineq_link, double alpha, const COL_INDEX& col) const {
 
    if (!PIPSisEQ(1.0, beta)) {
       if (eq_vec)
@@ -233,8 +262,8 @@ void StochColumnStorage::axpyAtCol(double beta, DistributedVector<double>* eq_ve
       axpyAtCol(*ineq_vec, ineq_link, alpha, col, SystemType::INEQUALITY_SYSTEM);
 }
 
-void StochColumnStorage::axpyAtCol(DistributedVector<double>& vec, DenseVector<double>* vec_link, double alpha, const COL_INDEX& col,
-   SystemType system_type) const {
+void StochColumnStorage::axpyAtCol(
+      DistributedVector<double>& vec, DenseVector<double>* vec_link, double alpha, const COL_INDEX& col, SystemType system_type) const {
    assert(!vec.isKindOf(kStochDummy));
 
    const SparseMatrix& B0_mat = (system_type == SystemType::EQUALITY_SYSTEM) ? *B0_eq : *B0_ineq;
@@ -276,14 +305,13 @@ void StochColumnStorage::axpyAtCol(DistributedVector<double>& vec, DenseVector<d
    }
 }
 
-
-double
-StochColumnStorage::multColTimesVec(const COL_INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const {
+double StochColumnStorage::multColTimesVec(
+      const COL_INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const {
    assert(col.is_node_valid(nChildren));
    assert(nChildren == vec_eq.children.size());
    assert(nChildren == vec_ineq.children.size());
 
-   double res{ 0.0 };
+   double res{0.0};
 
    if (col.is_linking_col()) {
       assert(PIPS_MPIisValueEqual(col.node()));
@@ -301,8 +329,8 @@ StochColumnStorage::multColTimesVec(const COL_INDEX& col, const DistributedVecto
    return res;
 }
 
-double
-StochColumnStorage::multiplyLinkingColTimesVec(int col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const {
+double StochColumnStorage::multiplyLinkingColTimesVec(
+      int col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const {
    assert(!vec_eq.isKindOf(kStochDummy) && !vec_ineq.isKindOf(kStochDummy));
 
    double res = 0.0;
@@ -323,8 +351,8 @@ StochColumnStorage::multiplyLinkingColTimesVec(int col, const DistributedVector<
    return res;
 }
 
-double StochColumnStorage::multiplyLinkingColTimesVecWithoutRootNode(int col, const DistributedVector<double>& vec_eq,
-   const DistributedVector<double>& vec_ineq) const {
+double StochColumnStorage::multiplyLinkingColTimesVecWithoutRootNode(
+      int col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const {
    double res = 0.0;
 
    /* Amat equality and inequality */
@@ -351,8 +379,8 @@ double StochColumnStorage::multiplyLinkingColTimesVecWithoutRootNode(int col, co
    return res;
 }
 
-double StochColumnStorage::multiplyLocalColTimesVec(const COL_INDEX& col, const DistributedVector<double>& vec_eq,
-   const DistributedVector<double>& vec_ineq) const {
+double StochColumnStorage::multiplyLocalColTimesVec(
+      const COL_INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const {
    const int node = col.node();
    const int col_index = col.index();
    double res = 0.0;

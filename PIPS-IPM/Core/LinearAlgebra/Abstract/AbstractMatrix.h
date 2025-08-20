@@ -186,7 +186,7 @@ public:
    virtual ~AbstractMatrix() = default;
 };
 
-/** Parent of all Symmetric matrices. 
+/** Parent of all Symmetric matrices.
  * @ingroup AbstractLinearAlgebra
  */
 class SymmetricMatrix : public AbstractMatrix {
@@ -218,15 +218,14 @@ public:
     *  @see DoubleMatrix::fromGetSpRow
     */
    virtual void symAtPutSpRow(int col, const double A[], int lenA, const int irowA[], int& info) = 0;
+
    /** the size of this square matrix */
    [[nodiscard]] virtual long long size() const = 0;
 
-   /** deep clone matrix */
-   [[nodiscard]] virtual std::unique_ptr<SymmetricMatrix> clone() const {
-      assert(false && "not implemented");
-      return nullptr;
-   };
-
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] virtual std::unique_ptr<SymmetricMatrix> clone_full(bool switch_to_dynamic_storage) const = 0;
 };
 
 /** Parent of all non-symmetric, possibly non-square, matrices.
@@ -316,15 +315,10 @@ public:
       return nullptr;
    };
 
-   /** full clone of matrix - possibly with underlying dynamic sparse storage */
-   [[nodiscard]] virtual std::unique_ptr<GeneralMatrix> clone_full() const {
-      return clone_full(false);
-   }
-
-   [[nodiscard]] virtual std::unique_ptr<GeneralMatrix> clone_full(bool /* switchToDynamicStorage */) const {
-      assert(false && "not implemented");
-      return nullptr;
-   };
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] virtual std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const = 0;
 
    /** shave of bottom n constraints and return them in a new matrix */
    [[nodiscard]] virtual std::unique_ptr<GeneralMatrix> shaveBottom(int /* nrows */) {
