@@ -219,11 +219,8 @@ double Scaler::maxRowRatio(Vector<double>& maxvecA, Vector<double>& maxvecC, Vec
       lhsC->absmaxVecUpdate(maxvecC);
    }
 
-   std::unique_ptr<Vector<double>> ratiovecA{maxvecA.clone()};
-   std::unique_ptr<Vector<double>> ratiovecC{maxvecC.clone()};
-
-   ratiovecA->copyFrom(maxvecA);
-   ratiovecC->copyFrom(maxvecC);
+   std::unique_ptr<Vector<double>> ratiovecA{maxvecA.clone_full()};
+   std::unique_ptr<Vector<double>> ratiovecC{maxvecC.clone_full()};
 
    ratiovecA->divideSome(minvecA, minvecA);
    ratiovecC->divideSome(minvecC, minvecC);
@@ -263,9 +260,7 @@ double Scaler::maxColRatio(Vector<double>& maxvec, Vector<double>& minvec, const
    }
 #endif
 
-   std::unique_ptr<Vector<double>> ratiovec{maxvec.clone()};
-
-   ratiovec->copyFrom(maxvec);
+   std::unique_ptr<Vector<double>> ratiovec{maxvec.clone_full()};
    ratiovec->divideSome(minvec, minvec);
 
    int i;

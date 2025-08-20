@@ -62,6 +62,9 @@ std::unique_ptr<SparseMatrix> SparseMatrix::cloneEmptyRowsTransposed(bool switch
    return clone;
 }
 
+/** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+ * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+ * `switch_to_dynamic_storage` has no effect. */
 std::unique_ptr<GeneralMatrix> SparseMatrix::clone_full(bool switchToDynamicStorage) const {
    std::unique_ptr<SparseMatrix> clone;
 
@@ -69,7 +72,8 @@ std::unique_ptr<GeneralMatrix> SparseMatrix::clone_full(bool switchToDynamicStor
       clone = std::make_unique<SparseMatrix>();
       clone->mStorageDynamic = std::make_unique<SparseStorageDynamic>(*mStorage);
       assert(!m_Mt);
-   } else {
+   }
+   else {
       clone = std::make_unique<SparseMatrix>(mStorage->m, mStorage->n, mStorage->len);
       mStorage->copyFrom(clone->krowM(), clone->jcolM(), clone->M());
    }
@@ -84,7 +88,6 @@ std::unique_ptr<GeneralMatrix> SparseMatrix::clone_full(bool switchToDynamicStor
 
    return clone;
 }
-
 
 void SparseMatrix::atPutDense(int row, int col, const double* A, int lda, int rowExtent, int colExtent) {
    mStorage->atPutDense(row, col, A, lda, rowExtent, colExtent);
@@ -629,13 +632,6 @@ void SparseMatrix::initStaticStorageFromDynamic(const Vector<int>& rowNnzVec, co
       (colNnzVecSimple == nullptr) ? nullptr : colNnzVecSimple->elements());
 }
 
-void SparseMatrix::deleteEmptyRowsCols(const Vector<int>& rowNnzVec, const Vector<int>& colNnzVec) {
-   const auto& rowNnzVecSimple = dynamic_cast<const DenseVector<int>&>(rowNnzVec);
-   const auto& colNnzVecSimple = dynamic_cast<const DenseVector<int>&>(colNnzVec);
-
-   mStorage->deleteEmptyRowsCols(rowNnzVecSimple.elements(), colNnzVecSimple.elements());
-}
-
 void SparseMatrix::fromGetRowsBlock(const int* rowIndices, int nRows, int arrayLineSize, int arrayLineOffset,
    double* rowsArrayDense,
    int* rowSparsity) const {
@@ -795,10 +791,16 @@ void SparseMatrix::clear_matrix() {
 
 /** Append a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the index
  * of the appended row. */
-int SparseMatrix::append_row(const double* val, const int* idx, int nnz)
-{
+int SparseMatrix::append_row(const double* val, const int* idx, int nnz) {
    assert(hasDynamicStorage());
    return mStorageDynamic->append_row(val, idx, nnz);
+}
+
+/** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
+ * index of the appended row. */
+int SparseMatrix::append_column(const double* val, const int* idx, int nnz) {
+   assert(hasDynamicStorage());
+   return mStorageDynamic->append_column(val, idx, nnz);
 }
 
 /** Append row from matrix to this matrix. */
@@ -831,6 +833,13 @@ void SparseMatrix::append_empty_columns(int n_columns) {
    } else {
       mStorage->n += n_columns;
    }
+}
+
+/** Remove the last n_cols from this storage. Only clears the columns if the transposed storage is initialized. */
+void SparseMatrix::remove_columns_from_back(int n_cols) {
+   assert(hasDynamicStorage());
+
+   mStorageDynamic->remove_columns_from_back(n_cols);
 }
 
 void SparseMatrix::append_diagonal_matrix_columns(const std::vector<double>& diagonal) {
@@ -872,13 +881,15 @@ double SparseMatrix::localRowTimesVec(const DenseVector<double>& vec, int row) c
    return mStorageDynamic->dot(vec.elements(), vec.length(), row);
 }
 
-void SparseMatrix::removeRow(int row) {
+/** Remove all non-zeros for a given row. Does not change the size of the matrix. */
+void SparseMatrix::clear_row(int row) {
    assert(hasDynamicStorage());
 
    mStorageDynamic->clear_row(row);
 }
 
-void SparseMatrix::removeCol(int col) {
+/** Remove all non-zeros for a given column. Does not change the size of the matrix. */
+void SparseMatrix::clear_column(int col) {
    assert(hasDynamicStorage());
    assert(hasTransposed());
 

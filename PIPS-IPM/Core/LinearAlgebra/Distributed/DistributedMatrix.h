@@ -37,9 +37,12 @@ public:
    // constructor for combining scenarios
    ~DistributedMatrix() override = default;
 
-   using GeneralMatrix::clone_full;
    using GeneralMatrix::cloneEmptyRows;
    [[nodiscard]] std::unique_ptr<GeneralMatrix> cloneEmptyRows(bool switchToDynamicStorage) const override;
+
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
    [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override;
 
    virtual void AddChild(const std::shared_ptr<DistributedMatrix>& child);
@@ -205,6 +208,12 @@ public:
 
    virtual int append_row(const DistributedMatrix& matrix_row, int child, int row, bool linking);
 
+   /** Append n_columns to the node. For now, node has to be > -1. */
+   void append_empty_columns(int node, int n_columns);
+
+   /** Remove n_columns from the given node. For now, node has to be > -1. Only clears the columns, if the transposed storage is initialized. */
+   void remove_columns_from_back(int node, int n_columns);
+
    /** calculate first^T * row where row is linking or not in child child and with row index row
     *  for a linking row only the available blocks will be multiplied - currently only possible for dynamic storage! (since
     *  this was its foremost usecase)
@@ -263,11 +272,13 @@ public:
    [[nodiscard]] long long n_rows() const override { return 0; };
    [[nodiscard]] long long n_columns() const override { return 0; };
 
-   using GeneralMatrix::clone_full;
    using GeneralMatrix::cloneEmptyRows;
    [[nodiscard]] std::unique_ptr<GeneralMatrix> cloneEmptyRows(bool) const override { return std::make_unique<StochGenDummyMatrix>(); };
-   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool) const override { return std::make_unique<StochGenDummyMatrix>(); };
 
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool) const override { return std::make_unique<StochGenDummyMatrix>(); };
 
    /** The actual number of structural non-zero elements in this sparse
     *  matrix. This includes so-called "accidental" zeros, elements that

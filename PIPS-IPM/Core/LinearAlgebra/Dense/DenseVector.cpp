@@ -197,11 +197,13 @@ void DenseVector<T>::pushAwayFromZero(double tol, double amount, const Vector<T>
    }
 }
 
+/** Deep clone the given vector and return an exact copy of it.  */
 template<typename T>
 Vector<T>* DenseVector<T>::clone_full() const {
    return new DenseVector<T>(*this);
 }
 
+/** Shallow clone the given vector and return a vector of the same size (entries not copied). */
 template<typename T>
 Vector<T>* DenseVector<T>::clone() const {
    return new DenseVector<T>(this->n);

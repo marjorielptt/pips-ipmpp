@@ -24,6 +24,10 @@ public:
    explicit DenseSymmetricMatrix(int size);
    DenseSymmetricMatrix(double Q[], int size);
 
+   /** Deep clone the given matrix and return an exact copy of it. As this matrix is dense and the underlying storage a DenseStorage,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool switchToDynamicStorage) const override { assert(0 && "not implemented"); };
+
    [[nodiscard]] int is_a(int matrixType) const override;
 
    virtual void mult(double beta, double y[], int incy, double alpha, const double x[], int incx) const;

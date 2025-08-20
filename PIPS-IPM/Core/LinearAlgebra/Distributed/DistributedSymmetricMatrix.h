@@ -29,8 +29,6 @@ class DistributedSymmetricMatrix : public SymmetricMatrix {
 
 private:
 
-   // note: also used for dummy class!
-   virtual void deleteEmptyRowsCols(const Vector<int>& nnzVec, const Vector<int>* linkParent);
    virtual void write_to_streamDenseChild(std::stringstream& out, int offset) const;
 
 public:
@@ -54,9 +52,15 @@ public:
 
    void AddChild(std::shared_ptr<DistributedSymmetricMatrix> child);
 
-   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone() const override;
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool switch_to_dynamic_storage) const override;
 
    [[nodiscard]] int is_a(int type) const override;
+
+   virtual void init_static_storage_from_dynamic(const Vector<int>& nnz_vec);
+   virtual void free_dynamic_storage();
 
    void fromGetDense(int, int, double*, int, int, int) const override { assert(false && "Not implemented"); };
    void symAtPutSpRow(int, const double[], int, const int[], int&) override { assert(false && "Not implemented"); };
@@ -94,11 +98,6 @@ public:
 
    void scalarMult(double num) override;
 
-   // note: also used for dummy class!
-   virtual void deleteEmptyRowsCols(const Vector<int>& nnzVec) {
-      deleteEmptyRowsCols(nnzVec, nullptr);
-   }
-
    // TODO specify border bottom and left..
    virtual BorderedSymmetricMatrix* raiseBorder(int n_vars);
    virtual void splitMatrix(const std::vector<unsigned int>& map_blocks_children, const std::vector<MPI_Comm>& child_comms);
@@ -111,7 +110,7 @@ protected:
    DistributedSymmetricMatrix* parent{};
 };
 
-/** 
+/**
  * Dummy stochastic symmetric matrix
  */
 
@@ -121,14 +120,21 @@ private:
    void write_to_streamDenseChild(std::stringstream&, int) const override {};
 
 public:
-
    StochSymDummyMatrix() : DistributedSymmetricMatrix(0, 0, 0, MPI_COMM_NULL) {};
 
    ~StochSymDummyMatrix() override = default;
 
-   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone() const override { return std::make_unique<StochSymDummyMatrix>(); };
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool switch_to_dynamic_storage) const override {
+      return std::make_unique<StochSymDummyMatrix>();
+   };
 
    [[nodiscard]] int is_a(int type) const override;
+
+   void init_static_storage_from_dynamic(const Vector<int>& nnz_vec) override {};
+   void free_dynamic_storage() override {};
 
    [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override { return {0,0}; };
 
@@ -164,6 +170,5 @@ public:
 protected:
    StripMatrix* shaveBorder(int) override { return new StringGenDummyMatrix(); };
    StripMatrix* shaveBorder2(int) override { return new StringGenDummyMatrix(); };
-
 };
 #endif

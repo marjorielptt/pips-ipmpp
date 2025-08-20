@@ -62,6 +62,12 @@ public:
     */
    void notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target);
 
+   /** Notify postsolver that a column was moved. There are 2 cases:
+    *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
+    *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+    */
+   void notify_column_moved(const COL_INDEX& source, const COL_INDEX& target);
+
    void notifySingletonRowBoundsTightened(
          const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
@@ -118,6 +124,7 @@ public:
    private:
    void markColumnRemoved(const COL_INDEX& col);
    void markColumnAdded(const COL_INDEX& col);
+   void mark_column_appended(const COL_INDEX& col);
    void markRowRemoved(const ROW_INDEX& row);
    void markRowAdded(const ROW_INDEX& row);
    void markRowAppended(const ROW_INDEX& row);
@@ -174,6 +181,7 @@ private:
       FORCING_ROW = 23,
       EMPTY_ROW = 24,
       AGGREGATION = 25,
+      COL_MOVED = 26,
    };
 
    const unsigned int n_rows_original;
@@ -284,10 +292,19 @@ private:
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */
-   void copySourceToTarget(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync);
+   void copy_source_to_target(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync);
+
+   /** Copy all variables associated with the column source to the column target. Source is assumed to lie on a single process and the values need to
+    * be communicated. */
+   void copy_source_to_target(DistributedVariables& vars, const COL_INDEX& source, const COL_INDEX& target);
+
    /** Removes a row from all data structures. */
    void deleteRow(DistributedVariables& vars, const ROW_INDEX& row);
+   /** Removes a column from all data structures. */
+   void deleteCol(DistributedVariables& vars, const COL_INDEX& col);
+
    bool postsolveMovedRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_moved_column(DistributedVariables& original_vars, int reduction_idx);
 
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);
