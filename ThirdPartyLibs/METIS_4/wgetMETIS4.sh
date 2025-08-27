@@ -1,24 +1,26 @@
 #!/bin/bash
+set -e
+
+fn=metis-4.0.3.tar.gz
 if [ ! -f "metis-4.0.3.tar.gz" ]; then
   echo " "
   echo "##### Downloading METIS 4"
   echo " "
-
-  fn=metis-4.0.3.tar.gz
+  
   echo "### Downloading Metis:"
   if wget http://glaros.dtc.umn.edu/gkhome/fetch/sw/metis/OLD/${fn}
   then
-    echo "### Metis4: Download Successful.\n"
+    printf "### Metis4: Download Successful.\n\n"
   else
-    echo "### Metis4: Download Failed.\n"
+    printf "### Metis4: Download Failed.\n\n"
     exit 1
   fi
 fi
 
 if [ ! -d "./metis-4.0.3" ]; then
-  name=`basename ${fn} .tar.gz`
+  name=$(basename ${fn} .tar.gz)
   tar -zxvf $fn
-  ln -s ./${name} ./src
+  ln -s "./${name}" ./src
 fi
 
 #compile metis
