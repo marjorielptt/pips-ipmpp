@@ -19,7 +19,9 @@ class DenseStorage : public DoubleStorage {
 
 protected:
    int neverDeleteElts;
+
 public:
+   int64_t n_elem;
    int m;
    int n;
    double** M;
@@ -29,11 +31,13 @@ public:
 
    ~DenseStorage() override;
 
-   [[nodiscard]] std::pair<int,int> n_rows_columns() const override;
+   [[nodiscard]] std::pair<int, int> n_rows_columns() const override;
    [[nodiscard]] int n_rows() const override;
    [[nodiscard]] int n_columns() const override;
 
    void getDiagonal(Vector<double>& vec) const override;
+
+   /** Make storage a diagonal matrix with vec on the diagonal starting a 0. vec may be shorter than min(m,n). */
    void setToDiagonal(const Vector<double>& vec) override;
 
    void atPutDense(int row, int col, const double* A, int lda, int rowExtent, int colExtent) override;
@@ -74,6 +78,18 @@ public:
 
    void fill_from_sparse(const SparseStorage& other);
    void fill_from_dense(const DenseStorage& other);
+
+   /** Find the absmax entry in the given row. Returns {val, jcol} of the entry. */
+   std::pair<double, int> absmax_row(int irow) const;
+
+   /** Find the absmax entry in the given column. Returns {val, irow} of the entry. */
+   std::pair<double, int> absmax_col(int jcol) const;
+
+   /** Swap the elements of two columns by copying them. */
+   void swap_columns(int jcol1, int jcol2);
+
+   /** Add alpha * source_row to target_row to. A custom elimination tolerance can be supplied. */
+   void add_row_mult(int source_row, int target_row, double alpha, double elimination_tolerance = pips_eps);
 };
 
 #endif

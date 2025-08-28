@@ -22,9 +22,13 @@
  * and store the linear combinations on the poststack. In postsolve, we re-add the remove rows with dual multiplier 0.
  *
  * We also do this presolve step for the B_0 block.
+ *
+ * This implementation is based on MA48 and the paper
+ * "MA48, a Fortran code for direct solution of sparse unsymmetric linear systems of equations"; I. S. Duff and J. K. Reid.
  */
 
 #include "StochPresolverBase.h"
+#include "DenseStorage.h"
 
 class StochPresolverLinearDependencies : public StochPresolverBase {
 public:
@@ -38,40 +42,44 @@ private:
    int eliminate_linear_dependencies(int node);
 
    /** Setup sparse elimination. Initialized elimination matrices and column length lists. */
-   void setup_sparse(const SparseMatrix& mat, const DenseVector<double>& rhs);
+   void init_sparse(const SparseMatrix& mat, const DenseVector<double>& rhs);
 
    /** Search for the next pivot of the gaussian elimination. Returns {irow_pivot, jcol_pivot, irow_col_pos} where irow_col_pos is the position of
     * irow_pivot in jcol_pivot (using the CSC matrix format). */
    std::tuple<int, int, int> find_pivot_sparse(const std::vector<int>& row_bias);
+
+   /** Eliminate the pivot column using the pivot row in the sparse matrix. */
    void eliminate_pivot_sparse(int irow_pivot, int jcol_pivot, int irow_col_pos);
 
    /** Run sparse elimination. Breaks when matrix becomes too dense and sets switch_to_dense = true. */
-   void setup_and_run_sparse(const SparseMatrix& mat, const DenseVector<double>& rhs, const std::vector<int>& row_bias);
+   void run_sparse_elimination(const SparseMatrix& mat, const DenseVector<double>& rhs, const std::vector<int>& row_bias);
 
-   void setup_dense();
-   void find_pivot_dense();
-   void eliminate_pivot_dense();
-   void setup_and_run_dense();
+   /** Copy partially completed sparse elimination into dense data structures. */
+   void init_dense_from_sparse();
+
+   /** Search for the next pivot of the gaussian elimination. Returns {irow_pivot, jcol_pivots}. */
+   std::pair<int, int> find_pivot_dense();
+
+   /** Eliminate the pivot column using the pivot row in the dense matrix. */
+   void eliminate_pivot_dense(int irow_pivot, int jcol_pivot);
+
+   /** Run dense elimination. */
+   void run_dense_elimination();
 
    constexpr static double markovitz_tol = 0.999; /* Max value in Gurobi. */
    constexpr static double minimum_pivot = 1e-9;  /* Minimum value of pivot. */
    constexpr static double zero_tol = 1e-13;      /* Tolerance for considering entries eliminated. */
    constexpr static int ncol_search = 5;          /* Number of columns of minimum length searched for the next pivot element. */
 
+   /** Data structures for sparse elimination. */
    std::unique_ptr<SparseStorageDynamic> elimination_matrix;
    std::unique_ptr<SparseStorageDynamic> elimination_matrix_transposed;
 
    std::vector<int> elim_idx_buffer;
    std::vector<double> elim_val_buffer;
+
+   /** Lookup array used by SparseStorageDynamic for adding one row to another. */
    std::vector<int> lookup;
-
-   int m_rows;
-   int n_cols;
-
-   int m_row_remaining;
-   int n_col_remaining;
-
-   bool switch_to_dense;
 
    /* During sparse elimination, we keep track of the column lengths present in our matrix. We do by adding each column to a doubly linked list of
     * columns with the same length len:
@@ -85,4 +93,29 @@ private:
    std::vector<int> list_n_elem_head;
    std::vector<int> prev;
    std::vector<int> next;
+
+   /** Data structures for dense elimination. */
+   std::unique_ptr<DenseStorage> elimination_matrix_dense;
+
+   /** During dense elimination we might need to permute some rows for better pivot candidates. */
+   std::vector<int> dense_row_permutation;
+
+   /** The dense storage might be compressed, so we remember a mapping sparse->dense columns/rows. */
+   std::vector<int> map_col_dense;
+   std::vector<int> map_row_dense;
+
+   /** Common data. */
+   std::vector<bool> is_row_eliminated;
+   std::vector<bool> is_col_eliminated;
+
+   /** Initial problem size. */
+   int m_rows;
+   int n_cols;
+
+   /** Remaining problem size. */
+   int m_row_remaining;
+   int n_col_remaining;
+
+   /** Whether we should switch to dense elimination because the sparse matrix became too dense. */
+   bool switch_to_dense;
 };

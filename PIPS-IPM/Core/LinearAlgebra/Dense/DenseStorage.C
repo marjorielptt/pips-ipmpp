@@ -19,7 +19,7 @@ void DenseStorage::fromGetDiagonal(int idiag, Vector<double>& vec) const {
    assert(idiag + extent <= n);
    assert(idiag + extent <= m);
 
-   auto& sv = (DenseVector<double>&) vec;
+   auto& sv = (DenseVector<double>&)vec;
 
    for (int k = idiag; k < idiag + extent; k++) {
       sv[k] = M[k][k];
@@ -30,26 +30,22 @@ void DenseStorage::getDiagonal(Vector<double>& vec) const {
    this->fromGetDiagonal(0, vec);
 }
 
-
+/** Make storage a diagonal matrix with vec on the diagonal starting a 0. vec may be shorter than min(m,n). */
 void DenseStorage::setToDiagonal(const Vector<double>& vec) {
    const int extent = vec.length();
 
    assert(extent <= n);
    assert(extent <= m);
 
-   auto& sv = (DenseVector<double>&) vec;
-   for (int i = 0; i < m; i++) {
-      for (int k = 0; k < n; k++) {
-         M[i][k] = 0.0;
-      }
-   }
+   auto& sv = (DenseVector<double>&)vec;
 
+   this->putZeros();
    for (int k = 0; k < extent; k++) {
       M[k][k] = sv[k];
    }
 }
 
-std::pair<int,int> DenseStorage::n_rows_columns() const {
+std::pair<int, int> DenseStorage::n_rows_columns() const {
    return {m, n};
 }
 
@@ -65,23 +61,26 @@ DenseStorage::DenseStorage(int min, int nin) {
    DenseStorageInstances++;
    m = min;
    n = nin;
+   n_elem = (int64_t)min * nin;
 
    int mbar = (m > 0) ? m : 1; // We always allocate one row.
    try {
       neverDeleteElts = 0;
 
-      M = new double* [mbar];
+      M = new double*[mbar];
       if (m > 0) {
-         M[0] = new double[m * n];
+         int64_t nnz = (int64_t)m * (int64_t)n;
+         M[0] = new double[nnz];
+         this->putZeros();
       }
       else {
          M[0] = nullptr;
       }
-      int i;
-      for (i = 1; i < m; i++)
+
+      for (int i = 1; i < m; i++)
          M[i] = M[0] + i * n;
-   }
-   catch (...) {
+
+   } catch (...) {
       std::cerr << "Out of memory in DenseStorage::DenseStorage(" << m << ", " << n << ")\n";
       throw;
    }
@@ -91,8 +90,9 @@ DenseStorage::DenseStorage(double A[], int min, int nin) {
    DenseStorageInstances++;
    m = min;
    n = nin;
+   n_elem = (int64_t)min * nin;
 
-   M = new double* [m];
+   M = new double*[m];
    int i;
    for (i = 0; i < m; i++) {
       M[i] = A + i * n;
@@ -133,7 +133,6 @@ void DenseStorage::atPutSpRow(int row, const double A[], int lenA, const int jco
    }
 }
 
-
 void DenseStorage::putSparseTriple(const int irow[], int len, const int jcol[], const double A[], int& info) {
 
    for (int i = 0; i < m; i++) {
@@ -150,17 +149,15 @@ void DenseStorage::putSparseTriple(const int irow[], int len, const int jcol[], 
    info = 0;
 }
 
-
 void DenseStorage::fromGetDense(int row, int col, double* A, int lda, int rowExtent, int colExtent) const {
    assert(row >= 0 && row + rowExtent <= m);
    assert(col >= 0 && col + colExtent <= n);
 
    for (int i = 0; i < rowExtent; i++) {
-      //printf("\tcopying at %d in number of %d\n", i*lda, colExtent);
+      // printf("\tcopying at %d in number of %d\n", i*lda, colExtent);
       memcpy(&A[i * lda], &M[i + row][col], colExtent * sizeof(double));
    }
 }
-
 
 DenseStorage::~DenseStorage() {
    DenseStorageInstances--;
@@ -188,7 +185,7 @@ void DenseStorage::atPutZeros(int row, int col, int rowExtent, int colExtent) {
 }
 
 void DenseStorage::putZeros() {
-   std::fill(M[0], M[0] + n * m, 0.0);
+   std::fill(M[0], M[0] + n_elem, 0.0);
 }
 
 void DenseStorage::sum_transform_rows(Vector<double>& result_, const std::function<double(const double&)>& transform) const {
@@ -196,9 +193,7 @@ void DenseStorage::sum_transform_rows(Vector<double>& result_, const std::functi
 
    auto& result = dynamic_cast<DenseVector<double>&>(result_);
 
-   auto accumulate = [&transform] (const double& sum, const double& other) {
-      return sum + transform(other);
-   };
+   auto accumulate = [&transform](const double& sum, const double& other) { return sum + transform(other); };
 
    for (int i = 0; i < m; ++i) {
       result[i] = std::accumulate(M[i], M[i] + n, result[i], accumulate);
@@ -242,7 +237,6 @@ void DenseStorage::atAddOuterProductOf(int row, int col, double alpha, double* x
    dsyr_(&fortranUplo, &nx, &alpha, x, &incx, &M[row][col], &n);
 }
 
-
 void DenseStorage::addToDiagonalAt(double alpha, double x[], int incx, int idiag, int extent) {
    assert(idiag + extent <= n);
    assert(idiag + extent <= m);
@@ -255,9 +249,7 @@ void DenseStorage::addToDiagonalAt(double alpha, double x[], int incx, int idiag
 
    int incy = n + 1;
    daxpy_(&extent, &alpha, x, &incx, &M[idiag][idiag], &incy);
-
 }
-
 
 void DenseStorage::atPutDiagonal(int idiag, const Vector<double>& vvec) {
    const auto& v = dynamic_cast<const DenseVector<double>&>(vvec);
@@ -285,30 +277,26 @@ void DenseStorage::diagonal_set_to_constant_from(int from, int length, double va
    assert(from + length < this->m);
    assert(from + length < this->n);
 
-   for(int i = 0; i < from + length; ++i)
-   {
+   for (int i = 0; i < from + length; ++i) {
       M[i][i] = value;
    }
 }
 
-void DenseStorage::fill_from_sparse(const SparseStorage& other)
-{
+void DenseStorage::fill_from_sparse(const SparseStorage& other) {
    assert(this->n_rows_columns() == other.n_rows_columns());
 
    this->putZeros();
    for (int row = 0; row < other.n_rows(); ++row) {
-      for(int j = other.krowM[row]; j < other.krowM[row + 1]; ++j)
-      {
+      for (int j = other.krowM[row]; j < other.krowM[row + 1]; ++j) {
          const int col = other.jcolM[j];
          this->M[row][col] = other.M[j];
       }
    }
 }
 
-void DenseStorage::fill_from_dense(const DenseStorage& other)
-{
+void DenseStorage::fill_from_dense(const DenseStorage& other) {
    assert(this->n_rows_columns() == other.n_rows_columns());
-   std::copy(other.M[0], other.M[0] + n * m, this->M[0]);
+   std::copy(other.M[0], other.M[0] + n_elem, this->M[0]);
 }
 
 void DenseStorage::diagonal_add_constant_from(int from, int length, double value) {
@@ -393,5 +381,56 @@ void DenseStorage::symmetricScale(const Vector<double>& scale_in) {
    for (int i = 0; i < m; i++) {
       for (int j = 0; j < n; j++)
          M[i][j] = M[i][j] * scale[i] * scale[j];
+   }
+}
+
+/** Find the absmax entry in the given row. Returns {val, jcol} of the entry. */
+std::pair<double, int> DenseStorage::absmax_row(int irow) const {
+   assert(0 <= irow && irow < m);
+
+   const auto iter = std::max_element(M[irow], M[irow] + n, [](const int& a, const int& b) { return std::abs(a) < std::abs(b); });
+
+   return {*iter, std::distance(M[irow], iter)};
+}
+
+/** Find the absmax entry in the given column. Returns {val, irow} of the entry. */
+std::pair<double, int> DenseStorage::absmax_col(int jcol) const {
+   assert(0 <= jcol && jcol < n);
+   double absmax = 0.0;
+   int absmax_row = -1;
+
+   for (int irow = 0; irow < m; ++irow) {
+      const double absmax_curr = std::abs(M[irow][jcol]);
+
+      if (absmax_curr > absmax) {
+         absmax = absmax_curr;
+         absmax_row = irow;
+      }
+   }
+
+   assert_if_then(m > 0, absmax_row != -1);
+
+   return {absmax, absmax_row};
+}
+
+/** Swap the elements of two columns by copying them. */
+void DenseStorage::swap_columns(int jcol1, int jcol2) {
+   assert(0 <= jcol1 && jcol1 < n);
+   assert(0 <= jcol2 && jcol2 < n);
+
+   for (int irow = 0; irow < m; ++irow)
+      std::swap(M[irow][jcol1], M[irow][jcol2]);
+}
+
+/** Add alpha * source_row to target_row to. A custom elimination tolerance can be supplied. */
+void DenseStorage::add_row_mult(int source_row, int target_row, double alpha, double elimination_tolerance) {
+   assert(0 <= source_row && source_row < m);
+   assert(0 <= target_row && target_row < m);
+
+   for (int jcol = 0; jcol < n; ++jcol) {
+      M[target_row][jcol] += alpha * M[source_row][jcol];
+
+      if (PIPSisZero(M[target_row][jcol], elimination_tolerance))
+         M[target_row][jcol] = 0.0;
    }
 }

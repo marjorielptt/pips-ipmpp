@@ -870,7 +870,7 @@ double SparseStorageDynamic::get_abs_max(int irow) {
    if (ptr.start == ptr.end)
       return 0.0;
 
-   return *std::max_element(val.begin() + ptr.start, val.end() + ptr.end, [](const int& a, const int& b) { return abs(a) < abs(b); });
+   return *std::max_element(val.begin() + ptr.start, val.end() + ptr.end, [](const double& a, const double& b) { return abs(a) < abs(b); });
 }
 
 /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
