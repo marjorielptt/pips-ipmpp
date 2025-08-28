@@ -116,6 +116,12 @@ public:
 
    void notifyTransformedInequalitiesIntoEqualties();
 
+   /** Notify that an equality row has been modified by adding a linear combination of other rows of the same [A_i B_i] matrix (or just B_0 for the
+    * root node) to it. This row cannot be a linking row. The linear combination is given as coef, idx, nnz. In postsolve, we will need to shift the
+    * dual of our row to the other rows in the linear combination, according to the coefficients in the linear combination. The coefficient of row
+    * itself is 1.0. */
+   void notify_row_linearly_transformed(const ROW_INDEX& row, const std::vector<double>& coef, const std::vector<int>& idx, int nnz);
+
    [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
    [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
@@ -178,6 +184,7 @@ private:
       FORCING_ROW = 23,
       EMPTY_ROW = 24,
       AGGREGATION = 25,
+      LINEAR_COMBINATION = 26,
    };
 
    const unsigned int n_rows_original;
@@ -287,6 +294,7 @@ private:
    bool postsolve_empty_row(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_forcing_row(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_aggregation(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_linear_combination(DistributedVariables& original_vars, int reduction_idx);
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */
@@ -361,8 +369,12 @@ private:
    /** returns a tuple of size I that corresponds to the I elements of the float post-solve array starting from
     * reduction_index
     */
-   template<size_t I>
+   template <size_t I>
    [[nodiscard]] tuple_of<I, double> get_double_values(size_t reduction_index) const;
+
+   /** returns a vector of size n_values that contains the n_values elements of the float post-solve array starting
+    * from reduction_index + offset */
+   std::vector<double> get_double_values(size_t reduction_index, size_t n_values, size_t offset) const;
 
    /** returns a tuple of size I that corresponds to the I elements of the integer post-solve array starting from
     * reduction_index

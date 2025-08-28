@@ -181,7 +181,7 @@ public:
     */
    double max_row_ratio(int row, const double* vec_pos, const double* vec_neg) const;
 
-   /** Add alpha * source_row to target_row to.
+   /** Add alpha * source_row to target_row.
     *
     * The lookup is of size n_columns() and contains for each column its position in source_row, so getRowPtr(source_row) + lookup[j] gives the
     * column's postion. For columns j not contained in source_row, lookup[j] < 0.
@@ -193,6 +193,9 @@ public:
     * Must have a linked transposed.
     */
    void add_row_mult(int source_row, int target_row, double alpha, std::vector<int>& lookup, double elimination_tolerance = pips_eps);
+
+   /** Add alpha * source_row to the dense target_row. */
+   void add_row_mult_to_dense(int source_row, double alpha, std::vector<double>& target_row) const;
 
    /** PIPS methods not used in presolve/postsolve. */
    void diagonal_set_to_constant_from(int, int, double) override { assert(false && "not implemented here"); };

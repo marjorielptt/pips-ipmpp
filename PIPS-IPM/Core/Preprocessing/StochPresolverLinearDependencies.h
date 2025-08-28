@@ -20,9 +20,11 @@
  *
  * where ~B_i is block triangular and E_2 contains the exact linear combination necessary to eliminate each row of the (2,1) block. We then eliminate
  * all linearly dependent rows by applying the linear combinations in E_2 to the actual matrix [A_i B_i]. We store the linear combinations on the
- * poststack. In postsolve, we re-add the remove rows with dual multiplier 0.
+ * poststack. In postsolve, we need to split the linearly combined row again. Each combining rows gets the dual multiplier * linear combination
+ * coefficient.
  *
- * We also do this presolve step for the B_0 block, which appears in a similar fashion as part of the Schur complement.
+ * We also do this presolve step for the B_0 block, which appears in a similar fashion as part of the Schur complement. For B_0 we simply remove
+ * linearly dependent rows - the have dual multiplier 0 in the optimal solution.
  *
  * This implementation is based on MA48 and the paper
  * "MA48, a Fortran code for direct solution of sparse unsymmetric linear systems of equations"; I. S. Duff and J. K. Reid.
@@ -43,7 +45,7 @@ private:
    /** Run presolver for node, find linear dependent rows in the B_i block, and eliminate these. The Gaussian elimination is run in two steps, first,
     * we run a sparse version, then, once the remaining submatrix has become sufficiently dense, we switch to a dense Gauss elimination. The density
     * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
-   int eliminate_linear_dependencies(int node);
+   int eliminate_linear_dependencies(int node, bool& is_infeasible);
 
    /** Setup sparse elimination. Initialize elimination matrices and column length lists. Eliminates empty columns and empty rows. */
    void init_sparse(const SparseMatrix& mat);
@@ -94,6 +96,16 @@ private:
    /** Coming from the sparse elimination, setup the dense data structures. Copy the active SparseStorageDynamic matrices over to DenseStorage. */
    void run_dense_elimination();
 
+   /** After finishing the elimination, remove B_i rows which were detected as linearly dependent. */
+   void eliminate_linearly_dependent_rows(int node, bool& is_infeasible);
+
+   /** Help function for debug mode. Assert that the computed linear combination {coef, idx}_{i=1..nnz} actually removes a given row. */
+   void assert_is_row_lindep(
+         int node, const std::vector<double>& coef, const std::vector<int>& idx, int nnz, std::vector<double>& dense_row_buffer) const;
+
+   /** Given the sparse linear combination {coef, idx}_{i=1..nnz}, compute the combined right hand side. */
+   double combine_rhs(int node, const std::vector<double>& coef, const std::vector<int>& idx, int nnz) const;
+
    constexpr static double markovitz_tol = 0.999; /* Max value in Gurobi. */
    constexpr static double minimum_pivot = 1e-9;  /* Minimum value of pivot. */
    constexpr static double zero_tol = 1e-13;      /* Tolerance for considering entries eliminated. */
@@ -135,9 +147,11 @@ private:
    /** During dense elimination we might need to permute some rows for better pivot candidates. */
    std::vector<int> dense_row_permutation;
 
-   /** The dense storage might be compressed, so we remember a mapping sparse->dense columns/rows. */
-   std::vector<int> map_col_dense;
-   std::vector<int> map_row_dense;
+   /** The dense storage might be compressed, so we remember a mapping dense columns/rows -> sparse columns/rows. Additionally, we remember a mapping
+    * sparse->dense for rows. */
+   std::vector<int> map_col_from_dense;
+   std::vector<int> map_row_from_dense;
+   std::vector<int> map_row_to_dense;
 
    /** Common data. */
    std::vector<bool> is_row_eliminated;

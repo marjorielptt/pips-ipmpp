@@ -149,9 +149,9 @@ public:
     * @note adds the current bound_chgs buffers to the returned bounds.
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
     */
-   [[nodiscard]] std::pair<double,double> get_bounds(const ROW_INDEX& row, bool with_buffered_changes = true) const;
+   [[nodiscard]] std::pair<double, double> get_bounds(const ROW_INDEX& row, bool with_buffered_changes = true) const;
    /** Returns {lb, ub} for given column. */
-   [[nodiscard]] std::pair<double,double> get_bounds(const COL_INDEX& col) const;
+   [[nodiscard]] std::pair<double, double> get_bounds(const COL_INDEX& col) const;
 
    [[nodiscard]] double get_objective(const COL_INDEX& col) const;
 
@@ -184,8 +184,12 @@ public:
    [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Returns the row non-zero vector for either equalities or inequalities. */
-   [[nodiscard]] DistributedVector<int>& get_nnzRow(SystemType system_type) const { return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C; }
-   [[nodiscard]] DistributedVector<int>& get_nnzRowA() const { return *nnzs_row_A; }; // todo maybe this is a problem - these counters might not be up to date
+   [[nodiscard]] DistributedVector<int>& get_nnzRow(SystemType system_type) const {
+      return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C;
+   }
+   [[nodiscard]] DistributedVector<int>& get_nnzRowA() const {
+      return *nnzs_row_A;
+   }; // todo maybe this is a problem - these counters might not be up to date
    [[nodiscard]] DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
    [[nodiscard]] DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
 
@@ -343,6 +347,35 @@ public:
     */
    void remove_row(const ROW_INDEX& row);
 
+   /** Removes a row from the specified matrix block only, the row stays active.
+    *
+    * For B0/D0 rows, remove_row must be called instead to fully remove the row (e.g. set lhs/rhs to zero).
+    *
+    * If a linking row is removed, the caller needs to make sure that all processes remove the same row at some point. Non-zero changes
+    * to linking columns are not buffered in this case.
+    *
+    * If a local A_i row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
+    */
+   void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
+
+   /** Changes the coefficients of a row in the given block to the sparse row coef, idx.
+    *
+    * Non-zero changes are buffered for A_MAT blocks.
+    *
+    * @note: BL_MAT currently not supported.
+    * @note: idx must be storted ascendingly!
+    * @note: idx is modified temporarily by this method, so it cannot be const. It is returned unchanged.
+    */
+   void change_coefs_row_block(int irow, const BLOCK_INDEX& block, const std::vector<double>& coef, std::vector<int>& idx, int nnz);
+
+   /** Change the right-hand side/left hand side of a given row.
+    *
+    * @note: Linking rows are currently not supported.
+    * @note: Nothing is buffered.
+    * @note: Cannot change the type of a row from EQ to INEQ or vice versa.
+    */
+   void change_row_rhs(const ROW_INDEX& row, double lhs_new, double rhs_new);
+
    /** changes the objective coefficient for the given column by the supplied amount. If the column is not a linking
     * variable, or is marked as being at the root, then the objective change will be immediately applied. If the column is
     * linking, then the objective change will be added to the change buffer and then updated at the next allreduce.
@@ -384,16 +417,9 @@ private:
    /** Block method for fix_column(). */
    void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
 
-   /** Block method for remove_row(). */
-   void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
+   void setRowUpperBound(const ROW_INDEX& row, double rhs) { row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs); }
 
-   void setRowUpperBound(const ROW_INDEX& row, double rhs) {
-      row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs);
-   }
-
-   void setRowLowerBound(const ROW_INDEX& row, double lhs) {
-      row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS);
-   }
+   void setRowLowerBound(const ROW_INDEX& row, double lhs) { row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS); }
 
    void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
 
@@ -461,8 +487,8 @@ private:
    void add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part,
          int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const;
 
-   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of
-    * appended row in block. */
+   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row.
+    * Returns index of appended row in block. */
    int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
 
 public:

@@ -753,6 +753,40 @@ void StochPostsolver::notify_aggregation(const ROW_INDEX& aggr_row, const COL_IN
    finishNotify();
 }
 
+/** Notify that an equality row has been modified by adding a linear combination of other rows of the same [A_i B_i] matrix (or just B_0 for the
+ * root node) to it. This row cannot be a linking row. The linear combination is given as coef, idx, nnz. In postsolve, we will need to shift the
+ * dual of our row to the other rows in the linear combination, according to the coefficients in the linear combination. The coefficient of row
+ * itself is 1.0. */
+void StochPostsolver::notify_row_linearly_transformed(const ROW_INDEX& row, const std::vector<double>& coef, const std::vector<int>& idx, int nnz) {
+   assert(!was_removed(row));
+   assert(row.is_equality());
+   assert(!row.is_linking_row());
+
+   assert(static_cast<int>(coef.size()) >= nnz && static_cast<int>(idx.size()) >= nnz);
+#ifndef NDEBUG
+   for (int inz = 0; inz < nnz; ++inz) {
+      const int row_idx = idx[inz];
+      if (row_idx == row.index())
+         assert(coef[inz] == 1.0);
+      else
+         assert(coef[inz] != 0.0);
+
+      assert(!was_removed(ROW_INDEX(SystemType::EQUALITY_SYSTEM, row.node(), row_idx, false)));
+   }
+#endif
+
+   reductions.push_back(LINEAR_COMBINATION);
+
+   row_indices.push_back(row);
+
+   int_values.push_back(nnz);
+
+   int_values.insert(int_values.end(), idx.begin(), idx.begin() + nnz);
+   float_values.insert(float_values.end(), coef.begin(), coef.begin() + nnz);
+
+   finishNotify();
+}
+
 void StochPostsolver::notifyDeletedRow(SystemType, int, int, bool) {
    throw std::runtime_error("Not yet implemented");
 }
@@ -987,6 +1021,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case AGGREGATION: {
             const bool success = postsolve_aggregation(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case LINEAR_COMBINATION: {
+            const bool success = postsolve_linear_combination(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -2974,6 +3013,42 @@ bool StochPostsolver::postsolve_aggregation(DistributedVariables& original_vars,
    return true;
 }
 
+/** Postsolve the addition of a linear combination of other rows to a target row. */
+bool StochPostsolver::postsolve_linear_combination(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == LINEAR_COMBINATION);
+
+   auto [target_row] = get_row_index_values<1>(reduction_idx);
+   auto [n_lincomb] = get_int_values<1>(reduction_idx);
+
+   assert(!was_removed(target_row));
+   assert(target_row.is_equality());
+   assert(!target_row.is_linking_row());
+
+   const auto indices = get_int_values(reduction_idx, n_lincomb, 1);
+   const auto coefficients = get_double_values(reduction_idx, n_lincomb, 1);
+
+   /* We set the target_row to sum_j coef_j a_.j. Since it is an equality, we only need to care about dual values. These simply add with factor
+    * coef_j to the source rows. Since the source rows are all local or in the root node, not communication is needed either. */
+   const double target_dual = get_equality_dual(original_vars, target_row);
+
+   for (int inz = 0; inz < n_lincomb; ++inz) {
+      const int idx = indices[inz];
+      const double coef = coefficients[inz];
+
+      if (idx == target_row.index()) {
+         assert(coef == 1.0);
+         continue;
+      }
+
+      const ROW_INDEX source_row(SystemType::EQUALITY_SYSTEM, target_row.node(), idx, false);
+      assert(!was_removed(source_row));
+
+      get_equality_dual(original_vars, source_row) += coef * target_dual;
+   }
+
+   return true;
+}
+
 /* sync linking variables - either the variables are not set everywhere or on some procs they are set to something non-zero while on others they are zero */
 bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars) {
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primals).isRootNodeInSync());
@@ -3811,6 +3886,22 @@ tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) c
    std::advance(it, first_float_val);
 
    return create_tuple<double, I>(it);
+}
+
+/** returns a vector of size n_values that contains the n_values elements of the float post-solve array starting
+ * from reduction_index + offset */
+std::vector<double> StochPostsolver::get_double_values(size_t reduction_index, size_t n_values, size_t offset) const
+{
+   assert(reduction_index + 1 < start_idx_float_values.size());
+   const size_t first_float_val = start_idx_float_values[reduction_index] + offset;
+
+   assert(start_idx_float_values[reduction_index + 1] >= n_values);
+
+   std::vector<double> values;
+   values.reserve(n_values);
+
+   values.insert(values.begin(), float_values.begin() + first_float_val, float_values.begin() + first_float_val + n_values);
+   return values;
 }
 
 /** returns a tuple of size I that corresponds to the I elements of the integer post-solve array starting from

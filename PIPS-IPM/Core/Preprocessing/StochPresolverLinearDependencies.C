@@ -6,13 +6,18 @@ StochPresolverLinearDependencies::StochPresolverLinearDependencies(PresolveData&
 
 PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
+   bool is_infeasible = false;
    int n_rows_removed = 0;
 
    for (int i_node = 0; i_node < nChildren; ++i_node) {
-      n_rows_removed += eliminate_linear_dependencies(i_node);
+      n_rows_removed += eliminate_linear_dependencies(i_node, is_infeasible);
    }
 
-   if (n_rows_removed > 0)
+   PIPS_MPIgetLogicOrInPlace(is_infeasible);
+
+   if (is_infeasible)
+      status = PresolveStatus::INFEASIBLE;
+   else if (n_rows_removed > 0)
       status = PresolveStatus::SUCCESS;
 
    return status;
@@ -21,8 +26,9 @@ PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
 /** Run presolver for node, find linear dependent rows in the B_i block, and eliminate these. The Gaussian elimination is run in two steps, first,
  * we run a sparse version, then, once the remaining submatrix has become sufficiently dense, we switch to a dense Gauss elimination. The density
  * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
-int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node) {
+int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bool& is_infeasible) {
    int n_rows_removed = 0;
+   is_infeasible = false;
 
    if (presolve_data.nodeIsDummy(node))
       return n_rows_removed;
@@ -50,9 +56,7 @@ int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node) {
     * required to get these rows is encoded in the columns [n_cols + 1,..,n_cols + n_rows]. We iterate the empty local B_i rows, apply the linear
     * combination to A_i and buffer the non-zero counters. If a row becomes completely empty, e.g., A_i is empty after linear combination, then also
     * rhs[i] must be zero. Else, we are infeasible. */
-
-   /* Remove the linearly dependent rows and store on poststack. */
-   assert(false && "TODO");
+   eliminate_linearly_dependent_rows(node, is_infeasible);
 
    return n_rows_removed;
 }
@@ -62,13 +66,26 @@ void StochPresolverLinearDependencies::init_dense_from_sparse() {
    PIPSdebugMessage("Switching to dense gaussian elimination; %ld nnz left (%d x %d)", (int64_t)n_col_remaining * m_row_remaining, n_col_remaining,
          m_row_remaining);
 
+   /* Find rows that we already detected as linearly dependent. Those will not be copied. */
+   for (int irow = 0; irow < elimination_matrix->n_rows(); ++irow) {
+      if (is_row_eliminated[irow])
+         continue;
+
+      if (elimination_matrix->get_nnz(irow) == 0) {
+         is_row_eliminated[irow] = true;
+      }
+   }
+
    /* We have n_col_remaining + m_rows many columns in the elimination matrix. */
    elimination_matrix_dense = std::make_unique<DenseStorage>(m_row_remaining, n_col_remaining);
    linear_combination_matrix_dense = std::make_unique<DenseStorage>(m_row_remaining, m_rows);
 
-   map_col_dense.resize(n_cols);
-   map_row_dense.resize(m_rows);
+   map_col_from_dense.resize(n_cols);
+   map_row_from_dense.resize(m_rows);
+   map_row_to_dense.resize(m_rows);
    dense_row_permutation.resize(m_rows);
+
+   std::fill(map_row_to_dense.begin(), map_row_to_dense.end(), -1);
 
    /* Copy the entries from the sparse storage dynamic to the dense storage. The dense storage is compressed, so remember the mapping sparse->dense
     * for rows and columns. We iterate the sparse matrix and skip eliminated columns. */
@@ -92,7 +109,8 @@ void StochPresolverLinearDependencies::init_dense_from_sparse() {
       }
 
       dense_row_permutation[row_pos] = row_pos;
-      map_row_dense[row_pos] = irow;
+      map_row_from_dense[row_pos] = irow;
+      map_row_to_dense[irow] = row_pos;
       ++row_pos;
    }
    assert(m_row_remaining == row_pos);
@@ -120,7 +138,7 @@ void StochPresolverLinearDependencies::init_dense_from_sparse() {
       if (is_col_eliminated[jcol])
          continue;
 
-      map_col_dense[col_pos] = jcol;
+      map_col_from_dense[col_pos] = jcol;
       ++col_pos;
    }
    assert(n_col_remaining == col_pos);
@@ -140,13 +158,14 @@ std::pair<int, int> StochPresolverLinearDependencies::find_pivot_dense() {
 
       const auto [absmax_row_val, absmax_row_col] = elimination_matrix_dense->absmax_row(irow);
 
-      /* If the row is empty, move it to the back and remove it from the active rows. We do not mark the row as removed however! */
+      /* If the row is empty, move it to the back and remove it from the active rows. It is linearly dependent. */
       if (absmax_row_val < zero_tol) {
          const auto other = dense_row_permutation[m_row_remaining - 1];
          dense_row_permutation[m_row_remaining - 1] = irow;
          dense_row_permutation[irow_remaining] = other;
 
-         --m_row_remaining;
+         is_row_eliminated[map_row_from_dense[irow]] = true;
+
          /* Move irow_remaining back as we need to check 'other' in the next iteration. */
          --irow_remaining;
       }
@@ -409,10 +428,10 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
    assert(0 <= jcol_pivot && jcol_pivot < n_cols);
    assert(!is_col_eliminated[jcol_pivot]);
    assert(!is_row_eliminated[irow_pivot]);
+
    /* Eliminate the pivot and update the column length lists. First, pop all columns from the length lists that appear in the pivot row. We iterate
     * the pivot column and eliminate jcol in every row (except irow_pivot). Afterwards, get the new columns counts and push the columns of irow_pivot
     * back into the linked lists. */
-
    const auto row_ptr_elim = elimination_matrix->getRowPtr(irow_pivot);
    const int* row_idx_elim = elimination_matrix->get_idx() + row_ptr_elim.start;
 
@@ -519,5 +538,165 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
       assert(0 <= irow && irow < m_rows);
 
       lookup_lincomb[irow] = -1;
+   }
+}
+
+/** Help function for debug mode. Assert that the computed linear combination {coef, idx}_{i=1..nnz} actually removes a given row. */
+void StochPresolverLinearDependencies::assert_is_row_lindep(
+      int node, const std::vector<double>& coef, const std::vector<int>& idx, int nnz, std::vector<double>& dense_row_buffer) const {
+   std::fill(dense_row_buffer.begin(), dense_row_buffer.end(), 0.0);
+
+   /* Fill the dense row buffer with its initial sparse row. */
+   BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+   const SparseStorageDynamic& bi_mat = presolve_data.getSparseGenMatrix(bi_block)->getStorageDynamic();
+
+   /* Iterate the sparse linear combination and compute the final dense row. */
+   for (int inz = 0; inz < nnz; ++inz) {
+      bi_mat.add_row_mult_to_dense(idx[inz], coef[inz], dense_row_buffer);
+   }
+
+   /* The row should be empty now. */
+   for (int jcol = 0; jcol < n_cols; ++jcol) {
+      assert(PIPSisZero(dense_row_buffer[jcol], zero_tol));
+   }
+}
+
+/** Given the sparse linear combination {coef, idx}_{i=1..nnz}, compute the combined right hand side. */
+double StochPresolverLinearDependencies::combine_rhs(int node, const std::vector<double>& coef, const std::vector<int>& idx, int nnz) const {
+   double rhs_combined = 0.0;
+
+   BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+   const auto& rhs = presolve_data.get_rhs(bi_block);
+
+   /* Iterate the sparse linear combination and compute the final dense row. */
+   for (int inz = 0; inz < nnz; ++inz) {
+      rhs_combined += coef[inz] * rhs[idx[inz]];
+   }
+
+   return rhs_combined;
+}
+
+/** After finishing the elimination, remove B_i rows which were detected as linearly dependent. */
+void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int node, bool& is_infeasible) {
+   std::vector<double> lin_comb_coef(m_rows);
+   std::vector<int> lin_comb_idx(m_rows);
+   std::vector<double> new_row_coef(n_linking_vars);
+   std::vector<int> new_row_idx(n_linking_vars);
+
+   std::vector<double> dense_row_buffer(std::max(n_cols, n_linking_vars));
+
+   /* Iterate all rows once. Each row's final version either lies in the sparse matrix, or in the dense one matrix. If the final version of a row is
+    * empty, it is linearly dependent. We use its linear combination to eliminate it from B_mat and notify the poststack. */
+   for (int irow_sparse = 0; irow_sparse < m_rows; ++irow_sparse) {
+      const int irow_dense = map_row_to_dense[irow_sparse];
+      int n_lincomb = 0;
+
+      if (irow_dense != -1) {
+         /* This row's final version lies in the dense matrix. */
+         const auto [absmax, _] = elimination_matrix_dense->absmax_row(irow_dense);
+
+         if (absmax >= zero_tol)
+            continue;
+
+         PIPSdebugMessage("Row %d is empty after sparse + dense elimination -> row is linearly dependent.", irow_sparse);
+
+         /* Extract the sparse linear combination form the dense elimination part. */
+         const double* lin_comb_val = linear_combination_matrix_dense->M[irow_dense];
+         assert(lin_comb_val[irow_sparse] == 1.0);
+
+         for (int irow = 0; irow < m_rows; ++irow) {
+            const double coef = lin_comb_val[irow];
+            if (PIPSisZero(coef, zero_tol))
+               continue;
+
+            lin_comb_coef[n_lincomb] = coef;
+            lin_comb_idx[n_lincomb] = irow;
+            ++n_lincomb;
+         }
+      }
+      else {
+         /* This row's final version lies in the sparse matrix. */
+         const int nnz = elimination_matrix->get_nnz(irow_sparse);
+
+         if (nnz != 0)
+            continue;
+
+         PIPSdebugMessage("Row %d is empty after sparse elimination -> row is linearly dependent.", irow_sparse);
+
+         /* Extract the sparse linear combination from the sparse elimination part. */
+         const auto row_ptr_comb = linear_combination_matrix->getRowPtr(irow_sparse);
+
+         /* Iterate the sparse linear combination and compute the final dense row. */
+         for (int inz_comb = row_ptr_comb.start; inz_comb < row_ptr_comb.end; ++inz_comb) {
+            const double irow = linear_combination_matrix->get_idx(inz_comb);
+            const double coef = linear_combination_matrix->get_idx(inz_comb);
+            assert_if_then(irow == irow_sparse, coef == 1.0);
+
+            if (PIPSisZero(coef, zero_tol))
+               continue;
+            lin_comb_coef[n_lincomb] = coef;
+            lin_comb_idx[n_lincomb] = irow;
+            ++n_lincomb;
+         }
+      }
+
+      ROW_INDEX row(SystemType::EQUALITY_SYSTEM, node, irow_sparse, false);
+
+      /* We now have extracted the sparse linear combination. */
+#ifndef NDEBUG
+      assert_is_row_lindep(node, lin_comb_coef, lin_comb_idx, n_lincomb, dense_row_buffer);
+#endif
+      const double rhs_new = combine_rhs(node, lin_comb_coef, lin_comb_idx, n_lincomb);
+
+      /* Clear the row from the B_i mat. */
+      if (node != -1) {
+         /* Clear the row from B_i mat and adjust A_i from the sparse linear combination. */
+         BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+         BLOCK_INDEX ai_block(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
+
+         const SparseStorageDynamic& ai_mat = presolve_data.getSparseGenMatrix(ai_block)->getStorageDynamic();
+         presolve_data.remove_row_from_block(row, bi_block);
+
+         /* Compute the linearly combined row. If it is empty, remove the whole row as redundant, else, adjust A_i and rhs. */
+         std::fill(dense_row_buffer.begin(), dense_row_buffer.end(), 0.0);
+
+         for (int irow_comb = 0; irow_comb < n_lincomb; ++irow_comb) {
+            ai_mat.add_row_mult_to_dense(lin_comb_idx[irow_comb], lin_comb_coef[irow_comb], dense_row_buffer);
+         }
+
+         int n_nonzero = 0;
+         for (int jcol_link = 0; jcol_link < n_linking_vars; ++jcol_link) {
+            const double coef = dense_row_buffer[jcol_link];
+
+            if (PIPSisZero(coef, zero_tol))
+               continue;
+
+            new_row_coef[n_nonzero] = coef;
+            new_row_idx[n_nonzero] = jcol_link;
+            ++n_nonzero;
+         }
+
+         if (n_nonzero > 0) {
+            /* Change the row coefficients in A_i and adjust the right hand side. */
+            presolve_data.change_coefs_row_block(irow_sparse, ai_block, new_row_coef, new_row_idx, n_nonzero);
+            presolve_data.change_row_rhs(row, rhs_new, rhs_new);
+
+            presolve_data.postsolver->notify_row_linearly_transformed(row, lin_comb_coef, lin_comb_idx, n_lincomb);
+            continue;
+         }
+
+         /* The else case is fall through and removes the whole row as redundant! */
+      }
+
+      /* The row is linearly dependent and can be removed completely. Its dual multiplier is zero. We reused the redundant row notification here.
+       * If the combined row's right hand side is not zero, the problem is infeasible! */
+      if (!PIPSisZero(rhs_new, feastol)) {
+         std::cout << "Row " << row << " is linearly dependent with non-zero right hand side after elimination\n";
+         is_infeasible = true;
+      }
+
+      const auto [lhs, rhs] = presolve_data.get_bounds(row);
+      presolve_data.postsolver->notifyRedundantRow(row, 1, 1, lhs, rhs, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
+      presolve_data.remove_row(row);
    }
 }

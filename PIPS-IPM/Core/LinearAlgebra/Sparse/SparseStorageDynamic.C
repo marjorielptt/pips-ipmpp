@@ -1089,7 +1089,7 @@ double SparseStorageDynamic::max_row_ratio(int row, const double* vec_pos, const
    return ratio;
 }
 
-/** Add alpha * source_row to target_row to.
+/** Add alpha * source_row to target_row.
  *
  * The lookup is of size n_columns() and contains for each column its position in source_row, so getRowPtr(source_row) + lookup[j] gives the column's
  * postion. For columns j not contained in source_row, lookup[j] < 0.
@@ -1119,8 +1119,8 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
    for (int64_t inz_target = beg_target; inz_target < end_target; ++inz_target) {
       int jcol_target = idx[inz_target];
 
-      /* If the target row exists in the source column, change it. */
       if (lookup[jcol_target] > 0) {
+         /* If the target row exists in the source column, change it. */
          const int64_t inz_source = row_ptr_source.start + lookup[jcol_target];
          assert(row_ptr_source.start <= inz_source && inz_source < row_ptr_source.end);
 
@@ -1128,7 +1128,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
          const double target_val = val[inz_target];
          const double new_val = source_val * alpha + target_val;
 
-         if (std::fabs(new_val) > elimination_tolerance) {
+         if (std::fabs(new_val) <= elimination_tolerance) {
             remove_entry_at_pos(target_row, inz_target);
             --end_target;
          }
@@ -1189,6 +1189,20 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
    assert(n_lookup == row_ptr[source_row].end - row_ptr[source_row].start);
 #endif
    assert_correct();
+}
+
+/** Add alpha * source_row to the dense target_row. */
+void SparseStorageDynamic::add_row_mult_to_dense(int source_row, double alpha, std::vector<double>& target_row) const {
+   assert(0 <= source_row && source_row < m_rows);
+   assert(m_rows == static_cast<int>(target_row.size()));
+   assert(alpha != 0.0);
+
+   for (int64_t inz = row_ptr[source_row].start; inz < row_ptr[source_row].end; ++inz) {
+      const int target_col = idx[inz];
+      const double coef = val[inz];
+
+      target_row[target_col] += coef * alpha;
+   }
 }
 
 /** Private member functions. */
