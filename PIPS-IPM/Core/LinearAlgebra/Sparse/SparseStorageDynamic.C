@@ -1100,7 +1100,6 @@ double SparseStorageDynamic::max_row_ratio(int row, const double* vec_pos, const
  */
 void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double alpha, std::vector<int>& lookup, double elimination_tolerance) {
    assert(source_row != target_row);
-   assert(linked_transposed != nullptr);
    assert(0 <= source_row && source_row < n_rows());
    assert(0 <= target_row && target_row < n_rows());
    assert(static_cast<int>(lookup.size()) >= n_columns());

@@ -8,8 +8,8 @@
  *  [B_i   0     0   ]
  *  [D_i   0  Omega_i]
  *
- * So, for the successful factorization we need that B_i has full row rank. For each node i and its local equality rows [A_i B_i] detect linearly
- * dependent rows in B_i. We do this by applying Gauss elimination to the extended matrix
+ * So, for the successful factorization we need that B_i has full row rank. For each node i and its local equality rows [A_i B_i], this presolver
+ * detects linearly dependent rows in B_i. We do this by applying Gauss elimination to the extended matrix
  *
  *   [B_i I]
  *
@@ -18,10 +18,11 @@
  *   [~B_i  E_1]
  *   [ 0    E_2]
  *
- * where E_2 contains the exact linear combination necessary to eliminate each row of the (2,1) block. We then eliminate all linearly dependent row
- * and store the linear combinations on the poststack. In postsolve, we re-add the remove rows with dual multiplier 0.
+ * where ~B_i is block triangular and E_2 contains the exact linear combination necessary to eliminate each row of the (2,1) block. We then eliminate
+ * all linearly dependent rows by applying the linear combinations in E_2 to the actual matrix [A_i B_i]. We store the linear combinations on the
+ * poststack. In postsolve, we re-add the remove rows with dual multiplier 0.
  *
- * We also do this presolve step for the B_0 block.
+ * We also do this presolve step for the B_0 block, which appears in a similar fashion as part of the Schur complement.
  *
  * This implementation is based on MA48 and the paper
  * "MA48, a Fortran code for direct solution of sparse unsymmetric linear systems of equations"; I. S. Duff and J. K. Reid.
@@ -39,20 +40,47 @@ public:
    PresolveStatus applyPresolving() override;
 
 private:
+   /** Run presolver for node, find linear dependent rows in the B_i block, and eliminate these. The Gaussian elimination is run in two steps, first,
+    * we run a sparse version, then, once the remaining submatrix has become sufficiently dense, we switch to a dense Gauss elimination. The density
+    * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
    int eliminate_linear_dependencies(int node);
 
-   /** Setup sparse elimination. Initialized elimination matrices and column length lists. */
-   void init_sparse(const SparseMatrix& mat, const DenseVector<double>& rhs);
+   /** Setup sparse elimination. Initialize elimination matrices and column length lists. Eliminates empty columns and empty rows. */
+   void init_sparse(const SparseMatrix& mat);
 
-   /** Search for the next pivot of the gaussian elimination. Returns {irow_pivot, jcol_pivot, irow_col_pos} where irow_col_pos is the position of
-    * irow_pivot in jcol_pivot (using the CSC matrix format). */
-   std::tuple<int, int, int> find_pivot_sparse(const std::vector<int>& row_bias);
+   /** Search for the next pivot of the Gaussian elimination. Returns {irow_pivot, jcol_pivot, irow_col_pos} where irow_col_pos is the position of
+    * irow_pivot in jcol_pivot (using the CSC matrix format).
+    *
+    * This method searches the shortest 'ncol_search' columns for suitable pivot row-column combinations. Pivot elements a_ij are required to
+    * fulfill the markovitz criterion
+    *   |a_ij| > markovitz_tol * max_k |a_kj|.
+    * We always prefer row-column combinations which produce less fill in, e.g, for which nnz(row) * nnz(column) is minimized. In case of a tie, we
+    * use the more stable looking row. The nnz(row) is computed as the full length of the row, so nnz(amat) + nnz(bmat); artificial columns are
+    * ignored here! This is a heuristic as A_i is not being updated during elimination. */
+   std::tuple<int, int, int> find_pivot_sparse(const std::vector<int>& nnz_row_amat);
 
-   /** Eliminate the pivot column using the pivot row in the sparse matrix. */
+   /* Note, that we do not add our artificial columns to the lists, so these can never be picked as pivots implicitly. */
    void eliminate_pivot_sparse(int irow_pivot, int jcol_pivot, int irow_col_pos);
 
-   /** Run sparse elimination. Breaks when matrix becomes too dense and sets switch_to_dense = true. */
-   void run_sparse_elimination(const SparseMatrix& mat, const DenseVector<double>& rhs, const std::vector<int>& row_bias);
+   /** Run sparse elimination. Breaks when matrix becomes too dense and sets switch_to_dense = true.
+    *
+    * For the sparse elimination, we prefer short columns for finding the next pivoting candidate. We iterate the shortest columns until we find a
+    * pivot row with acceptable properties. The column lengths are tracked using list_n_elem_head (see comment further down).
+    *
+    * After finding a suitable {irow_pivot, jcol_pivot} pair, we eliminate jcol_pivot from all remaining, active rows and mark irow_pivot and
+    * jcol_pivot as inactive.
+    *
+    * This process continues until either all rows are marked inactive, all columns are marked inactive, or the density threshold is hit. In the
+    * latter case, elimination switches to dense processing.
+    *
+    * @note during pivoting, we check multiple rows and columns as potential pivots. We take the (i,j) entry as pivot, that fullfills the Markovitz
+    * criterion
+    *   |a_ij| > markovitz_tol * max_k |a_kj|.
+    * To reduce fill in, we check multiple rows and columns for potential pivot candidates. In total, we search all rows of the shortest 'ncol_search'
+    * columns. We always prefer row, column combinations that produce less fill-in, so where nnz(row) * nnz(column) is minimized. For nnz(row), we use
+    * nnz(amat) + nnz(bmat), to avoid picking absolutely dense rows in A_i. This is a heuristic as A_i is not being updated during elimination.
+    */
+   void run_sparse_elimination(const SparseMatrix& mat, const std::vector<int>& nnz_row_amat);
 
    /** Copy partially completed sparse elimination into dense data structures. */
    void init_dense_from_sparse();
@@ -63,7 +91,7 @@ private:
    /** Eliminate the pivot column using the pivot row in the dense matrix. */
    void eliminate_pivot_dense(int irow_pivot, int jcol_pivot);
 
-   /** Run dense elimination. */
+   /** Coming from the sparse elimination, setup the dense data structures. Copy the active SparseStorageDynamic matrices over to DenseStorage. */
    void run_dense_elimination();
 
    constexpr static double markovitz_tol = 0.999; /* Max value in Gurobi. */
@@ -71,15 +99,20 @@ private:
    constexpr static double zero_tol = 1e-13;      /* Tolerance for considering entries eliminated. */
    constexpr static int ncol_search = 5;          /* Number of columns of minimum length searched for the next pivot element. */
 
-   /** Data structures for sparse elimination. */
+   /** Data structures for sparse elimination. We keep two matrices during elimination, the pivoting matrix B_i (and its modified descendants) and the
+    * linear combination matrix (initially I). We do not keep a transposed of the linear_combination_matrix as we never iterate it by column. */
    std::unique_ptr<SparseStorageDynamic> elimination_matrix;
    std::unique_ptr<SparseStorageDynamic> elimination_matrix_transposed;
 
-   std::vector<int> elim_idx_buffer;
-   std::vector<double> elim_val_buffer;
+   std::unique_ptr<SparseStorageDynamic> linear_combination_matrix;
 
-   /** Lookup array used by SparseStorageDynamic for adding one row to another. */
-   std::vector<int> lookup;
+   /* Buffers for holding a column during pivot elimination. Necessary, as the elimination process can lead to matrix re-allocations. */
+   std::vector<int> idx_buffer_elim;
+   std::vector<double> val_buffer_elim;
+
+   /** Lookup arrays used by SparseStorageDynamic for adding one row to another. */
+   std::vector<int> lookup_elim;
+   std::vector<int> lookup_lincomb;
 
    /* During sparse elimination, we keep track of the column lengths present in our matrix. We do by adding each column to a doubly linked list of
     * columns with the same length len:
@@ -94,8 +127,10 @@ private:
    std::vector<int> prev;
    std::vector<int> next;
 
-   /** Data structures for dense elimination. */
+   /** Data structures for dense elimination. We keep two matrices during elimination, the pivoting matrix B_i (and its modified descendants) and the
+    * linear combination matrix (initially I). */
    std::unique_ptr<DenseStorage> elimination_matrix_dense;
+   std::unique_ptr<DenseStorage> linear_combination_matrix_dense;
 
    /** During dense elimination we might need to permute some rows for better pivot candidates. */
    std::vector<int> dense_row_permutation;
