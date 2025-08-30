@@ -61,18 +61,19 @@ bool DistributedMatrix::hasSparseMatrices() const {
    return Amat->is_a(kSparseGenMatrix) && Bmat->is_a(kSparseGenMatrix) && Blmat->is_a(kSparseGenMatrix);
 }
 
+/** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+ * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+ * `switch_to_dynamic_storage` has no effect. */
 std::unique_ptr<GeneralMatrix> DistributedMatrix::clone_full(bool switchToDynamicStorage) const {
-//   auto clone = std::make_unique<DistributedMatrix>(m, n, mpiComm);
    assert(hasSparseMatrices());
 
-   // clone submatrices
+   /* Clone submatrices. */
    auto Amat_clone = Amat->clone_full(switchToDynamicStorage);
    auto Bmat_clone = Bmat->clone_full(switchToDynamicStorage);
    auto Blmat_clone = Blmat->clone_full(switchToDynamicStorage);
 
    auto clone = std::make_unique<DistributedMatrix>(std::move(Amat_clone), std::move(Bmat_clone), std::move(Blmat_clone), mpiComm);
-   for (const auto& it : children)
-   {
+   for (const auto& it : children) {
       std::shared_ptr<DistributedMatrix> child_clone{dynamic_cast<DistributedMatrix*>(it->clone_full(switchToDynamicStorage).release())};
       clone->children.push_back(std::move(child_clone));
    }
@@ -1150,7 +1151,6 @@ void DistributedMatrix::initStaticStorageFromDynamic(const Vector<int>& rowNnzVe
       if (rowLinkVec != nullptr)
          dynamic_cast<SparseMatrix&>(*Blmat).initStaticStorageFromDynamic(*rowLinkVec, colvec);
    }
-
 }
 
 void DistributedMatrix::freeDynamicStorage() {
@@ -1756,6 +1756,30 @@ int DistributedMatrix::append_row(const DistributedMatrix& matrix_row, int child
 
    return index_row;
 };
+
+/** Append n_columns to the node. For now, node has to be > -1. */
+void DistributedMatrix::append_empty_columns(int node, int n_columns) {
+   assert(hasSparseMatrices());
+   assert(node > -1);
+
+   if (n_columns == 0)
+      return;
+
+   dynamic_cast<SparseMatrix&>(*children[node]->Bmat).append_empty_columns(n_columns);
+   dynamic_cast<SparseMatrix&>(*children[node]->Blmat).append_empty_columns(n_columns);
+}
+
+/** Remove n_columns from the given node. For now, node has to be > -1. Only clears the columns, if the transposed storage is initialized. */
+void DistributedMatrix::remove_columns_from_back(int node, int n_columns) {
+   assert(hasSparseMatrices());
+   assert(node > -1);
+
+   if (n_columns == 0)
+      return;
+
+   dynamic_cast<SparseMatrix&>(*children[node]->Bmat).remove_columns_from_back(n_columns);
+   dynamic_cast<SparseMatrix&>(*children[node]->Blmat).remove_columns_from_back(n_columns);
+}
 
 /* y += alpha RowAt(child, row, linking) */
 void

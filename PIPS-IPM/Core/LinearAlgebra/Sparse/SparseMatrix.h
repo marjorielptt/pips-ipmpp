@@ -43,8 +43,10 @@ public:
    SparseMatrix(int rows, int cols, int nnz, int krowM[], int jcolM[], double M[], int deleteElts = 0);
    explicit SparseMatrix(std::unique_ptr<SparseStorage> m_storage);
 
-   using GeneralMatrix::clone_full;
-   std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override;
+   /** Deep clone the given matrix and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switchToDynamicStorage) const override;
 
    using GeneralMatrix::cloneEmptyRows;
    std::unique_ptr<GeneralMatrix> cloneEmptyRows(bool switchToDynamicStorage) const override;
@@ -235,8 +237,6 @@ public:
    const SparseMatrix& getTranspose() const;
    SparseMatrix& getTranspose();
 
-   void deleteEmptyRowsCols(const Vector<int>& rowNnzVec, const Vector<int>& colNnzVec);
-
    void deleteEmptyRows(int*& orgIndex);
 
    void fromGetRowsBlock(const int* rowIndices, int nRows, int arrayLineSize, int arrayLineOffset, double* rowsArrayDense,
@@ -261,6 +261,10 @@ public:
     * of the appended row. */
    int append_row(const double* val, const int* idx, int nnz);
 
+   /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
+    * index of the appended row. */
+   int append_column(const double* val, const int* idx, int nnz);
+
    /** Append row from matrix to this matrix. */
    int append_row(const SparseMatrix& matrix, int row);
 
@@ -279,8 +283,14 @@ public:
     */
    double max_row_ratio(int row, const DenseVector<double>& vec_pos, const DenseVector<double>& vec_neg) const;
 
-   void removeRow(int row);
-   void removeCol(int col);
+   /** Remove all non-zeros for a given row. Does not change the size of the matrix. */
+   void clear_row(int row);
+
+   /** Remove all non-zeros for a given column. Does not change the size of the matrix. */
+   void clear_column(int col);
+
+   /** Remove the last n_cols from this storage. Only clears the columns if the transposed storage is initialized. */
+   void remove_columns_from_back(int n_cols);
 
    void removeEntryAtRowCol(int row, int col);
    void removeEntryAtRowColIndex(int row, int64_t col_index);

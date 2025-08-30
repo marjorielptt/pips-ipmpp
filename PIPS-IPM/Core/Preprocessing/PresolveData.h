@@ -123,6 +123,7 @@ private:
    std::unique_ptr<DistributedVector<int>> upper_bound_implied_by_node{};
 
    /* storing biggest and smallest absolute nonzero-coefficient in system matrix (including objective vector) */
+   // TODO: remove?
    std::unique_ptr<DistributedVector<double>> absmin_col{};
    std::unique_ptr<DistributedVector<double>> absmax_col{};
 
@@ -272,14 +273,6 @@ public:
    void removeRedundantRow(const ROW_INDEX& row);
    void removeRedundantSide(const ROW_INDEX& row, bool is_rhs);
 
-   void startSingletonColumnPresolve();
-   void fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, bool& is_infeasible);
-   void removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& row, const COL_INDEX& col);
-   void removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_INDEX& row, const COL_INDEX& col);
-
-   void removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
-   void removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double coeff);
-
    void tightenRowBoundsParallelRow(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor);
 
    void transfrom_ineqalities_to_equalities();
@@ -314,16 +307,29 @@ public:
     * are buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
     *
     * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
+    * Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being
+    * permuted.
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false);
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_activities = true);
 
    /** removes a column from the problem
     *
     *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
     *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
     *  problem.
+    *
+    *  Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being
+    *  permuted.
     */
-   void remove_column(const COL_INDEX& col);
+   void remove_column(const COL_INDEX& col, bool update_row_activities = true);
+
+   /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
+    * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0.
+    *
+    * TODO: extend to appent columns with nnz_b + nnz_d == 0 to B/Dl0.
+    */
+   COL_INDEX append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
+         const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost);
 
    /** Update the bound of a column.
     *
@@ -388,6 +394,9 @@ public:
     */
    void change_objective_offset(double change_value, bool buffer_change);
 
+   /* Multi-aggregate column col in the objective with row. */
+   void multi_aggregate_in_objective(const ROW_INDEX& row, const COL_INDEX& col, double obj_coef, double col_coef, BoundChangeType dir);
+
    /** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
     * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
     * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
@@ -414,14 +423,12 @@ private:
    /** Block method of aggregate_columns(). Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem. */
    void aggregate_columns_in_block(const BLOCK_INDEX& block, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
 
-   /** Block method for fix_column(). */
-   void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value);
+   /** Block method for fix_column(). If update_row_activities == false, row activities do not get updated. */
+   void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_activities);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) { row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs); }
 
    void setRowLowerBound(const ROW_INDEX& row, double lhs) { row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS); }
-
-   void adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff);
 
    void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
 
@@ -438,9 +445,12 @@ private:
    long resetOriginallyFreeVarsBounds(const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig, int node);
 
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
+
    /// methods for modifying the problem
 
-   /** adjusts row activity and unbounded counters
+   /** Change the row activity given a coeficient change from coef_old to coef_new (and col \in [lb, ub]).
+    *
+    * @note Adjusts unbounded counters in case coef_old == 0.0 or coef_new == 0.0.
     * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local
     * columns to linking rows get buffered. */
    void adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double coef_old, double coef_new);
@@ -487,9 +497,13 @@ private:
    void add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part,
          int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const;
 
-   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz = 0, require val = idx = nullptr and append an empty row.
-    * Returns index of appended row in block. */
+   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz == 0, appends an empty row. Returns index of appended row in
+    * block. */
    int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
+
+   /** Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an empty column. Returns index of
+    * appended column in block. */
+   int append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
 
 public:
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);

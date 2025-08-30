@@ -97,6 +97,7 @@ public:
 
    Residuals(const Residuals& residuals);
 
+   /** Deep clone the given residuals and return an exact copy. */
    [[nodiscard]] virtual std::unique_ptr<Residuals> clone_full() const;
 
    /** The norm of the residuals, ommiting the complementarity conditions */
@@ -170,6 +171,3 @@ public:
 };
 
 #endif
-
-
-

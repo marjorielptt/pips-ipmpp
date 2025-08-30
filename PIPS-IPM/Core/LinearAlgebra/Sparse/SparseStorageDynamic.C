@@ -788,16 +788,67 @@ void SparseStorageDynamic::append_rows(const SparseStorageDynamic& other) {
    assert_correct();
 }
 
-/** Appends n_col columns. */
-void SparseStorageDynamic::append_empty_columns(int n_col) {
+/** Append a new column to the matrix. Returns the index of the appended column. */
+int SparseStorageDynamic::append_column(const double* val, const int* idx, int nnz) {
+   assert_if_then(val == nullptr || idx == nullptr, val == nullptr && idx == nullptr && nnz == 0);
+
+   int jcol_new = n_cols;
+
    if (linked_transposed != nullptr) {
-      for (int jcol = 0; jcol < n_col; ++jcol)
-         linked_transposed->append_row(nullptr, nullptr, 0);
+      linked_transposed->append_row(val, idx, nnz);
    }
-   else
-      n_cols += n_col;
+   else {
+      extend_columns(1);
+
+      for (int inz = 0; inz < nnz; ++inz) {
+         const int irow = idx[inz];
+         const double coef = val[inz];
+
+         assert(0 <= irow && irow < m_rows);
+         assert(coef != 0.0);
+
+         add_coef(coef, irow, jcol_new);
+      }
+   }
 
    assert_correct();
+   return jcol_new;
+}
+
+/** Appends n_cols columns. */
+void SparseStorageDynamic::append_empty_columns(int n_cols) {
+   assert(n_cols >= 0);
+
+   extend_columns(n_cols);
+   assert_correct();
+}
+
+/** Removes n_cols columns from the back of the storage. If the transposed is not initialized, does not actively clear non-zeros in columns. */
+void SparseStorageDynamic::remove_columns_from_back(int n_cols) {
+
+   for (int i = 0; i < n_cols; ++i) {
+
+      if (linked_transposed != nullptr) {
+         linked_transposed->clear_row(linked_transposed->m_rows);
+         --linked_transposed->m_rows;
+      }
+
+      --this->n_cols;
+   }
+}
+
+/** Append an empty diagonal to this storage A, e.g build
+ * [ A 0 ]
+ * [ 0 0 ]
+ *
+ * Requires that A was symmetric before!
+ */
+void SparseStorageDynamic::append_empty_diagonal(int n_diag) {
+   assert(n_diag >= 0);
+   assert(m_rows == n_cols);
+
+   this->extend_rows(n_diag);
+   this->extend_columns(n_diag);
 }
 
 /** Append one dense column to the back of this matrix. */
@@ -1371,7 +1422,7 @@ void SparseStorageDynamic::extend_rows(int n_rows) {
 
    /* If the current amount of rows does not suffice, allocate more space in the row arrays. */
    if (m_rows_max < m_rows + n_rows) {
-      reserve_rows(m_rows_max - m_rows + n_rows);
+      reserve_rows(n_rows - (m_rows_max - m_rows));
    }
    assert(m_rows_max >= m_rows + n_rows);
 
@@ -1379,6 +1430,26 @@ void SparseStorageDynamic::extend_rows(int n_rows) {
       linked_transposed->n_cols += n_rows;
    }
    m_rows += n_rows;
+}
+
+/** Appends n empty columns to the back of the matrix. */
+void SparseStorageDynamic::extend_columns(int n_cols) {
+   assert(n_cols >= 0);
+
+   if (n_cols == 0)
+      return;
+
+   this->n_cols += n_cols;
+
+   if (linked_transposed != nullptr) {
+
+      /* If the current amount of rows in the transposed does not suffice, allocate more space in its row arrays. */
+      if (linked_transposed->m_rows_max < linked_transposed->m_rows + n_cols) {
+         linked_transposed->reserve_rows(n_cols - (linked_transposed->m_rows_max - linked_transposed->m_rows));
+      }
+      assert(linked_transposed->m_rows_max >= linked_transposed->m_rows + n_cols);
+      linked_transposed->m_rows += n_cols;
+   }
 }
 
 /** Helper for add_coef; add entry to matrix without updating the transposed. Updates both maps. The user must have called ensure_space before this

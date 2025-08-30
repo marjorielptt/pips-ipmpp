@@ -44,4 +44,61 @@ private:
 
    /** Given a set of linking rows, move them to B/D_0. The linking rows need to be non-zero only in BL_0. Executed by all processes in sync. */
    void move_linking_rows_to_b0(SystemType system, const std::vector<int>& rows);
+
+   /** Iterate all linking columns. If the linking column j appears in B/D0 for node 0 or A/Ci for node i, add one to column_in_node[j] and
+    * set last_node[j] = node. */
+   void count_nonempty_columns(int node, std::vector<int>& column_in_node, std::vector<int>& last_node) const;
+
+   /** Columns are movable if they appear in exactly one set of A_i/C_i/Bl_i/Dl_i (and have not become 0-link variables during row permutation).
+    *
+    * For each linking column:
+    *  - On each process, in block_per_column, count the number of non-root blocks pairs A/C_i a column appears in. This is done in
+    * count_nonempty_columns. Simultaneously, remember the last block a column appeared in in linking_to_local.
+    *  - Sum block_per_column for each linking column over all MPI processes. This gives, on each process, the number of non-root block pairs (e.g.
+    * A/C_i) a column appears in.
+    *  - Count whether the column appears in the root node B/D_0. This will set linking_to_local to -1 if a column appears non-empty in the root node.
+    * As the root node is the same on all processes, we do not allreduce this result.
+    *  - Set linking_to_local[i] to -1 if a column appears in more than one block, e.g. block_per_column[i] > 1;
+    *  - Now, each process has linking_to_local[i] == -1 if either the column appears in the root node (and) or the column appears in more than two
+    * blocks; linking_to_local[i] = j > -1 only if the column appears on this process in exactly one block pair A/C_j.
+    *  - We max linking_to_local over all processes and obtain for each linking column the node j this column can be moved to (not necessarily on this
+    * process!) or -1 if the column cannot be moved.
+    *
+    * On exit:
+    *   linking_to_local[i] == -1 if the column cannot be moved
+    *   linking_to_local[i] == j > -1 if the column can be moved to a local column in A/C_j.
+    */
+   void collect_permutable_linking_columns(std::vector<int>& linking_to_local) const;
+
+   /** For each linking column, if linking_to_local >= 0, move the column to a local column in that node. Returns number of moved columns.
+    *
+    * During postsolve, we move the local column back into the linking columns. This requires communication of the local column's values from the
+    * owning process to all other processes. We thus put a postsolve event on the stack of every MPI process for each moved column. Non-owning
+    * processes put an EMTPY_COL() as target on the poststack signalling, that they are about to reintroduce a linking column they do not own.
+    */
+   int move_linking_columns_to_local(const std::vector<int>& linking_to_local);
+
+   /** Applies the row permutation and returns number of moved rows.
+    *
+    * We
+    *  - move linking rows that only appear in B/Dl0 to B/D0.
+    *  - move linking rows that appear in only one B/Dli to a local row [A/C_i | B/D_i].
+    *  - move local rows that appear only in A/C_i to B/D0.
+    *
+    * We should not touch columns that can become local/enable the column permutation presolver:
+    * TODO: for the last point, move only rows that contain columns appearing in more than one block. Rows [A/C_i B/D_i] where
+    * any column in A/C_i only appears in A_i/C_i/Bl_0/Dl_0 should be moved to B/D_i completely instead.
+    * TODO: rows in B/D0 which columns only appear in B/D0, Bl_0/Dl_0 and A/C_i for exactly one i should be moved to A/C_i. The column permutation
+    * presolve will move them to B/D_i and Bl/Dl_i then. The rows and their columns become fully local.
+    */
+   int permute_rows();
+
+   /** Applies the column permutation and returns number of moved columns.
+    *
+    * We
+    *  - move columns that appear in only one set of A_i/C_i and Bl_0/Dl_0 (so for exactly one i) to B_i/Bl_i/D_i/Dl_i (they become local).
+    *
+    * TODO: move columns that appear only in B/Dl_i to B/Dl_0.
+    */
+   int permute_columns();
 };

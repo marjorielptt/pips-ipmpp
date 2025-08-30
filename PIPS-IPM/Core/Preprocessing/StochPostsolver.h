@@ -62,6 +62,12 @@ public:
     */
    void notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target);
 
+   /** Notify postsolver that a column was moved. There are 2 cases:
+    *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
+    *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+    */
+   void notify_column_moved(const COL_INDEX& source, const COL_INDEX& target);
+
    void notifySingletonRowBoundsTightened(
          const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old, double xlow_new, double xupp_new, double coeff);
    void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
@@ -85,12 +91,8 @@ public:
    void putLinkingRowEqSyncEvent();
    void putBoundTighteningLinkingRowSyncEvent();
 
-   void
-      notifyFreeColumnSingletonEquality(const ROW_INDEX& row, const COL_INDEX& col, double rhs, double obj_coeff, double col_coeff, double xlow, double xupp,
-         const DistributedMatrix& matrix_row);
-   void notifyFixedSingletonFromInequalityColumn(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, double xlow_old, double xupp_old);
-   void notifyFreeColumnSingletonInequalityRow(const ROW_INDEX& row, const COL_INDEX& col, double rhs, double coeff, double xlow, double xupp,
-      const DistributedMatrix& matrix_row);
+   void notify_singleton_column(const ROW_INDEX& row, const COL_INDEX& col, double lhs, double rhs, double obj_coef, double col_coef, double lb,
+         double ub, const DistributedMatrix& matrix_row, bool aggr_with_rhs);
 
    void beginBoundTightening();
    void notifyRowPropagatedBound(const ROW_INDEX& row, const COL_INDEX& col, double old_bound, double new_bound, bool is_upper_bound,
@@ -128,6 +130,7 @@ public:
    private:
    void markColumnRemoved(const COL_INDEX& col);
    void markColumnAdded(const COL_INDEX& col);
+   void mark_column_appended(const COL_INDEX& col);
    void markRowRemoved(const ROW_INDEX& row);
    void markRowAdded(const ROW_INDEX& row);
    void markRowAppended(const ROW_INDEX& row);
@@ -168,11 +171,11 @@ private:
       SINGLETON_EQUALITY_ROW = 7,
       SINGLETON_INEQUALITY_ROW = 8,
       FIXED_EMPTY_COLUMN = 9,
-      FREE_COLUMN_SINGLETON_EQUALITY = 10,
+      SINGLETON_COLUMN = 10,
       NEARLY_PARALLEL_ROW_SUBSTITUTION = 11,
       DELETED = 12,
-      FIXED_COLUMN_SINGLETON_FROM_INEQUALITY = 13,
-      FREE_COLUMN_SINGLETON_INEQUALITY_ROW = 14,
+      FREE_1 = 13,
+      FREE_2 = 14,
       PARALLEL_ROWS_BOUNDS_TIGHTENED = 15,
       NEARLY_PARALLEL_ROW_BOUNDS_TIGHTENED = 16,
       LINKING_INEQ_ROW_SYNC_EVENT = 17,
@@ -184,7 +187,8 @@ private:
       FORCING_ROW = 23,
       EMPTY_ROW = 24,
       AGGREGATION = 25,
-      LINEAR_COMBINATION = 26,
+      COL_MOVED = 26,
+      LINEAR_COMBINATION = 27,
    };
 
    const unsigned int n_rows_original;
@@ -282,14 +286,12 @@ private:
    bool postsolveBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFixedColumn(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveFixedEmptyColumn(DistributedVariables& original_vars, int reduction_idx);
-   bool postsolveFixedColumnSingletonFromInequality(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveSingletonEqualityRow(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx) const;
    bool postsolveNearlyParallelRowSubstitution(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveNearlyParallelRowBoundsTightened(DistributedVariables& original_vars, int reduction_idx);
    bool postsolveParallelRowsBoundsTightened(DistributedVariables& original_vars, int reduction_idx) const;
-   bool postsolveFreeColumnSingletonEquality(DistributedVariables& original_vars, int reduction_idx);
-   bool postsolveFreeColumnSingletonInequalityRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_singleton_column(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_dual_tightened_column(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_empty_row(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_forcing_row(DistributedVariables& original_vars, int reduction_idx);
@@ -298,10 +300,19 @@ private:
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */
-   void copySourceToTarget(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync);
+   void copy_source_to_target(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync);
+
+   /** Copy all variables associated with the column source to the column target. Source is assumed to lie on a single process and the values need to
+    * be communicated. */
+   void copy_source_to_target(DistributedVariables& vars, const COL_INDEX& source, const COL_INDEX& target);
+
    /** Removes a row from all data structures. */
    void deleteRow(DistributedVariables& vars, const ROW_INDEX& row);
+   /** Removes a column from all data structures. */
+   void deleteCol(DistributedVariables& vars, const COL_INDEX& col);
+
    bool postsolveMovedRow(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_moved_column(DistributedVariables& original_vars, int reduction_idx);
 
    bool syncLinkingVarChanges(DistributedVariables& original_vars);
    bool syncEqLinkingRowChanges(DistributedVariables& original_vars);

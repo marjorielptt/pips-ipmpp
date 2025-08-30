@@ -1002,7 +1002,7 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
    const double rhs = presol_get_row_rhs(row);
 
    /* check bound implied by row */
-   /* calculate an check implied upper bound */
+   /* calculate and check implied upper bound */
    if (max_unbounded == 0 && lhs != INF_NEG) {
       /* lhs <= ax + y */
       assert(presol_has_row_lhs(row));
@@ -1019,7 +1019,7 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
       }
    }
 
-   /* calculate an check implied lower bound */
+   /* calculate and check implied lower bound */
    if (min_unbounded == 0 && rhs != INF_POS) {
       /* ax + y <= rhs */
       assert(presol_has_row_rhs(row));
@@ -1408,306 +1408,40 @@ void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
    remove_row(row);
 }
 
-void PresolveData::startSingletonColumnPresolve() {
-   if (postsolver) {
-      postsolver->putLinkingVarsSyncEvent();
-      postsolver->putLinkingRowIneqSyncEvent();
-   }
-}
-
-/** dual fixing for a singleton column */
-void PresolveData::fixColumnInequalitySingleton(const COL_INDEX& col, const ROW_INDEX& row, double value, double coeff, bool& is_infeasible) {
-   assert(!col.is_empty());
+/* Column col is getting substituted with row; must be called simultaneously for linking rows.
+ *
+ * Objective changes from aggregating local columns get buffered and need to be synchornized later with allreduceAndApplyObjVecChanges().
+ */
+void PresolveData::multi_aggregate_in_objective(const ROW_INDEX& row, const COL_INDEX& col, double obj_coef, double col_coef, BoundChangeType dir) {
    assert(!row.is_empty());
-
-   is_infeasible = false;
-
-   const auto [lb, ub] = get_bounds(col);
-
-   assert(std::fabs(value) != INF_POS);
-   assert(PIPSisLE(lb, value));
-   assert(PIPSisLE(value, ub));
-
-   if (postsolver)
-      postsolver->notifyFixedSingletonFromInequalityColumn(col, row, value, coeff, lb, ub);
-
-   bool _;
-   bool is_infeasible_loc;
-
-   update_bound(col, value, BoundChangeType::LOWER, true, _, is_infeasible);
-   update_bound(col, value, BoundChangeType::UPPER, true, _, is_infeasible_loc);
-
-   is_infeasible = is_infeasible || is_infeasible_loc;
-}
-
-void PresolveData::removeFreeColumnSingletonInequalityRow(const ROW_INDEX& row, const COL_INDEX& col, double coeff) {
-   assert(!row.is_empty());
-   assert(!col.is_empty());
-   assert(row.is_inequality());
-   assert(!was_removed(col));
-   assert(!was_removed(row));
-   assert_if_then (row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
-
-   const auto [clow, cupp] = get_bounds(row);
-   const double rhs = presol_has_row_lhs(row) ? -clow : cupp;
-
-   if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: tracked column removed as free column singleton\n";
-   if (track_row && tracked_row == row)
-      std::cout << "TRACKING_ROW: removal of " << row << " since it contained a free column singleton\n";
-
-   double& ixlow = presol_has_column_lb(col);
-   double& xlow = presol_get_column_lb(col);
-   double& ixupp = presol_has_column_ub(col);
-   double& xupp = presol_get_column_ub(col);
-
-   if (PIPSisZero(ixlow))
-      assert(xlow == INF_NEG);
-   if (PIPSisZero(ixupp))
-      assert(xupp == INF_POS);
-
-   if (postsolver)
-      postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
-
-   remove_row(row);
-
-   /* remove col and mark it for the fix empty columns presolver */
-   ixlow = ixupp = 0.0;
-   xlow = INF_NEG;
-   xupp = INF_POS;
-
-   if (col.node() == -1)
-      mark_linking_var_bounds_outdated();
-
-   assert(get_nnz(col) == 0);
-   assert_if_then(col.is_linking_col() && my_rank == 0, PIPSisZero(presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]));
-   assert_if_then(!col.is_linking_col(), PIPSisZero(presol_get_column_objective(col)));
-}
-
-void PresolveData::removeFreeColumnSingletonInequalityRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double coeff) {
-   assert(!row.is_empty());
-#ifndef NDEBUG
-   const int my_col = !col.is_empty();
-   assert(1 == PIPS_MPIgetSum(my_col));
-#endif
-   MPI_Barrier(MPI_COMM_WORLD);
-   assert(PIPS_MPIisValueEqual(row.index()));
-
-   assert_if_then (!col.is_empty(), !was_removed(col));
-   assert(!was_removed(row));
-   assert(row.is_linking_row());
-   assert_if_then(col.is_empty(), coeff == 0.0);
-
-   const double clow = presol_get_ineq_lhs(row);
-   const double cupp = presol_get_ineq_rhs(row);
-
-   assert(clow != INF_NEG || cupp != INF_POS);
-   assert_if_then(clow != INF_NEG, cupp == INF_POS);
-   assert_if_then(cupp != INF_POS, clow == INF_NEG);
-
-   const double rhs = (clow != INF_NEG) ? -clow : cupp;
-
-   if (!col.is_empty()) {
-      if (track_col && tracked_col == col)
-         std::cout << "TRACKING_COLUMN: tracked column removed as free column singleton\n";
-      if (track_row && tracked_row == row)
-         std::cout << "TRACKING_ROW: removal of " << row << " since it contained a free column singleton\n";
-   }
-
-   PIPS_MPIgetSumInPlace(coeff);
-
-   if (!col.is_empty()) {
-      double& ixlow = presol_has_column_lb(col);
-      double& xlow = presol_get_column_lb(col);
-      double& ixupp = presol_has_column_ub(col);
-      double& xupp = presol_get_column_ub(col);
-
-      assert_iff(PIPSisZero(ixlow), xlow == INF_NEG);
-      assert_iff(PIPSisZero(ixupp), xupp == INF_POS);
-
-      if (postsolver)
-         postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, xlow, xupp, getSystemMatrix(row.system_type()));
-
-      remove_row(row);
-
-      /* remove col and mark it for the fix empty columns presolver */
-      ixlow = ixupp = 0.0;
-      xlow = INF_NEG;
-      xupp = INF_POS;
-
-      assert(PIPSisZero(presol_get_column_objective(col)));
-      assert(presol_get_column_nnz(col) == 0);
-
-      if (col.is_linking_col())
-         mark_linking_var_bounds_outdated();
-   }
-   else {
-      if (postsolver)
-         postsolver->notifyFreeColumnSingletonInequalityRow(row, col, rhs, coeff, INF_NEG, INF_POS, getSystemMatrix(row.system_type()));
-
-      remove_row(row);
-   }
-}
-
-/* for linking rows with non-linking singleton columns this presolver must be called simultaneously - if col is on another process col should an empty index */
-void PresolveData::removeImpliedFreeColumnSingletonEqualityRowSynced(const ROW_INDEX& row, const COL_INDEX& col) {
-   assert(!row.is_empty());
-   assert(row.is_linking_row());
-   assert(!was_removed(row));
-   assert_if_then(!col.is_empty(), !col.is_linking_col() && !was_removed(col));
-
-#ifndef NDEBUG
-   /* only one process has a local linking column */
-   const int my_col = !col.is_empty();
-   assert(PIPS_MPIgetSum(my_col) == 1);
-#endif
-   assert(PIPS_MPIisValueEqual(row.index()));
-
-   if (!col.is_empty()) {
-      assert(presol_get_column_nnz(col) == 1);
-
-      if (track_col && tracked_col == col)
-         std::cout << "TRACKING_COLUMN: tracked column removed as (implied) free column singleton\n";
-   }
-
-   if (track_row && tracked_row == row) {
-      std::cout << "TRACKING_ROW: removal of " << row << " since it contained an (implied) free column singleton\n";
-      writeRowLocalToStreamDense(std::cout, row);
-   }
-
-   if (row.is_inequality()) {
-      assert(PIPSisEQ(presol_get_ineq_lhs(row), presol_get_ineq_rhs(row)));
-      assert(!PIPSisZero(presol_has_ineq_lhs(row)));
-      assert(!PIPSisZero(presol_has_ineq_rhs(row)));
-   }
-
-   const double rhs = row.is_equality() ? presol_get_eq_rhs(row) : presol_get_ineq_lhs(row);
-
-   double obj_coeff = 0.0;
-   double col_coeff = 0.0;
-
-   if (!col.is_empty()) {
-      assert(!nodeIsDummy(col.node()));
-      obj_coeff = col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]
-                                       : presol_get_column_objective(col);
-      col_coeff = getRowCoeff(row, col);
-   }
-
-   // TODO: make more efficient
-   PIPS_MPIgetSumInPlace(col_coeff);
-   PIPS_MPIgetSumInPlace(obj_coeff);
-
-   if (!col.is_empty()) {
-      const double& xlow = presol_get_column_lb(col);
-      const double& xupp = presol_get_column_ub(col);
-
-      assert_iff (PIPSisZero(presol_has_column_lb(col)), xlow == INF_NEG);
-      assert_iff (PIPSisZero(presol_has_column_ub(col)), xupp == INF_POS);
-
-      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, xlow, xupp, getSystemMatrix(row.system_type()));
-   }
-   else
-      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, INF_NEG, INF_POS, getSystemMatrix(row.system_type()));
-
-   /* adapt objective from substitution */
-   adaptObjectiveSubstitutedRow(row, col, obj_coeff, col_coeff);
-
-   /* remove row and mark column as empty - will be removed in model cleanup on all processes */
-   remove_row(row);
-
-   if (!col.is_empty()) {
-
-      /* remove col and mark it for the fix empty columns presolver */
-      presol_has_column_lb(col) = presol_has_column_ub(col) = 0.0;
-      presol_get_column_lb(col) = INF_NEG;
-      presol_get_column_ub(col) = INF_POS;
-
-      assert(PIPSisZero(presol_get_column_objective(col)));
-      assert(presol_get_column_nnz(col) == 0);
-   }
-}
-
-void PresolveData::removeImpliedFreeColumnSingletonEqualityRow(const ROW_INDEX& row, const COL_INDEX& col) {
-   /* removing multiple linking variables in one run is possible since they get communicated only when the objective changes get communicated too
-    * thus no process will remove a linking variable as singleton column with outdated objective vector information
-    */
-   assert(!row.is_empty());
-   assert(!col.is_empty());
-   assert(!nodeIsDummy(row.node()));
-   assert(!was_removed(row));
-   assert(!was_removed(col));
-
-   if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: tracked column removed as (implied) free column singleton\n";
-
-   if (track_row && tracked_row == row) {
-      std::cout << "TRACKING_ROW: removal of " << row << " since it contained an (implied) free column singleton\n";
-      writeRowLocalToStreamDense(std::cout, row);
-   }
-
-   if (row.is_inequality()) {
-      assert(PIPSisEQ(presol_get_ineq_lhs(row), presol_get_ineq_rhs(row)));
-      assert(!PIPSisZero(presol_has_ineq_lhs(row)));
-      assert(!PIPSisZero(presol_has_ineq_rhs(row)));
-   }
-
-   const double rhs = row.is_equality() ? presol_get_eq_rhs(row) : presol_get_ineq_lhs(row);
-   const double obj_coeff = col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]
-                                               : presol_get_column_objective(col);
-   const double col_coeff = getRowCoeff(row, col);
-
-   double& ixlow = presol_has_column_lb(col);
-   double& xlow = presol_get_column_lb(col);
-   double& ixupp = presol_has_column_ub(col);
-   double& xupp = presol_get_column_ub(col);
-
-   assert_iff(PIPSisZero(ixlow), xlow == INF_NEG);
-   assert_iff(PIPSisZero(ixupp), xupp == INF_POS);
-
-   if (postsolver)
-      postsolver->notifyFreeColumnSingletonEquality(row, col, rhs, obj_coeff, col_coeff, xlow, xupp, getSystemMatrix(row.system_type()));
-
-   /* adapt objective from substitution */
-   adaptObjectiveSubstitutedRow(row, col, obj_coeff, col_coeff);
-
-   /* remove row and mark column as empty - will be removed in model cleanup on all processes */
-   remove_row(row);
-
-   /* remove col and mark it for the fix empty columns presolver */
-   ixlow = ixupp = 0.0;
-   xlow = INF_NEG;
-   xupp = INF_POS;
-
-   if (col.node() == -1)
-      mark_linking_var_bounds_outdated();
-
-   assert(get_nnz(col) == 0);
-   assert_if_then(col.is_linking_col() && my_rank == 0, PIPSisZero(presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()]));
-   assert_if_then(!col.is_linking_col(), PIPSisZero(presol_get_column_objective(col)));
-}
-
-/* column col getting substituted with row - must be called simultaneously for linking rows */
-void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_INDEX& col, double obj_coeff, double col_coeff) {
-   assert(!row.is_empty());
-   assert_if_then (!col.is_empty(), col.is_node_valid(nChildren));
+   assert_if_then(!col.is_empty(), col.is_node_valid(nChildren));
    assert_if_then (!col.is_empty() && col.is_linking_col() && row.node() == -1 && !row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
    assert_if_then (col.is_empty(), row.is_linking_row());
-   assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
+   assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
    assert(row.is_node_valid(nChildren));
+   assert(!PIPSisZero(col_coef));
 
-   const BLOCK_INDEX block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
+   /* Nothing to do here. */
+   if (PIPSisZero(obj_coef))
+      return;
+
+   if (track_col && tracked_col == col)
+   {
+      printf("TRACKING_COLUMN: tracked column multi-aggregated as (implied) free column singleton using %s\n", to_string(row).c_str());
+      writeRowLocalToStreamDense(std::cout, row);
+   }
 
 #ifndef NDEBUG
    if (!col.is_empty()) {
       const SparseStorageDynamic& col_mat_tp = getSparseGenMatrix(row, col)->getStorageDynamicTransposed();
       assert((col_mat_tp.getRowPtr(col.index()).end - col_mat_tp.getRowPtr(col.index()).start) == 1);
       assert(row.index() == col_mat_tp.get_idx(col_mat_tp.getRowPtr(col.index()).start));
-      assert(col_coeff == col_mat_tp.get_coef(col_mat_tp.getRowPtr(col.index()).start));
-      assert(obj_coeff == presol_get_column_objective(col));
+      assert(col_coef == col_mat_tp.get_coef(col_mat_tp.getRowPtr(col.index()).start));
+      assert(obj_coef == get_objective(col));
    }
 #endif
 
-   assert(!PIPSisZero(col_coeff));
+   assert(!PIPSisZero(col_coef));
 
    if (!row.is_linking_row()) {
       /* Bmat */
@@ -1717,11 +1451,8 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
       for (int64_t i = b_mat.getRowPtr(row.index()).start; i < b_mat.getRowPtr(row.index()).end; ++i) {
          const int col_idx = b_mat.get_idx(i);
 
-         if (col_idx != col.index() || block.block_type() == BlockType::A_MAT)
-         {
-            COL_INDEX col{row.node(), col_idx};
-            presol_get_column_objective(col) -= obj_coeff * b_mat.get_coef(i) / col_coeff;
-         }
+         COL_INDEX col{row.node(), col_idx};
+         presol_get_column_objective(col) -= obj_coef * b_mat.get_coef(i) / col_coef;
       }
 
       /* Amat */
@@ -1733,12 +1464,17 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
          for (int64_t i = a_mat.getRowPtr(row.index()).start; i < a_mat.getRowPtr(row.index()).end; ++i) {
             const int col_idx = a_mat.get_idx(i);
 
-            if (col_idx != col.index() || block.block_type() == BlockType::B_MAT) {
-               (*objective_vec_chgs)[col_idx] -= obj_coeff * a_mat.get_coef(i) / col_coeff;
-               outdated_obj_vector = true;
-            }
+            /* This is part of a local row, so the other processes need to be synchronized. */
+            (*objective_vec_chgs)[col_idx] -= obj_coef * a_mat.get_coef(i) / col_coef;
+            outdated_obj_vector = true;
          }
       }
+
+      const double constant = (dir == BoundChangeType::LOWER) ? presol_get_row_lhs(row) : presol_get_row_rhs(row);
+      if (row.node() != -1)
+         obj_offset_chgs += obj_coef * constant / col_coef;
+      else
+         presProb->objective_constant += obj_coef * constant / col_coef;
    }
    else {
       /* Bl0 */
@@ -1751,9 +1487,9 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
          COL_INDEX col_updated{-1, col_ptr};
 
          if (col.is_empty())
-            presol_get_column_objective(col_updated) -= obj_coeff * aij / col_coeff;
+            presol_get_column_objective(col_updated) -= obj_coef * aij / col_coef;
          else if (col_ptr != col.index() || !col.is_linking_col())
-            presol_get_column_objective(col_updated) -= obj_coeff * aij / col_coeff;
+            presol_get_column_objective(col_updated) -= obj_coef * aij / col_coef;
       }
 
       /* Bl_i */
@@ -1767,47 +1503,20 @@ void PresolveData::adaptObjectiveSubstitutedRow(const ROW_INDEX& row, const COL_
                const double aij = bli_mat.get_coef(i);
                COL_INDEX col_updated{node, col_ptr};
 
-               if (col.is_empty())
-                  presol_get_column_objective(col_updated) -= obj_coeff * aij / col_coeff;
-               else if (col_ptr != col.index() || col.node() != node)
-                  presol_get_column_objective(col_updated) -= obj_coeff * aij / col_coeff;
+               presol_get_column_objective(col_updated) -= obj_coef * aij / col_coef;
             }
          }
       }
-   }
 
-   /* rhs/clow == cupp */
-   if (row.is_inequality()) {
-      assert(PIPSisEQ(presol_get_ineq_lhs(row), presol_get_ineq_rhs(row)));
-      assert(!PIPSisZero(presol_has_ineq_lhs(row)));
-      assert(!PIPSisZero(presol_has_ineq_rhs(row)));
-   }
-
-   const double rhs = presol_get_row_rhs(row);
-
-   /* this is the case where everyone removes the same row in parallel */
-   if (!col.is_empty()) {
-      if ((col.is_linking_col() && row.node() == -1) || row.is_linking_row()) {
-         if (my_rank == 0)
-            obj_offset_chgs += obj_coeff * rhs / col_coeff;
-      }
-      else
-         obj_offset_chgs += obj_coeff * rhs / col_coeff;
-
-      /* if a liking column in a local row gets removed we have to communicate the changes */
-      if (!col.is_empty() && col.is_linking_col() && row.node() != -1) {
-         (*objective_vec_chgs)[col.index()] -= presol_get_column_objective(col);
-         outdated_obj_vector = true;
-      }
-      else if (!col.is_empty())
-         presol_get_column_objective(col) = 0.0;
+      const double constant = (dir == BoundChangeType::LOWER) ? presol_get_row_lhs(row) : presol_get_row_rhs(row);
+      presProb->objective_constant += obj_coef * constant / col_coef;
    }
 }
 
 /** adds coeff * col to row */
 void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row) {
+   // TODO: this method does not seem to modify activites/unbounded counters?
    assert(!PIPSisZero(coeff));
-
    assert(!row.is_empty());
    assert(!col.is_empty());
 
@@ -2006,9 +1715,9 @@ bool PresolveData::verifyNnzcounters() const {
    assert(!outdated_nnzs);
 
    bool nnzCorrect = true;
-   std::unique_ptr<DistributedVector<int> > nnzs_col_new(dynamic_cast<DistributedVector<int>*>(nnzs_col->clone_full()));
-   std::unique_ptr<DistributedVector<int> > nnzs_row_A_new(dynamic_cast<DistributedVector<int>*>(nnzs_row_A->clone_full()));
-   std::unique_ptr<DistributedVector<int> > nnzs_row_C_new(dynamic_cast<DistributedVector<int>*>(nnzs_row_C->clone_full()));
+   std::unique_ptr<DistributedVector<int> > nnzs_col_new(dynamic_cast<DistributedVector<int>*>(nnzs_col->clone()));
+   std::unique_ptr<DistributedVector<int> > nnzs_row_A_new(dynamic_cast<DistributedVector<int>*>(nnzs_row_A->clone()));
+   std::unique_ptr<DistributedVector<int> > nnzs_row_C_new(dynamic_cast<DistributedVector<int>*>(nnzs_row_C->clone()));
 
    nnzs_col_new->setToZero();
    nnzs_row_A_new->setToZero();
@@ -2174,9 +1883,11 @@ bool PresolveData::hasLinking(SystemType system_type) const {
       return nnzs_row_C->last && nnzs_row_C->last->length() > 0;
 }
 
-/** adjusts row activity and unbounded counters
- * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local
- * columns to linking rows get buffered. */
+/** Change the row activity given a coeficient change from coef_old to coef_new (and col \in [lb, ub]).
+ *
+ * @note Adjusts unbounded counters in case coef_old == 0.0 or coef_new == 0.0.
+ * @note If row is a linking row and col is a linking column, these changes do not get buffered in the changes arrays. Only changes from local columns
+ * to linking rows get buffered. */
 void PresolveData::adjust_row_activity_from_coef_change(const ROW_INDEX& row, const COL_INDEX& col, double coef_old, double coef_new) {
    assert(!row.is_empty());
    assert(!col.is_empty());
@@ -2502,7 +2213,7 @@ std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_IN
 
 /** returns the objective coefficient for the given column */
 double PresolveData::get_column_objective(const COL_INDEX& col) const {
-   return presol_get_column_objective(col);
+   return col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()] : presol_get_column_objective(col);
 }
 
 /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
@@ -2706,8 +2417,9 @@ double PresolveData::get_objective(const COL_INDEX& col) const {
  * buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
  *
  * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
+ * Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being permuted.
  */
-void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing)
+void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing, bool update_row_activities)
 {
    assert(!col.is_empty());
    assert(was_removed(col));
@@ -2728,27 +2440,27 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
 
    if (col.is_linking_col()) {
       /* B0 and D0 */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_activities);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_activities);
 
       /* Bl0 and Dl0 */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value);
-      fix_column_in_block(col, BLOCK_INDEX (SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_activities);
+      fix_column_in_block(col, BLOCK_INDEX (SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_activities);
 
       for (int i = 0; i < nChildren; ++i) {
          /* Ai and Ci */
-         fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value);
-         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value);
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_activities);
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_activities);
       }
    }
    else {
       /* Bi and Di block */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_activities);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_activities);
 
       /* Bli and Dli */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_activities);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_activities);
    }
 
    /* Adjust objective */
@@ -2771,11 +2483,12 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
    if (col.is_linking_col())
    {
       presol_get_linkcol_nnz_changes(col) = 0;
+      presol_get_linkcol_obj_changes(col) = 0;
    }
 }
 
-/** Block method for fix_column(). */
-void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value) {
+/** Block method for fix_column(). If update_row_activities == false, row activities do not get updated. */
+void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_activities) {
    /* Skip dummies. */
    if (nodeIsDummy(block.node()))
       return;
@@ -2802,8 +2515,12 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
       /* It this is a linking column, we do not buffer the changes to non-zeros, lhs/rhs, and activities. Changes are buffered if at_root == true. */
       reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
       adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
-      /* Adjust row activity from deletion buffers changes made by local parts of linking rows only. */
-      adjust_row_activity_from_coef_change(row, col, coef, 0.0);
+
+      if (update_row_activities)
+      {
+         /* Adjust row activity from deletion buffers changes made by local parts of linking rows only. */
+         adjust_row_activity_from_coef_change(row, col, coef, 0.0);
+      }
 
       if (track_row && tracked_row == row) {
          writeRowLocalToStreamDense(std::cout, row);
@@ -2814,7 +2531,7 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
       }
    }
    /* After adjusting activities and non-zero counters, delete colum in the matrix and its transposed. */
-   getSparseGenMatrix(block)->removeCol(col.index());
+   getSparseGenMatrix(block)->clear_column(col.index());
 }
 
 /** removes a column from the problem
@@ -2822,8 +2539,11 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
  *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
  *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
  *  problem.
+ *
+ *  Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being
+ *  permuted.
  */
-void PresolveData::remove_column(const COL_INDEX& col) {
+void PresolveData::remove_column(const COL_INDEX& col, bool update_row_activities) {
    assert(!col.is_empty());
    assert(was_removed(col));
 
@@ -2831,7 +2551,86 @@ void PresolveData::remove_column(const COL_INDEX& col) {
       std::cout << "TRACKING_COLUMN: removing " << col << " from the problem.\n";
 
    bool is_infeasible;
-   fix_column(col, 0.0, is_infeasible, true);
+   fix_column(col, 0.0, is_infeasible, true, update_row_activities);
+}
+
+/** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
+ * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0.
+ *
+ * TODO: extend to appent columns with nnz_b + nnz_d == 0 to B/Dl0.
+ */
+COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
+      const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost) {
+   assert(nnz_b + nnz_d > 0);
+   assert_if_then(nnz_b != 0, val_b != nullptr && idx_b != nullptr);
+   assert_if_then(nnz_d != 0, val_d != nullptr && idx_d != nullptr);
+
+   assert_if_then(nnz_bl != 0, val_bl != nullptr && idx_bl != nullptr);
+   assert_if_then(nnz_dl != 0, val_dl != nullptr && idx_dl != nullptr);
+
+   /* Extend the problem data: [lb, ub] and cost. We need to modify the problem first as append_col_to_block will update row activities using the new column's bounds. */
+   dynamic_cast<DistributedVector<double>&>(*presProb->primal_lower_bounds).append_to_back(node, false, 1, lb);
+   dynamic_cast<DistributedVector<double>&>(*presProb->primal_upper_bounds).append_to_back(node, false, 1, ub);
+
+   dynamic_cast<DistributedVector<double>&>(*presProb->primal_lower_bound_indicators).append_to_back(node, false, 1, lb != INF_NEG);
+   dynamic_cast<DistributedVector<double>&>(*presProb->primal_upper_bound_indicators).append_to_back(node, false, 1, ub != INF_POS);
+
+   dynamic_cast<DistributedVector<double>&>(*presProb->objective_gradient).append_to_back(node, false, 1, cost);
+
+   extend_q_matrix_by_new_variables(node, 1);
+
+   /* Append b part to B_MAT in the EQUALITY_SYSTEM. */
+   BLOCK_INDEX b_mat(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+   const int new_col_index = append_col_to_block(b_mat, val_b, idx_b, nnz_b);
+
+   /* Append bl part to BL_MAT in the EQUALITY_SYSTEM. */
+   BLOCK_INDEX bl_mat(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, node);
+   append_col_to_block(bl_mat, val_bl, idx_bl, nnz_bl);
+
+   /* Append d part to B_MAT in the INEQUALITY_SYSTEM. */
+   BLOCK_INDEX d_mat(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, node);
+   append_col_to_block(d_mat, val_d, idx_d, nnz_d);
+
+   /* Append dl part to BL_MAT in the INEQUALITY_SYSTEM. */
+   BLOCK_INDEX dl_mat(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, node);
+   append_col_to_block(dl_mat, val_dl, idx_dl, nnz_dl);
+
+   /* Now, extend the vector data. Affected arrays are the nonzeros and bound implied by arrays. */
+   nnzs_col->append_to_back(node, false, 1, nnz_b + nnz_d + nnz_bl + nnz_dl);
+
+   upper_bound_implied_by_system->append_to_back(node, false, 1, -10);
+   lower_bound_implied_by_row->append_to_back(node, false, 1, -10);
+   lower_bound_implied_by_node->append_to_back(node, false, 1, -10);
+
+   lower_bound_implied_by_system->append_to_back(node, false, 1, -10);
+   upper_bound_implied_by_row->append_to_back(node, false, 1, -10);
+   upper_bound_implied_by_node->append_to_back(node, false, 1, -10);
+
+   return COL_INDEX(node, new_col_index);
+}
+
+/** Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an empty column. Returns index of
+ * appended column in block. */
+int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
+   assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
+   assert(block.node() != -1 && block.block_type() != BlockType::A_MAT);
+
+   const bool at_root = false;
+   SparseMatrix* mat = getSparseGenMatrix(block);
+   assert(mat != nullptr);
+
+   /* Change row non-zero counters; mark affected rows modified. Column non-zero counters get changed later. We don't change row activities, these
+    * stay the same. */
+   for (int inz = 0; inz < nnz; ++inz) {
+      const int i_row = idx[inz];
+      const auto row_modified = block.row_from_block(i_row);
+
+      if (postsolver)
+         postsolver->notifyRowModified(row_modified);
+      increaseNnzCounterRowBy(row_modified, 1, at_root);
+   }
+
+   return mat->append_column(val, idx, nnz);
 }
 
 /** Update the bound of a column.
@@ -2898,6 +2697,11 @@ void PresolveData::update_bound(
 void PresolveData::remove_row(const ROW_INDEX& row) {
    assert(!row.is_empty());
    assert(was_removed(row));
+
+   if (track_row && tracked_row == row) {
+      std::cout << "TRACKING_ROW: " << tracked_row << " is being deleted\n";
+      writeRowLocalToStreamDense(std::cout, tracked_row);
+   }
 
    postsolver->notifyRowModified(row);
 
@@ -2979,7 +2783,7 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
    }
 
    /* Acutally remove the row form the matrix and its transposed. */
-   getSparseGenMatrix(block)->removeRow(row.index());
+   getSparseGenMatrix(block)->clear_row(row.index());
 }
 
 /** Changes the coefficients of a row in the given block to the sparse row coef, idx.
@@ -3287,7 +3091,7 @@ void PresolveData::change_objective_coefficient(const COL_INDEX& col, double cha
       presol_get_column_objective(col) += change_value;
    }
    else {
-      (*objective_vec_chgs)[col.index()] += change_value;
+      presol_get_linkcol_obj_changes(col) += change_value;
       outdated_obj_vector = true;
    }
 }
@@ -3600,16 +3404,16 @@ void PresolveData::extend_q_matrix_by_new_variables(int node, int n_variables) {
    Q_diag.append_empty_diagonal(n_variables);
 
    if (node == -1) {
-      for (int i = 0; i < nChildren; ++i ) {
+      for (int i = 0; i < nChildren; ++i) {
          SparseMatrix& border = getSparseBorderFromStochMat(dynamic_cast<DistributedSymmetricMatrix&>(*presProb->hessian), i);
          border.append_empty_columns(n_variables);
       }
-   } else {
+   }
+   else {
       SparseMatrix& Q_border = getSparseBorderFromStochMat(dynamic_cast<DistributedSymmetricMatrix&>(*presProb->hessian), node);
       Q_border.append_empty_rows(n_variables);
    }
 }
-
 
 void PresolveData::adjust_nonzeros_after_inequalities_to_equalities_transformation(int node, bool linking, const DenseVector<int>& nonzero_pattern_slacks) {
    /* extend the non_zeros vectors and recompute non_zeros in the equality matrix - set inequalities to zero */

@@ -146,9 +146,14 @@ public:
 
    void write_to_streamDense(std::ostream& out) const override;
 
+   /** Deep clone the given problem and return an exact copy of it. */
    std::unique_ptr<Problem> clone_full() const override {
       return clone_full(false);
    }
+
+   /** Deep clone the given problem and return an exact copy of it. For matrices with underlying SparesStorage (the lowest level spares matrix storage
+    * in PIPS), if 'switch_to_dynamic_storage' is set, return a (deep) copy that uses SparseStorageDynamic instead. For dense underlying storages,
+    * `switch_to_dynamic_storage` has no effect. */
    std::unique_ptr<DistributedProblem> clone_full(bool switchToDynamicStorage = false) const;
 
    double evaluate_objective(const Variables& variables) const override;

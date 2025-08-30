@@ -7,7 +7,7 @@
 
 class DistributedTree;
 
-/** 
+/**
  * Class added to supply a more generic constructor for its parent, Residuals.
  * The default constructor of Residuals can not be always used since it assumes that vectors
  * are arrays. For stochastic problems, the vectors are trees of arrays.
@@ -28,6 +28,7 @@ public:
 
    DistributedResiduals(const DistributedResiduals& res) = default;
 
+   /** Deep clone the given residuals and return an exact copy. */
    [[nodiscard]] std::unique_ptr<Residuals> clone_full() const override;
 
    ~DistributedResiduals() override = default;
