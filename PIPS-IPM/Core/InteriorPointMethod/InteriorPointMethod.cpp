@@ -4,6 +4,10 @@
 
 #include <cassert>
 #include <iomanip>
+
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 #include "InteriorPointMethod.hpp"
 #include "PIPSIPMppOptions.h"
 #include "Problem.hpp"

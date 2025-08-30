@@ -5,7 +5,9 @@
  *      Author: Svenja Uslu
  */
 
-//#define PIPS_DEBUG
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 #include "GeometricMeanScaler.h"
 #include "Vector.hpp"
 #include "AbstractMatrix.h"

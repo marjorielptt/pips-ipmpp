@@ -5,6 +5,8 @@
  *      Author: bzfrehfe
  */
 
+ // #define PIPS_DEBUG
+#include "pips_debug_message.h"
 
 #include "MumpsSolverRoot.h"
 #include <stdlib.h>

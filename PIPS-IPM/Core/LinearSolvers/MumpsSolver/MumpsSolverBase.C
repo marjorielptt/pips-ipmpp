@@ -6,6 +6,10 @@
  */
 
 #include <stdlib.h>
+
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 #include "MumpsSolverBase.h"
 #include "../../LinearAlgebra/Dense/DenseVector.hpp"
 #include "../../LinearAlgebra/Sparse/SparseMatrix.h"

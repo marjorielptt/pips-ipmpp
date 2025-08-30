@@ -2,7 +2,9 @@
  * MumpsSolverLeaf.C
  */
 
-//#define PIPS_DEBUG
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 
 #include "MumpsSolverLeaf.h"
 #include <stdlib.h>
@@ -137,5 +139,3 @@ void MumpsSolverLeaf::solve(GeneralMatrix& rhs_f, int startRow, int range, doubl
 
    delete[] ia_sub;
 }
-
-

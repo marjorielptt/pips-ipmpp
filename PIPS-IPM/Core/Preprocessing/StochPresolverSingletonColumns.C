@@ -7,6 +7,7 @@
 
 // TODO : distinguish between fixing and removals when printing the stats
 // #define PIPS_DEBUG
+#include "pips_debug_message.h"
 
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"

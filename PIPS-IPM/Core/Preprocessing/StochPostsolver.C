@@ -4,6 +4,8 @@
  *  Created on: 02.05.2019
  *      Author: Nils-Christian Kempke
  */
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
 
 #include "StochPostsolver.h"
 #include "Vector.hpp"

@@ -1,3 +1,6 @@
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 #include "StochPresolverLinearDependencies.h"
 
 StochPresolverLinearDependencies::StochPresolverLinearDependencies(PresolveData& presolve_data, const DistributedProblem& origProb)
