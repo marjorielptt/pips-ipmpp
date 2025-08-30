@@ -26,6 +26,32 @@ PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
    return status;
 }
 
+/** Mark a row as inactive. It either was used for elimination or became empty during elimination. */
+void StochPresolverLinearDependencies::mark_row_inactive(int irow) {
+   assert(0 <= irow && irow < m_rows);
+   assert(is_row_active[irow]);
+
+   is_row_active[irow] = false;
+   --m_row_remaining;
+}
+
+/** Mark a row as linearly dependent. Also marks the row inactive. Row became empty during elimination. */
+void StochPresolverLinearDependencies::mark_row_lindep(int irow) {
+   assert(0 <= irow && irow < m_rows);
+   assert(!is_row_lindep[irow]);
+
+   is_row_lindep[irow] = true;
+}
+
+/** Mark a column as inactive. It either was used for elimination or became empty during elimination. */
+void StochPresolverLinearDependencies::mark_col_inactive(int jcol) {
+   assert(0 <= jcol && jcol < n_cols);
+   assert(is_col_active[jcol]);
+
+   is_col_active[jcol] = false;
+   --n_col_remaining;
+}
+
 /** Run presolver for node, find linear dependent rows in the B_i block, and eliminate these. The Gaussian elimination is run in two steps, first,
  * we run a sparse version, then, once the remaining submatrix has become sufficiently dense, we switch to a dense Gauss elimination. The density
  * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
@@ -39,8 +65,11 @@ int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bo
    BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
    const auto& bi_mat = *presolve_data.getSparseGenMatrix(bi_block);
 
+   /* No need to run if the bi_mat does not contain any non-zeros. */
    if (bi_mat.isEmpty())
       return n_rows_removed;
+
+   PIPSdebugMessage("Running linear dependencies check for node %d", node);
 
    /* Prefer shorter rows for pivoting. We bias the Markovitz criterion with the full row length. */
    BLOCK_INDEX ai_block(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
@@ -69,85 +98,103 @@ int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bo
 
 /** Coming from the sparse elimination, setup the dense data structures. Copy the active SparseStorageDynamic matrices over to DenseStorage. */
 void StochPresolverLinearDependencies::init_dense_from_sparse() {
+
+#ifndef NDEBUG
+   /* All empty rows and columns should have been marked inactive. */
+   for (int irow = 0; irow < elimination_matrix->n_rows(); ++irow) {
+      if (elimination_matrix->get_nnz(irow) == 0)
+         assert(!is_row_active[irow]);
+   }
+
+   for (int jcol = 0; jcol < elimination_matrix_transposed->n_rows(); ++jcol) {
+      if (elimination_matrix_transposed->get_nnz(jcol) == 0)
+         assert(!is_col_active[jcol]);
+   }
+#endif
+
    PIPSdebugMessage("Switching to dense gaussian elimination; %ld nnz left (%d x %d)", (int64_t)n_col_remaining * m_row_remaining, n_col_remaining,
          m_row_remaining);
-
-   /* Find rows that we already detected as linearly dependent. Those will not be copied. */
-   for (int irow = 0; irow < elimination_matrix->n_rows(); ++irow) {
-      if (is_row_eliminated[irow])
-         continue;
-
-      if (elimination_matrix->get_nnz(irow) == 0) {
-         is_row_eliminated[irow] = true;
-      }
-   }
 
    /* We have n_col_remaining + m_rows many columns in the elimination matrix. */
    elimination_matrix_dense = std::make_unique<DenseStorage>(m_row_remaining, n_col_remaining);
    linear_combination_matrix_dense = std::make_unique<DenseStorage>(m_row_remaining, m_rows);
 
    map_col_from_dense.resize(n_cols);
+   map_col_to_dense.resize(n_cols);
    map_row_from_dense.resize(m_rows);
    map_row_to_dense.resize(m_rows);
+
    dense_row_permutation.resize(m_rows);
 
-   std::fill(map_row_to_dense.begin(), map_row_to_dense.end(), -1);
+   /* Setup the column mappings. */
+   int col_pos = 0;
+   for (int jcol = 0; jcol < n_cols; ++jcol) {
+
+      /* Skip eliminated columns. */
+      if (!is_col_active[jcol]) {
+         map_col_from_dense[jcol] = -1;
+         map_col_to_dense[jcol] = -1;
+         continue;
+      }
+      map_col_to_dense[jcol] = col_pos;
+
+      map_col_from_dense[col_pos] = jcol;
+      ++col_pos;
+   }
+   assert(n_col_remaining == col_pos);
 
    /* Copy the entries from the sparse storage dynamic to the dense storage. The dense storage is compressed, so remember the mapping sparse->dense
     * for rows and columns. We iterate the sparse matrix and skip eliminated columns. */
-   int row_pos = 0;
+   int irow_dense = 0;
    for (int irow = 0; irow < elimination_matrix->n_rows(); ++irow) {
 
-      if (is_row_eliminated[irow])
+      /* Don't copy rows that have been used for pivoting or that have been already proven to be linearly dependent. */
+      if (!is_row_active[irow]) {
+         assert(elimination_matrix->get_nnz(irow) == 0);
+         map_row_from_dense[irow] = -1;
+         map_row_to_dense[irow] = -1;
          continue;
+      }
 
       const auto row_ptr = elimination_matrix->getRowPtr(irow);
 
       for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
          const int jcol = elimination_matrix->get_idx(inz);
          assert(0 <= jcol && jcol < n_cols);
+         assert(is_col_active[jcol]);
 
-         /* Skip eliminated columns. */
-         if (is_col_eliminated[jcol])
-            continue;
+         const int jcol_dense = map_col_to_dense[jcol];
+         assert(0 <= jcol_dense && jcol_dense < n_col_remaining);
 
-         elimination_matrix_dense->M[irow][jcol] = elimination_matrix->get_coef(inz);
+         elimination_matrix_dense->M[irow_dense][jcol_dense] = elimination_matrix->get_coef(inz);
       }
 
-      dense_row_permutation[row_pos] = row_pos;
-      map_row_from_dense[row_pos] = irow;
-      map_row_to_dense[irow] = row_pos;
-      ++row_pos;
+      dense_row_permutation[irow_dense] = irow_dense;
+      map_row_from_dense[irow_dense] = irow;
+      map_row_to_dense[irow] = irow_dense;
+      ++irow_dense;
    }
-   assert(m_row_remaining == row_pos);
+   assert(m_row_remaining == irow_dense);
 
    /* Now, copy the linear combination matrix. */
    for (int irow = 0; irow < linear_combination_matrix->n_rows(); ++irow) {
 
-      if (is_row_eliminated[irow])
+      /* Don't copy rows that have been used for pivoting or that have been already proven to be linearly dependent. */
+      if (!is_row_active[irow])
          continue;
+
+      const int irow_dense = map_row_to_dense[irow];
+      assert(0 <= irow_dense && irow_dense < m_row_remaining);
 
       const auto row_ptr = linear_combination_matrix->getRowPtr(irow);
 
       for (int inz = row_ptr.start; inz < row_ptr.end; ++inz) {
          const int jcol = linear_combination_matrix->get_idx(inz);
+         assert(0 <= jcol && jcol < m_rows);
 
-         linear_combination_matrix_dense->M[irow][jcol] = linear_combination_matrix->get_coef(inz);
+         linear_combination_matrix_dense->M[irow_dense][jcol] = linear_combination_matrix->get_coef(inz);
       }
    }
-
-   /* Setup the column mapping. */
-   int col_pos = 0;
-   for (int jcol = 0; jcol < n_cols; ++jcol) {
-
-      /* Skip eliminated columns. */
-      if (is_col_eliminated[jcol])
-         continue;
-
-      map_col_from_dense[col_pos] = jcol;
-      ++col_pos;
-   }
-   assert(n_col_remaining == col_pos);
 }
 
 /** Search for the next pivot of the gaussian elimination. Returns {irow_pivot, jcol_pivot}. In contrast to find_pivot_sparse, we only check the
@@ -158,19 +205,20 @@ std::pair<int, int> StochPresolverLinearDependencies::find_pivot_dense() {
       return {-1, -1};
 
    for (int irow_remaining = 0; irow_remaining < m_row_remaining; ++irow_remaining) {
-      const int irow = dense_row_permutation[irow_remaining];
+      const int irow_dense = dense_row_permutation[irow_remaining];
+      const int irow_sparse = map_row_from_dense[irow_dense];
+      assert(is_row_active[irow_sparse]);
 
-      assert(!is_row_eliminated[irow]);
+      const auto [absmax_row_val, absmax_row_col] = elimination_matrix_dense->absmax_row(irow_dense);
 
-      const auto [absmax_row_val, absmax_row_col] = elimination_matrix_dense->absmax_row(irow);
+      /* If the row is empty, move it to the back and mark it linearly dependent. We do not continue here but also check the associated column to
+       * potentially remove it. */
+      if (absmax_row_val <= zero_tol) {
+         mark_row_lindep(irow_sparse);
 
-      /* If the row is empty, move it to the back and remove it from the active rows. It is linearly dependent. */
-      if (absmax_row_val < zero_tol) {
-         const auto other = dense_row_permutation[m_row_remaining - 1];
-         dense_row_permutation[m_row_remaining - 1] = irow;
+         const auto other = dense_row_permutation[m_row_remaining];
+         dense_row_permutation[m_row_remaining] = irow_dense;
          dense_row_permutation[irow_remaining] = other;
-
-         is_row_eliminated[map_row_from_dense[irow]] = true;
 
          /* Move irow_remaining back as we need to check 'other' in the next iteration. */
          --irow_remaining;
@@ -178,8 +226,22 @@ std::pair<int, int> StochPresolverLinearDependencies::find_pivot_dense() {
 
       const auto [absmax_col_val, _] = elimination_matrix_dense->absmax_col(absmax_row_col);
 
+      /* The column is empty, move it to the back and remove it from the active columns. */
+      if (absmax_col_val <= zero_tol) {
+         /* This can only happen if the row has already been marked as linearly dependent in the check before. */
+         assert(!is_row_active[irow_sparse]);
+
+         mark_col_inactive(map_col_from_dense[absmax_row_col]);
+         elimination_matrix_dense->swap_columns(absmax_row_col, n_col_remaining);
+         const auto tmp = map_col_from_dense[absmax_row_col];
+         map_col_from_dense[absmax_row_col] = map_col_from_dense[n_col_remaining];
+         map_col_from_dense[n_col_remaining] = tmp;
+
+         continue;
+      }
+
       if (absmax_row_val > minimum_pivot && absmax_row_val >= markovitz_tol * absmax_col_val) {
-         return {irow, absmax_row_col};
+         return {irow_remaining, absmax_row_col};
       }
    }
 
@@ -191,29 +253,46 @@ void StochPresolverLinearDependencies::eliminate_pivot_dense(int irow_pivot, int
    assert(0 <= irow_pivot && irow_pivot < m_row_remaining);
    assert(0 <= jcol_pivot && jcol_pivot < n_col_remaining);
 
-   const double pivot_elem = elimination_matrix_dense->M[irow_pivot][jcol_pivot];
+   const int irow_dense = dense_row_permutation[irow_pivot];
+   const double pivot_elem = elimination_matrix_dense->M[irow_dense][jcol_pivot];
+
+   /* Mark the pivot row and column as inactive. */
+   mark_row_inactive(map_row_from_dense[irow_dense]);
+   mark_col_inactive(map_col_from_dense[jcol_pivot]);
 
    /* First, swap pivot row and pivot column to the back of the active sub matrix. */
-   const auto other = dense_row_permutation[m_row_remaining - 1];
-   dense_row_permutation[m_row_remaining - 1] = irow_pivot;
-   dense_row_permutation[irow_pivot] = other;
+   dense_row_permutation[irow_pivot] = dense_row_permutation[m_row_remaining];
+   dense_row_permutation[m_row_remaining] = irow_dense;
 
-   /* Update irow_pivot to its new position at the back of the matrix. */
-   irow_pivot = m_row_remaining - 1;
+   elimination_matrix_dense->swap_columns(jcol_pivot, n_col_remaining);
+   const auto tmp = map_col_from_dense[jcol_pivot];
+   map_col_from_dense[jcol_pivot] = map_col_from_dense[n_col_remaining];
+   map_col_from_dense[n_col_remaining] = tmp;
 
-   elimination_matrix_dense->swap_columns(jcol_pivot, n_col_remaining - 1);
+   /* Update jcol_pivot to its new position at the back of the matrix. */
+   jcol_pivot = n_col_remaining;
 
-   /* Eliminate jcol_pivot with irow_pivot in the remaining active rows. */
-   for (int irow_remaining = 0; irow_remaining < m_row_remaining - 1; ++irow_remaining) {
+   /* Eliminate jcol_pivot with irow_dense in the remaining active rows. */
+   for (int irow_remaining = 0; irow_remaining < m_row_remaining; ++irow_remaining) {
       const int irow = dense_row_permutation[irow_remaining];
 
       const double target_jcol_pivot = elimination_matrix_dense->M[irow][jcol_pivot];
 
       if (!PIPSisZero(target_jcol_pivot, zero_tol)) {
-         const double factor = target_jcol_pivot / pivot_elem;
+         const double factor = -target_jcol_pivot / pivot_elem;
 
-         elimination_matrix_dense->add_row_mult(irow_pivot, irow, factor, zero_tol);
-         linear_combination_matrix_dense->add_row_mult(irow_pivot, irow, factor, zero_tol);
+         bool is_empty = elimination_matrix_dense->add_row_mult(irow_dense, irow, factor, zero_tol);
+         linear_combination_matrix_dense->add_row_mult(irow_dense, irow, factor, zero_tol);
+
+         /* The row became empty during elimination. It is linearly dependent. Move it to the back and mark it linearly dependent. */
+         if (is_empty) {
+            const auto other = dense_row_permutation[m_row_remaining - 1];
+            dense_row_permutation[m_row_remaining - 1] = irow;
+            dense_row_permutation[irow_remaining] = other;
+
+            mark_row_lindep(map_row_from_dense[irow]);
+            --irow_remaining;
+         }
       }
    }
 }
@@ -230,9 +309,9 @@ void StochPresolverLinearDependencies::run_dense_elimination() {
       if (jcol_pivot == -1)
          break;
 
-      assert(0 <= jcol_pivot && jcol_pivot < n_cols);
-      assert(!is_row_eliminated[irow_pivot]);
-      assert(!is_col_eliminated[jcol_pivot]);
+      assert(0 <= jcol_pivot && jcol_pivot < n_col_remaining);
+      assert(is_row_active[map_row_from_dense[dense_row_permutation[irow_pivot]]]);
+      assert(is_col_active[map_col_from_dense[jcol_pivot]]);
 
       eliminate_pivot_dense(irow_pivot, jcol_pivot);
    }
@@ -262,7 +341,12 @@ void StochPresolverLinearDependencies::run_sparse_elimination(const SparseMatrix
 
    for (int i_pivot = 0; i_pivot < n_pivot; ++i_pivot) {
       /* Check density criterion. */
+
       // TODO use the one from MA48
+      if (true) {
+         switch_to_dense = true;
+         break;
+      }
 
       const auto [irow_pivot, jcol_pivot, irow_col_pos] = find_pivot_sparse(nnz_row_amat);
 
@@ -271,8 +355,8 @@ void StochPresolverLinearDependencies::run_sparse_elimination(const SparseMatrix
          break;
 
       assert(0 <= jcol_pivot && jcol_pivot < n_cols);
-      assert(!is_row_eliminated[irow_pivot]);
-      assert(!is_col_eliminated[jcol_pivot]);
+      assert(is_row_active[irow_pivot]);
+      assert(is_col_active[jcol_pivot]);
 
       eliminate_pivot_sparse(irow_pivot, jcol_pivot, irow_col_pos);
    }
@@ -289,16 +373,17 @@ void StochPresolverLinearDependencies::init_sparse(const SparseMatrix& mat) {
    elimination_matrix.reset(elimination_matrix_copy.release());
    elimination_matrix_transposed.reset(elimination_matrix_transposed_copy.release());
 
-   is_row_eliminated.resize(m_rows);
-   is_col_eliminated.resize(n_cols);
+   is_row_active.resize(m_rows);
+   is_row_lindep.resize(m_rows);
+   is_col_active.resize(n_cols);
 
-   std::fill(is_row_eliminated.begin(), is_row_eliminated.end(), false);
-   std::fill(is_col_eliminated.begin(), is_col_eliminated.end(), false);
+   std::fill(is_row_active.begin(), is_row_active.end(), true);
+   std::fill(is_row_lindep.begin(), is_row_lindep.end(), false);
+   std::fill(is_col_active.begin(), is_col_active.end(), true);
 
    /* Setup the linear combination matrices, forming [B_i I]. */
-   linear_combination_matrix = std::make_unique<SparseStorageDynamic>(m_rows, m_rows, (int64_t)m_rows * 5, 4);
-
    std::vector<double> ones(m_rows, 1.0);
+   linear_combination_matrix = std::make_unique<SparseStorageDynamic>(m_rows, 0, (int64_t)m_rows * 5, 4);
    linear_combination_matrix->append_diagonal_matrix_columns(ones);
 
    /* Initialize the elimination buffers. */
@@ -311,17 +396,21 @@ void StochPresolverLinearDependencies::init_sparse(const SparseMatrix& mat) {
    std::fill(lookup_lincomb.begin(), lookup_lincomb.end(), -1);
 
    /* Iterate all pivot columns and setup the doubly linked column length lists. */
-   list_n_elem_head.resize(n_cols);
+   list_n_elem_head.resize(m_rows + 1);
+   prev.resize(n_cols);
+   next.resize(n_cols);
+
    std::fill(list_n_elem_head.begin(), list_n_elem_head.end(), -1);
+   std::fill(prev.begin(), prev.end(), -1);
+   std::fill(next.begin(), next.end(), -1);
 
    for (int jcol = 0; jcol < n_cols; ++jcol) {
       const int nnz = elimination_matrix_transposed->get_nnz(jcol);
-      assert(0 <= nnz && nnz < m_rows);
+      assert(0 <= nnz && nnz <= m_rows);
 
       /* Push jcol to the front if its length list. Eliminate empty columns right away. */
       if (nnz == 0) {
-         is_col_eliminated[jcol] = true;
-         --n_col_remaining;
+         mark_col_inactive(jcol);
       }
       else {
          const int head = list_n_elem_head[nnz];
@@ -336,10 +425,8 @@ void StochPresolverLinearDependencies::init_sparse(const SparseMatrix& mat) {
 
    /* Count empty rows and eliminate those, too. */
    for (int irow = 0; irow < m_rows; ++irow) {
-      if (elimination_matrix->get_nnz(irow) == 0) {
-         is_row_eliminated[irow] = true;
-         --m_row_remaining;
-      }
+      if (elimination_matrix->get_nnz(irow) == 0)
+         mark_row_inactive(irow);
    }
 }
 
@@ -367,8 +454,8 @@ std::tuple<int, int, int> StochPresolverLinearDependencies::find_pivot_sparse(co
    for (int col_len = 1; col_len <= m_rows; ++col_len) {
 
       /* Check all columns with length col_len. */
-      for (int jcol = list_n_elem_head[col_len]; jcol >= -1; jcol = next[jcol]) {
-         assert(!is_col_eliminated[jcol]);
+      for (int jcol = list_n_elem_head[col_len]; jcol >= 0; jcol = next[jcol]) {
+         assert(is_col_active[jcol]);
 
          const double absmax_col_elem = elimination_matrix_transposed->get_abs_max(jcol);
 
@@ -389,7 +476,7 @@ std::tuple<int, int, int> StochPresolverLinearDependencies::find_pivot_sparse(co
             const int irow = row_idx[inz];
             const double abs_pivot = std::fabs(val[inz]);
 
-            assert(!is_row_eliminated[irow]);
+            assert(is_row_active[irow]);
 
             /* Require |a_ij| > markovitz_tol * max_k |a_kj|. */
             if (abs_pivot < markovitz_criterion)
@@ -432,8 +519,8 @@ std::tuple<int, int, int> StochPresolverLinearDependencies::find_pivot_sparse(co
 /** Eliminate all other jcol entries using irow as pivot row. Updates the linear combinations matrix. */
 void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, int jcol_pivot, int irow_col_pos) {
    assert(0 <= jcol_pivot && jcol_pivot < n_cols);
-   assert(!is_col_eliminated[jcol_pivot]);
-   assert(!is_row_eliminated[irow_pivot]);
+   assert(is_col_active[jcol_pivot]);
+   assert(is_row_active[irow_pivot]);
 
    /* Eliminate the pivot and update the column length lists. First, pop all columns from the length lists that appear in the pivot row. We iterate
     * the pivot column and eliminate jcol in every row (except irow_pivot). Afterwards, get the new columns counts and push the columns of irow_pivot
@@ -476,27 +563,25 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
 
    /* Copy the pivot column into our buffers as we are going to modify the matrix. */
    const auto col_ptr = elimination_matrix_transposed->getRowPtr(jcol_pivot);
-   const int* col_idx = elimination_matrix_transposed->get_idx() + col_ptr.start;
-   const double* col_val = elimination_matrix_transposed->get_coef() + col_ptr.start;
+   const int* col_idx = elimination_matrix_transposed->get_idx();
+   const double* col_val = elimination_matrix_transposed->get_coef();
 
-   std::copy(col_idx, col_idx + col_ptr.end, idx_buffer_elim.begin());
-   std::copy(col_val, col_val + col_ptr.end, val_buffer_elim.begin());
+   std::copy(col_idx + col_ptr.start, col_idx + col_ptr.end, idx_buffer_elim.begin());
+   std::copy(col_val + col_ptr.start, col_val + col_ptr.end, val_buffer_elim.begin());
 
-   assert(col_idx[irow_col_pos] == irow_pivot);
-   const double pivot_elem = col_val[irow_col_pos];
+   assert(col_idx[col_ptr.start + irow_col_pos] == irow_pivot);
+   const double pivot_elem = col_val[col_ptr.start + irow_col_pos];
 
    /* Iterate the column and eliminate. */
    for (int inz = 0; inz < col_ptr.end - col_ptr.start; ++inz) {
 
-      /* Skip the pivot row. */
+      /* Skip the pivot row for now, we eliminated it after this loop. */
       if (inz == irow_col_pos)
          continue;
 
       const int irow_other = idx_buffer_elim[inz];
-
-      /* Skip rows that are already eliminated. */
-      if (is_row_eliminated[irow_other])
-         continue;
+      /* Inactive rows should have been eliminated from the matrix. */
+      assert(is_row_active[irow_other]);
 
       const int irow_other_pivot_col_coef = val_buffer_elim[inz];
       assert(irow_other != irow_pivot);
@@ -506,13 +591,14 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
 
       elimination_matrix->add_row_mult(irow_pivot, irow_other, factor, lookup_elim, zero_tol);
       linear_combination_matrix->add_row_mult(irow_pivot, irow_other, factor, lookup_lincomb, zero_tol);
+
+      /* If the other row became empty, it was linearly dependent. Mark it as such (also marks is inactive). */
+      if (elimination_matrix->get_nnz(irow_other) == 0) {
+         mark_row_lindep(irow_other);
+      }
    }
 
-   is_col_eliminated[jcol_pivot] = true;
-   is_row_eliminated[jcol_pivot] = true;
-   --n_col_remaining;
-   --m_row_remaining;
-
+   /* These might have changed during elimination (e.g., if the matrix got re-allocated). */
    const auto row_ptr_after = elimination_matrix->getRowPtr(irow_pivot);
    const int* row_idx_after = elimination_matrix->get_idx() + row_ptr_after.start;
 
@@ -523,15 +609,24 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
 
       lookup_elim[jcol] = -1;
 
-      /* Skip the pivot column. */
-      if (jcol == jcol_pivot)
+      /* Skip the pivot column. It will be removed completely. */
+      if (jcol == jcol_pivot) {
+         assert(elimination_matrix_transposed->get_nnz(jcol) == 1);
          continue;
+      }
 
-      assert(!is_col_eliminated[jcol]);
-      const int col_len = elimination_matrix_transposed->get_nnz(jcol);
+      assert(is_col_active[jcol]);
+      /* The pivot row has not been touched, so the column length must be >= 1. */
+      assert(elimination_matrix_transposed->get_nnz(jcol) >= 1);
+      const int col_len_new = elimination_matrix_transposed->get_nnz(jcol) - 1;
 
-      const int head = list_n_elem_head[col_len];
-      list_n_elem_head[col_len] = jcol;
+      /* If the column became empty during the last elimination round, mark it inactive. */
+      if (col_len_new == 0) {
+         mark_col_inactive(jcol);
+      }
+
+      const int head = list_n_elem_head[col_len_new];
+      list_n_elem_head[col_len_new] = jcol;
       next[jcol] = head;
       prev[jcol] = -1;
       if (head != -1)
@@ -545,6 +640,12 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
 
       lookup_lincomb[irow] = -1;
    }
+
+   /* Finally, mark pivot row and column inactive and remove the pivot row from the elimination matrix. */
+   elimination_matrix->clear_row(irow_pivot);
+
+   mark_row_inactive(irow_pivot);
+   mark_col_inactive(jcol_pivot);
 }
 
 /** Help function for debug mode. Assert that the computed linear combination {coef, idx}_{i=1..nnz} actually removes a given row. */
@@ -594,7 +695,11 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
    /* Iterate all rows once. Each row's final version either lies in the sparse matrix, or in the dense one matrix. If the final version of a row is
     * empty, it is linearly dependent. We use its linear combination to eliminate it from B_mat and notify the poststack. */
    for (int irow_sparse = 0; irow_sparse < m_rows; ++irow_sparse) {
-      const int irow_dense = map_row_to_dense[irow_sparse];
+
+      if (!is_row_lindep[irow_sparse])
+         continue;
+
+      const int irow_dense = switch_to_dense ? map_row_to_dense[irow_sparse] : -1;
       int n_lincomb = 0;
 
       if (irow_dense != -1) {
@@ -635,7 +740,7 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
          /* Iterate the sparse linear combination and compute the final dense row. */
          for (int inz_comb = row_ptr_comb.start; inz_comb < row_ptr_comb.end; ++inz_comb) {
             const double irow = linear_combination_matrix->get_idx(inz_comb);
-            const double coef = linear_combination_matrix->get_idx(inz_comb);
+            const double coef = linear_combination_matrix->get_coef(inz_comb);
             assert_if_then(irow == irow_sparse, coef == 1.0);
 
             if (PIPSisZero(coef, zero_tol))
@@ -656,14 +761,13 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
 
       /* Clear the row from the B_i mat. */
       if (node != -1) {
-         /* Clear the row from B_i mat and adjust A_i from the sparse linear combination. */
-         BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+         /* Compute the new coefficients of A_i from the sparse linear combination. */
          BLOCK_INDEX ai_block(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
 
          const SparseStorageDynamic& ai_mat = presolve_data.getSparseGenMatrix(ai_block)->getStorageDynamic();
-         presolve_data.remove_row_from_block(row, bi_block);
 
-         /* Compute the linearly combined row. If it is empty, remove the whole row as redundant, else, adjust A_i and rhs. */
+         /* Compute the linearly combined row. If it is empty, remove the whole row as redundant, else, adjust A_i and rhs. We accumulate the full row
+          * in dense_row_buffer. */
          std::fill(dense_row_buffer.begin(), dense_row_buffer.end(), 0.0);
 
          for (int irow_comb = 0; irow_comb < n_lincomb; ++irow_comb) {
@@ -683,6 +787,10 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
          }
 
          if (n_nonzero > 0) {
+            /* Clear the B_i part. */
+            BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
+            presolve_data.remove_row_from_block(row, bi_block);
+
             /* Change the row coefficients in A_i and adjust the right hand side. */
             presolve_data.change_coefs_row_block(irow_sparse, ai_block, new_row_coef, new_row_idx, n_nonzero);
             presolve_data.change_row_rhs(row, rhs_new, rhs_new);

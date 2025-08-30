@@ -42,6 +42,15 @@ public:
    PresolveStatus applyPresolving() override;
 
 private:
+   /** Mark a row as inactive. It either was used for elimination or became empty during elimination. */
+   void mark_row_inactive(int irow);
+
+   /** Mark a row as linearly dependent. Also marks the row inactive. Row became empty during elimination. */
+   void mark_row_lindep(int irow);
+
+   /** Mark a column as inactive. It either was used for elimination or became empty during elimination. */
+   void mark_col_inactive(int jcol);
+
    /** Run presolver for node, find linear dependent rows in the B_i block, and eliminate these. The Gaussian elimination is run in two steps, first,
     * we run a sparse version, then, once the remaining submatrix has become sufficiently dense, we switch to a dense Gauss elimination. The density
     * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
@@ -150,12 +159,14 @@ private:
    /** The dense storage might be compressed, so we remember a mapping dense columns/rows -> sparse columns/rows. Additionally, we remember a mapping
     * sparse->dense for rows. */
    std::vector<int> map_col_from_dense;
+   std::vector<int> map_col_to_dense;
    std::vector<int> map_row_from_dense;
    std::vector<int> map_row_to_dense;
 
-   /** Common data. */
-   std::vector<bool> is_row_eliminated;
-   std::vector<bool> is_col_eliminated;
+   /** Common data. Inactive rows are rows that either have been used for pivoting or rows that became empty during elimination. Same for columns. */
+   std::vector<bool> is_row_active;
+   std::vector<bool> is_row_lindep;
+   std::vector<bool> is_col_active;
 
    /** Initial problem size. */
    int m_rows;
