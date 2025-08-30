@@ -873,16 +873,16 @@ void SparseStorageDynamic::append_dense_column(const double* val) {
 void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<double>& diagonal) {
    assert(diagonal.size() == static_cast<size_t>(m_rows));
 
-   int n_cols_new = static_cast<int>(diagonal.size());
+   const int n_cols_old = n_cols;
 
    /** Add rows to the transposed matrix, this also updates this->n_cols. */
    if (linked_transposed != nullptr)
-      linked_transposed->extend_rows(n_cols_new);
+      linked_transposed->extend_rows(m_rows);
    else
-      this->n_cols += n_cols_new;
+      this->n_cols += m_rows;
 
    for (int irow = 0; irow < m_rows; ++irow) {
-      int jcol_new = irow + m_rows;
+      int jcol_new = irow + n_cols_old;
       add_coef(diagonal[irow], irow, jcol_new);
    }
 
@@ -936,7 +936,7 @@ double SparseStorageDynamic::get_abs_max(int irow) {
    if (ptr.start == ptr.end)
       return 0.0;
 
-   return *std::max_element(val.begin() + ptr.start, val.end() + ptr.end, [](const double& a, const double& b) { return abs(a) < abs(b); });
+   return *std::max_element(val.begin() + ptr.start, val.begin() + ptr.end, [](const double& a, const double& b) { return abs(a) < abs(b); });
 }
 
 /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
