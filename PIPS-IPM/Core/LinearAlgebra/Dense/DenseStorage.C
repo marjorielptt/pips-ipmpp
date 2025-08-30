@@ -3,6 +3,7 @@
  * (C) 2001 University of Chicago. See Copyright Notification in OOQP */
 
 #include <cassert>
+#include <cmath>
 #include <numeric>
 
 #include "OoqpBlas.h"
@@ -390,7 +391,7 @@ std::pair<double, int> DenseStorage::absmax_row(int irow) const {
 
    const auto iter = std::max_element(M[irow], M[irow] + n, [](const double& a, const double& b) { return std::abs(a) < std::abs(b); });
 
-   return {std::abs(*iter), std::distance(M[irow], iter)};
+   return {std::abs(*iter), static_cast<int>(std::distance(M[irow], iter))};
 }
 
 /** Find the absmax entry in the given column. Returns {val, irow} of the entry. */

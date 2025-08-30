@@ -724,6 +724,12 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
             lin_comb_coef[n_lincomb] = coef;
             lin_comb_idx[n_lincomb] = irow;
             ++n_lincomb;
+
+#if 1
+            const ROW_INDEX row_local(SystemType::EQUALITY_SYSTEM, node, irow, false);
+            printf("Factor %g\n", coef);
+            presolve_data.writeRowLocalToStreamDense(std::cout, row_local);
+#endif
          }
       }
       else {

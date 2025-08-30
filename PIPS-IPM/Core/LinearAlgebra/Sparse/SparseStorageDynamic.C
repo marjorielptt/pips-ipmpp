@@ -77,8 +77,9 @@
 #include "pipsdef.h"
 
 #include <algorithm>
-#include <cstring>
 #include <cassert>
+#include <cstring>
+#include <cmath>
 #include <iomanip>
 #include <limits>
 #include <numeric>
