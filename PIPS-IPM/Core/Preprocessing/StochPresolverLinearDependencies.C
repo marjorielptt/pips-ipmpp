@@ -40,6 +40,7 @@ void StochPresolverLinearDependencies::mark_row_lindep(int irow) {
    assert(0 <= irow && irow < m_rows);
    assert(!is_row_lindep[irow]);
 
+   mark_row_inactive(irow);
    is_row_lindep[irow] = true;
 }
 
@@ -286,11 +287,11 @@ void StochPresolverLinearDependencies::eliminate_pivot_dense(int irow_pivot, int
 
          /* The row became empty during elimination. It is linearly dependent. Move it to the back and mark it linearly dependent. */
          if (is_empty) {
-            const auto other = dense_row_permutation[m_row_remaining - 1];
-            dense_row_permutation[m_row_remaining - 1] = irow;
-            dense_row_permutation[irow_remaining] = other;
-
             mark_row_lindep(map_row_from_dense[irow]);
+
+            const auto other = dense_row_permutation[m_row_remaining];
+            dense_row_permutation[m_row_remaining] = irow;
+            dense_row_permutation[irow_remaining] = other;
             --irow_remaining;
          }
       }

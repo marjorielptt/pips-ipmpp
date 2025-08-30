@@ -1257,10 +1257,10 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
    assert_correct();
 }
 
-/** Add alpha * source_row to the dense target_row. */
+/** Add alpha * source_row to the dense target_row. target_row may be longer than this->n_cols. */
 void SparseStorageDynamic::add_row_mult_to_dense(int source_row, double alpha, std::vector<double>& target_row) const {
    assert(0 <= source_row && source_row < m_rows);
-   assert(m_rows == static_cast<int>(target_row.size()));
+   assert(n_cols <= static_cast<int>(target_row.size()));
    assert(alpha != 0.0);
 
    for (int64_t inz = row_ptr[source_row].start; inz < row_ptr[source_row].end; ++inz) {

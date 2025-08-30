@@ -208,7 +208,7 @@ public:
     */
    void add_row_mult(int source_row, int target_row, double alpha, std::vector<int>& lookup, double elimination_tolerance = pips_eps);
 
-   /** Add alpha * source_row to the dense target_row. */
+   /** Add alpha * source_row to the dense target_row. target_row may be longer than this->n_cols. */
    void add_row_mult_to_dense(int source_row, double alpha, std::vector<double>& target_row) const;
 
    /** PIPS methods not used in presolve/postsolve. */
