@@ -1713,6 +1713,7 @@ void StochPostsolver::deleteRow(DistributedVariables& vars, const ROW_INDEX& row
       getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row.node(), false).remove_from_back(1);
    }
 
+   /* Decrease the column length of the node by one. */
    col_storage.append_empty_rows(row.system_type(), row.node(), -1);
 }
 

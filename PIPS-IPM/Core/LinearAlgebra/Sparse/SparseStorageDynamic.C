@@ -153,17 +153,30 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
 
 /** Copy initialized a sparse storage. Does not copy the map! */
 SparseStorageDynamic::SparseStorageDynamic(const SparseStorageDynamic& other)
-    : m_rows(other.m_rows), m_rows_max(m_rows), n_cols(other.n_cols), len_max(other.len_max), len_used(other.len_used),
+    : m_rows(other.m_rows), m_rows_max(other.m_rows_max), n_cols(other.n_cols), len_max(other.len_max), len_used(other.len_used),
       first_free_nz(other.first_free_nz), n_spare(other.n_spare), n_realloc(0), n_rebuild(0), row_ptr(other.row_ptr), idx(other.idx), val(other.val),
       sorted(other.sorted), linked_transposed{nullptr} {
 }
 
 /** Copy the given sparse storage dynamic and its transposed. */
 std::pair<std::unique_ptr<SparseStorageDynamic>, std::unique_ptr<SparseStorageDynamic>> SparseStorageDynamic::copy_initialize_transposed() const {
-   // TODO!
-   assert(false);
 
-   return {nullptr, nullptr};
+   std::unique_ptr<SparseStorageDynamic> storage_copy = std::make_unique<SparseStorageDynamic>(*this);
+   std::unique_ptr<SparseStorageDynamic> storage_transposed_copy = nullptr;
+
+   if (this->linked_transposed != nullptr) {
+      /* Copy the transposed storage and both maps. */
+      storage_transposed_copy = std::make_unique<SparseStorageDynamic>(*this->linked_transposed);
+
+      storage_copy->map = this->map;
+      storage_transposed_copy->map = this->linked_transposed->map;
+
+      /* Link the two storages. */
+      storage_copy->linked_transposed = storage_transposed_copy.get();
+      storage_transposed_copy->linked_transposed = storage_copy.get();
+   }
+
+   return {std::move(storage_copy), std::move(storage_transposed_copy)};
 }
 
 /** Return the transposed storage dynamic of the current matrix. If link_transposed == true, the internal mappings 'map' will be initialized for
@@ -585,19 +598,20 @@ void SparseStorageDynamic::add_coef(double coef, int irow, int jcol) {
    assert(0 <= irow && irow < m_rows);
    assert(0 <= jcol && jcol < n_cols);
 
-   const int64_t start = row_ptr[irow].start;
-   const int64_t end = row_ptr[irow].end;
-
    /* Col is not already part of row! */
-   assert(std::find(idx.begin() + start, idx.begin() + end, jcol) == idx.begin() + end);
+   assert(std::find(idx.begin() + row_ptr[irow].start, idx.begin() + row_ptr[irow].end, jcol) == idx.begin() + row_ptr[irow].end);
 
    ensure_space(irow, 1);
    if (linked_transposed != nullptr)
       linked_transposed->ensure_space(jcol, 1);
 
+   /* Get start and end after ensuring space! */
+   const int64_t start = row_ptr[irow].start;
+   const int64_t end = row_ptr[irow].end;
+
    int64_t idx_insert;
 
-   /* Add element either to the back or the front. */
+   /* Add element either to the back or the front. We ensured space, so the free element should exist. */
    if (end < len_max && idx[end] == -1) {
       assert(val[end] == 0.0);
       assert_if_then(!map.empty(), map[end] == -1);

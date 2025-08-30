@@ -36,6 +36,9 @@ int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bo
    BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
    const auto& bi_mat = *presolve_data.getSparseGenMatrix(bi_block);
 
+   if (bi_mat.isEmpty())
+      return n_rows_removed;
+
    /* Prefer shorter rows for pivoting. We bias the Markovitz criterion with the full row length. */
    BLOCK_INDEX ai_block(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
    const auto& ai_mat = presolve_data.getSparseGenMatrix(bi_block)->getStorageDynamic();
