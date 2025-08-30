@@ -388,7 +388,7 @@ void DenseStorage::symmetricScale(const Vector<double>& scale_in) {
 std::pair<double, int> DenseStorage::absmax_row(int irow) const {
    assert(0 <= irow && irow < m);
 
-   const auto iter = std::max_element(M[irow], M[irow] + n, [](const int& a, const int& b) { return std::abs(a) < std::abs(b); });
+   const auto iter = std::max_element(M[irow], M[irow] + n, [](const double& a, const double& b) { return std::abs(a) < std::abs(b); });
 
    return {std::abs(*iter), std::distance(M[irow], iter)};
 }
