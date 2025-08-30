@@ -390,7 +390,7 @@ std::pair<double, int> DenseStorage::absmax_row(int irow) const {
 
    const auto iter = std::max_element(M[irow], M[irow] + n, [](const int& a, const int& b) { return std::abs(a) < std::abs(b); });
 
-   return {*iter, std::distance(M[irow], iter)};
+   return {std::abs(*iter), std::distance(M[irow], iter)};
 }
 
 /** Find the absmax entry in the given column. Returns {val, irow} of the entry. */
