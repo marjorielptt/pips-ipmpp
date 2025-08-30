@@ -26,6 +26,15 @@ PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
    return status;
 }
 
+/** Return whether we should switch to the dense elimination. */
+bool StochPresolverLinearDependencies::should_switch_to_dense() const {
+   const double density = static_cast<double>(elimination_matrix->get_nnz()) / n_col_remaining / m_row_remaining;
+
+   /* Switch if we have gotten too dense, e.g., nnz_sparse / nnz_dense >= threshold. Require the matrix to still be somewhat large, and that we have
+    * eliminated all singleton columns. */
+   return density >= density_threshold && n_col_remaining > 500 && m_row_remaining >= 500 && list_n_elem_head[1] == -1;
+}
+
 /** Mark a row as inactive. It either was used for elimination or became empty during elimination. */
 void StochPresolverLinearDependencies::mark_row_inactive(int irow) {
    assert(0 <= irow && irow < m_rows);
@@ -88,10 +97,10 @@ int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bo
       run_dense_elimination();
    }
 
-   /* The Gaussian elimination finished. Any rows that have not yet been eliminated but are empty are linearly dependent. The linear combination
-    * required to get these rows is encoded in the columns [n_cols + 1,..,n_cols + n_rows]. We iterate the empty local B_i rows, apply the linear
-    * combination to A_i and buffer the non-zero counters. If a row becomes completely empty, e.g., A_i is empty after linear combination, then also
-    * rhs[i] must be zero. Else, we are infeasible. */
+   /* The Gaussian elimination finished. It may have finished because it became numerically unstable. We don't care about this here. Instead, we
+    * simply remove all linearly dependent rows we have found to far. The linear combination required to get these rows is encoded in the columns
+    * [n_cols + 1,..,n_cols + n_rows]. We iterate the empty local B_i rows, apply the linear combination to A_i and buffer the non-zero counters. If a
+    * row becomes completely empty, e.g., A_i is empty after linear combination, then also rhs[i] must be zero. Else, we are infeasible. */
    eliminate_linearly_dependent_rows(node, is_infeasible);
 
    return n_rows_removed;
@@ -341,10 +350,9 @@ void StochPresolverLinearDependencies::run_sparse_elimination(const SparseMatrix
    const int n_pivot = m_row_remaining;
 
    for (int i_pivot = 0; i_pivot < n_pivot; ++i_pivot) {
-      /* Check density criterion. */
 
-      // TODO use the one from MA48
-      if (true) {
+      /* Check density criterion. */
+      if (should_switch_to_dense()) {
          switch_to_dense = true;
          break;
       }
@@ -693,8 +701,10 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
 
    std::vector<double> dense_row_buffer(std::max(n_cols, n_linking_vars));
 
-   /* Iterate all rows once. Each row's final version either lies in the sparse matrix, or in the dense one matrix. If the final version of a row is
-    * empty, it is linearly dependent. We use its linear combination to eliminate it from B_mat and notify the poststack. */
+   /* Iterate all rows once. Each row's final version either lies in the sparse matrix, or in the dense one matrix. If a row is marked linearly
+    * dependent, extract its linear combination, adjust the A_i matrix and clear the B_i part of the row. If, after applying the linear combination to
+    * A_i, the A_i part of the row is empty, too, we either found a fully linearly dependent row, or we are infeasible (depending on the value of the
+    * rhs). */
    for (int irow_sparse = 0; irow_sparse < m_rows; ++irow_sparse) {
 
       if (!is_row_lindep[irow_sparse])

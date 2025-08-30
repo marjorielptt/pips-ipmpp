@@ -42,6 +42,9 @@ public:
    PresolveStatus applyPresolving() override;
 
 private:
+   /** Return whether we should switch to the dense elimination. */
+   bool should_switch_to_dense() const;
+
    /** Mark a row as inactive. It either was used for elimination or became empty during elimination. */
    void mark_row_inactive(int irow);
 
@@ -115,10 +118,11 @@ private:
    /** Given the sparse linear combination {coef, idx}_{i=1..nnz}, compute the combined right hand side. */
    double combine_rhs(int node, const std::vector<double>& coef, const std::vector<int>& idx, int nnz) const;
 
-   constexpr static double markovitz_tol = 0.999; /* Max value in Gurobi. */
-   constexpr static double minimum_pivot = 1e-9;  /* Minimum value of pivot. */
-   constexpr static double zero_tol = 1e-13;      /* Tolerance for considering entries eliminated. */
-   constexpr static int ncol_search = 5;          /* Number of columns of minimum length searched for the next pivot element. */
+   constexpr static double density_threshold = 0.85; /* Threshold for switching to dense. Switch if nnz_sparse / nnz_dense >= threshold. */
+   constexpr static double markovitz_tol = 0.999;    /* Max value in Gurobi. */
+   constexpr static double minimum_pivot = 1e-9;     /* Minimum value of pivot. */
+   constexpr static double zero_tol = 1e-13;         /* Tolerance for considering entries eliminated. */
+   constexpr static int ncol_search = 5;             /* Number of columns of minimum length searched for the next pivot element. */
 
    /** Data structures for sparse elimination. We keep two matrices during elimination, the pivoting matrix B_i (and its modified descendants) and the
     * linear combination matrix (initially I). We do not keep a transposed of the linear_combination_matrix as we never iterate it by column. */
