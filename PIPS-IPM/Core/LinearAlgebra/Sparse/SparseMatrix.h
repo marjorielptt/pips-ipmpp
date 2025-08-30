@@ -65,10 +65,10 @@ public:
 
    int is_a(int matType) const override;
 
+   bool isEmpty() const;
+
    void atPutDense(int row, int col, const double* A, int lda, int rowExtent, int colExtent) override;
    void fromGetDense(int row, int col, double* A, int lda, int rowExtent, int colExtent) const override;
-
-   virtual bool isEmpty() const { return mStorage->n == 0 && mStorage->m == 0 && mStorage->len == 0; };
 
    void columnScale(const Vector<double>& vec) override;
    void rowScale(const Vector<double>& vec) override;
