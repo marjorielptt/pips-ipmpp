@@ -422,15 +422,19 @@ void DenseStorage::swap_columns(int jcol1, int jcol2) {
       std::swap(M[irow][jcol1], M[irow][jcol2]);
 }
 
-/** Add alpha * source_row to target_row to. A custom elimination tolerance can be supplied. */
-void DenseStorage::add_row_mult(int source_row, int target_row, double alpha, double elimination_tolerance) {
+/** Add alpha * source_row to target_row to. A custom elimination tolerance can be supplied. Returns whether the row is empty after elimination. */
+bool DenseStorage::add_row_mult(int source_row, int target_row, double alpha, double elimination_tolerance) {
    assert(0 <= source_row && source_row < m);
    assert(0 <= target_row && target_row < m);
+   bool is_empty = true;
 
    for (int jcol = 0; jcol < n; ++jcol) {
       M[target_row][jcol] += alpha * M[source_row][jcol];
 
       if (PIPSisZero(M[target_row][jcol], elimination_tolerance))
          M[target_row][jcol] = 0.0;
+      else
+         is_empty = false;
    }
+   return is_empty;
 }

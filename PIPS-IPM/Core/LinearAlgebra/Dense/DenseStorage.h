@@ -88,8 +88,8 @@ public:
    /** Swap the elements of two columns by copying them. */
    void swap_columns(int jcol1, int jcol2);
 
-   /** Add alpha * source_row to target_row to. A custom elimination tolerance can be supplied. */
-   void add_row_mult(int source_row, int target_row, double alpha, double elimination_tolerance = pips_eps);
+   /** Add alpha * source_row to target_row to. A custom elimination tolerance can be supplied. Returns whether the row is empty after elimination. */
+   bool add_row_mult(int source_row, int target_row, double alpha, double elimination_tolerance = pips_eps);
 };
 
 #endif
