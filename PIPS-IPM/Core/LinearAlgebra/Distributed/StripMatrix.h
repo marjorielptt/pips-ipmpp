@@ -106,7 +106,10 @@ public:
    void atPutDense(int, int, const double*, int, int, int) override { assert("not implemented" && 0); };
    void atPutSpRow(int, const double[], int, const int[], int&) override { assert("not implemented" && 0); };
    void putSparseTriple(const int[], int, const int[], const double[], int&) override { assert("not implemented" && 0); };
-   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switch_to_dynamic_storage) const override { assert("not implemented" && 0); };
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switch_to_dynamic_storage) const override {
+      assert("not implemented" && 0);
+      return nullptr;
+   };
 
 protected:
    virtual void multVertical(double beta, Vector<double>& y, double alpha, const Vector<double>& x,

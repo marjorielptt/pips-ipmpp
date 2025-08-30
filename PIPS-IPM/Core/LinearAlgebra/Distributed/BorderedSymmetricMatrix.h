@@ -71,7 +71,7 @@ public:
    void rowScale(const Vector<double>&) override { assert("Not implemented" && 0); };
    void write_to_stream(std::ostream&) const override { assert("Not implemented" && 0); };
    void putSparseTriple(const int[], int, const int[], const double[], int&) override { assert("Not implemented" && 0); };
-   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool) const override { assert("Not implemented" && 0); };
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> clone_full(bool) const override { assert("Not implemented" && 0); return nullptr; };
 
    // TODO could be more general..
    std::shared_ptr<DistributedSymmetricMatrix> inner_matrix;

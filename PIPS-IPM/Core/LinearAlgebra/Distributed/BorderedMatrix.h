@@ -147,7 +147,10 @@ public:
 
    void atPutSpRow(int, const double*, int, const int*, int&) override { assert(0 && "not implemented"); };
 
-   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switch_to_dynamic_storage) const override { assert(0 && "not implemented"); };
+   [[nodiscard]] std::unique_ptr<GeneralMatrix> clone_full(bool switch_to_dynamic_storage) const override {
+      assert(0 && "not implemented");
+      return nullptr;
+   };
 
 private:
    template<typename T>
