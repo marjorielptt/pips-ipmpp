@@ -144,6 +144,10 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
       assert(pos <= len_max);
    }
 
+   /* Setup remaining entries. */
+   std::fill(val.begin() + pos, val.end(), 0.0);
+   std::fill(idx.begin() + pos, idx.end(), -1);
+
    assert(pos + zero_entries == len_max);
 
    /* Currently, the last row is actually at the back of the matrix. */
