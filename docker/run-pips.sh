@@ -3,13 +3,24 @@
 # Usage info
 show_help() {
 cat << EOF
-Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm [-hm] <command> <numblocks> <instance>
+Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm [-hm] <command> [args]
    read the GDX file instance, split this using gmschk, then solve this instance using PIPS-IPM++
 
    -h          display this help and exit
-   -m          use MPI when executing PIPS-IPM++
+   -m <nprocs> use MPI with "nprocs" number of processors when executing PIPS-IPM++
    -l LIBPATH  the path to libraries for HSL linear solvers. The library must have the name "libcoinhsl.so".
    <command>   either "gmschk" or "gmspips".
+   [args]      the arguments to be provided to "gmschk" or "gmspips".
+
+   Example <command> and [args]
+   ----------------------------
+   Calling "gmschk" to separate an instance specified in "annot_6block.gdx" into 7 block gdx files
+
+      gmschk -T 7 annot_6block.gdx
+
+   Calling "gmspips" to solve the instance "annot_6block.gdx", following the separation of the instance.
+
+      gmspips 7 annot_6block stepLp presolve
 
    Using HSL linear solvers
    ------------------------
@@ -30,7 +41,7 @@ GMSPIPS=${PIPSDIR}/gmspips
 
 OPTIND=1
 
-USEMPI=0
+MPIPROCS=0
 HSLLIB=""
 
 if [ $# -eq 0 ]; then
@@ -38,14 +49,14 @@ if [ $# -eq 0 ]; then
    exit 0
 fi
 
-while getopts hml: opt; do
+while getopts hm:l: opt; do
    case $opt in
       h)
          show_help
          exit 0
          ;;
       m)
-         USEMPI=1
+         MPIPROCS=${OPTARG}
          ;;
       l)
          HSLLIB=${OPTARG}
@@ -59,16 +70,16 @@ done
 
 shift "$((OPTIND-1))"   # Discard the options and sentinel --
 
-if [ $# -lt 3 ]; then
+if [ $# -lt 1 ]; then
    show_help
    exit 0
 fi
 
 COMMAND=$1
-NUMBLOCKS=$2
-INSTANCE=$3
+shift # moving past the command. The remaining are the arguments for the command
+COMMANDARGS=$@
 
-if [[ "$COMMAND" != "gmspips" ]] && [[ "$COMMAND" != "gmschk" ]]; then
+if [[ "$COMMAND" != "gmspips" ]] && [[ "$COMMAND" != "gmschk" ]] && [[ "$COMMAND" != "ctest" ]]; then
    echo "$COMMAND is not a valid command."
    exit 1
 fi
@@ -77,20 +88,25 @@ INSTANCEROOT=$(basename $INSTANCE .gdx)
 
 # executing the gmschk to separate the gdx file into multiple blocks
 if [[ "$COMMAND" == "gmschk" ]]; then
-   $GMSCHK -T $NUMBLOCKS $INSTANCE
-fi
-
-if [[ "$COMMAND" == "gmspips" ]]; then
+   EXECCMD=$GMSCHK
+elif [[ "$COMMAND" == "gmspips" ]]; then
    if [[ "$HSLLIB" != "" ]]; then
       export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:${HSLLIB}
    fi
 
-   if [[ $USEMPI -eq 1 ]]; then
-      EXECCMD="mpirun -n $(($NUMBLOCKS - 1)) $GMSPIPS"
+   if [[ $MPIPROCS -ge 1 ]]; then
+      EXECCMD="mpirun -n ${MPIPROCS} ${GMSPIPS}"
    else
       EXECCMD=$GMSPIPS
    fi
-
-   # executing pips on the separated instance
-   $EXECCMD $NUMBLOCKS $INSTANCEROOT
+elif [[ "$COMMAND" == "ctest" ]]; then
+   cd ${PIPSDIR}
+   EXECCMD="ctest"
+else
+   echo "$COMMAND is not a valid command."
+   exit 1
 fi
+
+# executing the user supplied command
+echo "executing: $EXECCMD $COMMANDARGS"
+$EXECCMD $COMMANDARGS
