@@ -14,9 +14,11 @@ RUN git clone --recurse-submodules https://gitlab.com/pips-ipmpp/pips-ipmpp.git 
       mkdir build && \
       cd build && \
       cmake .. -LA \
+         -DWITH_MAKETEST=ON \
          -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin \
          -DMUMPS_D_LIBRARY=/usr/lib/x86_64-linux-gnu/libdmumps.so \
-         -DMUMPS_INCLUDE_DIR=/usr/include && \
+         -DMUMPS_INCLUDE_DIR=/usr/include \
+         -DCMAKE_BUILD_TYPE=Release && \
       make -j2
 
 ENTRYPOINT ["/run-pips.sh"]
