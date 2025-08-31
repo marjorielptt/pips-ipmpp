@@ -153,7 +153,7 @@ public:
    void sort();
 
    /** Return the max of irow; 0 if irow is empty. */
-   double get_abs_max(int irow);
+   double get_absmax(int irow);
 
    /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
    void sum_transform_rows(Vector<double>& result, const std::function<double(const double&)>& transform) const override;

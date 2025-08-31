@@ -453,7 +453,7 @@ std::tuple<int, int, int> StochPresolverLinearDependencies::find_pivot_sparse(co
    int jcol_pivot = -1;
    int irow_col_pos = -1;
    int n_col_searched = 0;
-   int64_t best_fill_in = std::numeric_limits<int64_t>::infinity();
+   int64_t best_fill_in = std::numeric_limits<int64_t>::max();
    double best_pivot_to_max_ratio = 0.0;
 
    if (n_col_remaining == 0 || m_row_remaining == 0)
@@ -466,7 +466,7 @@ std::tuple<int, int, int> StochPresolverLinearDependencies::find_pivot_sparse(co
       for (int jcol = list_n_elem_head[col_len]; jcol >= 0; jcol = next[jcol]) {
          assert(is_col_active[jcol]);
 
-         const double absmax_col_elem = elimination_matrix_transposed->get_abs_max(jcol);
+         const double absmax_col_elem = elimination_matrix_transposed->get_absmax(jcol);
 
          assert(elimination_matrix_transposed->get_nnz(jcol) == col_len);
 
@@ -714,12 +714,6 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
       int n_lincomb = 0;
 
       if (irow_dense != -1) {
-         /* This row's final version lies in the dense matrix. */
-         const auto [absmax, _] = elimination_matrix_dense->absmax_row(irow_dense);
-
-         if (absmax >= zero_tol)
-            continue;
-
          PIPSdebugMessage("Row %d is empty after sparse + dense elimination -> row is linearly dependent.", irow_sparse);
 
          /* Extract the sparse linear combination form the dense elimination part. */
@@ -743,12 +737,6 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
          }
       }
       else {
-         /* This row's final version lies in the sparse matrix. */
-         const int nnz = elimination_matrix->get_nnz(irow_sparse);
-
-         if (nnz != 0)
-            continue;
-
          PIPSdebugMessage("Row %d is empty after sparse elimination -> row is linearly dependent.", irow_sparse);
 
          /* Extract the sparse linear combination from the sparse elimination part. */

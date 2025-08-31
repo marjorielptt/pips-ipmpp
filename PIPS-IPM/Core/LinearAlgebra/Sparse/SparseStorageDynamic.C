@@ -929,7 +929,7 @@ void SparseStorageDynamic::sort() {
 }
 
 /** Return the max of irow; 0 if irow is empty. */
-double SparseStorageDynamic::get_abs_max(int irow) {
+double SparseStorageDynamic::get_absmax(int irow) {
    assert(0 <= irow && irow < m_rows);
 
    const auto ptr = row_ptr[irow];
@@ -937,7 +937,8 @@ double SparseStorageDynamic::get_abs_max(int irow) {
    if (ptr.start == ptr.end)
       return 0.0;
 
-   return *std::max_element(val.begin() + ptr.start, val.begin() + ptr.end, [](const double& a, const double& b) { return abs(a) < abs(b); });
+   return std::abs(*std::max_element(
+         val.begin() + ptr.start, val.begin() + ptr.end, [](const double& a, const double& b) { return std::abs(a) < std::abs(b); }));
 }
 
 /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
@@ -1186,7 +1187,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
    for (int64_t inz_target = beg_target; inz_target < end_target; ++inz_target) {
       int jcol_target = idx[inz_target];
 
-      if (lookup[jcol_target] > 0) {
+      if (lookup[jcol_target] >= 0) {
          /* If the target row exists in the source column, change it. */
          const int64_t inz_source = row_ptr_source.start + lookup[jcol_target];
          assert(row_ptr_source.start <= inz_source && inz_source < row_ptr_source.end);
@@ -1197,6 +1198,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
 
          if (std::fabs(new_val) <= elimination_tolerance) {
             remove_entry_at_pos(target_row, inz_target);
+            --inz_target;
             --end_target;
          }
          else
@@ -1204,7 +1206,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
 
          /* Mark the element as processed. */
          ++n_added;
-         lookup[jcol_target] = -lookup[jcol_target];
+         lookup[jcol_target] = -lookup[jcol_target] - 1;
       }
    }
 
@@ -1216,7 +1218,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
       for (int64_t inz_source = row_ptr_source.start; inz_source < row_ptr_source.end; ++inz_source) {
          const int jcol_source = idx[inz_source];
          assert(lookup[jcol_source] < 0);
-         lookup[jcol_source] = -lookup[jcol_source];
+         lookup[jcol_source] = -lookup[jcol_source] - 1;
       }
       return;
    }
@@ -1231,7 +1233,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
 
       /* Skip the overlap elements. */
       if (lookup[jcol_source] < 0) {
-         lookup[jcol_source] = -lookup[jcol_source];
+         lookup[jcol_source] = -lookup[jcol_source] - 1;
          continue;
       }
 
