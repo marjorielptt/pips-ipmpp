@@ -1486,7 +1486,7 @@ void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig) {
 
       idx_insert = end;
       row_ptr[irow].end += 1;
-      sorted[irow] = (end - start == 0) || (sorted[irow] && idx[idx_insert - 1] < irow);
+      sorted[irow] = (end - start == 0) || (sorted[irow] && idx[idx_insert - 1] < jcol);
    }
    else {
       assert(start > 0);
