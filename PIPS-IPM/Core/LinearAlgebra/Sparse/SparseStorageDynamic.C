@@ -1191,6 +1191,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
          /* If the target row exists in the source column, change it. */
          const int64_t inz_source = row_ptr_source.start + lookup[jcol_target];
          assert(row_ptr_source.start <= inz_source && inz_source < row_ptr_source.end);
+         assert(idx[inz_source] == jcol_target);
 
          const double source_val = val[inz_source];
          const double target_val = val[inz_target];
@@ -1202,7 +1203,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
             --end_target;
          }
          else
-            change_coef(new_val, jcol_target, inz_target);
+            change_coef(new_val, target_row, inz_target);
 
          /* Mark the element as processed. */
          ++n_added;

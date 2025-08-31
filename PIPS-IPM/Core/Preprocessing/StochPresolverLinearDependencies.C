@@ -479,7 +479,7 @@ std::tuple<int, int, int> StochPresolverLinearDependencies::find_pivot_sparse(co
          /* Iterate the column and find the best pivot. */
          const auto& col_ptr = elimination_matrix_transposed->getRowPtr(jcol);
          const int* row_idx = elimination_matrix_transposed->get_idx() + col_ptr.start;
-         const double* val = elimination_matrix_transposed->get_coef();
+         const double* val = elimination_matrix_transposed->get_coef() + col_ptr.start;
 
          for (int inz = 0; inz < col_len; ++inz) {
             const int irow = row_idx[inz];
@@ -592,7 +592,7 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
       /* Inactive rows should have been eliminated from the matrix. */
       assert(is_row_active[irow_other]);
 
-      const int irow_other_pivot_col_coef = val_buffer_elim[inz];
+      const double irow_other_pivot_col_coef = val_buffer_elim[inz];
       assert(irow_other != irow_pivot);
 
       /* We add -irow_other/col_val * irow_pivot to irow_other */
