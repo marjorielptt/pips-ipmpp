@@ -14,6 +14,9 @@ PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
 
    for (int i_node = -1; i_node < nChildren; ++i_node) {
       n_rows_removed += eliminate_linear_dependencies(i_node, is_infeasible);
+
+      if (is_infeasible)
+         break;
    }
 
    PIPS_MPIgetLogicOrInPlace(is_infeasible);
