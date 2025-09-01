@@ -23,6 +23,11 @@ PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
    else if (n_rows_removed > 0)
       status = PresolveStatus::SUCCESS;
 
+   /* Presolver only touches non-zeros of linking columns. */
+   presolve_data.allreduceAndApplyNnzChanges();
+
+   assert(presolve_data.presolve_dataInSync());
+
    return status;
 }
 
@@ -802,6 +807,7 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
             presolve_data.change_coefs_row_block(irow_sparse, ai_block, new_row_coef, new_row_idx, n_nonzero);
             presolve_data.change_row_rhs(row, rhs_new, rhs_new);
 
+            presolve_data.compute_row_activity(row);
             presolve_data.postsolver->notify_row_linearly_transformed(row, lin_comb_coef, lin_comb_idx, n_lincomb);
             continue;
          }

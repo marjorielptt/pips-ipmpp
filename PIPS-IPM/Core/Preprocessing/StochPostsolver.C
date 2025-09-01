@@ -2937,7 +2937,7 @@ bool StochPostsolver::postsolve_linear_combination(DistributedVariables& origina
    assert(!target_row.is_linking_row());
 
    const auto indices = get_int_values(reduction_idx, n_lincomb, 1);
-   const auto coefficients = get_double_values(reduction_idx, n_lincomb, 1);
+   const auto coefficients = get_double_values(reduction_idx, n_lincomb, 0);
 
    /* We set the target_row to sum_j coef_j a_.j. Since it is an equality, we only need to care about dual values. These simply add with factor
     * coef_j to the source rows. Since the source rows are all local or in the root node, not communication is needed either. */

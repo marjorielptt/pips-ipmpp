@@ -354,13 +354,12 @@ public:
    void remove_row(const ROW_INDEX& row);
 
    /** Removes a row from the specified matrix block only, the row stays active.
+    * Activities are not adapted here, the caller needs to make sure these are updated.
     *
     * For B0/D0 rows, remove_row must be called instead to fully remove the row (e.g. set lhs/rhs to zero).
     *
-    * If a linking row is removed, the caller needs to make sure that all processes remove the same row at some point. Non-zero changes
-    * to linking columns are not buffered in this case.
-    *
     * If a local A_i row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
+    * If a local BL_i row is removed, non-zero changes to linking rows are buffered and outdated_nnzs is set.
     */
    void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
 
@@ -418,6 +417,11 @@ public:
     * TODO: allow aggregations of local columns with linking columns? How to communicate changes in Bl_0/Dl_0?
     */
    void aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
+
+   /** Computes the activity of a single row. For linking rows, the partial activities get buffered and the caller needs to make sure that all
+    * processes call this method for the same linking row at some point and afterwards, synchronize their activities via
+    * 'allreduceAndApplyLinkingRowActivities'. */
+   void compute_row_activity(const ROW_INDEX& row);
 
 private:
    /** Block method of aggregate_columns(). Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem. */
@@ -484,11 +488,6 @@ private:
    /** For a given block, add activities and unbounded variables to act*_part and act*_unbounded arrays. */
    void add_activity_of_block(const BLOCK_INDEX& block, DistributedVector<double>& actmin_part, DistributedVector<double>& actmax_part,
          DistributedVector<int>& actmin_unbounded, DistributedVector<int>& actmax_unbounded) const;
-
-   /** Computes the activity of a single row. For linking rows, the partial activities get buffered and the caller needs to make sure that all
-    * processes call this method for the same linking row at some point and afterwards, synchronize their activities via
-    * 'allreduceAndApplyLinkingRowActivities'. */
-   void compute_row_activity(const ROW_INDEX& row);
 
    /** For a given block, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
    void add_row_activity_of_block(

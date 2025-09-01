@@ -2757,13 +2757,12 @@ void PresolveData::remove_row(const ROW_INDEX& row) {
 }
 
 /** Removes a row from the specified matrix block only, the row stays active.
+ * Activities are not adapted here, the caller needs to make sure these are updated.
  *
  * For B0/D0 rows, remove_row must be called instead to fully remove the row (e.g. set lhs/rhs to zero).
  *
- * If a linking row is removed, the caller needs to make sure that all processes remove the same row at some point. Non-zero changes
- * to linking columns are not buffered in this case.
- *
  * If a local A_i row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
+ * If a local BL_i row is removed, non-zero changes to linking rows are buffered and outdated_nnzs is set.
  */
 void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
 
@@ -2784,6 +2783,10 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
 
    /* Acutally remove the row form the matrix and its transposed. */
    getSparseGenMatrix(block)->clear_row(row.index());
+
+   /* Buffer these row changes ONLY if we are clearing a local linking row block (so block.node() != -1). */
+   const bool at_root = (block.node() == -1);
+   reduceNnzCounterRowBy(row, row_ptr.end - row_ptr.start, at_root);
 }
 
 /** Changes the coefficients of a row in the given block to the sparse row coef, idx.
@@ -2798,72 +2801,89 @@ void PresolveData::change_coefs_row_block(int irow, const BLOCK_INDEX& block, co
    assert(nnz >= 0);
    assert(block.block_type() != BlockType::BL_MAT);
 
-   const bool do_not_buffer_changes = (block.node() == -1);
+   /* Buffer all changes to non-root linking columns. */
+   const bool at_root = (block.node() == -1);
 
    if (nodeIsDummy(block.node()))
       return;
 
    SparseStorageDynamic& mat = getSparseGenMatrix(block)->getStorageDynamic();
-   const auto row_ptr = mat.getRowPtr(irow);
 
    mat.sort(irow);
 
-   std::vector<int> idx_cpy(mat.get_idx() + row_ptr.start, mat.get_idx() + row_ptr.end);
-
+   const auto row_ptr = mat.getRowPtr(irow);
+   const int* idx_old = mat.get_idx() + row_ptr.start;
    const int nnz_old = row_ptr.end - row_ptr.start;
-   const int inz_old = nnz_old - 1;
+
+   int inz_old = nnz_old - 1;
+   int inz_new = nnz - 1;
    int n_added = 0;
    int n_removed = 0;
 
-   /* Iterate backwards and change already existing coefficients. */
-   for (int inz = nnz - 1; inz >= 0; --inz) {
-      const int idx_old = idx_cpy[inz_old];
-      const int idx_new = idx[inz];
-      const double coef_new = coef[inz];
+   /* Iterate both arrays backwards and change already existing coefficients. */
+   while (inz_old >= 0 || inz_new >= 0) {
+      const int jcol_old = (inz_old >= 0) ? idx_old[inz_old] : -1;
+      const int jcol_new = (inz_new >= 0) ? idx[inz_new] : -1;
 
-      if (idx_old == idx_new) {
+      if (jcol_old == jcol_new) {
+         assert(jcol_old != -1);
+         const double coef_new = coef[inz_new];
+
+         assert(coef_new != 0.0);
+
+         /* Mark the new index as processed. */
+         idx[inz_new] = -idx[inz_new] - 1;
+
          /* Changed coefficient. */
-         mat.change_coef(coef_new, irow, row_ptr.start + idx_old);
-
-         idx[inz] = -idx[inz];
+         mat.change_coef(coef_new, irow, row_ptr.start + inz_old);
+         --inz_old;
+         --inz_new;
       }
-      else if (idx_old > idx_new) {
+      else if (jcol_old > jcol_new) {
+         /* jcol_old is not part of the new idx of the row, remove it. */
+
          /* Removed coefficient. */
-         const COL_INDEX col(block.node(), idx_old);
-         mat.remove_entry_at_pos(irow, row_ptr.start + idx_old);
-         reduceNnzCounterColumnBy(col, 1, do_not_buffer_changes);
+         const COL_INDEX col = block.col_from_block(jcol_old);
+         mat.remove_entry_at_pos(irow, row_ptr.start + jcol_old);
+         reduceNnzCounterColumnBy(col, 1, at_root);
 
          ++n_removed;
-         idx[inz] = -idx[inz];
+         --inz_old;
       }
       else {
-         /* Added coefficient, this is done after this first loop. */
+         assert(jcol_old < jcol_new);
+         /* A new coefficient will be added to the row. */
          ++n_added;
+         --inz_new;
       }
    }
 
-   mat.ensure_space(irow, n_added);
-   for (int inz = 0; inz < nnz; ++inz) {
-      const int idx_new = idx[inz];
+   assert(n_added + n_removed <= nnz);
 
-      if (idx_new < 0) {
-         idx[inz] = -idx[inz];
+   /* Ensure enough space for the newly added coefficients. */
+   mat.ensure_space(irow, n_added);
+   for (inz_new = 0; inz_new < nnz; ++inz_new) {
+      const int jcol_new = idx[inz_new];
+
+      /* If the coefficient has been processed already, reset the idx array. */
+      if (jcol_new < 0) {
+         idx[inz_new] = -idx[inz_new] - 1;
          continue;
       }
 
       /* Actually add the coefficient. */
-      const COL_INDEX col(block.node(), idx_new);
+      const COL_INDEX col = block.col_from_block(jcol_new);
 
-      mat.add_coef(coef[inz], irow, idx_new);
-      increaseNnzCounterColumnBy(col, 1, do_not_buffer_changes);
+      mat.add_coef(coef[inz_new], irow, jcol_new);
+      increaseNnzCounterColumnBy(col, 1, at_root);
    }
 
-   ROW_INDEX row = block.row_from_block(irow);
+   const ROW_INDEX row = block.row_from_block(irow);
    changeNnzCounterRow(row, n_added - n_removed, true);
 
 #ifndef NDEBUG
-   for (int inz = 0; inz < nnz; ++inz)
-      assert(idx[inz] >= 0);
+   for (int inz_new = 0; inz_new < nnz; ++inz_new)
+      assert(idx[inz_new] >= 0);
 #endif
 }
 
