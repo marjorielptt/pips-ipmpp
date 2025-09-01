@@ -7,27 +7,39 @@ StochPresolverLinearDependencies::StochPresolverLinearDependencies(PresolveData&
     : StochPresolverBase(presolve_data, origProb) {
 }
 
+/** On each odd call (so the 1st, 3rd, ..) to applyPresolving)(), this presolver runs on all child nodes. On each even call (so 2nd, 4th, ..), it
+ * runs on the root node exclusively. This is implemented to be able to call the permutation presolver in-between and move rows for which B_i has
+ * been eliminated but A_i is non-empty to the B_0 block and include them in the next call when processing B_0. */
 PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
    bool is_infeasible = false;
    int n_rows_removed = 0;
 
-   for (int i_node = -1; i_node < nChildren; ++i_node) {
-      n_rows_removed += eliminate_linear_dependencies(i_node, is_infeasible);
+   ++n_calls;
 
-      if (is_infeasible)
-         break;
+   /* On odd calls, run the child nodes, on even calls, run the root node. */
+   if (n_calls % 2 == 1) {
+      for (int i_node = 0; i_node < nChildren; ++i_node) {
+         n_rows_removed += eliminate_linear_dependencies(i_node, is_infeasible);
+
+         if (is_infeasible)
+            break;
+      }
+
+      /* Allreduce is only needed for non-root elimination. */
+      PIPS_MPIgetLogicOrInPlace(is_infeasible);
+
+      /* Presolver only touches non-zeros of linking columns. */
+      presolve_data.allreduceAndApplyNnzChanges();
    }
-
-   PIPS_MPIgetLogicOrInPlace(is_infeasible);
+   else {
+      n_rows_removed += eliminate_linear_dependencies(-1, is_infeasible);
+   }
 
    if (is_infeasible)
       status = PresolveStatus::INFEASIBLE;
    else if (n_rows_removed > 0)
       status = PresolveStatus::SUCCESS;
-
-   /* Presolver only touches non-zeros of linking columns. */
-   presolve_data.allreduceAndApplyNnzChanges();
 
    assert(presolve_data.presolve_dataInSync());
 

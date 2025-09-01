@@ -65,14 +65,10 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
       presolvers.emplace_back(std::make_unique<StochPresolverDualTightening>(presolve_data, original_problem));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_AGGREGATION"))
-   presolvers.emplace_back(std::make_unique<StochPresolverAggregation>(presolve_data, sorigprob));
+      presolvers.emplace_back(std::make_unique<StochPresolverAggregation>(presolve_data, sorigprob));
 
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_COLUMN_FIXATION"))
       presolvers.emplace_back(std::make_unique<StochPresolverColumnFixation>(presolve_data, sorigprob));
-
-   // TODO: with this presolver, we will definitely need presolver priorities.
-   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES"))
-      presolvers.emplace_back(std::make_unique<StochPresolverLinearDependencies>(presolve_data, sorigprob));
 }
 
 TerminationStatus StochPresolver::presolve() {
@@ -128,19 +124,19 @@ TerminationStatus StochPresolver::presolve() {
    callbackTree.switchToPresolvedData();
 
    /* change original bounds and set ixlow ixupp */
-//   finalPreDistributedQP->xlowerBound().setNotIndicatedEntriesToVal( -1e10, *finalPreDistributedQP->ixlow );
-//   finalPreDistributedQP->xupperBound().setNotIndicatedEntriesToVal( 1e10, *finalPreDistributedQP->ixupp );
-//
-//   Vector<double>* ixupp_inv = finalPreDistributedQP->ixupp->clone();
-//   ixupp_inv->setToZero();
-//   ixupp_inv->setNotIndicatedEntriesToVal(1.0, *finalPreDistributedQP->ixupp);
-//
-//   Vector<double>* ixlow_inv = finalPreDistributedQP->ixlow->clone();
-//   ixlow_inv->setToZero();
-//   ixlow_inv->setNotIndicatedEntriesToVal(1.0, *finalPreDistributedQP->ixlow);
-//
-//   finalPreDistributedQP->ixlow->setToConstant(1);
-//   finalPreDistributedQP->ixupp->setToConstant(1);
+   //   finalPreDistributedQP->xlowerBound().setNotIndicatedEntriesToVal( -1e10, *finalPreDistributedQP->ixlow );
+   //   finalPreDistributedQP->xupperBound().setNotIndicatedEntriesToVal( 1e10, *finalPreDistributedQP->ixupp );
+   //
+   //   Vector<double>* ixupp_inv = finalPreDistributedQP->ixupp->clone();
+   //   ixupp_inv->setToZero();
+   //   ixupp_inv->setNotIndicatedEntriesToVal(1.0, *finalPreDistributedQP->ixupp);
+   //
+   //   Vector<double>* ixlow_inv = finalPreDistributedQP->ixlow->clone();
+   //   ixlow_inv->setToZero();
+   //   ixlow_inv->setNotIndicatedEntriesToVal(1.0, *finalPreDistributedQP->ixlow);
+   //
+   //   finalPreDistributedQP->ixlow->setToConstant(1);
+   //   finalPreDistributedQP->ixupp->setToConstant(1);
 
    assert(finalPreDistributedQP);
    assert(finalPreDistributedQP->isRootNodeInSync());
@@ -185,7 +181,7 @@ void StochPresolver::run_presolve_loop() {
 
    for (int i = 0; i < limit_max_rounds && !(status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED); ++i) {
       bool success = false;
-      for (auto & presolver : presolvers) {
+      for (auto& presolver : presolvers) {
          loc_status = presolver->applyPresolving();
          update_presolve_status(loc_status);
 
@@ -199,6 +195,19 @@ void StochPresolver::run_presolve_loop() {
          loc_status = presolverCleanup.applyPresolving();
          update_presolve_status(loc_status);
       }
+   }
+
+   /* Run the linear dependency presolver at the very end. */
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES")) {
+      StochPresolverLinearDependencies presolver_lindep(presolve_data, original_problem);
+
+      /* Run the child nodes (see comment for StochPresolverLinearDependencies::applyPresolving()). */
+      presolver_lindep.applyPresolving();
+
+      /* Run the permutation presolver. */
+
+      /* Run the child nodes (see comment for StochPresolverLinearDependencies::applyPresolving()). */
+      presolver_lindep.applyPresolving();
    }
 
    if (my_rank == 0 && verbosity > 1)

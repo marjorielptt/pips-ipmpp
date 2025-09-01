@@ -39,6 +39,9 @@ public:
 
    ~StochPresolverLinearDependencies() override = default;
 
+   /** On each odd call (so the 1st, 3rd, ..) to applyPresolving)(), this presolver runs on all child nodes. On each even call (so 2nd, 4th, ..), it
+    * runs on the root node exclusively. This is implemented to be able to call the permutation presolver in-between and move rows for which B_i has
+    * been eliminated but A_i is non-empty to the B_0 block and include them in the next call when processing B_0. */
    PresolveStatus applyPresolving() override;
 
 private:
@@ -123,6 +126,9 @@ private:
    constexpr static double minimum_pivot = 1e-9;     /* Minimum value of pivot. */
    constexpr static double zero_tol = 1e-13;         /* Tolerance for considering entries eliminated. */
    constexpr static int ncol_search = 5;             /* Number of columns of minimum length searched for the next pivot element. */
+
+   /** Used to implement the alternating behavior of applyPresolving(). */
+   int n_calls{0};
 
    /** Data structures for sparse elimination. We keep two matrices during elimination, the pivoting matrix B_i (and its modified descendants) and the
     * linear combination matrix (initially I). We do not keep a transposed of the linear_combination_matrix as we never iterate it by column. */
