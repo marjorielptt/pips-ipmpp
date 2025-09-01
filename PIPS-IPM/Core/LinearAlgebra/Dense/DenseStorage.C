@@ -439,3 +439,9 @@ bool DenseStorage::add_row_mult(int source_row, int target_row, double alpha, do
    }
    return is_empty;
 }
+
+void DenseStorage::clear(int irow) {
+   assert(0 <= irow && irow < m);
+
+   std::fill(M[irow], M[irow] + n, 0);
+}

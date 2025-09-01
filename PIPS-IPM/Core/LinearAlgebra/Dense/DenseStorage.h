@@ -90,6 +90,9 @@ public:
 
    /** Add alpha * source_row to target_row to. A custom elimination tolerance can be supplied. Returns whether the row is empty after elimination. */
    bool add_row_mult(int source_row, int target_row, double alpha, double elimination_tolerance = pips_eps);
+
+   /** Set given row to zero. */
+   void clear(int irow);
 };
 
 #endif

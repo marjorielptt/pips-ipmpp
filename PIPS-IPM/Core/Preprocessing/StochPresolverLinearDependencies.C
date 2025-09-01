@@ -12,7 +12,7 @@ PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
    bool is_infeasible = false;
    int n_rows_removed = 0;
 
-   for (int i_node = 0; i_node < nChildren; ++i_node) {
+   for (int i_node = -1; i_node < nChildren; ++i_node) {
       n_rows_removed += eliminate_linear_dependencies(i_node, is_infeasible);
    }
 
@@ -305,6 +305,8 @@ void StochPresolverLinearDependencies::eliminate_pivot_dense(int irow_pivot, int
          }
       }
    }
+
+   elimination_matrix_dense->clear(irow_dense);
 }
 
 /** Run the dense elimination part. Switch from the sparse elimination and continue the elimination loop. */
@@ -729,7 +731,7 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
             lin_comb_idx[n_lincomb] = irow;
             ++n_lincomb;
 
-#if 1
+#if 0
             const ROW_INDEX row_local(SystemType::EQUALITY_SYSTEM, node, irow, false);
             printf("Factor %g\n", coef);
             presolve_data.writeRowLocalToStreamDense(std::cout, row_local);
