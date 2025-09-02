@@ -58,9 +58,6 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_BOUND_STRENGTHENING"))
       presolvers.emplace_back(std::make_unique<StochPresolverBoundStrengthening>(presolve_data, sorigprob));
 
-   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PERMUTATION"))
-      presolvers.emplace_back(std::make_unique<StochPresolverPermutation>(presolve_data, sorigprob));
-
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE_DUAL_TIGHTENING"))
       presolvers.emplace_back(std::make_unique<StochPresolverDualTightening>(presolve_data, original_problem));
 
@@ -172,6 +169,10 @@ void StochPresolver::run_presolve_loop() {
    /* initialize model clean up (necessary presolver) */
    StochPresolverModelCleanup presolverCleanup(presolve_data, original_problem);
 
+   std::unique_ptr<StochPresolverBase> presolver_permutation;
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PERMUTATION"))
+      presolver_permutation = std::make_unique<StochPresolverPermutation>(presolve_data, original_problem);
+
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- Before Presolving:\n";
    presolverCleanup.countRowsCols();
@@ -191,6 +192,9 @@ void StochPresolver::run_presolve_loop() {
             break;
       }
 
+      if (presolver_permutation != nullptr)
+         presolver_permutation->applyPresolving();
+
       if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED) {
          loc_status = presolverCleanup.applyPresolving();
          update_presolve_status(loc_status);
@@ -205,6 +209,8 @@ void StochPresolver::run_presolve_loop() {
       presolver_lindep.applyPresolving();
 
       /* Run the permutation presolver. */
+      if (presolver_permutation != nullptr)
+         presolver_permutation->applyPresolving();
 
       /* Run the child nodes (see comment for StochPresolverLinearDependencies::applyPresolving()). */
       presolver_lindep.applyPresolving();
