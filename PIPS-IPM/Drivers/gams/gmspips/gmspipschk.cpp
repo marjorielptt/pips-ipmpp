@@ -22,7 +22,6 @@ void printUsage(void)
    printf("    -w        output of block structure counts to stdout\n");
    printf("    -W        output of block structure to stdout\n");
    printf("    -x        fileStem is GDX file stem\n");
-   printf("    -g        specify GAMS system directory\n");
    printf("    -b        specify single block\n");
    printf("    -o        specify stage offset (default 1)\n");
    printf("    numblocks total number of blocks\n");
