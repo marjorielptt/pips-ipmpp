@@ -114,8 +114,8 @@ public:
    /** Delete all non-zeros in the matrix */
    void clear_matrix();
 
-   /** Append a new row to the matrix. Returns the index of the appended row. */
-   int append_row(const double* val, const int* idx, int nnz);
+   /** Append alpha times a new row to the matrix. Returns the index of the appended row. */
+   int append_row(const double* val, const int* idx, int nnz, double alpha = 1.0);
 
    /** Append irow from other to this matrix. */
    int append_row(const SparseStorageDynamic& other, int irow);

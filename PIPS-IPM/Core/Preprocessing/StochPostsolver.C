@@ -744,6 +744,36 @@ void StochPostsolver::notify_row_linearly_transformed(const ROW_INDEX& row, cons
    finishNotify();
 }
 
+/** Store postsolve information to revert the removal of a slack (singleton) variable. Marks row and col as removed. */
+void StochPostsolver::notify_slack_variable(const COL_INDEX& col, double lb, double ub, double singleton_coef, const ROW_INDEX& row,
+      const ROW_INDEX& new_row, double rhs, const DistributedMatrix& mat_A) {
+   assert(!col.is_empty());
+   assert(!row.is_empty());
+   assert(lb <= ub);
+   assert(!was_removed(row));
+   assert(row.is_equality());
+
+   markColumnRemoved(col);
+   markRowRemoved(row);
+
+   reductions.push_back(SLACK_COLUMN);
+
+   col_indices.push_back(col);
+
+   row_indices.push_back(row);
+   row_indices.push_back(new_row);
+
+   float_values.push_back(lb);
+   float_values.push_back(ub);
+   float_values.push_back(singleton_coef);
+   float_values.push_back(rhs);
+
+   const int row_stored_index = storeRow(row, mat_A);
+   int_values.push_back(row_stored_index);
+
+   finishNotify();
+}
+
 void StochPostsolver::notifyDeletedRow(SystemType, int, int, bool) {
    throw std::runtime_error("Not yet implemented");
 }
@@ -999,6 +1029,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case LINEAR_COMBINATION: {
             const bool success = postsolve_linear_combination(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case SLACK_COLUMN: {
+            const bool success = postsolve_slack_variable(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -2977,7 +3012,72 @@ bool StochPostsolver::postsolve_linear_combination(DistributedVariables& origina
 
       get_equality_dual(original_vars, source_row) += coef * target_dual;
    }
+   return true;
+}
 
+/** Postsolve the removal of a slack variable. A slack variable is a one-sided implied free singleton column with zero cost, that appears in an
+ * equality row: a'x + a_y y = c, and either lb <= y <= INF_POS, or INF_NEG <= u < ub and cost(y) = 0. The equality got replaced with a'x / a_y <= c /
+ * a_y - l or a'x / a_y >= c / a_y - u.
+ *
+ * We reintroduce the removed euqality, remove the appended inequality and compute the value of y. The dual of the inequality gets moved to the
+ * equality and compensated by the singleton column.
+ */
+bool StochPostsolver::postsolve_slack_variable(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == SLACK_COLUMN);
+
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [row, new_row] = get_row_index_values<2>(reduction_idx);
+   const auto [lb, ub, singleton_coef, rhs] = get_double_values<4>(reduction_idx);
+   const auto [row_stored_index] = get_int_values<1>(reduction_idx);
+
+   ROW_INDEX row_stored(SystemType::EQUALITY_SYSTEM, row.node(), row_stored_index, row.is_linking_row());
+
+   assert(was_removed(row));
+   assert(was_removed(col));
+   assert(!was_removed(new_row));
+
+   /* Set dual multipliers z = lambda - pi. */
+   auto [lambda, pi, z] = get_inequality_duals(original_vars, new_row);
+
+   /* The inequality must be onesided. */
+   assert(lambda == 0.0 || z == 0.0);
+
+   /* The inequality was scaled by singleton_coef! */
+   const double eq_dual = z / singleton_coef;
+
+   /* Move the dual from the inequality row to the euqality row first. */
+   markRowAdded(row);
+   get_equality_dual(original_vars, row) = eq_dual;
+
+   deleteRow(original_vars, new_row);
+   markRowRemoved(new_row);
+
+   /* Add col, set its primal and slack and adjust its dual to compensate the one from z * row. */
+   markColumnAdded(col);
+
+   /* Set the primal of col to zero for computing its value. */
+   get_primal(original_vars, col) = 0.0;
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+
+   auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
+   double col_val = row_storage.multRowTimesVec(row_stored, x_vec);
+
+   assert(PIPSisLE(lb, col_val, postsolve_tol) && PIPSisLE(col_val, ub, postsolve_tol));
+   get_primal(original_vars, col) = col_val / singleton_coef;
+
+   slack_lower.get() = (lb != INF_NEG) ? col_val - lb : 0.0;
+   slack_upper.get() = (ub != INF_POS) ? ub - col_val : 0.0;
+
+   auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
+
+   if (eq_dual >= 0.0) {
+      dual_lower.get() = 0.0;
+      dual_upper.get() = eq_dual;
+   }
+   else {
+      dual_lower.get() = -eq_dual;
+      dual_upper.get() = 0.0;
+   }
    return true;
 }
 

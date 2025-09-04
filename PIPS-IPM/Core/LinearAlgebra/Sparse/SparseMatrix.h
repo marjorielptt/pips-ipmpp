@@ -257,9 +257,9 @@ public:
 
    void clear_matrix();
 
-   /** Append a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the index
-    * of the appended row. */
-   int append_row(const double* val, const int* idx, int nnz);
+   /** Append alpha times a new row to the matrix. If nnz == 0, appends an empty row. If nnz > 0, val != nullptr and idx != nullptr is required.
+    * Returns the index of the appended row. */
+   int append_row(const double* val, const int* idx, int nnz, double alpha = 1.0);
 
    /** Append a new column to the matrix. If nnz == 0, appends an empty column. If nnz > 0, val != nullptr and idx != nullptr is required. Returns the
     * index of the appended row. */

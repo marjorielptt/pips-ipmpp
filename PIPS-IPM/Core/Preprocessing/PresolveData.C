@@ -1496,11 +1496,11 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
 
    /* Append the b part to B_MAT. */
    BLOCK_INDEX b_mat(system, BlockType::B_MAT, node);
-   int new_row_idx = append_row_to_block(b_mat, val_b, idx_b, nnz_b);
+   int new_row_idx = append_row_to_block(b_mat, val_b, idx_b, nnz_b, true);
 
    /* Append the a part to A_MAT if this is not the B0/D0 matrix we are appending to. */
    BLOCK_INDEX a_mat(system, BlockType::A_MAT, node);
-   append_row_to_block(a_mat, val_a, idx_a, nnz_a);
+   append_row_to_block(a_mat, val_a, idx_a, nnz_a, true);
 
    /* Now, extend the vector data. This is lhs/rhs, non-zero counters, and arrays associated with activities. */
    if (system == SystemType::EQUALITY_SYSTEM) {
@@ -1534,9 +1534,101 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
    return new_row;
 }
 
-/** Append val, idx, and nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of appended
- * row in block. */
-int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
+/** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalites, requires lhs == rhs. */
+ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double alpha, double lhs, double rhs) {
+   assert(!source_row.is_empty());
+
+   const int nnz = get_nnz(source_row);
+   assert_if_then(target_system == SystemType::EQUALITY_SYSTEM, PIPSisEQ(lhs, rhs));
+
+   const auto source_system = source_row.system_type();
+   const int source_node = source_row.node();
+   const int irow_source = source_row.index();
+   int irow_target = -1;
+
+   if (source_row.is_linking_row()) {
+      assert(source_node == -1);
+      irow_target = append_row_to_block(
+            BLOCK_INDEX(target_system, BlockType::BL_MAT, source_node), BLOCK_INDEX(source_system, BlockType::BL_MAT, source_node), irow_source, alpha);
+
+      /* Move all children. */
+      for (int node = 0; node < nChildren; ++node) {
+         if (!nodeIsDummy(node)) {
+            const int irow_tmp = append_row_to_block(
+                  BLOCK_INDEX(target_system, BlockType::BL_MAT, node), BLOCK_INDEX(source_system, BlockType::BL_MAT, node), irow_source, alpha);
+
+            (void)irow_tmp;
+            assert(irow_target == irow_tmp);
+         }
+      }
+   }
+   else {
+      /* Move the B block. */
+      irow_target = append_row_to_block(
+            BLOCK_INDEX(target_system, BlockType::B_MAT, source_node), BLOCK_INDEX(source_system, BlockType::B_MAT, source_node), alpha);
+
+      if (source_node != -1) {
+         /* Move the A block. */
+         irow_target = append_row_to_block(
+               BLOCK_INDEX(target_system, BlockType::A_MAT, source_node), BLOCK_INDEX(source_system, BlockType::A_MAT, source_node), alpha);
+      }
+   }
+
+   /* Now, extend the vector data. This is lhs/rhs, non-zero counters, and arrays associated with activities. */
+   if (target_system == SystemType::EQUALITY_SYSTEM) {
+      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).append_to_back(source_node, false, 1, rhs);
+
+      nnzs_row_A->append_to_back(source_node, false, 1, nnz);
+
+      actmax_eq_part->append_to_back(source_node, false, 1, 0.0);
+      actmin_eq_part->append_to_back(source_node, false, 1, 0.0);
+      actmax_eq_ubndd->append_to_back(source_node, false, 1, 0.0);
+      actmin_eq_ubndd->append_to_back(source_node, false, 1, 0.0);
+   }
+   else {
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).append_to_back(source_node, false, 1, lhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).append_to_back(source_node, false, 1, rhs);
+
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).append_to_back(source_node, false, 1, lhs != INF_NEG);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).append_to_back(source_node, false, 1, rhs != INF_POS);
+
+      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).append_to_back(source_node, false, 1, nnz);
+
+      actmax_ineq_part->append_to_back(source_node, false, 1, 0.0);
+      actmin_ineq_part->append_to_back(source_node, false, 1, 0.0);
+      actmax_ineq_ubndd->append_to_back(source_node, false, 1, 0.0);
+      actmin_ineq_ubndd->append_to_back(source_node, false, 1, 0.0);
+   }
+
+   assert(irow_source != -1);
+   const ROW_INDEX new_row(target_system, source_row.node(), irow_target, source_row.is_linking_row());
+   compute_row_activity(new_row);
+
+   return new_row;
+}
+
+/** Append alpha * irow in source_block to target_block. Returns index of appended row in target block.
+ * Both blocks need to have the same column length.
+ *
+ * The 'buffer_nonzero_changes' flag controls whether non-zero column changes caused by the removal of local rows get buffered or not.
+ */
+int PresolveData::append_row_to_block(
+      const BLOCK_INDEX& target_block, const BLOCK_INDEX& source_block, int irow, double alpha) {
+   assert(getSparseGenMatrix(target_block)->n_columns() == getSparseGenMatrix(source_block)->n_columns());
+
+   const auto& source_mat = getSparseGenMatrix(source_block)->getStorageDynamic();
+   const auto& row_ptr = source_mat.getRowPtr(irow);
+
+   return append_row_to_block(target_block, source_mat.get_coef() + row_ptr.start, source_mat.get_idx() + row_ptr.start, row_ptr.end - row_ptr.start,
+         alpha);
+}
+
+/** Append alpha * val, idx, and nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns
+ * index of appended row in block.
+ *
+ * The 'buffer_nonzero_changes' flag controls whether non-zero column changes caused by the removal of local rows get buffered or not.
+ */
+int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, double alpha) {
    assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
 
    SparseMatrix* mat = getSparseGenMatrix(block);
@@ -1552,7 +1644,7 @@ int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* va
       increaseNnzCounterColumnBy(col_modified, 1, block.node() == -1);
    }
 
-   return mat->append_row(val, idx, nnz);
+   return mat->append_row(val, idx, nnz, alpha);
 }
 
 bool PresolveData::verifyActivities() const {

@@ -116,6 +116,10 @@ public:
    void notify_aggregation(const ROW_INDEX& aggr_row, const COL_INDEX& col1, const COL_INDEX& col2, double lb2, double ub2, double obj2,
          double scalar, double constant, const DistributedMatrix& mat_A, const DistributedMatrix& mat_C);
 
+   /** Store postsolve information to revert the removal of a slack (singleton) variable. Marks row and col as removed. */
+   void notify_slack_variable(const COL_INDEX& col, double lb, double ub, double singleton_coef, const ROW_INDEX& row, const ROW_INDEX& new_row,
+         double rhs, const DistributedMatrix& mat_A);
+
    void notifyTransformedInequalitiesIntoEqualties();
 
    /** Notify that an equality row has been modified by adding a linear combination of other rows of the same [A_i B_i] matrix (or just B_0 for the
@@ -189,6 +193,7 @@ private:
       AGGREGATION = 25,
       COL_MOVED = 26,
       LINEAR_COMBINATION = 27,
+      SLACK_COLUMN = 28,
    };
 
    const unsigned int n_rows_original;
@@ -290,6 +295,7 @@ private:
    bool postsolve_forcing_row(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_aggregation(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_linear_combination(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_slack_variable(DistributedVariables& original_vars, int reduction_idx);
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */
