@@ -294,14 +294,24 @@ bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX
          rhs_new = INF_NEG;
       }
 
+      const int n_rows_ineq_node = presolve_data
+                                         .getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM,
+                                               (row.is_linking_row() ? BlockType::BL_MAT : BlockType::B_MAT), row.node()))
+                                         ->n_rows();
+
       /* Notify the poststack and mark row and col as removed. */
-      const ROW_INDEX new_row(SystemType::INEQUALITY_SYSTEM, row.node(), presolve_data.getSparseGenMatrix(row, col)->n_rows(), row.is_linking_row());
+      const ROW_INDEX new_row(SystemType::INEQUALITY_SYSTEM, row.node(), n_rows_ineq_node, row.is_linking_row());
       presolve_data.postsolver->notify_slack_variable(
             col, lb, ub, singleton_coef, row, new_row, rhs, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
 
       /* Remove s and append a'x / a_s <= c /a_s - l or a'x >= c / a_s - u, and remove the original row. */
       presolve_data.remove_column(col);
       const auto new_row_tmp = presolve_data.append_row_to_system(SystemType::INEQUALITY_SYSTEM, row, 1.0 / singleton_coef, lhs_new, rhs_new);
+
+   #ifdef PIPS_DEBUG
+         PIPSdebugMessage("Added new row %s to imply the %s bound", to_string(new_row).c_str(), (lb != INF_NEG ? "upper" : "lower"));
+         presolve_data.writeRowLocalToStreamDense(std::cout, new_row);
+   #endif
       presolve_data.remove_row(row);
 
       (void)new_row_tmp;
