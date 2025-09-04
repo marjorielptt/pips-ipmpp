@@ -1,10 +1,3 @@
-/*
- * StochPresolverSingletonColumns.h
- *
- *  Created on: 08.05.2018
- *      Author: bzfuslus
- */
-
 #ifndef PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERSINGLETONCOLUMNS_H_
 #define PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERSINGLETONCOLUMNS_H_
 
