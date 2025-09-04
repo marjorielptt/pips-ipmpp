@@ -281,7 +281,7 @@ bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX
        * singleton and cost(s) is zero, this effectively removes the row and s. In postsolve we recover s = c - a'x . */
       PIPSdebugMessage("Removing slack variable %s [%g, %g] from row %s\n", to_string(col).c_str(), lb, ub, to_string(row).c_str());
 #ifdef PIPS_DEBUG
-      presolve_data.writeRowToStreamDense(std::cout, row);
+      presolve_data.writeRowLocalToStreamDense(std::cout, row);
 #endif
 
       double lhs_new, rhs_new;
