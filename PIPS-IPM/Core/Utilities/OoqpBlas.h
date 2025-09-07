@@ -34,7 +34,7 @@ void dtrsv_ (char* uplo, char* trans, char* diag, int* n, double* A, int* lda, d
 
 void dscal_ (const int* n, const double* alpha, double* x, const int* incx);
 
-void daxpy_ (const int* n, const double* alpha, double * x, const int* incx, const double* y, const int* incy);
+void daxpy_ (const int* n, const double* alpha, const double * x, const int* incx, double* y, const int* incy);
 
 double ddot_ (const int* n, const double* dx, const int* incx, const double* dy, const int* incy);
 
