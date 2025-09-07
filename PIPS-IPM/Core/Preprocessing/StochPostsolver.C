@@ -886,7 +886,7 @@ void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
       }
    }
 
-   col_storage.append_empty_rows(row.system_type(), node, 1);
+   col_storage.append_empty_rows(row.system_type(), node, row.is_linking_row(), 1);
 }
 
 // todo : usage and check of padding origrow - can already be done - even without any dual postsolve stuff
@@ -1730,7 +1730,7 @@ void StochPostsolver::deleteRow(DistributedVariables& vars, const ROW_INDEX& row
          u_changes->remove_from_back(1);
       }
    }
-   col_storage.remove_rows_from_back(row.system_type(), row.node(), 1);
+   col_storage.remove_rows_from_back(row.system_type(), row.node(), row.is_linking_row(), 1);
 }
 
 /** Removes a column from all data structures. */
