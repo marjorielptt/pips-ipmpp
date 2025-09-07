@@ -1826,7 +1826,7 @@ int DistributedVector<T>::get_nnz() const {
    return non_zeros;
 }
 
-template<typename T>
+template <typename T>
 void DistributedVector<T>::recomputeSize() {
    if (first && first->isKindOf(kStochVector))
       dynamic_cast<DistributedVector<double>&>(*first).recomputeSize();
@@ -1845,13 +1845,13 @@ void DistributedVector<T>::recomputeSize() {
    }
 }
 
-template<typename T>
+template <typename T>
 void DistributedVector<T>::permuteVec0Entries(const std::vector<unsigned int>& permvec) {
    if (first)
       dynamic_cast<DenseVector<T>&>(*first).permuteEntries(permvec);
 }
 
-template<typename T>
+template <typename T>
 void DistributedVector<T>::permuteLinkingEntries(const std::vector<unsigned int>& permvec) {
    if (last)
       dynamic_cast<DenseVector<T>&>(*last).permuteEntries(permvec);

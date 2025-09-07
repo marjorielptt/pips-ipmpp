@@ -44,7 +44,6 @@ StochPostsolver::StochPostsolver(const DistributedProblem& original_problem)
       last_upper_bound_tightened{dynamic_cast<DistributedVector<int>*>(col_stored_last_at->clone())},
       last_lower_bound_tightened{dynamic_cast<DistributedVector<int>*>(col_stored_last_at->clone())} {
    const int n_linking_vars = (padding_origcol->first) ? padding_origcol->first->length() : 0;
-
    const int n_linking_A = (padding_origrow_equality->last) ? padding_origrow_equality->last->length() : 0;
    const int n_linking_C = (padding_origrow_inequality->last) ? padding_origrow_inequality->last->length() : 0;
 
@@ -861,21 +860,30 @@ void StochPostsolver::markRowAdded(const ROW_INDEX& row) {
 
 void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
    int node = row.node();
-   // TODO: should we allow for appending linking rows, we also need to change the size of the linking row changes buffers!
-   assert(row.is_linking_row() == false);
 
    /* Set the correct padding for this row and extend all affected vectors and the column storage. */
    if (row.is_equality())
    {
-      padding_origrow_equality->append_to_back(node, false, 1, PADDING_APPENDED);
-      eq_row_marked_modified->append_to_back(node, false, 1, 1);
-      eq_row_stored_last_at->append_to_back(node, false, 1, -1);
+      padding_origrow_equality->append_to_back(node, row.is_linking_row(), 1, PADDING_APPENDED);
+      eq_row_marked_modified->append_to_back(node, row.is_linking_row(), 1, 1);
+      eq_row_stored_last_at->append_to_back(node, row.is_linking_row(), 1, -1);
+
+      if (row.is_linking_row()) {
+         y_changes->append_to_back(1, 0.0);
+      }
    }
    else
    {
-      padding_origrow_inequality->append_to_back(node, false, 1, PADDING_APPENDED);
-      ineq_row_marked_modified->append_to_back(node, false, 1, 1);
-      ineq_row_stored_last_at->append_to_back(node, false, 1, -1);
+      padding_origrow_inequality->append_to_back(node, row.is_linking_row(), 1, PADDING_APPENDED);
+      ineq_row_marked_modified->append_to_back(node, row.is_linking_row(), 1, 1);
+      ineq_row_stored_last_at->append_to_back(node, row.is_linking_row(), 1, -1);
+
+      if (row.is_linking_row()) {
+         z_changes->append_to_back(1, 0.0);
+         s_changes->append_to_back(1, 0.0);
+         t_changes->append_to_back(1, 0.0);
+         u_changes->append_to_back(1, 0.0);
+      }
    }
 
    col_storage.append_empty_rows(row.system_type(), node, 1);
@@ -1692,25 +1700,36 @@ void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const CO
 
 /** Removes a row from all data structures. */
 void StochPostsolver::deleteRow(DistributedVariables& vars, const ROW_INDEX& row) {
+   const bool linking = row.is_linking_row();
+
    /* Remove the appended row. The appended vector should be the last entry of the current original vector. */
    if (row.is_equality()) {
-      assert(row.index() == getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), false).length() - 1);
+      assert(row.index() == getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), linking).length() - 1);
 
-      getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), linking).remove_from_back(1);
+
+      if (linking) {
+         y_changes->remove_from_back(1);
+      }
    }
    else {
-      assert(row.index() == getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), false).length() - 1);
+      assert(row.index() == getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), linking).length() - 1);
 
       /* Remove the appended row. */
-      getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slacks, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row.node(), false).remove_from_back(1);
-   }
+      getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slacks, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row.node(), linking).remove_from_back(1);
 
-   /* Decrease the column length of the node by one. */
+      if (linking) {
+         z_changes->remove_from_back(1);
+         s_changes->remove_from_back(1);
+         t_changes->remove_from_back(1);
+         u_changes->remove_from_back(1);
+      }
+   }
    col_storage.remove_rows_from_back(row.system_type(), row.node(), 1);
 }
 
@@ -3250,7 +3269,6 @@ bool StochPostsolver::syncIneqLinkingRowChanges(DistributedVariables& original_v
    s_changes->setToZero();
    t_changes->setToZero();
    u_changes->setToZero();
-
    outdated_inequality_linking_rows = false;
 
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals).isRootNodeInSync());
@@ -3335,6 +3353,7 @@ bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& 
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals).isRootNodeInSync());
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.slack_lower_bound_gap_dual).isRootNodeInSync());
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.slack_upper_bound_gap_dual).isRootNodeInSync());
+
 
    outdated_equality_linking_rows = false;
    outdated_inequality_linking_rows = false;
