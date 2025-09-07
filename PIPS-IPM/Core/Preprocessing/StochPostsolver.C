@@ -755,6 +755,7 @@ void StochPostsolver::notify_slack_variable(const COL_INDEX& col, double lb, dou
 
    markColumnRemoved(col);
    markRowRemoved(row);
+   markRowAppended(new_row);
 
    reductions.push_back(SLACK_COLUMN);
 
@@ -3040,7 +3041,7 @@ bool StochPostsolver::postsolve_slack_variable(DistributedVariables& original_va
    auto [lambda, pi, z] = get_inequality_duals(original_vars, new_row);
 
    /* The inequality must be onesided. */
-   assert(lambda == 0.0 || z == 0.0);
+   assert(lambda == 0.0 || pi == 0.0);
 
    /* The inequality was scaled by singleton_coef! */
    const double eq_dual = z / singleton_coef;
@@ -3060,10 +3061,11 @@ bool StochPostsolver::postsolve_slack_variable(DistributedVariables& original_va
    auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
 
    auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
-   double col_val = row_storage.multRowTimesVec(row_stored, x_vec);
+   const double ineq_val = row_storage.multRowTimesVec(row_stored, x_vec);
+   const double col_val = -ineq_val / singleton_coef;
 
    assert(PIPSisLE(lb, col_val, postsolve_tol) && PIPSisLE(col_val, ub, postsolve_tol));
-   get_primal(original_vars, col) = col_val / singleton_coef;
+   get_primal(original_vars, col) = col_val;
 
    slack_lower.get() = (lb != INF_NEG) ? col_val - lb : 0.0;
    slack_upper.get() = (ub != INF_POS) ? ub - col_val : 0.0;
