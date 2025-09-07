@@ -291,7 +291,7 @@ bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX
       }
       else {
          lhs_new = rhs / singleton_coef - ub;
-         rhs_new = INF_NEG;
+         rhs_new = INF_POS;
       }
 
       const int n_rows_ineq_node = presolve_data
