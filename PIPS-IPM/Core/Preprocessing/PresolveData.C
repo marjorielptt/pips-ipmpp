@@ -1145,7 +1145,7 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
       if (presol_has_ineq_lhs(row))
          presol_get_ineq_lhs(row) += value;
       if (presol_has_ineq_rhs(row))
-      presol_get_ineq_rhs(row) += value;
+         presol_get_ineq_rhs(row) += value;
    }
 
    if (track_row && tracked_row == row) {
@@ -1496,11 +1496,11 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
 
    /* Append the b part to B_MAT. */
    BLOCK_INDEX b_mat(system, BlockType::B_MAT, node);
-   int new_row_idx = append_row_to_block(b_mat, val_b, idx_b, nnz_b, true);
+   int new_row_idx = append_row_to_block(b_mat, val_b, idx_b, nnz_b, 1.0);
 
    /* Append the a part to A_MAT if this is not the B0/D0 matrix we are appending to. */
    BLOCK_INDEX a_mat(system, BlockType::A_MAT, node);
-   append_row_to_block(a_mat, val_a, idx_a, nnz_a, true);
+   append_row_to_block(a_mat, val_a, idx_a, nnz_a, 1.0);
 
    /* Now, extend the vector data. This is lhs/rhs, non-zero counters, and arrays associated with activities. */
    if (system == SystemType::EQUALITY_SYSTEM) {
@@ -1541,12 +1541,13 @@ ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW
    const int nnz = get_nnz(source_row);
    assert_if_then(target_system == SystemType::EQUALITY_SYSTEM, PIPSisEQ(lhs, rhs));
 
+   const bool linking = source_row.is_linking_row();
    const auto source_system = source_row.system_type();
    const int source_node = source_row.node();
    const int irow_source = source_row.index();
    int irow_target = -1;
 
-   if (source_row.is_linking_row()) {
+   if (linking) {
       assert(source_node == -1);
       irow_target = append_row_to_block(
             BLOCK_INDEX(target_system, BlockType::BL_MAT, source_node), BLOCK_INDEX(source_system, BlockType::BL_MAT, source_node), irow_source, alpha);
@@ -1565,39 +1566,61 @@ ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW
    else {
       /* Move the B block. */
       irow_target = append_row_to_block(
-            BLOCK_INDEX(target_system, BlockType::B_MAT, source_node), BLOCK_INDEX(source_system, BlockType::B_MAT, source_node), alpha);
+            BLOCK_INDEX(target_system, BlockType::B_MAT, source_node), BLOCK_INDEX(source_system, BlockType::B_MAT, source_node), irow_source, alpha);
 
       if (source_node != -1) {
          /* Move the A block. */
          irow_target = append_row_to_block(
-               BLOCK_INDEX(target_system, BlockType::A_MAT, source_node), BLOCK_INDEX(source_system, BlockType::A_MAT, source_node), alpha);
+               BLOCK_INDEX(target_system, BlockType::A_MAT, source_node), BLOCK_INDEX(source_system, BlockType::A_MAT, source_node), irow_source, alpha);
       }
    }
 
    /* Now, extend the vector data. This is lhs/rhs, non-zero counters, and arrays associated with activities. */
    if (target_system == SystemType::EQUALITY_SYSTEM) {
-      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).append_to_back(source_node, false, 1, rhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).append_to_back(source_node, linking, 1, rhs);
 
-      nnzs_row_A->append_to_back(source_node, false, 1, nnz);
+      nnzs_row_A->append_to_back(source_node, linking, 1, nnz);
 
-      actmax_eq_part->append_to_back(source_node, false, 1, 0.0);
-      actmin_eq_part->append_to_back(source_node, false, 1, 0.0);
-      actmax_eq_ubndd->append_to_back(source_node, false, 1, 0.0);
-      actmin_eq_ubndd->append_to_back(source_node, false, 1, 0.0);
+      actmax_eq_part->append_to_back(source_node, linking, 1, 0.0);
+      actmin_eq_part->append_to_back(source_node, linking, 1, 0.0);
+      actmax_eq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+      actmin_eq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+
+      if (linking) {
+         actmin_eq_chgs->append_to_back(1, 0.0);
+         actmax_eq_chgs->append_to_back(1, 0.0);
+
+         actmin_eq_ubndd_chgs->append_to_back(1, 0);
+         actmax_eq_ubndd_chgs->append_to_back(1, 0);
+
+         bound_chgs_A->append_to_back(1, 0);
+         nnzs_row_A_chgs->append_to_back(1, 0);
+      }
    }
    else {
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).append_to_back(source_node, false, 1, lhs);
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).append_to_back(source_node, false, 1, rhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).append_to_back(source_node, linking, 1, lhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).append_to_back(source_node, linking, 1, rhs);
 
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).append_to_back(source_node, false, 1, lhs != INF_NEG);
-      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).append_to_back(source_node, false, 1, rhs != INF_POS);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).append_to_back(source_node, linking, 1, lhs != INF_NEG);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).append_to_back(source_node, linking, 1, rhs != INF_POS);
 
-      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).append_to_back(source_node, false, 1, nnz);
+      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).append_to_back(source_node, linking, 1, nnz);
 
-      actmax_ineq_part->append_to_back(source_node, false, 1, 0.0);
-      actmin_ineq_part->append_to_back(source_node, false, 1, 0.0);
-      actmax_ineq_ubndd->append_to_back(source_node, false, 1, 0.0);
-      actmin_ineq_ubndd->append_to_back(source_node, false, 1, 0.0);
+      actmax_ineq_part->append_to_back(source_node, linking, 1, 0.0);
+      actmin_ineq_part->append_to_back(source_node, linking, 1, 0.0);
+      actmax_ineq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+      actmin_ineq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+
+      if (linking) {
+         actmin_ineq_chgs->append_to_back(1, 0.0);
+         actmax_ineq_chgs->append_to_back(1, 0.0);
+
+         actmin_ineq_ubndd_chgs->append_to_back(1, 0);
+         actmax_ineq_ubndd_chgs->append_to_back(1, 0);
+
+         bound_chgs_C->append_to_back(1, 0);
+         nnzs_row_C_chgs->append_to_back(1, 0);
+      }
    }
 
    assert(irow_source != -1);
@@ -2247,7 +2270,7 @@ int PresolveData::n_linking_vars() const {
 
 /** returns the objective coefficient for the given column */
 double PresolveData::get_column_objective(const COL_INDEX& col) const {
-   return col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()] : presol_get_column_objective(col);
+   return col.is_linking_col() ? presol_get_column_objective(col) + presol_get_linkcol_obj_changes(col) : presol_get_column_objective(col);
 }
 
 /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.

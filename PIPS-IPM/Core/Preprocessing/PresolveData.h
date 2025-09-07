@@ -509,14 +509,14 @@ private:
     *
     * The 'buffer_nonzero_changes' flag controls whether non-zero column changes caused by the removal of local rows get buffered or not.
     */
-   int append_row_to_block(const BLOCK_INDEX& target_block, const BLOCK_INDEX& source_block, int irow, double alpha = 1.0);
+   int append_row_to_block(const BLOCK_INDEX& target_block, const BLOCK_INDEX& source_block, int irow, double alpha);
 
    /** Append alpha * val, idx, and nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns
     * index of appended row in block.
     *
     * The 'buffer_nonzero_changes' flag controls whether non-zero column changes caused by the removal of local rows get buffered or not.
     */
-   int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, double alpha = 1.0);
+   int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, double alpha);
 
    /** Block method for append_column(). Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an
     * empty column. Returns index of appended column in block.
