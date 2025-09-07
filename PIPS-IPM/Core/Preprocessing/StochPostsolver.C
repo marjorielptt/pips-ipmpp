@@ -3081,7 +3081,7 @@ bool StochPostsolver::postsolve_slack_variable(DistributedVariables& original_va
 
    auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
    const double ineq_val = row_storage.multRowTimesVec(row_stored, x_vec);
-   const double col_val = -ineq_val / singleton_coef;
+   const double col_val = (rhs - ineq_val) / singleton_coef;
 
    assert(PIPSisLE(lb, col_val, postsolve_tol) && PIPSisLE(col_val, ub, postsolve_tol));
    get_primal(original_vars, col) = col_val;
@@ -3091,12 +3091,12 @@ bool StochPostsolver::postsolve_slack_variable(DistributedVariables& original_va
 
    auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
 
-   if (eq_dual >= 0.0) {
+   if (z >= 0.0) {
       dual_lower.get() = 0.0;
-      dual_upper.get() = eq_dual;
+      dual_upper.get() = z;
    }
    else {
-      dual_lower.get() = -eq_dual;
+      dual_lower.get() = -z;
       dual_upper.get() = 0.0;
    }
    return true;
