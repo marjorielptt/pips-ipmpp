@@ -138,6 +138,9 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
  * Sets mA and nA correctly.
  */
 // TODO : does not set Bl mat - needed when considering linking rows
+/** There there are no dummy children, sets the pointers to the matrices.
+ *  For the matrix blocks A, B, C and D and their transposed matrices
+ */
 void StochPresolverParallelRows::setNormalizedPointersMatrices(int node) {
    assert(-1 <= node && node < nChildren);
 
@@ -571,6 +574,31 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
          }
          (*norm_factorC)[row] = absmax;
       }
+   }
+}
+
+void StochPresolverParallelRows::insert_linking_rows_into_hashtable(SystemType system) {
+   assert(system == SystemType::EQUALITY_SYSTEM || system == SystemType::INEQUALITY_SYSTEM);
+
+   const int n_linking = system == SystemType::EQUALITY_SYSTEM ? n_linking_rows_eq : n_linking_rows_ineq;
+
+   std::vector<bool> stored(n_linking, false);
+
+   /* starting with BL_0 and adding the rows to the hashtable. This will store the base row data, which will be extended
+    * when iterating over the children
+    */
+   updatePointersForCurrentNode(-1, system);
+   for (int i_row = 0; i_row < n_linking; i_row++) {
+      ROW_INDEX row(system, -1, i_row, true);
+
+      /* We skip singleton rows and leave them to the singleton presolver. */
+      if (presolve_data.was_removed(row) || presolve_data.get_nnz(row) <= 1)
+         continue;
+
+      /* marking the row as stored, enabling the extension of the row */
+      stored[i_row] = true;
+
+
    }
 }
 
