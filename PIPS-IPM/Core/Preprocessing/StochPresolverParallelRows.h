@@ -20,30 +20,45 @@ struct rowData {
    const int id;
    int supportid;
    const int offset_nA;
+      const double factor;
    const int lengthA;
-   const int* const colIndicesA;
+      const int* const colindicesA;
    const double* const entriesA;
    const int lengthB;
-   const int* const colIndicesB;
+      const int* const colindicesB;
    const double* const entriesB;
+      rowData* next;
 
-   rowData(int id, int offset_nA, int lengthA, const int* const colIndicesA, const double* const entriesA, const int lengthB,
-         const int* const colIndicesB, const double* const entriesB)
-       : id(id), supportid(id), offset_nA(offset_nA), lengthA(lengthA), colIndicesA(colIndicesA), entriesA(entriesA), lengthB(lengthB),
-         colIndicesB(colIndicesB), entriesB(entriesB) {}
+      rowData(int id, int offset_nA, double factor, int lengthA, const int* const colindicesA,
+            const double* const entriesA, const int lengthB, const int* const colindicesB,
+            const double* const entriesB)
+         :  id(id),
+            supportid(id),
+            offset_nA(offset_nA),
+            factor(factor),
+            lengthA(lengthA),
+            colindicesA(colindicesA),
+            entriesA(entriesA),
+            lengthB(lengthB),
+            colindicesB(colindicesB),
+            entriesB(entriesB),
+            next(nullptr)
+      {
+      }
 
    friend std::ostream& operator<<(std::ostream& out, const rowData& row) {
-      out << "ID: " << row.id << ",offset_nA: " << row.offset_nA << ", A_col[";
+         out << "ID: " << row.id << ",offset_nA: " << row.offset_nA;
+         out << ", factor: " << row.factor << ", A_col[";
       for (int i = 0; i < row.lengthA; ++i) {
          if (i != 0)
             out << ",";
-         out << row.colIndicesA[i];
+            out << "(" << row.colindicesA[i] << "," << row.entriesA[i] / row.factor << ")";
       }
       out << "], B_col[";
       for (int i = 0; i < row.lengthB; ++i) {
          if (i != 0)
             out << ",";
-         out << row.colIndicesB[i];
+            out << "(" << row.colindicesB[i] << "," << row.entriesB[i] / row.factor << ")";
       }
       out << "]";
       return out;
@@ -52,10 +67,10 @@ struct rowData {
    uint64_t hash_value() const {
       HashUtils hash(lengthA + lengthB);
       for (int i = 0; i < lengthA; i++) {
-         hash.combine(colIndicesA[i]);
+            hash.combine(colindicesA[i]);
       }
       for (int i = 0; i < lengthB; i++) {
-         hash.combine(colIndicesB[i] + offset_nA);
+            hash.combine(colindicesB[i] + offset_nA);
       }
 
       return hash.getHash();
@@ -65,10 +80,10 @@ struct rowData {
       HashUtils hash(lengthA + lengthB);
 
       for (int i = 0; i < lengthA; i++) {
-         hash.combine(entriesA[i]);
+            hash.combine(entriesA[i] / factor);
       }
       for (int i = 0; i < lengthB; i++) {
-         hash.combine(entriesB[i]);
+            hash.combine(entriesB[i] / factor);
       }
 
       return hash.getHash();
@@ -82,25 +97,107 @@ struct rowData {
       if (lengthB != other.lengthB)
          return false;
 
-      if (lengthA > 0 && memcmp(static_cast<const void*>(colIndicesA), static_cast<const void*>(other.colIndicesA), lengthA * sizeof(int)))
-         return false;
+         if (lengthA > 0 && memcmp(static_cast<const void*>(colindicesA),
+               static_cast<const void*>(other.colindicesA),
+               lengthA * sizeof(int)))
+            return false;
 
-      return !(lengthB > 0 && memcmp(static_cast<const void*>(colIndicesB), static_cast<const void*>(other.colIndicesB), lengthB * sizeof(int)));
-   }
-};
+         return !(lengthB > 0 && memcmp(static_cast<const void*>(colindicesB),
+               static_cast<const void*>(other.colindicesB),
+               lengthB * sizeof(int)));
+      }
+   };
 
-struct supportHash {
-   uint64_t operator()(const rowData& row) const { return row.hash_value(); }
-};
+   #include <vector>
 
-struct supportEqual {
-   bool operator()(const rowData& row1, const rowData& row2) const { return (row1 == row2); }
-};
-} // namespace rowlib
+   // Forward declaration is needed if rowData is a different, valid type.
+   // But it's more likely a typo for linkRowData.
+   // struct rowData; 
+
+   struct linkRowData {
+       const int id;
+       int supportid;
+       const int offset_nA;
+       const double factor;
+       std::vector<int> colindices;
+       std::vector<double> entries;
+
+       linkRowData(int id_param, int offset_param, double factor_param, const std::vector<int>& colindices_param, const std::vector<double>& entries_param)
+           : id(id_param),
+             supportid(id_param),
+             offset_nA(offset_param),
+             factor(factor_param),
+             colindices(colindices_param),
+             entries(entries_param)
+       {
+       }
+
+      friend std::ostream& operator<<(std::ostream& out, const linkRowData& row) {
+         out << "ID: " << row.id << ",offset_nA: " << row.offset_nA << ", col[";
+         for (size_t i = 0; i < row.colindices.size(); ++i) {
+            if (i != 0)
+               out << ",";
+            out << "(" << row.colindices[i] << "," << row.entries[i] / row.factor << ")";
+         }
+         out << "]";
+         return out;
+      }
+
+      size_t hash_value() const {
+         HashUtils hash(colindices.size());
+         for (const int idx : colindices)
+            hash.combine(idx);
+
+         return hash.getHash();
+      }
+
+      size_t coeff_hash_value() const {
+         HashUtils hash(entries.size());
+         for (const int entry : entries)
+            hash.combine(entry / factor);
+
+         return hash.getHash();
+      }
+
+      /* the comparison operator is used to determine if two rows have the same column indices */
+      bool operator==(linkRowData const& other) const {
+         if (colindices.size() != other.colindices.size())
+            return false;
+
+         return !(colindices.size() > 0 &&
+            memcmp(static_cast<const void*>(colindices.data()),
+               static_cast<const void*>(other.colindices.data()),
+               colindices.size() * sizeof(int)));
+      }
+
+      linkRowData& operator+=(const linkRowData& rhs) {
+         colindices.insert(colindices.begin(), rhs.colindices.begin(), rhs.colindices.end());
+         entries.insert(entries.begin(), rhs.entries.begin(), rhs.entries.end());
+
+         return *this;
+      }
+   };
+
+
+   template<typename T>
+   struct supportHash {
+      size_t operator()(const T& row) const {
+         return row.hash_value();
+      }
+   };
+
+   template<typename T>
+   struct supportEqual {
+      bool operator()(const T& row1, const T& row2) const {
+         return (row1 == row2);
+      }
+   };
+}
 
 class StochPresolverParallelRows : public StochPresolverBase {
 public:
-   using row_hashtable = std::unordered_map<rowlib::rowData, int, rowlib::supportHash, rowlib::supportEqual>;
+   using row_hashtable = std::unordered_map<rowlib::rowData, int, rowlib::supportHash<rowlib::rowData>, rowlib::supportEqual<rowlib::rowData>>;
+   using linkrow_hashtable = std::unordered_map<rowlib::linkRowData, int, rowlib::supportHash<rowlib::linkRowData>, rowlib::supportEqual<rowlib::linkRowData>>;
 
    StochPresolverParallelRows(PresolveData& presolve_data, const DistributedProblem& origProb);
    ~StochPresolverParallelRows() override = default;
@@ -111,6 +208,7 @@ protected:
    void run(bool& infeasible, bool& unbounded) override;
 
 private:
+
    /** tolerance for comparing two double values in two different rows and for them being considered equal */
    const double limit_tol_compare_entries;
 
