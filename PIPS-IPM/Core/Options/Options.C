@@ -67,12 +67,5 @@ void Options::setDefaults() {
    add_parameter("XYZS_SOLVE_PRINT_RESISDUAL", "whether to print residuals in XYZS solve", false);
 
    add_parameter("REGULARIZATION", "whether to apply regularization to the linear system", false);
-
-   add_parameter("REGULARIZATION_INITIAL_PRIMAL", "", 1e-10);
-   add_parameter("REGULARIZATION_INITIAL_DUAL_Y", "", -1e-10);
-   add_parameter("REGULARIZATION_INITIAL_DUAL_Z", "", -1e-10);
-
-   add_parameter("REGULARIZATION_MIN_PRIMAL", "", 1e-20);
-   add_parameter("REGULARIZATION_MIN_DUAL", "", -1e-20);
 }
 } // namespace options
