@@ -151,18 +151,75 @@ struct colData {
    }
 };
 
-struct supportHash {
-   size_t operator()(const colData& col) const { return col.hash_value(); }
+struct linkingColData {
+   const int id;
+   int supportid;
+   const double factor;
+   const double cost_coeff;
+   const int length;
+   const int* rowindices;
+   const double* entries;
+
+   linkingColData(int id, double cost_coeff, int length, int* rowindices, double* entries)
+       : id(id), supportid(id), factor(1.0), cost_coeff(cost_coeff), length(length),
+         rowindices(rowindices), entries(entriesA) {}
+
+   friend std::ostream& operator<<(std::ostream& out, const linkingColData& col) {
+      out << "ID: " << col.id << ", offset_nB: " << col.offset_nB;
+      out << ", factor: " << col.factor << ", objcoeff: " << col.cost_coeff / col.factor;
+      out << ", rowA[";
+      for (int i = 0; i < length; ++i) {
+         if (i != 0)
+            out << ", ";
+         out << "(" << col.rowindices[i] << "," << col.entries[i] / col.factor << ")";
+      }
+      out << "]";
+      return out;
+   }
+
+   size_t hash_value() const {
+      HashUtils hash(length);
+      for (int i = 0; i < length; i++) {
+         hash.combine(rowindices[i]);
+      }
+
+      return hash.getHash();
+   }
+
+   size_t coeff_hash_value() const {
+      HashUtils hash(length);
+
+      for (int i = 0; i < length; i++)
+         hash.combine(entries[i] / factor);
+      }
+
+      return hash.getHash();
+   }
+
+   /* the comparison operator is used to determine if two cols have the same row indices */
+   bool operator==(linkingColData const& other) const {
+      if (length != other.length)
+         return false;
+
+      return !(length > 0 && memcmp(static_cast<const void*>(rowindices), static_cast<const void*>(other.rowindices), length * sizeof(int));
+   }
 };
 
+template<typename T>
+struct supportHash {
+   size_t operator()(const T& col) const { return col.hash_value(); }
+};
+
+template<typename T>
 struct supportEqual {
-   bool operator()(const colData& col1, const colData& col2) const { return (col1 == col2); }
+   bool operator()(const T& col1, const T& col2) const { return (col1 == col2); }
 };
 } // namespace collib
 
 class StochPresolverParallelColumns : public StochPresolverBase {
 public:
-   using col_hashtable = std::unordered_map<collib::colData, int, collib::supportHash, collib::supportEqual>;
+   using col_hashtable = std::unordered_map<collib::colData, int, collib::supportHash<collib::colData>, collib::supportEqual<collib::colData>>;
+   using linkingcol_hashtable = std::unordered_map<collib::linkingColData, int, collib::supportHash<collib::linkingColData>, collib::supportEqual<collib::linkingColData>>;
 
    StochPresolverParallelColumns(PresolveData& presolve_data, const DistributedProblem& origProb);
 
