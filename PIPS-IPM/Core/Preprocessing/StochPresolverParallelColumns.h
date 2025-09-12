@@ -53,6 +53,12 @@ struct colData {
          entriesB(entriesB), lengthBl(lengthBl), rowIndicesBl(rowIndicesBl), entriesBl(entriesBl), lengthD(lengthD), rowIndicesD(rowIndicesD),
          entriesD(entriesD), lengthDl(lengthDl), rowIndicesDl(rowIndicesDl), entriesDl(entriesDl) {}
 
+   colData(int id, double factor, double cost_coeff, int lengthA, const int* const rowIndicesA, const double* const entriesA,
+         const int lengthC, const int* const rowIndicesC, const double* const entriesC)
+       : id(id), supportid(id), offset_nB(0), factor(factor), cost_coeff(cost_coeff), lengthB(lengthA), rowIndicesB(rowIndicesA),
+         entriesB(entriesA), lengthBl(lengthC), rowIndicesBl(rowIndicesC), entriesBl(entriesC), lengthD(0), rowIndicesD(nullptr),
+         entriesD(nullptr), lengthDl(0), rowIndicesDl(nullptr), entriesDl(nullptr) {}
+
    friend std::ostream& operator<<(std::ostream& out, const colData& col) {
       out << "ID: " << col.id << ", offset_nB: " << col.offset_nB;
       out << ", factor: " << col.factor << ", objcoeff: " << col.cost_coeff / col.factor;
@@ -151,19 +157,6 @@ struct colData {
    }
 };
 
-struct linkingColData : colData {
-   const int id;
-   int supportid;
-   const double factor;
-   const double cost_coeff;
-   const int length;
-   const int* rowindices;
-   const double* entries;
-
-   linkingColData(int id, double factor, double cost_coeff, int length, int* rowindices, double* entries)
-       : colData(id, 0, factor, cost_coeff, length, rowindices, entries, 0, nullptr, nullptr, 0, nullptr, nullptr, 0, nullptr, nullptr) {}
-};
-
 template<typename T>
 struct supportHash {
    size_t operator()(const T& col) const { return col.hash_value(); }
@@ -178,7 +171,6 @@ struct supportEqual {
 class StochPresolverParallelColumns : public StochPresolverBase {
 public:
    using col_hashtable = std::unordered_map<collib::colData, int, collib::supportHash<collib::colData>, collib::supportEqual<collib::colData>>;
-   using linkingcol_hashtable = std::unordered_map<collib::linkingColData, int, collib::supportHash<collib::linkingColData>, collib::supportEqual<collib::linkingColData>>;
 
    StochPresolverParallelColumns(PresolveData& presolve_data, const DistributedProblem& origProb);
 
