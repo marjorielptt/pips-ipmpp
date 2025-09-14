@@ -323,8 +323,7 @@ void StochPresolverParallelColumns::set_objective_pointers(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
-   if (node != -1)
-      objective_gradient = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node);
+   objective_gradient = &getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node);
 }
 
 /** setting the pointers to the matrices and objective for performing the presolve. The matrix pointers are copied
@@ -658,7 +657,7 @@ void StochPresolverParallelColumns::insert_linking_columns_into_hashtable(col_ha
 
       /* adding the indices and coefficients to the col_data vector */
       col_data.emplace_back(col, factor, (*grad)[col], col_length_A, idx_A.data() + col_start_A, vals_A.data() + col_start_A, col_length_C,
-            idx_C.data() + col_start_C, vals_A.data() + col_start_C);
+            idx_C.data() + col_start_C, vals_C.data() + col_start_C);
 
       /* computing the hash for the row and storing the support id */
       auto res = cols.emplace(col_data.back(), col);
