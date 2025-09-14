@@ -114,8 +114,8 @@ $ifthen %METHOD%==PIPS
 
 option subsystems;
 *For creation of gdx files:
-$ echo jacobian test_parallel_cols_eq_1.gdx > convert.opt
-  option lp=convert;
+$ echo jacobian test_parallel_cols_eq_1.gdx > convertd.opt
+  option lp=convertd;
   m.optfile = 1;
   solve m use lp min z;
 $else
