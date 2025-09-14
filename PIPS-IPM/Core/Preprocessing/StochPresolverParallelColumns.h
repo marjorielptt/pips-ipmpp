@@ -260,7 +260,7 @@ private:
     * number of rows (columns in the transposed case) for the A and C blocks in that node.
     */
    void get_linking_columns_node_length_and_offset(std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A,
-         std::vector<int>& offset_C, const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans,
+         std::vector<int>& offset_C, int& total_offset_A, const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans,
          const DenseVector<int>* nnz_col_orig, const int node, const int num_matrices);
 
    /** stores the length and offset for each column per block. This function iterates over all nodes and then all linking
@@ -268,20 +268,20 @@ private:
     * since an offset of the full A blocks must be applied to the C indices.
     */
    void store_column_length_and_offset(
-         std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A, std::vector<int>& offset_C, int num_matrices);
+         std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A, std::vector<int>& offset_C, int& total_offset_A, int num_matrices);
 
    /** stores the data for the linking columns for a given node into a vector. The data stored are the row indices and
     * coefficients for the columns.
     */
    void get_linking_columns_data_node(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A, std::vector<double>& vals_C,
-         const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const std::vector<int>& start_A,
+         const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A,
          const std::vector<int>& start_C, const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int node, const int num_matrices);
 
    /** Stores the data (row indices and coefficients) for the linking columns in contiguous arrays for the A and C blocks.
     * These arrays provide the full column data across all blocks.
     */
    void store_linking_columns_data(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A, std::vector<double>& vals_C,
-         const std::vector<int>& start_A, const std::vector<int>& start_C, const std::vector<int>& offset_A, const std::vector<int>& offset_C,
+         const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A, const std::vector<int>& start_C, const std::vector<int>& offset_A, const std::vector<int>& offset_C,
          const int num_matrices);
 
    /** Collects all of the non-empty linking columns and inserts them into a hashtable.
@@ -329,18 +329,18 @@ private:
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
 
    /** two columns are identified as parallel. One of the columns will be discarded. */
-   bool two_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2);
+   bool two_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2, const int& node);
 
    /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
     * In this case, one of the columns may be fixed based on the dual solutions
     */
    bool two_nearly_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2,
-         bool& infeasible, bool& unbounded) const;
+         const int& node, bool& infeasible, bool& unbounded) const;
 
    /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
     * columns. Column j is remove and column k becomes the aggregated column
     *
     * NOTE: this method can only be used when the objective coefficients are in the same ratio as the column coefficients.
     */
-   void remove_redundant_parallel_column(const COL_INDEX& colj, const COL_INDEX& colk, const double factor);
+   void remove_redundant_parallel_column(const COL_INDEX& colj, const COL_INDEX& colk, const double factor, const int& node);
 };

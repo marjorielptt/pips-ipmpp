@@ -20,6 +20,7 @@
 // #define PIPS_DEBUG
 #include <cstdint>
 #include <memory>
+#include <numeric>
 
 #include "PresolveData.h"
 #include "StochPresolverBase.h"
@@ -72,12 +73,18 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving() {
     * columns, since these are processed separately. Also, there are no linking columns that will be parallel to the
     * block columns. If they are, these should be moved in the permutation presolver.
     */
-   preprocess_parallel_block_columns(n_removed_run, infeasible, unbounded);
+   int n_block_cols_removed = 0;
+   preprocess_parallel_block_columns(n_block_cols_removed, infeasible, unbounded);
 
    /* investigating the linking columns matrices to identify parallel columns */
-   preprocess_parallel_linking_columns(n_removed_run, infeasible, unbounded);
+   int n_linking_cols_removed = 0;
+   preprocess_parallel_linking_columns(n_linking_cols_removed, infeasible, unbounded);
+
+   n_removed_run = n_block_cols_removed + n_linking_cols_removed;
 
    /* TODO: some not necessary? */
+   if (n_linking_cols_removed)
+      presolve_data.allreduceLinkingVarBounds();
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
@@ -190,13 +197,14 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
     */
    int num_matrices = nChildren + 2;
 
+   int total_offset_A = 0;
    std::vector<int> length_A(num_matrices * n_linking_vars, -1);
    std::vector<int> length_C(num_matrices * n_linking_vars, -1);
    std::vector<int> offset_A(num_matrices, -1);
    std::vector<int> offset_C(num_matrices, -1);
 
    /* 1. stores the length and offset for the columns. */
-   store_column_length_and_offset(length_A, length_C, offset_A, offset_C, num_matrices);
+   store_column_length_and_offset(length_A, length_C, offset_A, offset_C, total_offset_A, num_matrices);
 
    std::vector<int> start_A(length_A.size(), 0);
    std::vector<int> start_C(length_C.size(), 0);
@@ -205,11 +213,10 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    std::partial_sum(length_A.begin(), length_A.end() - 1, start_A.begin() + 1);
    std::partial_sum(length_C.begin(), length_C.end() - 1, start_C.begin() + 1);
 
-   int total_offset_A = std::accumulate(offset_A.begin(), offset_A.end(), 0);
-   std::partial_sum(offset_A.begin(), offset_A.end() - 1, offset_A.begin() + 1);
    offset_A[0] = 0;
-   std::partial_sum(offset_C.begin(), offset_C.end() - 1, offset_C.begin() + 1);
    offset_C[0] = 0;
+   std::partial_sum(offset_A.begin(), offset_A.end(), offset_A.begin());
+   std::partial_sum(offset_C.begin(), offset_C.end(), offset_C.begin());
    std::transform(offset_C.begin(), offset_C.end(), offset_C.begin(), [total_offset_A](int offset) { return offset + total_offset_A; });
 
    std::vector<int> idx_A(start_A.back() + length_A.back(), -1);
@@ -218,7 +225,7 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    std::vector<double> vals_C(start_C.back() + length_C.back(), 0.0);
 
    /* 2. stores the row indices and coefficients for the linking columns */
-   store_linking_columns_data(idx_A, idx_C, vals_A, vals_C, start_A, start_C, offset_A, offset_C, num_matrices);
+   store_linking_columns_data(idx_A, idx_C, vals_A, vals_C, length_A, length_C, start_A, start_C, offset_A, offset_C, num_matrices);
 
    /* 3. inserting the rows into a hashmap */
    insert_linking_columns_into_hashtable(col_support_hashtable, col_data, col_index, idx_A, idx_C, vals_A, vals_C, start_A, start_C, currNnzColParent,
@@ -436,7 +443,7 @@ void StochPresolverParallelColumns::insert_columns_into_hashtable(col_hashtable&
  * number of rows (columns in the transposed case) for the A and C blocks in that node.
  */
 void StochPresolverParallelColumns::get_linking_columns_node_length_and_offset(std::vector<int>& length_A, std::vector<int>& length_C,
-      std::vector<int>& offset_A, std::vector<int>& offset_C, const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans,
+      std::vector<int>& offset_A, std::vector<int>& offset_C, int& total_offset_A, const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans,
       const DenseVector<int>* nnz_col_orig, const int node, const int num_matrices) {
    assert(length_A.size() == (size_t)num_matrices * n_linking_vars);
    assert(length_C.size() == (size_t)num_matrices * n_linking_vars);
@@ -444,9 +451,14 @@ void StochPresolverParallelColumns::get_linking_columns_node_length_and_offset(s
    assert(offset_C.size() == (size_t)num_matrices);
 
    for (int row = 0; row < n_linking_vars; row++) {
-      /* skip empty columns and singleton columns */
-      if ((*nnz_col_orig)[row] == 0 || (*nnz_col_orig)[row] == 1)
+      /* skip empty columns and singleton columns. This is done by setting the length of these columns to 0. In the
+       * following steps, the methods will assume that the columns are empty.
+       */
+      if ((*nnz_col_orig)[row] == 0 || (*nnz_col_orig)[row] == 1) {
+         length_A[row * num_matrices + node] = 0;
+         length_C[row * num_matrices + node] = 0;
          continue;
+      }
 
       const int64_t row_A_start = a_matTrans->getRowPtr(row).start;
       const int64_t row_A_length = a_matTrans->getRowPtr(row).end - row_A_start;
@@ -459,8 +471,12 @@ void StochPresolverParallelColumns::get_linking_columns_node_length_and_offset(s
    }
 
    /* storing the number of columns in the transposed matrices, which correspond to the row in the original matrix */
-   offset_A[node] = a_matTrans->n_columns();
-   offset_C[node] = c_matTrans->n_columns();
+   if (node < num_matrices - 1) {
+      offset_A[node + 1] = a_matTrans->n_columns();
+      offset_C[node + 1] = c_matTrans->n_columns();
+   }
+
+   total_offset_A += a_matTrans->n_columns();
 }
 
 /** stores the length and offset for each column per block. This function iterates over all nodes and then all linking
@@ -468,7 +484,7 @@ void StochPresolverParallelColumns::get_linking_columns_node_length_and_offset(s
  * since an offset of the full A blocks must be applied to the C indices.
  */
 void StochPresolverParallelColumns::store_column_length_and_offset(
-      std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A, std::vector<int>& offset_C, int num_matrices) {
+      std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A, std::vector<int>& offset_C, int& total_offset_A, int num_matrices) {
    for (int node = 0; node < nChildren; ++node) {
       if (!presolve_data.nodeIsDummy(node)) {
          /* sets pointers to the objective coefficients and the matrices that are relevant for the presolve */
@@ -478,7 +494,7 @@ void StochPresolverParallelColumns::store_column_length_and_offset(
          assert(CmatTrans);
 
          get_linking_columns_node_length_and_offset(
-               length_A, length_C, offset_A, offset_C, AmatTrans.get(), CmatTrans.get(), currNnzColParent, node, num_matrices);
+               length_A, length_C, offset_A, offset_C, total_offset_A, AmatTrans.get(), CmatTrans.get(), currNnzColParent, node, num_matrices);
       }
    }
 
@@ -486,20 +502,21 @@ void StochPresolverParallelColumns::store_column_length_and_offset(
     * collect Blmat and Dlmat. */
    set_matrix_and_objective_pointers(-1);
 
-   assert(BmatTrans);
+   assert(AmatTrans);
    assert(BlmatTrans);
-   assert(DmatTrans);
+   assert(CmatTrans);
    assert(DlmatTrans);
 
    get_linking_columns_node_length_and_offset(
-         length_A, length_C, offset_A, offset_C, BmatTrans.get(), DmatTrans.get(), currNnzColParent, num_matrices - 2, num_matrices);
+         length_A, length_C, offset_A, offset_C, total_offset_A, AmatTrans.get(), CmatTrans.get(), currNnzColParent, num_matrices - 2, num_matrices);
    get_linking_columns_node_length_and_offset(
-         length_A, length_C, offset_A, offset_C, BlmatTrans.get(), DlmatTrans.get(), currNnzColParent, num_matrices - 1, num_matrices);
+         length_A, length_C, offset_A, offset_C, total_offset_A, BlmatTrans.get(), DlmatTrans.get(), currNnzColParent, num_matrices - 1, num_matrices);
 
    /* This max operation could happen before the node -1 collection, since all processes should collect the same
     * information. However, it is put here so that the node -1 collection is included. */
    PIPS_MPImaxArrayInPlace(length_A);
    PIPS_MPImaxArrayInPlace(length_C);
+   PIPS_MPIgetSumInPlace(total_offset_A);
 
 #ifndef NDEBUG
    for (size_t i = 0; i < length_A.size(); i++) {
@@ -513,14 +530,20 @@ void StochPresolverParallelColumns::store_column_length_and_offset(
  * coefficients for the columns.
  */
 void StochPresolverParallelColumns::get_linking_columns_data_node(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A,
-      std::vector<double>& vals_C, const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const std::vector<int>& start_A,
+      std::vector<double>& vals_C, const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A,
       const std::vector<int>& start_C, const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int node, const int num_matrices) {
 
    for (int row = 0; row < n_linking_vars; row++) {
+      /* columns that are empty or singleton are stored with a length of 0. These are ignored. */
+      if (length_A[row*num_matrices + node] + length_C[row*num_matrices + node] == 0)
+         continue;
+
       const int64_t row_A_start = a_matTrans->getRowPtr(row).start;
       const int64_t row_A_length = a_matTrans->getRowPtr(row).end - row_A_start;
       const int64_t row_C_start = c_matTrans->getRowPtr(row).start;
       const int64_t row_C_length = c_matTrans->getRowPtr(row).end - row_C_start;
+      assert(row_A_length == length_A[row*num_matrices + node]);
+      assert(row_C_length == length_C[row*num_matrices + node]);
 
       std::transform(a_matTrans->get_idx() + row_A_start, a_matTrans->get_idx() + row_A_start + row_A_length,
             idx_A.begin() + start_A[row * num_matrices + node], [&offset_A, &node](int idx) { return idx + offset_A[node]; });
@@ -537,7 +560,7 @@ void StochPresolverParallelColumns::get_linking_columns_data_node(std::vector<in
  * These arrays provide the full column data across all blocks.
  */
 void StochPresolverParallelColumns::store_linking_columns_data(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A,
-      std::vector<double>& vals_C, const std::vector<int>& start_A, const std::vector<int>& start_C, const std::vector<int>& offset_A,
+      std::vector<double>& vals_C, const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A, const std::vector<int>& start_C, const std::vector<int>& offset_A,
       const std::vector<int>& offset_C, const int num_matrices) {
    /* storing the data for the linking columns for all nodes except the root node. */
    for (int node = 0; node < nChildren; ++node) {
@@ -549,7 +572,7 @@ void StochPresolverParallelColumns::store_linking_columns_data(std::vector<int>&
          assert(CmatTrans);
 
          get_linking_columns_data_node(
-               idx_A, idx_C, vals_A, vals_C, AmatTrans.get(), CmatTrans.get(), start_A, start_C, offset_A, offset_C, node, num_matrices);
+               idx_A, idx_C, vals_A, vals_C, AmatTrans.get(), CmatTrans.get(), length_A, length_C, start_A, start_C, offset_A, offset_C, node, num_matrices);
       }
    }
 
@@ -565,15 +588,15 @@ void StochPresolverParallelColumns::store_linking_columns_data(std::vector<int>&
     */
    set_matrix_and_objective_pointers(-1);
 
-   assert(BmatTrans);
+   assert(AmatTrans);
    assert(BlmatTrans);
-   assert(DmatTrans);
+   assert(CmatTrans);
    assert(DlmatTrans);
 
    get_linking_columns_data_node(
-         idx_A, idx_C, vals_A, vals_C, BmatTrans.get(), DmatTrans.get(), start_A, start_C, offset_A, offset_C, num_matrices - 2, num_matrices);
+         idx_A, idx_C, vals_A, vals_C, AmatTrans.get(), CmatTrans.get(), length_A, length_C, start_A, start_C, offset_A, offset_C, num_matrices - 2, num_matrices);
    get_linking_columns_data_node(
-         idx_A, idx_C, vals_A, vals_C, BlmatTrans.get(), DlmatTrans.get(), start_A, start_C, offset_A, offset_C, num_matrices - 1, num_matrices);
+         idx_A, idx_C, vals_A, vals_C, BlmatTrans.get(), DlmatTrans.get(), length_A, length_C, start_A, start_C, offset_A, offset_C, num_matrices - 1, num_matrices);
 
 #ifndef NDEBUG
    for (const int& idx : idx_A) {
@@ -626,9 +649,9 @@ void StochPresolverParallelColumns::insert_linking_columns_into_hashtable(col_ha
          col_length_C += idx_C.size();
 
       if (col_length_A > 0)
-         factor = std::abs(vals_A[start_idx]);
+         factor = vals_A[col_start_A];
       else if (col_length_C > 0)
-         factor = std::abs(vals_C[start_idx]);
+         factor = vals_C[col_start_C];
       else
          assert(false);
       assert(!PIPSisZero(factor));
@@ -734,9 +757,9 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
           */
          if (check_columns_are_parallel(col_data[cj], col_data[ck])) {
             if (PIPSisEQ(col_data[cj].cost_coeff / col_data[cj].factor, col_data[ck].cost_coeff / col_data[ck].factor))
-               removed = two_parallel_columns(colj, colk, col_data[cj], col_data[ck]);
+               removed = two_parallel_columns(colj, colk, col_data[cj], col_data[ck], node);
             else
-               removed = two_nearly_parallel_columns(colj, colk, col_data[cj], col_data[ck], infeasible, unbounded);
+               removed = two_nearly_parallel_columns(colj, colk, col_data[cj], col_data[ck], node, infeasible, unbounded);
 
             /* if infeasibility or unboundedness is detected, we don't continue */
             if (infeasible || unbounded)
@@ -790,19 +813,19 @@ bool StochPresolverParallelColumns::check_columns_are_parallel(const collib::col
 
 /** two columns are identified as parallel. One of the columns will be discarded. */
 bool StochPresolverParallelColumns::two_parallel_columns(
-      const COL_INDEX& colj, const COL_INDEX& colk, const collib::colData& col_dataj, const collib::colData& col_datak) {
+      const COL_INDEX& colj, const COL_INDEX& colk, const collib::colData& col_dataj, const collib::colData& col_datak, const int& node) {
    assert(!colj.is_empty());
    assert(!colk.is_empty());
    assert(colj.is_node_valid(nChildren));
    assert(colk.is_node_valid(nChildren));
-   assert(colj.index() < nA && colk.index() < nA);
+   assert_if_then_else(node == -1, colj.index() < n_linking_vars && colk.index() < n_linking_vars, colj.index() < nA && colk.index() < nA);
    assert(col_dataj.hash_value() == col_datak.hash_value());
    assert(col_dataj.coeff_hash_value() == col_datak.coeff_hash_value());
 
    const double factor = col_dataj.factor / col_datak.factor;
 
    /* one of the cols can be discarded */
-   remove_redundant_parallel_column(colj, colk, factor);
+   remove_redundant_parallel_column(colj, colk, factor, node);
 
    return true;
 }
@@ -811,7 +834,7 @@ bool StochPresolverParallelColumns::two_parallel_columns(
  * In this case, one of the columns may be fixed based on the dual solutions
  */
 bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX& colj, const COL_INDEX& colk, const collib::colData& col_dataj,
-      const collib::colData& col_datak, bool& infeasible, bool& unbounded) const {
+      const collib::colData& col_datak, const int& node, bool& infeasible, bool& unbounded) const {
    if (infeasible || unbounded)
       return false;
 
@@ -819,7 +842,7 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
    assert(!colk.is_empty());
    assert(colj.is_node_valid(nChildren));
    assert(colk.is_node_valid(nChildren));
-   assert(colj.index() < nA && colk.index() < nA);
+   assert_if_then_else(node == -1, colj.index() < n_linking_vars && colk.index() < n_linking_vars, colj.index() < nA && colk.index() < nA);
    assert(col_dataj.hash_value() == col_datak.hash_value());
    assert(col_dataj.coeff_hash_value() == col_datak.coeff_hash_value());
 
@@ -903,6 +926,11 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
    if (fixed) {
       presolve_data.getPostsolver().notify_fixed_column(colj, lowerj, upperj, fixed_value, cost_coeffj, matrixA, matrixC);
       presolve_data.fix_column(colj, fixed_value, is_infeasible);
+
+      /* if the column is a linking column, we mark the bounds as being outdated. */
+      if (node == -1) {
+         presolve_data.mark_linking_var_bounds_outdated();
+      }
    }
 
    if (is_unbounded) {
@@ -923,7 +951,7 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
  *
  * NOTE: this method can only be used when the objective coefficients are in the same ratio as the column coefficients.
  */
-void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_INDEX& colj, const COL_INDEX& colk, const double factor) {
+void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_INDEX& colj, const COL_INDEX& colk, const double factor, const int& node) {
    assert(!colj.is_empty());
    assert(!colk.is_empty());
    assert(!presolve_data.was_removed(colj));
@@ -975,6 +1003,11 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(const COL_I
    presolve_data.update_bound(colk, upper_new, BoundChangeType::UPPER, false, updated, loc_infeasible);
    is_infeasible = is_infeasible || loc_infeasible;
    assert(!is_infeasible);
+
+   /* if the column is a linking column, we mark the bounds as being outdated. */
+   if (node == -1) {
+      presolve_data.mark_linking_var_bounds_outdated();
+   }
 
 #ifndef NDEBUG
    // TODO : assert that columns are actually parallel...
