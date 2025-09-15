@@ -53,11 +53,11 @@ struct colData {
          entriesB(entriesB), lengthBl(lengthBl), rowIndicesBl(rowIndicesBl), entriesBl(entriesBl), lengthD(lengthD), rowIndicesD(rowIndicesD),
          entriesD(entriesD), lengthDl(lengthDl), rowIndicesDl(rowIndicesDl), entriesDl(entriesDl) {}
 
-   colData(int id, double factor, double cost_coeff, int lengthA, const int* const rowIndicesA, const double* const entriesA,
-         const int lengthC, const int* const rowIndicesC, const double* const entriesC)
-       : id(id), supportid(id), offset_nB(0), factor(factor), cost_coeff(cost_coeff), lengthB(lengthA), rowIndicesB(rowIndicesA),
-         entriesB(entriesA), lengthBl(lengthC), rowIndicesBl(rowIndicesC), entriesBl(entriesC), lengthD(0), rowIndicesD(nullptr),
-         entriesD(nullptr), lengthDl(0), rowIndicesDl(nullptr), entriesDl(nullptr) {}
+   colData(int id, double factor, double cost_coeff, int lengthA, const int* const rowIndicesA, const double* const entriesA, const int lengthC,
+         const int* const rowIndicesC, const double* const entriesC)
+       : id(id), supportid(id), offset_nB(0), factor(factor), cost_coeff(cost_coeff), lengthB(lengthA), rowIndicesB(rowIndicesA), entriesB(entriesA),
+         lengthBl(lengthC), rowIndicesBl(rowIndicesC), entriesBl(entriesC), lengthD(0), rowIndicesD(nullptr), entriesD(nullptr), lengthDl(0),
+         rowIndicesDl(nullptr), entriesDl(nullptr) {}
 
    friend std::ostream& operator<<(std::ostream& out, const colData& col) {
       out << "ID: " << col.id << ", offset_nB: " << col.offset_nB;
@@ -157,12 +157,12 @@ struct colData {
    }
 };
 
-template<typename T>
+template <typename T>
 struct supportHash {
    size_t operator()(const T& col) const { return col.hash_value(); }
 };
 
-template<typename T>
+template <typename T>
 struct supportEqual {
    bool operator()(const T& col1, const T& col2) const { return (col1 == col2); }
 };
@@ -268,22 +268,23 @@ private:
     * variables to determine the length of the linking column in that block. The A and C blocks are treated separately,
     * since an offset of the full A blocks must be applied to the C indices.
     */
-   void store_column_length_and_offset(
-         std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A, std::vector<int>& offset_C, int& total_offset_A, int num_matrices);
+   void store_column_length_and_offset(std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A, std::vector<int>& offset_C,
+         int& total_offset_A, int num_matrices);
 
    /** stores the data for the linking columns for a given node into a vector. The data stored are the row indices and
     * coefficients for the columns.
     */
    void get_linking_columns_data_node(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A, std::vector<double>& vals_C,
-         const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A,
-         const std::vector<int>& start_C, const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int node, const int num_matrices);
+         const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const std::vector<int>& length_A,
+         const std::vector<int>& length_C, const std::vector<int>& start_A, const std::vector<int>& start_C, const std::vector<int>& offset_A,
+         const std::vector<int>& offset_C, const int node, const int num_matrices);
 
    /** Stores the data (row indices and coefficients) for the linking columns in contiguous vectors for the A and C blocks.
     * These arrays provide the full column data across all blocks.
     */
    void store_linking_columns_data(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A, std::vector<double>& vals_C,
-         const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A, const std::vector<int>& start_C, const std::vector<int>& offset_A, const std::vector<int>& offset_C,
-         const int num_matrices);
+         const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A, const std::vector<int>& start_C,
+         const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int num_matrices);
 
    /** Collects all of the non-empty linking columns and inserts them into a hashtable.
     *
@@ -330,7 +331,8 @@ private:
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
 
    /** two columns are identified as parallel. One of the columns will be discarded. */
-   bool two_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2, const int& node);
+   bool two_parallel_columns(
+         const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2, const int& node);
 
    /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
     * In this case, one of the columns may be fixed based on the dual solutions
