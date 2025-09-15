@@ -176,9 +176,8 @@ public:
 
    ~StochPresolverParallelColumns();
 
-   /** The presolve routine assumes that all columns are in their respective blocks. We are only considering the B and D
-    * matrices in this presolve routine, as we are not detecting parallel columns in the linking variables.
-    * TODO: extend the presolve to consider the linking variables
+   /** The presolve routine assumes that all columns are in their respective blocks. This methods first identifies parallel block
+    * columns to remove, then the parallel linking columns are detected.
     */
    PresolveStatus applyPresolving() override;
 
@@ -217,7 +216,7 @@ private:
     */
    void preprocess_parallel_block_columns(int& n_removed_run, bool& infeasible, bool& unbounded);
 
-   /** Investigates the linking columns to identify those that are parallel. This is performed in 5 steps to reduce the
+   /** Investigates the linking columns to identify those that are parallel. This is performed in 4 steps to reduce the
     * number of synchronisation points that are required. These steps are:
     * 1. store the length of each column per block in one contiguous array for the A and C blocks. Also store the number of
     * rows (called the offset) per block for the A and C blocks. The lengths are used to compute the start indices for the
@@ -226,17 +225,19 @@ private:
     * 3. using the stored column data, the linking columns are inserted into a hashtable to identify columns with the same
     * support.
     * 4. the columns with the same support are then compared to determine if they are actually parallel.
-    *
     */
    void preprocess_parallel_linking_columns(int& n_removed_run, bool& infeasible, bool& unbounded);
 
-   /** setting the pointers to the matrices and objective for performing the presolve */
+   /** setting the pointers to the matrices and objective for performing the presolve. The matrix pointers are copied
+    * because it is possible that they can become unordered.
+    * TODO: investigate whether it is possible to not copy and just use the existing pointers
+    */
    void set_matrix_and_objective_pointers(int node);
 
    /** If it is no dummy child, sets pointers to the matrices:
     * For the matrix blocks B and D and their transposed matrices.
-    * Sets the pointers to currNnzColChild.
-    * Sets mA and nA correctly.
+    * The linking blocks are also collected. In block -1, then linking block is stored in Amat and Cmat, instead of Bmat and
+    * Dmat. For all other nodes, the linking block is stored as expected.
     */
    void set_matrix_pointers(int node);
 
@@ -277,7 +278,7 @@ private:
          const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A,
          const std::vector<int>& start_C, const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int node, const int num_matrices);
 
-   /** Stores the data (row indices and coefficients) for the linking columns in contiguous arrays for the A and C blocks.
+   /** Stores the data (row indices and coefficients) for the linking columns in contiguous vectors for the A and C blocks.
     * These arrays provide the full column data across all blocks.
     */
    void store_linking_columns_data(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A, std::vector<double>& vals_C,
