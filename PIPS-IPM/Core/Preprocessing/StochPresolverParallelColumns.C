@@ -180,6 +180,9 @@ void StochPresolverParallelColumns::preprocess_parallel_block_columns(int& n_rem
  * 4. the columns with the same support are then compared to determine if they are actually parallel.
  */
 void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_removed_run, bool& infeasible, bool& unbounded) {
+   if (n_linking_vars == 0)
+      return;
+
    col_hashtable col_support_hashtable;
    std::vector<int> col_index;
    std::vector<collib::colData> col_data;
@@ -515,12 +518,18 @@ void StochPresolverParallelColumns::store_column_length_and_offset(std::vector<i
     * information. However, it is put here so that the node -1 collection is included. */
    PIPS_MPImaxArrayInPlace(length_A);
    PIPS_MPImaxArrayInPlace(length_C);
+   PIPS_MPImaxArrayInPlace(offset_A);
+   PIPS_MPImaxArrayInPlace(offset_C);
    PIPS_MPIgetSumInPlace(total_offset_A);
 
 #ifndef NDEBUG
    for (size_t i = 0; i < length_A.size(); i++) {
       assert(length_A[i] != -1);
       assert(length_C[i] != -1);
+   }
+   for (size_t i = 1; i < offset_A.size(); i++ ) {
+      assert(offset_A[i] != -1);
+      assert(offset_C[i] != -1);
    }
 #endif
 }
