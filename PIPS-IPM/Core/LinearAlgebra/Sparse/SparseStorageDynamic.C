@@ -79,7 +79,6 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
-#include <cmath>
 #include <iomanip>
 #include <limits>
 #include <numeric>

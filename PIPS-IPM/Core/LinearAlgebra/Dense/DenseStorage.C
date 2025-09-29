@@ -3,7 +3,6 @@
  * (C) 2001 University of Chicago. See Copyright Notification in OOQP */
 
 #include <cassert>
-#include <cmath>
 #include <numeric>
 
 #include "OoqpBlas.h"

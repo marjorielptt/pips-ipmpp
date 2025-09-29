@@ -12,7 +12,6 @@
 #include "PIPSIPMppOptions.h"
 #include "DistributedVectorUtilities.h"
 
-#include <cmath>
 #include <limits>
 #include <memory>
 #include <stdexcept>
