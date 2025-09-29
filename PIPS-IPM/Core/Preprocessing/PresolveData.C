@@ -2794,7 +2794,7 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
  * Non-zero changes are buffered for A_MAT blocks.
  *
  * @note: BL_MAT currently not supported.
- * @note: idx must be storted ascendingly!
+ * @note: idx must be sorted in ascending order!
  * @note: idx is modified temporarily by this method, so it cannot be const. It is returned unchanged.
  */
 void PresolveData::change_coefs_row_block(int irow, const BLOCK_INDEX& block, const std::vector<double>& coef, std::vector<int>& idx, int nnz) {

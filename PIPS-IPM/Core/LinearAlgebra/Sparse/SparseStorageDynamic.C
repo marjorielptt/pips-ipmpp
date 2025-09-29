@@ -1250,7 +1250,7 @@ void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double a
       add_coef(new_coef, target_row, jcol_source);
    }
 
-   /* Assert that the loopup array is still correct. */
+   /* Assert that the lookup array is still correct. */
 #ifndef NDEBUG
    int n_lookup = 0;
    for (int j_col = 0; j_col < n_cols; ++j_col) {

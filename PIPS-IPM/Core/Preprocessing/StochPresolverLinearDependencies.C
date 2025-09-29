@@ -118,7 +118,7 @@ int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bo
    }
 
    /* The Gaussian elimination finished. It may have finished because it became numerically unstable. We don't care about this here. Instead, we
-    * simply remove all linearly dependent rows we have found to far. The linear combination required to get these rows is encoded in the columns
+    * simply remove all linearly dependent rows we have found so far. The linear combination required to get these rows is encoded in the columns
     * [n_cols + 1,..,n_cols + n_rows]. We iterate the empty local B_i rows, apply the linear combination to A_i and buffer the non-zero counters. If a
     * row becomes completely empty, e.g., A_i is empty after linear combination, then also rhs[i] must be zero. Else, we are infeasible. */
    eliminate_linearly_dependent_rows(node, is_infeasible);

@@ -24,7 +24,7 @@
  * coefficient.
  *
  * We also do this presolve step for the B_0 block, which appears in a similar fashion as part of the Schur complement. For B_0 we simply remove
- * linearly dependent rows - the have dual multiplier 0 in the optimal solution.
+ * linearly dependent rows that have dual multiplier 0 in the optimal solution.
  *
  * This implementation is based on MA48 and the paper
  * "MA48, a Fortran code for direct solution of sparse unsymmetric linear systems of equations"; I. S. Duff and J. K. Reid.
