@@ -3,8 +3,7 @@
  */
 
 // #define PIPS_DEBUG
-#include "pips_debug_message.h"
-
+#include "../Utilities/pips_debug_message.h"
 
 #include "MumpsSolverLeaf.h"
 #include <stdlib.h>
