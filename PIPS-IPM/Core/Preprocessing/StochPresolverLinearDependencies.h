@@ -28,6 +28,14 @@
  *
  * This implementation is based on MA48 and the paper
  * "MA48, a Fortran code for direct solution of sparse unsymmetric linear systems of equations"; I. S. Duff and J. K. Reid.
+ * The file can be found here https://www.numerical.rl.ac.uk/technical-reports/ as 'RAL-93-072'.
+ *
+ * The stability criterion, the doubly-linked lists and the column threshold is taken from there. The current density threshold is way more
+ * restrictive than in the Duff and Reid paper - 0.5 seems too low and causes too much fill-in.
+ * We do not closely follow MA48's way of actual column removal but instead use the SparseStorageDynamic and its methods for this. We use the Zlatev
+ * strategy described in the paper to determine the next suitable pivot.
+ * Regarding tolerances, we always use a drop tolerance of 1e-13 (in contrast to MA48), we use the Markovitz tolerance also used by Gurobi and we
+ * don't allow pivots with absolute value smaller than 1e-9;
  */
 
 #include "StochPresolverBase.h"
@@ -125,7 +133,7 @@ private:
    constexpr static double markovitz_tol = 0.999;    /* Max value in Gurobi. */
    constexpr static double minimum_pivot = 1e-9;     /* Minimum value of pivot. */
    constexpr static double zero_tol = 1e-13;         /* Tolerance for considering entries eliminated. */
-   constexpr static int ncol_search = 5;             /* Number of columns of minimum length searched for the next pivot element. */
+   constexpr static int ncol_search = 3;             /* Number of columns of minimum length searched for the next pivot element. */
 
    /** Used to implement the alternating behavior of applyPresolving(). */
    int n_calls{0};

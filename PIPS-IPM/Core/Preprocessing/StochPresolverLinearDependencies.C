@@ -435,6 +435,8 @@ void StochPresolverLinearDependencies::init_sparse(const SparseMatrix& mat) {
    std::fill(prev.begin(), prev.end(), -1);
    std::fill(next.begin(), next.end(), -1);
 
+   /* Duff an Reid's paper biases towards the original column order. We do the same by putting lower index columns to the front of the linked lists
+    * initially. */
    for (int jcol = 0; jcol < n_cols; ++jcol) {
       const int nnz = elimination_matrix_transposed->get_nnz(jcol);
       assert(0 <= nnz && nnz <= m_rows);
