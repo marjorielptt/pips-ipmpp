@@ -863,7 +863,7 @@ bool PresolveData::varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const
    assert(!row.is_empty());
    assert(!col.is_empty());
 
-   if (0 == get_nnz(row))
+   if (0 == get_nnz(row) || (outdated_activities && row.is_linking_row()))
       return false;
 
    /* check whether bounds is actually still implied by the row -- also checks whether col is still in that row */
@@ -973,6 +973,20 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
          lower_implied = PIPSisLE(xlow, implied_lowerbound);
       }
    }
+
+#ifndef NDEBUG
+   if (col.is_linking_col() && row.node() == -1) {
+      const bool lower_implied_global_and = PIPS_MPIgetLogicAnd(lower_implied);
+      const bool lower_implied_global_or = PIPS_MPIgetLogicOr(lower_implied);
+      const bool upper_implied_global_and = PIPS_MPIgetLogicAnd(upper_implied);
+      const bool upper_implied_global_or = PIPS_MPIgetLogicOr(upper_implied);
+
+      assert(lower_implied_global_and == lower_implied);
+      assert(lower_implied_global_or == lower_implied);
+      assert(upper_implied_global_and == upper_implied);
+      assert(upper_implied_global_or == upper_implied);
+   }
+#endif
 }
 
 void PresolveData::fixEmptyColumn(const COL_INDEX& col, double val) {
