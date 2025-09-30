@@ -181,19 +181,18 @@ void StochPresolver::run_presolve_loop() {
    status = presolverCleanup.applyPresolving();
 
    for (int i = 0; i < limit_max_rounds && !(status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED); ++i) {
-      bool success = false;
       for (auto& presolver : presolvers) {
          loc_status = presolver->applyPresolving();
          update_presolve_status(loc_status);
-
-         success = success || (loc_status == PresolveStatus::SUCCESS);
 
          if (status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED)
             break;
       }
 
-      if (presolver_permutation != nullptr)
-         presolver_permutation->applyPresolving();
+      if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED && presolver_permutation != nullptr) {
+         loc_status = presolver_permutation->applyPresolving();
+         update_presolve_status(loc_status);
+      }
 
       if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED) {
          loc_status = presolverCleanup.applyPresolving();
@@ -202,18 +201,23 @@ void StochPresolver::run_presolve_loop() {
    }
 
    /* Run the linear dependency presolver at the very end. */
-   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES")) {
+   if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED &&
+         pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES")) {
       StochPresolverLinearDependencies presolver_lindep(presolve_data, original_problem);
 
       /* Run the child nodes (see comment for StochPresolverLinearDependencies::applyPresolving()). */
-      presolver_lindep.applyPresolving();
+      loc_status = presolver_lindep.applyPresolving();
+      update_presolve_status(loc_status);
 
-      /* Run the permutation presolver. */
-      if (presolver_permutation != nullptr)
-         presolver_permutation->applyPresolving();
+      /* Run the permutation presolver to move linearly dependent rows from the child nodes to the root node. */
+      if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED && presolver_permutation != nullptr) {
+         loc_status = presolver_permutation->applyPresolving();
+         update_presolve_status(loc_status);
+      }
 
-      /* Run the child nodes (see comment for StochPresolverLinearDependencies::applyPresolving()). */
-      presolver_lindep.applyPresolving();
+      /* Run the root node (see comment for StochPresolverLinearDependencies::applyPresolving()). */
+      loc_status = presolver_lindep.applyPresolving();
+      update_presolve_status(loc_status);
    }
 
    if (my_rank == 0 && verbosity > 1)
