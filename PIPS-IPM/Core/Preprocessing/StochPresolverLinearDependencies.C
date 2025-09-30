@@ -87,7 +87,6 @@ void StochPresolverLinearDependencies::mark_col_inactive(int jcol) {
  * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
 int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bool& is_infeasible) {
    int n_rows_removed = 0;
-   is_infeasible = false;
 
    if (presolve_data.nodeIsDummy(node))
       return n_rows_removed;
