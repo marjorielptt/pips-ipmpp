@@ -8,7 +8,7 @@
 #include <stdlib.h>
 
 // #define PIPS_DEBUG
-#include "../Utilities/pips_debug_message.h"
+#include "../../Utilities/pips_debug_message.h"
 
 #include "MumpsSolverBase.h"
 
