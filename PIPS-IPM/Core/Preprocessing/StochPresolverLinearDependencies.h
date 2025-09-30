@@ -26,16 +26,30 @@
  * We also do this presolve step for the B_0 block, which appears in a similar fashion as part of the Schur complement. For B_0 we simply remove
  * linearly dependent rows that have dual multiplier 0 in the optimal solution.
  *
- * This implementation is based on MA48 and the paper
+ * This implementation is based on MA50 and the paper
  * "MA48, a Fortran code for direct solution of sparse unsymmetric linear systems of equations"; I. S. Duff and J. K. Reid.
  * The file can be found here https://www.numerical.rl.ac.uk/technical-reports/ as 'RAL-93-072'.
  *
- * The stability criterion, the doubly-linked lists and the column threshold is taken from there. The current density threshold is way more
- * restrictive than in the Duff and Reid paper - 0.5 seems too low and causes too much fill-in.
- * We do not closely follow MA48's way of actual column removal but instead use the SparseStorageDynamic and its methods for this. We use the Zlatev
- * strategy described in the paper to determine the next suitable pivot.
- * Regarding tolerances, we always use a drop tolerance of 1e-13 (in contrast to MA48), we use the Markovitz tolerance also used by Gurobi and we
- * don't allow pivots with absolute value smaller than 1e-9;
+ * The chapters describing this implementation are 2.1.*. 'Main description' was used as the main template. We do not care about re-factorization. We
+ * use
+ *
+ * The stability criterion (2.1.2) for acceptable pivots. The threshold u is called Markovitz tolerance in our implementation and we use the Markovitz
+ * tolerance also used by Gurobi. At the same time we don't allow pivots with absolute value smaller than 1e-9 as a safeguard.
+ *
+ * We make use of the Zlatev described in the paragraph right after (2.1.2) to find the next suitable pivot, the Markovitz cost described there, the
+ * potential fill in, is simply called fill_in in our code. Our n columns to search threshold is taken from here, too.
+ *
+ * The next paragraph describes the doubly-linked lists used to track the column's lengths which we also implemented here.
+ *
+ * Contrary to page 5 paragraph 3, our current density threshold is more restrictive than in the Duff and Reid paper. They use 0.5, whichs seems too
+ * low and causes too much fill-in.
+ *
+ * We do not closely follow MA50's way of actual column removal (page 5 and subsequent) but instead use the SparseStorageDynamic and its methods for
+ * this.
+ *
+ * Contrary to 2.1.3, we always use a drop tolerance of 1e-13 (in contrast to MA50).
+ *
+ * When switching to dense elimination fill_in and column length list are no longer relevant and we use only (2.1.2) to find suitable pivots.
  */
 
 #include "StochPresolverBase.h"
