@@ -24,7 +24,8 @@
 #endif
 
 // TODO : criterion should be mathematical and adaptive to scaling ..
-const double solution_tol = 1e-4;
+// TODO : as we are using regularization and regularization in PIPS currently changes the problem, the tolerance is very lose ..
+const double solution_tol = 1e-3;
 
 class ScenarioTests : public ::testing::TestWithParam<Instance> {
 protected:
