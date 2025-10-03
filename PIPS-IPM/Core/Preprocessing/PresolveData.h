@@ -177,7 +177,7 @@ public:
    [[nodiscard]] const DenseVector<double>& get_objective(const BLOCK_INDEX& block) const;
 
    /** Returns the non-zero vector for the given column block. */
-   [[nodiscard]] const DenseVector<int>& get_nnz_col(const BLOCK_INDEX& block) const;
+   [[nodiscard]] const DenseVector<int>& get_nnz_col(int node) const;
 
    /** Returns the non-zero vector for the given row block. */
    [[nodiscard]] const DenseVector<int>& get_nnz_row(const BLOCK_INDEX& block) const;

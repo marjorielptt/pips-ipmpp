@@ -2306,8 +2306,8 @@ const DenseVector<double>& PresolveData::get_objective(const BLOCK_INDEX& block)
 }
 
 /** Returns the non-zero vector for the given column block. */
-const DenseVector<int>& PresolveData::get_nnz_col(const BLOCK_INDEX& block) const {
-   return getSimpleVecFromColStochVec(*nnzs_col, block);
+const DenseVector<int>& PresolveData::get_nnz_col(int node) const {
+   return getSimpleVecFromColStochVec(*nnzs_col, node);
 }
 
 /** Returns the non-zero vector for the given column block. */

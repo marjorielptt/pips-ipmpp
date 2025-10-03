@@ -249,6 +249,8 @@ void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& t
 /** Notify postsolver that a column was moved. There are 2 cases:
  *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
  *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+ *
+ * TODO : target can be B/Dl_0 as well!
  */
 void StochPostsolver::notify_column_moved(const COL_INDEX& source, const COL_INDEX& target) {
    assert(!source.is_empty());
