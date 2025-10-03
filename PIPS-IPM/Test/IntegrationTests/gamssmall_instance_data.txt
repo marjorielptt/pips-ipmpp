@@ -82,3 +82,8 @@
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_5/test_parallel_cols_eq_5 4 -63.0 0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_6/test_parallel_cols_eq_6 4 -12.0 5
 /PIPS-IPM/Test/Instances/GAMSsmall/test_parallel_cols_eq_7/test_parallel_cols_eq_7 4 -12.0 0
+### Tests for linearly dependent rows
+/PIPS-IPM/Test/Instances/GAMSsmall/test_lindep_1/test_lindep_1 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_lindep_2/test_lindep_2 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_lindep_3/test_lindep_3 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_lindep_4/test_lindep_4 4 -12.0 4

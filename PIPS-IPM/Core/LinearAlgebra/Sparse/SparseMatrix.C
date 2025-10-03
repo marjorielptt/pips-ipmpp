@@ -159,17 +159,24 @@ void SparseMatrix::atPutSpRow(int row, const double A[], int lenA, const int jco
    assert(m_Mt == nullptr);
 }
 
-
 int SparseMatrix::numberOfNonZeros() const {
-   return mStorage->numberOfNonZeros();
+   if (mStorageDynamic)
+      return mStorageDynamic->get_nnz();
+   else
+      return mStorage->numberOfNonZeros();
 }
 
+bool SparseMatrix::isEmpty() const {
+   if (mStorageDynamic)
+      return mStorageDynamic->get_nnz() == 0;
+   else
+      return mStorage->n == 0 && mStorage->m == 0 && mStorage->len == 0;
+}
 
 void SparseMatrix::symmetrize(int& info) {
    mStorage->symmetrize(info);
    assert(m_Mt == nullptr);
 }
-
 
 std::pair<long long, long long> SparseMatrix::n_rows_columns() const {
    if (mStorageDynamic) {

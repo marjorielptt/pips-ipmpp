@@ -69,6 +69,7 @@
  */
 
 // #define PIPS_DEBUG
+#include "pips_debug_message.h"
 
 #include "SparseStorageDynamic.h"
 
@@ -76,8 +77,8 @@
 #include "pipsdef.h"
 
 #include <algorithm>
-#include <cstring>
 #include <cassert>
+#include <cstring>
 #include <iomanip>
 #include <limits>
 #include <numeric>
@@ -142,6 +143,10 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
       assert(pos <= len_max);
    }
 
+   /* Setup remaining entries. */
+   std::fill(val.begin() + pos, val.end(), 0.0);
+   std::fill(idx.begin() + pos, idx.end(), -1);
+
    assert(pos + zero_entries == len_max);
 
    /* Currently, the last row is actually at the back of the matrix. */
@@ -153,9 +158,30 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
 
 /** Copy initialized a sparse storage. Does not copy the map! */
 SparseStorageDynamic::SparseStorageDynamic(const SparseStorageDynamic& other)
-    : m_rows(other.m_rows), m_rows_max(m_rows), n_cols(other.n_cols), len_max(other.len_max), len_used(other.len_used),
+    : m_rows(other.m_rows), m_rows_max(other.m_rows_max), n_cols(other.n_cols), len_max(other.len_max), len_used(other.len_used),
       first_free_nz(other.first_free_nz), n_spare(other.n_spare), n_realloc(0), n_rebuild(0), row_ptr(other.row_ptr), idx(other.idx), val(other.val),
       sorted(other.sorted), linked_transposed{nullptr} {
+}
+
+/** Copy the given sparse storage dynamic and its transposed. */
+std::pair<std::unique_ptr<SparseStorageDynamic>, std::unique_ptr<SparseStorageDynamic>> SparseStorageDynamic::copy_initialize_transposed() const {
+
+   std::unique_ptr<SparseStorageDynamic> storage_copy = std::make_unique<SparseStorageDynamic>(*this);
+   std::unique_ptr<SparseStorageDynamic> storage_transposed_copy = nullptr;
+
+   if (this->linked_transposed != nullptr) {
+      /* Copy the transposed storage and both maps. */
+      storage_transposed_copy = std::make_unique<SparseStorageDynamic>(*this->linked_transposed);
+
+      storage_copy->map = this->map;
+      storage_transposed_copy->map = this->linked_transposed->map;
+
+      /* Link the two storages. */
+      storage_copy->linked_transposed = storage_transposed_copy.get();
+      storage_transposed_copy->linked_transposed = storage_copy.get();
+   }
+
+   return {std::move(storage_copy), std::move(storage_transposed_copy)};
 }
 
 /** Return the transposed storage dynamic of the current matrix. If link_transposed == true, the internal mappings 'map' will be initialized for
@@ -577,19 +603,20 @@ void SparseStorageDynamic::add_coef(double coef, int irow, int jcol) {
    assert(0 <= irow && irow < m_rows);
    assert(0 <= jcol && jcol < n_cols);
 
-   const int64_t start = row_ptr[irow].start;
-   const int64_t end = row_ptr[irow].end;
-
    /* Col is not already part of row! */
-   assert(std::find(idx.begin() + start, idx.begin() + end, jcol) == idx.begin() + end);
+   assert(std::find(idx.begin() + row_ptr[irow].start, idx.begin() + row_ptr[irow].end, jcol) == idx.begin() + row_ptr[irow].end);
 
    ensure_space(irow, 1);
    if (linked_transposed != nullptr)
       linked_transposed->ensure_space(jcol, 1);
 
+   /* Get start and end after ensuring space! */
+   const int64_t start = row_ptr[irow].start;
+   const int64_t end = row_ptr[irow].end;
+
    int64_t idx_insert;
 
-   /* Add element either to the back or the front. */
+   /* Add element either to the back or the front. We ensured space, so the free element should exist. */
    if (end < len_max && idx[end] == -1) {
       assert(val[end] == 0.0);
       assert_if_then(!map.empty(), map[end] == -1);
@@ -829,20 +856,37 @@ void SparseStorageDynamic::append_empty_diagonal(int n_diag) {
    this->extend_columns(n_diag);
 }
 
+/** Append one dense column to the back of this matrix. */
+void SparseStorageDynamic::append_dense_column(const double* val) {
+   int jcol_new = n_cols + 1;
+
+   /** Add rows to the transposed matrix, this also updates this->n_cols. */
+   if (linked_transposed != nullptr)
+      linked_transposed->extend_rows(1);
+   else
+      this->n_cols += 1;
+
+   for (int irow = 0; irow < m_rows; ++irow) {
+      add_coef(val[irow], irow, jcol_new);
+   }
+
+   assert_correct();
+}
+
 /** Append a diagonal matrix D to this SparseStorageDynamic A, e.g. form [A D].  */
 void SparseStorageDynamic::append_diagonal_matrix_columns(const std::vector<double>& diagonal) {
    assert(diagonal.size() == static_cast<size_t>(m_rows));
 
-   int n_cols_new = static_cast<int>(diagonal.size());
+   const int n_cols_old = n_cols;
 
    /** Add rows to the transposed matrix, this also updates this->n_cols. */
    if (linked_transposed != nullptr)
-      linked_transposed->extend_rows(n_cols_new);
+      linked_transposed->extend_rows(m_rows);
    else
-      this->n_cols += n_cols_new;
+      this->n_cols += m_rows;
 
    for (int irow = 0; irow < m_rows; ++irow) {
-      int jcol_new = irow + m_rows;
+      int jcol_new = irow + n_cols_old;
       add_coef(diagonal[irow], irow, jcol_new);
    }
 
@@ -885,6 +929,19 @@ void SparseStorageDynamic::sort(int irow) {
 void SparseStorageDynamic::sort() {
    for (int irow = 0; irow < m_rows; ++irow)
       sort(irow);
+}
+
+/** Return the max of irow; 0 if irow is empty. */
+double SparseStorageDynamic::get_absmax(int irow) {
+   assert(0 <= irow && irow < m_rows);
+
+   const auto ptr = row_ptr[irow];
+
+   if (ptr.start == ptr.end)
+      return 0.0;
+
+   return std::abs(*std::max_element(
+         val.begin() + ptr.start, val.begin() + ptr.end, [](const double& a, const double& b) { return std::abs(a) < std::abs(b); }));
 }
 
 /** For each row irow, compute result[irow] = sum_jcol transform(A[irow, col]). */
@@ -1103,6 +1160,124 @@ double SparseStorageDynamic::max_row_ratio(int row, const double* vec_pos, const
    return ratio;
 }
 
+/** Add alpha * source_row to target_row.
+ *
+ * The lookup is of size n_columns() and contains for each column its position in source_row, so getRowPtr(source_row) + lookup[j] gives the column's
+ * postion. For columns j not contained in source_row, lookup[j] < 0.
+ *
+ * The lookup-array is returned the same as it was input to the function. It is being modified temporarily though, so it cannot be const.
+ *
+ * A custom elimination tolerance can be supplied.
+ */
+void SparseStorageDynamic::add_row_mult(int source_row, int target_row, double alpha, std::vector<int>& lookup, double elimination_tolerance) {
+   assert(source_row != target_row);
+   assert(0 <= source_row && source_row < n_rows());
+   assert(0 <= target_row && target_row < n_rows());
+   assert(static_cast<int>(lookup.size()) >= n_columns());
+
+   auto row_ptr_source = row_ptr[source_row];
+   const int64_t beg_target = row_ptr[target_row].start;
+   int64_t end_target = row_ptr[target_row].end;
+
+   const auto len_source = row_ptr_source.end - row_ptr_source.start;
+
+   if (len_source == 0)
+      return;
+
+   int n_added = 0;
+
+   /* Sum common part. */
+   for (int64_t inz_target = beg_target; inz_target < end_target; ++inz_target) {
+      int jcol_target = idx[inz_target];
+
+      if (lookup[jcol_target] >= 0) {
+         /* If the target row exists in the source column, change it. */
+         const int64_t inz_source = row_ptr_source.start + lookup[jcol_target];
+         assert(row_ptr_source.start <= inz_source && inz_source < row_ptr_source.end);
+         assert(idx[inz_source] == jcol_target);
+
+         const double source_val = val[inz_source];
+         const double target_val = val[inz_target];
+         const double new_val = source_val * alpha + target_val;
+
+         if (std::fabs(new_val) <= elimination_tolerance) {
+            remove_entry_at_pos(target_row, inz_target);
+            --inz_target;
+            --end_target;
+         }
+         else
+            change_coef(new_val, target_row, inz_target);
+
+         /* Mark the element as processed. */
+         ++n_added;
+         lookup[jcol_target] = -lookup[jcol_target] - 1;
+      }
+   }
+
+   /* Now deal with the non-overlapping part. */
+   const int n_fill_in = len_source - n_added;
+
+   /* We are done if there is no fill-in. */
+   if (n_fill_in == 0) {
+      for (int64_t inz_source = row_ptr_source.start; inz_source < row_ptr_source.end; ++inz_source) {
+         const int jcol_source = idx[inz_source];
+         assert(lookup[jcol_source] < 0);
+         lookup[jcol_source] = -lookup[jcol_source] - 1;
+      }
+      return;
+   }
+
+   /* This does not affect lookup, as lookup is relative to the source row's begin and the row gets moved (if at all) as a compact sequence. */
+   ensure_space(target_row, n_fill_in);
+   /* Update the invalidated source pointer. */
+   row_ptr_source = row_ptr[source_row];
+
+   for (int64_t inz_source = row_ptr_source.start; inz_source < row_ptr_source.end; ++inz_source) {
+      const int jcol_source = idx[inz_source];
+
+      /* Skip the overlap elements. */
+      if (lookup[jcol_source] < 0) {
+         lookup[jcol_source] = -lookup[jcol_source] - 1;
+         continue;
+      }
+
+      const double new_coef = alpha * val[inz_source];
+
+      if (std::fabs(new_coef) < elimination_tolerance)
+         continue;
+
+      add_coef(new_coef, target_row, jcol_source);
+   }
+
+   /* Assert that the lookup array is still correct. */
+#ifndef NDEBUG
+   int n_lookup = 0;
+   for (int j_col = 0; j_col < n_cols; ++j_col) {
+      if (lookup[j_col] < 0)
+         continue;
+
+      ++n_lookup;
+      assert(idx[row_ptr[source_row].start + lookup[j_col]] == j_col);
+   }
+   assert(n_lookup == row_ptr[source_row].end - row_ptr[source_row].start);
+#endif
+   assert_correct();
+}
+
+/** Add alpha * source_row to the dense target_row. target_row may be longer than this->n_cols. */
+void SparseStorageDynamic::add_row_mult_to_dense(int source_row, double alpha, std::vector<double>& target_row) const {
+   assert(0 <= source_row && source_row < m_rows);
+   assert(n_cols <= static_cast<int>(target_row.size()));
+   assert(alpha != 0.0);
+
+   for (int64_t inz = row_ptr[source_row].start; inz < row_ptr[source_row].end; ++inz) {
+      const int target_col = idx[inz];
+      const double coef = val[inz];
+
+      target_row[target_col] += coef * alpha;
+   }
+}
+
 /** Private member functions. */
 
 /** Version without transposed. Allocates a buffer and attempts to rebuild spare structure.  */
@@ -1310,7 +1485,7 @@ void SparseStorageDynamic::add_coef_transposed(int jcol, int64_t idx_orig) {
 
       idx_insert = end;
       row_ptr[irow].end += 1;
-      sorted[irow] = (end - start == 0) || (sorted[irow] && idx[idx_insert - 1] < irow);
+      sorted[irow] = (end - start == 0) || (sorted[irow] && idx[idx_insert - 1] < jcol);
    }
    else {
       assert(start > 0);

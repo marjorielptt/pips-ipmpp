@@ -4,6 +4,9 @@
 
 #include <utility>
 
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 #include "DistributedRootLinearSystem.h"
 #include "DistributedFactory.hpp"
 #include "DistributedProblem.hpp"
@@ -13,7 +16,6 @@
 #include "DeSymIndefSolver.h"
 #include "DeSymIndefSolver2.h"
 #include "DeSymPSDSolver.h"
-
 
 #ifdef WITH_PARDISO
 #include "PardisoProjectIndefSolver.h"

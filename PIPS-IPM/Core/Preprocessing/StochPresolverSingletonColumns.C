@@ -7,6 +7,7 @@
 
 // TODO : distinguish between fixing and removals when printing the stats
 // #define PIPS_DEBUG
+#include "pips_debug_message.h"
 
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"
@@ -149,7 +150,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
  *   lb <= min{rhs - a'x}
  * and
  *   max{lhs - a'x} <= ub
- * depending on cost(y) = c_y we either aggregate y = lhs - a'x for c_y > 0 or y = rhs - a'x for c_y < 0. This includes the case of on bound, lhs, or
+ * depending on cost(y) = c_y we either aggregate y = lhs - a'x for c_y > 0 or y = rhs - a'x for c_y < 0. This includes the case of one bound, lhs, or
  * rhs being infinite. In this case, we might detect unboundedness of the problem.
  */
 bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col, bool& unbounded) {

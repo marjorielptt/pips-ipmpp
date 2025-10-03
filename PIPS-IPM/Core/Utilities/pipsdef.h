@@ -27,8 +27,6 @@
 #include <string>
 #include <vector>
 
-// #define PIPS_DEBUG
-
 using Permutation = std::vector<unsigned int>;
 
 const double pips_eps = 1e-13;
@@ -61,20 +59,6 @@ inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
    MPI_Comm_rank(mpiComm, &myrank);
    return myrank;
 }
-
-#ifdef PIPS_DEBUG
-#define PIPSdebugMessage(...)                                                                                                                        \
-   do {                                                                                                                                              \
-      printf("[%s:%d] rank %d debug: ", __FILE__, __LINE__, PIPS_MPIgetRank());                                                                      \
-      printf(__VA_ARGS__);                                                                                                                           \
-      printf("\n");                                                                                                                                  \
-      fflush(stdout);                                                                                                                                \
-   } while (0)
-#else
-#define PIPSdebugMessage(...)                                                                                                                        \
-   do {                                                                                                                                              \
-   } while (0)
-#endif
 
 #define assert_if_then_else(antecedent, consequent1, consequent2) assert((!(antecedent) || (consequent1)) && ((antecedent) || (consequent2)))
 #define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent))

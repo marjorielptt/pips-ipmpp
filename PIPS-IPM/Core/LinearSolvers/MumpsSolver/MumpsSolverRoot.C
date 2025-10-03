@@ -5,9 +5,12 @@
  *      Author: bzfrehfe
  */
 
+// #define PIPS_DEBUG
+#include "../../Utilities/pips_debug_message.h"
 
 #include "MumpsSolverRoot.h"
 #include <stdlib.h>
+
 #include "../../LinearAlgebra/Dense/DenseVector.hpp"
 
 MumpsSolverRoot::MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix& sgm, bool solve_in_parallel) : MumpsSolverBase(mpiComm, mpiComm, sgm),

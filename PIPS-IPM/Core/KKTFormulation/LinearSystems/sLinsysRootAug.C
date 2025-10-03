@@ -2,6 +2,9 @@
    Authors: Cosmin Petra
    See license and copyright information in the documentation */
 
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 #include "sLinsysRootAug.h"
 #include "DistributedProblem.hpp"
 #include "BorderedSymmetricMatrix.h"

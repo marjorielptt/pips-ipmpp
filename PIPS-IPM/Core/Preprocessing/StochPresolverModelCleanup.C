@@ -7,6 +7,7 @@
  *  - remove tiny coefficients
  */
 // #define PIPS_DEBUG
+#include "pips_debug_message.h"
 
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"

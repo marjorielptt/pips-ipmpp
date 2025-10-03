@@ -9,7 +9,9 @@
  * TODO: this currently has no numerics thresholds. E.g. critical rows 1e-8 x = 1e-7 or 1e10 x = 1e10 are not treated with care.
  */
 
-//#define PIPS_DEBUG
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"
 #include "StochPresolverSingletonRows.h"

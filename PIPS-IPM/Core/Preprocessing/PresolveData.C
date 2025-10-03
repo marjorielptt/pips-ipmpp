@@ -2756,7 +2756,14 @@ void PresolveData::remove_row(const ROW_INDEX& row) {
    presol_get_row_nnz(row) = 0;
 }
 
-/** Block method for clear_row(). */
+/** Removes a row from the specified matrix block only, the row stays active.
+ * Activities are not adapted here, the caller needs to make sure these are updated.
+ *
+ * For B0/D0 rows, remove_row must be called instead to fully remove the row (e.g. set lhs/rhs to zero).
+ *
+ * If a local A_i row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
+ * If a local BL_i row is removed, non-zero changes to linking rows are buffered and outdated_nnzs is set.
+ */
 void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
 
    if (nodeIsDummy(block.node()))
@@ -2776,6 +2783,132 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
 
    /* Acutally remove the row form the matrix and its transposed. */
    getSparseGenMatrix(block)->clear_row(row.index());
+
+   /* Buffer these row changes ONLY if we are clearing a local linking row block (so block.node() != -1). */
+   const bool at_root = (block.node() == -1);
+   reduceNnzCounterRowBy(row, row_ptr.end - row_ptr.start, at_root);
+}
+
+/** Changes the coefficients of a row in the given block to the sparse row coef, idx.
+ *
+ * Non-zero changes are buffered for A_MAT blocks.
+ *
+ * @note: BL_MAT currently not supported.
+ * @note: idx must be sorted in ascending order!
+ * @note: idx is modified temporarily by this method, so it cannot be const. It is returned unchanged.
+ */
+void PresolveData::change_coefs_row_block(int irow, const BLOCK_INDEX& block, const std::vector<double>& coef, std::vector<int>& idx, int nnz) {
+   assert(nnz >= 0);
+   assert(block.block_type() != BlockType::BL_MAT);
+
+   /* Buffer all changes to non-root linking columns. */
+   const bool at_root = (block.node() == -1);
+
+   if (nodeIsDummy(block.node()))
+      return;
+
+   SparseStorageDynamic& mat = getSparseGenMatrix(block)->getStorageDynamic();
+
+   mat.sort(irow);
+
+   const auto row_ptr = mat.getRowPtr(irow);
+   const int* idx_old = mat.get_idx() + row_ptr.start;
+   const int nnz_old = row_ptr.end - row_ptr.start;
+
+   int inz_old = nnz_old - 1;
+   int inz_new = nnz - 1;
+   int n_added = 0;
+   int n_removed = 0;
+
+   /* Iterate both arrays backwards and change already existing coefficients. */
+   while (inz_old >= 0 || inz_new >= 0) {
+      const int jcol_old = (inz_old >= 0) ? idx_old[inz_old] : -1;
+      const int jcol_new = (inz_new >= 0) ? idx[inz_new] : -1;
+
+      if (jcol_old == jcol_new) {
+         assert(jcol_old != -1);
+         const double coef_new = coef[inz_new];
+
+         assert(coef_new != 0.0);
+
+         /* Mark the new index as processed. */
+         idx[inz_new] = -idx[inz_new] - 1;
+
+         /* Changed coefficient. */
+         mat.change_coef(coef_new, irow, row_ptr.start + inz_old);
+         --inz_old;
+         --inz_new;
+      }
+      else if (jcol_old > jcol_new) {
+         /* jcol_old is not part of the new idx of the row, remove it. */
+
+         /* Removed coefficient. */
+         const COL_INDEX col = block.col_from_block(jcol_old);
+         mat.remove_entry_at_pos(irow, row_ptr.start + jcol_old);
+         reduceNnzCounterColumnBy(col, 1, at_root);
+
+         ++n_removed;
+         --inz_old;
+      }
+      else {
+         assert(jcol_old < jcol_new);
+         /* A new coefficient will be added to the row. */
+         ++n_added;
+         --inz_new;
+      }
+   }
+
+   assert(n_added + n_removed <= nnz);
+
+   /* Ensure enough space for the newly added coefficients. */
+   mat.ensure_space(irow, n_added);
+   for (inz_new = 0; inz_new < nnz; ++inz_new) {
+      const int jcol_new = idx[inz_new];
+
+      /* If the coefficient has been processed already, reset the idx array. */
+      if (jcol_new < 0) {
+         idx[inz_new] = -idx[inz_new] - 1;
+         continue;
+      }
+
+      /* Actually add the coefficient. */
+      const COL_INDEX col = block.col_from_block(jcol_new);
+
+      mat.add_coef(coef[inz_new], irow, jcol_new);
+      increaseNnzCounterColumnBy(col, 1, at_root);
+   }
+
+   const ROW_INDEX row = block.row_from_block(irow);
+   changeNnzCounterRow(row, n_added - n_removed, true);
+
+#ifndef NDEBUG
+   for (int inz_new = 0; inz_new < nnz; ++inz_new)
+      assert(idx[inz_new] >= 0);
+#endif
+}
+
+/** Change the right-hand side/left hand side of a given row.
+ *
+ * @note: Linking rows are currently not supported.
+ * @note: Nothing is buffered.
+ * @note: Cannot change the type of a row from EQ to INEQ or vice versa.
+ */
+void PresolveData::change_row_rhs(const ROW_INDEX& row, double lhs_new, double rhs_new) {
+   assert_if_then(row.is_equality(), lhs_new == rhs_new);
+   if (nodeIsDummy(row.node()))
+      return;
+
+   if (row.is_equality()) {
+      assert(rhs_new == lhs_new);
+
+      presol_get_eq_rhs(row) = rhs_new;
+   }
+   else {
+      presol_get_ineq_lhs(row) = lhs_new;
+      presol_get_ineq_rhs(row) = rhs_new;
+      presol_has_ineq_lhs(row) = (INF_NEG < lhs_new);
+      presol_has_ineq_rhs(row) = (rhs_new < INF_POS);
+   }
 }
 
 /** Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem.

@@ -5,7 +5,9 @@
  *      Author: Daniel Rehfeldt
  */
 
-//#define PIPS_DEBUG
+// #define PIPS_DEBUG
+#include "pips_debug_message.h"
+
 #include "Scaler.hpp"
 
 #include "PIPSIPMppOptions.h"
