@@ -62,9 +62,10 @@ public:
     */
    void notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target);
 
-   /** Notify postsolver that a column was moved. There are 2 cases:
+   /** Notify postsolver that a column was moved. There are 3 cases:
     *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
-    *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+    *  - source != EMPTY && target != EMPTY: a linking/local column was moved to a local/linking column on this process.
+    *  - source == EMPTY && target != EMPTY: a local column from another MPI process was moved to a linking column.
     */
    void notify_column_moved(const COL_INDEX& source, const COL_INDEX& target);
 
@@ -295,8 +296,8 @@ private:
     * and the values are communicated first. */
    void copy_source_to_target(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync);
 
-   /** Copy all variables associated with the column source to the column target. Source is assumed to lie on a single process and the values need to
-    * be communicated. */
+   /** Copy all variables associated with the column source to the column target. If source is a local column, its values need to
+    * be communicated. Else, target is a local column and only one process needs to actually copy its values. */
    void copy_source_to_target(DistributedVariables& vars, const COL_INDEX& source, const COL_INDEX& target);
 
    /** Removes a row from all data structures. */

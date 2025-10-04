@@ -41,8 +41,7 @@ private:
    std::unique_ptr<DistributedVector<int>> nnzs_row_C;
    std::unique_ptr<DistributedVector<int>> nnzs_col;
 
-   /* size of non-zero changes array = #linking rows A + #linking rows C + # linking variables */
-   std::vector<int> array_nnz_chgs;
+   /* Arrays for buffering nonzero changes. */
    std::unique_ptr<DenseVector<int>> nnzs_row_A_chgs{};
    std::unique_ptr<DenseVector<int>> nnzs_row_C_chgs{};
    std::unique_ptr<DenseVector<int>> nnzs_col_chgs{};
@@ -69,22 +68,18 @@ private:
    std::unique_ptr<DistributedVector<int>> actmax_ineq_ubndd{};
    std::unique_ptr<DistributedVector<int>> actmin_ineq_ubndd{};
 
-   /* Arrays for buffering nonzero and activity changes to linking rows. For better MPI communication, array_act_chgs and array_act_unbounded_chgs lie
-    * in memory consecutively and act*_*_chgs act*_*_ubndd_chgs are pointers to parts of array_act_chgs and array_act_unbounded_chgs. */
-   std::vector<double> array_act_chgs;
+   /* Arrays for buffering nonzero and activity changes to linking rows. */
    std::unique_ptr<DenseVector<double>> actmax_eq_chgs{};
    std::unique_ptr<DenseVector<double>> actmin_eq_chgs{};
    std::unique_ptr<DenseVector<double>> actmax_ineq_chgs{};
    std::unique_ptr<DenseVector<double>> actmin_ineq_chgs{};
 
-   std::vector<int> array_act_unbounded_chgs;
    std::unique_ptr<DenseVector<int>> actmax_eq_ubndd_chgs{};
    std::unique_ptr<DenseVector<int>> actmin_eq_ubndd_chgs{};
    std::unique_ptr<DenseVector<int>> actmax_ineq_ubndd_chgs{};
    std::unique_ptr<DenseVector<int>> actmin_ineq_ubndd_chgs{};
 
    /* handling changes in bounds */
-   std::vector<double> array_bound_chgs;
    std::unique_ptr<DenseVector<double>> bound_chgs_A{};
    std::unique_ptr<DenseVector<double>> bound_chgs_C{};
 

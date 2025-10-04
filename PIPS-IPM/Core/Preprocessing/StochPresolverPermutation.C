@@ -492,6 +492,10 @@ void StochPresolverPermutation::collect_permutable_local_columns(
          const int nnz_eq = bl_matT.get_nnz(j_col);
          const int nnz_ineq = dl_matT.get_nnz(j_col);
 
+         /* Don't move deleted columns. */
+         if (col_nnz == 0)
+            continue;
+
          if (nnz_eq + nnz_ineq == col_nnz) {
             local_to_linking.emplace_back(node, j_col);
             nnz_eq_local_columns += nnz_eq;
@@ -606,7 +610,10 @@ int StochPresolverPermutation::move_local_columns_to_linking(
       presolve_data.postsolver->notify_column_moved(old_col, new_col);
 
       if (old_col != COL_INDEX::EMPTY_COL())
-         presolve_data.remove_column(old_col);
+      {
+         const bool update_row_activities = false;
+         presolve_data.remove_column(old_col, update_row_activities);
+      }
    }
 
    return col_nnz_ineq_gathered.size();

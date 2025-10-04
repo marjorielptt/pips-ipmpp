@@ -91,8 +91,6 @@ StochPostsolver::StochPostsolver(const DistributedProblem& original_problem)
    start_idx_int_values.push_back(0);
    start_idx_row_indices.push_back(0);
    start_idx_col_indices.push_back(0);
-
-   /// stuff for synchronization
 }
 
 void StochPostsolver::notifyRowModified(const ROW_INDEX& row) {
@@ -226,14 +224,16 @@ void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& t
    finishNotify();
 }
 
-/** Notify postsolver that a column was moved. There are 2 cases:
+/** Notify postsolver that a column was moved. There are 3 cases:
  *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
- *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+ *  - source != EMPTY && target != EMPTY: a linking/local column was moved to a local/linking column on this process.
+ *  - source == EMPTY && target != EMPTY: a local column from another MPI process was moved to a linking column.
  */
 void StochPostsolver::notify_column_moved(const COL_INDEX& source, const COL_INDEX& target) {
-   assert(!source.is_empty());
+   assert(!source.is_empty() || !target.is_empty());
 
-   markColumnRemoved(source);
+   if (!source.is_empty())
+     markColumnRemoved(source);
 
    if (!target.is_empty())
       mark_column_appended(target);
@@ -1629,10 +1629,14 @@ void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const RO
    }
 }
 
-/** Copy all variables associated with the column source to the column target. Source is assumed to lie on a single process and the values need to
- * be communicated. */
+/** Copy all variables associated with the column source to the column target. If source is a local column, its values need to
+ * be communicated. Else, target is a local column and only one process needs to actually copy its values. */
 void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const COL_INDEX& source, const COL_INDEX& target) {
-   assert(PIPS_MPIgetSum(int(!source.is_empty())) == 1);
+   assert_if_then(!source.is_linking_col(), PIPS_MPIgetSum(int(!source.is_empty())) == 1);
+   assert_if_then(!source.is_linking_col(), !target.is_empty());
+
+   if (source.is_linking_col() && target.is_empty())
+      return;
 
    double vals[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
    if (!source.is_empty()) {
@@ -1641,7 +1645,8 @@ void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const CO
       std::tie(vals[3], vals[4]) = get_varbound_duals(vars, source);
    }
 
-   PIPS_MPIsumArrayInPlace(vals, 5);
+   if (!source.is_linking_col())
+      PIPS_MPIsumArrayInPlace(vals, 5);
 
    auto& primal_target = get_primal(vars, target);
    auto [slack_lb_target, slack_ub_target] = get_primal_slacks(vars, target);
@@ -1771,23 +1776,26 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
    return true;
 }
 
-/** Postsolve a moved column. There are two cases:
+/** Postsolve a moved column. There are three cases:
  *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
- *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+ *  - source != EMPTY && target != EMPTY: a linking/local column was moved to a local/linking column on this process.
+ *  - source == EMPTY && target != EMPTY: a local column from another MPI process was moved to a linking column.
  *
- * Exactly one process will move the column from its local columns to the linking columns. This will happen synchornized.
+ * Exactly one process will move the column from its local columns to the linking columns or vice versa. This will happen synchornized.
  */
 bool StochPostsolver::postsolve_moved_column(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == COL_MOVED);
 
    /* If source is not empty, simply copy all values from target to source. */
    const auto [source, target] = get_col_index_values<2>(reduction_idx);
-   assert(!source.is_empty());
+   assert(!source.is_empty() || !target.is_empty());
+   assert_if_then(!source.is_empty(), was_removed(source));
 
    /* Move the row back and mark it added. Note that copy_source_to_target switches target and source. */
-   assert(was_removed(source));
    copy_source_to_target(original_vars, target, source);
-   markColumnAdded(source);
+
+   if (!source.is_empty())
+      markColumnAdded(source);
 
    if (!target.is_empty()) {
       /* Delete the old col and mark it removed. */
@@ -3124,6 +3132,7 @@ bool StochPostsolver::syncIneqLinkingRowChanges(DistributedVariables& original_v
    s_changes->setToZero();
    t_changes->setToZero();
    u_changes->setToZero();
+
    outdated_inequality_linking_rows = false;
 
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals).isRootNodeInSync());
@@ -3136,7 +3145,6 @@ bool StochPostsolver::syncIneqLinkingRowChanges(DistributedVariables& original_v
    return true;
 }
 
-// TODO : who sets these to 0.0 after applying the changes?
 bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& original_vars, int i) {
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals).isRootNodeInSync());
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals).isRootNodeInSync());
@@ -3165,7 +3173,6 @@ bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& 
 
       for (int row = 0; row < y_changes->length(); ++row) {
          const double change_dual_row = (*y_changes)[row];
-         (*y_changes)[row] = 0.0;
 
          if (!PIPSisZero(change_dual_row)) {
             const ROW_INDEX row_INDEX(SystemType::EQUALITY_SYSTEM, -1, row, true);
@@ -3177,6 +3184,8 @@ bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& 
             getSimpleVecFromRowStochVec(*original_vars.equality_duals, row_INDEX) += change_dual_row;
          }
       }
+
+      y_changes->setToZero();
    }
 
    if (outdated_inequality_linking_rows) {
@@ -3184,7 +3193,6 @@ bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& 
 
       for (int row = 0; row < z_changes->length(); ++row) {
          const double change_dual_row = (*z_changes)[row];
-         (*z_changes)[row] = 0.0;
 
          if (!PIPSisZero(change_dual_row)) {
             const ROW_INDEX row_INDEX(SystemType::INEQUALITY_SYSTEM, -1, row, true);
@@ -3202,6 +3210,8 @@ bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& 
             addIneqRowDual(z, lambda, pi, change_dual_row);
          }
       }
+
+      z_changes->setToZero();
    }
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals).isRootNodeInSync());
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals).isRootNodeInSync());

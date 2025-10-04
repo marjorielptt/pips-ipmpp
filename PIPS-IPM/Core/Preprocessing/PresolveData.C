@@ -60,7 +60,6 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
             pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_NODE"), pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_INDEX"),
             pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW_LINKING")),
       tracked_col(pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_COL_NODE"), pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_COL_INDEX")),
-      objective_vec_chgs{new DenseVector<double>(nnzs_col->first->length())},
       lower_bound_implied_by_system{dynamic_cast<DistributedVector<int>*>(nnzs_col->clone())},
       lower_bound_implied_by_row{dynamic_cast<DistributedVector<int>*>(nnzs_col->clone())},
       lower_bound_implied_by_node{dynamic_cast<DistributedVector<int>*>(nnzs_col->clone())},
@@ -81,7 +80,6 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
 
    absmin_col->setToZero();
    absmax_col->setToZero();
-   objective_vec_chgs->setToZero();
 
    presProb = sorigprob.clone_full(true).release();
 
@@ -90,35 +88,43 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
    const int n_linking_A = (nnzs_row_A->last) ? nnzs_row_A->last->length() : 0;
    const int n_linking_C = (nnzs_row_C->last) ? nnzs_row_C->last->length() : 0;
 
-   assert(n_linking_vars + 2 * n_linking_A + 2 * n_linking_C < std::numeric_limits<int>::max());
+   objective_vec_chgs = std::make_unique<DenseVector<double>>(n_linking_vars);
 
-   const int length_array_nnz_chgs = n_linking_vars + n_linking_A + n_linking_C;
-   array_nnz_chgs.resize(length_array_nnz_chgs, 0);
+   nnzs_col_chgs = std::make_unique<DenseVector<int>>(n_linking_vars);
+   nnzs_row_A_chgs = std::make_unique<DenseVector<int>>(n_linking_A);
+   nnzs_row_C_chgs = std::make_unique<DenseVector<int>>(n_linking_C);
 
-   nnzs_col_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data(), n_linking_vars, true);
-   nnzs_row_A_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data() + n_linking_vars, n_linking_A, true);
-   nnzs_row_C_chgs = std::make_unique<DenseVector<int>>(array_nnz_chgs.data() + n_linking_vars + n_linking_A, n_linking_C, true);
+   actmax_eq_chgs = std::make_unique<DenseVector<double>>(n_linking_A);
+   actmin_eq_chgs = std::make_unique<DenseVector<double>>(n_linking_A);
+   actmax_ineq_chgs = std::make_unique<DenseVector<double>>(n_linking_C);
+   actmin_ineq_chgs = std::make_unique<DenseVector<double>>(n_linking_C);
 
-   const int length_array_act_chgs = n_linking_A * 2 + n_linking_C * 2;
-   array_act_chgs.resize(length_array_act_chgs, 0.0);
+   actmax_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(n_linking_A);
+   actmin_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(n_linking_A);
+   actmax_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(n_linking_C);
+   actmin_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(n_linking_C);
 
-   actmax_eq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data(), n_linking_A, true);
-   actmin_eq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + n_linking_A, n_linking_A, true);
-   actmax_ineq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + 2 * n_linking_A, n_linking_C, true);
-   actmin_ineq_chgs = std::make_unique<DenseVector<double>>(array_act_chgs.data() + 2 * n_linking_A + n_linking_C, n_linking_C, true);
+   bound_chgs_A = std::make_unique<DenseVector<double>>(n_linking_A);
+   bound_chgs_C = std::make_unique<DenseVector<double>>(n_linking_C);
 
-   array_act_unbounded_chgs.resize(length_array_act_chgs, 0);
+   objective_vec_chgs->setToZero();
 
-   actmax_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data(), n_linking_A, true);
-   actmin_eq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + n_linking_A, n_linking_A, true);
-   actmax_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + 2 * n_linking_A, n_linking_C, true);
-   actmin_ineq_ubndd_chgs = std::make_unique<DenseVector<int>>(array_act_unbounded_chgs.data() + 2 * n_linking_A + n_linking_C, n_linking_C, true);
+   nnzs_col_chgs->setToZero();
+   nnzs_row_A_chgs->setToZero();
+   nnzs_row_C_chgs->setToZero();
 
-   const int length_array_bound_chgs = n_linking_A + n_linking_C;
-   array_bound_chgs.resize(length_array_bound_chgs, 0.0);
+   actmax_eq_chgs->setToZero();
+   actmin_eq_chgs->setToZero();
+   actmax_ineq_chgs->setToZero();
+   actmin_ineq_chgs->setToZero();
 
-   bound_chgs_A = std::make_unique<DenseVector<double>>(array_bound_chgs.data(), n_linking_A, true);
-   bound_chgs_C = std::make_unique<DenseVector<double>>(array_bound_chgs.data() + n_linking_A, n_linking_C, true);
+   actmax_eq_ubndd_chgs->setToZero();
+   actmin_eq_ubndd_chgs->setToZero();
+   actmax_ineq_ubndd_chgs->setToZero();
+   actmin_ineq_ubndd_chgs->setToZero();
+
+   bound_chgs_A->setToZero();
+   bound_chgs_C->setToZero();
 
    // initialize all dynamic transposed sub matrices
    getSystemMatrix(SystemType::EQUALITY_SYSTEM).initTransposed(true);
@@ -537,8 +543,15 @@ void PresolveData::allreduceAndApplyLinkingRowActivities() {
 
    if (distributed)
    {
-      PIPS_MPIsumArrayInPlace(array_act_chgs);
-      PIPS_MPIsumArrayInPlace(array_act_unbounded_chgs);
+      PIPS_MPIsumArrayInPlace(actmax_eq_chgs->elements(), actmax_eq_chgs->length());
+      PIPS_MPIsumArrayInPlace(actmin_eq_chgs->elements(), actmin_eq_chgs->length());
+      PIPS_MPIsumArrayInPlace(actmax_ineq_chgs->elements(), actmax_ineq_chgs->length());
+      PIPS_MPIsumArrayInPlace(actmin_ineq_chgs->elements(), actmin_ineq_chgs->length());
+
+      PIPS_MPIsumArrayInPlace(actmax_eq_ubndd_chgs->elements(), actmax_eq_ubndd_chgs->length());
+      PIPS_MPIsumArrayInPlace(actmin_eq_ubndd_chgs->elements(), actmin_eq_ubndd_chgs->length());
+      PIPS_MPIsumArrayInPlace(actmax_ineq_ubndd_chgs->elements(), actmax_ineq_ubndd_chgs->length());
+      PIPS_MPIsumArrayInPlace(actmin_ineq_ubndd_chgs->elements(), actmin_ineq_ubndd_chgs->length());
    }
 
    if (hasLinking(SystemType::EQUALITY_SYSTEM)) {
@@ -565,8 +578,15 @@ void PresolveData::allreduceAndApplyLinkingRowActivities() {
    }
 
    /* Reset the changes. */
-   std::fill(array_act_chgs.begin(), array_act_chgs.end(), 0.0);
-   std::fill(array_act_unbounded_chgs.begin(), array_act_unbounded_chgs.end(), 0);
+   actmax_eq_chgs->setToZero();
+   actmin_eq_chgs->setToZero();
+   actmax_ineq_chgs->setToZero();
+   actmin_ineq_chgs->setToZero();
+
+   actmax_eq_ubndd_chgs->setToZero();
+   actmin_eq_ubndd_chgs->setToZero();
+   actmax_ineq_ubndd_chgs->setToZero();
+   actmin_ineq_ubndd_chgs->setToZero();
 
    outdated_activities = false;
 }
@@ -578,8 +598,11 @@ void PresolveData::allreduceAndApplyNnzChanges() {
    if (!outdated_nnzs)
       return;
 
-   if (distributed)
-      PIPS_MPIsumArrayInPlace(array_nnz_chgs);
+   if (distributed) {
+      PIPS_MPIsumArrayInPlace(nnzs_col_chgs->elements(), nnzs_col_chgs->length());
+      PIPS_MPIsumArrayInPlace(nnzs_row_A_chgs->elements(), nnzs_row_A_chgs->length());
+      PIPS_MPIsumArrayInPlace(nnzs_row_C_chgs->elements(), nnzs_row_C_chgs->length());
+   }
 
    /* update local nnzCounters */
    nnzs_col->first->add(1, *nnzs_col_chgs);
@@ -627,8 +650,10 @@ void PresolveData::allreduceAndApplyBoundChanges() {
    if (!outdated_lhsrhs)
       return;
 
-   if (distributed)
-      PIPS_MPIsumArrayInPlace(array_bound_chgs);
+   if (distributed) {
+      PIPS_MPIsumArrayInPlace(bound_chgs_A->elements(), bound_chgs_A->length());
+      PIPS_MPIsumArrayInPlace(bound_chgs_C->elements(), bound_chgs_C->length());
+   }
 
    dynamic_cast<DenseVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).last).add(1.0, *bound_chgs_A);
    dynamic_cast<DenseVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).last).add(1.0, *bound_chgs_C);
@@ -2645,7 +2670,6 @@ COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* 
  * appended column in block. */
 int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
    assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
-   assert(block.node() != -1 && block.block_type() != BlockType::A_MAT);
 
    const bool at_root = false;
    SparseMatrix* mat = getSparseGenMatrix(block);
