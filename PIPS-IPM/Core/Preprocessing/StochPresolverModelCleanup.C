@@ -283,6 +283,7 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
    /* Collect forcing rows and implied bounds on linking variables. */
 
    /* Array for storing the collected bounds found for forcing rows. INF_POS means unfixed. */
+   const int n_linking_vars = presolve_data.n_linking_vars();
    std::vector<double> linking_vars_fixing(n_linking_vars, INF_POS);
    std::vector<ROW_INDEX> forcing_rows;
 
@@ -519,8 +520,7 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
    /* Iterate the row and fix all columns in forcing direction. Then, remove the (now redundant) row. Notify the postsolver of the forcing row
     * removal. We need to first notify the postsolver of the forcing row as this needs to be postsolved after reintroducing the fixed columns. */
    const auto [lhs, rhs] = presolve_data.get_bounds(row, false);
-   presolve_data.postsolver->notify_forcing_row(
-         row, forcing_bound == ForcingBound::LOWER, presolve_data.getSystemMatrix(row.system_type()));
+   presolve_data.postsolver->notify_forcing_row(row, forcing_bound == ForcingBound::LOWER, presolve_data.getSystemMatrix(row.system_type()));
 
    fix_columns_in_forcing_row(row, forcing_bound, is_infeasible);
 

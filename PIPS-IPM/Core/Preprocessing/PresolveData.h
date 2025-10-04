@@ -138,6 +138,9 @@ public:
    [[nodiscard]] double getObjOffset() const { return presProb->objective_constant; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
+   [[nodiscard]] int n_linking_rows(SystemType system_type) const;
+   [[nodiscard]] int n_linking_vars() const;
+
    /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded
     * columns in the respective direction. If with_buffered_changes = false, then the current linking row activites do not contain the locally
     * buffered changes. */
@@ -324,9 +327,9 @@ public:
    void remove_column(const COL_INDEX& col, bool update_row_activities = true);
 
    /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
-    * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0.
+    * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0 (see permutation presolver).
     *
-    * TODO: extend to appent columns with nnz_b + nnz_d == 0 to B/Dl0.
+    * If node == -1, then nnz_b + nnz_d must be 0 (val_b/d etc. are ignored in this case) and the column is appended to B/Dl0 (all A/Ci are empty).
     */
    COL_INDEX append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
          const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost);

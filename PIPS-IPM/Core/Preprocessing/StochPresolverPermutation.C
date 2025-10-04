@@ -42,7 +42,7 @@ void StochPresolverPermutation::collect_nonlink_rows_with_empty_bmat(SystemType 
 void StochPresolverPermutation::collect_permutable_linking_rows(
       SystemType system, std::vector<int>& linking_to_b0, std::vector<int>& linking_to_local, std::vector<int>& linking_to_local_node) {
 
-   const int n_linking = system == SystemType::EQUALITY_SYSTEM ? n_linking_rows_eq : n_linking_rows_ineq;
+   const int n_linking = presolve_data.n_linking_rows(system);
 
    std::vector<int> nnz_without_bl0(n_linking, 0);
    std::vector<bool> is_candidate(n_linking, true);
@@ -622,7 +622,7 @@ int StochPresolverPermutation::permute_columns() {
    int n_cols_moved = 0;
 
    /* Move columns in exactly one A/C_i and B/Dl_0 to B/D_i and B/Dl_i. */
-   std::vector<int> linking_to_local(n_linking_vars);
+   std::vector<int> linking_to_local(presolve_data.n_linking_vars());
    collect_permutable_linking_columns(linking_to_local);
 
    n_cols_moved = move_linking_columns_to_local(linking_to_local);

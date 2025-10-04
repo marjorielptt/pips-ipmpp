@@ -2211,6 +2211,17 @@ std::tuple<double, double, int, int> PresolveData::getRowActivities(const ROW_IN
    return {min_act, max_act, min_ubndd, max_ubndd};
 }
 
+int PresolveData::n_linking_rows(SystemType system_type) const {
+   if (system_type == SystemType::EQUALITY_SYSTEM)
+      return nnzs_row_A_chgs->length();
+   else
+      return nnzs_row_C_chgs->length();
+}
+
+int PresolveData::n_linking_vars() const {
+   return nnzs_col_chgs->length();
+}
+
 /** returns the objective coefficient for the given column */
 double PresolveData::get_column_objective(const COL_INDEX& col) const {
    return col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()] : presol_get_column_objective(col);
@@ -2555,20 +2566,22 @@ void PresolveData::remove_column(const COL_INDEX& col, bool update_row_activitie
 }
 
 /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
- * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0.
+ * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0 (see permutation presolver).
  *
- * TODO: extend to appent columns with nnz_b + nnz_d == 0 to B/Dl0.
+ * If node == -1, then nnz_b + nnz_d must be 0 (val_b/d etc. are ignored in this case) and the column is appended to B/Dl0 (all A/Ci are empty).
  */
 COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
       const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost) {
-   assert(nnz_b + nnz_d > 0);
+
+   assert_if_then_else(node == -1, nnz_b + nnz_d == 0, nnz_b + nnz_d > 0);
    assert_if_then(nnz_b != 0, val_b != nullptr && idx_b != nullptr);
    assert_if_then(nnz_d != 0, val_d != nullptr && idx_d != nullptr);
 
    assert_if_then(nnz_bl != 0, val_bl != nullptr && idx_bl != nullptr);
    assert_if_then(nnz_dl != 0, val_dl != nullptr && idx_dl != nullptr);
 
-   /* Extend the problem data: [lb, ub] and cost. We need to modify the problem first as append_col_to_block will update row activities using the new column's bounds. */
+   /* Extend the problem data: [lb, ub] and cost. We need to modify the problem first as append_col_to_block will update row activities using the new
+    * column's bounds. */
    dynamic_cast<DistributedVector<double>&>(*presProb->primal_lower_bounds).append_to_back(node, false, 1, lb);
    dynamic_cast<DistributedVector<double>&>(*presProb->primal_upper_bounds).append_to_back(node, false, 1, ub);
 
@@ -2595,6 +2608,19 @@ COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* 
    BLOCK_INDEX dl_mat(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, node);
    append_col_to_block(dl_mat, val_dl, idx_dl, nnz_dl);
 
+   if (node == -1) {
+      /* Append empty columns to all A_MAT in the systems. */
+      for (int node = 0; node < nChildren; ++node) {
+         if (!nodeIsDummy(node)) {
+            BLOCK_INDEX a_mat(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
+            BLOCK_INDEX c_mat(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, node);
+
+            append_col_to_block(a_mat, nullptr, nullptr, 0);
+            append_col_to_block(c_mat, nullptr, nullptr, 0);
+         }
+      }
+   }
+
    /* Now, extend the vector data. Affected arrays are the nonzeros and bound implied by arrays. */
    nnzs_col->append_to_back(node, false, 1, nnz_b + nnz_d + nnz_bl + nnz_dl);
 
@@ -2605,6 +2631,12 @@ COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* 
    lower_bound_implied_by_system->append_to_back(node, false, 1, -10);
    upper_bound_implied_by_row->append_to_back(node, false, 1, -10);
    upper_bound_implied_by_node->append_to_back(node, false, 1, -10);
+
+   /* Extend the buffer arrays for linking columns. */
+   if (node == -1) {
+      nnzs_col_chgs->append_to_back(1, 0);
+      objective_vec_chgs->append_to_back(1, 0.0);
+   }
 
    return COL_INDEX(node, new_col_index);
 }

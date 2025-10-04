@@ -22,9 +22,7 @@
 #include <algorithm>
 
 StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb), buffer_found_singleton_equality(n_linking_vars), buffer_rows_lower(n_linking_vars),
-      buffer_rows_upper(n_linking_vars), buffer_xlows(n_linking_vars), buffer_xupps(n_linking_vars), buffer_coeffs_lower(n_linking_vars),
-      buffer_coeffs_upper(n_linking_vars) {
+    : StochPresolverBase(presolve_data, origProb) {
 }
 
 StochPresolverSingletonRows::~StochPresolverSingletonRows() {
@@ -46,6 +44,8 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
 #endif
 
    int removed_rows_local = 0;
+
+   resize_buffers();
    resetBuffers();
    // main loop:
    while (!presolve_data.getSingletonRows().empty() && !infeasible) {
@@ -331,6 +331,8 @@ void StochPresolverSingletonRows::applySingletonLinkingColsSyncedPresolve(bool& 
    if (infeasible)
       return;
 
+   const auto n_linking_vars = presolve_data.n_linking_vars();
+
    /* if two procs found bounds on a variable then the better bound and after that the lower process index gets to tighten the variable */
 
    /* sync procs that found the best equality singleton rows */
@@ -424,6 +426,22 @@ void StochPresolverSingletonRows::applySingletonLinkingColsSyncedPresolve(bool& 
 
       }
    }
+}
+
+/** Adjust linking variable and linking constraint arrays after the amount of linking variables/constraints changed. */
+void StochPresolverSingletonRows::resize_buffers() {
+   const auto n_linking_vars = presolve_data.n_linking_vars();
+
+   buffer_found_singleton_equality.resize(n_linking_vars);
+
+   buffer_rows_lower.resize(n_linking_vars);
+   buffer_rows_upper.resize(n_linking_vars);
+
+   buffer_xlows.resize(n_linking_vars);
+   buffer_xupps.resize(n_linking_vars);
+
+   buffer_coeffs_lower.resize(n_linking_vars);
+   buffer_coeffs_upper.resize(n_linking_vars);
 }
 
 void StochPresolverSingletonRows::resetBuffers() {

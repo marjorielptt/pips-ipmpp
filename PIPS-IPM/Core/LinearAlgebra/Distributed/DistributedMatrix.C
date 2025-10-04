@@ -1757,28 +1757,54 @@ int DistributedMatrix::append_row(const DistributedMatrix& matrix_row, int child
    return index_row;
 };
 
-/** Append n_columns to the node. For now, node has to be > -1. */
+/** Append n_columns to the node. */
 void DistributedMatrix::append_empty_columns(int node, int n_columns) {
    assert(hasSparseMatrices());
-   assert(node > -1);
 
    if (n_columns == 0)
       return;
 
-   dynamic_cast<SparseMatrix&>(*children[node]->Bmat).append_empty_columns(n_columns);
-   dynamic_cast<SparseMatrix&>(*children[node]->Blmat).append_empty_columns(n_columns);
+   if (node == -1) {
+      /* B0 and Bl0 */
+      dynamic_cast<SparseMatrix&>(*Bmat).append_empty_columns(n_columns);
+      dynamic_cast<SparseMatrix&>(*Blmat).append_empty_columns(n_columns);
+
+      /* Ai */
+      for (size_t node = 0; node < children.size(); ++node) {
+         if (!children[node]->is_a(kStochGenDummyMatrix)) {
+            dynamic_cast<SparseMatrix&>(*children[node]->Amat).append_empty_columns(n_columns);
+         }
+      }
+   }
+   else {
+      dynamic_cast<SparseMatrix&>(*children[node]->Bmat).append_empty_columns(n_columns);
+      dynamic_cast<SparseMatrix&>(*children[node]->Blmat).append_empty_columns(n_columns);
+   }
 }
 
-/** Remove n_columns from the given node. For now, node has to be > -1. Only clears the columns, if the transposed storage is initialized. */
+/** Remove n_columns from the given node. Only clears the columns, if the transposed storage is initialized. */
 void DistributedMatrix::remove_columns_from_back(int node, int n_columns) {
    assert(hasSparseMatrices());
-   assert(node > -1);
 
    if (n_columns == 0)
       return;
 
-   dynamic_cast<SparseMatrix&>(*children[node]->Bmat).remove_columns_from_back(n_columns);
-   dynamic_cast<SparseMatrix&>(*children[node]->Blmat).remove_columns_from_back(n_columns);
+   if (node == -1) {
+      /* B0 and Bl0 */
+      dynamic_cast<SparseMatrix&>(*Bmat).remove_columns_from_back(n_columns);
+      dynamic_cast<SparseMatrix&>(*Blmat).remove_columns_from_back(n_columns);
+
+      /* Ai */
+      for (size_t node = 0; node < children.size(); ++node) {
+         if (!children[node]->is_a(kStochGenDummyMatrix)) {
+            dynamic_cast<SparseMatrix&>(*children[node]->Amat).remove_columns_from_back(n_columns);
+         }
+      }
+   }
+   else {
+      dynamic_cast<SparseMatrix&>(*children[node]->Bmat).remove_columns_from_back(n_columns);
+      dynamic_cast<SparseMatrix&>(*children[node]->Blmat).remove_columns_from_back(n_columns);
+   }
 }
 
 /* y += alpha RowAt(child, row, linking) */

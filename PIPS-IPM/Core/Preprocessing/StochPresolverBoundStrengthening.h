@@ -34,9 +34,6 @@ private:
    long long tightenings;
 
    bool local_bound_tightenings;
-   const unsigned int n_linking_vars;
-   const unsigned int n_eq_linking_rows;
-   const unsigned int n_ineq_linking_rows;
 
    /// vectors for syncing linking variable tightenings
    std::vector<double> ub_linking_var;
@@ -52,6 +49,8 @@ private:
 
    bool linking_row_propagation_needed;
 
+   /** Adjust linking variable and linking constraint arrays after the amount of linking variables/constraints changed. */
+   void resize_arrays();
    void resetArrays();
    void communicateLinkingVarBounds(bool& infeasible);
 
@@ -62,6 +61,5 @@ private:
    bool rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double ubx, double lbx, bool& infeasible);
    void syncLinkingRowsStore();
 };
-
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERBOUNDSTRENGTHENING_H_ */

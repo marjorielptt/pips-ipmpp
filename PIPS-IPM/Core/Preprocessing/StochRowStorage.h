@@ -36,10 +36,10 @@ public:
     * If this is a linking row, all processes need to call this function at the same time. */
    double max_row_ratio(const ROW_INDEX& row, const DistributedVector<double>& vec_pos, const DistributedVector<double>& vec_neg) const;
 
-   /** Appends n empty columns to the back of a certain node. Only [Ai Bli Ci Dli] supported for now. */
+   /** Appends n empty columns to the back of a certain node. */
    void append_empty_columns(int node, int n_columns);
 
-   /** Removes n_columns from the back of the storage. Only [Ai Bli Ci Dli] supported for now.
+   /** Removes n_columns from the back of the storage.
     *
     * This does not actually clear the columns, rather, from now on, all rows passed to this storage are assumed to be shorter and cannot have entries
     * with deleted indices. This is the reverse operation for append_empty_columns during presolve, when running through the reverse postsolve stack.
