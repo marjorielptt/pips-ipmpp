@@ -25,68 +25,52 @@ enum padding_type {
    PADDING_APPENDED = 2
 };
 
-StochPostsolver::StochPostsolver(const DistributedProblem& original_problem) : Postsolver(original_problem),
-   postsolve_tol(pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE")),
-   INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
-   INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
-   n_rows_original(original_problem.my + original_problem.mz),
-   n_cols_original(original_problem.nx), padding_origcol{cloneStochVector<double, int>(*original_problem.objective_gradient)},
-   padding_origrow_equality{cloneStochVector<double, int>(*original_problem.equality_rhs)},
-   padding_origrow_inequality{cloneStochVector<double, int>(*original_problem.inequality_upper_bounds)},
-   eq_row_marked_modified{dynamic_cast<DistributedVector<int>*>(padding_origrow_equality->clone())},
-   ineq_row_marked_modified{dynamic_cast<DistributedVector<int>*>(padding_origrow_inequality->clone())},
-   column_marked_modified{dynamic_cast<DistributedVector<int>*>(padding_origcol->clone())},
-   row_storage(dynamic_cast<const DistributedMatrix&>(*original_problem.equality_jacobian)),
-   col_storage(dynamic_cast<const DistributedMatrix&>(*original_problem.equality_jacobian),
-      dynamic_cast<const DistributedMatrix&>(*original_problem.inequality_jacobian)),
-   eq_row_stored_last_at{dynamic_cast<DistributedVector<int>*>(padding_origrow_equality->clone())},
-   ineq_row_stored_last_at{dynamic_cast<DistributedVector<int>*>(padding_origrow_inequality->clone())},
-   col_stored_last_at{dynamic_cast<DistributedVector<int>*>(padding_origcol->clone())},
-   last_upper_bound_tightened{dynamic_cast<DistributedVector<int>*>(col_stored_last_at->clone())},
-   last_lower_bound_tightened{dynamic_cast<DistributedVector<int>*>(col_stored_last_at->clone())},
-   length_array_outdated_indicators(3),
-   array_outdated_indicators(new bool[length_array_outdated_indicators]),
-   outdated_linking_vars(array_outdated_indicators[0]),
-   outdated_equality_linking_rows(array_outdated_indicators[1]),
-   outdated_inequality_linking_rows(array_outdated_indicators[2]) {
-   std::memset(array_outdated_indicators, 0, length_array_outdated_indicators * sizeof(bool));
-
+StochPostsolver::StochPostsolver(const DistributedProblem& original_problem)
+    : Postsolver(original_problem), postsolve_tol(pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE")),
+      INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")), INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
+      n_rows_original(original_problem.my + original_problem.mz), n_cols_original(original_problem.nx),
+      padding_origcol{cloneStochVector<double, int>(*original_problem.objective_gradient)},
+      padding_origrow_equality{cloneStochVector<double, int>(*original_problem.equality_rhs)},
+      padding_origrow_inequality{cloneStochVector<double, int>(*original_problem.inequality_upper_bounds)},
+      eq_row_marked_modified{dynamic_cast<DistributedVector<int>*>(padding_origrow_equality->clone())},
+      ineq_row_marked_modified{dynamic_cast<DistributedVector<int>*>(padding_origrow_inequality->clone())},
+      column_marked_modified{dynamic_cast<DistributedVector<int>*>(padding_origcol->clone())},
+      row_storage(dynamic_cast<const DistributedMatrix&>(*original_problem.equality_jacobian)),
+      col_storage(dynamic_cast<const DistributedMatrix&>(*original_problem.equality_jacobian),
+            dynamic_cast<const DistributedMatrix&>(*original_problem.inequality_jacobian)),
+      eq_row_stored_last_at{dynamic_cast<DistributedVector<int>*>(padding_origrow_equality->clone())},
+      ineq_row_stored_last_at{dynamic_cast<DistributedVector<int>*>(padding_origrow_inequality->clone())},
+      col_stored_last_at{dynamic_cast<DistributedVector<int>*>(padding_origcol->clone())},
+      last_upper_bound_tightened{dynamic_cast<DistributedVector<int>*>(col_stored_last_at->clone())},
+      last_lower_bound_tightened{dynamic_cast<DistributedVector<int>*>(col_stored_last_at->clone())} {
    const int n_linking_vars = (padding_origcol->first) ? padding_origcol->first->length() : 0;
 
    const int n_linking_A = (padding_origrow_equality->last) ? padding_origrow_equality->last->length() : 0;
    const int n_linking_C = (padding_origrow_inequality->last) ? padding_origrow_inequality->last->length() : 0;
 
-   assert(5.0 * n_linking_vars < std::numeric_limits<int>::max());
+   x_changes = std::make_unique<DenseVector<double>>(n_linking_vars);
+   v_changes = std::make_unique<DenseVector<double>>(n_linking_vars);
+   w_changes = std::make_unique<DenseVector<double>>(n_linking_vars);
+   gamma_changes = std::make_unique<DenseVector<double>>(n_linking_vars);
+   phi_changes = std::make_unique<DenseVector<double>>(n_linking_vars);
 
-   const int length_array_linking_var_changes = 5 * n_linking_vars;
-   array_linking_var_changes.resize(length_array_linking_var_changes, 0.0);
+   x_changes->setToZero();
+   v_changes->setToZero();
+   w_changes->setToZero();
+   gamma_changes->setToZero();
+   phi_changes->setToZero();
 
-   x_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data(), n_linking_vars, true);
-   v_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data() + n_linking_vars,
-      n_linking_vars, true);
-   w_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data() + 2 * n_linking_vars,
-      n_linking_vars, true);
-   gamma_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data() + 3 * n_linking_vars,
-      n_linking_vars, true);
-   phi_changes = std::make_unique<DenseVector<double>>(array_linking_var_changes.data() + 4 * n_linking_vars,
-      n_linking_vars, true);
+   y_changes = std::make_unique<DenseVector<double>>(n_linking_A);
+   z_changes = std::make_unique<DenseVector<double>>(n_linking_C);
+   s_changes = std::make_unique<DenseVector<double>>(n_linking_C);
+   t_changes = std::make_unique<DenseVector<double>>(n_linking_C);
+   u_changes = std::make_unique<DenseVector<double>>(n_linking_C);
 
-   const int length_array_eq_linking_row_changes = n_linking_A;
-   array_eq_linking_row_changes.resize(length_array_eq_linking_row_changes, 0.0);
-
-   y_changes = std::make_unique<DenseVector<double>>(array_eq_linking_row_changes.data(), n_linking_A, true);
-
-   assert(4.0 * n_linking_C < std::numeric_limits<int>::max());
-
-   const int length_array_ineq_linking_row_changes = 4 * n_linking_C;
-   array_ineq_linking_row_changes.resize(length_array_ineq_linking_row_changes, 0.0);
-
-   z_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data(), n_linking_C, true);
-   s_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data() + n_linking_C, n_linking_C, true);
-   t_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data() + 2 * n_linking_C,
-      n_linking_C, true);
-   u_changes = std::make_unique<DenseVector<double>>(array_ineq_linking_row_changes.data() + 3 * n_linking_C,
-      n_linking_C, true);
+   y_changes->setToZero();
+   z_changes->setToZero();
+   s_changes->setToZero();
+   t_changes->setToZero();
+   u_changes->setToZero();
 
    padding_origcol->setToConstant(PADDING_UNTOUCHED);
    padding_origrow_equality->setToConstant(PADDING_UNTOUCHED);
@@ -109,10 +93,6 @@ StochPostsolver::StochPostsolver(const DistributedProblem& original_problem) : P
    start_idx_col_indices.push_back(0);
 
    /// stuff for synchronization
-}
-
-StochPostsolver::~StochPostsolver() {
-   delete[] array_outdated_indicators;
 }
 
 void StochPostsolver::notifyRowModified(const ROW_INDEX& row) {
@@ -249,8 +229,6 @@ void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& t
 /** Notify postsolver that a column was moved. There are 2 cases:
  *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
  *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
- *
- * TODO : target can be B/Dl_0 as well!
  */
 void StochPostsolver::notify_column_moved(const COL_INDEX& source, const COL_INDEX& target) {
    assert(!source.is_empty());
@@ -810,15 +788,23 @@ void StochPostsolver::markColumnAdded(const COL_INDEX& col) {
 }
 
 void StochPostsolver::mark_column_appended(const COL_INDEX& col) {
-   assert(col.node() != -1);
-
    const int node = col.node();
+
    padding_origcol->append_to_back(node, false, 1, PADDING_APPENDED);
    column_marked_modified->append_to_back(node, false, 1, 1);
    col_stored_last_at->append_to_back(node, false, 1, -1);
 
    last_upper_bound_tightened->append_to_back(node, false, 1, -1);
    last_lower_bound_tightened->append_to_back(node, false, 1, -1);
+
+   if (node == -1) {
+      /* Extend buffer arrays for linking columns. */
+      x_changes->append_to_back(1, 0.0);
+      v_changes->append_to_back(1, 0.0);
+      w_changes->append_to_back(1, 0.0);
+      gamma_changes->append_to_back(1, 0.0);
+      phi_changes->append_to_back(1, 0.0);
+   }
 
    row_storage.append_empty_columns(node, 1);
 }
@@ -1703,6 +1689,15 @@ void StochPostsolver::deleteCol(DistributedVariables& vars, const COL_INDEX& col
    getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, node).remove_from_back(1);
    getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap_dual, node).remove_from_back(1);
    getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap_dual, node).remove_from_back(1);
+
+   if (node == -1) {
+      /* Shrink buffer arrays for linking columns. */
+      x_changes->remove_from_back(1);
+      v_changes->remove_from_back(1);
+      w_changes->remove_from_back(1);
+      gamma_changes->remove_from_back(1);
+      phi_changes->remove_from_back(1);
+   }
 
    row_storage.delete_columns_from_back(node, 1);
 }
@@ -2977,7 +2972,12 @@ bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars)
    if (!outdated_linking_vars || x_changes->length() == 0)
       return true;
 
-   PIPS_MPIsumArrayInPlace(array_linking_var_changes);
+   PIPS_MPIsumArrayInPlace(x_changes->elements(), x_changes->length());
+   PIPS_MPIsumArrayInPlace(v_changes->elements(), v_changes->length());
+   PIPS_MPIsumArrayInPlace(w_changes->elements(), w_changes->length());
+   PIPS_MPIsumArrayInPlace(gamma_changes->elements(), gamma_changes->length());
+   PIPS_MPIsumArrayInPlace(phi_changes->elements(), phi_changes->length());
+
    PIPS_MPImaxArrayInPlace(dynamic_cast<DenseVector<int>&>(*padding_origcol->first).elements(),
       padding_origcol->first->length());
 
@@ -3018,16 +3018,19 @@ bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars)
       }
    }
 
-   std::fill(array_linking_var_changes.begin(), array_linking_var_changes.end(), 0.0);
+   x_changes->setToZero();
+   v_changes->setToZero();
+   w_changes->setToZero();
+   gamma_changes->setToZero();
+   phi_changes->setToZero();
+
    outdated_linking_vars = false;
 
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primals).isRootNodeInSync());
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primal_lower_bound_gap).isRootNodeInSync());
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primal_upper_bound_gap).isRootNodeInSync());
-   assert(
-      dynamic_cast<const DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual).isRootNodeInSync());
-   assert(
-      dynamic_cast<const DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual).isRootNodeInSync());
+   assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primal_lower_bound_gap_dual).isRootNodeInSync());
+   assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primal_upper_bound_gap_dual).isRootNodeInSync());
 
    return true;
 }
@@ -3038,7 +3041,7 @@ bool StochPostsolver::syncEqLinkingRowChanges(DistributedVariables& original_var
    if (!outdated_equality_linking_rows || y_changes->length() == 0)
       return true;
 
-   PIPS_MPIsumArrayInPlace(array_eq_linking_row_changes);
+   PIPS_MPIsumArrayInPlace(y_changes->elements(), y_changes->length());
    PIPS_MPImaxArrayInPlace(dynamic_cast<DenseVector<int>&>(*padding_origrow_equality->last).elements(),
       padding_origrow_equality->last->length());
 
@@ -3054,7 +3057,7 @@ bool StochPostsolver::syncEqLinkingRowChanges(DistributedVariables& original_var
          linking_y[i] += (*y_changes)[i];
    }
 
-   std::fill(array_eq_linking_row_changes.begin(), array_ineq_linking_row_changes.end(), 0.0);
+   y_changes->setToZero();
    outdated_equality_linking_rows = false;
 
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.equality_duals).isRootNodeInSync());
@@ -3075,7 +3078,11 @@ bool StochPostsolver::syncIneqLinkingRowChanges(DistributedVariables& original_v
    if (!outdated_inequality_linking_rows || z_changes->length() == 0)
       return true;
 
-   PIPS_MPIsumArrayInPlace(array_ineq_linking_row_changes);
+   PIPS_MPIsumArrayInPlace(z_changes->elements(), z_changes->length());
+   PIPS_MPIsumArrayInPlace(s_changes->elements(), s_changes->length());
+   PIPS_MPIsumArrayInPlace(t_changes->elements(), t_changes->length());
+   PIPS_MPIsumArrayInPlace(u_changes->elements(), u_changes->length());
+
    PIPS_MPImaxArrayInPlace(dynamic_cast<DenseVector<int>&>(*padding_origrow_inequality->last).elements(),
       padding_origrow_inequality->last->length());
 
@@ -3113,7 +3120,10 @@ bool StochPostsolver::syncIneqLinkingRowChanges(DistributedVariables& original_v
       }
    }
 
-   std::fill(array_ineq_linking_row_changes.begin(), array_ineq_linking_row_changes.end(), 0.0);
+   z_changes->setToZero();
+   s_changes->setToZero();
+   t_changes->setToZero();
+   u_changes->setToZero();
    outdated_inequality_linking_rows = false;
 
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals).isRootNodeInSync());
@@ -3151,11 +3161,12 @@ bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& 
 
    /* gather all z and y changes if any */
    if (outdated_equality_linking_rows) {
-      PIPS_MPIsumArrayInPlace(array_eq_linking_row_changes);
+      PIPS_MPIsumArrayInPlace(y_changes->elements(), y_changes->length());
 
       for (int row = 0; row < y_changes->length(); ++row) {
          const double change_dual_row = (*y_changes)[row];
          (*y_changes)[row] = 0.0;
+
          if (!PIPSisZero(change_dual_row)) {
             const ROW_INDEX row_INDEX(SystemType::EQUALITY_SYSTEM, -1, row, true);
             const int row_stored = findNextRowInStored(i, current_pos, row_INDEX);
@@ -3169,7 +3180,7 @@ bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& 
    }
 
    if (outdated_inequality_linking_rows) {
-      PIPS_MPIsumArrayInPlace(array_ineq_linking_row_changes);
+      PIPS_MPIsumArrayInPlace(z_changes->elements(), z_changes->length());
 
       for (int row = 0; row < z_changes->length(); ++row) {
          const double change_dual_row = (*z_changes)[row];
