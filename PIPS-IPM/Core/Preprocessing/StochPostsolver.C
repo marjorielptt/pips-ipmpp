@@ -2148,6 +2148,44 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
    }
       /* postsolve two inequalities */
    else {
+
+      /* We need to disaggregate x1. In presolve we had (x1, x2 singleton)
+       *   a1 x1 +  a'x <= b1
+       *   a2 x2 + a~'x <= b2
+       * and noting that a = s a~, cost(x1) * cost(x2) >= 0, a1 l1 = s a2 l2, a1 u1 = s a2 u2, and b1 = s b2, we aggregated
+       *   x2 = a1 / (s * a2) x1
+       * resulting in
+       *   a1 x1 + a'x <= b1
+       *   a2 a1 / (s * a2) x1 + a~'x <= b2  <=>  a1 / s x1 + a~'x <= b2  <=>  a1 x1 + (s a~)'x <= sb2  <=>  a1 x1 + a'x <= b1
+       * where cost(x1) = cost(x1) + cost(x2) * a1 / (s * a2). After aggregation, the second row was removed as redundant.
+       *
+       * The deleted row has been reintroduced already and we need to disaggregate the two variables. The primal value has been set earlier, to
+       *   x2 = a1 / (s * a2) x1
+       * (scalar = a1 / (s * a2)).
+       *
+       * The current solution is optimal, so for x1 we have
+       *   cost(x1) + scalar * cost(x2) - a1 z1 - gamma1 + phi1 = 0              (1)
+       * where z1 is the dual of the first row (see assert further down).
+       *
+       * We need
+       *   cost(x1) - a1 (z1 + dz1) - (gamma1 + dgamma1) + (phi1 + dphi1) = 0    (2)
+       *   cost(x2) - a2  z2        -  gamma2            +  phi2          = 0
+       * and
+       *   a'(z1 + dz1) + a~' z2 = a' z1  <=>  a'(z1 + dz1) + a'/s z2 = a'z1  <=>  a'dz1 = -a'/s z2  <=>  z2 = -s dz1.
+       * so we get for gamma2 and phi2
+       *   cost(x2) - a2 z2 - gamma2 + phi2 = cost(x2) + a2 s dz1 - gamma2 + phi2 != 0  <=>  -gamma2 + phi2 = -cost(x2) - a2 s dz1.
+       *
+       * We scale (1) with d := cost(x1) / cost(x1) + scalar * cost(x2) and get
+       *   cost(x1) - a1 d z1 - d gamma1 + d phi1 = 0.
+       * Setting
+       *   dz1 = d z1 - z1 = (d - 1) z1
+       *   dgamma1 = d gamma1 - gamma1 = (d - 1) gamma1
+       *   dphi1 = d phi1 - phi1 = (d - 1) phi1
+       * we have
+       *   cost(x1) - a1 (z1 + dz1) - (gamma1 + dgamma1) + (phi1 + dphi1) = 0
+       *                   = d z1         = d gamma1           = d phi1
+       */
+
       /* objective coefficients had the same sign */
       assert(row1.is_inequality());
       assert(row2.is_inequality());
@@ -2156,15 +2194,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
       assert(PIPSisEQ(scalar, coeff_col1 / (parallel_factor * coeff_col2)));
       assert(PIPSisLE(0.0, scalar));
 
-      /* if the bounds were tight we have to shift their duals - else we have to shift the row duals */
-      const double change_objective_row1 = obj_col2 * scalar;
-
-      assert(!PIPSisZero(obj_col1 + change_objective_row1));
-
-      /* scale row 1 by factor_row1 */
-      const double factor_row1 = obj_col1 / (obj_col1 + change_objective_row1);
-
-      /* shift duals from row1 to row2 */
+      /* Get data. */
       auto [lambda_row1, pi_row1, z_row1] = get_inequality_duals(original_vars, row1);
       auto [lambda_row2, pi_row2, z_row2] = get_inequality_duals(original_vars, row2);
 
@@ -2175,6 +2205,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
       /* bound duals */
       auto [gamma_col1, phi_col1] = get_varbound_duals(original_vars, col1);
       auto [gamma_col2, phi_col2] = get_varbound_duals(original_vars, col2);
+      assert(!PIPSisZero(obj_col1 + obj_col2 * scalar));
 
 #ifndef NDEBUG
       assert(PIPSisZero(gamma_col2));
@@ -2182,13 +2213,20 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
       assert(PIPSisZero(z_row1 - lambda_row1 + pi_row1, postsolve_tol));
       assert(PIPSisZero(z_row2 - lambda_row2 + pi_row2, postsolve_tol));
 
-      assert(PIPSisZero((obj_col1 + scalar * obj_col2) - coeff_col1 * z_row1 - gamma_col1 + phi_col1, postsolve_tol));
-      const double gamma_col1_old = gamma_col1;
-      const double phi_col1_old = phi_col1;
+      const double gamma_col1_old = gamma_col1.get() + (local_linking_col1 ? (*gamma_changes)[col1.index()] : 0.0);
+      const double phi_col1_old = phi_col1.get() + (local_linking_col1 ? (*phi_changes)[col1.index()] : 0.0);
+
+      /* Current solution is dual feasible. */
+      assert(PIPSisZero((obj_col1 + scalar * obj_col2) - coeff_col1 * z_row1 - gamma_col1_old + phi_col1_old, postsolve_tol));
 #endif
 
+      /* Get dual scaling factor for row1. */
+      const double factor_row1 = obj_col1 / (obj_col1 + obj_col2 * scalar);
+
+      /* shift duals from row1 to row2 */
+
       /* z = lambda - pi */
-      const double delta_z_row1 = (factor_row1 - 1) * z_row1;
+      const double delta_z_row1 = (factor_row1 - 1.0) * z_row1;
       const double delta_z_row2 = -parallel_factor * delta_z_row1;
       const double row2_bound_duals = obj_col2 - coeff_col2 * delta_z_row2;
 
@@ -2197,7 +2235,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
       addIneqRowDual(z_row2, lambda_row2, pi_row2, delta_z_row2);
       addIneqRowDual(z_row1, lambda_row1, pi_row1, delta_z_row1);
 
-      /* row1 bound duals */
+      /* Set row2's bound duals */
       if (local_linking_col2) {
          const int col2_idx = col2.index();
          (*gamma_changes)[col2_idx] = std::max(0.0, row2_bound_duals);
@@ -2214,10 +2252,11 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
          assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - gamma_col2 + phi_col2, postsolve_tol));
       }
 
+      /* Adjust gamma1 and phi1 by factor_row1. */
       if (local_linking_col1) {
          const int col1_idx = col1.index();
-         (*gamma_changes)[col1_idx] = (factor_row1 - 1) * gamma_col1;
-         (*phi_changes)[col1_idx] = (factor_row1 - 1) * phi_col1;
+         (*gamma_changes)[col1_idx] += (factor_row1 - 1.0) * (gamma_col1 + (*gamma_changes)[col1_idx]);
+         (*phi_changes)[col1_idx] += (factor_row1 - 1.0) * (phi_col1 + (*phi_changes)[col1_idx]);
          outdated_linking_vars = true;
 
          assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - (gamma_col1 + (*gamma_changes)[col1_idx]) +
@@ -2229,10 +2268,6 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
 
          assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - gamma_col1 + phi_col1, postsolve_tol));
       }
-
-      assert(PIPSisZero(obj_col1 - coeff_col1 * z_row1 - gamma_col1_old * factor_row1 + phi_col1_old * factor_row1,
-         postsolve_tol));
-      assert(PIPSisZero(obj_col2 - coeff_col2 * z_row2 - row2_bound_duals, postsolve_tol));
 
       assert(complementarySlackVariablesMet(original_vars, col1, postsolve_tol));
       assert(complementarySlackVariablesMet(original_vars, col2, postsolve_tol));
@@ -3615,11 +3650,11 @@ StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars
 
    if (std::fabs(v * gamma) >= tol) {
       std::cout << "rv " << v << " " << gamma << " " << v * gamma << " vs " << tol << "\n";
-      return true;
+      return false;
    }
    if (std::fabs(w * phi) >= tol) {
       std::cout << "rw " << w << " " << phi << " " << w * phi << " vs " << tol << "\n";
-      return true;
+      return false;
    }
    return std::fabs(v * gamma) < tol && std::fabs(w * phi) < tol;
 }
@@ -3642,7 +3677,7 @@ bool StochPostsolver::complementarySlackRowMet(const DistributedVariables& vars,
 
    if (std::fabs(t * lambda) >= tol) {
       std::cout << "rt " << t << " " << lambda << " " << t * lambda << " vs " << tol << "\n";
-      return true;
+      return false;
    }
    if (!(std::fabs(t * lambda) < tol)) {
       std::cout << t * lambda << " " << std::fabs(t * lambda) << " " << tol << "\n";
@@ -3652,7 +3687,7 @@ bool StochPostsolver::complementarySlackRowMet(const DistributedVariables& vars,
    assert(std::fabs(t * lambda) < tol);
    if (std::fabs(u * pi) >= tol) {
       std::cout << "ru " << u << " " << pi << " " << u * pi << " vs " << tol << "\n";
-      return true;
+      return false;
    }
    assert(std::fabs(u * pi) < tol);
 

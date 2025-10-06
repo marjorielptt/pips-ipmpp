@@ -72,6 +72,8 @@ void Residuals::evaluate(const Problem& problem, const Variables& iterate, bool 
    /*** rQ = Qx + g - A^T y - C^T z - gamma + phi ***/
    problem.evaluate_objective_gradient(iterate, *this->lagrangian_gradient); // Qx + g
 
+   /* The duality gap is x^T (g + Qx) - rhs_eq^T y - lhs^T lambda + rhs^T pi - lb^T gamma + ub^T phi. */
+
    // contribution calculate x^T (g + Qx) to duality gap */
    this->duality_gap = this->lagrangian_gradient->dotProductWith(*iterate.primals);
 
