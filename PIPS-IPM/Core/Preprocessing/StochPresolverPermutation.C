@@ -401,6 +401,7 @@ void StochPresolverPermutation::collect_permutable_linking_columns(std::vector<i
  * EMTPY_COL() as target on the poststack signalling, that they are about to reintroduce a linking column they do not own.
  */
 int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<int>& linking_to_local) {
+   const bool update_row_data = false;
    int n_cols_moved = 0;
 
    for (size_t j_col = 0; j_col < linking_to_local.size(); ++j_col) {
@@ -445,7 +446,7 @@ int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<i
          const auto [lb, ub] = presolve_data.get_bounds(old_col);
 
          const auto new_col = presolve_data.append_column(
-               target_node, val_a, idx_a, nnz_a, val_bl, idx_bl, nnz_bl, val_c, idx_c, nnz_c, val_dl, idx_dl, nnz_dl, lb, ub, cost);
+               target_node, val_a, idx_a, nnz_a, val_bl, idx_bl, nnz_bl, val_c, idx_c, nnz_c, val_dl, idx_dl, nnz_dl, lb, ub, cost, update_row_data);
 
          PIPSdebugMessage("Moving %s to local column in node %d", to_string(old_col).c_str(), target_node);
 
@@ -456,8 +457,7 @@ int StochPresolverPermutation::move_linking_columns_to_local(const std::vector<i
          presolve_data.postsolver->notify_column_moved(old_col, empty_col);
       }
 
-      const bool update_row_activities = false;
-      presolve_data.remove_column(old_col, update_row_activities);
+      presolve_data.remove_column(old_col, update_row_data);
       ++n_cols_moved;
    }
 
@@ -545,6 +545,7 @@ void StochPresolverPermutation::append_local_linking_only_column_to_arrays(const
 /** Given on each process the columns that can be moved to B/Dl_0, move the columns. Return the total number of moved columns. */
 int StochPresolverPermutation::move_local_columns_to_linking(
       const std::vector<COL_INDEX>& local_columns, int nnz_eq_local_columns, int nnz_ineq_local_columns) {
+   const bool update_row_data = false;
 
    /* We need to allreduce the to-be-moved columns to each process. We also need to remember the original process for postsolve. */
    std::vector<double> col_val_eq;
@@ -602,17 +603,15 @@ int StochPresolverPermutation::move_local_columns_to_linking(
       auto new_col = presolve_data.append_column(-1, nullptr, nullptr, 0, col_val_eq_gathered.data() + col_pos_eq,
             col_idx_eq_gathered.data() + col_pos_eq, col_nnz_eq_gathered[i_col_gathered], nullptr, nullptr, 0,
             col_val_ineq_gathered.data() + col_pos_ineq, col_idx_ineq_gathered.data() + col_pos_ineq, col_nnz_ineq_gathered[i_col_gathered],
-            col_lb_gathered[i_col_gathered], col_ub_gathered[i_col_gathered], col_obj_gathered[i_col_gathered]);
+            col_lb_gathered[i_col_gathered], col_ub_gathered[i_col_gathered], col_obj_gathered[i_col_gathered], update_row_data);
 
       col_pos_eq += col_nnz_eq_gathered[i_col_gathered];
       col_pos_ineq += col_nnz_ineq_gathered[i_col_gathered];
 
       presolve_data.postsolver->notify_column_moved(old_col, new_col);
 
-      if (old_col != COL_INDEX::EMPTY_COL())
-      {
-         const bool update_row_activities = false;
-         presolve_data.remove_column(old_col, update_row_activities);
+      if (old_col != COL_INDEX::EMPTY_COL()) {
+         presolve_data.remove_column(old_col, update_row_data);
       }
    }
 

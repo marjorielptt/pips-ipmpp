@@ -88,7 +88,7 @@ public:
 
    [[nodiscard]] inline int node() const { return node_; };
    [[nodiscard]] inline int index() const { return index_; };
-   [[nodiscard]] inline bool is_linking_col() const { return node_ == -1; }
+   [[nodiscard]] inline bool is_linking_col() const { return !is_empty() && node_ == -1; }
    [[nodiscard]] inline bool is_node_valid(int nChildren) const { return -1 <= node_ && node_ < nChildren; };
    [[nodiscard]] inline bool is_empty() const { return *this == EMPTY_COL(); }
 

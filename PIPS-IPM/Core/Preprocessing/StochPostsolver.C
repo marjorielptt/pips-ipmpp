@@ -1632,7 +1632,7 @@ void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const RO
 /** Copy all variables associated with the column source to the column target. If source is a local column, its values need to
  * be communicated. Else, target is a local column and only one process needs to actually copy its values. */
 void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const COL_INDEX& source, const COL_INDEX& target) {
-   assert_if_then(!source.is_linking_col(), PIPS_MPIgetSum(int(!source.is_empty())) == 1);
+   assert_if_then_else(source.is_linking_col(), PIPS_MPIisValueEqual(source.index()), PIPS_MPIgetSum(int(!source.is_empty())) == 1);
    assert_if_then(!source.is_linking_col(), !target.is_empty());
 
    if (source.is_linking_col() && target.is_empty())

@@ -2449,14 +2449,14 @@ double PresolveData::get_objective(const COL_INDEX& col) const {
  *
  * If a linking variable is fixed, the caller needs to make sure that all processes fix this column to the same value at some point.
  *
- * If the column is a local column the objective offset changes and non-zero, lhs/rhs, and activity changes potentially occurring in linking rows are
- * buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
+ * If the column is a local column the objective offset changes and non-zero, lhs/rhs, and activity changes potentially occurring in linking rows
+ * are buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
  *
  * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
- * Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being permuted.
+ * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
+ * is actually being permuted.
  */
-void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing, bool update_row_activities)
-{
+void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing, bool update_row_data) {
    assert(!col.is_empty());
    assert(was_removed(col));
    assert(INF_NEG < value && value < INF_POS);
@@ -2476,27 +2476,27 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
 
    if (col.is_linking_col()) {
       /* B0 and D0 */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_activities);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_activities);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data);
 
       /* Bl0 and Dl0 */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_activities);
-      fix_column_in_block(col, BLOCK_INDEX (SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_activities);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data);
+      fix_column_in_block(col, BLOCK_INDEX (SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data);
 
       for (int i = 0; i < nChildren; ++i) {
          /* Ai and Ci */
-         fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_activities);
-         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_activities);
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data);
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data);
       }
    }
    else {
       /* Bi and Di block */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_activities);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_activities);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data);
 
       /* Bli and Dli */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_activities);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_activities);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data);
    }
 
    /* Adjust objective */
@@ -2515,16 +2515,18 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
    presol_has_column_lb(col) = 0.0;
    presol_has_column_ub(col) = 0.0;
 
-   /* Zero the changes arrays. */
+   /* Zero the column changes arrays. */
    if (col.is_linking_col())
    {
       presol_get_linkcol_nnz_changes(col) = 0;
-      presol_get_linkcol_obj_changes(col) = 0;
+      presol_get_linkcol_obj_changes(col) = 0.0;
    }
 }
 
-/** Block method for fix_column(). If update_row_activities == false, row activities do not get updated. */
-void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_activities) {
+/** Block method for fix_column(). Generally, non-zero changes and lhs/rhs changes and row activity changes are buffered for changes to linking
+ * columns from local Ai blocks and changes to linking rows from local Bli blocks. Setting update_row_data to false will fix the column, but not
+ * change row activities, row nonzeros or row lhs/rhs. This is helpful if the column is actually being permuted. */
+void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data) {
    /* Skip dummies. */
    if (nodeIsDummy(block.node()))
       return;
@@ -2533,7 +2535,6 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
       return;
 
    const SparseStorageDynamic& matrix_transp = getSparseGenMatrix(block)->getStorageDynamicTransposed();
-   const bool do_not_buffer_changes = (block.node() == -1);
 
    assert(col.index() < matrix_transp.n_rows());
 
@@ -2548,12 +2549,14 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
       /* remove the entry, adjust activity and row counters and rhs/lhs */
       postsolver->notifyRowModified(row);
 
-      /* It this is a linking column, we do not buffer the changes to non-zeros, lhs/rhs, and activities. Changes are buffered if at_root == true. */
-      reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
-      adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
+      if (update_row_data) {
+         const bool do_not_buffer_changes = (block.node() == -1);
 
-      if (update_row_activities)
-      {
+         /* It this is a linking column, we do not buffer the changes to non-zeros, lhs/rhs, and activities. Changes are buffered if at_root == true.
+          */
+         reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
+         adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
+
          /* Adjust row activity from deletion buffers changes made by local parts of linking rows only. */
          adjust_row_activity_from_coef_change(row, col, coef, 0.0);
       }
@@ -2572,14 +2575,13 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
 
 /** removes a column from the problem
  *
- *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
- *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
- *  problem.
+ * This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the variable bounds. This check is not
+ * required because the column is being fixed in order to remove it from the problem.
  *
- *  Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being
- *  permuted.
+ * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column is
+ * actually being permuted.
  */
-void PresolveData::remove_column(const COL_INDEX& col, bool update_row_activities) {
+void PresolveData::remove_column(const COL_INDEX& col, bool update_row_data) {
    assert(!col.is_empty());
    assert(was_removed(col));
 
@@ -2587,16 +2589,22 @@ void PresolveData::remove_column(const COL_INDEX& col, bool update_row_activitie
       std::cout << "TRACKING_COLUMN: removing " << col << " from the problem.\n";
 
    bool is_infeasible;
-   fix_column(col, 0.0, is_infeasible, true, update_row_activities);
+   fix_column(col, 0.0, is_infeasible, true, update_row_data);
 }
 
 /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
  * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0 (see permutation presolver).
  *
  * If node == -1, then nnz_b + nnz_d must be 0 (val_b/d etc. are ignored in this case) and the column is appended to B/Dl0 (all A/Ci are empty).
+ *
+ * This method does not update row activities.
+ *
+ * Setting update_row_data to false will append the column, but not change row nonzeros either. This is helpful if the column is actually being
+ * permuted.
  */
 COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
-      const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost) {
+      const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost,
+      bool update_row_data) {
 
    assert_if_then_else(node == -1, nnz_b + nnz_d == 0, nnz_b + nnz_d > 0);
    assert_if_then(nnz_b != 0, val_b != nullptr && idx_b != nullptr);
@@ -2619,19 +2627,19 @@ COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* 
 
    /* Append b part to B_MAT in the EQUALITY_SYSTEM. */
    BLOCK_INDEX b_mat(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
-   const int new_col_index = append_col_to_block(b_mat, val_b, idx_b, nnz_b);
+   const int new_col_index = append_col_to_block(b_mat, val_b, idx_b, nnz_b, update_row_data);
 
    /* Append bl part to BL_MAT in the EQUALITY_SYSTEM. */
    BLOCK_INDEX bl_mat(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, node);
-   append_col_to_block(bl_mat, val_bl, idx_bl, nnz_bl);
+   append_col_to_block(bl_mat, val_bl, idx_bl, nnz_bl, update_row_data);
 
    /* Append d part to B_MAT in the INEQUALITY_SYSTEM. */
    BLOCK_INDEX d_mat(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, node);
-   append_col_to_block(d_mat, val_d, idx_d, nnz_d);
+   append_col_to_block(d_mat, val_d, idx_d, nnz_d, update_row_data);
 
    /* Append dl part to BL_MAT in the INEQUALITY_SYSTEM. */
    BLOCK_INDEX dl_mat(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, node);
-   append_col_to_block(dl_mat, val_dl, idx_dl, nnz_dl);
+   append_col_to_block(dl_mat, val_dl, idx_dl, nnz_dl, update_row_data);
 
    if (node == -1) {
       /* Append empty columns to all A_MAT in the systems. */
@@ -2640,8 +2648,8 @@ COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* 
             BLOCK_INDEX a_mat(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
             BLOCK_INDEX c_mat(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, node);
 
-            append_col_to_block(a_mat, nullptr, nullptr, 0);
-            append_col_to_block(c_mat, nullptr, nullptr, 0);
+            append_col_to_block(a_mat, nullptr, nullptr, 0, update_row_data);
+            append_col_to_block(c_mat, nullptr, nullptr, 0, update_row_data);
          }
       }
    }
@@ -2667,8 +2675,11 @@ COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* 
 }
 
 /** Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an empty column. Returns index of
- * appended column in block. */
-int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
+ * appended column in block.
+ *
+ * Setting update_row_data to false will append the column, but not change row nonzeros. This is helpful if the column is actually being permuted.
+ */
+int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, bool update_row_data) {
    assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
 
    const bool at_root = false;
@@ -2683,7 +2694,9 @@ int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* va
 
       if (postsolver)
          postsolver->notifyRowModified(row_modified);
-      increaseNnzCounterRowBy(row_modified, 1, at_root);
+
+      if (update_row_data)
+         increaseNnzCounterRowBy(row_modified, 1, at_root);
    }
 
    return mat->append_column(val, idx, nnz);
