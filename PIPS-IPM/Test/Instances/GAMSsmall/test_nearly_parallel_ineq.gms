@@ -10,7 +10,7 @@ parameter g(j) obj coefficients / j1 1, j2 1, j3 -1, j4 -5, j5 1, j6 1, j7 1, j8
            i12 100, i13 100, i14 100, i15 100, i16 100 /
 
 
-* in this example the parallel row presolver should detect three parallel equality row pairs - one in B0 and two in B2 and delete them from the system
+* in this example the parallel row presolver should detect three parallel inequality row pairs - one in B0 and two in B2 and delete them from the system
 * for the one in B0 bounds get propagated but both variables are actually zero in the final solution
 * for the one in B2 the propagated bound is tight
 Table A(i,j)
