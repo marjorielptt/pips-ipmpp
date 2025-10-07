@@ -17,8 +17,8 @@
 #include <algorithm>
 #include <list>
 #include <limits>
-#include <queue>
 #include <memory>
+#include <queue>
 
 class PresolveData {
 public:
@@ -82,10 +82,6 @@ private:
    /* handling changes in bounds */
    std::unique_ptr<DenseVector<double>> bound_chgs_A{};
    std::unique_ptr<DenseVector<double>> bound_chgs_C{};
-
-   /* storing so far found singleton rows and columns */
-   std::queue<ROW_INDEX> singleton_rows;
-   std::queue<COL_INDEX> singleton_cols;
 
    const int my_rank{PIPS_MPIgetRank()};
    const bool distributed{PIPS_MPIgetDistributed()};
@@ -204,9 +200,6 @@ public:
    [[nodiscard]] int get_nnz(const ROW_INDEX& row, bool with_buffered_changes = true) const;
    [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
 
-   std::queue<ROW_INDEX>& getSingletonRows() { return singleton_rows; };
-   std::queue<COL_INDEX>& getSingletonCols() { return singleton_cols; };
-
    /** Return the SparseMatrix defined by the given block index. */
    [[nodiscard]] const SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
    [[nodiscard]] SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block);
@@ -307,8 +300,11 @@ public:
     * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
     * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
     * is actually being permuted.
+    *
+    * If singleton_queue is given, appends newly created singleton rows to it.
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_data = true);
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_activities = true,
+         std::queue<ROW_INDEX>* singleton_queue = nullptr);
 
    /** removes a column from the problem
     *
@@ -353,8 +349,10 @@ public:
     * If a local row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
     *
     * The method assumes that the postsolver has been notified of the removal of the row and asserts was_removed(row).
+    *
+    * If singleton_queue is given, appends newly created singleton columns to it.
     */
-   void remove_row(const ROW_INDEX& row);
+   void remove_row(const ROW_INDEX& row, std::queue<COL_INDEX>* singleton_queue = nullptr);
 
    /** Removes a row from the specified matrix block only, the row stays active.
     * Activities are not adapted here, the caller needs to make sure these are updated.
@@ -364,7 +362,7 @@ public:
     * If a local A_i row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
     * If a local BL_i row is removed, non-zero changes to linking rows are buffered and outdated_nnzs is set.
     */
-   void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block);
+   void remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block, std::queue<COL_INDEX>* singleton_queue = nullptr);
 
    /** Changes the coefficients of a row in the given block to the sparse row coef, idx.
     *
@@ -430,10 +428,11 @@ private:
    /** Block method of aggregate_columns(). Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem. */
    void aggregate_columns_in_block(const BLOCK_INDEX& block, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
 
-   /** Block method for fix_column(). Generally, non-zero changes and lhs/rhs changes and row activity changes are buffered for changes to linking columns from local Ai blocks and changes to linking rows from local Bli blocks. Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column is actually being permuted. */
-   void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data);
-
-   void setRowUpperBound(const ROW_INDEX& row, double rhs) { row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs); }
+   /** Block method for fix_column(). Generally, non-zero changes and lhs/rhs changes and row activity changes are buffered for changes to linking
+    * columns from local Ai blocks and changes to linking rows from local Bli blocks. Setting update_row_data to false will fix the column, but not
+    * change row activities, row nonzeros or row lhs/rhs. This is helpful if the column is actually being permuted. */
+   void fix_column_in_block(
+         const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data, std::queue<ROW_INDEX>* singleton_queue);
 
    void setRowLowerBound(const ROW_INDEX& row, double lhs) { row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS); }
 
@@ -442,7 +441,6 @@ private:
    /// methods for printing debug information
    // initialize row and column nnz counter
    void initNnzCounter(DistributedVector<int>& nnzs_row_A, DistributedVector<int>& nnzs_row_C, DistributedVector<int>& nnzs_col) const;
-   void initSingletons();
 
    void initAbsminAbsmaxInCols(DistributedVector<double>& absmin, DistributedVector<double>& absmax) const;
 
