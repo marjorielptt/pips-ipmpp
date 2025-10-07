@@ -17,33 +17,28 @@ class StochPresolverSingletonRows : public StochPresolverBase {
 public:
    StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb);
 
-   ~StochPresolverSingletonRows();
+   ~StochPresolverSingletonRows() override = default;
 
    // remove singleton rows
    PresolveStatus applyPresolving() override;
 
 private:
-   std::vector<int> buffer_found_singleton_equality;
-   std::vector<ROW_INDEX> buffer_rows_lower;
-   std::vector<ROW_INDEX> buffer_rows_upper;
+   bool remove_singleton_row(const ROW_INDEX& row, bool& infeasible, std::queue<ROW_INDEX>& singleton_queue);
 
-   std::vector<double> buffer_xlows;
-   std::vector<double> buffer_xupps;
-   std::vector<double> buffer_coeffs_lower;
-   std::vector<double> buffer_coeffs_upper;
+   /** Collect singleton rows in
+    *   - A/C_i and B/D_i if collect_global == false.
+    *   - B/D_0, B/Dl_0 and collect_global == true.
+    */
+   std::queue<ROW_INDEX> collect_singletons(bool collect_global) const;
 
-   bool applySingletonRowPresolve(const ROW_INDEX& row, bool& infeasible);
-   void getBoundsAndColFromSingletonRow(const ROW_INDEX& row, int& node_col, int& col_idx, double& xlow_new, double& xupp_new, double& coeff);
+   /** Find the column to a given singleton row. We only look for column in B/D_i, B/D_0, and B/Dl_0. If the respective matrices do not contain the
+    * singleton rows's column, return an EMPTY_COL. */
+   COL_INDEX find_suitable_column_for_singleton_row(const ROW_INDEX& row) const;
 
-   void applySingletonLinkingColsSyncedPresolve(bool& infeasible);
+   /** Check whether the singleton row has its associated column in the specified block. Returns -1 if row is empty in block. */
+   int find_col_for_singleton_row(const BLOCK_INDEX& block, int row) const;
 
-   /** Adjust linking variable and linking constraint arrays after the amount of linking variables/constraints changed. */
-   void resize_buffers();
-   void resetBuffers();
-
-   void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
-   void removeSingletonRowSynced(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
-   void tightenColumnBounds(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);
+   const int n_max_removal_rounds;
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERSINGLETONROWS_H_ */

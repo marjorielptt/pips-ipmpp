@@ -21,8 +21,7 @@ void StochPresolverPermutation::collect_nonlink_rows_with_empty_bmat(SystemType 
       for (int i_row = 0; i_row < currBmat->n_rows(); ++i_row) {
          ROW_INDEX row(system, child, i_row, false);
 
-         /* We skip singleton rows and leave them to the singleton presolver. */
-         if (presolve_data.was_removed(row) || presolve_data.get_nnz(row) <= 1)
+         if (presolve_data.was_removed(row) || presolve_data.get_nnz(row) == 0)
             continue;
 
          /* If B_MAT is empty, remember this row. */
@@ -55,8 +54,7 @@ void StochPresolverPermutation::collect_permutable_linking_rows(
    for (int i_row = 0; i_row < n_linking; ++i_row) {
       ROW_INDEX row(system, -1, i_row, true);
 
-      /* We skip singleton rows and leave them to the singleton presolver. */
-      if (presolve_data.was_removed(row) || presolve_data.get_nnz(row) <= 1) {
+      if (presolve_data.was_removed(row) || presolve_data.get_nnz(row) <= 0) {
          is_candidate[i_row] = false;
          continue;
       }

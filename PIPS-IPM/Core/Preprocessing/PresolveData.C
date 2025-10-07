@@ -148,8 +148,6 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
 
    initNnzCounter(*nnzs_row_A, *nnzs_row_C, *nnzs_col);
 
-   initSingletons();
-
    initAbsminAbsmaxInCols(*absmin_col, *absmax_col);
 
    if (track_row && !iTrackRow())
@@ -609,23 +607,6 @@ void PresolveData::allreduceAndApplyNnzChanges() {
    nnzs_row_A->last->add(1, *nnzs_row_A_chgs);
    nnzs_row_C->last->add(1, *nnzs_row_C_chgs);
 
-   // todo : this can be done more efficiently, e.g. while substracting
-   // todo : this has still flaws - new singleton rows in B0 and D0 are not communicated properly for some reason - might happen else where
-   for (int i = 0; i < nnzs_col_chgs->length(); ++i) {
-      if ((*nnzs_col_chgs)[i] > 0 && dynamic_cast<DenseVector<int>&>(*nnzs_col->first)[i] == 1)
-         singleton_cols.push(COL_INDEX(-1, i));
-   }
-
-   for (int i = 0; i < nnzs_row_A_chgs->length(); ++i) {
-      if ((*nnzs_row_A_chgs)[i] > 0 && dynamic_cast<DenseVector<int>&>(*nnzs_row_A->first)[i] == 1)
-         singleton_rows.push(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true));
-   }
-
-   for (int i = 0; i < nnzs_row_C_chgs->length(); ++i) {
-      if ((*nnzs_row_C_chgs)[i] > 0 && dynamic_cast<DenseVector<int>&>(*nnzs_row_C->first)[i] == 1)
-         singleton_rows.push(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, i, true));
-   }
-
 #ifndef NDEBUG
    int minval = -1;
    int index = -1;
@@ -700,74 +681,6 @@ void PresolveData::initNnzCounter(DistributedVector<int>& nnzs_row_A, Distribute
    C.getNnzPerCol(*colClone);
 
    nnzs_col.add(1, *colClone);
-}
-
-// todo : for columns also find row - then later no lookup is required
-void PresolveData::initSingletons() {
-   /* rows of A */
-   /* B0 */
-   for (int i = 0; i < nnzs_row_A->first->length(); ++i) {
-      if (dynamic_cast<DenseVector<int>&>(*nnzs_row_A->first)[i] == 1)
-         singleton_rows.push(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, false));
-   }
-
-   /* Bl0 */
-   if (nnzs_row_A->last != nullptr) {
-      for (int i = 0; i < nnzs_row_A->last->length(); ++i) {
-         if (dynamic_cast<DenseVector<int>&>(*nnzs_row_A->last)[i] == 1)
-            singleton_rows.push(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true));
-      }
-   }
-
-   /* children An + Bn */
-   for (int i = 0; i < nChildren; ++i) {
-      if (!nodeIsDummy(i)) {
-         for (int j = 0; j < nnzs_row_A->children[i]->first->length(); ++j) {
-            if (dynamic_cast<DenseVector<int>&>(*nnzs_row_A->children[i]->first)[j] == 1)
-               singleton_rows.push(ROW_INDEX(SystemType::EQUALITY_SYSTEM, i, j, false));
-         }
-      }
-   }
-
-   /* rows of C */
-   /* B0 */
-   for (int i = 0; i < nnzs_row_C->first->length(); ++i)
-      if (dynamic_cast<DenseVector<int>&>(*nnzs_row_C->first)[i] == 1)
-         singleton_rows.push(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, i, false));
-
-   /* Bl0 */
-   if (nnzs_row_C->last != nullptr) {
-      for (int i = 0; i < nnzs_row_C->last->length(); ++i) {
-         if (dynamic_cast<DenseVector<int>&>(*nnzs_row_C->last)[i] == 1)
-            singleton_rows.push(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, i, true));
-      }
-   }
-
-   /* children An + Bn */
-   for (int i = 0; i < nChildren; ++i) {
-      if (!nodeIsDummy(i)) {
-         for (int j = 0; j < nnzs_row_C->children[i]->first->length(); ++j) {
-            if (dynamic_cast<DenseVector<int>&>(*nnzs_row_C->children[i]->first)[j] == 1)
-               singleton_rows.push(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, i, j, false));
-         }
-      }
-   }
-
-   /* columns */
-   for (int i = 0; i < nnzs_col->first->length(); ++i) {
-      if (dynamic_cast<DenseVector<int>&>(*nnzs_col->first)[i] == 1)
-         singleton_cols.push(COL_INDEX(-1, i));
-   }
-
-   for (int i = 0; i < nChildren; ++i) {
-      if (nnzs_col->children[i]->first != nullptr) {
-         for (int j = 0; j < nnzs_col->children[i]->first->length(); ++j) {
-            if (dynamic_cast<DenseVector<int>&>(*nnzs_col->children[i]->first)[j] == 1)
-               singleton_cols.push(COL_INDEX(i, j));
-         }
-      }
-   }
-
 }
 
 bool PresolveData::reductionsEmpty() {
@@ -1278,9 +1191,6 @@ void PresolveData::changeNnzCounterRow(const ROW_INDEX& row, int amount, bool at
 
       nnzs_row += amount;
       assert(0 <= nnzs_row);
-
-      if (nnzs_row == 1)
-         singleton_rows.push(row);
    }
 }
 
@@ -1317,10 +1227,6 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
       int& nnzs = presol_get_column_nnz(col);
       nnzs += amount;
       assert(0 <= nnzs);
-
-      /* Linking columns might have unkonwn non-zero changes. These are only added when allreducing linking column non-zero changes. */
-      if (nnzs == 1 && !col.is_linking_col())
-         singleton_cols.push(col);
    }
 }
 
@@ -2457,8 +2363,11 @@ double PresolveData::get_objective(const COL_INDEX& col) const {
  * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
  * is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily trigger an
  * update of row activites/non-zeros.
+ *
+ * If singleton_queue is given, appends newly created singleton rows to it.
  */
-void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing, bool update_row_data) {
+void PresolveData::fix_column(
+      const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing, bool update_row_data, std::queue<ROW_INDEX>* singleton_queue) {
    assert(!col.is_empty());
    assert(was_removed(col));
    assert(INF_NEG < value && value < INF_POS);
@@ -2478,27 +2387,27 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
 
    if (col.is_linking_col()) {
       /* B0 and D0 */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data, singleton_queue);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data, singleton_queue);
 
       /* Bl0 and Dl0 */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data);
-      fix_column_in_block(col, BLOCK_INDEX (SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data, singleton_queue);
+      fix_column_in_block(col, BLOCK_INDEX (SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data, singleton_queue);
 
       for (int i = 0; i < nChildren; ++i) {
          /* Ai and Ci */
-         fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data);
-         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data);
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data, singleton_queue);
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data, singleton_queue);
       }
    }
    else {
       /* Bi and Di block */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data, singleton_queue);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data, singleton_queue);
 
       /* Bli and Dli */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data, singleton_queue);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data, singleton_queue);
    }
 
    /* Adjust objective */
@@ -2531,7 +2440,8 @@ void PresolveData::fix_column(const COL_INDEX& col, double value, bool& is_infea
  * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
  * is actually being permuted. In that case, we call both, fix_column_in_block and append_col_to_block for two blocks of the same block-row with
  * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros. */
-void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data) {
+void PresolveData::fix_column_in_block(
+      const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data, std::queue<ROW_INDEX>* singleton_queue) {
    /* Skip dummies. */
    if (nodeIsDummy(block.node()))
       return;
@@ -2555,12 +2465,18 @@ void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& 
       postsolver->notifyRowModified(row);
 
       if (update_row_data) {
-         const bool do_not_buffer_changes = (block.node() == -1);
+         /* Change are buffered for changes in linking rows coming from columns in local B/Dl_i. */
+         const bool do_not_buffer_changes = (block.block_type() != BlockType::BL_MAT) || (block.node() == -1);
 
          /* It this is a linking column, we do not buffer the changes to non-zeros, lhs/rhs, and activities. Changes are buffered if at_root == true.
           */
          reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
          adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
+
+         /* Ignore buffered changes for the singleton_queue as these are unreliable and not synchronized. */
+         if (singleton_queue != nullptr && do_not_buffer_changes && get_nnz(row) == 1) {
+            singleton_queue->push(row);
+         }
 
          /* Adjust row activity from deletion buffers changes made by local parts of linking rows only. */
          adjust_row_activity_from_coef_change(row, col, coef, 0.0);
@@ -2770,8 +2686,10 @@ void PresolveData::update_bound(
  * If a local row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
  *
  * The method assumes that the postsolver has been notified of the removal of the row and asserts was_removed(row).
+ *
+ * If singleton_queue is given, appends newly created singleton columns to it.
  */
-void PresolveData::remove_row(const ROW_INDEX& row) {
+void PresolveData::remove_row(const ROW_INDEX& row, std::queue<COL_INDEX>* singleton_queue) {
    assert(!row.is_empty());
    assert(was_removed(row));
 
@@ -2784,19 +2702,19 @@ void PresolveData::remove_row(const ROW_INDEX& row) {
 
    if (row.is_linking_row()) {
       /* Bl0 */
-      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1));
+      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, -1), singleton_queue);
 
       /* linking rows Bli */
       for (int child = 0; child < nChildren; ++child)
-         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child));
+         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::BL_MAT, child), singleton_queue);
    }
    else {
       /* Bmat */
-      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()));
+      remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::B_MAT, row.node()), singleton_queue);
 
       /* Amat */
       if (row.node() != -1)
-         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()));
+         remove_row_from_block(row, BLOCK_INDEX(row.system_type(), BlockType::A_MAT, row.node()), singleton_queue);
    }
 
    /* The row has been removed from the system. Update the rows lhs/rhs, activities, and nonzeros. */
@@ -2841,7 +2759,7 @@ void PresolveData::remove_row(const ROW_INDEX& row) {
  * If a local A_i row is removed, non-zero changes to linking variables are buffered and outdated_nnzs is set.
  * If a local BL_i row is removed, non-zero changes to linking rows are buffered and outdated_nnzs is set.
  */
-void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block) {
+void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX& block, std::queue<COL_INDEX>* singleton_queue) {
 
    if (nodeIsDummy(block.node()))
       return;
@@ -2852,10 +2770,17 @@ void PresolveData::remove_row_from_block(const ROW_INDEX& row, const BLOCK_INDEX
    /* Iterate the row and update the column non-zero counters and notify the postsolver about the changes. */
    for (int64_t inz = row_ptr.start; inz < row_ptr.end; ++inz) {
       const auto col = block.col_from_block(mat.get_idx(inz));
+      /* Buffer changes for linking columns not caused by root node rows. */
+      const bool do_not_buffer_changes = !col.is_linking_col() || row.node() == -1;
 
       postsolver->notifyColModified(col);
       /* We only buffer the non-zero changes if we are removing a local row. */
-      reduceNnzCounterColumnBy(col, 1, row.node() == -1);
+      reduceNnzCounterColumnBy(col, 1, do_not_buffer_changes);
+
+      /* Ignore buffered changes for the singleton_queue as these are unreliable and not synchronized. */
+      if (singleton_queue != nullptr && do_not_buffer_changes && get_nnz(col) == 1) {
+         singleton_queue->push(col);
+      }
    }
 
    /* Acutally remove the row form the matrix and its transposed. */

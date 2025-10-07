@@ -1,8 +1,16 @@
-/*
- * StochPresolverSingletonColumns.C
+/** Presolver to aggregate singleton columns.
  *
- *  Created on: 08.05.2018
- *    Author: bzfuslus
+ * Similar to the singleton rows presolver, we run a loop, trying to eliminate singleton rows alternating between local (B/D_i) and global (B/D_0,
+ * B/Dl_0) singleton columns. The presolver never removes singleton columns that appear in A/C_i or B/Dl_i as these get permuted by the permutation
+ * presolver to B/D_i and B/Dl_0, respectively.
+ *
+ * Singleton removal works as follows:
+ * while (!too_many_rounds && singletons_left)
+ *   - collect local singleton columns
+ *   - exhaustively remove local (in B/D_i) singleton columns collecting newly created ones
+ *   - allreduce nonzero changes and linking row activity and side changes
+ *   - collect linking singleton columns
+ *   - exhaustively remove global (in B/D_0 and B/Dl_0) singleton columns collecting newly created ones
  */
 
 // TODO : distinguish between fixing and removals when printing the stats
@@ -14,12 +22,11 @@
 #include "StochPresolverSingletonColumns.h"
 #include "DistributedVectorUtilities.h"
 
+#include <queue>
+
 StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb), local_singletons(false),
-      n_linking_rows_eq(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
-      n_linking_rows_ineq(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_upper_bounds).last->length()),
-      local_linking_column_for_row_in_proc(n_linking_rows_eq + n_linking_rows_ineq), fixing_direction(n_linking_rows_eq + n_linking_rows_ineq),
-      cols(n_linking_rows_eq + n_linking_rows_ineq), coefs(n_linking_rows_eq + n_linking_rows_ineq) {
+    : StochPresolverBase(presolve_data, origProb),
+      n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS")) {
 }
 
 PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
@@ -29,11 +36,6 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    PresolveStatus status = PresolveStatus::DIDNOTFIND;
    bool unbounded = false;
 
-   resetArrays();
-
-   presolve_data.postsolver->putLinkingVarsSyncEvent();
-   presolve_data.postsolver->putLinkingRowIneqSyncEvent();
-
 #ifndef NDEBUG
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
@@ -42,83 +44,86 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    countRowsCols();
 #endif
 
-#ifndef NDEBUG
-   if (presolve_data.getSingletonCols().empty()) {
-      if (my_rank == 0 && verbosity > 1)
-         std::cout << "No more singletons left - exiting\n";
-   }
-#endif
+   int n_round = 0;
+   int n_removed_last = -1;
+   int n_removed_local = 0;
+   int n_removed_global = 0;
 
-   int removed_cols_run = 0;
+   /* Singleton removal is done in a two stage approach. First, we collect all local singletons and remove them. Newly created singletons are added to
+    * the singleton queue. We skip global singletons in the queue. After processing all local singletons, we communicate the non-zero changes and
+    * collect and process all global singletons. Again, newly created singletons are added to the queue but when encountering local singletons in the
+    * queue, we skip them.
+    *
+    * This process can probably ping-pong very long. We set a strict limit on the amount of rounds we do.
+    *
+    * We do only process local singletons that appear in B/D_i blocks. Singletons in B/Dl_i are moved by the permutation presolver to B/Dl0.
+    * Similarly, we only process global singletons that appear in the B/C_0 and B/Dl_0 blocks. Singletons in the A/C_i blocks are moved by the
+    * permutation presolver to B/Di.
+    */
+   while (!unbounded && n_removed_last != 0 && n_round < n_max_removal_rounds) {
+      ++n_round;
 
-   // main loop:
-   while (!presolve_data.getSingletonCols().empty() && !unbounded) {
-      const COL_INDEX& col = presolve_data.getSingletonCols().front();
-      const bool removed = removeSingletonColumn(col, unbounded);
+      /* Collect local singletons and run local singleton removal. */
+      std::queue<COL_INDEX> local_singletons = collect_singletons(false);
 
-      if (removed)
-         ++removed_cols_run;
+      /* Exhaustively remove local singleton columns. */
+      while (!local_singletons.empty() && !unbounded) {
+         const COL_INDEX col = local_singletons.front();
+         local_singletons.pop();
 
-      presolve_data.getSingletonCols().pop();
-   }
-
-   /* check for local singletons and communicate */
-   PIPS_MPIgetLogicOrInPlace(local_singletons);
-   if (local_singletons && !unbounded) {
-      /* allreduce local singleton columns and coefs */
-
-      // TODO: change this - it should be the process that provides most numerical stability..
-      /* allreduce the procs that found a local singleton column in a linking row - the lowest ranking one will get to remove the column */
-      PIPS_MPImaxArrayInPlace(local_linking_column_for_row_in_proc);
-
-      /* remove local singleton columns */
-      for (unsigned int i = 0; i < local_linking_column_for_row_in_proc.size(); ++i) {
-         const int proc_that_removes = local_linking_column_for_row_in_proc[i];
-
-         if (proc_that_removes == -1)
+         /* Only remove local singleton columns for now. */
+         if (col.is_linking_col())
             continue;
 
-         const SystemType system_type = (i < n_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
-         const int row_index = (i < n_linking_rows_eq) ? i : i - n_linking_rows_eq;
-         const ROW_INDEX row(system_type, -1, row_index, true);
-
-         if (my_rank == proc_that_removes) {
-            const auto& col = cols[i];
-
-            double coef_obj[2] = {coefs.at(i), presolve_data.get_objective(col)};
-            int dir = static_cast<int>(fixing_direction.at(i));
-
-            PIPS_MPIsumArrayInPlace(coef_obj, 2);
-            PIPS_MPIgetSumInPlace(dir);
-
-            assert(!col.is_linking_col());
-            remove_column_singleton(row, col, static_cast<BoundChangeType>(dir), coef_obj[0], coef_obj[1]);
-            ++removed_cols_run;
-         }
-         else {
-            int dir = 0;
-            double coef_obj[2] = {0.0, 0.0};
-            PIPS_MPIsumArrayInPlace(coef_obj, 2);
-            PIPS_MPIgetSumInPlace(dir);
-
-            remove_column_singleton(row, COL_INDEX(), static_cast<BoundChangeType>(dir), coef_obj[0], coef_obj[1]);
-         }
+         /* Remove the singleton and append newly created singletons to the queue. */
+         const bool removed = try_remove_singleton_column(col, unbounded, local_singletons);
+         if (removed)
+            ++n_removed_local;
       }
+
+      PIPS_MPIgetLogicOrInPlace(unbounded);
+
+      if (unbounded)
+         break;
+
+      /* Communicate the non-zero changes caused by the local column removal. Also update the linking row activities and bounds as we might use them
+       * to aggregate B/Dl0 columns. */
+      presolve_data.allreduceAndApplyNnzChanges();
+      presolve_data.allreduceAndApplyBoundChanges();
+      presolve_data.allreduceAndApplyLinkingRowActivities();
+
+      /* Collect global singletons. */
+      std::queue<COL_INDEX> global_singletons = collect_singletons(true);
+
+      /* Exhaustively remove global singletons. This is done at the same time by all processes. */
+      while (!global_singletons.empty() && !unbounded) {
+         const COL_INDEX col = global_singletons.front();
+         global_singletons.pop();
+
+         /* Only remove global singletons, e.g., linking columns. */
+         if (!col.is_linking_col())
+            continue;
+
+         /* Remove the singleton and append newly created singletons to the queue. */
+         const bool removed = try_remove_singleton_column(col, unbounded, global_singletons);
+         if (removed)
+            ++n_removed_global;
+      }
+
+      n_removed_last = PIPS_MPIgetSum(n_removed_local) + n_removed_global;
    }
 
-   presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceAndApplyNnzChanges();
+   presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceAndApplyLinkingRowActivities();
-   presolve_data.allreduceLinkingVarBounds();
-   presolve_data.allreduceAndApplyObjVecChanges();
    presolve_data.allreduceObjOffset();
 
-   PIPS_MPIgetSumInPlace(removed_cols_run, MPI_COMM_WORLD);
-   PIPS_MPIgetLogicOrInPlace(unbounded, MPI_COMM_WORLD);
+   PIPS_MPIgetSumInPlace(n_removed_local, MPI_COMM_WORLD);
 
-   statistics.num_fixed_cols += removed_cols_run;
+   const int n_removed = n_removed_local + n_removed_global;
+   statistics.num_fixed_cols += n_removed;
 
-   if (removed_cols_run != 0)
+   if (n_removed != 0)
       status = PresolveStatus::SUCCESS;
 
    if (unbounded)
@@ -126,10 +131,10 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
 
    if (my_rank == 0 && verbosity > 1) {
       std::cout << "--- After singleton columns presolving:\n";
-      std::cout << "\tRemoved columns during singleton column elimination: " << removed_cols_run << "\n";
+      std::cout << "\tRemoved columns during singleton column elimination: " << n_removed << "\n";
    }
    else if (my_rank == 0 && verbosity == 1)
-      std::cout << "SinCol:\t removed " << removed_cols_run << " cols\n";
+      std::cout << "SinCol:\t removed " << n_removed << " cols\n";
 
 #ifndef NDEBUG
    countRowsCols();
@@ -143,6 +148,41 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    return status;
 }
 
+/** Collect singletons in
+ *   - B/D_i and B/Dl_i if collect_global == false.
+ *   - B/D_0, B/Dl_0 and A/C_i if collect_global == true.
+ */
+std::queue<COL_INDEX> StochPresolverSingletonColumns::collect_singletons(bool collect_global) const {
+   std::queue<COL_INDEX> singletons;
+
+   if (collect_global) {
+      /* Iterate the linking columns and collect the ones with one non-zero. */
+      for (int j_col = 0; j_col < presolve_data.n_linking_vars(); ++j_col) {
+         const COL_INDEX col(-1, j_col);
+
+         if (presolve_data.get_nnz(col) == 1)
+            singletons.push(col);
+      }
+   }
+   else {
+      /* Iterate all local nodes and all columns within these nodes and collect columns with one non-zero. */
+      for (int node = 0; node < nChildren; ++node) {
+         if (presolve_data.nodeIsDummy(node))
+            continue;
+
+         const int n_col = presolve_data.get_nnz_col(node).length();
+         for (int j_col = 0; j_col < n_col; ++j_col) {
+            const COL_INDEX col(node, j_col);
+
+            if (presolve_data.get_nnz(col) == 1)
+               singletons.push(col);
+         }
+      }
+   }
+
+   return singletons;
+}
+
 /** Given a singleton column y \in [lb, ub] and its row
  *   lhs <= y + a'x <= rhs
  *
@@ -150,43 +190,42 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
  *   lb <= min{rhs - a'x}
  * and
  *   max{lhs - a'x} <= ub
- * depending on cost(y) = c_y we either aggregate y = lhs - a'x for c_y > 0 or y = rhs - a'x for c_y < 0. This includes the case of one bound, lhs, or
- * rhs being infinite. In this case, we might detect unboundedness of the problem.
+ * depending on cost(y) = c_y we either aggregate
+ *   y = lhs - a'x for c_y > 0
+ * or
+ *   y = rhs - a'x for c_y < 0.
+ * This includes the case of on bound, lhs, or rhs being infinite. In this case, we might detect unboundedness of the problem. If the column is being
+ * aggregated, append newly created singleton columns to singleton_queue.
+ *
+ * @note: We only remove singleton columns who's rows lie in B/D_0, B/Dl_0, or B/D_i. For columns in A/C_i and B/Dl_i we wait for the permutation
+ * presolver.
  */
-bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col, bool& unbounded) {
+bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX& col, bool& unbounded, std::queue<COL_INDEX>& singleton_queue) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
-   assert(!presolve_data.nodeIsDummy(col.node()));
 
    if (unbounded)
       return false;
 
-   /* Skip singleton columns that are no longer singleton. They might have been removed by someone else or the aggregation presolver might have used
-    * them to aggregate another column. */
    if (presolve_data.was_removed(col) || presolve_data.get_nnz(col) != 1)
       return false;
 
    PIPSdebugMessage("Checking singleton column %s", to_string(col).c_str());
 
-   bool found = false;
-   /* find the associated row via checking transposed matrices */
-   ROW_INDEX row = findRowForColumnSingleton(col, found);
+   /* find the associated row */
+   ROW_INDEX row = find_suitable_row_for_singleton_column(col);
 
-#ifdef PIPS_DEBUG
-   PIPSdebugMessage("Column appears in %s", to_string(row).c_str());
-   if (!row.is_empty())
-      presolve_data.writeRowLocalToStreamDense(std::cout, row);
-#endif
-
-   /* Do not use local rows to remove singleton linking columns. These will be permuted by the column permutation presolver to their respective blocks
-    * first, which simplifies removal handling. */
-   if (col.is_linking_col() && (row.node() != -1 || row.is_empty())) {
-      PIPSdebugMessage("Column is singleton linking column in local row. Skip removal.");
+   if (row.is_empty()) {
+      PIPSdebugMessage("Singleton column lies in A/C_i or B/Dl_i. Wait for permutation presolver.");
       return false;
    }
 
-   assert(!row.is_empty());
-   assert(row.is_node_valid(nChildren));
+#ifdef PIPS_DEBUG
+   if (col.node() != -1 || my_rank == 0) {
+      PIPSdebugMessage("Column appears in %s", to_string(row).c_str());
+      presolve_data.writeRowLocalToStreamDense(std::cout, row);
+   }
+#endif
 
    /* Check whether col is free/implied free. */
    bool lb_implied_free = false;
@@ -209,7 +248,7 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
 
       const auto [lb, ub] = presolve_data.get_bounds(col);
 
-      /* Check for unboundedness. */
+      /* Check whether problem is unbounded. */
       if (!PIPSisZero(obj_coef) && ((dir == BoundChangeType::LOWER && lhs == INF_NEG && lb == INF_NEG) ||
                                          (dir == BoundChangeType::UPPER && rhs == INF_POS && ub == INF_POS))) {
          infeasible_message("Found unbounded singleton column variable", "StochPresolverSingletonColumns.C", "removeSingletonColumn");
@@ -217,154 +256,76 @@ bool StochPresolverSingletonColumns::removeSingletonColumn(const COL_INDEX& col,
          return false;
       }
 
-      /* Store local singleton columns for later. */
-      if (row.is_linking_row() && !col.is_linking_col()) {
-         local_singletons = true;
+      /* Multi-aggregate the singleton with our row. */
+      remove_column_singleton(row, col, dir, singleton_coef, obj_coef, singleton_queue);
 
-         PIPSdebugMessage("Storing %s, %s for later", to_string(col).c_str(), to_string(row).c_str());
-
-         const int index_row = row.is_equality() ? row.index() : n_linking_rows_eq + row.index();
-         local_linking_column_for_row_in_proc.at(index_row) = my_rank;
-         fixing_direction.at(index_row) = dir;
-         cols.at(index_row) = col;
-         coefs.at(index_row) = singleton_coef;
-
-         return false;
-      }
-      else {
-         /* Multi-aggregate the singleton with our row. */
-         remove_column_singleton(row, col, dir, singleton_coef, obj_coef);
-      }
+      return true;
    }
    else {
+      PIPSdebugMessage("Column not implied free. Continuing.");
       return false;
    }
-
-   const bool at_root = (row.node() == -1 && col.is_linking_col());
-   if (!at_root || my_rank == 0)
-      return true;
-   else
-      return false;
 }
 
-ROW_INDEX StochPresolverSingletonColumns::findRowForColumnSingleton(const COL_INDEX& col, bool& found) {
-   assert(!col.is_empty());
-   assert(-1 <= col.node() && col.node() < nChildren);
-
-   if (col.node() == -1)
-      return findRowForLinkingSingleton(col.index(), found);
-   else
-      return findRowForNonlinkingSingelton(col, found);
-}
-
-ROW_INDEX StochPresolverSingletonColumns::findRowForLinkingSingleton(int col, bool& found) {
-   /* go through all children and check linking variables for the singleton row */
-
-   /* equality part */
-   ROW_INDEX row = findRowForLinkingSingletonInSystem(col, SystemType::EQUALITY_SYSTEM, found);
-   if (found)
-      return row;
-
-   /* inequality part */
-   return findRowForLinkingSingletonInSystem(col, SystemType::INEQUALITY_SYSTEM, found);
-}
-
-ROW_INDEX StochPresolverSingletonColumns::findRowForNonlinkingSingelton(const COL_INDEX& col, bool& found) {
-   assert(!col.is_empty());
-   assert(col.node() != -1);
-
-   if (presolve_data.nodeIsDummy(col.node())) {
-      found = false;
-      return ROW_INDEX();
-   }
-
-   /* check Bmat and Blmat for the singleton row */
-   SystemType row_system_type = SystemType::EQUALITY_SYSTEM;
-   bool row_linking = false;
-   const int row_node = col.node();
+/** Find the row to a given singleton. We only look for rows in B/D_i, B/D_0, and B/Dl_0. If the respective matrices do not contain the singleton
+ * column's row, return an EMPTY_ROW. */
+ROW_INDEX StochPresolverSingletonColumns::find_suitable_row_for_singleton_column(const COL_INDEX& col) const {
+   const int col_index = col.index();
    int row_index = -1;
 
-   /* equality part */
-   updatePointersForCurrentNode(row_node, row_system_type);
+   assert(!col.is_empty());
+   assert(-1 <= col.node() && col.node() < nChildren);
+   assert(!presolve_data.nodeIsDummy(col.node()));
 
-   /* Bmat */
-   assert(currBmatTrans);
+   if (col.node() == -1) {
+      /* Check B/D_0 and B/Dl_0. */
+      const BLOCK_INDEX b0_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1);
+      row_index = find_row_for_singleton_column(b0_block, col_index);
+      if (row_index != -1)
+         return b0_block.row_from_block(row_index);
 
-   found = findRowForSingletonColumnInMatrix(*currBmatTrans, row_index, col.index());
-   if (found)
-      return ROW_INDEX(row_system_type, row_node, row_index, row_linking);
+      const BLOCK_INDEX bl0_block(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1);
+      row_index = find_row_for_singleton_column(bl0_block, col_index);
+      if (row_index != -1)
+         return bl0_block.row_from_block(row_index);
 
-   /* Blmat */
-   assert(currBlmatTrans);
-   found = findRowForSingletonColumnInMatrix(*currBlmatTrans, row_index, col.index());
-   if (found) {
-      row_linking = true;
-      return ROW_INDEX(row_system_type, -1, row_index, row_linking);
+      const BLOCK_INDEX d0_block(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1);
+      row_index = find_row_for_singleton_column(d0_block, col_index);
+      if (row_index != -1)
+         return d0_block.row_from_block(row_index);
+
+      const BLOCK_INDEX dl0_block(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1);
+      row_index = find_row_for_singleton_column(dl0_block, col_index);
+      if (row_index != -1)
+         return dl0_block.row_from_block(row_index);
+   }
+   else {
+      /* Check B/Di. */
+      const BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node());
+      row_index = find_row_for_singleton_column(bi_block, col_index);
+      if (row_index != -1)
+         return bi_block.row_from_block(row_index);
+
+      const BLOCK_INDEX di_block(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node());
+      row_index = find_row_for_singleton_column(di_block, col_index);
+      if (row_index != -1)
+         return di_block.row_from_block(row_index);
    }
 
-   /* inequality part */
-   row_system_type = SystemType::INEQUALITY_SYSTEM;
-   updatePointersForCurrentNode(row_node, row_system_type);
-
-   /* Bmat */
-   assert(currBmatTrans);
-   found = findRowForSingletonColumnInMatrix(*currBmatTrans, row_index, col.index());
-   if (found)
-      return ROW_INDEX(row_system_type, row_node, row_index, row_linking);
-
-   /* Blmat */
-   assert(currBlmatTrans);
-   found = findRowForSingletonColumnInMatrix(*currBlmatTrans, row_index, col.index());
-   if (found) {
-      row_linking = true;
-      return ROW_INDEX(row_system_type, -1, row_index, row_linking);
-   }
-
-   return ROW_INDEX();
+   return ROW_INDEX::EMPTY_ROW();
 }
 
-ROW_INDEX StochPresolverSingletonColumns::findRowForLinkingSingletonInSystem(int col, SystemType system_type, bool& found) {
+/** Check whether the singleton column col has its associated row in the specified block. Returns -1 if col is empty in block. */
+int StochPresolverSingletonColumns::find_row_for_singleton_column(const BLOCK_INDEX& block, int col) const {
+   const auto& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamicTransposed();
+   assert(0 <= col && col < mat.n_rows());
 
-   for (int row_node = -1; row_node < nChildren; ++row_node) {
-      if (!presolve_data.nodeIsDummy(row_node)) {
-         int row_index = -1;
-         updatePointersForCurrentNode(row_node, system_type);
-
-         /* check transposed for entry */
-         if (row_node == -1) {
-            /* Bmat */
-            assert(currBmatTrans);
-            found = findRowForSingletonColumnInMatrix(*currBmatTrans, row_index, col);
-            if (found)
-               return ROW_INDEX(system_type, row_node, row_index, false);
-
-            /* Blmat */
-            assert(currBlmatTrans);
-            found = findRowForSingletonColumnInMatrix(*currBlmatTrans, row_index, col);
-            if (found)
-               return ROW_INDEX(system_type, row_node, row_index, true);
-         }
-         else {
-            /* Amat */
-            assert(currAmatTrans);
-            found = findRowForSingletonColumnInMatrix(*currAmatTrans, row_index, col);
-            if (found)
-               return ROW_INDEX(system_type, row_node, row_index, false);
-         }
-      }
-   }
-   assert(found == false);
-   return ROW_INDEX();
-}
-
-bool StochPresolverSingletonColumns::findRowForSingletonColumnInMatrix(const SparseStorageDynamic& mat, int& row, const int& col) {
-   assert(col < mat.n_rows());
    if (mat.getRowPtr(col).start != mat.getRowPtr(col).end) {
       assert((mat.getRowPtr(col).end - mat.getRowPtr(col).start) == 1);
-      row = mat.get_idx(mat.getRowPtr(col).start);
-      return true;
+      return mat.get_idx(mat.getRowPtr(col).start);
    }
-   return false;
+   else
+      return -1;
 }
 
 void StochPresolverSingletonColumns::check_implied_free(const COL_INDEX& col, const ROW_INDEX& row, bool& lb_implied_free, bool& ub_implied_free) {
@@ -387,28 +348,18 @@ void StochPresolverSingletonColumns::check_implied_free(const COL_INDEX& col, co
    lb_implied_free = lb_implied_free || presolve_data.varBoundImpliedFreeBy(false, col, row);
 }
 
-void StochPresolverSingletonColumns::resetArrays() {
-   std::fill(local_linking_column_for_row_in_proc.begin(), local_linking_column_for_row_in_proc.end(), -1);
-   std::fill(cols.begin(), cols.end(), COL_INDEX());
-   std::fill(coefs.begin(), coefs.end(), INF_POS);
-}
-
 void StochPresolverSingletonColumns::remove_column_singleton(
-      const ROW_INDEX& row, const COL_INDEX& col, BoundChangeType dir, double col_coef, double obj_coef) {
-   assert_if_then(!row.is_linking_row(), !col.is_empty());
-   assert_if_then(col.is_empty(), row.is_linking_row());
+      const ROW_INDEX& row, const COL_INDEX& col, BoundChangeType dir, double col_coef, double obj_coef, std::queue<COL_INDEX>& singleton_queue) {
+   assert(!col.is_empty());
+   assert(!row.is_empty());
 
    const auto [lhs, rhs] = presolve_data.get_bounds(row);
+   const auto [lb, ub] = presolve_data.get_bounds(col);
 
-   double lb = INF_NEG;
-   double ub = INF_POS;
-
-   if (!col.is_empty())
-      std::tie(lb, ub) = presolve_data.get_bounds(col);
-
-   if (!col.is_empty())
+   if (col.node() != -1 || my_rank == 0) {
       PIPSdebugMessage("Aggregating implied free %s \\in [%g, %g], cost %g, with %s to %s", to_string(col).c_str(), lb, ub, obj_coef,
             to_string(row).c_str(), dir == BoundChangeType::LOWER ? "lhs" : "rhs");
+   }
 
    presolve_data.postsolver->notify_singleton_column(
          row, col, lhs, rhs, obj_coef, col_coef, lb, ub, presolve_data.getSystemMatrix(row.system_type()), dir == BoundChangeType::UPPER);
@@ -417,11 +368,6 @@ void StochPresolverSingletonColumns::remove_column_singleton(
    presolve_data.multi_aggregate_in_objective(row, col, obj_coef, col_coef, dir);
 
    /* Remove row and column. */
-   presolve_data.remove_row(row);
-
-   if (!col.is_empty()) {
-      presolve_data.remove_column(col);
-      assert_if_then(col.is_linking_col() && my_rank == 0, PIPSisZero(presolve_data.get_column_objective(col)));
-      assert_if_then(!col.is_linking_col(), PIPSisZero(presolve_data.get_column_objective(col)));
-   }
+   presolve_data.remove_row(row, &singleton_queue);
+   presolve_data.remove_column(col);
 }
