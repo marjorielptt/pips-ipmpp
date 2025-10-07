@@ -3,6 +3,7 @@
 ### Column permutation
 /PIPS-IPM/Test/Instances/GAMSsmall/test_column_permutation_1/test_column_permutation_1 4 -12.0 0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_column_permutation_2/test_column_permutation_2 4 -12.0 0
+/PIPS-IPM/Test/Instances/GAMSsmall/test_column_permutation_3/test_column_permutation_3 4 -9.0 0
 ### Aggregation
 /PIPS-IPM/Test/Instances/GAMSsmall/test_aggregation_1/test_aggregation_1 4 1.0 0
 /PIPS-IPM/Test/Instances/GAMSsmall/test_aggregation_2/test_aggregation_2 4 -7.0 0
