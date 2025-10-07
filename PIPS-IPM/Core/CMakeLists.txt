@@ -21,6 +21,7 @@ add_library(pips-ipmpp STATIC
         Readers/Distributed/DistributedTreeCallbacks.C
         Readers/MpsReader.C
 
+        Utilities/custom_mpi_types.C
         Utilities/pipschecks.C
         Utilities/hash.C
         Utilities/sort.cpp
