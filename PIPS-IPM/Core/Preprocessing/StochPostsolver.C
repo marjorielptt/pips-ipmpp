@@ -2734,8 +2734,8 @@ StochPostsolver::postsolveParallelRowsBoundsTightened(DistributedVariables& orig
    return true;
 }
 
-/** Give a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the columns in the row respectively to
- * still fulfill the reduced cost equation.
+/** Given a column with non-zero lower/upper bound dual, shift the dual to the given row and adjust all duals of the columns in the row respectively
+ * to still fulfill the reduced cost equation.
  * @note: changes in linking variable duals are being buffered and will need to be synchronized with a LINKING_VARS_SYNC_EVENT later.
  * @note: the column cannot be empty.
  * @note: row might be empty on all but one processes (in case the row is local to a process).
@@ -2863,7 +2863,8 @@ bool StochPostsolver::postsolve_dual_tightened_column(DistributedVariables& orig
    if (!PIPSisZero(bound_dual))
       shift_dual_from_column_to_row(original_vars, col, implying_row, index_stored_row, bound_change_type);
 
-   assert(complementarySlackVariablesMet(original_vars, col, postsolve_tol));
+   /* The process with the implying_row will have buffered the dual changes required to meet complementary slackness. */
+   assert_if_then(!nodeIsDummy(implying_row.node()), complementarySlackVariablesMet(original_vars, col, postsolve_tol));
    return true;
 }
 
@@ -3629,19 +3630,23 @@ StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars
    assert(!col.is_empty());
    assert(!was_removed(col));
    assert(tol > 0);
-
    const int index = col.index();
 
-   const double v = col.is_linking_col() ? getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap, col) +
-      (*v_changes)[index] : getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap, col);
-   const double w = col.is_linking_col() ? getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, col) +
-      (*w_changes)[index] : getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, col);
-   const double gamma = col.is_linking_col() ? getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap_dual, col) +
-      (*gamma_changes)[index] : getSimpleVecFromColStochVec(*
-      vars.primal_lower_bound_gap_dual, col);
-   const double phi = col.is_linking_col() ? getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap_dual, col) +
-      (*phi_changes)[index] : getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap_dual,
-      col);
+   /* When dealing with a linking column, we have to consider the buffered changes to the column. */
+   const double v = col.is_linking_col() ? getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap, col) + (*v_changes)[index]
+                                         : getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap, col);
+   const double w = col.is_linking_col() ? getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, col) + (*w_changes)[index]
+                                         : getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap, col);
+   double gamma = getSimpleVecFromColStochVec(*vars.primal_lower_bound_gap_dual, col);
+   double phi = getSimpleVecFromColStochVec(*vars.primal_upper_bound_gap_dual, col);
+
+   /* We can have gamma > 0, phi == 0 AND phi_changes > 0, gamma_changes = 0. This means, that we need to actually compute the new dual properly. */
+   if (col.is_linking_col()) {
+      /* Gamma is the negative, phi the positive part of varbound_dual_total. */
+      const double varbound_dual_total = -gamma - (*gamma_changes)[index] + phi + (*phi_changes)[index];
+      gamma = std::max(0.0, -varbound_dual_total);
+      phi = std::max(0.0, varbound_dual_total);
+   }
 
    assert(!std::isnan(v));
    assert(!std::isnan(w));
