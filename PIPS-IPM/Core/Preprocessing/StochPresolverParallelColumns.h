@@ -21,6 +21,7 @@
 
 #include "Hashing.h"
 #include "StochPresolverBase.h"
+#include "custom_mpi_types.h"
 
 #include <algorithm>
 #include <functional>
@@ -30,8 +31,9 @@ namespace collib {
 struct colData {
    const int id;
    int supportid;
-   const int offset_nB;
-   const double factor;
+   int offset_init;
+   int offset_inter;
+   double factor;
    const double cost_coeff;
    const int lengthB;
    const int* const rowIndicesB;
@@ -46,21 +48,21 @@ struct colData {
    const int* const rowIndicesDl;
    const double* const entriesDl;
 
-   colData(int id, int offset_nB, double factor, double cost_coeff, int lengthB, const int* const rowIndicesB, const double* const entriesB,
+   colData(int id, int offset_init, int offset_inter, double factor, double cost_coeff, int lengthB, const int* const rowIndicesB, const double* const entriesB,
          const int lengthBl, const int* const rowIndicesBl, const double* const entriesBl, int lengthD, const int* const rowIndicesD,
          const double* const entriesD, const int lengthDl, const int* const rowIndicesDl, const double* const entriesDl)
-       : id(id), supportid(id), offset_nB(offset_nB), factor(factor), cost_coeff(cost_coeff), lengthB(lengthB), rowIndicesB(rowIndicesB),
+       : id(id), supportid(id), offset_init(offset_init), offset_inter(offset_inter), factor(factor), cost_coeff(cost_coeff), lengthB(lengthB), rowIndicesB(rowIndicesB),
          entriesB(entriesB), lengthBl(lengthBl), rowIndicesBl(rowIndicesBl), entriesBl(entriesBl), lengthD(lengthD), rowIndicesD(rowIndicesD),
          entriesD(entriesD), lengthDl(lengthDl), rowIndicesDl(rowIndicesDl), entriesDl(entriesDl) {}
 
-   colData(int id, double factor, double cost_coeff, int lengthA, const int* const rowIndicesA, const double* const entriesA, const int lengthC,
+   colData(int id, int offset_init, int offset_inter, double factor, double cost_coeff, int lengthA, const int* const rowIndicesA, const double* const entriesA, const int lengthC,
          const int* const rowIndicesC, const double* const entriesC)
-       : id(id), supportid(id), offset_nB(0), factor(factor), cost_coeff(cost_coeff), lengthB(lengthA), rowIndicesB(rowIndicesA), entriesB(entriesA),
+       : id(id), supportid(id), offset_init(offset_init), offset_inter(offset_inter), factor(factor), cost_coeff(cost_coeff), lengthB(lengthA), rowIndicesB(rowIndicesA), entriesB(entriesA),
          lengthBl(lengthC), rowIndicesBl(rowIndicesC), entriesBl(entriesC), lengthD(0), rowIndicesD(nullptr), entriesD(nullptr), lengthDl(0),
          rowIndicesDl(nullptr), entriesDl(nullptr) {}
 
    friend std::ostream& operator<<(std::ostream& out, const colData& col) {
-      out << "ID: " << col.id << ", offset_nB: " << col.offset_nB;
+      out << "ID: " << col.id << ", offset_init: " << col.offset_init << ", offset_inter: " << col.offset_inter;
       out << ", factor: " << col.factor << ", objcoeff: " << col.cost_coeff / col.factor;
       out << ", B_row[";
       for (int i = 0; i < col.lengthB; ++i) {
@@ -93,16 +95,16 @@ struct colData {
    size_t hash_value() const {
       HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
       for (int i = 0; i < lengthB; i++) {
-         hash.combine(rowIndicesB[i]);
+         hash.combine(rowIndicesB[i] + offset_init);
       }
       for (int i = 0; i < lengthBl; i++) {
-         hash.combine(rowIndicesBl[i] + offset_nB);
+         hash.combine(rowIndicesBl[i] + offset_init + offset_inter);
       }
       for (int i = 0; i < lengthD; i++) {
-         hash.combine(rowIndicesD[i] + 2 * offset_nB);
+         hash.combine(rowIndicesD[i] + offset_init + 2 * offset_inter);
       }
       for (int i = 0; i < lengthDl; i++) {
-         hash.combine(rowIndicesDl[i] + 3 * offset_nB);
+         hash.combine(rowIndicesDl[i] + offset_init + 3 * offset_inter);
       }
 
       return hash.getHash();
@@ -142,7 +144,7 @@ struct colData {
          return false;
 
       if (lengthB > 0 && memcmp(static_cast<const void*>(rowIndicesB), static_cast<const void*>(other.rowIndicesB), lengthB * sizeof(int)))
-         return false;
+return false;
 
       if (lengthBl > 0 && memcmp(static_cast<const void*>(rowIndicesBl), static_cast<const void*>(other.rowIndicesBl), lengthBl * sizeof(int)))
          return false;
@@ -166,6 +168,7 @@ template <typename T>
 struct supportEqual {
    bool operator()(const T& col1, const T& col2) const { return (col1 == col2); }
 };
+
 } // namespace collib
 
 class StochPresolverParallelColumns : public StochPresolverBase {
@@ -183,7 +186,7 @@ public:
 
 private:
    /** tolerance for comparing two double values in two different columns and for them being considered equal */
-   const double limit_tol_compare_entries;
+const double limit_tol_compare_entries;
    int n_cols_removed{0};
 
    /* pointers to the copied matrix blocks. We only consider the B and D blocks, since the linking variables are not
@@ -257,75 +260,41 @@ private:
          const SparseStorageDynamic* BblockTrans, const SparseStorageDynamic* BlblockTrans, const SparseStorageDynamic* DblockTrans,
          const SparseStorageDynamic* DlblockTrans, const DenseVector<int>* nnz_col_orig, const DenseVector<double>* grad);
 
-   /** for a given node, stores the number of non-zeros (length) of the column for both the A and C blocks. Also, the
-    * number of rows (columns in the transposed case) for the A and C blocks in that node.
+   /** for a given node, stores the local linking column data, the first coefficient for the block for the normalisation
+    * factor and the number of rows in each block for the index offsets.
     */
-   void get_linking_columns_node_length_and_offset(std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A,
-         std::vector<int>& offset_C, int& total_offset_A, const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans,
-         const DenseVector<int>* nnz_col_orig, const int node, const int num_matrices);
-
-   /** stores the length and offset for each column per block. This function iterates over all nodes and then all linking
-    * variables to determine the length of the linking column in that block. The A and C blocks are treated separately,
-    * since an offset of the full A blocks must be applied to the C indices.
-    */
-   void store_column_length_and_offset(std::vector<int>& length_A, std::vector<int>& length_C, std::vector<int>& offset_A, std::vector<int>& offset_C,
-         int& total_offset_A, int num_matrices);
-
-   /** stores the data for the linking columns for a given node into a vector. The data stored are the row indices and
-    * coefficients for the columns.
-    */
-   void get_linking_columns_data_node(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A, std::vector<double>& vals_C,
-         const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const std::vector<int>& length_A,
-         const std::vector<int>& length_C, const std::vector<int>& start_A, const std::vector<int>& start_C, const std::vector<int>& offset_A,
-         const std::vector<int>& offset_C, const int node, const int num_matrices);
-
-   /** Stores the data (row indices and coefficients) for the linking columns in contiguous vectors for the A and C blocks.
-    * These arrays provide the full column data across all blocks.
-    */
-   void store_linking_columns_data(std::vector<int>& idx_A, std::vector<int>& idx_C, std::vector<double>& vals_A, std::vector<double>& vals_C,
-         const std::vector<int>& length_A, const std::vector<int>& length_C, const std::vector<int>& start_A, const std::vector<int>& start_C,
-         const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int num_matrices);
-
-   /** Collects all of the non-empty linking columns and inserts them into a hashtable.
-    *
-    *  The column data must be previously collected from the nodes. The data is stored in a contiguous array, the non-zeros
-    *  for a column are stored node-wise. For example, the column indices are stored as:
-    *     [c1n1i1, c1n1i2, ..., c1n2i1, c1n2i2, ..., c2n1i1, c2n1i2, ... ]
-    *  where c1n1i1 corresponds to index (i) 1 of column (c) 1 on node (n) 1. The node -1 indices are stored as the last
-    *  entries for each column. Since there are nChildren, the indices are stored as nChildren + 1 (Bmat and Dmat) and
-    *  nChildren + 2 (Blmat and Dlmat).
-    *  The column coefficients are stored in the same way.
-    *
-    *  The factor for normalising the columns is taken from the first entry of the row. In the above example this would be
-    *  r1n1v1.
-    */
-   void insert_linking_columns_into_hashtable(col_hashtable cols, std::vector<collib::colData>& col_data, std::vector<int>& col_index,
-         const std::vector<int>& idx_A, const std::vector<int>& idx_C, const std::vector<double>& vals_A, const std::vector<double>& vals_C,
-         const std::vector<int>& start_A, const std::vector<int>& start_C, const DenseVector<int>* nnz_col_orig, const DenseVector<double>* grad,
+   void get_linking_columns_data_and_node_offset(std::vector<collib::colData>& col_data,
+      std::vector<MpiIntDouble>& factors, int& offset_A, int& offset_C, const SparseStorageDynamic* a_matTrans,
+         const SparseStorageDynamic* c_matTrans, const DenseVector<int>* nnz_col_orig, const DenseVector<double>* grad, const int node,
          const int num_matrices);
 
-   /** Collects all of the non-empty linking columns and stores them in a vector.
-    *
-    *  Since we are interested in the columns, we are working with the transpose of the matrices. In this method, we only
-    *  consider the A and C matrices (only for nodes >= 0). The Bl and Dl matrices do not contain linking columns.
-    *
-    *  In this method, we still use 'row' in the variable names, since the matrices are processed as their transpose. As
-    *  such, a row corresponds to a column in the original problem.
+   /** stores the data, first coefficient and offset for each column per block. The A and C blocks are treated separately,
+    * since an offset of the full A blocks must be applied to the C indices.
     */
-   void collect_linking_columns(std::vector<collib::colData>& col_data, const SparseStorageDynamic* a_matTrans,
-         const SparseStorageDynamic* c_matTrans, const DenseVector<int>* nnz_col_orig, const DenseVector<double>* grad);
+   void collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offset_A, std::vector<int>& offset_C, int num_matrices);
+
+   /** computes the column support hashes for the local node and stores them in a vector. */
+   void compute_local_column_hashes_node(std::vector<collib::colData>& col_data, std::vector<unsigned int>& col_hashes, const int& offset_A, const int& offset_C);
+
+   /** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes are then compared to identify the columns with the same support
+    */
+   void identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int& num_matrices);
 
    /** given a start index, determines the end index of the bucket.
     *  The bucket requires the support id and coefficient hash values to be the same.
     */
    size_t get_bucket_end(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start);
+   size_t get_bucket_end(const std::vector<int>& col_index, const std::vector<int>& support_id, size_t start);
 
    /** Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
-    *  If so, consider the different possible cases. If a row can be removed, the action is applied
-    *  to the original matrices (not the normalized copies).
+    *  If so, consider the different possible cases. If a column can be removed, the action is applied
+    *  to the original matrices (not the copies).
+    *  The col_pairs array is passed in to store the pairs that could potentially be removed. When the col_pairs array is
+    *  not NULL, then only a check is performed, and no actual removal takes place. The col_pairs array has a length of
+    *  col_data.size().
     */
-   void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data,
-         int& nRowElims, int node, bool& infeasible, bool& unbounded);
+   void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
+         const std::vector<collib::colData>& col_data, std::vector<unsigned int>* col_pairs, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
 
    /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
@@ -335,10 +304,11 @@ private:
          const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2, const int& node);
 
    /** two columns are parallel in their constraints coefficients, but the objective coefficients have a different ratio.
-    * In this case, one of the columns may be fixed based on the dual solutions
+    * In this case, one of the columns may be fixed based on the dual solutions. If the check_only flag is set to True,
+    * the removal check is done but no column removal is performed.
     */
    bool two_nearly_parallel_columns(const COL_INDEX& col1, const COL_INDEX& col2, const collib::colData& col_data1, const collib::colData& col_data2,
-         const int& node, bool& infeasible, bool& unbounded) const;
+         const int& node, bool& infeasible, bool& unbounded, const bool check_only = false) const;
 
    /** given a pair of parallel columns, one of the columns is removed and the remaining is the aggregation of the two
     * columns. Column j is remove and column k becomes the aggregated column
