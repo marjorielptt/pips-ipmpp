@@ -8,7 +8,8 @@ parameter g(j) obj coefficients / j1 -10, j2 -10, j3 0, j4 0, j5 0, j6 0, j7 -10
           cupp(i) c right hand side   / i1 100, i2 100, i3 100, i4 100, i5 100, i6 100, i7 100, i8 100, i9 100, i10 100, i11 100, i12 100, i13 100, i14 100, i15 100, i16 100, i17 100, i18 100, i19 100, i20 0/
 
 
-* in this example the singletonColumnPresolver should substitute j1 (free) and put it into the objective
+* in this example the singletonColumnPresolver should substitute j1 (free), j7 (free), and, after permuting it into node 1, j2 (free).
+
 Table A(i,j)
     j1    j2    j3    j4    j5    j6    j7    j8    j9   j10   j11   j12   j13   j14   j15
 i1   1         0.1   0.1   0.1
