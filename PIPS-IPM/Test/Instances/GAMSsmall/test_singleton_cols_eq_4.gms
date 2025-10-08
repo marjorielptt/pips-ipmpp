@@ -7,16 +7,16 @@ parameter g(j) obj coefficients / j1 -10, j2 0, j3 0, j4 0, j5 0, j6 0, j7 0, j8
           bA(i) right hand side  / i1 0, i2 1, i3 -2, i4 0, i5 1, i6 -2, i7 0, i8 1, i9 -2, i10 0, i11 1, i12 -2, i13 0, i14 0, i15 -10, i16 -5, i17 -2, i18 0/
           cupp(i) c right hand side   / i1 0, i2 2, i3 100, i4 100, i5 100, i6 100, i7 100, i8 100, i9 100, i10 100, i11 0, i12 0, i13 100, i14 100, i15 100, i16 100, i17 100, i18 100 /
 
-* in this example the singletonColumnPresolver should substitute j1 (free) and put it into the objective
+* in this example the singletonColumnPresolver should substitute j1 (free), j14 (free); j5, j9, and j13 should be moved to node -1 before one of the being used to aggregate i18 and i17
 Table A(i,j)
     j1    j2    j3    j4    j5    j6    j7    j8    j9   j10   j11   j12   j13   j14   j15   j16   j17
 i1   1    0.1   0.1
 i2        3     2    -1
 i3        2    -2     4
 i4       -1   0.5    -1
-i5                                3     2    -1
-i6                                2    -2     4
-i7                               -1   0.5    -1
+i5                                3      2    -1
+i6                                2     -2     4
+i7                               -1    0.5    -1
 i8                                                         3     2    -1
 i9                                                         2    -2     4
 i10                                                       -1   0.5    -1
@@ -119,6 +119,8 @@ $ifthen %METHOD%==PIPS
   le.stage('i14') = 5;
   le.stage('i15') = 5;
   le.stage('i16') = 5;
+  le.stage('i17') = 5;
+  le.stage('i18') = 5;
   defobj.stage  = 5;
 
 
