@@ -240,6 +240,9 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
       start = end;
    }
 
+   if (total_pairs == 0)
+      return;
+
    std::vector<unsigned int> col_pairs(total_pairs, 1);
    for (int node = 0; node < nChildren + 2; ++node) {
       if (node >= nChildren || !presolve_data.nodeIsDummy(node)) {
@@ -258,9 +261,6 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
          }
       }
    }
-
-   if (infeasible || unbounded)
-      return;
 
    /* reducing the col_pairs to identify the columns that are parallel in all blocks */
    PIPS_MPIlogicAndArrayInPlace(col_pairs);
@@ -1008,12 +1008,12 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
       }
    }
 
-   if (is_unbounded) {
+   if (!check_only && is_unbounded) {
       infeasible_message("Unboundedness identified in parallel columns", "StochPresolverParallelColumns.C", "two_nearly_parallel_columns");
       unbounded = unbounded || is_unbounded;
    }
 
-   if (is_infeasible) {
+   if (!check_only && is_infeasible) {
       infeasible_message("Dual infeasibility identified in parallel columns", "StochPresolverParallelColumns.C", "two_nearly_parallel_columns");
       infeasible = infeasible || is_infeasible;
    }
