@@ -74,8 +74,6 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving() {
    int n_linking_cols_removed = 0;
    preprocess_parallel_linking_columns(n_linking_cols_removed, infeasible, unbounded);
 
-   n_removed_run = n_block_cols_removed + n_linking_cols_removed;
-
    /* the linking variable bound are only synchronised if linking columns are removed. */
    if (n_linking_cols_removed)
       presolve_data.allreduceLinkingVarBounds();
@@ -84,9 +82,11 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving() {
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceObjOffset();
 
-   PIPS_MPIgetSumInPlace(n_removed_run, MPI_COMM_WORLD);
+   PIPS_MPIgetSumInPlace(n_block_cols_removed, MPI_COMM_WORLD);
    PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
    PIPS_MPIgetLogicOrInPlace(unbounded, MPI_COMM_WORLD);
+
+   n_removed_run = n_block_cols_removed + n_linking_cols_removed;
 
    statistics.num_fixed_cols += n_removed_run;
    if (n_removed_run)
@@ -140,8 +140,8 @@ void StochPresolverParallelColumns::preprocess_parallel_block_columns(int& n_rem
          assert(DlmatTrans);
 
          /* inserting all columns in to the support hash table */
-         insert_columns_into_hashtable(col_support_hashtable, col_data, col_index, BmatTrans.get(), BlmatTrans.get(), DmatTrans.get(),
-               DlmatTrans.get(), currNnzColChild, objective_gradient);
+         insert_columns_into_hashtable(col_support_hashtable, col_data, col_index, BmatTrans, BlmatTrans, DmatTrans,
+               DlmatTrans, currNnzColChild, objective_gradient);
          assert(static_cast<int>(col_data.size()) <= nA);
 
          /* sorting the column indices w.r.t. the support id and the index hashes */
@@ -218,12 +218,9 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    std::vector<int> col_index;
    identify_identical_support_columns(col_data, col_index, support_id, offset_A, offset_C, num_matrices);
 
-   printf("A\n");
    /* sorting the column indices w.r.t. the support id and the index hashes */
    std::sort(col_index.begin(), col_index.end(),
          [&](int a, int b) { return support_id[a] < support_id[b] || (support_id[a] == support_id[b] && a < b); });
-
-   printf("B\n");
 
    size_t start = 0;
    size_t end = 0;
@@ -244,8 +241,8 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    }
 
    std::vector<unsigned int> col_pairs(total_pairs, 1);
-   for (int node = 0; node < nChildren; ++node) {
-      if (!presolve_data.nodeIsDummy(node)) {
+   for (int node = 0; node < nChildren + 2; ++node) {
+      if (node >= nChildren || !presolve_data.nodeIsDummy(node)) {
          int _;
          int pairs_idx = 0;
          for (const auto& bucket : buckets) {
@@ -266,28 +263,33 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
       return;
 
    /* reducing the col_pairs to identify the columns that are parallel in all blocks */
-   PIPS_MPIlogicAndArrayInPlace(col_pairs.data(), col_pairs.size());
+   PIPS_MPIlogicAndArrayInPlace(col_pairs);
 
    /* removing all of the columns identified as parallel and stored in the col_pairs array. */
    size_t pairs_idx = 0;
+   collib::colData* col_data_ptr = col_data[num_matrices - 1].data();
    for (const auto& bucket : buckets) {
       for (size_t i = bucket.first; i < bucket.second; i++) {
-         std::cout << "1" << std::endl;
          const int cj = col_index[i];
-         const COL_INDEX colj(-1, col_data[0][cj].id);
+         const COL_INDEX colj(-1, col_data_ptr[cj].id);
 
-         std::cout << "2" << std::endl;
+         /* if colj has been removed in the meanwhile do not continue with it */
          if (presolve_data.was_removed(colj))
+         {
+            pairs_idx += (bucket.second - (i + 1)); // TODO: check this calculation
             continue;
+         }
 
-         std::cout << "3" << std::endl;
          for (size_t j = i + 1; j < bucket.second; j++) {
-            std::cout << "4" << std::endl;
-            const int ck = col_index[j];
-            const COL_INDEX colk(-1, col_data[0][ck].id);
+            /* if at some point colj was removed we have to get a new colj */
+            if (presolve_data.was_removed(colj))
+            {
+               pairs_idx += (bucket.second - j); // TODO: check this calculation
+               break;
+            }
 
-            if (presolve_data.was_removed(colj) || presolve_data.was_removed(colk))
-               continue;
+            const int ck = col_index[j];
+            const COL_INDEX colk(-1, col_data_ptr[ck].id);
 
             if (!col_pairs[pairs_idx])
             {
@@ -295,13 +297,18 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
                continue;
             }
 
-            std::cout << PIPS_MPIgetRank() << " " << colj << " " << colk << std::endl;
+            /* if colk has been removed in the meanwhile do not continue with it */
+            if (presolve_data.was_removed(colk))
+            {
+               pairs_idx++;
+               continue;
+            }
 
             bool removed = false;
-            if (PIPSisEQ(col_data[0][cj].cost_coeff / col_data[0][cj].factor, col_data[0][ck].cost_coeff / col_data[0][ck].factor))
-               removed = two_parallel_columns(colj, colk, col_data[0][cj], col_data[0][ck], -1);
+            if (PIPSisEQ(col_data_ptr[cj].cost_coeff / col_data_ptr[cj].factor, col_data_ptr[ck].cost_coeff / col_data_ptr[ck].factor))
+               removed = two_parallel_columns(colj, colk, col_data_ptr[cj], col_data_ptr[ck], -1);
             else
-               removed = two_nearly_parallel_columns(colj, colk, col_data[0][cj], col_data[0][ck], -1, infeasible, unbounded);
+               removed = two_nearly_parallel_columns(colj, colk, col_data_ptr[cj], col_data_ptr[ck], -1, infeasible, unbounded);
 
             if (removed)
                ++n_removed_run;
@@ -333,49 +340,49 @@ void StochPresolverParallelColumns::set_matrix_pointers(int node) {
        */
 
       /* EQUALITY_SYSTEM */
-      Amat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(B_block)->getStorageDynamic());
-      AmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposed());
-      Blmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamic());
-      BlmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicTransposed());
+      Amat = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicPtr();
+      AmatTrans = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposedPtr();
+      Blmat = presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicPtr();
+      BlmatTrans = presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicTransposedPtr();
 
       /* INEQUALITY_SYSTEM */
-      Cmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(D_block)->getStorageDynamic());
-      CmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposed());
+      Cmat = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicPtr();
+      CmatTrans = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposedPtr();
 
-      Dlmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamic());
-      DlmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicTransposed());
+      Dlmat = presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicPtr();
+      DlmatTrans = presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicTransposedPtr();
    }
    else {
       if (!presolve_data.nodeIsDummy(node)) {
          /* EQUALITY_SYSTEM */
-         Amat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(A_block)->getStorageDynamic());
-         AmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(A_block)->getStorageDynamicTransposed());
-         Bmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(B_block)->getStorageDynamic());
-         BmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposed());
+         Amat = presolve_data.getSparseGenMatrix(A_block)->getStorageDynamicPtr();
+         AmatTrans = presolve_data.getSparseGenMatrix(A_block)->getStorageDynamicTransposedPtr();
+         Bmat = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicPtr();
+         BmatTrans = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposedPtr();
 
-         Blmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamic());
-         BlmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicTransposed());
+         Blmat = presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicPtr();
+         BlmatTrans = presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicTransposedPtr();
 
          /* INEQUALITY_SYSTEM */
-         Cmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(C_block)->getStorageDynamic());
-         CmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(C_block)->getStorageDynamicTransposed());
-         Dmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(D_block)->getStorageDynamic());
-         DmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposed());
+         Cmat = presolve_data.getSparseGenMatrix(C_block)->getStorageDynamicPtr();
+         CmatTrans = presolve_data.getSparseGenMatrix(C_block)->getStorageDynamicTransposedPtr();
+         Dmat = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicPtr();
+         DmatTrans = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposedPtr();
 
-         Dlmat = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamic());
-         DlmatTrans = std::make_unique<SparseStorageDynamic>(presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicTransposed());
+         Dlmat = presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicPtr();
+         DlmatTrans = presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicTransposedPtr();
       }
       else {
-         Amat.reset();
-         Bmat.reset();
-         BmatTrans.reset();
-         Blmat.reset();
-         BlmatTrans.reset();
-         Cmat.reset();
-         Dmat.reset();
-         DmatTrans.reset();
-         Dlmat.reset();
-         DlmatTrans.reset();
+         Amat = nullptr;
+         Bmat = nullptr;
+         BmatTrans = nullptr;
+         Blmat = nullptr;
+         BlmatTrans = nullptr;
+         Cmat = nullptr;
+         Dmat = nullptr;
+         DmatTrans = nullptr;
+         Dlmat = nullptr;
+         DlmatTrans = nullptr;
       }
    }
 }
@@ -548,8 +555,6 @@ void StochPresolverParallelColumns::get_linking_columns_data_and_node_offset(std
        */
       col_data.emplace_back(row, 0, 0, 1.0, (*grad)[row], row_A_length, a_matTrans->get_idx() + row_A_start, a_matTrans->get_coef() + row_A_start,
             row_C_length, c_matTrans->get_idx() + row_C_start, c_matTrans->get_coef() + row_C_start);
-
-      std::cout << node << " " << col_data.back() << std::endl;
    }
 
    /* storing the number of columns in the transposed matrices, which correspond to the row in the original matrix */
@@ -570,11 +575,14 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
          /* sets pointers to the objective coefficients and the matrices that are relevant for the presolve */
          set_matrix_and_objective_pointers(node);
 
+         /* collecting the objective pointer again, because we need this from node -1 for the linking variables */
+         set_objective_pointers(-1);
+
          assert(AmatTrans);
          assert(CmatTrans);
 
          get_linking_columns_data_and_node_offset(
-               col_data[node], factors, offset_A[node], offset_C[node], AmatTrans.get(), CmatTrans.get(), currNnzColParent, objective_gradient, node, num_matrices);
+               col_data[node], factors, offset_A[node], offset_C[node], AmatTrans, CmatTrans, currNnzColParent, objective_gradient, node, num_matrices);
       }
    }
 
@@ -587,9 +595,9 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
    assert(DlmatTrans);
 
    get_linking_columns_data_and_node_offset(
-         col_data[num_matrices - 2], factors, offset_A[num_matrices - 2], offset_C[num_matrices - 2], AmatTrans.get(), CmatTrans.get(), currNnzColParent, objective_gradient, num_matrices - 2, num_matrices);
+         col_data[num_matrices - 2], factors, offset_A[num_matrices - 2], offset_C[num_matrices - 2], AmatTrans, CmatTrans, currNnzColParent, objective_gradient, num_matrices - 2, num_matrices);
    get_linking_columns_data_and_node_offset(
-         col_data[num_matrices - 1], factors, offset_A[num_matrices - 1], offset_C[num_matrices - 1], BlmatTrans.get(), DlmatTrans.get(), currNnzColParent, objective_gradient, num_matrices - 1, num_matrices);
+         col_data[num_matrices - 1], factors, offset_A[num_matrices - 1], offset_C[num_matrices - 1], BlmatTrans, DlmatTrans, currNnzColParent, objective_gradient, num_matrices - 1, num_matrices);
 
 
    /* initialising the custom MPI type. This will commit the type for MPI to use and create the custom operation */
@@ -611,7 +619,6 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
    }
 
    for (size_t i = 0; i < factors.size(); i++) {
-      std::cout << "factors: " << factors[i].n << " " << factors[i].d << std::endl;
       assert(factors[i].n >= 0);
       assert(!PIPSisZero(factors[i].d));
    }
@@ -678,7 +685,6 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
          if (!res.second)
             support_id.back() = res.first->second;
 
-         std::cout << "Col: " << col << " global hash: " << col_hashes[col] << " supportid: " << support_id.back() << std::endl;
       }
    }
 }
@@ -781,6 +787,10 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
          /* we only compare the rows that have the same coefficient hash */
          if (coeff_hashes[coeffidxi] != coeff_hashes[coeffidxj])
          {
+            /* if the coeff_hashes are not equal, then the pair is not a candidate for removal. */
+            if (check_only)
+               (*col_pairs)[pairs_idx] = 0;
+
             pairs_idx++;
             continue;
          }
@@ -988,7 +998,7 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
    }
 
    /* fixing the value of the column and removing it from the problem */
-   if (fixed) {
+   if (!check_only && fixed) {
       presolve_data.getPostsolver().notify_fixed_column(colj, lowerj, upperj, fixed_value, cost_coeffj, matrixA, matrixC);
       presolve_data.fix_column(colj, fixed_value, is_infeasible);
 

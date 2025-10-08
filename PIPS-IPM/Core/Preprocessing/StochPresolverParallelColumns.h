@@ -192,21 +192,21 @@ const double limit_tol_compare_entries;
    /* pointers to the copied matrix blocks. We only consider the B and D blocks, since the linking variables are not
     * considered at this stage.
     */
-   std::unique_ptr<SparseStorageDynamic> Amat{};
-   std::unique_ptr<SparseStorageDynamic> Bmat{};
-   std::unique_ptr<SparseStorageDynamic> Blmat{};
-   std::unique_ptr<SparseStorageDynamic> Cmat{};
-   std::unique_ptr<SparseStorageDynamic> Dmat{};
-   std::unique_ptr<SparseStorageDynamic> Dlmat{};
+   SparseStorageDynamic* Amat = nullptr;
+   SparseStorageDynamic* Bmat = nullptr;
+   SparseStorageDynamic* Blmat = nullptr;
+   SparseStorageDynamic* Cmat = nullptr;
+   SparseStorageDynamic* Dmat = nullptr;
+   SparseStorageDynamic* Dlmat = nullptr;
    DenseVector<double>* objective_gradient = nullptr;
 
    /* storing the transpose of the matrices to access the columns of the matrix */
-   std::unique_ptr<SparseStorageDynamic> AmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> BmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> BlmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> CmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> DmatTrans{};
-   std::unique_ptr<SparseStorageDynamic> DlmatTrans{};
+   SparseStorageDynamic* AmatTrans = nullptr;
+   SparseStorageDynamic* BmatTrans = nullptr;
+   SparseStorageDynamic* BlmatTrans = nullptr;
+   SparseStorageDynamic* CmatTrans = nullptr;
+   SparseStorageDynamic* DmatTrans = nullptr;
+   SparseStorageDynamic* DlmatTrans = nullptr;
 
    /* number of rows of the B block. */
    int mA{0};
