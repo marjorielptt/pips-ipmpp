@@ -99,7 +99,7 @@ $ifthen %METHOD%==PIPS
   le.stage('i2') = 1;
   le.stage('i3') = 1;
   le.stage('i4') = 1;
-  le.stage('i5') = 2;
+  le.stage('i5') = 1;
   le.stage('i6') = 2;
   le.stage('i7') = 2;
   le.stage('i8') = 3;
