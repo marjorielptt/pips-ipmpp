@@ -222,101 +222,29 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    std::sort(col_index.begin(), col_index.end(),
          [&](int a, int b) { return support_id[a] < support_id[b] || (support_id[a] == support_id[b] && a < b); });
 
-   size_t start = 0;
-   size_t end = 0;
    int total_pairs = 0;
-   std::vector<std::pair<size_t, size_t> > buckets;
-   while (start < col_index.size()) {
-      end = get_bucket_end(col_index, support_id, start);
-      size_t bucket_size = end - start;
-      assert(end <= col_index.size());
+   std::vector<std::pair<size_t, size_t>> buckets;
 
-      /* we are only interested in buckets with at least 2 elements */
-      if (bucket_size >= 2) {
-         buckets.emplace_back(start, end);
-         total_pairs += (bucket_size * (bucket_size - 1))/2;
-      }
+   /* storing the buckets for the linking columns with the same support id */
+   get_linking_column_buckets(col_index, support_id, buckets, total_pairs);
 
-      start = end;
-   }
-
+   /* if we don't find any columns with the same support id, then we exit. */
    if (total_pairs == 0)
       return;
 
+   /* given the set of columns with the same support hash, we need to identify whether these columns are globally
+    * parallel. This involves checking if the columns are locally parallel in each block. If so, then the pair is marked
+    * as parallel in the col_pairs vector. The col_pairs vector is reduced using a logical and operation. If the pair is
+    * marked as locally parallel on all processes, then it globally parallel and a reduction can be performed.
+    */
    std::vector<unsigned int> col_pairs(total_pairs, 1);
-   for (int node = 0; node < nChildren + 2; ++node) {
-      if (node >= nChildren || !presolve_data.nodeIsDummy(node)) {
-         int _;
-         int pairs_idx = 0;
-         for (const auto& bucket : buckets) {
-            start = bucket.first;
-            end = bucket.second;
-
-            /* updating the factors for the columns */
-            for (size_t i = start; i < end; i++)
-               col_data[node][col_index[i]].factor = factors[col_data[node][col_index[i]].id].d;
-
-            /* Compare the columns in the bucket */
-            compare_columns_in_bucket(start, end, col_index, col_data[node], &col_pairs, _, -1, infeasible, unbounded, pairs_idx);
-         }
-      }
-   }
+   find_globally_parallel_linking_columns(col_data, col_index, factors, buckets, col_pairs);
 
    /* reducing the col_pairs to identify the columns that are parallel in all blocks */
    PIPS_MPIlogicAndArrayInPlace(col_pairs);
 
    /* removing all of the columns identified as parallel and stored in the col_pairs array. */
-   size_t pairs_idx = 0;
-   collib::colData* col_data_ptr = col_data[num_matrices - 1].data();
-   for (const auto& bucket : buckets) {
-      for (size_t i = bucket.first; i < bucket.second; i++) {
-         const int cj = col_index[i];
-         const COL_INDEX colj(-1, col_data_ptr[cj].id);
-
-         /* if colj has been removed in the meanwhile do not continue with it */
-         if (presolve_data.was_removed(colj))
-         {
-            pairs_idx += (bucket.second - (i + 1)); // TODO: check this calculation
-            continue;
-         }
-
-         for (size_t j = i + 1; j < bucket.second; j++) {
-            /* if at some point colj was removed we have to get a new colj */
-            if (presolve_data.was_removed(colj))
-            {
-               pairs_idx += (bucket.second - j); // TODO: check this calculation
-               break;
-            }
-
-            const int ck = col_index[j];
-            const COL_INDEX colk(-1, col_data_ptr[ck].id);
-
-            if (!col_pairs[pairs_idx])
-            {
-               pairs_idx++;
-               continue;
-            }
-
-            /* if colk has been removed in the meanwhile do not continue with it */
-            if (presolve_data.was_removed(colk))
-            {
-               pairs_idx++;
-               continue;
-            }
-
-            bool removed = false;
-            if (PIPSisEQ(col_data_ptr[cj].cost_coeff / col_data_ptr[cj].factor, col_data_ptr[ck].cost_coeff / col_data_ptr[ck].factor))
-               removed = two_parallel_columns(colj, colk, col_data_ptr[cj], col_data_ptr[ck], -1);
-            else
-               removed = two_nearly_parallel_columns(colj, colk, col_data_ptr[cj], col_data_ptr[ck], -1, infeasible, unbounded);
-
-            if (removed)
-               ++n_removed_run;
-
-            pairs_idx++;
-         }
-      }
-   }
+   perform_globally_parallel_linking_columns_reduction(col_data, col_index, buckets, col_pairs, n_removed_run, infeasible, unbounded);
 }
 
 /** If it is no dummy child, sets pointers to the matrices:
@@ -685,6 +613,122 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
          if (!res.second)
             support_id.back() = res.first->second;
 
+      }
+   }
+}
+
+/** finds all start and end for the buckets of linking columns with the same support hashes. The total number of
+ * possible parallel column pairs is stored in total_pairs
+ */
+void StochPresolverParallelColumns::get_linking_column_buckets(
+      const std::vector<int>& col_index, const std::vector<int>& support_id, std::vector<std::pair<size_t, size_t>>& buckets, int& total_pairs) {
+   size_t start = 0;
+   size_t end = 0;
+
+   while (start < col_index.size()) {
+      end = get_bucket_end(col_index, support_id, start);
+      size_t bucket_size = end - start;
+      assert(end <= col_index.size());
+
+      /* we are only interested in buckets with at least 2 elements */
+      if (bucket_size >= 2) {
+         buckets.emplace_back(start, end);
+         total_pairs += (bucket_size * (bucket_size - 1)) / 2;
+      }
+
+      start = end;
+   }
+}
+
+/** finds the pair of columns that are parallel in all blocks. A pair of linking columns is globally parallel if the
+ * columns are local parallel in all blocks.
+ */
+void StochPresolverParallelColumns::find_globally_parallel_linking_columns(std::vector<std::vector<collib::colData>>& col_data,
+      const std::vector<int>& col_index, const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets,
+      std::vector<unsigned int>& col_pairs) {
+   for (int node = 0; node < nChildren + 2; ++node) {
+      if (node >= nChildren || !presolve_data.nodeIsDummy(node)) {
+         int _;
+         int pairs_idx = 0;
+         for (const auto& bucket : buckets) {
+            size_t start = bucket.first;
+            size_t end = bucket.second;
+            bool infeasible;
+            bool unbounded;
+
+            /* updating the factors for the columns */
+            for (size_t i = start; i < end; i++)
+               col_data[node][col_index[i]].factor = factors[col_data[node][col_index[i]].id].d;
+
+            /* Compare the columns in the bucket. If the check returns infeasible or unbounded, this is ignored. This is
+             * because a local block could identify this, but it is not valid because the column is not actually
+             * parallel globally.
+             */
+            compare_columns_in_bucket(start, end, col_index, col_data[node], &col_pairs, _, -1, infeasible, unbounded, pairs_idx);
+         }
+      }
+   }
+}
+
+/** performs a presolve reduction on the pairs of columns that are marked as globally parallel. This will either be a
+ * parallel or nearly parallel column reduction. No further checking of whether the columns are parallel is performed.
+ */
+void StochPresolverParallelColumns::perform_globally_parallel_linking_columns_reduction(const std::vector<std::vector<collib::colData>>& col_data,
+      const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& col_pairs,
+      int& n_removed_run, bool& infeasible, bool& unbounded) {
+   size_t pairs_idx = 0;
+
+   /* we use the col_data stored for the Bl-1 block. This is because we only need the objective coefficient and factor
+    * from col_data and we can guarantee that the Bl-1 block has been processed and stored this information
+    */
+   const collib::colData* col_data_ptr = col_data[nChildren + 1].data();
+   for (const auto& bucket : buckets) {
+      for (size_t i = bucket.first; i < bucket.second; i++) {
+         const int cj = col_index[i];
+         const COL_INDEX colj(-1, col_data_ptr[cj].id);
+
+         /* if colj has been removed in the meanwhile do not continue with it */
+         if (presolve_data.was_removed(colj)) {
+            pairs_idx += (bucket.second - (i + 1)); // TODO: check this calculation
+            continue;
+         }
+
+         for (size_t j = i + 1; j < bucket.second; j++) {
+            /* if at some point colj was removed we have to get a new colj */
+            if (presolve_data.was_removed(colj)) {
+               pairs_idx += (bucket.second - j); // TODO: check this calculation
+               break;
+            }
+
+            const int ck = col_index[j];
+            const COL_INDEX colk(-1, col_data_ptr[ck].id);
+
+            if (!col_pairs[pairs_idx]) {
+               pairs_idx++;
+               continue;
+            }
+
+            /* if colk has been removed in the meanwhile do not continue with it */
+            if (presolve_data.was_removed(colk)) {
+               pairs_idx++;
+               continue;
+            }
+
+            bool removed = false;
+            if (PIPSisEQ(col_data_ptr[cj].cost_coeff / col_data_ptr[cj].factor, col_data_ptr[ck].cost_coeff / col_data_ptr[ck].factor))
+               removed = two_parallel_columns(colj, colk, col_data_ptr[cj], col_data_ptr[ck], -1);
+            else
+               removed = two_nearly_parallel_columns(colj, colk, col_data_ptr[cj], col_data_ptr[ck], -1, infeasible, unbounded);
+
+            if (removed)
+               ++n_removed_run;
+
+            /* if the problem is identified as infeasible or unbounded, then no further processing is necessary */
+            if (infeasible || unbounded)
+               return;
+
+            pairs_idx++;
+         }
       }
    }
 }

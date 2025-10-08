@@ -280,6 +280,25 @@ const double limit_tol_compare_entries;
     */
    void identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int& num_matrices);
 
+   /** finds all start and end for the buckets of linking columns with the same support hashes. The total number of
+    * possible parallel column pairs is stored in total_pairs
+    */
+   void get_linking_column_buckets(
+         const std::vector<int>& col_index, const std::vector<int>& support_id, std::vector<std::pair<size_t, size_t>>& buckets, int& total_pairs);
+
+   /** finds the pair of columns that are parallel in all blocks. A pair of linking columns is globally parallel if the
+    * columns are local parallel in all blocks.
+    */
+   void find_globally_parallel_linking_columns(std::vector<std::vector<collib::colData>>& col_data, const std::vector<int>& col_index,
+         const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets, std::vector<unsigned int>& col_pairs);
+
+   /** performs a presolve reduction on the pairs of columns that are marked as globally parallel. This will either be a
+    * parallel or nearly parallel column reduction. No further checking of whether the columns are parallel is performed.
+    */
+   void perform_globally_parallel_linking_columns_reduction(const std::vector<std::vector<collib::colData>>& col_data,
+         const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& col_pairs,
+         int& n_removed_run, bool& infeasible, bool& unbounded);
+
    /** given a start index, determines the end index of the bucket.
     *  The bucket requires the support id and coefficient hash values to be the same.
     */
