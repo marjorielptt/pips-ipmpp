@@ -814,7 +814,6 @@ inline void PIPS_MPIcustomTypeOpInPlace(T* elements, int length, MPI_Comm mpiCom
    if (length == 0)
       return;
 
-   printf("Here!!\n");
    MPI_Allreduce(MPI_IN_PLACE, elements, length, MpiType<T>::get_type(), MpiType<T>::get_custom_op(), mpiComm);
 }
 

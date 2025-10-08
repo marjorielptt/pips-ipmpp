@@ -34,7 +34,6 @@ MPI_Op MpiType<MpiIntDouble>::get_custom_op() {
 }
 
 void MpiType<MpiIntDouble>::findMinInt(void* in, void* inout, int* len, MPI_Datatype* type) {
-   printf("Here\n");
    MpiIntDouble* invals = static_cast<MpiIntDouble*>(in);
    MpiIntDouble* inoutvals = static_cast<MpiIntDouble*>(inout);
 
