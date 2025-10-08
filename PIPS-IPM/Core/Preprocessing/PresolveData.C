@@ -1582,11 +1582,9 @@ ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW
       irow_target = append_row_to_block(
             BLOCK_INDEX(target_system, BlockType::B_MAT, source_node), BLOCK_INDEX(source_system, BlockType::B_MAT, source_node), irow_source, alpha);
 
-      if (source_node != -1) {
-         /* Move the A block. */
-         irow_target = append_row_to_block(
-               BLOCK_INDEX(target_system, BlockType::A_MAT, source_node), BLOCK_INDEX(source_system, BlockType::A_MAT, source_node), irow_source, alpha);
-      }
+      /* Move the A block. */
+      irow_target = append_row_to_block(
+            BLOCK_INDEX(target_system, BlockType::A_MAT, source_node), BLOCK_INDEX(source_system, BlockType::A_MAT, source_node), irow_source, alpha);
    }
 
    /* Now, extend the vector data. This is lhs/rhs, non-zero counters, and arrays associated with activities. */
