@@ -116,6 +116,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceAndApplyLinkingRowActivities();
+   presolve_data.allreduceAndApplyObjVecChanges();
    presolve_data.allreduceObjOffset();
 
    PIPS_MPIgetSumInPlace(n_removed_local, MPI_COMM_WORLD);
