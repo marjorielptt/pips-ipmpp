@@ -810,9 +810,6 @@ inline void PIPS_MPIallgather(const T* sendbuf, int sendcnt, T* recvbuf, int rec
 
 template <typename T>
 inline void PIPS_MPIcustomTypeOpInPlace(T* elements, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   static_assert(is_custom_mpi_type<T>,
-      "This method is only available for custom MpiTypes.");
-
    assert(length >= 0);
    if (length == 0)
       return;
