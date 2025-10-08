@@ -7,16 +7,9 @@ typedef struct intDoubleStruct {
    double d;
 } MpiIntDouble;
 
-/* creating a constexpr to indicate whether a custom type is being used. */
-template<typename T>
-constexpr bool is_custom_mpi_type = false;
-
 /* generic template declaration. If an undefined datatype is used, then a compilation error will occur */
 template<typename T>
 struct MpiType;
-
-template<>
-constexpr bool is_custom_mpi_type<MpiIntDouble> = true;
 
 /* template specialization for MpiIntDouble */
 template<>

@@ -823,9 +823,6 @@ inline void PIPS_MPIcustomTypeOpInPlace(T* elements, int length, MPI_Comm mpiCom
 
 template <typename T>
 inline void PIPS_MPIcustomTypeOpInPlace(std::vector<T>& elements, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   static_assert(is_custom_mpi_type<T>,
-      "This method is only available for custom MpiTypes.");
-
    if (elements.size() == 0)
       return;
 
