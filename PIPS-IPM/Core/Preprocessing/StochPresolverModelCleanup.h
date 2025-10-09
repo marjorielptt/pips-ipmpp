@@ -35,6 +35,12 @@ private:
    void remove_redundant_rows(SystemType system_type, bool& is_infeasible);
    void remove_redundant_rows(SystemType system_type, int node, bool linking, bool& is_infeasible);
 
+   /** For the given system, transform inequalities with equal lhs and rhs into equalities. */
+   void transform_inequalities_to_equalities();
+
+   /** For the given node, transform inequalities with equal lhs and rhs into equalities. */
+   void transform_inequalities_to_equalities(int node, bool linking);
+
    /** Remove forcing rows from system. */
    void remove_forcing_rows(SystemType system_type, bool& is_infeasible);
    void remove_forcing_rows_root(SystemType system_type, bool linking_rows, bool& is_infeasible);

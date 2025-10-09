@@ -208,8 +208,7 @@ void StochPostsolver::putLinkingRowEqSyncEvent() {
  *  - source != EMPTY && target != EMPTY: a linking row was moved to either the B/D_0 block on all processes or to a local [A/C_i B/D_i] block.
  *  - source != EMPTY && target == EMPTY: a linking row was moved to a local row on another MPI process.
  */
-void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target)
-{
+void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target) {
    if (!source.is_empty())
       markRowRemoved(source);
 
@@ -219,6 +218,24 @@ void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& t
    reductions.push_back(ROW_MOVED);
    row_indices.push_back(source);
    row_indices.push_back(target);
+
+   finishNotify();
+}
+
+/** An inequality was moved to an equality (synchronized for root node) */
+void StochPostsolver::notify_row_transformed_to_equality(const ROW_INDEX& source, const ROW_INDEX& target, double rhs) {
+   assert(source.is_inequality());
+   assert(target.is_equality());
+
+   assert(!was_removed(source));
+   assert(!was_removed(target));
+
+   reductions.push_back(TRANSFORMED_TO_EQ);
+
+   row_indices.push_back(source);
+   row_indices.push_back(target);
+
+   float_values.push_back(rhs);
 
    finishNotify();
 }
@@ -1046,6 +1063,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
             postsolve_success = postsolve_success && success;
             break;
          }
+         case TRANSFORMED_TO_EQ: {
+            const bool success = postsolve_transformed_to_equality(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
          default: {
             throw std::runtime_error("Tried to postsolve not supported reduction type");
             break;
@@ -1787,8 +1809,8 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
          /* If source is not a linking row, match the MPI call in Case 1. Else, each process should have moved the same source. */
          assert_if_then_else(!source.is_linking_row(), PIPS_MPIisValueEqual(target.index()), PIPS_MPIisValueEqual(source.index()));
          sync_row_moving = false;
-      } else
-      {
+      }
+      else {
          /* Communicate the values to all other processes. The others should be in Case 3. */
          assert(source.is_linking_row());
          assert(PIPS_MPIisValueEqual(source.index()));
@@ -3100,6 +3122,33 @@ bool StochPostsolver::postsolve_slack_variable(DistributedVariables& original_va
       dual_upper.get() = 0.0;
    }
    return true;
+}
+
+/** An inequality was moved to an equality (synchronized for root node). Move it back to an inequality. */
+bool StochPostsolver::postsolve_transformed_to_equality(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == TRANSFORMED_TO_EQ);
+
+   const auto [source, target] = get_row_index_values<2>(reduction_idx);
+   const auto [rhs] = get_double_values<1>(reduction_idx);
+
+   /* This row was transformed from an inequality to an equality by all processes at once. */
+   assert(source.is_inequality() && target.is_equality());
+   assert(source.node() == target.node());
+   assert(source.is_linking_row() == target.is_linking_row());
+   assert_if_then(source.node() == -1, PIPS_MPIisValueEqual(source.index()));
+
+   const double eq_dual = get_equality_dual(original_vars, target);
+
+   /* Slacks of the inequality are zero (or close, we don't care here, they should be zero w.r.t. postsolve_tol). Its duals are inferred from the
+    * equality dual. */
+   auto [lambda, pi, z] = get_inequality_duals(original_vars, source);
+   auto [t, u, s] = get_inequality_slacks(original_vars, source);
+
+   s.get() = rhs;
+   t.get() = 0.0;
+   u.get() = 0.0;
+
+   set_inequality_row_dual(z.get(), lambda.get(), pi.get(), eq_dual);
 }
 
 /* sync linking variables - either the variables are not set everywhere or on some procs they are set to something non-zero while on others they are zero */

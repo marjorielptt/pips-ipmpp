@@ -86,6 +86,9 @@ public:
    /* Notify a forcing row. Records data necessary to undo the forcing row column bound changes. The row is not marked deleted. */
    void notify_forcing_row(const ROW_INDEX& row, bool lower_bound_forcing, const DistributedMatrix& matrix_row);
 
+   /** An inequality was moved to an equality (synchronized for root node) */
+   void notify_row_transformed_to_equality(const ROW_INDEX& source, const ROW_INDEX& target, double rhs);
+
    void putLinkingVarsSyncEvent();
    void putLinkingRowIneqSyncEvent();
    void putLinkingRowEqSyncEvent();
@@ -194,6 +197,7 @@ private:
       COL_MOVED = 26,
       LINEAR_COMBINATION = 27,
       SLACK_COLUMN = 28,
+      TRANSFORMED_TO_EQ = 29
    };
 
    const unsigned int n_rows_original;
@@ -296,6 +300,7 @@ private:
    bool postsolve_aggregation(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_linear_combination(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_slack_variable(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_transformed_to_equality(DistributedVariables& original_vars, int reduction_idx);
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */
