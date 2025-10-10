@@ -228,7 +228,9 @@ void StochPostsolver::notify_row_transformed_to_equality(const ROW_INDEX& source
    assert(target.is_equality());
 
    assert(!was_removed(source));
-   assert(!was_removed(target));
+
+   markRowRemoved(source);
+   markRowAppended(target);
 
    reductions.push_back(TRANSFORMED_TO_EQ);
 
@@ -3149,6 +3151,14 @@ bool StochPostsolver::postsolve_transformed_to_equality(DistributedVariables& or
    u.get() = 0.0;
 
    set_inequality_row_dual(z.get(), lambda.get(), pi.get(), eq_dual);
+
+   /* Add the source row and delete target. */
+   markRowAdded(source);
+
+   deleteRow(original_vars, target);
+   markRowRemoved(target);
+
+   return true;
 }
 
 /* sync linking variables - either the variables are not set everywhere or on some procs they are set to something non-zero while on others they are zero */

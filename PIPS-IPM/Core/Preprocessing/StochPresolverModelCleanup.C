@@ -287,7 +287,7 @@ void StochPresolverModelCleanup::transform_inequalities_to_equalities(int node, 
       const double rhs = rhs_vec[i_row];
 
       if (PIPSisEQ(lhs, rhs)) {
-#ifndef NDEBUG
+#ifdef PIPS_DEBUG
          if (node != -1 || my_rank == 0) {
             PIPSdebugMessage("Found inequality that can be transformed into an equality: %s.", to_string(source_row).c_str());
             presolve_data.writeRowLocalToStreamDense(std::cout, source_row);
