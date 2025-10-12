@@ -11,7 +11,11 @@ public:
    StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb);
    ~StochPresolverSingletonColumns() override = default;
 
-   PresolveStatus applyPresolving() override;
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   std::string name() const override { return "SingletonCols"; }
+
+protected:
+   void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
    /** Collect singletons in
@@ -55,8 +59,6 @@ private:
     *   INF_NEG < lhs, rhs == INF_POS and cost(y) >= 0.0.
     */
    void check_implied_free(const COL_INDEX& col, const ROW_INDEX& row, bool& lb_implied_free, bool& ub_implied_free);
-
-   void resetArrays();
 
    void remove_column_singleton(
          const ROW_INDEX& row, const COL_INDEX& col, BoundChangeType dir, double col_coef, double obj_coef, std::queue<COL_INDEX>& singleton_queue);

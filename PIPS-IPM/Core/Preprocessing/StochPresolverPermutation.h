@@ -68,7 +68,11 @@ public:
    StochPresolverPermutation(PresolveData& presolve_data, const DistributedProblem& origProb);
    ~StochPresolverPermutation() override = default;
 
-   PresolveStatus applyPresolving() override;
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   std::string name() const override { return "Permutation"; }
+
+protected:
+   void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
    /** Collect rows k in [A/C_i B/D_i] with (B/D_i)k. is empty (and which can be permuted into B/D_0). */
@@ -85,12 +89,12 @@ private:
          std::vector<double>& rhs, std::vector<int>& nnz);
 
    /** Given on each MPI process the local_rows array, consisting of rows local to this MPI process and only non-zero in A_i, allreduce these rows and
-    * append them to the B/D_0 block. Returns number of moved rows. */
-   size_t allreduce_and_append_to_b0(SystemType system, const std::vector<ROW_INDEX>& local_rows, int nnz_local_rows);
+    * append them to the B/D_0 block. */
+   void allreduce_and_append_to_b0(SystemType system, const std::vector<ROW_INDEX>& local_rows, int nnz_local_rows);
 
    /** Given a set of linking rows that can become local rows, notify all other MPI processes and move the rows from the linking part to the local
-    * [A_i B_i]. Returns number of moved rows. */
-   size_t allreduce_and_append_to_local_rows(
+    * [A_i B_i]. */
+   void allreduce_and_append_to_local_rows(
          SystemType system, const std::vector<int>& linking_to_local, const std::vector<int>& linking_to_local_node);
 
    /** Given a set of linking rows, move them to B/D_0. The linking rows need to be non-zero only in BL_0. Executed by all processes in sync. */
@@ -121,13 +125,13 @@ private:
     */
    void collect_permutable_linking_columns(std::vector<int>& linking_to_local) const;
 
-   /** For each linking column, if linking_to_local >= 0, move the column to a local column in that node. Returns number of moved columns.
+   /** For each linking column, if linking_to_local >= 0, move the column to a local column in that node.
     *
     * During postsolve, we move the local column back into the linking columns. This requires communication of the local column's values from the
     * owning process to all other processes. We thus put a postsolve event on the stack of every MPI process for each moved column. Non-owning
     * processes put an EMTPY_COL() as target on the poststack signalling, that they are about to reintroduce a linking column they do not own.
     */
-   int move_linking_columns_to_local(const std::vector<int>& linking_to_local);
+   void move_linking_columns_to_local(const std::vector<int>& linking_to_local);
 
    /** Append column which is non-zero only in BL_MAT to the given arrays. If row is an equality, lhs and rhs will be equal. */
    void append_local_linking_only_column_to_arrays(const COL_INDEX& col, std::vector<double>& col_val_eq, std::vector<int>& col_idx_eq,
@@ -137,24 +141,24 @@ private:
    /** Collect local columns that appear only in B/Dl_i and should be moved to B/Dl_0 (become 0-link variables). */
    void collect_permutable_local_columns(std::vector<COL_INDEX>& local_columns, int& nnz_eq_local_columns, int& nnz_ineq_local_columns) const;
 
-   /** Given on each process the columns that can be moved to B/Dl_0, move the columns. Return the total number of moved columns. */
-   int move_local_columns_to_linking(const std::vector<COL_INDEX>& local_to_linking, int nnz_eq_local_columns, int nnz_ineq_local_columns);
+   /** Given on each process the columns that can be moved to B/Dl_0, move the columns. */
+   void move_local_columns_to_linking(const std::vector<COL_INDEX>& local_to_linking, int nnz_eq_local_columns, int nnz_ineq_local_columns);
 
-   /** Applies the row permutation and returns number of moved rows.
+   /** Applies the row permutation.
     *
     * We
     *  - move linking rows that only appear in B/Dl0 to B/D0.
     *  - move linking rows that appear in only one B/Dli to a local row [A/C_i | B/D_i].
     *  - move local rows that appear only in A/C_i to B/D0.
     */
-   int permute_rows();
+   void permute_rows();
 
-   /** Applies the column permutation and returns number of moved columns.
+   /** Applies the column permutation.
     *
     * We
     *  - move columns that appear in only one set of A_i/C_i and Bl_0/Dl_0 (so for exactly one i) to B_i/Bl_i/D_i/Dl_i (they become local) if the
     * column is non-empty in A_i/C_i.
     *  - move columns that appear only in B/Bl_i to B/Dl_0.
     */
-   int permute_columns();
+   void permute_columns();
 };

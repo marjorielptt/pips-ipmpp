@@ -32,18 +32,21 @@
 class StochPresolverDualTightening : public StochPresolverBase {
 public:
    StochPresolverDualTightening(PresolveData& presolve_data, const DistributedProblem& origProb);
-
    ~StochPresolverDualTightening() override = default;
 
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   std::string name() const override { return "DualTightening"; }
+
+protected:
    /** apply dual tightening */
-   PresolveStatus applyPresolving() override;
+   void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
    const double tol_tiny_dual_bound_change = 1e-8;
 
    /** Apply dual tightening at a single node.
     * Dual tightening of linking columns needs communication among the processes. Dual tightening of local columns happens independently. */
-   std::pair<int, int> apply_dual_tightening_node(int node, bool& infeasible);
+   void apply_dual_tightening_node(int node, bool& infeasible);
 
    /** For all columns in equality rows, set the dual lower/upper bounds to INF_NEG/INF_POS respectively, as we cannot deduce tighter dual bounds for
     * these. For columns with positive objective, set the dual_lower_bound to INF_NEG, for columns with negative objective, set dual_upper_bound to
@@ -67,7 +70,7 @@ private:
          std::vector<double>& dual_upper_bound, std::vector<ROW_INDEX>& dual_upper_bound_row);
 
    /** Apply the dual bound tightening and call the respective postsolve routine. */
-   std::pair<int, int> dual_tighten_columns(int node, const std::vector<double>& dual_lower_bound, const std::vector<ROW_INDEX>& dual_lower_bound_row,
+   void dual_tighten_columns(int node, const std::vector<double>& dual_lower_bound, const std::vector<ROW_INDEX>& dual_lower_bound_row,
          const std::vector<double>& dual_upper_bound, const std::vector<ROW_INDEX>& dual_upper_bound_row, bool& infeasible);
 };
 

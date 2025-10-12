@@ -11,8 +11,9 @@
 #include "BoundChangeType.h"
 #include "DistributedMatrixIndex.hpp"
 #include "DistributedProblem.hpp"
-#include "StochPostsolver.h"
+#include "PresolveStatistics.h"
 #include "SparseStorageDynamic.h"
+#include "StochPostsolver.h"
 
 #include <algorithm>
 #include <list>
@@ -26,6 +27,12 @@ public:
 
 private:
    DistributedProblem* presProb;
+
+   /** Statistics object tracking all the changes made by presolvers by calling member functions; statistics_local keeps track of changes that have
+    * not yet been communicated globally. E.g., all changes are stored in statistics_local until synchronize_statistics() is called which allreduces
+    * the local objects and stores the sum of local changes into statistics_synced. */
+   PresolveStatistics statistics_local{};
+   PresolveStatistics statistics_global{};
 
    const int length_array_outdated_indicators{6};
    bool* array_outdated_indicators;
@@ -121,6 +128,12 @@ private:
 public:
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
+
+   /** Communicate the local changes made by the presolvers. */
+   void synchronize_statistics();
+
+   /** Retrieve the presolve data statistics. */
+   PresolveStatistics get_statistics() const { return statistics_global; };
 
    [[nodiscard]] const DistributedProblem& getPresProb() const { return *presProb; };
    [[nodiscard]] DistributedProblem* getPresProbPtr() const { return presProb; };
@@ -289,8 +302,6 @@ public:
 private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
-
-   void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
 
 public:
    /** Fix a column to value and remove it from the problem.

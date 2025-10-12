@@ -176,18 +176,20 @@ public:
    using col_hashtable = std::unordered_map<collib::colData, int, collib::supportHash<collib::colData>, collib::supportEqual<collib::colData>>;
 
    StochPresolverParallelColumns(PresolveData& presolve_data, const DistributedProblem& origProb);
+   ~StochPresolverParallelColumns() = default;
 
-   ~StochPresolverParallelColumns();
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   std::string name() const override { return "ParallelColumns"; }
 
+protected:
    /** The presolve routine assumes that all columns are in their respective blocks. This methods first identifies parallel block
     * columns to remove, then the parallel linking columns are detected.
     */
-   PresolveStatus applyPresolving() override;
+   void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
    /** tolerance for comparing two double values in two different columns and for them being considered equal */
    const double limit_tol_compare_entries;
-   int n_cols_removed{0};
 
    /* pointers to the copied matrix blocks. We only consider the B and D blocks, since the linking variables are not
     * considered at this stage.
@@ -217,7 +219,7 @@ private:
     *
     * The linking columns are not considered in this method, since they are processed separately.
     */
-   void preprocess_parallel_block_columns(int& n_removed_run, bool& infeasible, bool& unbounded);
+   void preprocess_parallel_block_columns(bool& infeasible, bool& unbounded);
 
    /** Investigates the linking columns to identify those that are parallel. This process has the following steps:
     *  1. for each block, store the column coefficients and row indices. This will just store the block level data. The
@@ -242,7 +244,7 @@ private:
     *  NOTE: there are synchronisation points in this method, collect_linking_columns_data_and_offset and
     *  identify_identical_support_columns. This is for the factors, offsets and column_pair_parallel_flags.
     */
-   void preprocess_parallel_linking_columns(int& n_removed_run, bool& infeasible, bool& unbounded);
+   void preprocess_parallel_linking_columns(bool& infeasible, bool& unbounded);
 
    /** setting the pointers to the matrices and objective for performing the presolve. The matrix pointers are copied
     * because it is possible that they can become unordered.
@@ -314,7 +316,7 @@ private:
     */
    void perform_globally_parallel_linking_columns_reduction(const std::vector<std::vector<collib::colData>>& col_data,
          const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets,
-         const std::vector<unsigned int>& column_pair_parallel_flags, int& n_removed_run, bool& infeasible, bool& unbounded);
+         const std::vector<unsigned int>& column_pair_parallel_flags, bool& infeasible, bool& unbounded);
 
    /** given a start index, determines the end index of the bucket.
     *  The bucket requires the support id and coefficient hash values to be the same.
@@ -330,7 +332,7 @@ private:
     *  col_data.size().
     */
    void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data,
-         std::vector<unsigned int>* column_pair_parallel_flags, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
+         std::vector<unsigned int>* column_pair_parallel_flags, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
 
    /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;

@@ -10,17 +10,13 @@ StochPresolverLinearDependencies::StochPresolverLinearDependencies(PresolveData&
 /** On each odd call (so the 1st, 3rd, ..) to applyPresolving)(), this presolver runs on all child nodes. On each even call (so 2nd, 4th, ..), it
  * runs on the root node exclusively. This is implemented to be able to call the permutation presolver in-between and move rows for which B_i has
  * been eliminated but A_i is non-empty to the B_0 block and include them in the next call when processing B_0. */
-PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   bool is_infeasible = false;
-   int n_rows_removed = 0;
-
+void StochPresolverLinearDependencies::run(bool& is_infeasible, bool& is_unbounded) {
    ++n_calls;
 
    /* On odd calls, run the child nodes, on even calls, run the root node. */
    if (n_calls % 2 == 1) {
       for (int i_node = 0; i_node < nChildren; ++i_node) {
-         n_rows_removed += eliminate_linear_dependencies(i_node, is_infeasible);
+         eliminate_linear_dependencies(i_node, is_infeasible);
 
          if (is_infeasible)
             break;
@@ -33,17 +29,8 @@ PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
       presolve_data.allreduceAndApplyNnzChanges();
    }
    else {
-      n_rows_removed += eliminate_linear_dependencies(-1, is_infeasible);
+      eliminate_linear_dependencies(-1, is_infeasible);
    }
-
-   if (is_infeasible)
-      status = PresolveStatus::INFEASIBLE;
-   else if (n_rows_removed > 0)
-      status = PresolveStatus::SUCCESS;
-
-   assert(presolve_data.presolve_dataInSync());
-
-   return status;
 }
 
 /** Return whether we should switch to the dense elimination. */
@@ -85,18 +72,17 @@ void StochPresolverLinearDependencies::mark_col_inactive(int jcol) {
 /** Run presolver for node, find linear dependent rows in the B_i block, and eliminate these. The Gaussian elimination is run in two steps, first,
  * we run a sparse version, then, once the remaining submatrix has become sufficiently dense, we switch to a dense Gauss elimination. The density
  * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
-int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bool& is_infeasible) {
-   int n_rows_removed = 0;
+void StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bool& is_infeasible) {
 
    if (presolve_data.nodeIsDummy(node))
-      return n_rows_removed;
+      return;
 
    BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
    const auto& bi_mat = *presolve_data.getSparseGenMatrix(bi_block);
 
    /* No need to run if the bi_mat does not contain any non-zeros. */
    if (bi_mat.isEmpty())
-      return n_rows_removed;
+      return;
 
    PIPSdebugMessage("Running linear dependencies check for node %d", node);
 
@@ -122,7 +108,7 @@ int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bo
     * row becomes completely empty, e.g., A_i is empty after linear combination, then also rhs[i] must be zero. Else, we are infeasible. */
    eliminate_linearly_dependent_rows(node, is_infeasible);
 
-   return n_rows_removed;
+   return;
 }
 
 /** Coming from the sparse elimination, setup the dense data structures. Copy the active SparseStorageDynamic matrices over to DenseStorage. */

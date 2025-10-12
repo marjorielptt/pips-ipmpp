@@ -16,11 +16,13 @@
 class StochPresolverSingletonRows : public StochPresolverBase {
 public:
    StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb);
-
    ~StochPresolverSingletonRows() override = default;
 
-   // remove singleton rows
-   PresolveStatus applyPresolving() override;
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   std::string name() const override { return "SingletonRows"; }
+
+protected:
+   void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
    bool remove_singleton_row(const ROW_INDEX& row, bool& infeasible, std::queue<ROW_INDEX>& singleton_queue);

@@ -31,34 +31,20 @@ StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_
     : StochPresolverBase(presolve_data, origProb), n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS")) {
 }
 
-PresolveStatus StochPresolverSingletonRows::applyPresolving() {
-   assert(presolve_data.presolve_dataInSync());
-   assert(presolve_data.reductionsEmpty());
-
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   bool infeasible = false;
-
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-      std::cout << "--- Before singleton Row Presolving:" << "\n";
-   }
-   countRowsCols();
-#endif
-
+void StochPresolverSingletonRows::run(bool& is_infeasible, bool& is_unbounded) {
    int n_round = 0;
    int n_removed_last = -1;
    int n_removed_local = 0;
    int n_removed_global = 0;
 
-   while (!infeasible && n_removed_last != 0 && n_round < n_max_removal_rounds) {
+   while (!is_infeasible && n_removed_last != 0 && n_round < n_max_removal_rounds) {
       ++n_round;
 
       /* Collect local singletons and run local singleton removal. */
       std::queue<ROW_INDEX> local_singletons = collect_singletons(false);
 
       /* Exhaustively remove local singleton rows. */
-      while (!local_singletons.empty() && !infeasible) {
+      while (!local_singletons.empty() && !is_infeasible) {
          const ROW_INDEX row = local_singletons.front();
          local_singletons.pop();
 
@@ -67,14 +53,14 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
             continue;
 
          /* Remove the singleton row and append newly created singletons to the queue. */
-         const bool removed = remove_singleton_row(row, infeasible, local_singletons);
+         const bool removed = remove_singleton_row(row, is_infeasible, local_singletons);
          if (removed)
             ++n_removed_local;
       }
 
-      PIPS_MPIgetLogicOrInPlace(infeasible);
+      PIPS_MPIgetLogicOrInPlace(is_infeasible);
 
-      if (infeasible)
+      if (is_infeasible)
          break;
 
       /* Communicate non-zero changes to detect more singleton rows in the root node. */
@@ -82,7 +68,7 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
 
       /* Collect global singletons. */
       std::queue<ROW_INDEX> global_singletons = collect_singletons(true);
-      while (!global_singletons.empty() && !infeasible) {
+      while (!global_singletons.empty() && !is_infeasible) {
          const ROW_INDEX row = global_singletons.front();
          global_singletons.pop();
 
@@ -90,7 +76,7 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
          if (row.node() != -1)
             continue;
 
-         const bool removed = remove_singleton_row(row, infeasible, global_singletons);
+         const bool removed = remove_singleton_row(row, is_infeasible, global_singletons);
          if (removed)
             ++n_removed_global;
       }
@@ -99,40 +85,9 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
    }
 
    presolve_data.allreduceAndApplyNnzChanges();
-
-   PIPS_MPIgetSumInPlace(n_removed_local, MPI_COMM_WORLD);
-
-   const int n_removed = n_removed_local + n_removed_global;
-   statistics.num_rows_removed += n_removed;
-
-   if (n_removed != 0)
-      status = PresolveStatus::SUCCESS;
-
-   if (infeasible)
-      status = PresolveStatus::INFEASIBLE;
-
-   presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceObjOffset();
-
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tRemoved singleton rows during singleton row elimination: " << n_removed << "\n";
-   else if (my_rank == 0 && verbosity == 1)
-      std::cout << "SinRow:\t removed " << n_removed << " rows" << "\n";
-
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- After singleton row presolving:" << "\n";
-   countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-#endif
-
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   return status;
 }
 
 /** Remove the given singleton row

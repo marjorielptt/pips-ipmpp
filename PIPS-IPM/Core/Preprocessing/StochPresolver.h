@@ -62,6 +62,15 @@ public:
    Problem* get_presolved_problem() override;
 
 private:
+   /** Print the header for the round statistics. */
+   void print_statistics_header() const;
+
+   /** Print the presolve statistics of this presolving round. */
+   void print_round_statistics(int round) const;
+
+   /** Print the statistics of all presolvers into a table. */
+   void print_final_statistics() const;
+
    /* updates the presolve status based on the local status from a presolve rule */
    void update_presolve_status(PresolveStatus loc_status);
 

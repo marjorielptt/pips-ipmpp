@@ -35,14 +35,17 @@
 class StochPresolverAggregation : public StochPresolverBase {
 public:
    StochPresolverAggregation(PresolveData& presolve_data, const DistributedProblem& origProb);
+   ~StochPresolverAggregation() override = default;
 
-   virtual ~StochPresolverAggregation();
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   std::string name() const override { return "Aggregation"; }
 
-   PresolveStatus applyPresolving() override;
+protected:
+   void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
    /** For a given block, iterate all its rows and apply potential aggregations within the block. */
-   size_t apply_aggregation_block(const BLOCK_INDEX& block, bool& is_infeasible);
+   void apply_aggregation_block(const BLOCK_INDEX& block, bool& is_infeasible);
 
    /** Try to aggregate jcol2 = scalar * jcol1 - constant; jcol2 is removed from the problem. */
    void try_aggregate_columns(

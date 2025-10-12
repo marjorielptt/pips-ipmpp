@@ -8,14 +8,7 @@ StochPresolverAggregation::StochPresolverAggregation(PresolveData& presolve_data
     : StochPresolverBase(presolve_data, origProb) {
 }
 
-StochPresolverAggregation::~StochPresolverAggregation() {
-}
-
-PresolveStatus StochPresolverAggregation::applyPresolving() {
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   size_t n_aggr = 0;
-   bool is_infeasible;
-
+void StochPresolverAggregation::run(bool& is_infeasible, bool& is_unbounded) {
    /* Aggregating a column might change the max/min activity of linking rows. */
    presolve_data.getPostsolver().putLinkingRowIneqSyncEvent();
 
@@ -27,22 +20,15 @@ PresolveStatus StochPresolverAggregation::applyPresolving() {
          continue;
 
       const BLOCK_INDEX Bi(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
-      const size_t n_aggr_node = apply_aggregation_block(Bi, is_infeasible);
+      apply_aggregation_block(Bi, is_infeasible);
 
       if (is_infeasible)
          break;
-
-      if (node != -1 || my_rank == 0)
-         n_aggr += n_aggr_node;
    }
-
-   if (n_aggr > 0)
-      status = PresolveStatus::SUCCESS;
 
    PIPS_MPIgetLogicOrInPlace(is_infeasible);
    if (is_infeasible) {
       infeasible_message("Aggregation presolver found infeasibility.", "StochPresolverAggregation.C", "apply_aggregation_block");
-      status = PresolveStatus::INFEASIBLE;
    }
 
    /* Aggregating local columns changes non-zeros and right hand sides in linking rows. */
@@ -52,17 +38,14 @@ PresolveStatus StochPresolverAggregation::applyPresolving() {
    presolve_data.allreduceObjOffset();
 
    /* TODO: Aggregate local nodes to linking variables? Needs to communicate the changes in BL_0/DL_0. For now, we do not do this. */
-   assert(presolve_data.presolve_dataInSync());
-   return status;
 }
 
 /** For a given block, iterate all its rows and apply potential aggregations within the block. */
-size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& block, bool& is_infeasible) {
+void StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& block, bool& is_infeasible) {
    const auto& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
    const auto& nnzs = presolve_data.get_nnz(block);
    const auto& rhss = presolve_data.get_rhs(block);
    const auto* row_ptrs = mat.getRowPtrs();
-   size_t n_aggr = 0;
 
    is_infeasible = false;
 
@@ -91,27 +74,18 @@ size_t StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& blo
       bool success;
       try_aggregate_columns(block.row_from_block(irow), block.node(), x, y, -a / b, rhs / b, success, is_infeasible);
 
-      if (is_infeasible) {
-         return n_aggr;
-      }
+      if (is_infeasible)
+         return;
 
-      if (success) {
-         ++n_aggr;
+      if (success)
          continue;
-      }
 
       /* Try to aggregate x = rhs/a - b/a y. */
       try_aggregate_columns(block.row_from_block(irow), block.node(), y, x, -b / a, rhs / a, success, is_infeasible);
 
-      if (is_infeasible) {
-         return n_aggr;
-      }
-
-      if (success)
-         ++n_aggr;
+      if (is_infeasible)
+         return;
    }
-
-   return n_aggr;
 }
 
 /** Try to aggregate jcol2 = scalar * jcol1 - constant; jcol2 is removed from the problem. */

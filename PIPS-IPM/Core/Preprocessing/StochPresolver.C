@@ -17,7 +17,6 @@
 #include "StochPresolverBase.h"
 #include "Vector.hpp"
 #include "StochPostsolver.h"
-#include "PresolveStatistics.h"
 
 #include "StochPresolverAggregation.h"
 #include "StochPresolverBoundStrengthening.h"
@@ -165,6 +164,7 @@ void StochPresolver::resetFreeVariables() {
 void StochPresolver::run_presolve_loop() {
    status = PresolveStatus::DIDNOTFIND;
    PresolveStatus loc_status;
+   int n_rounds;
 
    /* initialize model clean up (necessary presolver) */
    StochPresolverModelCleanup presolverCleanup(presolve_data, original_problem);
@@ -174,15 +174,19 @@ void StochPresolver::run_presolve_loop() {
       presolver_permutation = std::make_unique<StochPresolverPermutation>(presolve_data, original_problem);
 
    if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- Before Presolving:\n";
+      std::cout << "\n--- Before Presolving:\n";
    presolverCleanup.countRowsCols();
 
-   // some while iterating over the list over and over until either every presolver says I'm done or some iterlimit is reached?
-   status = presolverCleanup.applyPresolving();
+   print_statistics_header();
 
-   for (int i = 0; i < limit_max_rounds && !(status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED); ++i) {
+   // some while iterating over the list over and over until either every presolver says I'm done or some iterlimit is reached?
+   status = presolverCleanup.apply_presolver();
+
+   for (n_rounds = 0; n_rounds < limit_max_rounds && !(status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED); ++n_rounds) {
+      print_round_statistics(n_rounds);
+
       for (auto& presolver : presolvers) {
-         loc_status = presolver->applyPresolving();
+         loc_status = presolver->apply_presolver();
          update_presolve_status(loc_status);
 
          if (status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED)
@@ -190,12 +194,12 @@ void StochPresolver::run_presolve_loop() {
       }
 
       if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED && presolver_permutation != nullptr) {
-         loc_status = presolver_permutation->applyPresolving();
+         loc_status = presolver_permutation->apply_presolver();
          update_presolve_status(loc_status);
       }
 
       if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED) {
-         loc_status = presolverCleanup.applyPresolving();
+         loc_status = presolverCleanup.apply_presolver();
          update_presolve_status(loc_status);
       }
    }
@@ -205,31 +209,75 @@ void StochPresolver::run_presolve_loop() {
          pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES")) {
       StochPresolverLinearDependencies presolver_lindep(presolve_data, original_problem);
 
-      /* Run the child nodes (see comment for StochPresolverLinearDependencies::applyPresolving()). */
-      loc_status = presolver_lindep.applyPresolving();
+      /* Run the child nodes (see comment for StochPresolverLinearDependencies::apply_presolver()). */
+      loc_status = presolver_lindep.apply_presolver();
       update_presolve_status(loc_status);
 
       /* Run the permutation presolver to move linearly dependent rows from the child nodes to the root node. */
       if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED && presolver_permutation != nullptr) {
-         loc_status = presolver_permutation->applyPresolving();
+         loc_status = presolver_permutation->apply_presolver();
          update_presolve_status(loc_status);
       }
 
-      /* Run the root node (see comment for StochPresolverLinearDependencies::applyPresolving()). */
-      loc_status = presolver_lindep.applyPresolving();
+      /* Run the root node (see comment for StochPresolverLinearDependencies::apply_presolver()). */
+      loc_status = presolver_lindep.apply_presolver();
       update_presolve_status(loc_status);
    }
+
+   print_round_statistics(n_rounds);
+   if (my_rank == 0)
+      std::cout << "Objective offset: " << presolve_data.getObjOffset() << "\n";
+
+   print_final_statistics();
 
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After Presolving:\n";
    presolverCleanup.countRowsCols();
-   if (my_rank == 0)
-      std::cout << "Objective offset: " << presolve_data.getObjOffset() << "\n";
-   assert(presolve_data.getPresProb().isRootNodeInSync());
+   if (my_rank == 0 && verbosity > 1)
+      std::cout << "\n";
 }
 
 /* updates the presolve status based on the local status from a presolve rule */
 void StochPresolver::update_presolve_status(PresolveStatus loc_status) {
    if (loc_status == PresolveStatus::SUCCESS || loc_status == PresolveStatus::INFEASIBLE || loc_status == PresolveStatus::UNBOUNDED)
       status = loc_status;
+}
+
+void StochPresolver::print_statistics_header() const {
+   if (my_rank == 0) {
+      std::cout << "\n  " << std::left << std::setw(7) << "Round";
+      presolve_data.get_statistics().print_statistics_header(std::cout);
+   }
+}
+
+/** Print the presolve statistics of this presolving round. */
+void StochPresolver::print_round_statistics(int round) const {
+   if (my_rank == 0) {
+      if (verbosity > 1)
+         std::cout << "\n";
+      std::cout << "  " << std::left << std::setw(7) << round << presolve_data.get_statistics() << "\n";
+      if (verbosity > 1)
+         std::cout << "\n";
+   }
+}
+
+void StochPresolver::print_final_statistics() const {
+   if (my_rank != 0)
+      return;
+
+   /** The presolver-name should not be longer than 15 digits. We leave 2 before and after each name. */
+   constexpr size_t LEN_TABLE = NUM_STATISTICS_FIELDS * N_DIGITS + 19;
+   const std::string divider(LEN_TABLE, '-');
+
+   std::cout << "\n";
+   std::cout << divider << "\n";
+   std::cout << " Presolve statistics\n";
+   std::cout << divider << "\n";
+   std::cout << std::left << std::setw(17) << "Presolver name" << " :";
+   presolve_data.get_statistics().print_statistics_header(std::cout);
+
+   for (const auto& presolver : presolvers) {
+      std::cout << "  " << std::left << std::setw(15) << presolver->name() << " :" << presolver->get_statistics() << "\n";
+   }
+   std::cout << divider << "\n\n";
 }

@@ -58,13 +58,16 @@
 class StochPresolverLinearDependencies : public StochPresolverBase {
 public:
    StochPresolverLinearDependencies(PresolveData& presolve_data, const DistributedProblem& origProb);
-
    ~StochPresolverLinearDependencies() override = default;
 
-   /** On each odd call (so the 1st, 3rd, ..) to applyPresolving)(), this presolver runs on all child nodes. On each even call (so 2nd, 4th, ..), it
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   std::string name() const override { return "LinDependencies"; }
+
+protected:
+   /** On each odd call (so the 1st, 3rd, ..) to run(), this presolver runs on all child nodes. On each even call (so 2nd, 4th, ..), it
     * runs on the root node exclusively. This is implemented to be able to call the permutation presolver in-between and move rows for which B_i has
     * been eliminated but A_i is non-empty to the B_0 block and include them in the next call when processing B_0. */
-   PresolveStatus applyPresolving() override;
+   void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
    /** Return whether we should switch to the dense elimination. */
@@ -82,7 +85,7 @@ private:
    /** Run presolver for node, find linear dependent rows in the B_i block, and eliminate these. The Gaussian elimination is run in two steps, first,
     * we run a sparse version, then, once the remaining submatrix has become sufficiently dense, we switch to a dense Gauss elimination. The density
     * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
-   int eliminate_linear_dependencies(int node, bool& is_infeasible);
+   void eliminate_linear_dependencies(int node, bool& is_infeasible);
 
    /** Setup sparse elimination. Initialize elimination matrices and column length lists. Eliminates empty columns and empty rows. */
    void init_sparse(const SparseMatrix& mat);

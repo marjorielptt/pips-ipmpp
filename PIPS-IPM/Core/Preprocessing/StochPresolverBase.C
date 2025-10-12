@@ -14,13 +14,58 @@
 #include <cassert>
 
 StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : statistics(), my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)), distributed(PIPS_MPIgetDistributed(MPI_COMM_WORLD)),
+    : my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)), distributed(PIPS_MPIgetDistributed(MPI_COMM_WORLD)),
       verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")), INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
       INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")), presolve_data(presolve_data), origProb(origProb) {
-   localNelims = 0;
    nChildren = presolve_data.getNChildren();
 
    setPointersToNull();
+}
+
+void StochPresolverBase::print_presolve_statistics(std::ostream& os) const {
+   if (my_rank == 0)
+      os << "  *      " << statistics << "(" << this->name() << ")\n";
+}
+
+PresolveStatus StochPresolverBase::apply_presolver() {
+   PresolveStatus status = PresolveStatus::DIDNOTRUN;
+   bool is_infeasible = false;
+   bool is_unbounded = false;
+
+   assert(presolve_data.presolve_dataInSync());
+   assert(presolve_data.reductionsEmpty());
+
+   /* Retrieve the current presolve data statistics. */
+   const auto stats_before = presolve_data.get_statistics();
+
+   this->run(is_infeasible, is_unbounded);
+
+   /* Retrieve the new presolve data statistics and add the diff to our own statistics. */
+   presolve_data.synchronize_statistics();
+   const auto stats_after = presolve_data.get_statistics();
+
+   const auto diff = (stats_after - stats_before);
+   this->statistics += diff;
+
+   /* Print statistics for each presolver. */
+   if (verbosity > 1) {
+      print_presolve_statistics(std::cout);
+   }
+
+   /* Update the presolve status. */
+   if (is_infeasible)
+      status = PresolveStatus::INFEASIBLE;
+   else if (is_unbounded)
+      status = PresolveStatus::UNBOUNDED;
+   else if (diff.empty())
+      status = PresolveStatus::DIDNOTFIND;
+   else
+      status = PresolveStatus::SUCCESS;
+
+   assert(presolve_data.presolve_dataInSync());
+   assert(presolve_data.reductionsEmpty());
+
+   return status;
 }
 
 void StochPresolverBase::setPointersToNull() {

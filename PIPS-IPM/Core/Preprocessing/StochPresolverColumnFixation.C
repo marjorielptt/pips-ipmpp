@@ -16,26 +16,9 @@ StochPresolverColumnFixation::StochPresolverColumnFixation(PresolveData& presolv
       limit_fixation_max_fixing_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT")) {
 }
 
-StochPresolverColumnFixation::~StochPresolverColumnFixation() {
-}
-
 /* scan through columns and fix those that have tight bounds */
-PresolveStatus StochPresolverColumnFixation::applyPresolving() {
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-      std::cout << "--- Before column fixation presolving:" << "\n";
-   }
-   countRowsCols();
-#endif
-
+void StochPresolverColumnFixation::run(bool& is_infeasible, bool& is_unbounded) {
    presolve_data.startColumnFixation();
-
-   int fixed_columns_run = 0;
 
    /* remove fixed columns from system */
    updatePointersForCurrentNode(-1, SystemType::EQUALITY_SYSTEM);
@@ -70,8 +53,6 @@ PresolveStatus StochPresolverColumnFixation::applyPresolving() {
                value = ((*currxlowParent)[col] + (*currxuppParent)[col]) / 2.0;
 
             presolve_data.remove_fixed_column(col_index, value);
-            if (my_rank == 0)
-               ++fixed_columns_run;
          }
       }
    }
@@ -106,7 +87,6 @@ PresolveStatus StochPresolverColumnFixation::applyPresolving() {
                else  // set the variable to the arithmetic mean:
                   value = ((*currxlowChild)[col] + (*currxuppChild)[col]) / 2.0;
                presolve_data.remove_fixed_column(COL_INDEX(node, col), value);
-               ++fixed_columns_run;
             }
          }
       }
@@ -117,27 +97,4 @@ PresolveStatus StochPresolverColumnFixation::applyPresolving() {
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceObjOffset();
-
-   PIPS_MPIgetSumInPlace(fixed_columns_run, MPI_COMM_WORLD);
-   statistics.num_fixed_cols += fixed_columns_run;
-   if (fixed_columns_run)
-      status = PresolveStatus::SUCCESS;
-
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tFixed columns during column fixation: " << fixed_columns_run << "\n";
-   else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Colfix:\t removed " << fixed_columns_run << " columns" << "\n";
-
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- After column fixation presolving:" << "\n";
-   countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-#endif
-
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   return status;
 }

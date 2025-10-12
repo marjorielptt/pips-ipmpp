@@ -14,6 +14,7 @@
 #include "DistributedProblem.hpp"
 #include "PresolveStatistics.h"
 #include "StochPostsolver.h"
+
 #include <vector>
 
 enum class PresolveStatus { SUCCESS = 0, DIDNOTFIND, INFEASIBLE, UNBOUNDED, UNKNOWN, DIDNOTRUN };
@@ -23,11 +24,20 @@ public:
    StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb);
    virtual ~StochPresolverBase() = default;
 
-   virtual PresolveStatus applyPresolving() = 0;
    void countRowsCols(); // theoretically const but sets pointers
+   PresolveStatus apply_presolver();
+
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   virtual std::string name() const = 0;
+
+   const PresolveStatistics& get_statistics() const { return statistics; };
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
+   virtual void run(bool& is_infeasible, bool& is_unbounded) = 0;
+
+   /** Print the current presolver statistics. */
+   void print_presolve_statistics(std::ostream& os) const;
 
 private:
    void countRowsBlock(int& n_rows_total, int& n_rows_empty, int& n_rows_onesided, int& n_rows_boxed, int& n_rows_fixed, int& n_rows_singleton,
@@ -101,8 +111,6 @@ protected:
 
    /** the number of children */
    int nChildren;
-   /** number of entry eliminations on this process in the current elimination routine */
-   int localNelims;
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERBASE_H_ */

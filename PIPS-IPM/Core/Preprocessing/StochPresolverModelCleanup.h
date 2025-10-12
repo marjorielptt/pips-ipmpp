@@ -16,11 +16,13 @@ enum class ForcingBound { NONE = 0, LOWER, UPPER };
 class StochPresolverModelCleanup : public StochPresolverBase {
 public:
    StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb);
-
    ~StochPresolverModelCleanup() override = default;
 
-   // remove small matrix entries
-   PresolveStatus applyPresolving() override;
+   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
+   std::string name() const override { return "Cleanup"; }
+
+protected:
+   void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
    /** limit for the size of a matrix entry below which it will be removed from the problem */
@@ -60,9 +62,9 @@ private:
    void fix_columns_in_forcing_row(const ROW_INDEX& row, ForcingBound forcing_bound, bool& is_infeasible);
    void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, ForcingBound forcing_bound, bool& is_infeasible);
 
-   int removeTinyEntriesFromSystem(SystemType system_type);
-   int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
-   int fixEmptyColumns(bool& infeasible);
+   void removeTinyEntriesFromSystem(SystemType system_type);
+   void removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
+   void fixEmptyColumns(bool& infeasible);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERMODELCLEANUP_H_ */

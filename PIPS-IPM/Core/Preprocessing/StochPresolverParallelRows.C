@@ -12,37 +12,18 @@ StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_da
       origProb), limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES")) {
 }
 
-StochPresolverParallelRows::~StochPresolverParallelRows() {
-}
-
 /// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be local up to that singleton column
 /// linking variables not in A0/C0 cannot be completely in the linking vars block etc.
-PresolveStatus StochPresolverParallelRows::applyPresolving() {
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   bool infeasible = false;
-
+void StochPresolverParallelRows::run(bool& is_infeasible, bool& is_unbounded) {
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;
    std::vector<int> row_index;
    std::vector<rowlib::rowData> row_data;
    size_t start = 0;
 
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-      std::cout << "--- Before parallel row presolving:" << "\n";
-   }
-   countRowsCols();
-#endif
-
    presolve_data.startParallelRowPresolve();
 
    /// first hash support of all rows then per hashbucket hash coeffs to find (nearly) parallel rows
-   int n_removed_run = 0;
-
    /// non-linking non-root part of matrices
    /// since we assume that all linking rows actually are pure linking rows we need not consider them here
    for (int node = 0; node < nChildren; ++node) {
@@ -87,7 +68,7 @@ PresolveStatus StochPresolverParallelRows::applyPresolving() {
             if (end - start >= 2)
             {
                // Compare the rows in the bucket
-               compareRowsInBucket(start, end, row_index, row_data, n_removed_run, node, infeasible);
+               compareRowsInBucket(start, end, row_index, row_data, node, is_infeasible);
             }
 
             start = end;
@@ -101,16 +82,12 @@ PresolveStatus StochPresolverParallelRows::applyPresolving() {
    presolve_data.allreduceAndApplyBoundChanges();
 
    /* checking whether infeasibility has been detected */
-   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
-   if (infeasible) {
-      status = PresolveStatus::INFEASIBLE;
-   }
-   else {
+   PIPS_MPIgetLogicOrInPlace(is_infeasible, MPI_COMM_WORLD);
+   if (!is_infeasible) {
       row_support_hashtable.clear();
       row_index.clear();
       row_data.clear();
 
-      int n_removed_linking_run = 0;
       // for the A_0 and C_0 blocks:
       setNormalizedPointers(-1);
       assert(norm_Bmat);
@@ -137,7 +114,7 @@ PresolveStatus StochPresolverParallelRows::applyPresolving() {
          // we are only interested in buckets with at least 2 elements
          if (end - start >= 2) {
             // Compare the rows in the bucket
-            compareRowsInBucket(start, end, row_index, row_data, n_removed_run, -1, infeasible);
+            compareRowsInBucket(start, end, row_index, row_data, -1, is_infeasible);
          }
 
          start = end;
@@ -152,39 +129,9 @@ PresolveStatus StochPresolverParallelRows::applyPresolving() {
       presolve_data.allreduceObjOffset();
 
       /* checking whether infeasibility has been detected */
-      PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
-      if (infeasible)
-         status = PresolveStatus::INFEASIBLE;
-
+      PIPS_MPIgetLogicOrInPlace(is_infeasible, MPI_COMM_WORLD);
       // TODO: add detection for linking constraints
-
-      if (my_rank == 0)
-         n_removed_run += n_removed_linking_run;
    }
-
-   PIPS_MPIgetSumInPlace(n_removed_run, MPI_COMM_WORLD);
-
-   statistics.num_rows_removed += n_removed_run;
-   if (!infeasible && n_removed_run != 0)
-      status = PresolveStatus::SUCCESS;
-
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tRemoved rows during parallel row detection: " << n_removed_run << "\n";
-   else if (my_rank == 0 && verbosity == 1)
-      std::cout << "ParRow:\t removed " << n_removed_run << " rows\n";
-
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- After parallel row presolving:\n";
-   countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
-#endif
-
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   return status;
 }
 
 /** If it is no dummy child, sets normalized pointers:
@@ -700,8 +647,8 @@ size_t StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_inde
  * to the original matrices (not the normalized copies).
  * @param it represents the child number (or -1 for parent blocks)
  */
-void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index,
-      const std::vector<rowlib::rowData>& row_data, int& nRowElims, int node, bool& infeasible) {
+void StochPresolverParallelRows::compareRowsInBucket(
+      size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int node, bool& infeasible) {
    assert(start >= 0);
    assert(start < end);
    assert(end <= row_data.size());
@@ -752,7 +699,6 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
          if (presolve_data.was_removed(row2))
             continue;
 
-         bool removed = false;
          /* When two parallel rows are found, check if they are both =, both <=, or = and <= */
          if (checkRowsAreParallel(row_data[r1], row_data[r2])) {
 
@@ -760,15 +706,15 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
             if (row1.is_equality() && row2.is_equality()) {
                /* check if one constraint contains a singleton variable */
                if (rowContainsSingletonVariable(row1) || rowContainsSingletonVariable(row2))
-                  removed = twoNearlyParallelEqualityRows(row1, row2, infeasible);
+                  twoNearlyParallelEqualityRows(row1, row2, infeasible);
                else
-                  removed = twoParallelEqualityRows(row1, row2, infeasible);
+                  twoParallelEqualityRows(row1, row2, infeasible);
             }
             else if (row1.is_inequality() && row2.is_inequality()) {
                if (rowContainsSingletonVariable(row1) && rowContainsSingletonVariable(row2))
-                  removed = twoNearlyParallelInequalityRows(row1, row2);
+                  twoNearlyParallelInequalityRows(row1, row2);
                else if (!rowContainsSingletonVariable(row1) && !rowContainsSingletonVariable(row2))
-                  removed = twoParallelInequalityRows(row1, row2, infeasible);
+                  twoParallelInequalityRows(row1, row2, infeasible);
             }
             else {
                assert((row1.is_equality() && row2.is_inequality()) || (row1.is_inequality() && row2.is_equality()));
@@ -777,14 +723,11 @@ void StochPresolverParallelRows::compareRowsInBucket(size_t start, size_t end, c
                const ROW_INDEX& row_eq = row1.is_equality() ? row1 : row2;
 
                if (!rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
-                  removed = parallelEqualityAndInequalityRow(row_eq, row_ineq, infeasible);
+                  parallelEqualityAndInequalityRow(row_eq, row_ineq, infeasible);
                else if (rowContainsSingletonVariable(row_eq) && !rowContainsSingletonVariable(row_ineq))
-                  removed = nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq, infeasible);
+                  nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq, infeasible);
             }
          }
-
-         if (removed)
-            ++nRowElims;
       }
    }
 }
