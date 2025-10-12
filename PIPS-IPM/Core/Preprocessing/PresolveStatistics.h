@@ -26,7 +26,7 @@ public:
    static void print_statistics_header(std::ostream& os) {
       os << std::right << std::setw(N_DIGITS) << "ColsAdd" << std::setw(N_DIGITS) << "ColsFix" << std::setw(N_DIGITS) << "ColsAggr" << std::setw(N_DIGITS) << "ChgBnds"
          << std::setw(N_DIGITS) << "RowsAdd" << std::setw(N_DIGITS) << "RowsRem" << std::setw(N_DIGITS) << "RhsChg" << std::setw(N_DIGITS) << "CoefRem" << std::setw(N_DIGITS)
-         << "CoefChg" << std::setw(N_DIGITS) << "CoefAdd" << "\n";
+         << "CoefChg" << std::setw(N_DIGITS) << "CoefAdd";
    }
 
    friend std::ostream& operator<<(std::ostream& os, const PresolveStatistics& s) {
@@ -46,5 +46,4 @@ public:
    long long num_coefs_removed{};
    long long num_coefs_changed{};
    long long num_coefs_added{};
-
 };

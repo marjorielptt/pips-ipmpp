@@ -10,6 +10,8 @@
 #include <iostream>
 #include <string>
 #include <memory>
+
+#include "Timer.h"
 #include "DistributedProblem.hpp"
 #include "DistributedTreeCallbacks.h"
 #include "PIPSIPMppOptions.h"
@@ -164,6 +166,7 @@ void StochPresolver::resetFreeVariables() {
 void StochPresolver::run_presolve_loop() {
    status = PresolveStatus::DIDNOTFIND;
    PresolveStatus loc_status;
+   LocalTimer timer;
    int n_rounds;
 
    /* initialize model clean up (necessary presolver) */
@@ -183,7 +186,7 @@ void StochPresolver::run_presolve_loop() {
    status = presolverCleanup.apply_presolver();
 
    for (n_rounds = 0; n_rounds < limit_max_rounds && !(status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED); ++n_rounds) {
-      print_round_statistics(n_rounds);
+      print_round_statistics(n_rounds, timer.elapsed());
 
       for (auto& presolver : presolvers) {
          loc_status = presolver->apply_presolver();
@@ -224,7 +227,7 @@ void StochPresolver::run_presolve_loop() {
       update_presolve_status(loc_status);
    }
 
-   print_round_statistics(n_rounds);
+   print_round_statistics(n_rounds, timer.elapsed());
    if (my_rank == 0)
       std::cout << "Objective offset: " << presolve_data.getObjOffset() << "\n";
 
@@ -245,17 +248,19 @@ void StochPresolver::update_presolve_status(PresolveStatus loc_status) {
 
 void StochPresolver::print_statistics_header() const {
    if (my_rank == 0) {
-      std::cout << "\n  " << std::left << std::setw(7) << "Round";
+      std::cout << "\n  " << std::left << std::setw(7) << "Round" << std::right << std::setw(12) << "Time";
       presolve_data.get_statistics().print_statistics_header(std::cout);
+      std::cout << "\n";
    }
 }
 
 /** Print the presolve statistics of this presolving round. */
-void StochPresolver::print_round_statistics(int round) const {
+void StochPresolver::print_round_statistics(int round, double seconds) const {
    if (my_rank == 0) {
       if (verbosity > 1)
          std::cout << "\n";
-      std::cout << "  " << std::left << std::setw(7) << round << presolve_data.get_statistics() << "\n";
+      std::cout << "  " << std::left << std::setw(7) << round << std::right << std::setw(12) << std::fixed << std::setprecision(2) << seconds
+                << presolve_data.get_statistics() << "\n";
       if (verbosity > 1)
          std::cout << "\n";
    }
@@ -266,18 +271,20 @@ void StochPresolver::print_final_statistics() const {
       return;
 
    /** The presolver-name should not be longer than 15 digits. We leave 2 before and after each name. */
-   constexpr size_t LEN_TABLE = NUM_STATISTICS_FIELDS * N_DIGITS + 19;
+   constexpr size_t LEN_TABLE = (NUM_STATISTICS_FIELDS + 1) * N_DIGITS + 19;
    const std::string divider(LEN_TABLE, '-');
 
    std::cout << "\n";
    std::cout << divider << "\n";
    std::cout << " Presolve statistics\n";
    std::cout << divider << "\n";
-   std::cout << std::left << std::setw(17) << "Presolver name" << " :";
+   std::cout << std::left << std::setw(17) << "Presolver name" << " :" << std::right << std::setw(12) << "Time";
    presolve_data.get_statistics().print_statistics_header(std::cout);
+   std::cout << "\n";
 
    for (const auto& presolver : presolvers) {
-      std::cout << "  " << std::left << std::setw(15) << presolver->name() << " :" << presolver->get_statistics() << "\n";
+      std::cout << "  " << std::left << std::setw(15) << presolver->name() << " :" << std::right << std::setw(12) << std::fixed
+                << std::setprecision(2) << presolver->elapsed() << presolver->get_statistics() << "\n";
    }
    std::cout << divider << "\n\n";
 }

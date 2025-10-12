@@ -31,6 +31,7 @@ public:
    virtual std::string name() const = 0;
 
    const PresolveStatistics& get_statistics() const { return statistics; };
+   const double elapsed() const { return elapsed_seconds; };
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
@@ -55,6 +56,8 @@ private:
 
 protected:
    PresolveStatistics statistics;
+   /** Time spent in the presolver. Will be slightly different on all presolvers; we do not care and only print the time measured by rank 0. */
+   double elapsed_seconds{};
 
    const int my_rank;
    const bool distributed;

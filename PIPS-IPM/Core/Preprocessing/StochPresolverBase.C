@@ -5,12 +5,14 @@
  *      Author: bzfrehfe
  */
 
-//#define PIPS_DEBUG
+// #define PIPS_DEBUG
 #include "StochPresolverBase.h"
 
 #include "PIPSIPMppOptions.h"
+#include "Timer.h"
 #include "pipsdef.h"
 #include "DistributedVectorUtilities.h"
+
 #include <cassert>
 
 StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb)
@@ -24,7 +26,7 @@ StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const Distri
 
 void StochPresolverBase::print_presolve_statistics(std::ostream& os) const {
    if (my_rank == 0)
-      os << "  *      " << statistics << "(" << this->name() << ")\n";
+      os << "  *      " << std::setw(12) << std::fixed << std::setprecision(2) << elapsed_seconds << statistics << "     (" << this->name() << ")\n";
 }
 
 PresolveStatus StochPresolverBase::apply_presolver() {
@@ -35,8 +37,9 @@ PresolveStatus StochPresolverBase::apply_presolver() {
    assert(presolve_data.presolve_dataInSync());
    assert(presolve_data.reductionsEmpty());
 
-   /* Retrieve the current presolve data statistics. */
    const auto stats_before = presolve_data.get_statistics();
+   MPI_Barrier(MPI_COMM_WORLD);
+   LocalTimer timer;
 
    this->run(is_infeasible, is_unbounded);
 
@@ -46,6 +49,7 @@ PresolveStatus StochPresolverBase::apply_presolver() {
 
    const auto diff = (stats_after - stats_before);
    this->statistics += diff;
+   this->elapsed_seconds += timer.elapsed();
 
    /* Print statistics for each presolver. */
    if (verbosity > 1) {
@@ -71,12 +75,14 @@ PresolveStatus StochPresolverBase::apply_presolver() {
 void StochPresolverBase::setPointersToNull() {
    currAmat = currAmatTrans = currBmat = currBmatTrans = currBlmat = currBlmatTrans = nullptr;
 
-   currxlowParent = currIxlowParent = currxuppParent = currIxuppParent = currxlowChild = currIxlowChild = currxuppChild = currIxuppChild = currEqRhs = currIneqLhs = currIclow = currIneqRhs = currIcupp = currEqRhsLink = currIneqLhsLink = currIclowLink = currIneqRhsLink = currIcuppLink = currgParent = currgChild = nullptr;
+   currxlowParent = currIxlowParent = currxuppParent = currIxuppParent = currxlowChild = currIxlowChild = currxuppChild = currIxuppChild = currEqRhs =
+         currIneqLhs = currIclow = currIneqRhs = currIcupp = currEqRhsLink = currIneqLhsLink = currIclowLink = currIneqRhsLink = currIcuppLink =
+               currgParent = currgChild = nullptr;
 
    currNnzRow = currNnzRowLink = currNnzColParent = currNnzColChild = nullptr;
 }
 
-void StochPresolverBase::countRowsCols()// method is const but changes pointers
+void StochPresolverBase::countRowsCols() // method is const but changes pointers
 {
    if (verbosity <= 1)
       return;
@@ -119,7 +125,8 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
 
       updatePointersForCurrentNode(-1, SystemType::EQUALITY_SYSTEM);
 
-      countRowsBlock(n_rows_eq, n_rows_empty_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_eq, SystemType::EQUALITY_SYSTEM, BlockType::B_MAT);
+      countRowsBlock(
+            n_rows_eq, n_rows_empty_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_eq, SystemType::EQUALITY_SYSTEM, BlockType::B_MAT);
       assert(n_rows_eq - n_rows_empty_eq == n_rows_fixed_eq);
 
       countRowsBlock(n_rows_linking_eq, n_rows_empty_linking_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_linking_eq,
@@ -133,26 +140,28 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
       countRowsBlock(n_rows_linking_ineq, n_rows_empty_linking_ineq, n_rows_onsided_ineq, n_rows_boxed_ineq, n_rows_fixed_ineq,
             n_rows_singleton_linking_ineq, SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT);
 
-      const DenseVector<double>& ixlow_orig = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_lower_bound_indicators).first);
-      const DenseVector<double>& ixupp_orig = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_upper_bound_indicators).first);
+      const DenseVector<double>& ixlow_orig =
+            dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>&>(*origProb.primal_lower_bound_indicators).first);
+      const DenseVector<double>& ixupp_orig =
+            dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>&>(*origProb.primal_upper_bound_indicators).first);
 
       countBoxedColumns(n_cols, n_cols_empty, n_cols_free, n_cols_onesided, n_cols_boxed, n_cols_singleton, n_cols_orig_free,
             n_cols_orig_free_removed, ixlow_orig, ixupp_orig, true);
 
       assert(n_cols - n_cols_empty == n_cols_free + n_cols_onesided + n_cols_boxed);
 
-      std::cout << "#linking_vars:\t\t" << n_cols << "\t(#empty: n_cols_empty " << n_cols_empty << ", #singleton: " << n_cols_singleton << ", #free: "
-                << n_cols_free << ", #onesided: " << n_cols_onesided << ", #boxed: " << n_cols_boxed << " #orig_free_non_empty: "
-                << n_cols_orig_free - n_cols_orig_free_removed << ")" << "\n";
+      std::cout << "#linking_vars:\t\t" << n_cols << "\t(#empty: n_cols_empty " << n_cols_empty << ", #singleton: " << n_cols_singleton
+                << ", #free: " << n_cols_free << ", #onesided: " << n_cols_onesided << ", #boxed: " << n_cols_boxed
+                << " #orig_free_non_empty: " << n_cols_orig_free - n_cols_orig_free_removed << ")" << "\n";
 
       std::cout << "#rows B0:\t\t" << n_rows_eq << "\t(#empty: n_rows_empty " << n_rows_empty_eq << ", #singleton: " << n_rows_singleton_eq << ")"
                 << "\n";
-      std::cout << "#rows Bl_0:\t\t" << n_rows_linking_eq << "\t(#empty: n_rows_empty " << n_rows_empty_linking_eq << ", #singleton: "
-                << n_rows_singleton_linking_eq << ")" << "\n";
+      std::cout << "#rows Bl_0:\t\t" << n_rows_linking_eq << "\t(#empty: n_rows_empty " << n_rows_empty_linking_eq
+                << ", #singleton: " << n_rows_singleton_linking_eq << ")" << "\n";
       std::cout << "#rows D0:\t\t" << n_rows_ineq << "\t(#empty: n_rows_empty " << n_rows_empty_ineq << ", #singleton: " << n_rows_singleton_ineq
                 << ")" << "\n";
-      std::cout << "#rows Dl_0:\t\t" << n_rows_linking_ineq << "\t(#empty: n_rows_empty " << n_rows_empty_linking_ineq << ", #singleton: "
-                << n_rows_singleton_linking_ineq << ")" << "\n";
+      std::cout << "#rows Dl_0:\t\t" << n_rows_linking_ineq << "\t(#empty: n_rows_empty " << n_rows_empty_linking_ineq
+                << ", #singleton: " << n_rows_singleton_linking_ineq << ")" << "\n";
 
       n_rows_eq += n_rows_linking_eq;
       n_rows_empty_eq += n_rows_empty_linking_eq;
@@ -173,7 +182,8 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
 
       /* equality system */
       updatePointersForCurrentNode(node, SystemType::EQUALITY_SYSTEM);
-      countRowsBlock(n_rows_eq, n_rows_empty_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_eq, SystemType::EQUALITY_SYSTEM, BlockType::A_MAT);
+      countRowsBlock(
+            n_rows_eq, n_rows_empty_eq, zero_dummy, zero_dummy, n_rows_fixed_eq, n_rows_singleton_eq, SystemType::EQUALITY_SYSTEM, BlockType::A_MAT);
       assert(zero_dummy == 0);
       assert(n_rows_eq - n_rows_empty_eq == n_rows_fixed_eq);
 
@@ -183,15 +193,17 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
             SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT);
       assert(n_rows_ineq - n_rows_empty_ineq == n_rows_onsided_ineq + n_rows_boxed_ineq + n_rows_fixed_ineq);
 
-      const DenseVector<double>& ixlow_orig = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_lower_bound_indicators).children[node]->first);
-      const DenseVector<double>& ixupp_orig = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<const DistributedVector<double>& >(*origProb.primal_upper_bound_indicators).children[node]->first);
+      const DenseVector<double>& ixlow_orig = dynamic_cast<const DenseVector<double>&>(
+            *dynamic_cast<const DistributedVector<double>&>(*origProb.primal_lower_bound_indicators).children[node]->first);
+      const DenseVector<double>& ixupp_orig = dynamic_cast<const DenseVector<double>&>(
+            *dynamic_cast<const DistributedVector<double>&>(*origProb.primal_upper_bound_indicators).children[node]->first);
 
       countBoxedColumns(n_cols, n_cols_empty, n_cols_free, n_cols_onesided, n_cols_boxed, n_cols_singleton, n_cols_orig_free,
             n_cols_orig_free_removed, ixlow_orig, ixupp_orig, false);
       assert(n_cols - n_cols_empty == n_cols_free + n_cols_onesided + n_cols_boxed);
    }
 
-#if 0//TIMING // TODO
+#if 0 // TIMING // TODO
    // count how many linking rows do not really link two blocks:
 #endif
 
@@ -202,15 +214,15 @@ void StochPresolverBase::countRowsCols()// method is const but changes pointers
    n_rows_fixed_eq = n_rows_eq - n_rows_empty_eq;
 
    if (my_rank == 0) {
-      std::cout << "#rows_total:\t\t" << n_rows_eq + n_rows_ineq << "\t(#empty: " << n_rows_empty_eq + n_rows_empty_ineq << ", #fixed: "
-                << n_rows_fixed_eq + n_rows_fixed_ineq << ", #boxed: " << n_rows_boxed_ineq << ", #onesided: " << n_rows_onsided_ineq
+      std::cout << "#rows_total:\t\t" << n_rows_eq + n_rows_ineq << "\t(#empty: " << n_rows_empty_eq + n_rows_empty_ineq
+                << ", #fixed: " << n_rows_fixed_eq + n_rows_fixed_ineq << ", #boxed: " << n_rows_boxed_ineq << ", #onesided: " << n_rows_onsided_ineq
                 << ", #singleton: " << n_rows_singleton_eq + n_rows_singleton_ineq << ")" << "\n";
       std::cout << "#rows non-empty A:\t" << n_rows_eq - n_rows_empty_eq << "\t(#singleton: " << n_rows_singleton_eq << ")" << "\n";
       std::cout << "#rows non-empty C:\t" << n_rows_ineq - n_rows_empty_ineq << "\t(#singleton: " << n_rows_singleton_ineq << ")" << "\n";
 
       std::cout << "#vars_total:\t\t" << n_cols << "\t(#empty: " << n_cols_empty << ", #free: " << n_cols_free << ", #onesided: " << n_cols_onesided
-                << ", #boxed: " << n_cols_boxed << ", #singleton: " << n_cols_singleton << ", #orig_free_non_empty: "
-                << n_cols_orig_free - n_cols_orig_free_removed << ")" << "\n";
+                << ", #boxed: " << n_cols_boxed << ", #singleton: " << n_cols_singleton
+                << ", #orig_free_non_empty: " << n_cols_orig_free - n_cols_orig_free_removed << ")" << "\n";
       std::cout << "#vars non_empty:\t" << n_cols - n_cols_empty << "\n";
    }
 }
@@ -337,7 +349,8 @@ void StochPresolverBase::updatePointersForCurrentNode(int node, SystemType syste
    currNode = node;
    currSystem = system_type;
 
-   const GeneralMatrix& matrix = (system_type == SystemType::EQUALITY_SYSTEM) ? *presolve_data.getPresProb().equality_jacobian : *presolve_data.getPresProb().inequality_jacobian;
+   const GeneralMatrix& matrix = (system_type == SystemType::EQUALITY_SYSTEM) ? *presolve_data.getPresProb().equality_jacobian
+                                                                              : *presolve_data.getPresProb().inequality_jacobian;
 
    /* set matrix pointers for A B and Bl */
    setPointersMatrices(matrix, node);
@@ -394,7 +407,6 @@ void StochPresolverBase::setPointersMatrixBoundsActivities(SystemType system_typ
          currEqRhsLink = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, true);
       else
          currEqRhsLink = nullptr;
-
    }
    else {
       currIneqLhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bounds, node, false);

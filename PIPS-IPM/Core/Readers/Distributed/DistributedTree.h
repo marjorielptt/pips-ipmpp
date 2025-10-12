@@ -167,4 +167,4 @@ protected:
    static void mapChildrenToNSubTrees(std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children, unsigned int n_subtrees);
 };
 
-#endif 
+#endif
