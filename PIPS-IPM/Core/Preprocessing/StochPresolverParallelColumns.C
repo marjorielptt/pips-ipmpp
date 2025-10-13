@@ -228,7 +228,7 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    col_index.reserve(n_linking_vars);
    identify_identical_support_columns(col_data, col_index, support_id, offset_A, offset_C, num_matrices);
 
-   /* sorting the column indices w.r.t. the support id and the index hashes */
+   /* sorting the column indices w.r.t. the support id */
    std::sort(col_index.begin(), col_index.end(),
          [&](int a, int b) { return support_id[a] < support_id[b] || (support_id[a] == support_id[b] && a < b); });
 
@@ -805,9 +805,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
    bool check_only = (col_pairs != nullptr);
 
    /* computing the coefficient hashes for the columns in the bucket. */
-   std::vector<size_t> coeff_hashes;
-   for (size_t i = start; i < end; i++)
-      coeff_hashes.push_back(col_data[col_index[i]].coeff_hash_value());
+   std::vector<size_t> coeff_hashes(end - start, 0);
 
    bool removed = false;
    for (size_t i = start; i < end; i++) {
@@ -818,26 +816,34 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
       const COL_INDEX colj(node, colj_id);
 
       /* if colj has been removed in the meanwhile do not continue with it */
-      if (presolve_data.was_removed(colj) || (check_only && removed))
+      if (presolve_data.was_removed(colj) || (check_only && (removed || !(*col_pairs)[pairs_idx])))
       {
          removed = false;
-         pairs_idx += (end - (i + 1)); // TODO: check this calculation
+         pairs_idx += (end - (i + 1));
          continue;
       }
+
+      /* computing the coefficient hash value if it hasn't been computed */
+      if (coeff_hashes[coeffidxi] == 0)
+         coeff_hashes[coeffidxi] = col_data[cj].coeff_hash_value();
 
       /* pairwise comparision between all columns in the bucket. */
       for (size_t j = i + 1; j < end; j++) {
          const int coeffidxj = j - start;
          /* if at some point colj was removed we have to get a new colj */
-         if (presolve_data.was_removed(colj) || (check_only && removed))
+         if (presolve_data.was_removed(colj) || (check_only && (removed || !(*col_pairs)[pairs_idx])))
          {
             removed = false;
-            pairs_idx += (end - j); // TODO: check this calculation
+            pairs_idx += (end - j);
             break;
          }
 
          const int ck = col_index[j];
          assert((size_t)ck >= 0 && (size_t)ck < col_data.size());
+
+         /* computing the coefficient hash value if it hasn't been computed */
+         if (coeff_hashes[coeffidxj] == 0)
+            coeff_hashes[coeffidxj] = col_data[ck].coeff_hash_value();
 
          /* we only compare the rows that have the same coefficient hash */
          if (coeff_hashes[coeffidxi] != coeff_hashes[coeffidxj])
@@ -855,7 +861,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
          assert(colk_id != colj_id);
 
          /* if colk has been removed in the meanwhile do not continue with it */
-         if (presolve_data.was_removed(colk) || (check_only && removed))
+         if (presolve_data.was_removed(colk) || (check_only && (removed || !(*col_pairs)[pairs_idx])))
          {
             removed = false;
             pairs_idx++;
