@@ -271,14 +271,14 @@ const double limit_tol_compare_entries;
    /** stores the data, first coefficient and offset for each column per block. The A and C blocks are treated separately,
     * since an offset of the full A blocks must be applied to the C indices.
     */
-   void collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offset_A, std::vector<int>& offset_C, int num_matrices);
+   void collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, int num_matrices);
 
    /** computes the column support hashes for the local node and stores them in a vector. */
    void compute_local_column_hashes_node(std::vector<collib::colData>& col_data, std::vector<unsigned int>& col_hashes, const int& offset_A, const int& offset_C);
 
    /** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes are then compared to identify the columns with the same support
     */
-   void identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int& num_matrices);
+   void identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices);
 
    /** finds all start and end for the buckets of linking columns with the same support hashes. The total number of
     * possible parallel column pairs is stored in total_pairs

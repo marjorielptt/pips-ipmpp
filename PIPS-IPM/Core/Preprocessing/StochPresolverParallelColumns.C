@@ -195,22 +195,19 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    /* storage of the factors for the for each of the linking columns */
    std::vector<MpiIntDouble> factors(n_linking_vars, {num_matrices + 1, 0.0});
 
-   /* storage of the length of each column in the A and C matrices, and the number of rows in the A and C matrix,
-    * offset_A and offset_C respectively.
+   /* storing the number of rows in the A and C matrix as an offset to ensure that we have unique row indices for each
+    * block. The offsets are stored in a single vector, offsets for A are {0, ..., num_matrices - 1} and the offsets for
+    * C are {num_matrices, ..., 2*num_matrices - 1}.
     */
-   std::vector<int> offset_A(num_matrices, -1);
-   std::vector<int> offset_C(num_matrices, -1);
+   std::vector<int> offsets(2*num_matrices, -1);
 
    /* stores the length and offset for each column in each node. */
-   collect_linking_columns_data_and_offset(col_data, factors, offset_A, offset_C, num_matrices);
+   collect_linking_columns_data_and_offset(col_data, factors, offsets, num_matrices);
 
    /* the offset must be a partial sum of all preceding offsets. This is so that the stored indices are correct w.r.t to
-    * the matrix that they blong to. The offset for the C matrices must be increased by the total number of rows in the
-    * A matrices.
+    * the matrix that they belong to.
     */
-   std::partial_sum(offset_A.begin(), offset_A.end(), offset_A.begin());
-   std::partial_sum(offset_C.begin(), offset_C.end(), offset_C.begin());
-   std::transform(offset_C.begin(), offset_C.end(), offset_C.begin(), [&](int offset) { return offset + offset_A.back(); });
+   std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
 
    /* identifies the columns with identical support by computing global hashes for the linking columns. First, the local hashes are computed. Then an XOR reduction is
     * performed on the local hashes to compute a global hash. The global hashes are inserted into a hash table for
@@ -226,7 +223,7 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
 
    support_id.reserve(n_linking_vars);
    col_index.reserve(n_linking_vars);
-   identify_identical_support_columns(col_data, col_index, support_id, offset_A, offset_C, num_matrices);
+   identify_identical_support_columns(col_data, col_index, support_id, offsets, num_matrices);
 
    /* sorting the column indices w.r.t. the support id */
    std::sort(col_index.begin(), col_index.end(),
@@ -507,7 +504,7 @@ void StochPresolverParallelColumns::get_linking_columns_data_and_node_offset(std
  * Need to create a struct that has a double for the factor and an integer for the row index. Then write an operation
  * that finds the min row index, and then takes the factor.
  */
-void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offset_A, std::vector<int>& offset_C, int num_matrices) {
+void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, int num_matrices) {
    for (int node = 0; node < nChildren; ++node) {
       if (!presolve_data.nodeIsDummy(node)) {
          /* sets pointers to the objective coefficients and the matrices that are relevant for the presolve */
@@ -520,7 +517,7 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
          assert(CmatTrans);
 
          get_linking_columns_data_and_node_offset(
-               col_data[node], factors, offset_A[node], offset_C[node], AmatTrans, CmatTrans, currNnzColParent, objective_gradient, node, num_matrices);
+               col_data[node], factors, offsets[node], offsets[num_matrices + node], AmatTrans, CmatTrans, currNnzColParent, objective_gradient, node, num_matrices);
       }
    }
 
@@ -533,9 +530,9 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
    assert(DlmatTrans);
 
    get_linking_columns_data_and_node_offset(
-         col_data[num_matrices - 2], factors, offset_A[num_matrices - 2], offset_C[num_matrices - 2], AmatTrans, CmatTrans, currNnzColParent, objective_gradient, num_matrices - 2, num_matrices);
+         col_data[num_matrices - 2], factors, offsets[num_matrices - 2], offsets[2*num_matrices - 2], AmatTrans, CmatTrans, currNnzColParent, objective_gradient, num_matrices - 2, num_matrices);
    get_linking_columns_data_and_node_offset(
-         col_data[num_matrices - 1], factors, offset_A[num_matrices - 1], offset_C[num_matrices - 1], BlmatTrans, DlmatTrans, currNnzColParent, objective_gradient, num_matrices - 1, num_matrices);
+         col_data[num_matrices - 1], factors, offsets[num_matrices - 1], offsets[2*num_matrices - 1], BlmatTrans, DlmatTrans, currNnzColParent, objective_gradient, num_matrices - 1, num_matrices);
 
 
    /* initialising the custom MPI type. This will commit the type for MPI to use and create the custom operation */
@@ -543,17 +540,15 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
 
    /* This max operation could happen before the node -1 collection, since all processes should collect the same
     * information. However, it is put here so that the node -1 collection is included. */
-   PIPS_MPImaxArrayInPlace(offset_A);
-   PIPS_MPImaxArrayInPlace(offset_C);
+   PIPS_MPImaxArrayInPlace(offsets);
    PIPS_MPIcustomTypeOpInPlace(factors);
 
    /* freeing the custom MPI type. */
    MpiType<MpiIntDouble>::free();
 
 #ifndef NDEBUG
-   for (size_t i = 0; i < offset_A.size(); i++) {
-      assert(offset_A[i] != -1);
-      assert(offset_C[i] != -1);
+   for (size_t i = 0; i < offsets.size(); i++) {
+      assert(offsets[i] != -1);
    }
 
    for (size_t i = 0; i < factors.size(); i++) {
@@ -581,7 +576,7 @@ void StochPresolverParallelColumns::compute_local_column_hashes_node(std::vector
 
 /** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes are then compared to identify the columns with the same support
  */
-void StochPresolverParallelColumns::identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offset_A, const std::vector<int>& offset_C, const int& num_matrices)
+void StochPresolverParallelColumns::identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices)
 {
    /* we initialise the col_hashes with 0, since 0 XOR x = x */
    std::vector<unsigned int> col_hashes(n_linking_vars, 0);
@@ -591,7 +586,7 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
     */
    for (int node = 0; node < nChildren; ++node) {
       if (!presolve_data.nodeIsDummy(node)) {
-         compute_local_column_hashes_node(col_data[node], col_hashes, offset_A[node], offset_C[node]);
+         compute_local_column_hashes_node(col_data[node], col_hashes, offsets[node], offsets[num_matrices + node]);
       }
    }
 
@@ -603,8 +598,8 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
     * XOR reduction has already been performed, the local hashes from node -1 update the col_hashes with an XOR
     * operation.
     */
-   compute_local_column_hashes_node(col_data[num_matrices - 2], col_hashes, offset_A[num_matrices - 2], offset_C[num_matrices - 2]);
-   compute_local_column_hashes_node(col_data[num_matrices - 1], col_hashes, offset_A[num_matrices - 1], offset_C[num_matrices - 1]);
+   compute_local_column_hashes_node(col_data[num_matrices - 2], col_hashes, offsets[num_matrices - 2], offsets[2*num_matrices - 2]);
+   compute_local_column_hashes_node(col_data[num_matrices - 1], col_hashes, offsets[num_matrices - 1], offsets[2*num_matrices - 1]);
 
    /* at this point, we have a global hash vector on all nodes. We need to create a vector for the support_id, based on
     * the global hashes. This vector will be the same on all processes.
