@@ -247,7 +247,7 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
     * as parallel in the col_pairs vector. The col_pairs vector is reduced using a logical and operation. If the pair is
     * marked as locally parallel on all processes, then it globally parallel and a reduction can be performed.
     */
-   std::vector<unsigned int> col_pairs(total_pairs, 1);
+   std::vector<char> col_pairs(total_pairs, 1);
    find_globally_parallel_linking_columns(col_data, col_index, factors, buckets, col_pairs);
 
    /* reducing the col_pairs to identify the columns that are parallel in all blocks */
@@ -656,7 +656,7 @@ void StochPresolverParallelColumns::get_linking_column_buckets(
  */
 void StochPresolverParallelColumns::find_globally_parallel_linking_columns(std::vector<std::vector<collib::colData>>& col_data,
       const std::vector<int>& col_index, const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets,
-      std::vector<unsigned int>& col_pairs) {
+      std::vector<char>& col_pairs) {
    for (int node = 0; node < nChildren + 2; ++node) {
       if (node >= nChildren || !presolve_data.nodeIsDummy(node)) {
          int _;
@@ -685,7 +685,7 @@ void StochPresolverParallelColumns::find_globally_parallel_linking_columns(std::
  * parallel or nearly parallel column reduction. No further checking of whether the columns are parallel is performed.
  */
 void StochPresolverParallelColumns::perform_globally_parallel_linking_columns_reduction(const std::vector<std::vector<collib::colData>>& col_data,
-      const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& col_pairs,
+      const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<char>& col_pairs,
       int& n_removed_run, bool& infeasible, bool& unbounded) {
    size_t pairs_idx = 0;
 
@@ -791,7 +791,7 @@ size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col
  *  col_data.size().
  */
 void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
-      const std::vector<collib::colData>& col_data, std::vector<unsigned int>* col_pairs, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx) {
+      const std::vector<collib::colData>& col_data, std::vector<char>* col_pairs, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx) {
    assert(start >= 0);
    assert(start < end);
    assert(end <= col_data.size());
