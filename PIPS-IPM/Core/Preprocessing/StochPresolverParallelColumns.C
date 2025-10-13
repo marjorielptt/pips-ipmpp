@@ -13,8 +13,6 @@
  *
  * In the case of 1. the columns are merged into one, with the variable bounds updated accordingly. In the
  * case of 2. it is possible to fix one of the columns based on their dual solutions.
- *
- * TODO: extend the presolve to detect parallel columns in the linking variables.
  */
 
 // #define PIPS_DEBUG
@@ -213,9 +211,17 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    /* identifies the columns with identical support by computing global hashes for the linking columns. First, the local hashes are computed. Then an XOR reduction is
     * performed on the local hashes to compute a global hash. The global hashes are inserted into a hash table for
     * identify the columns with identical support.
+    *
+    * The support_id vector stores a mapping from index i to the column index that has the same support. The
+    * construction of this vector is that if i has the same support as j, then support_id[i] = j. It holds that j < i.
+    * The col_index is a vector to help with sorting and indexing the col_data array. The col_index is sorted w.r.t to
+    * the support_id, so that the indices with the same support are collected together.
     */
    std::vector<int> support_id;
    std::vector<int> col_index;
+
+   support_id.reserve(n_linking_vars);
+   col_index.reserve(n_linking_vars);
    identify_identical_support_columns(col_data, col_index, support_id, offset_A, offset_C, num_matrices);
 
    /* sorting the column indices w.r.t. the support id and the index hashes */
