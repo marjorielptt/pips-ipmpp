@@ -137,6 +137,10 @@ void StochPresolverParallelColumns::preprocess_parallel_block_columns(int& n_rem
          assert(DmatTrans);
          assert(DlmatTrans);
 
+         col_support_hashtable.reserve(BmatTrans->n_rows());
+         col_data.reserve(BmatTrans->n_rows());
+         col_index.reserve(BmatTrans->n_rows());
+
          /* inserting all columns in to the support hash table */
          insert_columns_into_hashtable(col_support_hashtable, col_data, col_index, BmatTrans, BlmatTrans, DmatTrans,
                DlmatTrans, currNnzColChild, objective_gradient);
@@ -606,6 +610,7 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
     * the global hashes. This vector will be the same on all processes.
     */
    std::unordered_map<size_t, int> support_hash_table;
+   support_hash_table.reserve(n_linking_vars);
 
    for (int col = 0; col < (int)col_hashes.size(); col++)
    {
