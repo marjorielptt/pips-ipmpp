@@ -499,10 +499,6 @@ void StochPresolverParallelColumns::get_linking_columns_data_and_node_offset(std
 
 /** stores the data, first coefficient and offset for each column per block. The A and C blocks are treated separately,
  * since an offset of the full A blocks must be applied to the C indices.
- *
- * For reducing the factor: https://stackoverflow.com/questions/9285442/mpi-get-processor-with-minimum-value
- * Need to create a struct that has a double for the factor and an integer for the row index. Then write an operation
- * that finds the min row index, and then takes the factor.
  */
 void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, int num_matrices) {
    for (int node = 0; node < nChildren; ++node) {
