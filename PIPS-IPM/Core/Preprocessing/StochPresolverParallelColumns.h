@@ -290,13 +290,13 @@ const double limit_tol_compare_entries;
     * columns are local parallel in all blocks.
     */
    void find_globally_parallel_linking_columns(std::vector<std::vector<collib::colData>>& col_data, const std::vector<int>& col_index,
-         const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets, std::vector<char>& col_pairs);
+         const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets, std::vector<char>& column_pair_parallel_flags);
 
    /** performs a presolve reduction on the pairs of columns that are marked as globally parallel. This will either be a
     * parallel or nearly parallel column reduction. No further checking of whether the columns are parallel is performed.
     */
    void perform_globally_parallel_linking_columns_reduction(const std::vector<std::vector<collib::colData>>& col_data,
-         const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<char>& col_pairs,
+         const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<char>& column_pair_parallel_flags,
          int& n_removed_run, bool& infeasible, bool& unbounded);
 
    /** given a start index, determines the end index of the bucket.
@@ -308,12 +308,12 @@ const double limit_tol_compare_entries;
    /** Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
     *  If so, consider the different possible cases. If a column can be removed, the action is applied
     *  to the original matrices (not the copies).
-    *  The col_pairs array is passed in to store the pairs that could potentially be removed. When the col_pairs array is
-    *  not NULL, then only a check is performed, and no actual removal takes place. The col_pairs array has a length of
+    *  The column_pair_parallel_flags array is passed in to store the pairs that could potentially be removed. When the column_pair_parallel_flags array is
+    *  not NULL, then only a check is performed, and no actual removal takes place. The column_pair_parallel_flags array has a length of
     *  col_data.size().
     */
    void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
-         const std::vector<collib::colData>& col_data, std::vector<char>* col_pairs, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
+         const std::vector<collib::colData>& col_data, std::vector<char>* column_pair_parallel_flags, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
 
    /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
