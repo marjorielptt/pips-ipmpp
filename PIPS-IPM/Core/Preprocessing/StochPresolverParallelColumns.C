@@ -72,7 +72,7 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving() {
    int n_linking_cols_removed = 0;
    preprocess_parallel_linking_columns(n_linking_cols_removed, infeasible, unbounded);
 
-   /* the linking variable bound are only synchronised if linking columns are removed. */
+   /* the linking variable bounds are only synchronised if linking columns are removed. */
    if (n_linking_cols_removed)
       presolve_data.allreduceLinkingVarBounds();
    presolve_data.allreduceAndApplyLinkingRowActivities();
@@ -486,7 +486,7 @@ void StochPresolverParallelColumns::get_linking_columns_data_and_node_offset(std
        * index offsets.
        *
        * NOTE: we set the factor to 1.0 so that any operations performed on col_data don't fail because of divide by
-       * zero errors. While these operations should not be performed, it is just a safety  measure.
+       * zero errors. While these operations should not be performed, it is just a safety measure.
        */
       col_data.emplace_back(row, 0, 0, 1.0, (*grad)[row], row_A_length, a_matTrans->get_idx() + row_A_start, a_matTrans->get_coef() + row_A_start,
             row_C_length, c_matTrans->get_idx() + row_C_start, c_matTrans->get_coef() + row_C_start);
@@ -782,7 +782,7 @@ size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col
  *  If so, consider the different possible cases. If a column can be removed, the action is applied
  *  to the original matrices (not the copies).
  *  The column_pair_parallel_flags array is passed in to store the pairs that could potentially be removed. When the column_pair_parallel_flags array is
- *  not NULL, then only a check is performed, and no actual removal takes place. The column_pair_parallel_flags array has a length of
+ *  not nullptr, then only a check is performed, and no actual removal takes place. The column_pair_parallel_flags array has a length of
  *  col_data.size().
  */
 void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
@@ -822,7 +822,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
       if (coeff_hashes[coeffidxi] == 0)
          coeff_hashes[coeffidxi] = col_data[cj].coeff_hash_value();
 
-      /* pairwise comparision between all columns in the bucket. */
+      /* pairwise comparison between all columns in the bucket. */
       for (size_t j = i + 1; j < end; j++) {
          const int coeffidxj = j - start;
          /* if at some point colj was removed we have to get a new colj */
