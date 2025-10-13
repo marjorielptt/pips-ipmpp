@@ -172,15 +172,28 @@ void StochPresolverParallelColumns::preprocess_parallel_block_columns(int& n_rem
    }
 }
 
-/** Investigates the linking columns to identify those that are parallel. This is performed in 4 steps to reduce the
- * number of synchronisation points that are required. These steps are:
- * 1. store the length of each column per block in one contiguous array for the A and C blocks. Also store the number of
- * rows (called the offset) per block for the A and C blocks. The lengths are used to compute the start indices for the
- * indices and coefficients for the linking columns in each block.
- * 2. storing the row indices and coefficients for the linking columns in one contiguous array for the A and C blocks.
- * 3. using the stored column data, the linking columns are inserted into a hashtable to identify columns with the same
- * support.
- * 4. the columns with the same support are then compared to determine if they are actually parallel.
+/** Investigates the linking columns to identify those that are parallel. This process has the following steps:
+ *  1. for each block, store the column coefficients and row indices. This will just store the block level data. The
+ *  scaling factors are initially set to 1.0 and the row offsets are collected separately. We require row offsets so
+ *  that the row indices per block are correct when considering the full linking column
+ *  2. A global support hash is computed by performing an XOR on the support hash for all block support hashes. An XOR
+ *  reduction is performed to synchronise the global hash across all processes. The global support hash is used to
+ *  identify columns that have the same support. These columns are then checked whether their coefficients are parallel.
+ *  3. identify the globally parallel columns by checking whether the columns with the same support are parallel within
+ *  each block. The check stores a flag to indicate if a column is parallel in a block. If it is not parallel in at
+ *  least one block, then the column is marked as not parallel. A logical AND reduction is performed to synchronise the
+ *  parallel column pairs across all processes.
+ *  4. Given the pairs of columns identified as globally parallel, remove them from the problem.
+ *
+ *  NOTE: the column data, factors and offsets are stored by node. The indices are different to the normal use in PIPS.
+ *  Indices {0, ..., nChildren - 1} identify the blocks A_0 (C_0), A_1 (C_1), ... A_(nChildren - 1) (C_(nChildren - 1)). Then the indices nChildren and
+ *  nChildren + 1 correspond to blocks B_0 and BL_0 respectively. The indices are used in this way because we collect
+ *  the column data, factors and offsets from blocks B_0 and BL_0 after collecting all children blocks. Also, for the
+ *  correctness of the algorithm, it doesn't matter which order the data is collected, because it is only necessary to
+ *  ensure a column is locally parallel in all block to identify the column as globally parallel.
+ *
+ *  NOTE: there are synchronisation points in this method, collect_linking_columns_data_and_offset and
+ *  identify_identical_support_columns. This is for the factors, offsets and column_pair_parallel_flags.
  */
 void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_removed_run, bool& infeasible, bool& unbounded) {
    if (n_linking_vars == 0)
