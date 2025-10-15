@@ -820,7 +820,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
       const COL_INDEX colj(node, colj_id);
 
       /* if colj has been removed in the meanwhile do not continue with it */
-      if (presolve_data.was_removed(colj) || (check_only && (removed || !(*column_pair_parallel_flags)[pairs_idx])))
+      if (presolve_data.was_removed(colj) || (check_only && removed))
       {
          removed = false;
          pairs_idx += (end - (i + 1));
