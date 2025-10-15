@@ -592,6 +592,10 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
 
    /* processing all nodes to compute the local col hashes. We still need to check if the node is dummy, because this
     * process will only hold the data for the nodes assigned to it.
+    *
+    * Note that when applying the offsets, we are indexing node instead of (node - 1). This is purely for convenience so
+    * that an if statement is not required to apply the offset 0 for node 0. For the algorithm, it doesn't matter
+    * whether node or (node - 1) is used, because we only require that the row indices are unique across all blocks.
     */
    for (int node = 0; node < nChildren; ++node) {
       if (!presolve_data.nodeIsDummy(node)) {
