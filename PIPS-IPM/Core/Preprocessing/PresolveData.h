@@ -301,8 +301,10 @@ public:
     * are buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
     *
     * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
+    *
     * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
-    * is actually being permuted.
+    * is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily trigger an
+    * update of row activites/non-zeros.
     *
     * If singleton_queue is given, appends newly created singleton rows to it.
     */
@@ -326,8 +328,9 @@ public:
     *
     * This method does not update row activities.
     *
-    * Setting update_row_data to false will append the column, but not change row nonzeros either. This is helpful if the column is actually being
-    * permuted.
+    * Setting update_row_data to false will append the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the
+    * column is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily
+    * trigger an update of row activites/non-zeros.
     */
    COL_INDEX append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
          const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost,
@@ -432,12 +435,13 @@ private:
    void aggregate_columns_in_block(const BLOCK_INDEX& block, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
 
    /** Block method for fix_column(). Generally, non-zero changes and lhs/rhs changes and row activity changes are buffered for changes to linking
-    * columns from local Ai blocks and changes to linking rows from local Bli blocks. Setting update_row_data to false will fix the column, but not
-    * change row activities, row nonzeros or row lhs/rhs. This is helpful if the column is actually being permuted. */
+    * columns from local Ai blocks and changes to linking rows from local Bli blocks.
+    *
+    * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
+    * is actually being permuted. In that case, we call both, fix_column_in_block and append_col_to_block for two blocks of the same block-row with
+    * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros. */
    void fix_column_in_block(
          const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data, std::queue<ROW_INDEX>* singleton_queue);
-
-   void setRowLowerBound(const ROW_INDEX& row, double lhs) { row.is_equality() ? setRowBounds(row, lhs, lhs) : setRowBounds(row, lhs, INF_POS); }
 
    void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
 
@@ -514,10 +518,12 @@ private:
     */
    int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, double alpha);
 
-   /** Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an empty column. Returns index of
-    * appended column in block.
+   /** Block method for append_column(). Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an
+    * empty column. Returns index of appended column in block.
     *
-    * Setting update_row_data to false will append the column, but not change row nonzeros. This is helpful if the column is actually being permuted.
+    * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
+    * is actually being permuted. In that case, we call both, fix_column_in_block and append_col_to_block for two blocks of the same block-row with
+    * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros.
     */
    int append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, bool update_row_data);
 
