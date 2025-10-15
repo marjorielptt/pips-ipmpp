@@ -59,7 +59,7 @@ namespace rowlib {
          return out;
       }
 
-      size_t hash_value() const {
+      uint64_t hash_value() const {
          HashUtils hash(lengthA + lengthB);
          for (int i = 0; i < lengthA; i++) {
             hash.combine(colIndicesA[i]);
@@ -71,7 +71,7 @@ namespace rowlib {
          return hash.getHash();
       }
 
-      size_t coeff_hash_value() const {
+      uint64_t coeff_hash_value() const {
          HashUtils hash(lengthA + lengthB);
 
          for (int i = 0; i < lengthA; i++) {
@@ -104,7 +104,7 @@ namespace rowlib {
    };
 
    struct supportHash {
-      size_t operator()(const rowData& row) const {
+      uint64_t operator()(const rowData& row) const {
          return row.hash_value();
       }
    };

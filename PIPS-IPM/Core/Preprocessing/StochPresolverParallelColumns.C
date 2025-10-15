@@ -569,7 +569,7 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
 
 /** computes the column support hashes for the local node and stores them in a vector.
  */
-void StochPresolverParallelColumns::compute_local_column_hashes_node(std::vector<collib::colData>& col_data, std::vector<unsigned int>& col_hashes, const int& offset_A, const int& offset_C)
+void StochPresolverParallelColumns::compute_local_column_hashes_node(std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C)
 {
    assert(col_hashes.size() == (size_t)n_linking_vars);
    for (int col = 0; col < (int)col_data.size(); col++) {
@@ -588,7 +588,7 @@ void StochPresolverParallelColumns::compute_local_column_hashes_node(std::vector
 void StochPresolverParallelColumns::identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices)
 {
    /* we initialise the col_hashes with 0, since 0 XOR x = x */
-   std::vector<unsigned int> col_hashes(n_linking_vars, 0);
+   std::vector<uint64_t> col_hashes(n_linking_vars, 0);
 
    /* processing all nodes to compute the local col hashes. We still need to check if the node is dummy, because this
     * process will only hold the data for the nodes assigned to it.

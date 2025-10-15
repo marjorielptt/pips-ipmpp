@@ -92,7 +92,7 @@ struct colData {
       return out;
    }
 
-   size_t hash_value() const {
+   uint64_t hash_value() const {
       HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
       for (int i = 0; i < lengthB; i++) {
          hash.combine(rowIndicesB[i] + offset_init);
@@ -110,7 +110,7 @@ struct colData {
       return hash.getHash();
    }
 
-   size_t coeff_hash_value() const {
+   uint64_t coeff_hash_value() const {
       HashUtils hash(lengthB + lengthBl + lengthD + lengthDl);
 
       for (int i = 0; i < lengthB; i++) {
@@ -161,7 +161,7 @@ return false;
 
 template <typename T>
 struct supportHash {
-   size_t operator()(const T& col) const { return col.hash_value(); }
+   uint64_t operator()(const T& col) const { return col.hash_value(); }
 };
 
 template <typename T>
@@ -287,7 +287,7 @@ const double limit_tol_compare_entries;
    void collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, int num_matrices);
 
    /** computes the column support hashes for the local node and stores them in a vector. */
-   void compute_local_column_hashes_node(std::vector<collib::colData>& col_data, std::vector<unsigned int>& col_hashes, const int& offset_A, const int& offset_C);
+   void compute_local_column_hashes_node(std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C);
 
    /** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes are then compared to identify the columns with the same support
     */
