@@ -1168,7 +1168,6 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
    assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
 
    /* get stored data for postsolve */
-   assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
    const auto [colj, colk] = get_col_index_values<2>(reduction_idx);
 
    assert(!colj.is_empty());
