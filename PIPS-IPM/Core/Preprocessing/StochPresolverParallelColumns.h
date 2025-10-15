@@ -303,13 +303,13 @@ const double limit_tol_compare_entries;
     * columns are local parallel in all blocks.
     */
    void find_globally_parallel_linking_columns(std::vector<std::vector<collib::colData>>& col_data, const std::vector<int>& col_index,
-         const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets, std::vector<char>& column_pair_parallel_flags);
+         const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets, std::vector<unsigned int>& column_pair_parallel_flags);
 
    /** performs a presolve reduction on the pairs of columns that are marked as globally parallel. This will either be a
     * parallel or nearly parallel column reduction. No further checking of whether the columns are parallel is performed.
     */
    void perform_globally_parallel_linking_columns_reduction(const std::vector<std::vector<collib::colData>>& col_data,
-         const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<char>& column_pair_parallel_flags,
+         const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& column_pair_parallel_flags,
          int& n_removed_run, bool& infeasible, bool& unbounded);
 
    /** given a start index, determines the end index of the bucket.
@@ -326,7 +326,7 @@ const double limit_tol_compare_entries;
     *  col_data.size().
     */
    void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
-         const std::vector<collib::colData>& col_data, std::vector<char>* column_pair_parallel_flags, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
+         const std::vector<collib::colData>& col_data, std::vector<unsigned int>* column_pair_parallel_flags, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
 
    /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
