@@ -1548,8 +1548,8 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
    return new_row;
 }
 
-/** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalites, requires lhs == rhs. */
-ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double alpha, double lhs, double rhs) {
+/** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
+ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha) {
    assert(!source_row.is_empty());
 
    const int nnz = get_nnz(source_row);

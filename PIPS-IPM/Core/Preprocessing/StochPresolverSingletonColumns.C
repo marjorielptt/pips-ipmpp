@@ -306,12 +306,12 @@ bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX
 
       /* Remove s and append a'x / a_s <= c /a_s - l or a'x >= c / a_s - u, and remove the original row. */
       presolve_data.remove_column(col);
-      const auto new_row_tmp = presolve_data.append_row_to_system(SystemType::INEQUALITY_SYSTEM, row, 1.0 / singleton_coef, lhs_new, rhs_new);
+      const auto new_row_tmp = presolve_data.append_row_to_system(SystemType::INEQUALITY_SYSTEM, row, lhs_new, rhs_new, 1.0 / singleton_coef);
 
-   #ifdef PIPS_DEBUG
-         PIPSdebugMessage("Added new row %s to imply the %s bound", to_string(new_row).c_str(), (lb != INF_NEG ? "upper" : "lower"));
-         presolve_data.writeRowLocalToStreamDense(std::cout, new_row);
-   #endif
+#ifdef PIPS_DEBUG
+      PIPSdebugMessage("Added new row %s to imply the %s bound", to_string(new_row).c_str(), (lb != INF_NEG ? "upper" : "lower"));
+      presolve_data.writeRowLocalToStreamDense(std::cout, new_row);
+#endif
       presolve_data.remove_row(row);
 
       (void)new_row_tmp;

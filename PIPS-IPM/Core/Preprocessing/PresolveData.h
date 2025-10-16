@@ -251,8 +251,8 @@ public:
    ROW_INDEX append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a, const int* idx_a,
          int nnz_a, double lhs, double rhs);
 
-   /** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalites, requires lhs == rhs. */
-   ROW_INDEX append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double alpha, double lhs, double rhs);
+   /** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
+   ROW_INDEX append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha = 1.0);
 
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
