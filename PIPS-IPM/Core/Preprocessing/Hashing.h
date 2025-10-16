@@ -14,15 +14,15 @@
 
 
 struct HashUtils {
-   size_t state;
+   uint64_t state;
    const std::uint64_t multiplier = 0x9e3779b97f4a7c15;
    const double golden_ratio = 0.61803398874989484;
    const double mantissa_factor = 10000;
 
-   HashUtils(size_t init = 0) : state(init) {}
+   HashUtils(uint64_t init = 0) : state(init) {}
 
-   // computes a hash code for a double and returns this as size_t
-   size_t hashCode(double value) {
+   // computes a hash code for a double and returns this as uint64_t
+   uint64_t hashCode(double value) {
       // first multiply the value by an irrational number. In this case we use the golden ratio.
       int value_to_hash;
       double mantissa = std::frexp(value * golden_ratio, &value_to_hash);
@@ -34,8 +34,8 @@ struct HashUtils {
       return value_to_hash;
    }
 
-   void combine(size_t value) {
-      state += multiplier + size_t(value);
+   void combine(uint64_t value) {
+      state += multiplier + uint64_t(value);
       state ^= state >> 32;
       state *= multiplier;
       state ^= state >> 32;
@@ -43,17 +43,13 @@ struct HashUtils {
       state ^= state >> 28;
    }
 
-   void combine(int value) {
-      return combine((size_t)value);
-   }
+   void combine(int value) { return combine((uint64_t)value); }
 
    void combine(double value) {
        return combine(hashCode(value));
    }
 
-   size_t getHash() const {
-      return state;
-   }
+   uint64_t getHash() const { return state; }
 };
 
 #endif // PIPS_IPM_CORE_PREPROCESSING_HASHING_H_

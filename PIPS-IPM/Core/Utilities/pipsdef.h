@@ -27,6 +27,8 @@
 #include <string>
 #include <vector>
 
+#include "custom_mpi_types.h"
+
 using Permutation = std::vector<unsigned int>;
 
 const double pips_eps = 1e-13;
@@ -553,6 +555,40 @@ inline void PIPS_MPIlogicOrArrayInPlace(std::vector<T>& elements, MPI_Comm mpiCo
 }
 
 template <typename T>
+inline void PIPS_MPIlogicAndArrayInPlace(T* elements, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   assert(length >= 0);
+   if (length == 0)
+      return;
+
+   MPI_Allreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_LAND, mpiComm);
+}
+
+template <typename T>
+inline void PIPS_MPIlogicAndArrayInPlace(std::vector<T>& elements, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   if (elements.size() == 0)
+      return;
+
+   MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_LAND, mpiComm);
+}
+
+template <typename T>
+inline void PIPS_MPIbitwiseXorArrayInPlace(T* elements, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   assert(length >= 0);
+   if (length == 0)
+      return;
+
+   MPI_Allreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_BXOR, mpiComm);
+}
+
+template <typename T>
+inline void PIPS_MPIbitwiseXorArrayInPlace(std::vector<T>& elements, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   if (elements.size() == 0)
+      return;
+
+   MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_BXOR, mpiComm);
+}
+
+template <typename T>
 inline bool PIPS_MPIisValueEqual(const T& val, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    std::vector<T> minmax{val, -val};
    PIPS_MPImaxArrayInPlace(minmax, mpiComm);
@@ -770,6 +806,23 @@ inline void PIPS_MPIallgather(const T* sendbuf, int sendcnt, T* recvbuf, int rec
    assert(sendcnt >= 0);
    assert(recvcnt >= 0);
    MPI_Allgather(sendbuf, sendcnt, get_mpi_datatype(recvbuf), recvbuf, recvcnt, get_mpi_datatype(recvbuf), mpiComm);
+}
+
+template <typename T>
+inline void PIPS_MPIcustomTypeOpInPlace(T* elements, int length, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   assert(length >= 0);
+   if (length == 0)
+      return;
+
+   MPI_Allreduce(MPI_IN_PLACE, elements, length, MpiType<T>::get_type(), MpiType<T>::get_custom_op(), mpiComm);
+}
+
+template <typename T>
+inline void PIPS_MPIcustomTypeOpInPlace(std::vector<T>& elements, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   if (elements.size() == 0)
+      return;
+
+   PIPS_MPIcustomTypeOpInPlace(&elements[0], elements.size(), mpiComm);
 }
 
 #endif
