@@ -43,17 +43,13 @@ struct HashUtils {
       state ^= state >> 28;
    }
 
-   void combine(int value) {
-      return combine((uint64_t)value);
-   }
+   void combine(int value) { return combine((uint64_t)value); }
 
    void combine(double value) {
        return combine(hashCode(value));
    }
 
-   uint64_t getHash() const {
-      return state;
-   }
+   uint64_t getHash() const { return state; }
 };
 
 #endif // PIPS_IPM_CORE_PREPROCESSING_HASHING_H_

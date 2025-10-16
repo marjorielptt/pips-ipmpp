@@ -142,8 +142,8 @@ void StochPresolverParallelColumns::preprocess_parallel_block_columns(int& n_rem
          col_index.reserve(BmatTrans->n_rows());
 
          /* inserting all columns in to the support hash table */
-         insert_columns_into_hashtable(col_support_hashtable, col_data, col_index, BmatTrans, BlmatTrans, DmatTrans,
-               DlmatTrans, currNnzColChild, objective_gradient);
+         insert_columns_into_hashtable(
+               col_support_hashtable, col_data, col_index, BmatTrans, BlmatTrans, DmatTrans, DlmatTrans, currNnzColChild, objective_gradient);
          assert(static_cast<int>(col_data.size()) <= nA);
 
          /* sorting the column indices w.r.t. the support id and the index hashes */
@@ -186,11 +186,11 @@ void StochPresolverParallelColumns::preprocess_parallel_block_columns(int& n_rem
  *  4. Given the pairs of columns identified as globally parallel, remove them from the problem.
  *
  *  NOTE: the column data, factors and offsets are stored by node. The indices are different to the normal use in PIPS.
- *  Indices {0, ..., nChildren - 1} identify the blocks A_0 (C_0), A_1 (C_1), ... A_(nChildren - 1) (C_(nChildren - 1)). Then the indices nChildren and
- *  nChildren + 1 correspond to blocks B_0 and BL_0 respectively. The indices are used in this way because we collect
- *  the column data, factors and offsets from blocks B_0 and BL_0 after collecting all children blocks. Also, for the
- *  correctness of the algorithm, it doesn't matter which order the data is collected, because it is only necessary to
- *  ensure a column is locally parallel in all block to identify the column as globally parallel.
+ *  Indices {0, ..., nChildren - 1} identify the blocks A_0 (C_0), A_1 (C_1), ... A_(nChildren - 1) (C_(nChildren - 1)). Then the indices nChildren
+ * and nChildren + 1 correspond to blocks B_0 and BL_0 respectively. The indices are used in this way because we collect the column data, factors and
+ * offsets from blocks B_0 and BL_0 after collecting all children blocks. Also, for the correctness of the algorithm, it doesn't matter which order
+ * the data is collected, because it is only necessary to ensure a column is locally parallel in all block to identify the column as globally
+ * parallel.
  *
  *  NOTE: there are synchronisation points in this method, collect_linking_columns_data_and_offset and
  *  identify_identical_support_columns. This is for the factors, offsets and column_pair_parallel_flags.
@@ -203,7 +203,7 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
     */
    int num_matrices = nChildren + 2;
 
-   std::vector< std::vector<collib::colData> > col_data(num_matrices);
+   std::vector<std::vector<collib::colData>> col_data(num_matrices);
 
    /* storage of the factors for the for each of the linking columns */
    std::vector<MpiIntDouble> factors(n_linking_vars, {num_matrices + 1, 0.0});
@@ -212,7 +212,7 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
     * block. The offsets are stored in a single vector, offsets for A are {0, ..., num_matrices - 1} and the offsets for
     * C are {num_matrices, ..., 2*num_matrices - 1}.
     */
-   std::vector<int> offsets(2*num_matrices, -1);
+   std::vector<int> offsets(2 * num_matrices, -1);
 
    /* stores the length and offset for each column in each node. */
    collect_linking_columns_data_and_offset(col_data, factors, offsets, num_matrices);
@@ -222,9 +222,9 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
     */
    std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
 
-   /* identifies the columns with identical support by computing global hashes for the linking columns. First, the local hashes are computed. Then an XOR reduction is
-    * performed on the local hashes to compute a global hash. The global hashes are inserted into a hash table for
-    * identify the columns with identical support.
+   /* identifies the columns with identical support by computing global hashes for the linking columns. First, the local hashes are computed. Then an
+    * XOR reduction is performed on the local hashes to compute a global hash. The global hashes are inserted into a hash table for identify the
+    * columns with identical support.
     *
     * The support_id vector stores a mapping from index i to the column index that has the same support. The
     * construction of this vector is that if i has the same support as j, then support_id[i] = j. It holds that j < i.
@@ -254,8 +254,8 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
 
    /* given the set of columns with the same support hash, we need to identify whether these columns are globally
     * parallel. This involves checking if the columns are locally parallel in each block. If so, then the pair is marked
-    * as parallel in the column_pair_parallel_flags vector. The column_pair_parallel_flags vector is reduced using a logical and operation. If the pair is
-    * marked as locally parallel on all processes, then it globally parallel and a reduction can be performed.
+    * as parallel in the column_pair_parallel_flags vector. The column_pair_parallel_flags vector is reduced using a logical and operation. If the
+    * pair is marked as locally parallel on all processes, then it globally parallel and a reduction can be performed.
     */
    std::vector<unsigned int> column_pair_parallel_flags(total_pairs, 1);
    find_globally_parallel_linking_columns(col_data, col_index, factors, buckets, column_pair_parallel_flags);
@@ -264,7 +264,8 @@ void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_r
    PIPS_MPIlogicAndArrayInPlace(column_pair_parallel_flags);
 
    /* removing all of the columns identified as parallel and stored in the column_pair_parallel_flags array. */
-   perform_globally_parallel_linking_columns_reduction(col_data, col_index, buckets, column_pair_parallel_flags, n_removed_run, infeasible, unbounded);
+   perform_globally_parallel_linking_columns_reduction(
+         col_data, col_index, buckets, column_pair_parallel_flags, n_removed_run, infeasible, unbounded);
 }
 
 /** If it is no dummy child, sets pointers to the matrices:
@@ -459,7 +460,7 @@ void StochPresolverParallelColumns::insert_columns_into_hashtable(col_hashtable&
  * factor and the number of rows in each block for the index offsets.
  */
 void StochPresolverParallelColumns::get_linking_columns_data_and_node_offset(std::vector<collib::colData>& col_data,
-   std::vector<MpiIntDouble>& factors, int& offset_A, int& offset_C, const SparseStorageDynamic* a_matTrans,
+      std::vector<MpiIntDouble>& factors, int& offset_A, int& offset_C, const SparseStorageDynamic* a_matTrans,
       const SparseStorageDynamic* c_matTrans, const DenseVector<int>* nnz_col_orig, const DenseVector<double>* grad, const int node,
       const int num_matrices) {
    for (int row = 0; row < n_linking_vars; row++) {
@@ -513,7 +514,8 @@ void StochPresolverParallelColumns::get_linking_columns_data_and_node_offset(std
 /** stores the data, first coefficient and offset for each column per block. The A and C blocks are treated separately,
  * since an offset of the full A blocks must be applied to the C indices.
  */
-void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, int num_matrices) {
+void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(
+      std::vector<std::vector<collib::colData>>& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, int num_matrices) {
    for (int node = 0; node < nChildren; ++node) {
       if (!presolve_data.nodeIsDummy(node)) {
          /* sets pointers to the objective coefficients and the matrices that are relevant for the presolve */
@@ -525,8 +527,8 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
          assert(AmatTrans);
          assert(CmatTrans);
 
-         get_linking_columns_data_and_node_offset(
-               col_data[node], factors, offsets[node], offsets[num_matrices + node], AmatTrans, CmatTrans, currNnzColParent, objective_gradient, node, num_matrices);
+         get_linking_columns_data_and_node_offset(col_data[node], factors, offsets[node], offsets[num_matrices + node], AmatTrans, CmatTrans,
+               currNnzColParent, objective_gradient, node, num_matrices);
       }
    }
 
@@ -538,11 +540,10 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
    assert(CmatTrans);
    assert(DlmatTrans);
 
-   get_linking_columns_data_and_node_offset(
-         col_data[num_matrices - 2], factors, offsets[num_matrices - 2], offsets[2*num_matrices - 2], AmatTrans, CmatTrans, currNnzColParent, objective_gradient, num_matrices - 2, num_matrices);
-   get_linking_columns_data_and_node_offset(
-         col_data[num_matrices - 1], factors, offsets[num_matrices - 1], offsets[2*num_matrices - 1], BlmatTrans, DlmatTrans, currNnzColParent, objective_gradient, num_matrices - 1, num_matrices);
-
+   get_linking_columns_data_and_node_offset(col_data[num_matrices - 2], factors, offsets[num_matrices - 2], offsets[2 * num_matrices - 2], AmatTrans,
+         CmatTrans, currNnzColParent, objective_gradient, num_matrices - 2, num_matrices);
+   get_linking_columns_data_and_node_offset(col_data[num_matrices - 1], factors, offsets[num_matrices - 1], offsets[2 * num_matrices - 1], BlmatTrans,
+         DlmatTrans, currNnzColParent, objective_gradient, num_matrices - 1, num_matrices);
 
    /* initialising the custom MPI type. This will commit the type for MPI to use and create the custom operation */
    MpiType<MpiIntDouble>::init();
@@ -569,8 +570,8 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(std:
 
 /** computes the column support hashes for the local node and stores them in a vector.
  */
-void StochPresolverParallelColumns::compute_local_column_hashes_node(std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C)
-{
+void StochPresolverParallelColumns::compute_local_column_hashes_node(
+      std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C) {
    assert(col_hashes.size() == (size_t)n_linking_vars);
    for (int col = 0; col < (int)col_data.size(); col++) {
       int col_idx = col_data[col].id;
@@ -583,10 +584,11 @@ void StochPresolverParallelColumns::compute_local_column_hashes_node(std::vector
    }
 }
 
-/** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes are then compared to identify the columns with the same support
+/** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes
+ * are then compared to identify the columns with the same support
  */
-void StochPresolverParallelColumns::identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices)
-{
+void StochPresolverParallelColumns::identify_identical_support_columns(std::vector<std::vector<collib::colData>>& col_data,
+      std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices) {
    /* we initialise the col_hashes with 0, since 0 XOR x = x */
    std::vector<uint64_t> col_hashes(n_linking_vars, 0);
 
@@ -611,8 +613,8 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
     * XOR reduction has already been performed, the local hashes from node -1 update the col_hashes with an XOR
     * operation.
     */
-   compute_local_column_hashes_node(col_data[num_matrices - 2], col_hashes, offsets[num_matrices - 2], offsets[2*num_matrices - 2]);
-   compute_local_column_hashes_node(col_data[num_matrices - 1], col_hashes, offsets[num_matrices - 1], offsets[2*num_matrices - 1]);
+   compute_local_column_hashes_node(col_data[num_matrices - 2], col_hashes, offsets[num_matrices - 2], offsets[2 * num_matrices - 2]);
+   compute_local_column_hashes_node(col_data[num_matrices - 1], col_hashes, offsets[num_matrices - 1], offsets[2 * num_matrices - 1]);
 
    /* at this point, we have a global hash vector on all nodes. We need to create a vector for the support_id, based on
     * the global hashes. This vector will be the same on all processes.
@@ -620,10 +622,8 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
    std::unordered_map<size_t, int> support_hash_table;
    support_hash_table.reserve(n_linking_vars);
 
-   for (int col = 0; col < (int)col_hashes.size(); col++)
-   {
-      if (col_hashes[col] != 0)
-      {
+   for (int col = 0; col < (int)col_hashes.size(); col++) {
+      if (col_hashes[col] != 0) {
          auto res = support_hash_table.emplace(col_hashes[col], col);
          col_index.push_back(support_id.size());
          support_id.push_back(col);
@@ -631,7 +631,6 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
          /* if a hash already exists, then we update the supportid for the column */
          if (!res.second)
             support_id.back() = res.first->second;
-
       }
    }
 }
@@ -693,8 +692,8 @@ void StochPresolverParallelColumns::find_globally_parallel_linking_columns(std::
  * parallel or nearly parallel column reduction. No further checking of whether the columns are parallel is performed.
  */
 void StochPresolverParallelColumns::perform_globally_parallel_linking_columns_reduction(const std::vector<std::vector<collib::colData>>& col_data,
-      const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& column_pair_parallel_flags,
-      int& n_removed_run, bool& infeasible, bool& unbounded) {
+      const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets,
+      const std::vector<unsigned int>& column_pair_parallel_flags, int& n_removed_run, bool& infeasible, bool& unbounded) {
    size_t pairs_idx = 0;
 
    /* we use the col_data stored for the Bl-1 block. This is because we only need the objective coefficient and factor
@@ -790,16 +789,16 @@ size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col
    return end;
 }
 
-
 /** Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
  *  If so, consider the different possible cases. If a column can be removed, the action is applied
  *  to the original matrices (not the copies).
- *  The column_pair_parallel_flags array is passed in to store the pairs that could potentially be removed. When the column_pair_parallel_flags array is
- *  not nullptr, then only a check is performed, and no actual removal takes place. The column_pair_parallel_flags array has a length of
+ *  The column_pair_parallel_flags array is passed in to store the pairs that could potentially be removed. When the column_pair_parallel_flags array
+ * is not nullptr, then only a check is performed, and no actual removal takes place. The column_pair_parallel_flags array has a length of
  *  col_data.size().
  */
 void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
-      const std::vector<collib::colData>& col_data, std::vector<unsigned int>* column_pair_parallel_flags, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx) {
+      const std::vector<collib::colData>& col_data, std::vector<unsigned int>* column_pair_parallel_flags, int& nColElims, int node, bool& infeasible,
+      bool& unbounded, int& pairs_idx) {
    assert(start >= 0);
    assert(start < end);
    assert(end <= col_data.size());
@@ -824,8 +823,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
       const COL_INDEX colj(node, colj_id);
 
       /* if colj has been removed in the meanwhile do not continue with it */
-      if (presolve_data.was_removed(colj) || (check_only && removed))
-      {
+      if (presolve_data.was_removed(colj) || (check_only && removed)) {
          removed = false;
          pairs_idx += (end - (i + 1));
          continue;
@@ -839,8 +837,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
       for (size_t j = i + 1; j < end; j++) {
          const int coeffidxj = j - start;
          /* if at some point colj was removed we have to get a new colj */
-         if (presolve_data.was_removed(colj) || (check_only && (removed || !(*column_pair_parallel_flags)[pairs_idx])))
-         {
+         if (presolve_data.was_removed(colj) || (check_only && (removed || !(*column_pair_parallel_flags)[pairs_idx]))) {
             removed = false;
             pairs_idx += (end - j);
             break;
@@ -854,8 +851,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
             coeff_hashes[coeffidxj] = col_data[ck].coeff_hash_value();
 
          /* we only compare the rows that have the same coefficient hash */
-         if (coeff_hashes[coeffidxi] != coeff_hashes[coeffidxj])
-         {
+         if (coeff_hashes[coeffidxi] != coeff_hashes[coeffidxj]) {
             /* if the coeff_hashes are not equal, then the pair is not a candidate for removal. */
             if (check_only)
                (*column_pair_parallel_flags)[pairs_idx] = 0;
@@ -869,8 +865,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
          assert(colk_id != colj_id);
 
          /* if colk has been removed in the meanwhile do not continue with it */
-         if (presolve_data.was_removed(colk) || (check_only && (removed || !(*column_pair_parallel_flags)[pairs_idx])))
-         {
+         if (presolve_data.was_removed(colk) || (check_only && (removed || !(*column_pair_parallel_flags)[pairs_idx]))) {
             removed = false;
             pairs_idx++;
             continue;
@@ -893,8 +888,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
                removed = two_nearly_parallel_columns(colj, colk, col_data[cj], col_data[ck], node, infeasible, unbounded, check_only);
 
             /* if a check is only being performed, then the parallel pairs are stored. */
-            if (check_only)
-            {
+            if (check_only) {
                (*column_pair_parallel_flags)[pairs_idx] &= 1;
             }
 
@@ -902,8 +896,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
             if (infeasible || unbounded)
                return;
          }
-         else if (check_only)
-         {
+         else if (check_only) {
             (*column_pair_parallel_flags)[pairs_idx] = 0;
          }
 

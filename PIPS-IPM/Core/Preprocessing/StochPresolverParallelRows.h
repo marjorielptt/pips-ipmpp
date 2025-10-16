@@ -104,9 +104,7 @@ namespace rowlib {
    };
 
    struct supportHash {
-      uint64_t operator()(const rowData& row) const {
-         return row.hash_value();
-      }
+      uint64_t operator()(const rowData& row) const { return row.hash_value(); }
    };
 
    struct supportEqual {

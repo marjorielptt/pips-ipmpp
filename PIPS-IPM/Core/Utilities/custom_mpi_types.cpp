@@ -26,7 +26,7 @@ void MpiType<MpiIntDouble>::free() {
 }
 
 MPI_Datatype MpiType<MpiIntDouble>::get_type() {
-    return mpi_type;
+   return mpi_type;
 }
 
 MPI_Op MpiType<MpiIntDouble>::get_custom_op() {

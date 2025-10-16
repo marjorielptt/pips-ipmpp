@@ -48,18 +48,18 @@ struct colData {
    const int* const rowIndicesDl;
    const double* const entriesDl;
 
-   colData(int id, int offset_init, int offset_inter, double factor, double cost_coeff, int lengthB, const int* const rowIndicesB, const double* const entriesB,
-         const int lengthBl, const int* const rowIndicesBl, const double* const entriesBl, int lengthD, const int* const rowIndicesD,
-         const double* const entriesD, const int lengthDl, const int* const rowIndicesDl, const double* const entriesDl)
-       : id(id), supportid(id), offset_init(offset_init), offset_inter(offset_inter), factor(factor), cost_coeff(cost_coeff), lengthB(lengthB), rowIndicesB(rowIndicesB),
-         entriesB(entriesB), lengthBl(lengthBl), rowIndicesBl(rowIndicesBl), entriesBl(entriesBl), lengthD(lengthD), rowIndicesD(rowIndicesD),
-         entriesD(entriesD), lengthDl(lengthDl), rowIndicesDl(rowIndicesDl), entriesDl(entriesDl) {}
+   colData(int id, int offset_init, int offset_inter, double factor, double cost_coeff, int lengthB, const int* const rowIndicesB,
+         const double* const entriesB, const int lengthBl, const int* const rowIndicesBl, const double* const entriesBl, int lengthD,
+         const int* const rowIndicesD, const double* const entriesD, const int lengthDl, const int* const rowIndicesDl, const double* const entriesDl)
+       : id(id), supportid(id), offset_init(offset_init), offset_inter(offset_inter), factor(factor), cost_coeff(cost_coeff), lengthB(lengthB),
+         rowIndicesB(rowIndicesB), entriesB(entriesB), lengthBl(lengthBl), rowIndicesBl(rowIndicesBl), entriesBl(entriesBl), lengthD(lengthD),
+         rowIndicesD(rowIndicesD), entriesD(entriesD), lengthDl(lengthDl), rowIndicesDl(rowIndicesDl), entriesDl(entriesDl) {}
 
-   colData(int id, int offset_init, int offset_inter, double factor, double cost_coeff, int lengthA, const int* const rowIndicesA, const double* const entriesA, const int lengthC,
-         const int* const rowIndicesC, const double* const entriesC)
-       : id(id), supportid(id), offset_init(offset_init), offset_inter(offset_inter), factor(factor), cost_coeff(cost_coeff), lengthB(lengthA), rowIndicesB(rowIndicesA), entriesB(entriesA),
-         lengthBl(lengthC), rowIndicesBl(rowIndicesC), entriesBl(entriesC), lengthD(0), rowIndicesD(nullptr), entriesD(nullptr), lengthDl(0),
-         rowIndicesDl(nullptr), entriesDl(nullptr) {}
+   colData(int id, int offset_init, int offset_inter, double factor, double cost_coeff, int lengthA, const int* const rowIndicesA,
+         const double* const entriesA, const int lengthC, const int* const rowIndicesC, const double* const entriesC)
+       : id(id), supportid(id), offset_init(offset_init), offset_inter(offset_inter), factor(factor), cost_coeff(cost_coeff), lengthB(lengthA),
+         rowIndicesB(rowIndicesA), entriesB(entriesA), lengthBl(lengthC), rowIndicesBl(rowIndicesC), entriesBl(entriesC), lengthD(0),
+         rowIndicesD(nullptr), entriesD(nullptr), lengthDl(0), rowIndicesDl(nullptr), entriesDl(nullptr) {}
 
    friend std::ostream& operator<<(std::ostream& out, const colData& col) {
       out << "ID: " << col.id << ", offset_init: " << col.offset_init << ", offset_inter: " << col.offset_inter;
@@ -144,7 +144,7 @@ struct colData {
          return false;
 
       if (lengthB > 0 && memcmp(static_cast<const void*>(rowIndicesB), static_cast<const void*>(other.rowIndicesB), lengthB * sizeof(int)))
-return false;
+         return false;
 
       if (lengthBl > 0 && memcmp(static_cast<const void*>(rowIndicesBl), static_cast<const void*>(other.rowIndicesBl), lengthBl * sizeof(int)))
          return false;
@@ -186,7 +186,7 @@ public:
 
 private:
    /** tolerance for comparing two double values in two different columns and for them being considered equal */
-const double limit_tol_compare_entries;
+   const double limit_tol_compare_entries;
    int n_cols_removed{0};
 
    /* pointers to the copied matrix blocks. We only consider the B and D blocks, since the linking variables are not
@@ -233,11 +233,11 @@ const double limit_tol_compare_entries;
     *  4. Given the pairs of columns identified as globally parallel, remove them from the problem.
     *
     *  NOTE: the column data, factors and offsets are stored by node. The indices are different to the normal use in PIPS.
-    *  Indices {0, ..., nChildren - 1} identify the blocks A_0 (C_0), A_1 (C_1), ... A_(nChildren - 1) (C_(nChildren - 1)). Then the indices nChildren and
-    *  nChildren + 1 correspond to blocks B_0 and BL_0 respectively. The indices are used in this way because we collect
-    *  the column data, factors and offsets from blocks B_0 and BL_0 after collecting all children blocks. Also, for the
-    *  correctness of the algorithm, it doesn't matter which order the data is collected, because it is only necessary to
-    *  ensure a column is locally parallel in all block to identify the column as globally parallel.
+    *  Indices {0, ..., nChildren - 1} identify the blocks A_0 (C_0), A_1 (C_1), ... A_(nChildren - 1) (C_(nChildren - 1)). Then the indices nChildren
+    * and nChildren + 1 correspond to blocks B_0 and BL_0 respectively. The indices are used in this way because we collect the column data, factors
+    * and offsets from blocks B_0 and BL_0 after collecting all children blocks. Also, for the correctness of the algorithm, it doesn't matter which
+    * order the data is collected, because it is only necessary to ensure a column is locally parallel in all block to identify the column as globally
+    * parallel.
     *
     *  NOTE: there are synchronisation points in this method, collect_linking_columns_data_and_offset and
     *  identify_identical_support_columns. This is for the factors, offsets and column_pair_parallel_flags.
@@ -276,22 +276,25 @@ const double limit_tol_compare_entries;
    /** for a given node, stores the local linking column data, the first coefficient for the block for the normalisation
     * factor and the number of rows in each block for the index offsets.
     */
-   void get_linking_columns_data_and_node_offset(std::vector<collib::colData>& col_data,
-      std::vector<MpiIntDouble>& factors, int& offset_A, int& offset_C, const SparseStorageDynamic* a_matTrans,
-         const SparseStorageDynamic* c_matTrans, const DenseVector<int>* nnz_col_orig, const DenseVector<double>* grad, const int node,
-         const int num_matrices);
+   void get_linking_columns_data_and_node_offset(std::vector<collib::colData>& col_data, std::vector<MpiIntDouble>& factors, int& offset_A,
+         int& offset_C, const SparseStorageDynamic* a_matTrans, const SparseStorageDynamic* c_matTrans, const DenseVector<int>* nnz_col_orig,
+         const DenseVector<double>* grad, const int node, const int num_matrices);
 
    /** stores the data, first coefficient and offset for each column per block. The A and C blocks are treated separately,
     * since an offset of the full A blocks must be applied to the C indices.
     */
-   void collect_linking_columns_data_and_offset(std::vector< std::vector<collib::colData> >& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, int num_matrices);
+   void collect_linking_columns_data_and_offset(
+         std::vector<std::vector<collib::colData>>& col_data, std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, int num_matrices);
 
    /** computes the column support hashes for the local node and stores them in a vector. */
-   void compute_local_column_hashes_node(std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C);
+   void compute_local_column_hashes_node(
+         std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C);
 
-   /** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes are then compared to identify the columns with the same support
+   /** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes
+    * are then compared to identify the columns with the same support
     */
-   void identify_identical_support_columns(std::vector< std::vector<collib::colData> >& col_data, std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices);
+   void identify_identical_support_columns(std::vector<std::vector<collib::colData>>& col_data, std::vector<int>& col_index,
+         std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices);
 
    /** finds all start and end for the buckets of linking columns with the same support hashes. The total number of
     * possible parallel column pairs is stored in total_pairs
@@ -303,14 +306,15 @@ const double limit_tol_compare_entries;
     * columns are local parallel in all blocks.
     */
    void find_globally_parallel_linking_columns(std::vector<std::vector<collib::colData>>& col_data, const std::vector<int>& col_index,
-         const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets, std::vector<unsigned int>& column_pair_parallel_flags);
+         const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets,
+         std::vector<unsigned int>& column_pair_parallel_flags);
 
    /** performs a presolve reduction on the pairs of columns that are marked as globally parallel. This will either be a
     * parallel or nearly parallel column reduction. No further checking of whether the columns are parallel is performed.
     */
    void perform_globally_parallel_linking_columns_reduction(const std::vector<std::vector<collib::colData>>& col_data,
-         const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& column_pair_parallel_flags,
-         int& n_removed_run, bool& infeasible, bool& unbounded);
+         const std::vector<int>& col_index, const std::vector<std::pair<size_t, size_t>>& buckets,
+         const std::vector<unsigned int>& column_pair_parallel_flags, int& n_removed_run, bool& infeasible, bool& unbounded);
 
    /** given a start index, determines the end index of the bucket.
     *  The bucket requires the support id and coefficient hash values to be the same.
@@ -321,12 +325,12 @@ const double limit_tol_compare_entries;
    /** Per bucket in col_coefficients_hashtable, compare the containing columns and check if they are parallel.
     *  If so, consider the different possible cases. If a column can be removed, the action is applied
     *  to the original matrices (not the copies).
-    *  The column_pair_parallel_flags array is passed in to store the pairs that could potentially be removed. When the column_pair_parallel_flags array is
-    *  not NULL, then only a check is performed, and no actual removal takes place. The column_pair_parallel_flags array has a length of
+    *  The column_pair_parallel_flags array is passed in to store the pairs that could potentially be removed. When the column_pair_parallel_flags
+    * array is not NULL, then only a check is performed, and no actual removal takes place. The column_pair_parallel_flags array has a length of
     *  col_data.size().
     */
-   void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
-         const std::vector<collib::colData>& col_data, std::vector<unsigned int>* column_pair_parallel_flags, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
+   void compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index, const std::vector<collib::colData>& col_data,
+         std::vector<unsigned int>* column_pair_parallel_flags, int& nColElims, int node, bool& infeasible, bool& unbounded, int& pairs_idx);
 
    /** Compare two columns if the normalized coefficients are the same, at the same columns indices. */
    bool check_columns_are_parallel(const collib::colData& col1, const collib::colData& col2) const;
