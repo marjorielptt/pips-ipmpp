@@ -249,14 +249,12 @@ void StochPostsolver::notify_singleton_column(const ROW_INDEX& row, const COL_IN
       double lb, double ub, const DistributedMatrix& matrix_row, bool aggr_with_rhs) {
 
    assert(!row.is_empty());
-   assert_if_then(!row.is_linking_row(), !col.is_empty());
+   assert(!col.is_empty());
    assert(!was_removed(row));
-   assert_if_then(col.is_empty(), row.is_linking_row());
-   assert_if_then(!col.is_empty(), !was_removed(col));
+   assert(!was_removed(col));
 
    markRowRemoved(row);
-   if (!col.is_empty())
-      markColumnRemoved(col);
+   markColumnRemoved(col);
 
    const int stored_row_idx = storeRow(row, matrix_row);
 
@@ -405,43 +403,38 @@ void StochPostsolver::notifyTransformedInequalitiesIntoEqualties() {
    transformed_inequalities_to_equalities = true;
 }
 
-
 /* bounds got tightened by propagating a singleton row - not necessary to store whole row */
-void
-StochPostsolver::notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double xlow_old, double xupp_old,
-   double xlow_new,
-   double xupp_new, double coeff) {
+void StochPostsolver::notifySingletonRowBoundsTightened(
+      const ROW_INDEX& row, const COL_INDEX& col, double lb_old, double ub_old, double lb_new, double ub_new, double coef) {
    assert(!col.is_empty());
-   assert_if_then(row.is_empty(), col.is_linking_col());
-   assert(PIPSisLE(xlow_new, xupp_new));
-   assert(xupp_new != INF_POS || xlow_new != INF_NEG);
-   assert(!PIPSisZero(coeff) || coeff == NAN);
-   assert_if_then(coeff == NAN, !col.is_empty() && row.is_empty());
-   assert_if_then(!row.is_empty(), !was_removed(row));
+   assert(!row.is_empty());
+   assert(PIPSisLE(lb_new, ub_new));
+   assert(ub_new != INF_POS || lb_new != INF_NEG);
+   assert(!PIPSisZero(coef));
+   assert(!was_removed(row));
    assert(!was_removed(col));
 
    ReductionType red = row.is_equality() ? SINGLETON_EQUALITY_ROW : SINGLETON_INEQUALITY_ROW;
 
    if (red == SINGLETON_EQUALITY_ROW)
-      assert(xupp_new == xlow_new);
+      assert(ub_new == lb_new);
 
    reductions.push_back(red);
 
    row_indices.push_back(row);
    col_indices.push_back(col);
 
-   float_values.push_back(xlow_old);
-   float_values.push_back(xupp_old);
-   float_values.push_back(xlow_new);
-   float_values.push_back(xupp_new);
-   float_values.push_back(coeff);
+   float_values.push_back(lb_old);
+   float_values.push_back(ub_old);
+   float_values.push_back(lb_new);
+   float_values.push_back(ub_new);
+   float_values.push_back(coef);
 
    finishNotify();
 }
 
-void
-StochPostsolver::notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
-   const DistributedMatrix& ineq_mat) {
+void StochPostsolver::notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff,
+      const DistributedMatrix& eq_mat, const DistributedMatrix& ineq_mat) {
    assert(!col.is_empty());
    assert(!was_removed(col));
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
@@ -1818,11 +1811,9 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
 
    const auto [row] = get_row_index_values<1>(reduction_idx);
    const auto [col] = get_col_index_values<1>(reduction_idx);
-   const auto [xlow_old, xupp_old, dead1, dead2, coeff] = get_double_values<5>(reduction_idx);
-   (void) get_int_values<0>(reduction_idx);
-   // TODO remove dead
+   const auto [lb_old, ub_old, _1, _2, coef] = get_double_values<5>(reduction_idx);
 
-   assert(!PIPSisZero(coeff) || coeff == NAN);
+   assert(!PIPSisZero(coef));
 
    const double curr_x = getSimpleVecFromColStochVec(*original_vars.primals, col);
    double& slack_lower = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap, col);
@@ -1836,12 +1827,12 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
    /* adjust duals in reduced costs and compensate the error with the dual of the newly introduced row */
 
    /* upper bound */
-   if (xupp_old == INF_POS) {
+   if (ub_old == INF_POS) {
       slack_upper = 0.0;
       error_in_reduced_costs -= dual_upper;
       dual_upper = 0.0;
    } else {
-      slack_upper = xupp_old - curr_x;
+      slack_upper = ub_old - curr_x;
       assert(PIPSisLE(0.0, slack_upper));
       assert(std::fabs(slack_upper) != INF_POS);
 
@@ -1852,12 +1843,12 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
    }
 
    /* lower bound */
-   if (xlow_old == INF_NEG) {
+   if (lb_old == INF_NEG) {
       slack_lower = 0.0;
       error_in_reduced_costs += dual_lower;
       dual_lower = 0.0;
    } else {
-      slack_lower = curr_x - xlow_old;
+      slack_lower = curr_x - lb_old;
       assert(PIPSisLE(0.0, slack_lower));
       assert(std::fabs(slack_lower) != INF_POS);
 
@@ -1871,15 +1862,13 @@ bool StochPostsolver::postsolveSingletonEqualityRow(DistributedVariables& origin
    assert(PIPSisZero(slack_upper * dual_upper, postsolve_tol));
 
    /* adjust duals of bounds so that complementary slackness is still met - iff we are the process that has the row to adjust on it */
-   if (!row.is_empty()) {
-      if (!PIPSisZero(error_in_reduced_costs)) {
-         double& dual_singelton_row = getSimpleVecFromRowStochVec(*original_vars.equality_duals, row);
-         assert(coeff != NAN);
-         /* we use the coeff * dual_singleton_row to balance the error in the reduced costs */
-         const double diff_dual_row = error_in_reduced_costs / coeff;
-         dual_singelton_row += diff_dual_row;
-         assert(PIPSisEQ(diff_dual_row * coeff, error_in_reduced_costs));
-      }
+   if (!PIPSisZero(error_in_reduced_costs)) {
+      double& dual_singelton_row = getSimpleVecFromRowStochVec(*original_vars.equality_duals, row);
+
+      /* we use the coef * dual_singleton_row to balance the error in the reduced costs */
+      const double diff_dual_row = error_in_reduced_costs / coef;
+      dual_singelton_row += diff_dual_row;
+      assert(PIPSisEQ(diff_dual_row * coef, error_in_reduced_costs));
    }
    return true;
 }
@@ -1890,16 +1879,15 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
    const auto [row] = get_row_index_values<1>(reduction_idx);
    const auto [col] = get_col_index_values<1>(reduction_idx);
    const auto [lb_old, ub_old, lb_new, ub_new, coeff] = get_double_values<5>(reduction_idx);
-   (void)get_int_values<0>(reduction_idx);
 
-   assert_if_then(!row.is_empty(), (row.system_type() == SystemType::INEQUALITY_SYSTEM) && !was_removed(row));
+   assert(row.system_type() == SystemType::INEQUALITY_SYSTEM && !was_removed(row));
    assert(!was_removed(col));
-   assert(!PIPSisZero(coeff) || coeff == NAN);
+   assert(!PIPSisZero(coeff));
    assert(lb_new != INF_NEG || ub_new != INF_POS);
-   assert(lb_new < ub_new);
+   assert(lb_new <= ub_new);
 
-   bool lower_bound_changed = (lb_new != INF_NEG);
-   bool upper_bound_changed = (ub_new != INF_POS);
+   bool lower_bound_changed = (lb_new > lb_old);
+   bool upper_bound_changed = (ub_new < ub_old);
 
    const double x_val = get_primal(original_vars, col);
    auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
@@ -1917,7 +1905,7 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
     * to the row instead. The row might be empty, in that case, the row lives on another process and the we do not need to adapt the row's dual, this
     * is done on the respective process and communicated later. */
    if (lower_bound_changed) {
-      assert(lb_old < lb_new && PIPSisLE(lb_new, x_val, postsolve_tol));
+      assert(PIPSisLE(lb_new, x_val, postsolve_tol));
 
       if (lb_old == INF_NEG) {
          slack_lower.get() = 0.0;
@@ -1938,7 +1926,7 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
 
    /* Same but for the upper bound change. */
    if (upper_bound_changed) {
-      assert(PIPSisLE(x_val, ub_new, postsolve_tol) && ub_new < ub_old);
+      assert(PIPSisLE(x_val, ub_new, postsolve_tol));
 
       if (ub_old == INF_POS) {
          slack_upper.get() = 0.0;
@@ -1958,7 +1946,7 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
    }
 
    /* If this was our row and the error is non-zero, correct optimality conditions and reduced costs. */
-   if (!row.is_empty() && !PIPSisZero(error_in_reduced_costs)) {
+   if (!PIPSisZero(error_in_reduced_costs)) {
 
       /* we use the coeff * dual_singleton_row to balance the error in the reduced costs */
       const double diff_dual_row = error_in_reduced_costs / coeff;
@@ -1966,6 +1954,8 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
       addIneqRowDual(z, lambda, pi, diff_dual_row);
       assert(PIPSisEQ(diff_dual_row * coeff, error_in_reduced_costs, postsolve_tol));
    }
+
+   assert(complementarySlackVariablesMet(original_vars, col, postsolve_tol));
    return true;
 }
 
@@ -1980,7 +1970,7 @@ bool StochPostsolver::postsolveSingletonInequalityRow(DistributedVariables& orig
  * row, we should be able to simply compute the rows dual via y's objective and coefficient. The x_i's duals should be compensated automatically by
  * the change in x_i's objectives.
  *
- * It may be, that row is a linking row and col is empty. In this case the linking row was aggregated with a local column and only one process will re-introduce col.
+ * We only remove columns from B/D0, B/Dl0, and B/D_i.
  */
 bool StochPostsolver::postsolve_singleton_column(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == SINGLETON_COLUMN);
@@ -1991,19 +1981,17 @@ bool StochPostsolver::postsolve_singleton_column(DistributedVariables& original_
    const auto [stored_row_idx, aggr_with_rhs] = get_int_values<2>(reduction_idx);
 
    assert(!row.is_empty());
-   assert_if_then (!row.is_linking_row(), !col.is_empty());
+   assert(!col.is_empty());
    assert(was_removed(row));
-   assert_if_then (col.is_empty(), row.is_linking_row());
-   assert_if_then(!col.is_empty(), was_removed(col));
+   assert(was_removed(col));
    assert_if_then_else(aggr_with_rhs, rhs != INF_POS, lhs != INF_NEG);
+   assert(!PIPSisZero(col_coef));
 
    const ROW_INDEX stored_row(row.system_type(), row.node(), stored_row_idx, row.is_linking_row());
    const double aggr_rhs = aggr_with_rhs ? rhs : lhs;
 
-   assert(!PIPSisZero(col_coef));
-
-   /* assert that linking columns and rows are done by all processes simultaneously */
-   assert_if_then(!col.is_empty() && col.is_linking_col() && row.node() == -1, PIPS_MPIisValueEqual(col.index()));
+   /* assert that linking columns are postsolved by all processes simultaneously */
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
    assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
    /* reintroduce row on all processes */
@@ -2011,8 +1999,7 @@ bool StochPostsolver::postsolve_singleton_column(DistributedVariables& original_
    const double dual_value_row = obj_coef / col_coef;
 
    /* synchronize value of row for x_val; temporarily set y's value to zero */
-   if (!col.is_empty())
-      get_primal(original_vars, col) = 0.0;
+   get_primal(original_vars, col) = 0.0;
 
    const double value_row = row_storage.multRowTimesVec(stored_row, dynamic_cast<const DistributedVector<double>&>(*original_vars.primals));
    assert(std::abs(value_row) != INF_POS);
@@ -2021,7 +2008,8 @@ bool StochPostsolver::postsolve_singleton_column(DistributedVariables& original_
    if (row.is_equality()) {
       get_equality_dual(original_vars, row) = dual_value_row;
       assert(PIPSisZero(obj_coef - get_equality_dual(original_vars, row) * col_coef, postsolve_tol));
-   } else {
+   }
+   else {
       auto [t, u, s] = get_inequality_slacks(original_vars, row);
 
       s.get() = aggr_rhs;
@@ -2033,42 +2021,34 @@ bool StochPostsolver::postsolve_singleton_column(DistributedVariables& original_
       set_inequality_row_dual(z.get(), lambda.get(), pi.get(), dual_value_row);
    }
 
-   /* reintroduce the removed column on process owning column */
-   if (!col.is_empty()) {
-      /* Local column value changes will need to get buffered and then communicated. */
-      const bool local_col_change = col.is_linking_col() && row.node() != -1;
+   /* Reintroduce the removed column. */
+   auto& x_val = get_primal(original_vars, col);
 
-      if (local_col_change)
-         outdated_linking_vars = true;
+   /* mark column as set */
+   markColumnAdded(col);
 
-      double& x_val = local_col_change ? (*x_changes)[col.index()] : get_primal(original_vars, col);
+   /* recover primal value */
+   x_val = (aggr_rhs - value_row) / col_coef;
 
-      /* mark column as set */
-      markColumnAdded(col);
+   /* compute slacks and set duals for bounds to zero */
+   auto [v, w] = get_primal_slacks(original_vars, col);
 
-      /* recover primal value */
-      x_val = (aggr_rhs - value_row) / col_coef;
-
-      /* compute slacks and set duals for bounds to zero */
-      auto [v, w] = get_primal_slacks(original_vars, col);
-
-      if (lb == INF_NEG)
-         v.get() = 0.0;
-      else {
-         assert(PIPSisLE(lb, x_val));
-         v.get() = x_val - lb;
-      }
-
-      if (ub == INF_POS)
-         w.get() = 0.0;
-      else {
-         assert(PIPSisLE(x_val, ub));
-         w.get() = ub - x_val;
-      }
-
-      auto [gamma, phi] = get_varbound_duals(original_vars, col);
-      gamma.get() = phi.get() = 0.0;
+   if (lb == INF_NEG)
+      v.get() = 0.0;
+   else {
+      assert(PIPSisLE(lb, x_val));
+      v.get() = x_val - lb;
    }
+
+   if (ub == INF_POS)
+      w.get() = 0.0;
+   else {
+      assert(PIPSisLE(x_val, ub));
+      w.get() = ub - x_val;
+   }
+
+   auto [gamma, phi] = get_varbound_duals(original_vars, col);
+   gamma.get() = phi.get() = 0.0;
 
    return true;
 }

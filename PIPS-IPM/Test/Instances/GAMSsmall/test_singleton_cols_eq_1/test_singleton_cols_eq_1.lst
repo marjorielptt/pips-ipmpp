@@ -1,0 +1,282 @@
+GAMS 41.4.0  caab8bc0 Dec 14, 2022          LEX-LEG x86 64bit/Linux - 08/08/21 00:00:00 Page 1
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+C o m p i l a t i o n
+
+
+   1  * if you wanna use this example please hack in useLinkStructure = true; in sData.C
+   2  Set i rows    / i1*i20 /
+   3  * subset of linking rows
+   4      j columns / j1*j15 /;
+   5   
+   6  parameter g(j) obj coefficients / j1 -10, j2 -10, j3 0, j4 0, j5 0, j6 0, j7 -10, j8 0, j9 0, j10 0, j11 0, j12 0, j13 1, j14 1, j15 1 /
+   7            bA(i) right hand side  / i1 0, i2 1, i3 -2, i4 0, i5 1, i6 -2, i7 0, i8 0, i9 1, i10 0, i11 -2, i12 0, i13 1, i14 -2, i15 0, i16 -10, i17 -5, i18 -8, i19 -3, i20 4 /
+   8            cupp(i) c right hand side   / i1 100, i2 100, i3 100, i4 100, i5 100, i6 100, i7 100, i8 100, i9 100, i10 100, i11 100, i12 100, i13 100, i14 100, i15 100, i16 100, i17 100, i18 100, i19 100, i20 0/
+   9   
+  10   
+  11  * in this example the singletonColumnPresolver should substitute j1 (free) and put it into the objective
+  12  Table A(i,j)
+  13      j1    j2    j3    j4    j5    j6    j7    j8    j9   j10   j11   j12   j13   j14   j15
+  14  i1   1         0.1   0.1   0.1
+  15  i2               3     2    -1
+  16  i3               2    -2     4
+  17  i4              -1   0.5    -1
+  18  i5                                 3           2    -1
+  19  i6                                 2          -2     4
+  20  i7                               0.1     1   0.1   0.1
+  21  i8                                -1         0.5    -1
+  22  i9                                                         3     2    -1
+  23  i10        1                                             0.1   0.1   0.1
+  24  i11                                                        2    -2     4
+  25  i12                                                       -1   0.5    -1
+  26  i13                                                                          3     2    -1
+  27  i14                                                                          2    -2     4
+  28  i15                                                                         -1   0.5    -1
+  29  i16              1     1     1     1           1     1     1     1           1     1     1
+  30  i17              1     1                       1           1     1           1           1
+  31  i18              1     1     1     1           1     1     1     1           1           1
+  32  i19                    1                       1           1
+  33  i20              1                 1                       1                 1
+  34  ;
+  35  *                1    -2    -2     1          -2    -2     1    -2    -2     1    -2    -2
+  36  * expected values for x full determined by Ax=b
+  37   
+  38  Table C(i,j)
+  39      j1    j2    j3    j4    j5    j6    j7    j8    j9   j10   j11   j12   j13   j14   j15
+  40  i1               1
+  41  i2               1     1
+  42  i3               1           1
+  43  i4               1     1
+  44  i5                           1
+  45  i6                                 1
+  46  i7                                                   1
+  47  i8                                             1     1
+  48  i9                                                         1     1
+  49  i10                                                              1
+  50  i11                                                                    1
+  51  i12                                                                                      1
+  52  i13                                                                          1     1
+  53  i14                                                                                      1
+  54  i15              1     1           1                                                     1
+  55  i16              1           1     1           1                 1
+  56  i17              1     1                       1                       1
+  57  i18              1           1     1           1                 1     1                 1
+  58  i19              1     1                       1                       1           1
+  59  i20
+  60  ;
+  61   
+  62  Variables          x(j) / j4.lo -5 /
+  63  Variable           z      objective variable
+  64  Equations          e(i)   equality equations
+  65                     le(i)  less than inequality equations
+  66                     defobj objective function;
+  67   
+  68  defobj.. z =e= sum(j, g(j)*x(j));
+  69  e(i)..   sum(j, A(i,j)*x(j)) =e= bA(i);
+  70  le(i)..  sum(j, C(i,j)*x(j)) =l= cupp(i);
+  71   
+  72  Model m /all/ ;
+  73   
+  74   
+  76  *annotations for variables:
+  77    x.stage('j6') = 2;
+  78    x.stage('j7') = 2;
+  79    x.stage('j8') = 2;
+  80    x.stage('j9') = 2;
+  81    x.stage('j10') = 3;
+  82    x.stage('j11') = 3;
+  83    x.stage('j12') = 3;
+  84    x.stage('j13') = 4;
+  85    x.stage('j14') = 4;
+  86    x.stage('j15') = 4;
+  87  *annotations for equations:
+  88    e.stage('i1') = 1;
+  89    e.stage('i2') = 1;
+  90    e.stage('i3') = 1;
+  91    e.stage('i4') = 1;
+  92    e.stage('i5') = 2;
+  93    e.stage('i6') = 2;
+  94    e.stage('i7') = 2;
+  95    e.stage('i8') = 2;
+  96    e.stage('i9') = 3;
+  97    e.stage('i10') = 3;
+  98    e.stage('i11') = 3;
+  99    e.stage('i12') = 3;
+ 100    e.stage('i13') = 4;
+ 101    e.stage('i14') = 4;
+ 102    e.stage('i15') = 4;
+ 103    e.stage('i16') = 5;
+ 104    e.stage('i17') = 5;
+ 105    e.stage('i18') = 5;
+ 106    e.stage('i19') = 5;
+ 107    e.stage('i20') = 5;
+ 108    le.stage('i1') = 1;
+ 109    le.stage('i2') = 1;
+ 110    le.stage('i3') = 1;
+ 111    le.stage('i4') = 1;
+ 112    le.stage('i5') = 1;
+ 113    le.stage('i6') = 2;
+ 114    le.stage('i7') = 2;
+ 115    le.stage('i8') = 2;
+ 116    le.stage('i9') = 3;
+ 117    le.stage('i10') = 3;
+ 118    le.stage('i11') = 3;
+ 119    le.stage('i12') = 4;
+ 120    le.stage('i13') = 4;
+ 121    le.stage('i14') = 4;
+ 122    le.stage('i15') = 5;
+ 123    le.stage('i16') = 5;
+ 124    le.stage('i17') = 5;
+ 125    le.stage('i18') = 5;
+ 126    le.stage('i19') = 5;
+ 127    le.stage('i20') = 5;
+ 128    defobj.stage  = 5;
+ 129   
+ 130   
+ 131  *For creation of gdx files:
+ 133    option lp=convertd;
+ 134    m.optfile = 1;
+ 135    solve m use lp min z;
+
+
+COMPILATION TIME     =        0.001 SECONDS      3 MB  41.4.0 caab8bc0 LEX-LEG
+GAMS 41.4.0  caab8bc0 Dec 14, 2022          LEX-LEG x86 64bit/Linux - 08/08/21 00:00:00 Page 2
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Equation Listing    SOLVE m Using LP From line 135
+
+
+---- e  =E=  equality equations
+
+e(i1)..  x(j1) + 0.1*x(j3) + 0.1*x(j4) + 0.1*x(j5) =E= 0 ; (LHS = 0)
+     
+e(i2)..  3*x(j3) + 2*x(j4) - x(j5) =E= 1 ; (LHS = 0, INFES = 1 ****)
+     
+e(i3)..  2*x(j3) - 2*x(j4) + 4*x(j5) =E= -2 ; (LHS = 0, INFES = 2 ****)
+     
+REMAINING 17 ENTRIES SKIPPED
+
+
+---- le  =L=  less than inequality equations
+
+le(i1)..  x(j3) =L= 100 ; (LHS = 0)
+     
+le(i2)..  x(j3) + x(j4) =L= 100 ; (LHS = 0)
+     
+le(i3)..  x(j3) + x(j5) =L= 100 ; (LHS = 0)
+     
+REMAINING 16 ENTRIES SKIPPED
+
+
+---- defobj  =E=  objective function
+
+defobj..  10*x(j1) + 10*x(j2) + 10*x(j7) - x(j13) - x(j14) - x(j15) + z =E= 0 ; (LHS = 0)
+     
+GAMS 41.4.0  caab8bc0 Dec 14, 2022          LEX-LEG x86 64bit/Linux - 08/08/21 00:00:00 Page 3
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Column Listing      SOLVE m Using LP From line 135
+
+
+---- x  
+
+x(j1)
+                (.LO, .L, .UP, .M = -INF, 0, +INF, 0)
+        1       e(i1)
+       10       defobj
+
+x(j2)
+                (.LO, .L, .UP, .M = -INF, 0, +INF, 0)
+        1       e(i10)
+       10       defobj
+
+x(j3)
+                (.LO, .L, .UP, .M = -INF, 0, +INF, 0)
+        0.1     e(i1)
+        3       e(i2)
+        2       e(i3)
+       -1       e(i4)
+        1       e(i16)
+        1       e(i17)
+        1       e(i18)
+        1       e(i20)
+        1       le(i1)
+        1       le(i2)
+        1       le(i3)
+        1       le(i4)
+        1       le(i15)
+        1       le(i16)
+        1       le(i17)
+        1       le(i18)
+        1       le(i19)
+
+REMAINING 12 ENTRIES SKIPPED
+
+---- z  objective variable
+
+z
+                (.LO, .L, .UP, .M = -INF, 0, +INF, 0)
+        1       defobj
+
+GAMS 41.4.0  caab8bc0 Dec 14, 2022          LEX-LEG x86 64bit/Linux - 08/08/21 00:00:00 Page 4
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Range Statistics    SOLVE m Using LP From line 135
+
+
+RANGE STATISTICS (ABSOLUTE NON-ZERO FINITE VALUES)
+
+RHS       [min, max] : [ 1.000E+00, 1.000E+02] - Zero values observed as well
+Bound     [min, max] : [ 5.000E+00, 5.000E+00]
+Matrix    [min, max] : [ 1.000E-01, 1.000E+01]
+
+GAMS 41.4.0  caab8bc0 Dec 14, 2022          LEX-LEG x86 64bit/Linux - 08/08/21 00:00:00 Page 5
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Model Statistics    SOLVE m Using LP From line 135
+
+
+MODEL STATISTICS
+
+BLOCKS OF EQUATIONS           3     SINGLE EQUATIONS           40
+BLOCKS OF VARIABLES           2     SINGLE VARIABLES           16
+NON ZERO ELEMENTS           135
+
+
+GENERATION TIME      =        0.001 SECONDS      4 MB  41.4.0 caab8bc0 LEX-LEG
+GAMS 41.4.0  caab8bc0 Dec 14, 2022          LEX-LEG x86 64bit/Linux - 08/08/21 00:00:00 Page 6
+G e n e r a l   A l g e b r a i c   M o d e l i n g   S y s t e m
+Solution Report     SOLVE m Using LP From line 135
+
+
+               S O L V E      S U M M A R Y
+
+     MODEL   m                   OBJECTIVE  z
+     TYPE    LP                  DIRECTION  MINIMIZE
+     SOLVER  CONVERTD            FROM LINE  135
+
+**** SOLVER STATUS     1 Normal Completion
+**** MODEL STATUS      14 No Solution Returned
+**** OBJECTIVE VALUE                0.0000
+
+ RESOURCE USAGE, LIMIT          0.000 10000000000.000
+ ITERATION COUNT, LIMIT         0    2147483647
+
+Reading parameter(s) from "/home/nckempke/git/pips-ipmpp/pips-ipmpp/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_1/convertd.opt"
+>>  jacobian test_singleton_cols_eq_1.gdx
+*** Warning line 1: deprecated option "jacobian"; 
+Finished reading from "/home/nckempke/git/pips-ipmpp/pips-ipmpp/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_1/convertd.opt"
+
+--- Writing DumpGDX   : test_singleton_cols_eq_1.gdx
+
+
+No solution returned
+
+
+EXECUTION TIME       =        0.006 SECONDS      4 MB  41.4.0 caab8bc0 LEX-LEG
+
+
+USER: MODAL-Kooperationslizenz                       S220207|0002AB-GEN
+      Zuse-Institut Berlin (ZIB)                                DCE1080
+      License for teaching and research at degree granting institutions
+
+
+**** FILE SUMMARY
+
+Input      /home/nckempke/git/pips-ipmpp/pips-ipmpp/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_1.gms
+Output     /home/nckempke/git/pips-ipmpp/pips-ipmpp/PIPS-IPM/Test/Instances/GAMSsmall/test_singleton_cols_eq_1/test_singleton_cols_eq_1.lst

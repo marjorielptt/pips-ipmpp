@@ -421,6 +421,14 @@ namespace pipsipmpp_options {
       /** should postsolve be applied */
       bool_options["POSTSOLVE"] = true;
 
+      /// SINGLETON COLUMNS
+      /** maximum removal rounds in the singleton column presolver */
+      int_options["PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS"] = 2;
+
+      /// SINGLETON ROWS
+      /** maximum removal rounds in the singleton row presolver */
+      int_options["PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS"] = 2;
+
       /** tolerance used for checking residuals after postsolve */
       double_options["POSTSOLVE_TOLERANCE"] = feastol * 1e2;
 
