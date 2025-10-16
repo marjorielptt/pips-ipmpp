@@ -811,6 +811,13 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
    /* computing the coefficient hashes for the columns in the bucket. */
    std::vector<size_t> coeff_hashes(end - start, 0);
 
+   auto set_flags_false = [&](size_t start, size_t step) {
+      if (check_only) {
+         for (size_t idx = start; idx < start + step; idx++)
+            (*column_pair_parallel_flags)[idx] = 0;
+      }
+   };
+
    bool removed = false;
    for (size_t i = start; i < end; i++) {
       const int coeffidxi = i - start;
@@ -822,6 +829,11 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
       /* if colj has been removed in the meanwhile do not continue with it */
       if (presolve_data.was_removed(colj) || (check_only && removed)) {
          removed = false;
+
+         /* setting all flags for the removed variable to false */
+         set_flags_false(pairs_idx, (end - (i + 1)));
+
+         /* updating the pairs_idx */
          pairs_idx += (end - (i + 1));
          continue;
       }
@@ -836,6 +848,11 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
          /* if at some point colj was removed we have to get a new colj */
          if (presolve_data.was_removed(colj) || (check_only && (removed || !(*column_pair_parallel_flags)[pairs_idx]))) {
             removed = false;
+
+            /* setting all flags for the removed variable to false */
+            set_flags_false(pairs_idx, (end - j));
+
+            /* updating the pairs_idx */
             pairs_idx += (end - j);
             break;
          }
