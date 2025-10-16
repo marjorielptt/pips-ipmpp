@@ -3,6 +3,7 @@
  *
  * Presolver to:
  *  - remove redundant rows from the problem
+ *  - move inequalities with near equal lhs and rhs to the quality matrix
  *  - fix all columns in forcing rows
  *  - remove tiny coefficients
  */
@@ -48,6 +49,9 @@ PresolveStatus StochPresolverModelCleanup::applyPresolving() {
    if (infeasible) {
       infeasible_message("ModelCleanup detected infeasibility.", "StochPresolverModelCleanup", "remove_redundant_rows");
    }
+
+   /* Next, transform inequalities into equalities if possible. */
+   transform_inequalities_to_equalities();
 
    if (!infeasible) {
       /* Removal of redundant rows might induce non-zero changes. TODO: get rid of this - if all processes remove a linking row at once, non-zero
@@ -245,6 +249,55 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
 #endif
             presolve_data.removeRedundantSide(row, false);
          }
+      }
+   }
+}
+
+/** Transform inequalities with equal lhs and rhs into equalities. */
+void StochPresolverModelCleanup::transform_inequalities_to_equalities() {
+
+   transform_inequalities_to_equalities(-1, false);
+   transform_inequalities_to_equalities(-1, false);
+
+   for (int node = 0; node < nChildren; ++node) {
+      transform_inequalities_to_equalities(node, false);
+   }
+}
+
+/** For the given node, transform inequalities with equal lhs and rhs into equalities. */
+void StochPresolverModelCleanup::transform_inequalities_to_equalities(int node, bool linking) {
+   if (presolve_data.nodeIsDummy(node))
+      return;
+
+   const BLOCK_INDEX dummy_block(SystemType::INEQUALITY_SYSTEM, linking ? BlockType::BL_MAT : BlockType::B_MAT, node);
+
+   /* Iterate the rows of the current node. If std::abs(lhs - rhs) < eps, transform the row into an equality. */
+   const auto& lhs_vec = presolve_data.get_left_hand_sides(dummy_block);
+   const auto& rhs_vec = presolve_data.get_right_hand_sides(dummy_block);
+   const auto& nnz_vec = presolve_data.get_nnz_row(dummy_block);
+
+   for (int i_row = 0; i_row < lhs_vec.length(); ++i_row) {
+      const ROW_INDEX source_row(SystemType::INEQUALITY_SYSTEM, node, i_row, false);
+
+      /* Skip removed rows and leave singletons to the singleton presolver. No need to move those. */
+      if (presolve_data.was_removed(source_row) || nnz_vec[i_row] <= 1)
+         continue;
+
+      const double lhs = lhs_vec[i_row];
+      const double rhs = rhs_vec[i_row];
+
+      if (PIPSisEQ(lhs, rhs)) {
+#ifdef PIPS_DEBUG
+         if (node != -1 || my_rank == 0) {
+            PIPSdebugMessage("Found inequality that can be transformed into an equality: %s.", to_string(source_row).c_str());
+            presolve_data.writeRowLocalToStreamDense(std::cout, source_row);
+         }
+#endif
+         double new_rhs = (lhs == rhs) ? lhs : (lhs + rhs) / 2.0;
+         auto new_row = presolve_data.append_row_to_system(SystemType::EQUALITY_SYSTEM, source_row, 1.0, new_rhs, new_rhs);
+
+         presolve_data.postsolver->notify_row_transformed_to_equality(source_row, new_row, new_rhs);
+         presolve_data.remove_row(source_row);
       }
    }
 }
