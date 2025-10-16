@@ -4,13 +4,64 @@
 
 /** Permutation presolver.
  *
- * Moves rows in [A/C_i B/D_i] to B/D_0.
+ * Given PIPS problem (only equalities for simplification)
  *
- * Moves linking rows in [BL/DL_0 BL/DL_1 .. BL/DL_N] to [A/C_i B/D_i] or B/D_0.
+ * [ ]
+ * [ ] [ ]
+ * [ ]     [ ]
+ * [ ]         [ ]
+ * [ ] [ ] [ ] [ ]
  *
- * Moving rows required communication among the MPI processes.
+ * we apply the following permutations:
  *
- * TODO: also move columns. Make linking columns local if possible.
+ * Column permutations:
+ *
+ *  - Move linking columns that appear in B/Dl_0 and A/C_i for exactly one i to B/Dl_i and B/D_i.
+ *
+ *    [ ]                 [ ]
+ *    [ ] [ ]             [ ] [ ]
+ *    [|]     [ ]     ->  [ ]     [|]
+ *    [ ]         [ ]     [ ]         [ ]
+ *    [|] [ ] [ ] [ ]     [ ] [ ] [|] [ ]
+ *             ^
+ *     |_______|
+ *
+ *  - Move local columns that appear only in B/Dl_i to B/Dl_0. These are treated special by PIPS (0-link variables).
+ *
+ *    [ ]                 [ ]
+ *    [ ] [ ]             [ ] [ ]
+ *    [ ]     [ ]     ->  [ ]     [ ]
+ *    [ ]         [ ]     [ ]         [ ]
+ *    [ ] [ ] [ ] [|]     [|] [ ] [ ] [ ]
+ *     ^
+ *     |___________|
+ *
+ * Row permutations:
+ *
+ *  - Moves rows in [A/C_i B/D_i] to B/D_0.
+ *
+ *    -> [ ]                 [-]
+ *    |  [ ] [ ]             [ ] [ ]
+ *    -- [-]     [ ]     ->  [ ]     [ ]
+ *       [ ]         [ ]     [ ]         [ ]
+ *       [ ] [ ] [ ] [ ]     [ ] [ ] [ ] [ ]
+ *
+ *  - Move linking rows in only B/Dl_0 to B/D_0
+ *
+ *    -> [ ]                 [-]
+ *    |  [ ] [ ]             [ ] [ ]
+ *    |  [ ]     [ ]     ->  [ ]     [ ]
+ *    |  [ ]         [ ]     [ ]         [ ]
+ *    -- [-] [ ] [ ] [ ]     [ ] [ ] [ ] [ ]
+ *
+ *  - Move linking rows in only B/Dl_0 and B/Dl_i for exactly one i to A/C_i and B/D_i
+ *
+ *       [ ]                 [ ]
+ *       [ ] [ ]             [ ] [ ]
+ *    -> [ ]     [ ]     ->  [-]     [-]
+ *    |  [ ]         [ ]     [ ]         [ ]
+ *    -- [-] [ ] [-] [ ]     [ ] [ ] [ ] [ ]
+ *
  */
 class StochPresolverPermutation : public StochPresolverBase {
 public:
@@ -78,27 +129,32 @@ private:
     */
    int move_linking_columns_to_local(const std::vector<int>& linking_to_local);
 
+   /** Append column which is non-zero only in BL_MAT to the given arrays. If row is an equality, lhs and rhs will be equal. */
+   void append_local_linking_only_column_to_arrays(const COL_INDEX& col, std::vector<double>& col_val_eq, std::vector<int>& col_idx_eq,
+         std::vector<double>& col_val_ineq, std::vector<int>& col_idx_ineq, std::vector<double>& col_lb, std::vector<double>& col_ub,
+         std::vector<double>& col_obj, std::vector<int>& col_nnz_eq, std::vector<int>& col_nnz_ineq);
+
+   /** Collect local columns that appear only in B/Dl_i and should be moved to B/Dl_0 (become 0-link variables). */
+   void collect_permutable_local_columns(std::vector<COL_INDEX>& local_columns, int& nnz_eq_local_columns, int& nnz_ineq_local_columns) const;
+
+   /** Given on each process the columns that can be moved to B/Dl_0, move the columns. Return the total number of moved columns. */
+   int move_local_columns_to_linking(const std::vector<COL_INDEX>& local_to_linking, int nnz_eq_local_columns, int nnz_ineq_local_columns);
+
    /** Applies the row permutation and returns number of moved rows.
     *
     * We
     *  - move linking rows that only appear in B/Dl0 to B/D0.
     *  - move linking rows that appear in only one B/Dli to a local row [A/C_i | B/D_i].
     *  - move local rows that appear only in A/C_i to B/D0.
-    *
-    * We should not touch columns that can become local/enable the column permutation presolver:
-    * TODO: for the last point, move only rows that contain columns appearing in more than one block. Rows [A/C_i B/D_i] where
-    * any column in A/C_i only appears in A_i/C_i/Bl_0/Dl_0 should be moved to B/D_i completely instead.
-    * TODO: rows in B/D0 which columns only appear in B/D0, Bl_0/Dl_0 and A/C_i for exactly one i should be moved to A/C_i. The column permutation
-    * presolve will move them to B/D_i and Bl/Dl_i then. The rows and their columns become fully local.
     */
    int permute_rows();
 
    /** Applies the column permutation and returns number of moved columns.
     *
     * We
-    *  - move columns that appear in only one set of A_i/C_i and Bl_0/Dl_0 (so for exactly one i) to B_i/Bl_i/D_i/Dl_i (they become local).
-    *
-    * TODO: move columns that appear only in B/Dl_i to B/Dl_0.
+    *  - move columns that appear in only one set of A_i/C_i and Bl_0/Dl_0 (so for exactly one i) to B_i/Bl_i/D_i/Dl_i (they become local) if the
+    * column is non-empty in A_i/C_i.
+    *  - move columns that appear only in B/Bl_i to B/Dl_0.
     */
    int permute_columns();
 };

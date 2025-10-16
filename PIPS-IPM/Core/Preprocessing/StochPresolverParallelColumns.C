@@ -191,6 +191,7 @@ void StochPresolverParallelColumns::preprocess_parallel_block_columns(int& n_rem
  *  identify_identical_support_columns. This is for the factors, offsets and column_pair_parallel_flags.
  */
 void StochPresolverParallelColumns::preprocess_parallel_linking_columns(int& n_removed_run, bool& infeasible, bool& unbounded) {
+   const int n_linking_vars = presolve_data.n_linking_vars();
    if (n_linking_vars == 0)
       return;
 
@@ -458,7 +459,7 @@ void StochPresolverParallelColumns::get_linking_columns_data_and_node_offset(std
       std::vector<MpiIntDouble>& factors, int& offset_A, int& offset_C, const SparseStorageDynamic* a_matTrans,
       const SparseStorageDynamic* c_matTrans, const DenseVector<int>* nnz_col_orig, const DenseVector<double>* grad, const int node,
       const int num_matrices) {
-   for (int row = 0; row < n_linking_vars; row++) {
+   for (int row = 0; row < presolve_data.n_linking_vars(); row++) {
       /* skip empty columns and singleton columns. This is done by setting the length of these columns to 0. In the
        * following steps, the methods will assume that the columns are empty.
        */
@@ -567,7 +568,7 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(
  */
 void StochPresolverParallelColumns::compute_local_column_hashes_node(
       std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C) {
-   assert(col_hashes.size() == (size_t)n_linking_vars);
+   assert(col_hashes.size() == (size_t)presolve_data.n_linking_vars());
    for (int col = 0; col < (int)col_data.size(); col++) {
       int col_idx = col_data[col].id;
 
@@ -585,6 +586,7 @@ void StochPresolverParallelColumns::compute_local_column_hashes_node(
 void StochPresolverParallelColumns::identify_identical_support_columns(std::vector<std::vector<collib::colData>>& col_data,
       std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices) {
    /* we initialise the col_hashes with 0, since 0 XOR x = x */
+   const int n_linking_vars = presolve_data.n_linking_vars();
    std::vector<uint64_t> col_hashes(n_linking_vars, 0);
 
    /* processing all nodes to compute the local col hashes. We still need to check if the node is dummy, because this
@@ -950,7 +952,8 @@ bool StochPresolverParallelColumns::two_parallel_columns(
    assert(!colk.is_empty());
    assert(colj.is_node_valid(nChildren));
    assert(colk.is_node_valid(nChildren));
-   assert_if_then_else(node == -1, colj.index() < n_linking_vars && colk.index() < n_linking_vars, colj.index() < nA && colk.index() < nA);
+   assert_if_then_else(node == -1, colj.index() < presolve_data.n_linking_vars() && colk.index() < presolve_data.n_linking_vars(),
+         colj.index() < nA && colk.index() < nA);
    assert(col_dataj.hash_value() == col_datak.hash_value());
    assert(col_dataj.coeff_hash_value() == col_datak.coeff_hash_value());
 
@@ -974,7 +977,8 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
    assert(!colk.is_empty());
    assert(colj.is_node_valid(nChildren));
    assert(colk.is_node_valid(nChildren));
-   assert_if_then_else(node == -1, colj.index() < n_linking_vars && colk.index() < n_linking_vars, colj.index() < nA && colk.index() < nA);
+   assert_if_then_else(node == -1, colj.index() < presolve_data.n_linking_vars() && colk.index() < presolve_data.n_linking_vars(),
+         colj.index() < nA && colk.index() < nA);
    assert(col_dataj.hash_value() == col_datak.hash_value());
    assert(col_dataj.coeff_hash_value() == col_datak.coeff_hash_value());
 

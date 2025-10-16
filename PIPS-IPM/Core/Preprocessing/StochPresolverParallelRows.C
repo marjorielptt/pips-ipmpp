@@ -261,7 +261,7 @@ void StochPresolverParallelRows::setNormalizedPointersMatrixBounds(int node) {
 }
 
 // TODO : does not yet set any pointers for linking constraints of the other system - necessary when trying to process parallel linking constraints
-/* sets an extended set of pointers for the current node*/
+/* sets an extended set of pointers for the current node */
 void StochPresolverParallelRows::updateExtendedPointersForCurrentNode(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));

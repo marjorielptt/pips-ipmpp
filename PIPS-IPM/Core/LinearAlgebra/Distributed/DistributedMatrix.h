@@ -208,10 +208,10 @@ public:
 
    virtual int append_row(const DistributedMatrix& matrix_row, int child, int row, bool linking);
 
-   /** Append n_columns to the node. For now, node has to be > -1. */
+   /** Append n_columns to the node. */
    void append_empty_columns(int node, int n_columns);
 
-   /** Remove n_columns from the given node. For now, node has to be > -1. Only clears the columns, if the transposed storage is initialized. */
+   /** Remove n_columns from the given node. Only clears the columns, if the transposed storage is initialized. */
    void remove_columns_from_back(int node, int n_columns);
 
    /** calculate first^T * row where row is linking or not in child child and with row index row

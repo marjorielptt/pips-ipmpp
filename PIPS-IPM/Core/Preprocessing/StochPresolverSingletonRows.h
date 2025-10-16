@@ -36,6 +36,9 @@ private:
    void getBoundsAndColFromSingletonRow(const ROW_INDEX& row, int& node_col, int& col_idx, double& xlow_new, double& xupp_new, double& coeff);
 
    void applySingletonLinkingColsSyncedPresolve(bool& infeasible);
+
+   /** Adjust linking variable and linking constraint arrays after the amount of linking variables/constraints changed. */
+   void resize_buffers();
    void resetBuffers();
 
    void removeSingletonRow(const ROW_INDEX& row, const COL_INDEX& col, double xlow_new, double xupp_new, double coeff, bool& infeasible);

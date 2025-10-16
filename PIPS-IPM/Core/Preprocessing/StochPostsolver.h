@@ -45,7 +45,7 @@ class StochPostsolver : public Postsolver {
 
 public:
    StochPostsolver(const DistributedProblem& original_problem);
-   ~StochPostsolver() override;
+   ~StochPostsolver() override = default;
 
    void notifyRowModified(const ROW_INDEX& row);
    void notifyColModified(const COL_INDEX& col);
@@ -62,9 +62,10 @@ public:
     */
    void notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target);
 
-   /** Notify postsolver that a column was moved. There are 2 cases:
+   /** Notify postsolver that a column was moved. There are 3 cases:
     *  - source != EMPTY && target == EMPTY: a linking column was moved to a local column on another MPI process.
-    *  - source != EMPTY && target != EMPTY: a linking column was moved to a local column on this process.
+    *  - source != EMPTY && target != EMPTY: a linking/local column was moved to a local/linking column on this process.
+    *  - source == EMPTY && target != EMPTY: a local column from another MPI process was moved to a linking column.
     */
    void notify_column_moved(const COL_INDEX& source, const COL_INDEX& target);
 
@@ -235,13 +236,8 @@ private:
    std::unique_ptr<DistributedVector<int>> last_upper_bound_tightened{};
    std::unique_ptr<DistributedVector<int>> last_lower_bound_tightened{};
 
-   /// stuff for synchronization in-between processes
-   const int length_array_outdated_indicators;
-   bool* array_outdated_indicators;
-
    /* local changes in linking variables */
-   bool& outdated_linking_vars;
-   std::vector<double> array_linking_var_changes;
+   bool outdated_linking_vars{};
    std::unique_ptr<DenseVector<double>> x_changes{};
    std::unique_ptr<DenseVector<double>> v_changes{};
    std::unique_ptr<DenseVector<double>> w_changes{};
@@ -249,13 +245,11 @@ private:
    std::unique_ptr<DenseVector<double>> phi_changes{};
 
    /* local changes in equality linking rows */
-   bool& outdated_equality_linking_rows;
-   std::vector<double> array_eq_linking_row_changes;
+   bool outdated_equality_linking_rows{};
    std::unique_ptr<DenseVector<double>> y_changes{};
 
    /* local changes in linking inequality rows */
-   bool& outdated_inequality_linking_rows;
-   std::vector<double> array_ineq_linking_row_changes;
+   bool outdated_inequality_linking_rows{};
    std::unique_ptr<DenseVector<double>> z_changes{};
    std::unique_ptr<DenseVector<double>> s_changes{};
    std::unique_ptr<DenseVector<double>> t_changes{};
@@ -302,8 +296,8 @@ private:
     * and the values are communicated first. */
    void copy_source_to_target(DistributedVariables& vars, const ROW_INDEX& source, const ROW_INDEX& target, bool sync);
 
-   /** Copy all variables associated with the column source to the column target. Source is assumed to lie on a single process and the values need to
-    * be communicated. */
+   /** Copy all variables associated with the column source to the column target. If source is a local column, its values need to
+    * be communicated. Else, target is a local column and only one process needs to actually copy its values. */
    void copy_source_to_target(DistributedVariables& vars, const COL_INDEX& source, const COL_INDEX& target);
 
    /** Removes a row from all data structures. */

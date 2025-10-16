@@ -1858,15 +1858,18 @@ void DistributedVector<T>::permuteLinkingEntries(const std::vector<unsigned int>
 }
 
 /** Append n_to_add times value to the back of the vector specifid by (node, linking). */
-template<typename T>
-void DistributedVector<T>::append_to_back(int node, bool linking, int n_to_add, const T& value)
-{
-   assert(linking == false);
-
-   if (node == -1)
-      dynamic_cast<DenseVector<T>&>(*first).append_to_back(n_to_add, value);
-   else
-   {
+template <typename T>
+void DistributedVector<T>::append_to_back(int node, bool linking, int n_to_add, const T& value) {
+   if (node == -1) {
+      if (linking) {
+         assert(last);
+         dynamic_cast<DenseVector<T>&>(*last).append_to_back(n_to_add, value);
+      }
+      else {
+         dynamic_cast<DenseVector<T>&>(*first).append_to_back(n_to_add, value);
+      }
+   }
+   else {
       dynamic_cast<DenseVector<T>&>(*(children[node]->first)).append_to_back(n_to_add, value);
       children[node]->n += n_to_add;
    }

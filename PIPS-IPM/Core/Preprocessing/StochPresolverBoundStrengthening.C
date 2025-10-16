@@ -20,13 +20,27 @@ StochPresolverBoundStrengthening::StochPresolverBoundStrengthening(PresolveData&
       limit_partial_activity(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY")),
       limit_bounds(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS")),
       limit_max_bound_accepted(pipsipmpp_options::get_double_parameter("PRESOLVE_MAX_BOUND_ACCEPTED")), tightenings(0),
-      local_bound_tightenings(false), n_linking_vars(dynamic_cast<const DistributedVector<double>&>(*origProb.objective_gradient).first->length()),
-      n_eq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.equality_rhs).last->length()),
-      n_ineq_linking_rows(dynamic_cast<const DistributedVector<double>&>(*origProb.inequality_lower_bounds).last->length()),
-      ub_linking_var(n_linking_vars), lb_linking_var(n_linking_vars), rows_ub(n_linking_vars), rows_lb(n_linking_vars),
-      used_linking_eq_row(n_eq_linking_rows), used_linking_ineq_row(n_ineq_linking_rows),
-      store_linking_row_A(presolve_data.get_nnzRowA().last->length(), 0), store_linking_row_C(presolve_data.get_nnzRowC().last->length(), 0),
-      linking_row_propagation_needed(false) {
+      local_bound_tightenings(false), linking_row_propagation_needed(false) {
+}
+
+/** Adjust linking variable arrays after the amount of linking variables increased. */
+void StochPresolverBoundStrengthening::resize_arrays() {
+   const int n_linking_vars = presolve_data.n_linking_vars();
+
+   ub_linking_var.resize(n_linking_vars);
+   lb_linking_var.resize(n_linking_vars);
+
+   rows_ub.resize(n_linking_vars);
+   rows_lb.resize(n_linking_vars);
+
+   const int n_linking_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
+   const int n_linking_ineq = presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
+
+   store_linking_row_A.resize(n_linking_eq, 0);
+   used_linking_eq_row.resize(n_linking_eq);
+
+   store_linking_row_C.resize(n_linking_ineq, 0);
+   used_linking_ineq_row.resize(n_linking_ineq);
 }
 
 void StochPresolverBoundStrengthening::resetArrays() {
@@ -36,7 +50,7 @@ void StochPresolverBoundStrengthening::resetArrays() {
    std::fill(rows_ub.begin(), rows_ub.end(), ROW_INDEX::EMPTY_ROW());
    std::fill(rows_lb.begin(), rows_lb.end(), ROW_INDEX::EMPTY_ROW());
    std::fill(used_linking_eq_row.begin(), used_linking_eq_row.end(), false);
-   std::fill(used_linking_eq_row.begin(), used_linking_eq_row.end(), false);
+   std::fill(used_linking_ineq_row.begin(), used_linking_ineq_row.end(), false);
 }
 
 PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
@@ -63,6 +77,8 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
 
    int iter = 0;
    bool tightened = false;
+
+   resize_arrays();
 
    do {
       resetArrays();
@@ -150,6 +166,8 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds(bool& infeasi
    if (!local_bound_tightenings)
       return;
 
+   const int n_linking_vars = presolve_data.n_linking_vars();
+
    // TODO : make vector bool
    std::vector<double> lbx_ubx(2 * n_linking_vars);
    std::copy(lb_linking_var.begin(), lb_linking_var.end(), lbx_ubx.begin());
@@ -158,7 +176,7 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds(bool& infeasi
    std::vector<std::pair<double, int> > maxloc_bounds = PIPS_MPImaxlocArray(lbx_ubx);
 
    /* now that the best bounds and the respective processes are determined actually tighten the bounds */
-   for (unsigned int i = 0; i < 2 * n_linking_vars; ++i) {
+   for (int i = 0; i < 2 * n_linking_vars; ++i) {
       const bool is_lower_bound = (i < n_linking_vars);
       const int best_rank = maxloc_bounds[i].second;
       const double best_bound = maxloc_bounds[i].first;

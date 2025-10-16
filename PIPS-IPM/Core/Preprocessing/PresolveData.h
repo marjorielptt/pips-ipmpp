@@ -41,8 +41,7 @@ private:
    std::unique_ptr<DistributedVector<int>> nnzs_row_C;
    std::unique_ptr<DistributedVector<int>> nnzs_col;
 
-   /* size of non-zero changes array = #linking rows A + #linking rows C + # linking variables */
-   std::vector<int> array_nnz_chgs;
+   /* Arrays for buffering nonzero changes. */
    std::unique_ptr<DenseVector<int>> nnzs_row_A_chgs{};
    std::unique_ptr<DenseVector<int>> nnzs_row_C_chgs{};
    std::unique_ptr<DenseVector<int>> nnzs_col_chgs{};
@@ -69,22 +68,18 @@ private:
    std::unique_ptr<DistributedVector<int>> actmax_ineq_ubndd{};
    std::unique_ptr<DistributedVector<int>> actmin_ineq_ubndd{};
 
-   /* Arrays for buffering nonzero and activity changes to linking rows. For better MPI communication, array_act_chgs and array_act_unbounded_chgs lie
-    * in memory consecutively and act*_*_chgs act*_*_ubndd_chgs are pointers to parts of array_act_chgs and array_act_unbounded_chgs. */
-   std::vector<double> array_act_chgs;
+   /* Arrays for buffering nonzero and activity changes to linking rows. */
    std::unique_ptr<DenseVector<double>> actmax_eq_chgs{};
    std::unique_ptr<DenseVector<double>> actmin_eq_chgs{};
    std::unique_ptr<DenseVector<double>> actmax_ineq_chgs{};
    std::unique_ptr<DenseVector<double>> actmin_ineq_chgs{};
 
-   std::vector<int> array_act_unbounded_chgs;
    std::unique_ptr<DenseVector<int>> actmax_eq_ubndd_chgs{};
    std::unique_ptr<DenseVector<int>> actmin_eq_ubndd_chgs{};
    std::unique_ptr<DenseVector<int>> actmax_ineq_ubndd_chgs{};
    std::unique_ptr<DenseVector<int>> actmin_ineq_ubndd_chgs{};
 
    /* handling changes in bounds */
-   std::vector<double> array_bound_chgs;
    std::unique_ptr<DenseVector<double>> bound_chgs_A{};
    std::unique_ptr<DenseVector<double>> bound_chgs_C{};
 
@@ -138,6 +133,9 @@ public:
    [[nodiscard]] double getObjOffset() const { return presProb->objective_constant; };
    [[nodiscard]] int getNChildren() const { return nChildren; };
 
+   [[nodiscard]] int n_linking_rows(SystemType system_type) const;
+   [[nodiscard]] int n_linking_vars() const;
+
    /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there is more than 1 unbounded
     * columns in the respective direction. If with_buffered_changes = false, then the current linking row activites do not contain the locally
     * buffered changes. */
@@ -177,7 +175,7 @@ public:
    [[nodiscard]] const DenseVector<double>& get_objective(const BLOCK_INDEX& block) const;
 
    /** Returns the non-zero vector for the given column block. */
-   [[nodiscard]] const DenseVector<int>& get_nnz_col(const BLOCK_INDEX& block) const;
+   [[nodiscard]] const DenseVector<int>& get_nnz_col(int node) const;
 
    /** Returns the non-zero vector for the given row block. */
    [[nodiscard]] const DenseVector<int>& get_nnz_row(const BLOCK_INDEX& block) const;
@@ -307,29 +305,37 @@ public:
     * are buffered and outdated_nnzs, outdated_lhsrhs, and outdated_activities are set.
     *
     * The method assumes that the postsolver has been notified of the removal of the column and asserts was_removed(col).
-    * Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being
-    * permuted.
+    *
+    * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
+    * is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily trigger an
+    * update of row activites/non-zeros.
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_activities = true);
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_data = true);
 
    /** removes a column from the problem
     *
-    *  This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the
-    *  variable bounds. This check is not required because the column is being fixed in order to remove it from the
-    *  problem.
+    * This method performs a fixing of a variable to zero. However, there is no check to ensure that 0.0 is within the variable bounds. This check is
+    * not required because the column is being fixed in order to remove it from the problem.
     *
-    *  Setting update_row_activities to false will fix the column, but not change row activites. This is helpful if the column is actually being
-    *  permuted.
+    * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
+    * is actually being permuted.
     */
-   void remove_column(const COL_INDEX& col, bool update_row_activities = true);
+   void remove_column(const COL_INDEX& col, bool update_row_data = true);
 
    /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
-    * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0.
+    * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0 (see permutation presolver).
     *
-    * TODO: extend to appent columns with nnz_b + nnz_d == 0 to B/Dl0.
+    * If node == -1, then nnz_b + nnz_d must be 0 (val_b/d etc. are ignored in this case) and the column is appended to B/Dl0 (all A/Ci are empty).
+    *
+    * This method does not update row activities.
+    *
+    * Setting update_row_data to false will append the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the
+    * column is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily
+    * trigger an update of row activites/non-zeros.
     */
    COL_INDEX append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
-         const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost);
+         const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost,
+         bool update_row_data);
 
    /** Update the bound of a column.
     *
@@ -427,8 +433,13 @@ private:
    /** Block method of aggregate_columns(). Aggregate col2 = scalar * col1 + constant; col2 is removed from the problem. */
    void aggregate_columns_in_block(const BLOCK_INDEX& block, const COL_INDEX& col1, const COL_INDEX& col2, double scalar, double constant);
 
-   /** Block method for fix_column(). If update_row_activities == false, row activities do not get updated. */
-   void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_activities);
+   /** Block method for fix_column(). Generally, non-zero changes and lhs/rhs changes and row activity changes are buffered for changes to linking
+    * columns from local Ai blocks and changes to linking rows from local Bli blocks.
+    *
+    * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
+    * is actually being permuted. In that case, we call both, fix_column_in_block and append_col_to_block for two blocks of the same block-row with
+    * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros. */
+   void fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data);
 
    void setRowUpperBound(const ROW_INDEX& row, double rhs) { row.is_equality() ? setRowBounds(row, rhs, rhs) : setRowBounds(row, INF_NEG, rhs); }
 
@@ -500,9 +511,14 @@ private:
     * block. */
    int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
 
-   /** Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an empty column. Returns index of
-    * appended column in block. */
-   int append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
+   /** Block method for append_column(). Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an
+    * empty column. Returns index of appended column in block.
+    *
+    * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
+    * is actually being permuted. In that case, we call both, fix_column_in_block and append_col_to_block for two blocks of the same block-row with
+    * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros.
+    */
+   int append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, bool update_row_data);
 
 public:
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);

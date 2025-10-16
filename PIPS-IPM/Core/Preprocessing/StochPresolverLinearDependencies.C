@@ -717,6 +717,7 @@ double StochPresolverLinearDependencies::combine_rhs(int node, const std::vector
 
 /** After finishing the elimination, remove B_i rows which were detected as linearly dependent. */
 void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int node, bool& is_infeasible) {
+   const int n_linking_vars = presolve_data.n_linking_vars();
    std::vector<double> lin_comb_coef(m_rows);
    std::vector<int> lin_comb_idx(m_rows);
    std::vector<double> new_row_coef(n_linking_vars);
