@@ -16,7 +16,6 @@
 class StochPresolverSingletonColumns : public StochPresolverBase {
 public:
    StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb);
-
    ~StochPresolverSingletonColumns() override = default;
 
    PresolveStatus applyPresolving() override;
@@ -27,6 +26,8 @@ private:
     *   - B/D_0, B/Dl_0 and A/C_i if collect_global == true.
     */
    std::queue<COL_INDEX> collect_singletons(bool collect_global) const;
+   std::queue<COL_INDEX> collect_local_singletons() const { return collect_singletons(false); }
+   std::queue<COL_INDEX> collect_global_singletons() const { return collect_singletons(true); }
 
    /** Given a singleton column y \in [lb, ub] and its row
     *   lhs <= y + a'x <= rhs
@@ -64,7 +65,8 @@ private:
 
    void resetArrays();
 
-   void remove_column_singleton(const ROW_INDEX& row, const COL_INDEX& col, BoundChangeType dir, double col_coef, double obj_coef, std::queue<COL_INDEX>& singleton_queue);
+   void remove_column_singleton(
+         const ROW_INDEX& row, const COL_INDEX& col, BoundChangeType dir, double col_coef, double obj_coef, std::queue<COL_INDEX>& singleton_queue);
 
    const int n_max_removal_rounds;
 };
