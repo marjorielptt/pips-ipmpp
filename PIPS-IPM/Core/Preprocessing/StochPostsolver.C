@@ -1149,7 +1149,6 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
    assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
 
    /* get stored data for postsolve */
-   assert(reductions.at(reduction_idx) == PARALLEL_COLUMN);
    const auto [colj, colk] = get_col_index_values<2>(reduction_idx);
 
    assert(!colj.is_empty());
@@ -1282,8 +1281,15 @@ bool StochPostsolver::postsolveParallelColumn(DistributedVariables& original_var
    double& phij = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colj);
    double& gammak = getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, colk);
    double& phik = getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, colk);
-   gammaj = gammak * factor;
-   phij = phik * factor;
+
+   if (factor > 0.0) {
+      gammaj = gammak * factor;
+      phij = phik * factor;
+   }
+   else {
+      gammaj = -phik * factor;
+      phij = -gammak * factor;
+   }
 
    /* setting the upper and lower bound gaps for the parallel columns */
    double new_solj = get_primal(original_vars, colj);
