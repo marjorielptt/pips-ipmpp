@@ -3042,10 +3042,10 @@ bool StochPostsolver::postsolve_linear_combination(DistributedVariables& origina
 }
 
 /** Postsolve the removal of a slack variable. A slack variable is a one-sided implied free singleton column with zero cost, that appears in an
- * equality row: a'x + a_y y = c, and either lb <= y <= INF_POS, or INF_NEG <= u < ub and cost(y) = 0. The equality got replaced with a'x / a_y <= c /
+ * equality row: a'x + a_y y = c, and either lb <= y <= INF_POS, or INF_NEG <= u < ub and cost(y) = 0. The equality was replaced with a'x / a_y <= c /
  * a_y - l or a'x / a_y >= c / a_y - u.
  *
- * We reintroduce the removed euqality, remove the appended inequality and compute the value of y. The dual of the inequality gets moved to the
+ * We reintroduce the removed equality, remove the appended inequality and compute the value of y. The dual of the inequality gets moved to the
  * equality and compensated by the singleton column.
  */
 bool StochPostsolver::postsolve_slack_variable(DistributedVariables& original_vars, int reduction_idx) {
