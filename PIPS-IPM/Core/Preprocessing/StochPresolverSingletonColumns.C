@@ -56,7 +56,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
     *
     * This process can probably ping-pong very long. We set a strict limit on the amount of rounds we do.
     *
-    * We do only process local singletons that appear in B/D_i blocks. Singletons in B/Dl_i are moved by the permutation presolver to B/Dl0.
+    * We only process local singletons that appear in B/D_i blocks. Singletons in B/Dl_i are moved by the permutation presolver to B/Dl0.
     * Similarly, we only process global singletons that appear in the B/C_0 and B/Dl_0 blocks. Singletons in the A/C_i blocks are moved by the
     * permutation presolver to B/Di.
     */
