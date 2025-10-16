@@ -252,7 +252,7 @@ bool StochPresolverSingletonRows::remove_singleton_row(const ROW_INDEX& row, boo
             presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
       bool is_infeasible;
-      presolve_data.fix_column(col, fixing_value, is_infeasible, true, true, &singleton_queue);
+      presolve_data.fix_column(col, fixing_value, is_infeasible, &singleton_queue);
       assert(!is_infeasible);
    }
 

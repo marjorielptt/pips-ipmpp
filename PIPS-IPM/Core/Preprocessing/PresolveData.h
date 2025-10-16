@@ -309,7 +309,10 @@ public:
     * If singleton_queue is given, appends newly created singleton rows to it.
     */
    void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_activities = true,
-         std::queue<ROW_INDEX>* singleton_queue = nullptr);
+      std::queue<ROW_INDEX>* singleton_queue = nullptr);
+   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, std::queue<ROW_INDEX>* singleton_queue) {
+      return fix_column(col, value, is_infeasible, false, true, singleton_queue);
+   }
 
    /** removes a column from the problem
     *
