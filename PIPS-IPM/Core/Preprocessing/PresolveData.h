@@ -251,6 +251,9 @@ public:
    ROW_INDEX append_row(SystemType system, int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_a, const int* idx_a,
          int nnz_a, double lhs, double rhs);
 
+   /** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
+   ROW_INDEX append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha = 1.0);
+
    /// interface methods called from the presolvers when they detect a possible modification
    void startColumnFixation();
    void remove_fixed_column(const COL_INDEX& col, double value);
@@ -504,9 +507,19 @@ private:
    void add_row_activity_of_block(const SparseStorageDynamic& matrix, int row, double& actmin_part, int& actmin_unbounded, double& actmax_part,
          int& actmax_unbounded, const DenseVector<double>& lb, const DenseVector<double>& ub) const;
 
-   /** Append val, idx, and nnz to the matrix specified by block (non-linking). If nnz == 0, appends an empty row. Returns index of appended row in
-    * block. */
-   int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz);
+   /** Append alpha * irow in source_block to target_block. Returns index of appended row in target block.
+    * Both blocks need to have the same column length.
+    *
+    * The 'buffer_nonzero_changes' flag controls whether non-zero column changes caused by the removal of local rows get buffered or not.
+    */
+   int append_row_to_block(const BLOCK_INDEX& target_block, const BLOCK_INDEX& source_block, int irow, double alpha);
+
+   /** Append alpha * val, idx, and nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns
+    * index of appended row in block.
+    *
+    * The 'buffer_nonzero_changes' flag controls whether non-zero column changes caused by the removal of local rows get buffered or not.
+    */
+   int append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, double alpha);
 
    /** Block method for append_column(). Append val, idx, and nnz as a column to the matrix specified by block (non-linking). If nnz == 0, appends an
     * empty column. Returns index of appended column in block.

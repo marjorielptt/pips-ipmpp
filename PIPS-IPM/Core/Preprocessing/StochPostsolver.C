@@ -44,7 +44,6 @@ StochPostsolver::StochPostsolver(const DistributedProblem& original_problem)
       last_upper_bound_tightened{dynamic_cast<DistributedVector<int>*>(col_stored_last_at->clone())},
       last_lower_bound_tightened{dynamic_cast<DistributedVector<int>*>(col_stored_last_at->clone())} {
    const int n_linking_vars = (padding_origcol->first) ? padding_origcol->first->length() : 0;
-
    const int n_linking_A = (padding_origrow_equality->last) ? padding_origrow_equality->last->length() : 0;
    const int n_linking_C = (padding_origrow_inequality->last) ? padding_origrow_inequality->last->length() : 0;
 
@@ -209,8 +208,7 @@ void StochPostsolver::putLinkingRowEqSyncEvent() {
  *  - source != EMPTY && target != EMPTY: a linking row was moved to either the B/D_0 block on all processes or to a local [A/C_i B/D_i] block.
  *  - source != EMPTY && target == EMPTY: a linking row was moved to a local row on another MPI process.
  */
-void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target)
-{
+void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& target) {
    if (!source.is_empty())
       markRowRemoved(source);
 
@@ -220,6 +218,26 @@ void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& t
    reductions.push_back(ROW_MOVED);
    row_indices.push_back(source);
    row_indices.push_back(target);
+
+   finishNotify();
+}
+
+/** An inequality was moved to an equality (synchronized for root node) */
+void StochPostsolver::notify_row_transformed_to_equality(const ROW_INDEX& source, const ROW_INDEX& target, double rhs) {
+   assert(source.is_inequality());
+   assert(target.is_equality());
+
+   assert(!was_removed(source));
+
+   markRowRemoved(source);
+   markRowAppended(target);
+
+   reductions.push_back(TRANSFORMED_TO_EQ);
+
+   row_indices.push_back(source);
+   row_indices.push_back(target);
+
+   float_values.push_back(rhs);
 
    finishNotify();
 }
@@ -744,6 +762,37 @@ void StochPostsolver::notify_row_linearly_transformed(const ROW_INDEX& row, cons
    finishNotify();
 }
 
+/** Store postsolve information to revert the removal of a slack (singleton) variable. Marks row and col as removed. */
+void StochPostsolver::notify_slack_variable(const COL_INDEX& col, double lb, double ub, double singleton_coef, const ROW_INDEX& row,
+      const ROW_INDEX& new_row, double rhs, const DistributedMatrix& mat_A) {
+   assert(!col.is_empty());
+   assert(!row.is_empty());
+   assert(lb <= ub);
+   assert(!was_removed(row));
+   assert(row.is_equality());
+
+   markColumnRemoved(col);
+   markRowRemoved(row);
+   markRowAppended(new_row);
+
+   reductions.push_back(SLACK_COLUMN);
+
+   col_indices.push_back(col);
+
+   row_indices.push_back(row);
+   row_indices.push_back(new_row);
+
+   float_values.push_back(lb);
+   float_values.push_back(ub);
+   float_values.push_back(singleton_coef);
+   float_values.push_back(rhs);
+
+   const int row_stored_index = storeRow(row, mat_A);
+   int_values.push_back(row_stored_index);
+
+   finishNotify();
+}
+
 void StochPostsolver::notifyDeletedRow(SystemType, int, int, bool) {
    throw std::runtime_error("Not yet implemented");
 }
@@ -830,24 +879,33 @@ void StochPostsolver::markRowAdded(const ROW_INDEX& row) {
 
 void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
    int node = row.node();
-   // TODO: should we allow for appending linking rows, we also need to change the size of the linking row changes buffers!
-   assert(row.is_linking_row() == false);
 
    /* Set the correct padding for this row and extend all affected vectors and the column storage. */
    if (row.is_equality())
    {
-      padding_origrow_equality->append_to_back(node, false, 1, PADDING_APPENDED);
-      eq_row_marked_modified->append_to_back(node, false, 1, 1);
-      eq_row_stored_last_at->append_to_back(node, false, 1, -1);
+      padding_origrow_equality->append_to_back(node, row.is_linking_row(), 1, PADDING_APPENDED);
+      eq_row_marked_modified->append_to_back(node, row.is_linking_row(), 1, 1);
+      eq_row_stored_last_at->append_to_back(node, row.is_linking_row(), 1, -1);
+
+      if (row.is_linking_row()) {
+         y_changes->append_to_back(1, 0.0);
+      }
    }
    else
    {
-      padding_origrow_inequality->append_to_back(node, false, 1, PADDING_APPENDED);
-      ineq_row_marked_modified->append_to_back(node, false, 1, 1);
-      ineq_row_stored_last_at->append_to_back(node, false, 1, -1);
+      padding_origrow_inequality->append_to_back(node, row.is_linking_row(), 1, PADDING_APPENDED);
+      ineq_row_marked_modified->append_to_back(node, row.is_linking_row(), 1, 1);
+      ineq_row_stored_last_at->append_to_back(node, row.is_linking_row(), 1, -1);
+
+      if (row.is_linking_row()) {
+         z_changes->append_to_back(1, 0.0);
+         s_changes->append_to_back(1, 0.0);
+         t_changes->append_to_back(1, 0.0);
+         u_changes->append_to_back(1, 0.0);
+      }
    }
 
-   col_storage.append_empty_rows(row.system_type(), node, 1);
+   col_storage.append_empty_rows(row.system_type(), node, row.is_linking_row(), 1);
 }
 
 // todo : usage and check of padding origrow - can already be done - even without any dual postsolve stuff
@@ -999,6 +1057,16 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case LINEAR_COMBINATION: {
             const bool success = postsolve_linear_combination(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case SLACK_COLUMN: {
+            const bool success = postsolve_slack_variable(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case TRANSFORMED_TO_EQ: {
+            const bool success = postsolve_transformed_to_equality(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -1662,26 +1730,37 @@ void StochPostsolver::copy_source_to_target(DistributedVariables& vars, const CO
 
 /** Removes a row from all data structures. */
 void StochPostsolver::deleteRow(DistributedVariables& vars, const ROW_INDEX& row) {
+   const bool linking = row.is_linking_row();
+
    /* Remove the appended row. The appended vector should be the last entry of the current original vector. */
    if (row.is_equality()) {
-      assert(row.index() == getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), false).length() - 1);
+      assert(row.index() == getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), linking).length() - 1);
 
-      getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), false).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.equality_duals, row.node(), linking).remove_from_back(1);
+
+      if (linking) {
+         y_changes->remove_from_back(1);
+      }
    }
    else {
-      assert(row.index() == getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), false).length() - 1);
+      assert(row.index() == getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), linking).length() - 1);
 
       /* Remove the appended row. */
-      getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slacks, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row.node(), false).remove_from_back(1);
-      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row.node(), false).remove_from_back(1);
-   }
+      getSimpleVecFromRowStochVec(*vars.inequality_duals, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slacks, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row.node(), linking).remove_from_back(1);
+      getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row.node(), linking).remove_from_back(1);
 
-   /* Decrease the column length of the node by one. */
-   col_storage.remove_rows_from_back(row.system_type(), row.node(), 1);
+      if (linking) {
+         z_changes->remove_from_back(1);
+         s_changes->remove_from_back(1);
+         t_changes->remove_from_back(1);
+         u_changes->remove_from_back(1);
+      }
+   }
+   col_storage.remove_rows_from_back(row.system_type(), row.node(), row.is_linking_row(), 1);
 }
 
 /** Removes a column from all data structures. */
@@ -1738,8 +1817,8 @@ bool StochPostsolver::postsolveMovedRow(DistributedVariables& original_vars, int
          /* If source is not a linking row, match the MPI call in Case 1. Else, each process should have moved the same source. */
          assert_if_then_else(!source.is_linking_row(), PIPS_MPIisValueEqual(target.index()), PIPS_MPIisValueEqual(source.index()));
          sync_row_moving = false;
-      } else
-      {
+      }
+      else {
          /* Communicate the values to all other processes. The others should be in Case 3. */
          assert(source.is_linking_row());
          assert(PIPS_MPIisValueEqual(source.index()));
@@ -2983,6 +3062,107 @@ bool StochPostsolver::postsolve_linear_combination(DistributedVariables& origina
 
       get_equality_dual(original_vars, source_row) += coef * target_dual;
    }
+   return true;
+}
+
+/** Postsolve the removal of a slack variable. A slack variable is a one-sided implied free singleton column with zero cost, that appears in an
+ * equality row: a'x + a_y y = c, and either lb <= y <= INF_POS, or INF_NEG <= u < ub and cost(y) = 0. The equality was replaced with a'x / a_y <= c /
+ * a_y - l or a'x / a_y >= c / a_y - u.
+ *
+ * We reintroduce the removed equality, remove the appended inequality and compute the value of y. The dual of the inequality gets moved to the
+ * equality and compensated by the singleton column.
+ */
+bool StochPostsolver::postsolve_slack_variable(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == SLACK_COLUMN);
+
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [row, new_row] = get_row_index_values<2>(reduction_idx);
+   const auto [lb, ub, singleton_coef, rhs] = get_double_values<4>(reduction_idx);
+   const auto [row_stored_index] = get_int_values<1>(reduction_idx);
+
+   ROW_INDEX row_stored(SystemType::EQUALITY_SYSTEM, row.node(), row_stored_index, row.is_linking_row());
+
+   assert(was_removed(row));
+   assert(was_removed(col));
+   assert(!was_removed(new_row));
+
+   /* Set dual multipliers z = lambda - pi. */
+   auto [lambda, pi, z] = get_inequality_duals(original_vars, new_row);
+
+   /* The inequality must be onesided. */
+   assert(lambda == 0.0 || pi == 0.0);
+
+   /* The inequality was scaled by singleton_coef! */
+   const double eq_dual = z / singleton_coef;
+
+   /* Move the dual from the inequality row to the euqality row first. */
+   markRowAdded(row);
+   get_equality_dual(original_vars, row) = eq_dual;
+
+   deleteRow(original_vars, new_row);
+   markRowRemoved(new_row);
+
+   /* Add col, set its primal and slack and adjust its dual to compensate the one from z * row. */
+   markColumnAdded(col);
+
+   /* Set the primal of col to zero for computing its value. */
+   get_primal(original_vars, col) = 0.0;
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+
+   auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
+   const double ineq_val = row_storage.multRowTimesVec(row_stored, x_vec);
+   const double col_val = (rhs - ineq_val) / singleton_coef;
+
+   assert(PIPSisLE(lb, col_val, postsolve_tol) && PIPSisLE(col_val, ub, postsolve_tol));
+   get_primal(original_vars, col) = col_val;
+
+   slack_lower.get() = (lb != INF_NEG) ? col_val - lb : 0.0;
+   slack_upper.get() = (ub != INF_POS) ? ub - col_val : 0.0;
+
+   auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
+
+   if (z >= 0.0) {
+      dual_lower.get() = 0.0;
+      dual_upper.get() = z;
+   }
+   else {
+      dual_lower.get() = -z;
+      dual_upper.get() = 0.0;
+   }
+   return true;
+}
+
+/** An inequality was moved to an equality (synchronized for root node). Move it back to an inequality. */
+bool StochPostsolver::postsolve_transformed_to_equality(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == TRANSFORMED_TO_EQ);
+
+   const auto [source, target] = get_row_index_values<2>(reduction_idx);
+   const auto [rhs] = get_double_values<1>(reduction_idx);
+
+   /* This row was transformed from an inequality to an equality by all processes at once. */
+   assert(source.is_inequality() && target.is_equality());
+   assert(source.node() == target.node());
+   assert(source.is_linking_row() == target.is_linking_row());
+   assert_if_then(source.node() == -1, PIPS_MPIisValueEqual(source.index()));
+
+   const double eq_dual = get_equality_dual(original_vars, target);
+
+   /* Slacks of the inequality are zero (or close, we don't care here, they should be zero w.r.t. postsolve_tol). Its duals are inferred from the
+    * equality dual. */
+   auto [lambda, pi, z] = get_inequality_duals(original_vars, source);
+   auto [t, u, s] = get_inequality_slacks(original_vars, source);
+
+   s.get() = rhs;
+   t.get() = 0.0;
+   u.get() = 0.0;
+
+   set_inequality_row_dual(z.get(), lambda.get(), pi.get(), eq_dual);
+
+   /* Add the source row and delete target. */
+   markRowAdded(source);
+
+   deleteRow(original_vars, target);
+   markRowRemoved(target);
 
    return true;
 }
@@ -3154,7 +3334,6 @@ bool StochPostsolver::syncIneqLinkingRowChanges(DistributedVariables& original_v
    s_changes->setToZero();
    t_changes->setToZero();
    u_changes->setToZero();
-
    outdated_inequality_linking_rows = false;
 
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals).isRootNodeInSync());
@@ -3239,6 +3418,7 @@ bool StochPostsolver::syncLinkingRowsAfterBoundTightening(DistributedVariables& 
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.inequality_duals).isRootNodeInSync());
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.slack_lower_bound_gap_dual).isRootNodeInSync());
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.slack_upper_bound_gap_dual).isRootNodeInSync());
+
 
    outdated_equality_linking_rows = false;
    outdated_inequality_linking_rows = false;

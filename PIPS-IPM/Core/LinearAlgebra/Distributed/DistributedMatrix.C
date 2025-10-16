@@ -1751,7 +1751,10 @@ int DistributedMatrix::append_row(const DistributedMatrix& matrix_row, int child
          assert(index_row1 == index_row);
       }
       else
+      {
+         dynamic_cast<SparseMatrix&>(*Amat).append_empty_rows(1);
          index_row = dynamic_cast<SparseMatrix&>(*Bmat).append_row(dynamic_cast<const SparseMatrix&>(*matrix_row.Bmat), row);
+      }
    }
 
    return index_row;

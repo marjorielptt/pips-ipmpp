@@ -746,8 +746,8 @@ void SparseStorageDynamic::clear_matrix() {
    assert_correct();
 }
 
-/** Append a new row to the matrix. Returns the index of the appended row. */
-int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz) {
+/** Append alpha times a new row to the matrix. Returns the index of the appended row. */
+int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz, double alpha) {
    assert_if_then(val == nullptr || idx == nullptr, val == nullptr && idx == nullptr && nnz == 0);
 
    int irow_new = m_rows;
@@ -762,7 +762,7 @@ int SparseStorageDynamic::append_row(const double* val, const int* idx, int nnz)
       assert(0 <= jcol && jcol < n_cols);
       assert(coef != 0.0);
 
-      add_coef(coef, irow_new, jcol);
+      add_coef(alpha * coef, irow_new, jcol);
    }
 
    assert_correct();

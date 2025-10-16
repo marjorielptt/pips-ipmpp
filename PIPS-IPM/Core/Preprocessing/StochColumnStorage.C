@@ -85,12 +85,27 @@ void StochColumnStorage::createStorageMatrix(SystemType system_type, const Distr
    }
 }
 
-/** Appends n empty rows to the back of a certain node. Only [B/D0] and [A/Ci B/Di] supported for now. */
-void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_rows) {
+/** Appends n empty rows to the back of a certain node. */
+void StochColumnStorage::append_empty_rows(SystemType system, int node, bool linking, int n_rows) {
    /* As we store the columns transposed, append columns instead of rows. */
    if (system == SystemType::EQUALITY_SYSTEM) {
-      if (node == -1)
-         B0_eq->append_empty_columns(n_rows);
+      if (node == -1) {
+         if (linking) {
+            SparseMatrix& BL0 = *getSparseGenMatrixFromStochMat(*stored_cols_eq, -1, BlockType::BL_MAT);
+            BL0.append_empty_columns(n_rows);
+
+            for (unsigned int node = 0; node < nChildren; ++node) {
+               if (stored_cols_eq->children[node]->is_a(kStochGenDummyMatrix))
+                  continue;
+
+               SparseMatrix& Bli = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::A_MAT);
+               Bli.append_empty_columns(n_rows);
+            }
+         }
+         else {
+            B0_eq->append_empty_columns(n_rows);
+         }
+      }
       else {
          SparseMatrix& Ai_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::BL_MAT);
          SparseMatrix& Bi_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::B_MAT);
@@ -99,8 +114,24 @@ void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_ro
       }
    }
    else {
-      if (node == -1)
-         B0_ineq->append_empty_columns(n_rows);
+      if (node == -1) {
+
+         if (linking) {
+            SparseMatrix& DL0 = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, -1, BlockType::BL_MAT);
+            DL0.append_empty_columns(n_rows);
+
+            for (unsigned int node = 0; node < nChildren; ++node) {
+               if (stored_cols_ineq->children[node]->is_a(kStochGenDummyMatrix))
+                  continue;
+
+               SparseMatrix& Dli = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::A_MAT);
+               Dli.append_empty_columns(n_rows);
+            }
+         }
+         else {
+            B0_ineq->append_empty_columns(n_rows);
+         }
+      }
       else {
          SparseMatrix& Ci_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::BL_MAT);
          SparseMatrix& Di_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::B_MAT);
@@ -110,16 +141,31 @@ void StochColumnStorage::append_empty_rows(SystemType system, int node, int n_ro
    }
 }
 
-/** Removes n_rows from the back of the storage. Only [B/D0] and [A/Ci B/Di] supported for now.
+/** Removes n_rows from the back of the storage.
  *
  * This does not actually clear the rows, rather, from now on, all columns passed to this storage are assumed to be shorter and cannot have entries
  * with deleted indices. This is the reverse operation for append_empty_rows during presolve, when iterating through the reverse postsolve stack.
  */
-void StochColumnStorage::remove_rows_from_back(SystemType system, int node, int n_rows) {
+void StochColumnStorage::remove_rows_from_back(SystemType system, int node, bool linking, int n_rows) {
    /* As we store the columns transposed, remove columns instead of rows. */
    if (system == SystemType::EQUALITY_SYSTEM) {
-      if (node == -1)
-         B0_eq->remove_columns_from_back(n_rows);
+      if (node == -1) {
+         if (linking) {
+            SparseMatrix& BL0 = *getSparseGenMatrixFromStochMat(*stored_cols_eq, -1, BlockType::BL_MAT);
+            BL0.remove_columns_from_back(n_rows);
+
+            for (unsigned int node = 0; node < nChildren; ++node) {
+               if (stored_cols_eq->children[node]->is_a(kStochGenDummyMatrix))
+                  continue;
+
+               SparseMatrix& Bli = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::A_MAT);
+               Bli.remove_columns_from_back(n_rows);
+            }
+         }
+         else {
+            B0_eq->remove_columns_from_back(n_rows);
+         }
+      }
       else {
          SparseMatrix& Ai_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::BL_MAT);
          SparseMatrix& Bi_storage = *getSparseGenMatrixFromStochMat(*stored_cols_eq, node, BlockType::B_MAT);
@@ -128,8 +174,24 @@ void StochColumnStorage::remove_rows_from_back(SystemType system, int node, int 
       }
    }
    else {
-      if (node == -1)
-         B0_ineq->remove_columns_from_back(n_rows);
+      if (node == -1) {
+
+         if (linking) {
+            SparseMatrix& DL0 = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, -1, BlockType::BL_MAT);
+            DL0.remove_columns_from_back(n_rows);
+
+            for (unsigned int node = 0; node < nChildren; ++node) {
+               if (stored_cols_ineq->children[node]->is_a(kStochGenDummyMatrix))
+                  continue;
+
+               SparseMatrix& Dli = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::A_MAT);
+               Dli.remove_columns_from_back(n_rows);
+            }
+         }
+         else {
+            B0_ineq->remove_columns_from_back(n_rows);
+         }
+      }
       else {
          SparseMatrix& Ci_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::BL_MAT);
          SparseMatrix& Di_storage = *getSparseGenMatrixFromStochMat(*stored_cols_ineq, node, BlockType::B_MAT);

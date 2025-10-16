@@ -231,16 +231,16 @@ bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX
    /* Check whether col is free/implied free. */
    bool lb_implied_free = false;
    bool ub_implied_free = false;
-   auto [lhs, rhs] = presolve_data.get_bounds(row);
+   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+   const auto [lb, ub] = presolve_data.get_bounds(col);
+   const double obj_coef = presolve_data.get_column_objective(col);
+   const double singleton_coef = presolve_data.getRowCoeff(row, col);
 
    // TODO : we should probably not do anything if the coefficient of the column we are looking at is too small
    check_implied_free(col, row, lb_implied_free, ub_implied_free);
    PIPSdebugMessage("Check column implied free; lb : %s, ub : %s", lb_implied_free ? "true" : "false", ub_implied_free ? "true" : "false");
 
    if (lb_implied_free && ub_implied_free) {
-      const double obj_coef = presolve_data.get_column_objective(col);
-      const double singleton_coef = presolve_data.getRowCoeff(row, col);
-
       BoundChangeType dir;
       if (PIPSisZero(obj_coef))
          dir = (rhs == INF_POS) ? BoundChangeType::LOWER : BoundChangeType::UPPER;
@@ -259,6 +259,63 @@ bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX
 
       /* Multi-aggregate the singleton with our row. */
       remove_column_singleton(row, col, dir, singleton_coef, obj_coef, singleton_queue);
+
+      return true;
+   }
+   else if (row.is_equality() && PIPSisZero(obj_coef) && (lb == INF_NEG || ub == INF_POS)) {
+
+      /* Do not use local columns to move linking rows. Wait for the permutation presolver to permute them first. */
+      if (row.is_linking_row() && col.node() != -1) {
+         PIPSdebugMessage("Column is local column in linking row. Skip removal.");
+         return false;
+      }
+
+      /* Even if the column is not implied free, we might still be able to remove it. For a row and columns s with cost(s) = 0 and either lb ==
+       * INF_NEG or ub == INF_POS, with a'x + a_s s = c we have a'x / a_s = c / a_s - s.
+       *
+       * The lower/upper bound of s might not be implied free but imply
+       *   a'x / a_s <= c / a_s - l
+       * if l != INF_NEG or
+       *   a'x / a_s >= c / a_s - u
+       * if u != INF_POS. Adding the respective inequality to the problem would make s implied free, so we could aggregate s = c - a'x. Since s is a
+       * singleton and cost(s) is zero, this effectively removes the row and s. In postsolve we recover s = c - a'x . */
+      PIPSdebugMessage("Removing slack variable %s [%g, %g] from row %s\n", to_string(col).c_str(), lb, ub, to_string(row).c_str());
+#ifdef PIPS_DEBUG
+      presolve_data.writeRowLocalToStreamDense(std::cout, row);
+#endif
+
+      double lhs_new, rhs_new;
+      if (lb != INF_NEG) {
+         lhs_new = INF_NEG;
+         rhs_new = rhs / singleton_coef - lb;
+      }
+      else {
+         lhs_new = rhs / singleton_coef - ub;
+         rhs_new = INF_POS;
+      }
+
+      const int n_rows_ineq_node = presolve_data
+                                         .getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM,
+                                               (row.is_linking_row() ? BlockType::BL_MAT : BlockType::B_MAT), row.node()))
+                                         ->n_rows();
+
+      /* Notify the poststack and mark row and col as removed. */
+      const ROW_INDEX new_row(SystemType::INEQUALITY_SYSTEM, row.node(), n_rows_ineq_node, row.is_linking_row());
+      presolve_data.postsolver->notify_slack_variable(
+            col, lb, ub, singleton_coef, row, new_row, rhs, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
+
+      /* Remove s and append a'x / a_s <= c /a_s - l or a'x >= c / a_s - u, and remove the original row. */
+      presolve_data.remove_column(col);
+      const auto new_row_tmp = presolve_data.append_row_to_system(SystemType::INEQUALITY_SYSTEM, row, lhs_new, rhs_new, 1.0 / singleton_coef);
+
+#ifdef PIPS_DEBUG
+      PIPSdebugMessage("Added new row %s to imply the %s bound", to_string(new_row).c_str(), (lb != INF_NEG ? "upper" : "lower"));
+      presolve_data.writeRowLocalToStreamDense(std::cout, new_row);
+#endif
+      presolve_data.remove_row(row);
+
+      (void)new_row_tmp;
+      assert(new_row_tmp == new_row);
 
       return true;
    }

@@ -863,7 +863,7 @@ bool PresolveData::varBoundImpliedFreeBy(bool upper, const COL_INDEX& col, const
    assert(!row.is_empty());
    assert(!col.is_empty());
 
-   if (0 == get_nnz(row))
+   if (0 == get_nnz(row) || (outdated_activities && row.is_linking_row()))
       return false;
 
    /* check whether bounds is actually still implied by the row -- also checks whether col is still in that row */
@@ -973,6 +973,20 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
          lower_implied = PIPSisLE(xlow, implied_lowerbound);
       }
    }
+
+#ifndef NDEBUG
+   if (col.is_linking_col() && row.node() == -1) {
+      const bool lower_implied_global_and = PIPS_MPIgetLogicAnd(lower_implied);
+      const bool lower_implied_global_or = PIPS_MPIgetLogicOr(lower_implied);
+      const bool upper_implied_global_and = PIPS_MPIgetLogicAnd(upper_implied);
+      const bool upper_implied_global_or = PIPS_MPIgetLogicOr(upper_implied);
+
+      assert(lower_implied_global_and == lower_implied);
+      assert(lower_implied_global_or == lower_implied);
+      assert(upper_implied_global_and == upper_implied);
+      assert(upper_implied_global_or == upper_implied);
+   }
+#endif
 }
 
 void PresolveData::fixEmptyColumn(const COL_INDEX& col, double val) {
@@ -1145,7 +1159,7 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
       if (presol_has_ineq_lhs(row))
          presol_get_ineq_lhs(row) += value;
       if (presol_has_ineq_rhs(row))
-      presol_get_ineq_rhs(row) += value;
+         presol_get_ineq_rhs(row) += value;
    }
 
    if (track_row && tracked_row == row) {
@@ -1496,11 +1510,11 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
 
    /* Append the b part to B_MAT. */
    BLOCK_INDEX b_mat(system, BlockType::B_MAT, node);
-   int new_row_idx = append_row_to_block(b_mat, val_b, idx_b, nnz_b);
+   int new_row_idx = append_row_to_block(b_mat, val_b, idx_b, nnz_b, 1.0);
 
    /* Append the a part to A_MAT if this is not the B0/D0 matrix we are appending to. */
    BLOCK_INDEX a_mat(system, BlockType::A_MAT, node);
-   append_row_to_block(a_mat, val_a, idx_a, nnz_a);
+   append_row_to_block(a_mat, val_a, idx_a, nnz_a, 1.0);
 
    /* Now, extend the vector data. This is lhs/rhs, non-zero counters, and arrays associated with activities. */
    if (system == SystemType::EQUALITY_SYSTEM) {
@@ -1534,9 +1548,122 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
    return new_row;
 }
 
-/** Append val, idx, and nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns index of appended
- * row in block. */
-int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz) {
+/** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
+ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha) {
+   assert(!source_row.is_empty());
+
+   const int nnz = get_nnz(source_row);
+   assert_if_then(target_system == SystemType::EQUALITY_SYSTEM, PIPSisEQ(lhs, rhs));
+
+   const bool linking = source_row.is_linking_row();
+   const auto source_system = source_row.system_type();
+   const int source_node = source_row.node();
+   const int irow_source = source_row.index();
+   int irow_target = -1;
+
+   if (linking) {
+      assert(source_node == -1);
+      irow_target = append_row_to_block(
+            BLOCK_INDEX(target_system, BlockType::BL_MAT, source_node), BLOCK_INDEX(source_system, BlockType::BL_MAT, source_node), irow_source, alpha);
+
+      /* Move all children. */
+      for (int node = 0; node < nChildren; ++node) {
+         if (!nodeIsDummy(node)) {
+            const int irow_tmp = append_row_to_block(
+                  BLOCK_INDEX(target_system, BlockType::BL_MAT, node), BLOCK_INDEX(source_system, BlockType::BL_MAT, node), irow_source, alpha);
+
+            (void)irow_tmp;
+            assert(irow_target == irow_tmp);
+         }
+      }
+   }
+   else {
+      /* Move the B block. */
+      irow_target = append_row_to_block(
+            BLOCK_INDEX(target_system, BlockType::B_MAT, source_node), BLOCK_INDEX(source_system, BlockType::B_MAT, source_node), irow_source, alpha);
+
+      /* Move the A block. */
+      irow_target = append_row_to_block(
+            BLOCK_INDEX(target_system, BlockType::A_MAT, source_node), BLOCK_INDEX(source_system, BlockType::A_MAT, source_node), irow_source, alpha);
+   }
+
+   /* Now, extend the vector data. This is lhs/rhs, non-zero counters, and arrays associated with activities. */
+   if (target_system == SystemType::EQUALITY_SYSTEM) {
+      dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs).append_to_back(source_node, linking, 1, rhs);
+
+      nnzs_row_A->append_to_back(source_node, linking, 1, nnz);
+
+      actmax_eq_part->append_to_back(source_node, linking, 1, 0.0);
+      actmin_eq_part->append_to_back(source_node, linking, 1, 0.0);
+      actmax_eq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+      actmin_eq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+
+      if (linking) {
+         actmin_eq_chgs->append_to_back(1, 0.0);
+         actmax_eq_chgs->append_to_back(1, 0.0);
+
+         actmin_eq_ubndd_chgs->append_to_back(1, 0);
+         actmax_eq_ubndd_chgs->append_to_back(1, 0);
+
+         bound_chgs_A->append_to_back(1, 0);
+         nnzs_row_A_chgs->append_to_back(1, 0);
+      }
+   }
+   else {
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).append_to_back(source_node, linking, 1, lhs);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds).append_to_back(source_node, linking, 1, rhs);
+
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bound_indicators).append_to_back(source_node, linking, 1, lhs != INF_NEG);
+      dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bound_indicators).append_to_back(source_node, linking, 1, rhs != INF_POS);
+
+      dynamic_cast<DistributedVector<int>&>(*nnzs_row_C).append_to_back(source_node, linking, 1, nnz);
+
+      actmax_ineq_part->append_to_back(source_node, linking, 1, 0.0);
+      actmin_ineq_part->append_to_back(source_node, linking, 1, 0.0);
+      actmax_ineq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+      actmin_ineq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+
+      if (linking) {
+         actmin_ineq_chgs->append_to_back(1, 0.0);
+         actmax_ineq_chgs->append_to_back(1, 0.0);
+
+         actmin_ineq_ubndd_chgs->append_to_back(1, 0);
+         actmax_ineq_ubndd_chgs->append_to_back(1, 0);
+
+         bound_chgs_C->append_to_back(1, 0);
+         nnzs_row_C_chgs->append_to_back(1, 0);
+      }
+   }
+
+   assert(irow_source != -1);
+   const ROW_INDEX new_row(target_system, source_row.node(), irow_target, source_row.is_linking_row());
+   compute_row_activity(new_row);
+
+   return new_row;
+}
+
+/** Append alpha * irow in source_block to target_block. Returns index of appended row in target block.
+ * Both blocks need to have the same column length.
+ *
+ * The 'buffer_nonzero_changes' flag controls whether non-zero column changes caused by the removal of local rows get buffered or not.
+ */
+int PresolveData::append_row_to_block(
+      const BLOCK_INDEX& target_block, const BLOCK_INDEX& source_block, int irow, double alpha) {
+   assert(getSparseGenMatrix(target_block)->n_columns() == getSparseGenMatrix(source_block)->n_columns());
+
+   const auto& source_mat = getSparseGenMatrix(source_block)->getStorageDynamic();
+   const auto& row_ptr = source_mat.getRowPtr(irow);
+
+   return append_row_to_block(target_block, source_mat.get_coef() + row_ptr.start, source_mat.get_idx() + row_ptr.start, row_ptr.end - row_ptr.start,
+         alpha);
+}
+
+/** Append alpha * val, idx, and nnz to the matrix specified by block. If nnz = 0, require val = idx = nullptr and append an empty row. Returns
+ * index of appended row in block.
+ *
+ * The 'buffer_nonzero_changes' flag controls whether non-zero column changes caused by the removal of local rows get buffered or not.
+ */
+int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, double alpha) {
    assert_if_then(val == nullptr || idx == nullptr, nnz == 0);
 
    SparseMatrix* mat = getSparseGenMatrix(block);
@@ -1552,7 +1679,7 @@ int PresolveData::append_row_to_block(const BLOCK_INDEX& block, const double* va
       increaseNnzCounterColumnBy(col_modified, 1, block.node() == -1);
    }
 
-   return mat->append_row(val, idx, nnz);
+   return mat->append_row(val, idx, nnz, alpha);
 }
 
 bool PresolveData::verifyActivities() const {
@@ -2155,7 +2282,7 @@ int PresolveData::n_linking_vars() const {
 
 /** returns the objective coefficient for the given column */
 double PresolveData::get_column_objective(const COL_INDEX& col) const {
-   return col.is_linking_col() ? presol_get_column_objective(col) + (*objective_vec_chgs)[col.index()] : presol_get_column_objective(col);
+   return col.is_linking_col() ? presol_get_column_objective(col) + presol_get_linkcol_obj_changes(col) : presol_get_column_objective(col);
 }
 
 /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.

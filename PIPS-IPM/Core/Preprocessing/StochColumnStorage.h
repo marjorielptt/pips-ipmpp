@@ -30,15 +30,15 @@ public:
    [[nodiscard]] double multColTimesVec(
          const COL_INDEX& col, const DistributedVector<double>& vec_eq, const DistributedVector<double>& vec_ineq) const;
 
-   /** Appends n empty rows to the back of a certain node. Only [B/D0] and [A/Ci B/Di] supported for now. */
-   void append_empty_rows(SystemType system, int node, int n_rows);
+   /** Appends n empty rows to the back of a certain node. */
+   void append_empty_rows(SystemType system, int node, bool linking, int n_rows);
 
-   /** Removes n_rows from the back of the storage. Only [B/D0] and [A/Ci B/Di] supported for now.
+   /** Removes n_rows from the back of the storage.
     *
     * This does not actually clear the rows, rather, from now on, all columns passed to this storage are assumed to be shorter and cannot have entries
     * with deleted indices. This is the reverse operation for append_empty_rows during presolve, when iterating through the reverse postsolve stack.
     */
-   void remove_rows_from_back(SystemType system, int node, int n_rows);
+   void remove_rows_from_back(SystemType system, int node, bool linking, int n_rows);
 
 private:
    // todo : assert that transposed is initalized
