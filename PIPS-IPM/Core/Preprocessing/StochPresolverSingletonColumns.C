@@ -64,7 +64,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
       ++n_round;
 
       /* Collect local singletons and run local singleton removal. */
-      std::queue<COL_INDEX> local_singletons = collect_singletons(false);
+      std::queue<COL_INDEX> local_singletons = collect_local_singletons();
 
       /* Exhaustively remove local singleton columns. */
       while (!local_singletons.empty() && !unbounded) {
@@ -93,7 +93,7 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
       presolve_data.allreduceAndApplyLinkingRowActivities();
 
       /* Collect global singletons. */
-      std::queue<COL_INDEX> global_singletons = collect_singletons(true);
+      std::queue<COL_INDEX> global_singletons = collect_global_singletons();
 
       /* Exhaustively remove global singletons. This is done at the same time by all processes. */
       while (!global_singletons.empty() && !unbounded) {
