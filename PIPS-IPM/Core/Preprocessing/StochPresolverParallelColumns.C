@@ -56,8 +56,6 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving() {
    countRowsCols();
 #endif
 
-   presolve_data.getPostsolver().putLinkingVarsSyncEvent();
-
    /* first hash support of all columns then per hashbucket hash coeffs to find (nearly) parallel columns */
    int n_removed_run = 0;
 
@@ -72,9 +70,6 @@ PresolveStatus StochPresolverParallelColumns::applyPresolving() {
    int n_linking_cols_removed = 0;
    preprocess_parallel_linking_columns(n_linking_cols_removed, infeasible, unbounded);
 
-   /* the linking variable bounds are only synchronised if linking columns are removed. */
-   if (n_linking_cols_removed)
-      presolve_data.allreduceLinkingVarBounds();
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
@@ -1063,11 +1058,6 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
    if (!check_only && fixed) {
       presolve_data.getPostsolver().notify_fixed_column(colj, lowerj, upperj, fixed_value, cost_coeffj, matrixA, matrixC);
       presolve_data.fix_column(colj, fixed_value, is_infeasible);
-
-      /* if the column is a linking column, we mark the bounds as being outdated. */
-      if (node == -1) {
-         presolve_data.mark_linking_var_bounds_outdated();
-      }
    }
 
    if (!check_only && is_unbounded) {
@@ -1141,11 +1131,6 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(
    presolve_data.update_bound(colk, upper_new, BoundChangeType::UPPER, false, updated, loc_infeasible);
    is_infeasible = is_infeasible || loc_infeasible;
    assert(!is_infeasible);
-
-   /* if the column is a linking column, we mark the bounds as being outdated. */
-   if (node == -1) {
-      presolve_data.mark_linking_var_bounds_outdated();
-   }
 
 #ifndef NDEBUG
    // TODO : assert that columns are actually parallel...
