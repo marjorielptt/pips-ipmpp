@@ -294,7 +294,7 @@ void StochPresolverModelCleanup::transform_inequalities_to_equalities(int node, 
          }
 #endif
          double new_rhs = (lhs == rhs) ? lhs : (lhs + rhs) / 2.0;
-         auto new_row = presolve_data.append_row_to_system(SystemType::EQUALITY_SYSTEM, source_row, 1.0, new_rhs, new_rhs);
+         auto new_row = presolve_data.append_row_to_system(SystemType::EQUALITY_SYSTEM, source_row, new_rhs, new_rhs, 1.0);
 
          presolve_data.postsolver->notify_row_transformed_to_equality(source_row, new_row, new_rhs);
          presolve_data.remove_row(source_row);
