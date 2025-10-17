@@ -823,11 +823,11 @@ void StochPresolverModelCleanup::fixEmptyColumns(bool& infeasible) {
             PIPSdebugMessage("Column has negative objective, fixing to upper bound.");
 
             if (!PIPSisZero(ixupp[col_index])) {
-               presolve_data.fixEmptyColumn(col, xupp[col_index]);
+               fix_empty_column(col, xupp[col_index]);
             }
             else {
                infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
-                     "StochPresolverModelCleanup.C", "fixEmptyColumns");
+                     "StochPresolverModelCleanup.C", "fix_empty_columns");
                infeasible = true;
                return;
             }
@@ -836,11 +836,11 @@ void StochPresolverModelCleanup::fixEmptyColumns(bool& infeasible) {
             PIPSdebugMessage("Column has positive objective, fixing to lower bound.");
 
             if (!PIPSisZero(ixlow[col_index])) {
-               presolve_data.fixEmptyColumn(col, xlow[col_index]);
+               fix_empty_column(col, xlow[col_index]);
             }
             else {
                infeasible_message("Found empty column with non-zero objective vector and no bounds in objective direction! Unbounded!",
-                     "StochPresolverModelCleanup.C", "fixEmptyColumns");
+                     "StochPresolverModelCleanup.C", "fix_empty_columns");
                infeasible = true;
                return;
             }
@@ -851,17 +851,31 @@ void StochPresolverModelCleanup::fixEmptyColumns(bool& infeasible) {
 
             if (!PIPSisZero(ixlow[col_index])) {
                PIPSdebugMessage("Fixing to lower bound %g", xlow[col_index]);
-               presolve_data.fixEmptyColumn(col, xlow[col_index]);
+               fix_empty_column(col, xlow[col_index]);
             }
             else if (!PIPSisZero(ixupp[col_index])) {
                PIPSdebugMessage("Fixing to upper bound %g", xupp[col_index]);
-               presolve_data.fixEmptyColumn(col, xupp[col_index]);
+               fix_empty_column(col, xupp[col_index]);
             }
             else {
                PIPSdebugMessage("Fixing to 0.0");
-               presolve_data.fixEmptyColumn(col, 0.0);
+               fix_empty_column(col, 0.0);
             }
          }
       }
    }
+}
+
+void StochPresolverModelCleanup::fix_empty_column(const COL_INDEX& col, double val) {
+   const double obj_value = presolve_data.get_objective(col);
+   const auto [lb, ub] = presolve_data.get_bounds(col);
+
+   assert(PIPSisLE(lb, val));
+   assert(PIPSisLE(val, ub));
+
+   presolve_data.postsolver->notifyFixedEmptyColumn(col, val, obj_value, lb, ub);
+
+   bool is_infeasible;
+   presolve_data.fix_column(col, val, is_infeasible);
+   assert(!is_infeasible);
 }

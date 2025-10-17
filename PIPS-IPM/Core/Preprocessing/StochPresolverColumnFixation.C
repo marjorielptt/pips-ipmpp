@@ -18,7 +18,7 @@ StochPresolverColumnFixation::StochPresolverColumnFixation(PresolveData& presolv
 
 /* scan through columns and fix those that have tight bounds */
 void StochPresolverColumnFixation::run(bool& is_infeasible, bool& is_unbounded) {
-   presolve_data.startColumnFixation();
+   presolve_data.postsolver->putLinkingRowIneqSyncEvent();
 
    /* remove fixed columns from system */
    updatePointersForCurrentNode(-1, SystemType::EQUALITY_SYSTEM);

@@ -1005,35 +1005,6 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
 #endif
 }
 
-void PresolveData::fixEmptyColumn(const COL_INDEX& col, double val) {
-   assert(!col.is_empty());
-   assert(col.is_node_valid(nChildren));
-   assert(!was_removed(col));
-
-   /* Presolve statistics are updated in fix_column. */
-
-   if (postsolver) {
-      const double obj_value = presol_get_column_objective(col);
-      const auto [lb, ub] = get_bounds(col);
-
-      assert(PIPSisLE(lb, val));
-      assert(PIPSisLE(val, ub));
-
-      postsolver->notifyFixedEmptyColumn(col, val, obj_value, lb, ub);
-      assert(postsolver->was_removed(col));
-   }
-
-   bool is_infeasible;
-   fix_column(col, val, is_infeasible);
-   assert(!is_infeasible);
-   assert(get_nnz(col) == 0);
-}
-
-void PresolveData::startColumnFixation() {
-   if (postsolver)
-      postsolver->putLinkingRowIneqSyncEvent();
-}
-
 void PresolveData::remove_fixed_column(const COL_INDEX& col, double value) {
    assert(!col.is_empty());
    assert(col.is_node_valid(nChildren));
@@ -2301,13 +2272,6 @@ bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
  * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
 void PresolveData::mark_linking_var_bounds_outdated() {
    outdated_linking_var_bounds = true;
-}
-
-/** Mark the objective vector as outdated. Setting this will make a subsequent call to allreduceAndApplyObjVecChanges
- * communicate the changes to the objective vector
- */
-void PresolveData::mark_objective_vector_outdated() {
-   outdated_obj_vector = true;
 }
 
 /** Returns {min_activity, max_activity, min_unbounded, max_unbounded} for given row; min/max_activity are +-INF if there are at least 2 unbounded

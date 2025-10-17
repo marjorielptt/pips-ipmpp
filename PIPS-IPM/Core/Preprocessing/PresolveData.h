@@ -268,9 +268,7 @@ public:
    ROW_INDEX append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha = 1.0);
 
    /// interface methods called from the presolvers when they detect a possible modification
-   void startColumnFixation();
    void remove_fixed_column(const COL_INDEX& col, double value);
-   void fixEmptyColumn(const COL_INDEX& col, double val);
 
    void syncPostsolveOfBoundsPropagatedByLinkingRows();
 
@@ -420,13 +418,10 @@ public:
    /** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
     * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
     * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
+   // TODO: make this private; currenlty used in StochPresolverParallelRows.C
    void mark_linking_var_bounds_outdated();
 
-   /** Mark the objective vector as outdated. Setting this will make a subsequent call to allreduceAndApplyObjVecChanges
-    * communicate the changes to the objective vector
-    */
-   void mark_objective_vector_outdated();
-
+   // TODO: make this private; currenlty used in StochPresolverParallelRows.C
    void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
 
    void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
@@ -542,17 +537,19 @@ private:
    int append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, bool update_row_data);
 
 public:
+   // TODO : these should be private; currently used in StochPresolverParallelRows.C
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
+   void reduceNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
+
+private:
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
 
    void changeNnzCounterRow(const ROW_INDEX& row, int amount, bool at_root);
 
-   void reduceNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
    void increaseNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
 
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
 
-private:
    /** Return whether a bound change is infeasible. */
    void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
 

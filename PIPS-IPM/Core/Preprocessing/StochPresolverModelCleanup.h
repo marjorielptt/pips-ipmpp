@@ -65,6 +65,7 @@ private:
    void removeTinyEntriesFromSystem(SystemType system_type);
    void removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
    void fixEmptyColumns(bool& infeasible);
+   void fix_empty_column(const COL_INDEX& col, double val);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERMODELCLEANUP_H_ */
