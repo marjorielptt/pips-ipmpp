@@ -1265,88 +1265,6 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
    remove_row(rm_row);
 }
 
-/* remove upper/lower bound of row; row cannot be an equality (as this would require a reordering) */
-void PresolveData::removeRedundantSide(const ROW_INDEX& row, bool is_rhs) {
-   assert(!row.is_empty());
-   assert(row.is_inequality());
-   assert_if_then(is_rhs, presol_has_ineq_rhs(row));
-   assert_if_then(!is_rhs, presol_has_ineq_lhs(row));
-   assert(!was_removed(row));
-
-   /* if the row is fully redundant after removing the side, remove it completely */
-   if ((is_rhs && !presol_has_ineq_lhs(row)) || (!is_rhs && !presol_has_ineq_rhs(row))) {
-      removeRedundantRow(row);
-      return;
-   }
-
-   if (track_row && tracked_row == row)
-      std::cout << "TRACKING_ROW: removal of " << (is_rhs ? "rhs" : "lhs") << "of tracked row as redundant" << std::endl;
-
-   if (postsolver) {
-      assert(!was_removed(row));
-      postsolver->notifyRedundantSide(row, is_rhs, presol_get_row_lhs(row), presol_get_row_rhs(row));
-   }
-
-   /* Update presolve statistics. Track changes to B/D_0 and B/Dl_0 only on rank 0. */
-   if (row.node() == -1) {
-      ++statistics_local.num_rows_rhs_changed;
-   }
-
-   if (is_rhs) {
-      presol_get_ineq_rhs_ind(row) = 0.0;
-      presol_get_ineq_rhs(row) = INF_POS;
-   }
-   else {
-      presol_get_ineq_lhs_ind(row) = 0.0;
-      presol_get_ineq_lhs(row) = INF_NEG;
-   }
-}
-
-void PresolveData::removeRedundantRow(const ROW_INDEX& row) {
-   assert(!row.is_empty());
-
-   /* Presolve statistics are updated in remove_row. */
-
-   if (postsolver) {
-      assert(!was_removed(row));
-      assert(presol_has_row_lhs(row) || presol_has_row_rhs(row));
-
-      const auto [lhs, rhs] = get_bounds(row);
-
-#ifndef NDEBUG
-      /// singelton rows can get removed as redundant even when the bounds on x do not seem to match the current rhs/lhs
-      /// this is the case when we are first locally collect all singleton rows with linking variable entries
-      if (get_nnz(row) != 1 && (!outdated_activities || !row.is_linking_row())) {
-         const auto [min_act, max_act, min_unbounded, max_unbounded] = getRowActivities(row);
-
-         if (presol_has_row_lhs(row)) {
-            assert(min_unbounded <= 1);
-
-            if (min_unbounded == 0)
-               assert(PIPSisLEFeas(lhs, min_act));
-         }
-         if (presol_has_row_rhs(row)) {
-            assert(max_unbounded <= 1);
-
-            if (max_unbounded == 0)
-               assert(PIPSisLEFeas(max_act, rhs));
-         }
-      }
-#endif
-
-      postsolver->notifyRedundantRow(row, lhs != INF_NEG, rhs != INF_POS, lhs, rhs, getSystemMatrix(row.system_type()));
-      assert(postsolver->was_removed(row));
-   }
-
-   if (track_row && tracked_row == row)
-   {
-      std::cout << "TRACKING_ROW: removal of tracked row as redundant row\n";
-      writeRowLocalToStreamDense(std::cout, row);
-   }
-
-   remove_row(row);
-}
-
 /* Column col is getting substituted with row; must be called simultaneously for linking rows.
  *
  * Objective changes from aggregating local columns get buffered and need to be synchornized later with allreduceAndApplyObjVecChanges().
@@ -2996,8 +2914,8 @@ void PresolveData::change_row_rhs(const ROW_INDEX& row, double lhs_new, double r
    if (nodeIsDummy(row.node()))
       return;
 
-   /* Update the presolve statistics. Count changes to linking rows only for rank 0. */
-   if (!row.is_linking_row() || my_rank == 0)
+   /* Update the presolve statistics. Count changes to root node rows only for rank 0. */
+   if (row.node() != -1 || my_rank == 0)
       ++statistics_local.num_rows_rhs_changed;
 
    if (row.is_equality()) {

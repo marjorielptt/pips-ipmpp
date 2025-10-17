@@ -267,13 +267,11 @@ public:
    /** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
    ROW_INDEX append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha = 1.0);
 
-   void syncPostsolveOfBoundsPropagatedByLinkingRows();
-
+   // TODO: move me to parallelRowPresolver
    void startParallelRowPresolve();
 
+   // TODO: move me to parallelRowPresolver
    void removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row);
-   void removeRedundantRow(const ROW_INDEX& row);
-   void removeRedundantSide(const ROW_INDEX& row, bool is_rhs);
 
    void tightenRowBoundsParallelRow(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor);
 

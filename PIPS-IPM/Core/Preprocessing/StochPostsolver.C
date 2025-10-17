@@ -559,7 +559,7 @@ void StochPostsolver::notify_forcing_row(const ROW_INDEX& row, bool lower_bound_
    finishNotify();
 }
 
-void StochPostsolver::notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs) {
+void StochPostsolver::notifyRedundantSide(const ROW_INDEX& row, BoundChangeType type, double lhs, double rhs) {
    assert(!row.is_empty());
    assert(row.is_inequality());
    assert(!was_removed(row));
@@ -568,13 +568,12 @@ void StochPostsolver::notifyRedundantSide(const ROW_INDEX& row, bool is_upper_si
    reductions.push_back(REDUNDANT_SIDE);
    row_indices.push_back(row);
 
-   int_values.push_back(is_upper_side);
+   int_values.push_back(type == BoundChangeType::UPPER ? true : false);
    float_values.push_back(lhs);
    float_values.push_back(rhs);
 
    finishNotify();
 }
-
 
 void StochPostsolver::notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs,
    const DistributedMatrix& matrix_row) {

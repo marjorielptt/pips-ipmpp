@@ -160,7 +160,7 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
                   actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
             presolve_data.writeRowLocalToStreamDense(std::cout, row);
 #endif
-            presolve_data.removeRedundantRow(row);
+            remove_redundant_row(row);
          }
       }
       else {
@@ -185,7 +185,7 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
                   actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
             presolve_data.writeRowLocalToStreamDense(std::cout, row);
 #endif
-            presolve_data.removeRedundantRow(row);
+            remove_redundant_row(row);
          }
          else if (has_rhs && rhs_is_redundant) {
 #ifdef PIPS_DEBUG
@@ -193,7 +193,7 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
                   actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
             presolve_data.writeRowLocalToStreamDense(std::cout, row);
 #endif
-            presolve_data.removeRedundantSide(row, true);
+            remove_redundant_side(row, BoundChangeType::UPPER);
          }
 
          else if (has_lhs && lhs_is_redundant) {
@@ -202,7 +202,7 @@ void StochPresolverModelCleanup::remove_redundant_rows(SystemType system_type, i
                   actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
             presolve_data.writeRowLocalToStreamDense(std::cout, row);
 #endif
-            presolve_data.removeRedundantSide(row, false);
+            remove_redundant_side(row, BoundChangeType::LOWER);
          }
       }
    }
@@ -878,4 +878,34 @@ void StochPresolverModelCleanup::fix_empty_column(const COL_INDEX& col, double v
    bool is_infeasible;
    presolve_data.fix_column(col, val, is_infeasible);
    assert(!is_infeasible);
+}
+
+/* remove upper/lower bound of row; row cannot be an equality (as this would require a reordering) */
+void StochPresolverModelCleanup::remove_redundant_side(const ROW_INDEX& row, BoundChangeType side) {
+   assert(row.is_inequality());
+
+   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+
+   assert_if_then_else(side == BoundChangeType::UPPER, rhs != INF_POS, lhs != INF_NEG);
+
+   /* if the row is fully redundant after removing the side, remove it completely */
+   if ((side == BoundChangeType::UPPER && lhs == INF_NEG) || (side == BoundChangeType::LOWER && rhs == INF_POS)) {
+      remove_redundant_row(row);
+      return;
+   }
+
+   presolve_data.postsolver->notifyRedundantSide(row, side, lhs, rhs);
+
+   if (side == BoundChangeType::LOWER)
+      presolve_data.change_row_rhs(row, INF_NEG, rhs);
+   else
+      presolve_data.change_row_rhs(row, lhs, INF_POS);
+}
+
+void StochPresolverModelCleanup::remove_redundant_row(const ROW_INDEX& row) {
+   const auto [lhs, rhs] = presolve_data.get_bounds(row);
+
+   presolve_data.postsolver->notifyRedundantRow(row, lhs != INF_NEG, rhs != INF_POS, lhs, rhs, presolve_data.getSystemMatrix(row.system_type()));
+
+   presolve_data.remove_row(row);
 }
