@@ -267,9 +267,6 @@ public:
    /** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
    ROW_INDEX append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha = 1.0);
 
-   /// interface methods called from the presolvers when they detect a possible modification
-   void remove_fixed_column(const COL_INDEX& col, double value);
-
    void syncPostsolveOfBoundsPropagatedByLinkingRows();
 
    void startParallelRowPresolve();

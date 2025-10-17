@@ -1005,28 +1005,6 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
 #endif
 }
 
-void PresolveData::remove_fixed_column(const COL_INDEX& col, double value) {
-   assert(!col.is_empty());
-   assert(col.is_node_valid(nChildren));
-   assert(presol_get_column_lb(col) <= value && value <= presol_get_column_ub(col));
-   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
-
-   /* Presolve statistics are updated in fix_column. */
-
-   if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: " << col << " got fixed to " << value << "\n";
-
-   /* current upper and lower bound as well as column - linking variables have to be done by all processes simultaneously because communication in postsolve is required */
-   if (postsolver) {
-      const double obj_coeff = presol_get_column_objective(col);
-      postsolver->notify_fixed_column(col, presol_get_column_lb(col), presol_get_column_ub(col), value, obj_coeff, getSystemMatrix(SystemType::EQUALITY_SYSTEM), getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
-   }
-
-   bool is_infeasible;
-   fix_column(col, value, is_infeasible);
-   assert(!is_infeasible);
-}
-
 /** Return whether a bound change is infeasible. */
 void PresolveData::checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const {
    assert(!col.is_empty());

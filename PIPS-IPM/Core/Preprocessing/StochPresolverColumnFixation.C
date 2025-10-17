@@ -34,7 +34,8 @@ void StochPresolverColumnFixation::run(bool& is_infeasible, bool& is_unbounded) 
       // if the column is fixed to a value I want abs(xlow - xupp) to be low enough such that
       // in the whole column for each aij != 0 abs(xlow - xupp) * abs(aij) < epsilon <= feastol
       // this way we ensure that even if the fixing is not quite accurate the column stays valid
-      // TODO : include also objective coefficient into this criterion ? - so that fixing the column somehow inaccurately will not majorly impact the objective value
+      // TODO : include also objective coefficient into this criterion ? - so that fixing the column somehow inaccurately will not majorly impact the
+      // objective value
       double absmax_row = 1.0;
 
       if (!PIPSisZero((*currIxlowParent)[col]) && !PIPSisZero((*currIxuppParent)[col])) {
@@ -49,10 +50,10 @@ void StochPresolverColumnFixation::run(bool& is_infeasible, bool& is_unbounded) 
                value = (*currxlowParent)[col];
             else if (std::modf((*currxuppParent)[col], &intpart) == 0.0)
                value = (*currxuppParent)[col];
-            else  // set the variable to the arithmetic mean:
+            else // set the variable to the arithmetic mean:
                value = ((*currxlowParent)[col] + (*currxuppParent)[col]) / 2.0;
 
-            presolve_data.remove_fixed_column(col_index, value);
+            remove_fixed_column(col_index, value);
          }
       }
    }
@@ -84,9 +85,9 @@ void StochPresolverColumnFixation::run(bool& is_infeasible, bool& is_unbounded) 
                   value = (*currxlowChild)[col];
                else if (std::modf((*currxuppChild)[col], &intpart) == 0.0)
                   value = (*currxuppChild)[col];
-               else  // set the variable to the arithmetic mean:
+               else // set the variable to the arithmetic mean:
                   value = ((*currxlowChild)[col] + (*currxuppChild)[col]) / 2.0;
-               presolve_data.remove_fixed_column(COL_INDEX(node, col), value);
+               remove_fixed_column(COL_INDEX(node, col), value);
             }
          }
       }
@@ -97,4 +98,16 @@ void StochPresolverColumnFixation::run(bool& is_infeasible, bool& is_unbounded) 
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceObjOffset();
+}
+
+void StochPresolverColumnFixation::remove_fixed_column(const COL_INDEX& col, double value) {
+   const double obj_coeff = presolve_data.get_objective(col);
+   const auto [lb, ub] = presolve_data.get_bounds(col);
+   bool is_infeasible;
+
+   presolve_data.postsolver->notify_fixed_column(col, lb, ub, value, obj_coeff, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
+         presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+
+   presolve_data.fix_column(col, value, is_infeasible);
+   assert(!is_infeasible);
 }

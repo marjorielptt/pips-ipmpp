@@ -22,6 +22,8 @@ protected:
    void run(bool& is_infeasible, bool& is_unbounded) override;
 
 private:
+   void remove_fixed_column(const COL_INDEX& col, double value);
+
    /** limit on the possible impact a column can have on the problem */
    const double limit_fixation_max_fixing_impact;
 };
