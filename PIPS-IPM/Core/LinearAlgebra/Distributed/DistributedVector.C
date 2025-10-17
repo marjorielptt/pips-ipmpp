@@ -664,7 +664,7 @@ DistributedVector<T>::find_blocking(const Vector<T>& wstep_vec, const Vector<T>&
 
    const auto& wstep = dynamic_cast<const DistributedVector<T>&>(wstep_vec);
    const auto& ustep = dynamic_cast<const DistributedVector<T>&>(ustep_vec);
-   const T local_eps = 1e-14;
+   const T local_eps = static_cast<T>(1e-14);
 
    T step = maxStep;
 

@@ -4,7 +4,6 @@
 #include "Variables.h"
 #include "Vector.hpp"
 #include "Problem.hpp"
-#include "MpsReader.h"
 
 Variables::Variables(std::unique_ptr<Vector<double>> x_in, std::unique_ptr<Vector<double>> s_in, std::unique_ptr<Vector<double>> y_in, std::unique_ptr<Vector<double>> z_in, std::unique_ptr<Vector<double>> v_in,
    std::unique_ptr<Vector<double>> gamma_in, std::unique_ptr<Vector<double>> w_in, std::unique_ptr<Vector<double>> phi_in, std::unique_ptr<Vector<double>> t_in, std::unique_ptr<Vector<double>> lambda_in, std::unique_ptr<Vector<double>> u_in,
@@ -564,85 +563,6 @@ void Variables::unscale_bounds(Problem* problem) {
 
 // u = D * u'
    sxupp.componentMult(problem->scale());
-}
-
-void Variables::print_solution(MpsReader* reader, Problem* problem, int& iErr) {
-   assert(primals->isKindOf(kDenseVector)); // Otherwise this routine
-
-   DenseVector<double> g(nx);
-   problem->get_objective_gradient(g);
-   problem->hessian_multiplication(1.0, g, 0.5, *primals);
-   double objective = g.dotProductWith(*primals);
-
-   auto& sx = dynamic_cast<DenseVector<double>&>(*this->primals);
-   auto& sxlow = dynamic_cast<DenseVector<double>&>(problem->x_lower_bound());
-   auto& sixlow = dynamic_cast<DenseVector<double>&>(problem->has_x_lower_bound());
-   auto& sxupp = dynamic_cast<DenseVector<double>&>(problem->x_upper_bound());
-   auto& sixupp = dynamic_cast<DenseVector<double>&>(problem->has_x_upper_bound());
-   auto& sgamma = dynamic_cast<DenseVector<double>&>(*this->primal_lower_bound_gap_dual);
-   auto& sphi = dynamic_cast<DenseVector<double>&>(*this->primal_upper_bound_gap_dual);
-   auto& sy = dynamic_cast<DenseVector<double>&>(*this->equality_duals);
-   auto& ss = dynamic_cast<DenseVector<double>&>(*this->slacks);
-   auto& slambda = dynamic_cast<DenseVector<double>&>(*this->slack_lower_bound_gap_dual);
-   auto& spi = dynamic_cast<DenseVector<double>&>(*this->slack_upper_bound_gap_dual);
-   auto& sz = dynamic_cast<DenseVector<double>&>(*this->inequality_duals);
-   auto& sclow = dynamic_cast<DenseVector<double>&>(problem->s_lower_bound());
-   auto& siclow = dynamic_cast<DenseVector<double>&>(problem->has_s_lower_bound());
-   auto& scupp = dynamic_cast<DenseVector<double>&>(problem->s_upper_bound());
-   auto& sicupp = dynamic_cast<DenseVector<double>&>(problem->has_s_upper_bound());
-
-   char* cxupp = new char[nx];
-   char* cxlow = new char[nx];
-   for (int j = 0; j < nx; j++) {
-      if (nxupp > 0 && sixupp[j] != 0) {
-         cxupp[j] = 1;
-      }
-      else {
-         cxupp[j] = 0;
-      }
-      if (nxlow > 0 && sixlow[j] != 0) {
-         cxlow[j] = 1;
-      }
-      else {
-         cxlow[j] = 0;
-      }
-   }
-   char* cclow, * ccupp;
-   if (mz <= 0) {
-      cclow = nullptr;
-      ccupp = nullptr;
-   }
-   else {
-      cclow = new char[mz];
-      ccupp = new char[mz];
-      for (int i = 0; i < mz; i++) {
-         if (mclow > 0 && siclow[i] != 0.0) {
-            cclow[i] = 1;
-         }
-         else {
-            cclow[i] = 0;
-         }
-         if (mcupp > 0 && sicupp[i] != 0.0) {
-            ccupp[i] = 1;
-         }
-         else {
-            ccupp[i] = 0;
-         }
-      }
-   }
-
-   if (reader->scalingOption == 1) {
-      // Unscale the solution and bounds before printing
-      this->unscale_solution(problem);
-      this->unscale_bounds(problem);
-   }
-
-   reader->printSolution(sx.elements(), nx, sxlow.elements(), cxlow, sxupp.elements(), cxupp, sgamma.elements(), sphi.elements(), sy.elements(), my,
-         ss.elements(), mz, sclow.elements(), cclow, scupp.elements(), ccupp, slambda.elements(), spi.elements(), sz.elements(), objective, iErr);
-   delete[] cclow;
-   delete[] ccupp;
-   delete[] cxlow;
-   delete[] cxupp;
 }
 
 // default implementation for Variables::print() prints abusive

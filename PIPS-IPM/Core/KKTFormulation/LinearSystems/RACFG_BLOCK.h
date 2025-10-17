@@ -13,7 +13,7 @@
 template<typename T>
 struct RACFG_BLOCK {
 private:
-   static const std::unique_ptr<const T> dummy;
+    static inline const std::unique_ptr<const T> dummy = std::make_unique<T>();
 
 public:
    const bool use_local_RAC{};

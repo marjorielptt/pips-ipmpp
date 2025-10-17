@@ -4,12 +4,6 @@
 
 #include "RACFG_BLOCK.h"
 
-template<>
-const std::unique_ptr<const SparseMatrix> RACFG_BLOCK<SparseMatrix>::dummy = std::make_unique<SparseMatrix>();
-
-template<>
-const std::unique_ptr<const StripMatrix> RACFG_BLOCK<StripMatrix>::dummy = std::make_unique<StripMatrix>();
-
 BorderLinsys getChild(BorderLinsys& border, unsigned int i) {
    const bool is_dummy = border.F.children[i]->is_a(kStringGenDummyMatrix);
    assert(i < border.F.children.size());

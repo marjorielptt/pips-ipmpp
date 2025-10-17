@@ -1846,12 +1846,14 @@ void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_co
    assert(rhs_start <= n_cols);
    assert(rhs_start + n_rhs <= n_cols);
 
+   /* Apparently, some OpenMP versions cannot capture the auto[m, n] but instead need a conversion. */
+   const int n_int = n;
    // set rhs contributed by other procs to zero
 #pragma omp parallel for schedule(dynamic, 1)
    for (int rhs_i = 0; rhs_i < n_cols; ++rhs_i) {
       if (rhs_start <= rhs_i && rhs_i < rhs_start + n_rhs)
          continue;
-      DenseVector<double> b(rhs_mat_transp[rhs_i], n, true);
+      DenseVector<double> b(rhs_mat_transp[rhs_i], n_int, true);
       b.setToZero();
    }
 
@@ -1920,11 +1922,10 @@ void sLinsysRootAug::addBlTKiInvBrToResBlockwise(AbstractMatrix& result, BorderL
    if (Bl.is_twolink_border) {
       assert(!Bl.has_RAC && !Bl.use_local_RAC);
    }
+
    if (Br.is_twolink_border) {
       assert(!Br.has_RAC && !Br.use_local_RAC);
    }
-
-   if (Br.is_twolink_border);
 
    /* compute Schur Complement right hand sides SUM_i Bi_{inner} Ki^-1 ( Bri - sum_j Bmodij Xij )
     * (keep in mind that in Bi_{this} and the SC we projected C0 Omega0 out) */

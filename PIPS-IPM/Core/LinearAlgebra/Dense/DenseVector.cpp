@@ -85,7 +85,7 @@ void DenseVector<T>::absminVecUpdate(Vector<T>& absminvec) const {
    T* const absminvecArr = absminvecSimple.elements();
 
    for (int i = 0; i < this->n; i++) {
-      const T abs = fabs(v[i]);
+      const T abs = std::abs(v[i]);
       if (abs < absminvecArr[i] && abs > pips_eps)
          absminvecArr[i] = abs;
    }

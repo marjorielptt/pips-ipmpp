@@ -16,9 +16,6 @@
 #include <memory>
 #include <cmath>
 
-static const double maxobjscale = 100.0;
-
-
 GeometricMeanScaler::GeometricMeanScaler(const ProblemFactory& problem_factory, const Problem& problem, bool equiScaling, bool bitshifting) :
    Scaler(problem_factory, problem, bitshifting), minImpr{0.85}, goodEnough{500.}, maxIters{10}, equilibrate{equiScaling} {
    if (PIPS_MPIgetRank() == 0 && scaling_output)

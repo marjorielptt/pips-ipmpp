@@ -11,8 +11,6 @@
 
 class Problem;
 
-class MpsReader;
-
 /** Indicates what type is the blocking variable in the step length
  * determination. If tblock, then the blocking variable is one of the
  * slack variables t for a general lower bound, and so on. Special
@@ -176,7 +174,6 @@ public:
    [[nodiscard]] double violation() const;
 
    void print() const;
-   void print_solution(MpsReader* reader, Problem* problem, int& iErr);
    void print_norms(bool print_bound_gaps_and_duals = false) const;
 
    void unscale_solution(Problem* problem);

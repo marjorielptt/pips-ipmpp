@@ -187,7 +187,6 @@ public:
 private:
    /** tolerance for comparing two double values in two different columns and for them being considered equal */
    const double limit_tol_compare_entries;
-   int n_cols_removed{0};
 
    /* pointers to the copied matrix blocks. We only consider the B and D blocks, since the linking variables are not
     * considered at this stage.
