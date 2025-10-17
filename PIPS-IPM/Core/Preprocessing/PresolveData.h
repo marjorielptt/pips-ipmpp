@@ -273,6 +273,7 @@ public:
    // TODO: move me to parallelRowPresolver
    void removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row);
 
+   // TODO: move me to parallelRowPresolver
    void tightenRowBoundsParallelRow(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor);
 
    void transfrom_ineqalities_to_equalities();
