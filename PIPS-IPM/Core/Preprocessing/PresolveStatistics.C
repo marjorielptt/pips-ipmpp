@@ -5,7 +5,6 @@
 
 PresolveStatistics& PresolveStatistics::operator+=(const PresolveStatistics& b) {
    num_cols_fixed += b.num_cols_fixed;
-   num_cols_aggr += b.num_cols_aggr;
    num_chg_bounds += b.num_chg_bounds;
    num_cols_added += b.num_cols_added;
    num_rows_removed += b.num_rows_removed;
@@ -20,7 +19,6 @@ PresolveStatistics& PresolveStatistics::operator+=(const PresolveStatistics& b) 
 
 PresolveStatistics& PresolveStatistics::operator-=(const PresolveStatistics& b) {
    num_cols_fixed -= b.num_cols_fixed;
-   num_cols_aggr -= b.num_cols_aggr;
    num_chg_bounds -= b.num_chg_bounds;
    num_cols_added -= b.num_cols_added;
    num_rows_removed -= b.num_rows_removed;
@@ -31,7 +29,6 @@ PresolveStatistics& PresolveStatistics::operator-=(const PresolveStatistics& b) 
    num_coefs_added -= b.num_coefs_added;
 
    assert(num_cols_fixed >= 0);
-   assert(num_cols_aggr >= 0);
    assert(num_chg_bounds >= 0);
    assert(num_cols_added >= 0);
    assert(num_rows_removed >= 0);
@@ -52,7 +49,7 @@ PresolveStatistics PresolveStatistics::operator-(const PresolveStatistics& b) co
 }
 
 bool PresolveStatistics::empty() const {
-   return num_cols_fixed == 0 && num_cols_aggr == 0 && num_chg_bounds == 0 && num_cols_added == 0 && num_rows_removed == 0 &&
+   return num_cols_fixed == 0 && num_chg_bounds == 0 && num_cols_added == 0 && num_rows_removed == 0 &&
           num_rows_rhs_changed == 0 && num_rows_added == 0 && num_coefs_removed == 0 && num_coefs_changed == 0 && num_coefs_added == 0;
 }
 

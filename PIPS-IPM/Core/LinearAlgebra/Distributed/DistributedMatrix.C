@@ -90,7 +90,7 @@ std::unique_ptr<GeneralMatrix> DistributedMatrix::cloneEmptyRows(bool switchToDy
    auto Blmat_clone = Blmat->cloneEmptyRows(switchToDynamicStorage);
 
    auto clone = std::make_unique<DistributedMatrix>(std::move(Amat_clone), std::move(Bmat_clone), std::move(Blmat_clone), mpiComm);
-   for (const auto& it : children){
+   for (const auto& it : children) {
       std::shared_ptr<DistributedMatrix> child_clone{dynamic_cast<DistributedMatrix*>(it->cloneEmptyRows(switchToDynamicStorage).release())};
       clone->children.push_back(std::move(child_clone));
    }
@@ -108,6 +108,40 @@ int DistributedMatrix::is_a(int type) const {
 
 int StochGenDummyMatrix::is_a(int type) const {
    return type == kStochGenDummyMatrix || type == kGenMatrix || type == kDistributedMatrix;
+}
+
+/** Return the global number of rows and columns. Not supported for hierarchical approach.
+ *
+ * @note requires MPI communication
+ */
+std::pair<long long, long long> DistributedMatrix::n_rows_columns_global() const {
+   assert(hasSparseMatrices());
+
+   long long m = 0;
+   long long n = 0;
+
+   for (auto& child : children) {
+      const auto [m_child, n_child] = child->n_rows_columns_global();
+      m += m_child;
+      n += n_child;
+   }
+
+   PIPS_MPIgetSumInPlace(m, mpiComm);
+   PIPS_MPIgetSumInPlace(n, mpiComm);
+
+   /* Add the local data. Ignore Amat as it is covered by Bmat for rows and B0 for columns. */
+   const auto [m_b0, n_b0] = Bmat->n_rows_columns();
+
+   /* Ignore Blmat for children as it is covered by Bl0 for rows and Bmat for columns. */
+   if (!children.empty()) {
+      const auto [m_bl0, n_bl0] = Blmat->n_rows_columns();
+      m += m_bl0;
+   }
+
+   m += m_b0;
+   n += n_b0;
+
+   return {m, n};
 }
 
 std::pair<long long, long long> DistributedMatrix::n_rows_columns() const {

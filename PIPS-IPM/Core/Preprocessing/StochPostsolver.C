@@ -226,7 +226,6 @@ void StochPostsolver::notifyRowMoved(const ROW_INDEX& source, const ROW_INDEX& t
 void StochPostsolver::notify_row_transformed_to_equality(const ROW_INDEX& source, const ROW_INDEX& target, double rhs) {
    assert(source.is_inequality());
    assert(target.is_equality());
-
    assert(!was_removed(source));
 
    markRowRemoved(source);
@@ -533,6 +532,7 @@ void StochPostsolver::notify_dual_tightened_column(const COL_INDEX& col, double 
 /* Notify about the removal of an empty row lhs <=  <= rhs. Marks row as deleted. */
 void StochPostsolver::notify_empty_row(const ROW_INDEX& row, double lhs, double rhs) {
    assert_if_then(row.node() == -1, PIPS_MPIisValueEqual(row.index()));
+   assert(!was_removed(row));
 
    markRowRemoved(row);
 

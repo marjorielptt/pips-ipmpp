@@ -69,6 +69,24 @@ StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Post
       presolvers.emplace_back(std::make_unique<StochPresolverColumnFixation>(presolve_data, sorigprob));
 }
 
+/** Assert that the difference in rows and columns of the presolved problem, matches the presolve statistics. */
+void StochPresolver::assert_matching_statistics(const DistributedProblem& presolved_prob) const {
+#ifndef NDEBUG
+   const auto statistics = presolve_data.get_statistics();
+
+   const auto [m_eq_before, n_eq_before] = dynamic_cast<const DistributedMatrix&>(*original_problem.equality_jacobian).n_rows_columns_global();
+   const auto [m_ineq_before, n_ineq_before] = dynamic_cast<const DistributedMatrix&>(*original_problem.inequality_jacobian).n_rows_columns_global();
+   assert(n_eq_before == n_ineq_before);
+
+   const auto [m_eq_after, n_eq_after] = dynamic_cast<const DistributedMatrix&>(*presolved_prob.equality_jacobian).n_rows_columns_global();
+   const auto [m_ineq_after, n_ineq_after] = dynamic_cast<const DistributedMatrix&>(*presolved_prob.inequality_jacobian).n_rows_columns_global();
+   assert(n_eq_after == n_ineq_after);
+
+   assert(m_eq_before + m_ineq_before == m_eq_after + m_ineq_after + statistics.num_rows_removed - statistics.num_rows_added);
+   assert(n_eq_before == n_eq_after + statistics.num_cols_fixed - statistics.num_cols_added);
+#endif
+}
+
 TerminationStatus StochPresolver::presolve() {
    if (my_rank == 0)
       std::cout << "starting distributed presolving\n";
@@ -114,7 +132,6 @@ TerminationStatus StochPresolver::presolve() {
 
    /* finalize data and switch tree to new presolved data */
    auto* finalPreDistributedQP = dynamic_cast<DistributedProblem*>(presolve_data.finalize());
-
    assert(&tree == finalPreDistributedQP->stochNode);
 
    auto& callbackTree = dynamic_cast<DistributedTreeCallbacks&>(tree);
@@ -147,6 +164,8 @@ TerminationStatus StochPresolver::presolve() {
    presolve_data.printRowColStats();
    finalPreDistributedQP->print_ranges();
 
+   assert_matching_statistics(*finalPreDistributedQP);
+
    return TerminationStatus::SUCCESSFUL_TERMINATION;
 }
 
@@ -171,10 +190,10 @@ void StochPresolver::run_presolve_loop() {
 
    /* initialize model clean up (necessary presolver) */
    StochPresolverModelCleanup presolverCleanup(presolve_data, original_problem);
+   StochPresolverLinearDependencies presolver_lindep(presolve_data, original_problem);
+   StochPresolverPermutation presolver_permutation(presolve_data, original_problem);
 
-   std::unique_ptr<StochPresolverBase> presolver_permutation;
-   if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PERMUTATION"))
-      presolver_permutation = std::make_unique<StochPresolverPermutation>(presolve_data, original_problem);
+   const bool run_permutation = pipsipmpp_options::get_bool_parameter("PRESOLVE_PERMUTATION");
 
    if (my_rank == 0 && verbosity > 1)
       std::cout << "\n--- Before Presolving:\n";
@@ -196,8 +215,8 @@ void StochPresolver::run_presolve_loop() {
             break;
       }
 
-      if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED && presolver_permutation != nullptr) {
-         loc_status = presolver_permutation->apply_presolver();
+      if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED && run_permutation) {
+         loc_status = presolver_permutation.apply_presolver();
          update_presolve_status(loc_status);
       }
 
@@ -210,15 +229,14 @@ void StochPresolver::run_presolve_loop() {
    /* Run the linear dependency presolver at the very end. */
    if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED &&
          pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES")) {
-      StochPresolverLinearDependencies presolver_lindep(presolve_data, original_problem);
 
       /* Run the child nodes (see comment for StochPresolverLinearDependencies::apply_presolver()). */
       loc_status = presolver_lindep.apply_presolver();
       update_presolve_status(loc_status);
 
       /* Run the permutation presolver to move linearly dependent rows from the child nodes to the root node. */
-      if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED && presolver_permutation != nullptr) {
-         loc_status = presolver_permutation->apply_presolver();
+      if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED && run_permutation) {
+         loc_status = presolver_permutation.apply_presolver();
          update_presolve_status(loc_status);
       }
 
@@ -231,7 +249,7 @@ void StochPresolver::run_presolve_loop() {
    if (my_rank == 0)
       std::cout << "Objective offset: " << presolve_data.getObjOffset() << "\n";
 
-   print_final_statistics();
+   print_final_statistics(presolverCleanup, presolver_permutation, presolver_lindep);
 
    if (my_rank == 0 && verbosity > 1)
       std::cout << "--- After Presolving:\n";
@@ -266,7 +284,8 @@ void StochPresolver::print_round_statistics(int round, double seconds) const {
    }
 }
 
-void StochPresolver::print_final_statistics() const {
+void StochPresolver::print_final_statistics(
+      const StochPresolverBase& presol_cleanup, const StochPresolverBase& presol_perm, const StochPresolverBase& presol_lindep) const {
    if (my_rank != 0)
       return;
 
@@ -281,6 +300,13 @@ void StochPresolver::print_final_statistics() const {
    std::cout << std::left << std::setw(17) << "Presolver name" << " :" << std::right << std::setw(12) << "Time";
    presolve_data.get_statistics().print_statistics_header(std::cout);
    std::cout << "\n";
+
+   std::cout << "  " << std::left << std::setw(15) << presol_cleanup.name() << " :" << std::right << std::setw(12) << std::fixed
+             << std::setprecision(2) << presol_cleanup.elapsed() << presol_cleanup.get_statistics() << "\n";
+   std::cout << "  " << std::left << std::setw(15) << presol_perm.name() << " :" << std::right << std::setw(12) << std::fixed << std::setprecision(2)
+             << presol_perm.elapsed() << presol_perm.get_statistics() << "\n";
+   std::cout << "  " << std::left << std::setw(15) << presol_lindep.name() << " :" << std::right << std::setw(12) << std::fixed
+             << std::setprecision(2) << presol_lindep.elapsed() << presol_lindep.get_statistics() << "\n";
 
    for (const auto& presolver : presolvers) {
       std::cout << "  " << std::left << std::setw(15) << presolver->name() << " :" << std::right << std::setw(12) << std::fixed

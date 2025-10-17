@@ -99,6 +99,12 @@ private:
 public:
    virtual void updateTransposed() const;
 
+   /** Return the global number of rows and columns. Not supported for hierarchical approach.
+    *
+    * @note requires MPI communication
+    */
+   [[nodiscard]] virtual std::pair<long long, long long> n_rows_columns_global() const;
+   /** Returns the number of rows and columns known to this process. */
    [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override;
    [[nodiscard]] long long n_rows() const override;
    [[nodiscard]] long long n_columns() const override;
@@ -267,8 +273,8 @@ public:
 
 public:
    void updateTransposed() const override {};
-
-   [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override { return {0,0}; };
+   [[nodiscard]] std::pair<long long, long long> n_rows_columns_global() const override { return {0, 0}; };
+   [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override { return {0, 0}; };
    [[nodiscard]] long long n_rows() const override { return 0; };
    [[nodiscard]] long long n_columns() const override { return 0; };
 

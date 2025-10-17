@@ -10,8 +10,9 @@
 
 #include "Presolver.hpp"
 #include "PresolveData.h"
-#include "../InteriorPointMethod/TerminationStatus.hpp"
 #include "StochPresolverBase.h"
+
+#include "../InteriorPointMethod/TerminationStatus.hpp"
 #include <vector>
 #include <memory>
 
@@ -53,8 +54,8 @@ private:
    void run_presolve_loop();
    void resetFreeVariables();
    void write_presolved_problem_to_file(const DistributedProblem& prob) const;
-public:
 
+public:
    StochPresolver(DistributedTree& tree, const Problem& prob, Postsolver* postsolver);
    ~StochPresolver() override = default;
 
@@ -62,6 +63,8 @@ public:
    Problem* get_presolved_problem() override;
 
 private:
+   void assert_matching_statistics(const DistributedProblem& presolved_prob) const;
+
    /** Print the header for the round statistics. */
    void print_statistics_header() const;
 
@@ -69,7 +72,8 @@ private:
    void print_round_statistics(int round, double seconds) const;
 
    /** Print the statistics of all presolvers into a table. */
-   void print_final_statistics() const;
+   void print_final_statistics(
+         const StochPresolverBase& presol_cleanup, const StochPresolverBase& presol_perm, const StochPresolverBase& presol_lindep) const;
 
    /* updates the presolve status based on the local status from a presolve rule */
    void update_presolve_status(PresolveStatus loc_status);

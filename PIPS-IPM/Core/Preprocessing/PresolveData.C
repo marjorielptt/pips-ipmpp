@@ -1278,10 +1278,7 @@ void PresolveData::multi_aggregate_in_objective(const ROW_INDEX& row, const COL_
    assert(row.is_node_valid(nChildren));
    assert(!PIPSisZero(col_coef));
 
-   /* Update presolve statistics. Only count linking columns */
-   if (!col.is_linking_col() || my_rank == 0) {
-      ++statistics_local.num_cols_aggr;
-   }
+   /* Aggregations are counted in num_cols_fixed in the presolve statistics. */
 
    /* Nothing to do here. */
    if (PIPSisZero(obj_coef))
@@ -1482,6 +1479,11 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
 /** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
 ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha) {
    assert(!source_row.is_empty());
+
+   /* Update the presolve statistics. Rows appended to B/D_0 and B/Dl_0 are only counted by rank 0. */
+   if (source_row.node() != -1 || my_rank == 0) {
+      ++statistics_local.num_rows_added;
+   }
 
    const int nnz = get_nnz(source_row);
    assert_if_then(target_system == SystemType::EQUALITY_SYSTEM, PIPSisEQ(lhs, rhs));
@@ -2696,7 +2698,7 @@ void PresolveData::remove_row(const ROW_INDEX& row, std::queue<COL_INDEX>* singl
    postsolver->notifyRowModified(row);
 
    /* Update the presolve statistics. If the row is a linking row, only count it on rank 0. */
-   if (!row.is_linking_row() || my_rank == 0) {
+   if (row.node() != -1 || my_rank == 0) {
       ++statistics_local.num_rows_removed;
    }
 
@@ -2954,10 +2956,7 @@ void PresolveData::aggregate_columns(const COL_INDEX& col1, const COL_INDEX& col
             to_string(col1).c_str(), constant);
    }
 
-   /* Update presolve statistics. Count aggregations of linking columns only for rank 0. */
-   if (!col1.is_linking_col() || my_rank == 0) {
-      ++statistics_local.num_cols_aggr;
-   }
+   /* Aggregations are counted in num_cols_fixed in the presolve statistics. */
 
    /* Iterate all column matrices and replace */
    if (col1.is_linking_col()) {
@@ -3133,7 +3132,7 @@ double PresolveData::getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) con
  */
 void PresolveData::change_objective_coefficient(const COL_INDEX& col, double change_value, bool col_at_root) {
 
-   /* We don't track objective coeffiecient changess in the presolve statistics. */
+   /* We don't track objective coefficient changess in the presolve statistics. */
 
    if (!col.is_linking_col() || col_at_root) {
       presol_get_column_objective(col) += change_value;
