@@ -777,7 +777,7 @@ DistributedVector<T>::find_blocking_pd(const Vector<T>& wstep_vec, const Vector<
    // TODO : forbid calling with T = int
    const DistributedVector<T>& w = *this;
    const auto& u = dynamic_cast<const DistributedVector<T>&>(u_vec);
-   const T local_eps = 1e-14;
+   const T local_eps = static_cast<T>(1e-14);
 
    const auto& wstep = dynamic_cast<const DistributedVector<T>&>(wstep_vec);
    const auto& ustep = dynamic_cast<const DistributedVector<T>&>(ustep_vec);

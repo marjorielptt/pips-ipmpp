@@ -83,8 +83,6 @@ private:
    void schur_complement_add_CTDC_block(const Vector<double>* diagonal, SymmetricMatrix& schur_complement);
    void schur_complement_put_AT_block(SymmetricMatrix& schur_complement) const;
 
-   // TODO : unused ..
-   const bool eliminate_C_block_from_kkt{true};
    /** stores C^T (Omega + Reg)^-1 C from the KKT matrix */
    std::unique_ptr<SymmetricMatrix> CtDC;
 

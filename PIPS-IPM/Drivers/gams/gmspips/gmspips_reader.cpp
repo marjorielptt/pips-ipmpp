@@ -182,9 +182,7 @@ int fmatQ(void* user_data, int id, int* krowM, int*, double*) {
 }
 } /* extern C */
 
-
-gmspips_reader::gmspips_reader(std::string path_to_problem_, size_t n_blocks_) :
-   pips_reader(std::move(path_to_problem_), n_blocks_) {
+gmspips_reader::gmspips_reader(std::string path_to_problem_, size_t n_blocks_) : pips_reader(std::move(path_to_problem_), n_blocks_) {
    initGMSPIPSIO();
 
    blocks.resize(n_blocks);
@@ -198,7 +196,8 @@ gmspips_reader::gmspips_reader(std::string path_to_problem_, size_t n_blocks_) :
    assert(path_to_problem.size() < MAX_PATH_LENGHT);
    strcpy(fileName, path_to_problem.c_str());
 
-   const std::string log_file = log_reading ? "log%d.txt" + gms_rank : "/dev/null";
+   const std::string log_file = log_reading ? "log" + std::to_string(gms_rank) + ".txt" : "/dev/null";
+
    fLog = fopen(log_file.c_str(), "w+");
    fprintf(fLog, "PIPS Log for gms_rank %d\n", gms_rank);
 
