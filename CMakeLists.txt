@@ -111,16 +111,16 @@ endif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 enable_language(Fortran)
 
 # Detect which compiler is being used
-# TODO: probably it suffices to only require Fortran when MA57 is present?
+# TODO: probably it suffices to only require Fortran when MA27/MA57 is present?
 if(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM" OR CMAKE_Fortran_COMPILER_ID STREQUAL "Intel")
     message(STATUS "Using Intel Fortran (ifx), linking with ifcore")
-    set(MA57_FORTRAN_RUNTIME "-lifcore")
+    set(FORTRAN_LIBRARY "-lifcore")
 elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     message(STATUS "Using GNU Fortran (gfortran), linking with gfortran")
-    set(MA57_FORTRAN_RUNTIME "-lgfortran")
+    set(FORTRAN_LIBRARY "-lgfortran")
 else()
     message(WARNING "Unknown Fortran compiler, may need to set the runtime manually")
-    set(MA57_FORTRAN_RUNTIME "")
+    set(FORTRAN_LIBRARY "")
 endif()
 
 find_package(ZLIB REQUIRED)

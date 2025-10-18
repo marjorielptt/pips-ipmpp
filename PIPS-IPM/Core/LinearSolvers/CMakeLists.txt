@@ -43,7 +43,7 @@ if (HAVE_MA27)
    endif(WITH_MC30)
    target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MA27)
 
-   list(APPEND lin_solvers_list ${MA27_LIBRARY} ${GFORTRAN_LIBRARY})
+   list(APPEND lin_solvers_list ${MA27_LIBRARY} ${FORTRAN_LIBRARY})
    set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA27)
 
@@ -52,7 +52,7 @@ target_include_directories(pips-ipmpp PRIVATE Ma57Solver)
 if (HAVE_MA57)
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MA57)
 
-    list(APPEND lin_solvers_list ${MA57_LIBRARY} ${METIS_4_LIBRARY} ${GFORTRAN_LIBRARY})
+    list(APPEND lin_solvers_list ${MA57_LIBRARY} ${METIS_4_LIBRARY} ${FORTRAN_LIBRARY})
     set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA57)
 
