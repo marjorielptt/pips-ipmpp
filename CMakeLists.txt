@@ -107,9 +107,21 @@ else(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
    message( FATAL_ERROR "Operating system not supported")
 endif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 
-## required packages
-#find_library(GFORTRAN_LIBRARY NAMES gfortran REQUIRED)
-set(GFORTRAN_LIBRARY "-lgfortran")
+# Require a Fortran compiler. MA57 is built with this.
+enable_language(Fortran)
+
+# Detect which compiler is being used
+# TODO: probably it suffices to only require Fortran when MA57 is present?
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM" OR CMAKE_Fortran_COMPILER_ID STREQUAL "Intel")
+    message(STATUS "Using Intel Fortran (ifx), linking with ifcore")
+    set(MA57_FORTRAN_RUNTIME "-lifcore")
+elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+    message(STATUS "Using GNU Fortran (gfortran), linking with gfortran")
+    set(MA57_FORTRAN_RUNTIME "-lgfortran")
+else()
+    message(WARNING "Unknown Fortran compiler, may need to set the runtime manually")
+    set(MA57_FORTRAN_RUNTIME "")
+endif()
 
 find_package(ZLIB REQUIRED)
 
