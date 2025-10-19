@@ -41,6 +41,10 @@ public:
 private:
    const double tol_tiny_dual_bound_change = 1e-8;
 
+   /* Vector for buffering locally removable columns appearing in redundant expressions. */
+   std::vector<COL_INDEX> stored_cols_redundant_expr;
+   std::vector<int> stored_cols_direction;
+
    /** Apply dual tightening at a single node.
     * Dual tightening of linking columns needs communication among the processes. Dual tightening of local columns happens independently. */
    std::pair<int, int> apply_dual_tightening_node(int node, bool& infeasible);
@@ -69,6 +73,31 @@ private:
    /** Apply the dual bound tightening and call the respective postsolve routine. */
    std::pair<int, int> dual_tighten_columns(int node, const std::vector<double>& dual_lower_bound, const std::vector<ROW_INDEX>& dual_lower_bound_row,
          const std::vector<double>& dual_upper_bound, const std::vector<ROW_INDEX>& dual_upper_bound_row, bool& infeasible);
+
+   /** Remove a column and all rows it appears in. The column has no locks in lock_free_direction and zero objective. Store columns that cannot
+    * directly be removed into stored_cols_redundant_expr. */
+   void remove_redundant_expression_with_col(const COL_INDEX& col, BoundChangeType lock_free_direction);
+
+   /** Checks whether the given non-linking column appears in an inequality linking row. */
+   bool nonlink_column_appears_in_linking_inequality(const COL_INDEX& col);
+
+   /** Iterate the given block along the given column and retrieve the columns rows. */
+   void collect_local_inequality_rows_of_col(const BLOCK_INDEX& block, int col, std::vector<ROW_INDEX>& rows);
+
+   /** Iterates the given column and retrieve its inequality rows.
+    *
+    * @note assumes that Dl_i is empty for non-linking rows!
+    */
+   std::vector<ROW_INDEX> collect_local_inequality_rows_of_col(const COL_INDEX& col);
+
+   /** Append column which is non-zero only in Dl_i to the given arrays. */
+   void append_local_ineq_linking_part_to_arrays(const COL_INDEX& col, std::vector<double>& col_val_link, std::vector<int>& col_idx_link,
+         std::vector<double>& col_lb, std::vector<double>& col_ub, std::vector<double>& col_obj, std::vector<int>& col_nnz_link,
+         std::vector<int>& col_nnz_local);
+
+   /** Move the rows collected in stored_cols_redundant_expr to linking columns. Then, remove these columns and their associated redundant
+    * expressions. */
+   void move_redundant_expression_columns_to_linking_columns_and_remove();
 };
 
 #endif /* #define _PIPS_IPM_CORE_PREPROCESSING_STOCHPRESOLVERDUALTIGHTENING_H_ */

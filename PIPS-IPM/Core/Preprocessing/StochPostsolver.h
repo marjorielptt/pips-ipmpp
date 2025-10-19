@@ -131,6 +131,12 @@ public:
     * itself is 1.0. */
    void notify_row_linearly_transformed(const ROW_INDEX& row, const std::vector<double>& coef, const std::vector<int>& idx, int nnz);
 
+   /* We've found a column with no up/down-locks in direction lock_free_direction and zero objective. We can remove the column and all its rows and,
+    * during poststolve, compute the value the column needs to be set to. */
+   void notify_redundant_expression(const COL_INDEX& col, double lb, double ub, BoundChangeType lock_free_direction,
+         const std::vector<ROW_INDEX>& rows, const DistributedMatrix& mat_C, const DistributedVector<double>& lhs,
+         const DistributedVector<double>& rhs);
+
    [[nodiscard]] bool was_removed(const COL_INDEX& col) const;
    [[nodiscard]] bool was_removed(const ROW_INDEX& row) const;
 
@@ -197,7 +203,8 @@ private:
       COL_MOVED = 26,
       LINEAR_COMBINATION = 27,
       SLACK_COLUMN = 28,
-      TRANSFORMED_TO_EQ = 29
+      TRANSFORMED_TO_EQ = 29,
+      REDUNDANT_EXPRESSION = 30,
    };
 
    const unsigned int n_rows_original;
@@ -301,6 +308,7 @@ private:
    bool postsolve_linear_combination(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_slack_variable(DistributedVariables& original_vars, int reduction_idx);
    bool postsolve_transformed_to_equality(DistributedVariables& original_vars, int reduction_idx);
+   bool postsolve_redundant_expression(DistributedVariables& original_vars, int reduction_idx);
 
    /** Copy all variables associated with the row source to the row target. If sync == true, then source is assumed to only lie on a single process
     * and the values are communicated first. */
@@ -404,14 +412,23 @@ private:
    /** returns a tuple of size I that corresponds to the I elements of the row index post-solve array starting from
     * reduction_index
     */
-   template<size_t I>
+   template <size_t I>
    [[nodiscard]] tuple_of<I, ROW_INDEX> get_row_index_values(size_t reduction_index) const;
+
+   /** returns a vector of size n_values that corresponds to the n_values elements of the row index post-solve array starting from
+    * reduction_index + offset */
+   [[nodiscard]] std::vector<ROW_INDEX> get_row_index_values(size_t reduction_index, size_t n_values, size_t offset) const;
 
    /** returns a tuple of size I that corresponds to the I elements of the column index post-solve array starting from
     * reduction_index
     */
    template<size_t I>
    [[nodiscard]] tuple_of<I, COL_INDEX> get_col_index_values(size_t reduction_index) const;
+
+   /** returns a vector of size n_values that corresponds to the n_values elements of the column index post-solve array starting from
+    * reduction_index + offset
+    */
+   [[nodiscard]] std::vector<COL_INDEX> get_col_index_values(size_t reduction_index, size_t n_values, size_t offset) const;
 
    /** Return primal value of column. */
    static double& get_primal(DistributedVariables& vars, const COL_INDEX& col);
