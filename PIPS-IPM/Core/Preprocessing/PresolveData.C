@@ -2654,9 +2654,9 @@ void PresolveData::remove_column(const COL_INDEX& col, bool update_row_data) {
 COL_INDEX PresolveData::append_ineq_column_to_linking_columns(int row_node, const double* val_c, const int* idx_c, int nnz_c, const double* val_dl,
       const int* idx_dl, int nnz_dl, double lb, double ub, double cost, bool update_row_data) {
    assert(nnz_dl > 0);
-   assert(PIPS_MPIgetSum(row_node != 0) == 1);
-   assert(PIPS_MPIgetSum(val_c != nullptr) == 1);
-   assert(PIPS_MPIgetSum(idx_c != nullptr) == 1);
+   assert(PIPS_MPIgetSum(static_cast<int>(row_node != -1)) == 1);
+   assert(PIPS_MPIgetSum(static_cast<int>(val_c != nullptr)) == 1);
+   assert(PIPS_MPIgetSum(static_cast<int>(idx_c != nullptr)) == 1);
    assert(PIPS_MPIisValueEqual(nnz_c) == 1);
 
    assert(val_dl != nullptr && idx_dl != nullptr);

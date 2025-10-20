@@ -628,9 +628,9 @@ bool StochPresolverDualTightening::nonlink_column_appears_in_linking_inequality(
 /** Iterate the given block along the given column and retrieve the columns rows. */
 void StochPresolverDualTightening::collect_local_inequality_rows_of_col(const BLOCK_INDEX& block, int col, std::vector<ROW_INDEX>& rows) {
    const SparseStorageDynamic& mat_tp = presolve_data.getSparseGenMatrix(block)->getStorageDynamicTransposed();
-   const int block_nnz = mat_tp.get_nnz(col);
+   const auto col_ptr = mat_tp.getRowPtr(col);
 
-   for (int inz = 0; inz < block_nnz; ++inz) {
+   for (int inz = col_ptr.start; inz < col_ptr.end; ++inz) {
       const int irow = mat_tp.get_idx(inz);
       const ROW_INDEX row = block.row_from_block(irow);
 
@@ -764,12 +764,12 @@ void StochPresolverDualTightening::move_redundant_expression_columns_to_linking_
       else
          old_col = COL_INDEX::EMPTY_COL();
 
-      /* If this was our local column, our process will append a local A_i column. All processes append the Dl_i part to Dl_0. */
+      /* If this was our local column, our process will append a local B_i column to A_i. All processes append the Dl_i part to Dl_0. */
       COL_INDEX new_col;
 
       if (my_col) {
          const SparseStorageDynamic& c_mat_tp =
-               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, old_col.node()))
+               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, old_col.node()))
                      ->getStorageDynamicTransposed();
 
          const auto col_ptr = c_mat_tp.getRowPtr(old_col.index());

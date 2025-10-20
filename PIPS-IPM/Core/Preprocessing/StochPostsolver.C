@@ -818,9 +818,10 @@ void StochPostsolver::notify_redundant_expression(const COL_INDEX& col, double l
 
       float_values.push_back(getSimpleVecFromRowStochVec(lhs, row));
       float_values.push_back(getSimpleVecFromRowStochVec(rhs, row));
-
-      row_storage.storeRow(row, mat_C);
       row_indices.push_back(row);
+
+      const int row_stored_index = row_storage.storeRow(row, mat_C);
+      int_values.push_back(row_stored_index);
 
       markRowRemoved(row);
    }
@@ -3245,7 +3246,7 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
    std::vector<double> row_activites(n_rows);
    std::vector<double> col_coefs(n_rows);
 
-   double col_val = lock_free_direction == BoundChangeType::LOWER ? INF_POS : INF_NEG;
+   double col_val = (lock_free_direction == BoundChangeType::LOWER) ? ub : lb;
 
    for (int i_row = 0; i_row < n_rows; ++i_row) {
       const auto& row = redundant_rows[i_row];
