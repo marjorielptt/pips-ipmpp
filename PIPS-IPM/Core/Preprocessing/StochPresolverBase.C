@@ -26,7 +26,8 @@ StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const Distri
 
 void StochPresolverBase::print_presolve_statistics(std::ostream& os) const {
    if (my_rank == 0)
-      os << "  *      " << std::setw(12) << std::fixed << std::setprecision(2) << elapsed_seconds << statistics << "     (" << this->name() << ")\n";
+      os << std::left << "  " << std::setw(19) << this->name() << std::right << std::setw(10) << std::fixed << std::setprecision(2) << elapsed_seconds
+         << statistics << "\n";
 }
 
 PresolveStatus StochPresolverBase::apply_presolver() {

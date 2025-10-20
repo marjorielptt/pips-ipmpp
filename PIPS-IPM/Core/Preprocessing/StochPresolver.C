@@ -266,7 +266,7 @@ void StochPresolver::update_presolve_status(PresolveStatus loc_status) {
 
 void StochPresolver::print_statistics_header() const {
    if (my_rank == 0) {
-      std::cout << "\n  " << std::left << std::setw(7) << "Round" << std::right << std::setw(12) << "Time";
+      std::cout << "\n  " << std::left << std::setw(19) << "Round" << std::right << std::setw(10) << "Time";
       presolve_data.get_statistics().print_statistics_header(std::cout);
       std::cout << "\n";
    }
@@ -277,7 +277,7 @@ void StochPresolver::print_round_statistics(int round, double seconds) const {
    if (my_rank == 0) {
       if (verbosity > 1)
          std::cout << "\n";
-      std::cout << "  " << std::left << std::setw(7) << round << std::right << std::setw(12) << std::fixed << std::setprecision(2) << seconds
+      std::cout << "   " << std::left << std::setw(18) << round << std::right << std::setw(10) << std::fixed << std::setprecision(2) << seconds
                 << presolve_data.get_statistics() << "\n";
       if (verbosity > 1)
          std::cout << "\n";
