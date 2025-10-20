@@ -313,10 +313,10 @@ public:
     *
     * If singleton_queue is given, appends newly created singleton rows to it.
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_activities = true,
+   void fix_column(const COL_INDEX& col, double value, bool& infeasible, bool force_fixing = false, bool update_row_activities = true,
       std::queue<ROW_INDEX>* singleton_queue = nullptr);
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, std::queue<ROW_INDEX>* singleton_queue) {
-      return fix_column(col, value, is_infeasible, false, true, singleton_queue);
+   void fix_column(const COL_INDEX& col, double value, bool& infeasible, std::queue<ROW_INDEX>* singleton_queue) {
+      return fix_column(col, value, infeasible, false, true, singleton_queue);
    }
 
    /** removes a column from the problem
@@ -353,7 +353,7 @@ public:
     * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
     * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
     */
-   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& is_infeasible);
+   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible);
 
    /** Remove a row from the system.
     *
@@ -547,14 +547,14 @@ private:
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
 
    /** Return whether a bound change is infeasible. */
-   void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
+   void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& infeasible) const;
 
    /** Return whether a bound change is infeasible. */
-   void checkBoundsInfeasible(const COL_INDEX& col, double xlow, double xupp, bool& is_infeasible) const {
+   void checkBoundsInfeasible(const COL_INDEX& col, double xlow, double xupp, bool& infeasible) const {
       if (xlow != INF_NEG)
-         checkBoundInfeasible(col, xlow, BoundChangeType::LOWER, is_infeasible);
+         checkBoundInfeasible(col, xlow, BoundChangeType::LOWER, infeasible);
       if (xupp != INF_POS)
-         checkBoundInfeasible(col, xupp, BoundChangeType::UPPER, is_infeasible);
+         checkBoundInfeasible(col, xupp, BoundChangeType::UPPER, infeasible);
    };
 
    void transform_inequalities_into_equalities(int node);

@@ -1006,23 +1006,23 @@ void PresolveData::varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower
 }
 
 /** Return whether a bound change is infeasible. */
-void PresolveData::checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const {
+void PresolveData::checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& infeasible) const {
    assert(!col.is_empty());
-   is_infeasible = false;
+   infeasible = false;
 
    const auto [xlow, xupp] = get_bounds(col);
 
    if (type == BoundChangeType::UPPER) {
 
       if (!PIPSisLEFeas(xlow, std::min(new_bound, xupp))) {
-         is_infeasible = true;
+         infeasible = true;
       }
    }
    else {
       assert(type == BoundChangeType::LOWER);
 
       if (!PIPSisLEFeas(std::max(new_bound, xlow), xupp)) {
-         is_infeasible = true;
+         infeasible = true;
       }
    }
 }
@@ -2348,20 +2348,20 @@ double PresolveData::get_objective(const COL_INDEX& col) const {
  * If singleton_queue is given, appends newly created singleton rows to it.
  */
 void PresolveData::fix_column(
-      const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing, bool update_row_data, std::queue<ROW_INDEX>* singleton_queue) {
+      const COL_INDEX& col, double value, bool& infeasible, bool force_fixing, bool update_row_data, std::queue<ROW_INDEX>* singleton_queue) {
    assert(!col.is_empty());
    assert(was_removed(col));
    assert(INF_NEG < value && value < INF_POS);
 
-   is_infeasible = false;
+   infeasible = false;
 
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: " << col << " is being fixed to " << value << "\n";
 
    if (!force_fixing)
-      checkBoundsInfeasible(col, value, value, is_infeasible);
+      checkBoundsInfeasible(col, value, value, infeasible);
 
-   if (is_infeasible)
+   if (infeasible)
       return;
 
    postsolver->notifyColModified(col);
@@ -2497,8 +2497,8 @@ void PresolveData::remove_column(const COL_INDEX& col, bool update_row_data) {
 
    /* The statistics object is updated inside fix_column. */
 
-   bool is_infeasible;
-   fix_column(col, 0.0, is_infeasible, true, update_row_data);
+   bool infeasible;
+   fix_column(col, 0.0, infeasible, true, update_row_data);
 }
 
 /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
@@ -2629,11 +2629,11 @@ int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* va
  * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
  */
 void PresolveData::update_bound(
-      const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& is_infeasible) {
+      const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible) {
    assert(!col.is_empty());
 
    updated = false;
-   is_infeasible = false;
+   infeasible = false;
    const auto old_bound = (type == BoundChangeType::LOWER) ? presol_get_column_lb(col) : presol_get_column_ub(col);
 
    /* Do not update equal bounds. */
@@ -2643,9 +2643,9 @@ void PresolveData::update_bound(
    if (track_col && tracked_col == col)
       std::cout << "TRACKING_COLUMN: updating " << col << " column " << type << " bound from " << old_bound << " to " << new_bound << "\n";
 
-   checkBoundInfeasible(col, new_bound, type, is_infeasible);
+   checkBoundInfeasible(col, new_bound, type, infeasible);
 
-   if (is_infeasible)
+   if (infeasible)
       return;
 
    /* Update the presolve statistics. Count changes to linking column only on rank 0. */

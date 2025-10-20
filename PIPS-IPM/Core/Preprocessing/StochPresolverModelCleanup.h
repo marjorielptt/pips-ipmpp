@@ -19,7 +19,7 @@ public:
    ~StochPresolverModelCleanup() override = default;
 
 protected:
-   void run(bool& infeasible, bool& is_unbounded) override;
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** limit for the size of a matrix entry below which it will be removed from the problem */
