@@ -21,15 +21,13 @@ enum class PresolveStatus { SUCCESS = 0, DIDNOTFIND, INFEASIBLE, UNBOUNDED, UNKN
 
 class StochPresolverBase {
 public:
-   StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb);
+   StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb, const std::string& presolver_name);
    virtual ~StochPresolverBase() = default;
 
    void countRowsCols(); // theoretically const but sets pointers
    PresolveStatus apply_presolver();
 
-   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
-   virtual std::string name() const = 0;
-
+   const std::string& name() const { return presolver_name; };
    const PresolveStatistics& get_statistics() const { return statistics; };
    const double elapsed() const { return elapsed_seconds; };
 
@@ -55,6 +53,9 @@ private:
    void setPointersToNull();
 
 protected:
+   /** Presolve name; should not be more than 15 characters for the statistics table. */
+   const std::string presolver_name;
+
    PresolveStatistics statistics;
    /** Time spent in the presolver. Will be slightly different on all presolvers; we do not care and only print the time measured by rank 0. */
    double elapsed_seconds{};

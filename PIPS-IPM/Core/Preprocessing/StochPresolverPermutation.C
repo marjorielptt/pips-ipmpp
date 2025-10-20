@@ -5,7 +5,7 @@
 #include "StochPresolverPermutation.h"
 
 StochPresolverPermutation::StochPresolverPermutation(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb) {
+    : StochPresolverBase(presolve_data, origProb, "Permutation") {
 }
 
 /** Collect rows k in [A/C_i B/D_i] with (B/D_i)k. is empty (and which can be permuted into B/D_0). */

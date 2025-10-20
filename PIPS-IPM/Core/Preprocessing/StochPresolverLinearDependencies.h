@@ -60,9 +60,6 @@ public:
    StochPresolverLinearDependencies(PresolveData& presolve_data, const DistributedProblem& origProb);
    ~StochPresolverLinearDependencies() override = default;
 
-   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
-   std::string name() const override { return "LinDependencies"; }
-
 protected:
    /** On each odd call (so the 1st, 3rd, ..) to run(), this presolver runs on all child nodes. On each even call (so 2nd, 4th, ..), it
     * runs on the root node exclusively. This is implemented to be able to call the permutation presolver in-between and move rows for which B_i has

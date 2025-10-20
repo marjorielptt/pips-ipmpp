@@ -29,7 +29,7 @@
 #include "SystemType.hpp"
 
 StochPresolverParallelColumns::StochPresolverParallelColumns(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb),
+    : StochPresolverBase(presolve_data, origProb, "ParallelColumns"),
       limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES")) {
 }
 

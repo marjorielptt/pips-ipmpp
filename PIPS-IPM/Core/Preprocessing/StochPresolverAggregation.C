@@ -5,7 +5,7 @@
 #include "StochPresolverDef.h"
 
 StochPresolverAggregation::StochPresolverAggregation(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb) {
+    : StochPresolverBase(presolve_data, origProb, "Aggregation") {
 }
 
 void StochPresolverAggregation::run(bool& is_infeasible, bool& is_unbounded) {

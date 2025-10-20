@@ -68,9 +68,6 @@ public:
    StochPresolverPermutation(PresolveData& presolve_data, const DistributedProblem& origProb);
    ~StochPresolverPermutation() override = default;
 
-   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
-   std::string name() const override { return "Permutation"; }
-
 protected:
    void run(bool& is_infeasible, bool& is_unbounded) override;
 

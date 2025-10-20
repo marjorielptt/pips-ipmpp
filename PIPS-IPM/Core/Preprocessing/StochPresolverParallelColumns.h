@@ -178,9 +178,6 @@ public:
    StochPresolverParallelColumns(PresolveData& presolve_data, const DistributedProblem& origProb);
    ~StochPresolverParallelColumns() = default;
 
-   /** Return a short name for the presolver. Name should not be more than 15 characters for the statistics table. */
-   std::string name() const override { return "ParallelColumns"; }
-
 protected:
    /** The presolve routine assumes that all columns are in their respective blocks. This methods first identifies parallel block
     * columns to remove, then the parallel linking columns are detected.

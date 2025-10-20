@@ -28,7 +28,8 @@
 #include <algorithm>
 
 StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb), n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS")) {
+    : StochPresolverBase(presolve_data, origProb, "SingletonRows"),
+      n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS")) {
 }
 
 void StochPresolverSingletonRows::run(bool& is_infeasible, bool& is_unbounded) {

@@ -8,12 +8,13 @@
 #include "PIPSIPMppOptions.h"
 #include "DistributedVectorUtilities.h"
 
-StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_data, const DistributedProblem& origProb) : StochPresolverBase(presolve_data,
-      origProb), limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES")) {
+StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_data, const DistributedProblem& origProb)
+    : StochPresolverBase(presolve_data, origProb, "ParallelRows"),
+      limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES")) {
 }
 
-/// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be local up to that singleton column
-/// linking variables not in A0/C0 cannot be completely in the linking vars block etc.
+/// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be
+/// local up to that singleton column linking variables not in A0/C0 cannot be completely in the linking vars block etc.
 void StochPresolverParallelRows::run(bool& is_infeasible, bool& is_unbounded) {
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;

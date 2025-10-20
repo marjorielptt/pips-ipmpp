@@ -15,10 +15,11 @@
 
 #include <cassert>
 
-StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)), distributed(PIPS_MPIgetDistributed(MPI_COMM_WORLD)),
+StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb, const std::string& presolver_name)
+    : presolver_name(presolver_name), my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)), distributed(PIPS_MPIgetDistributed(MPI_COMM_WORLD)),
       verbosity(pipsipmpp_options::get_int_parameter("PRESOLVE_VERBOSITY")), INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
       INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")), presolve_data(presolve_data), origProb(origProb) {
+   assert(presolver_name.length() <= 15);
    nChildren = presolve_data.getNChildren();
 
    setPointersToNull();
@@ -26,8 +27,8 @@ StochPresolverBase::StochPresolverBase(PresolveData& presolve_data, const Distri
 
 void StochPresolverBase::print_presolve_statistics(std::ostream& os) const {
    if (my_rank == 0)
-      os << std::left << "  " << std::setw(19) << this->name() << std::right << std::setw(10) << std::fixed << std::setprecision(2) << elapsed_seconds
-         << statistics << "\n";
+      os << std::left << "  " << std::setw(19) << presolver_name << std::right << std::setw(10) << std::fixed << std::setprecision(2)
+         << elapsed_seconds << statistics << "\n";
 }
 
 PresolveStatus StochPresolverBase::apply_presolver() {

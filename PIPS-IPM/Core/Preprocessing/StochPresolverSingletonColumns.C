@@ -25,7 +25,7 @@
 #include <queue>
 
 StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb),
+    : StochPresolverBase(presolve_data, origProb, "SingletonCols"),
       n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS")) {
 }
 

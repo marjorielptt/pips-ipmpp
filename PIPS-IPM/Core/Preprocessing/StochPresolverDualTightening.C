@@ -7,7 +7,7 @@
 #include <vector>
 
 StochPresolverDualTightening::StochPresolverDualTightening(PresolveData& presolve_data, const DistributedProblem& orig_prob)
-    : StochPresolverBase(presolve_data, orig_prob) {
+    : StochPresolverBase(presolve_data, orig_prob, "DualTightening") {
 }
 
 void StochPresolverDualTightening::run(bool& is_infeasible, bool& is_unbounded) {

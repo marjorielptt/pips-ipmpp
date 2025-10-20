@@ -4,7 +4,7 @@
 #include "StochPresolverLinearDependencies.h"
 
 StochPresolverLinearDependencies::StochPresolverLinearDependencies(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb) {
+    : StochPresolverBase(presolve_data, origProb, "LinDependencies") {
 }
 
 /** On each odd call (so the 1st, 3rd, ..) to applyPresolving)(), this presolver runs on all child nodes. On each even call (so 2nd, 4th, ..), it
