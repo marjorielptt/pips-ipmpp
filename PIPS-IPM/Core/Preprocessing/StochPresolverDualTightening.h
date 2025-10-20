@@ -1,5 +1,7 @@
 /** Dual bound tightening presolver.
  *
+ * 1) Dual bound tightening.
+ *
  * This presolver implements the reductions described in 4.4 Dual fixing, substitution and bound strengthening in the Gurobi presolve paper. However,
  * we treat dual fixing as a special case of dual bound tightening where the only constraint is the bound constraint.
  *
@@ -21,6 +23,17 @@
  *   l~_i <= b_k + a_k'y, k \in K
  * If we treat x_i <= u_i and x_i >= l_i as rows, then dual fixing is applied when c >= 0 and x_i >= l_i is the only down-locking row. We then set
  * l~_i = l_i. Analogously, if c <= 0 and x_i <= u_i is the only up-locking row, we can set u~_i = u_i.
+ *
+ * 2) Redundant expressions
+ *
+ * During dual bound tightening, it can happen that we find columns with zero objective that are lock free in one direction. Such columns appear in
+ * only inquality rows; w.l.o.g. we have a column y with cost(y) = 0.0, lb <= y <= +inf and
+ *
+ *   a_i'x + y >= rhs.
+ *
+ * Writing y >= rhs - a_i'x we know that for any solution x*, we can set y* = max(lb, max_i(a_i'x*)). During presolve, we remove y and all its rows
+ * from the problem and in postsolve, we compute the tightest optimal y*.
+ *
  */
 
 #ifndef _PIPS_IPM_CORE_PREPROCESSING_STOCHPRESOLVERDUALTIGHTENING_H_
