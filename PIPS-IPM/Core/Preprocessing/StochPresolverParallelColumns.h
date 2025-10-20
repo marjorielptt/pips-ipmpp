@@ -182,7 +182,7 @@ protected:
    /** The presolve routine assumes that all columns are in their respective blocks. This methods first identifies parallel block
     * columns to remove, then the parallel linking columns are detected.
     */
-   void run(bool& is_infeasible, bool& is_unbounded) override;
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** tolerance for comparing two double values in two different columns and for them being considered equal */

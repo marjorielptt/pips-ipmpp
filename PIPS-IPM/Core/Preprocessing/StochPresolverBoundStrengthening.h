@@ -17,7 +17,7 @@ public:
    ~StochPresolverBoundStrengthening() override = default;
 
 protected:
-   void run(bool& is_infeasible, bool& is_unbounded) override;
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** limit for rounds of bound strengthening per call of presolver */

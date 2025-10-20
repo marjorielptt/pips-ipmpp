@@ -16,7 +16,7 @@ public:
    ~StochPresolverColumnFixation() override = default;
 
 protected:
-   void run(bool& is_infeasible, bool& is_unbounded) override;
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    void remove_fixed_column(const COL_INDEX& col, double value);

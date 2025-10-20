@@ -10,20 +10,20 @@ StochPresolverDualTightening::StochPresolverDualTightening(PresolveData& presolv
     : StochPresolverBase(presolve_data, orig_prob, "DualTightening") {
 }
 
-void StochPresolverDualTightening::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverDualTightening::run(bool& infeasible, bool& unbounded) {
    /* This presolver tightens column bounds. When lifting these bounds in postsolve, we potentially need to make the bound-implying row slack basic.
     * Currently, we are requiring that the associated row is non-linking, or all processes do this lifting at once. So, no row duals can become
     * outdated. Linking column duals might become changed, however, if a local row was used to derive a dual bound tightening. */
    presolve_data.postsolver->putLinkingVarsSyncEvent();
    presolve_data.postsolver->putLinkingRowIneqSyncEvent();
 
-   apply_dual_tightening_node(-1, is_infeasible);
+   apply_dual_tightening_node(-1, infeasible);
 
    for (int i = 0; i < nChildren; ++i) {
-      apply_dual_tightening_node(i, is_infeasible);
+      apply_dual_tightening_node(i, infeasible);
    }
 
-   PIPS_MPIgetLogicOrInPlace(is_infeasible, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
 
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
@@ -459,7 +459,7 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
          /* If this is a linking column, then each process should be tightening the columns with the same row and at the same time. */
          assert_if_then(node == -1, PIPS_MPIisValueEqual(row.index()));
 
-         bool _, is_infeasible;
+         bool _, infeasible;
          if (is_fixing) {
             assert(row.is_empty());
             PIPSdebugMessage("Dual fixing %s [%g, %g] to its upper bound\n", to_string(col).c_str(), lb[column], ub[column]);
@@ -468,7 +468,7 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
             presolve_data.postsolver->notify_fixed_column(col, lb[column], ub[column], ub[column], obj_coef,
                   presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
-            presolve_data.fix_column(col, ub[column], is_infeasible);
+            presolve_data.fix_column(col, ub[column], infeasible);
          }
          else {
             PIPSdebugMessage(
@@ -477,9 +477,9 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
             presolve_data.postsolver->notify_dual_tightened_column(col, lb[column], dual_lower_bound[column], BoundChangeType::LOWER,
                   presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
 
-            presolve_data.update_bound(col, dual_lower_bound[column], BoundChangeType::LOWER, false, _, is_infeasible);
+            presolve_data.update_bound(col, dual_lower_bound[column], BoundChangeType::LOWER, false, _, infeasible);
          }
-         assert(!is_infeasible);
+         assert(!infeasible);
 
          /* Don't do the other if-case if this was a fixing. The column got removed already. */
          if (is_fixing)
@@ -499,7 +499,7 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
          /* If this is a linking column, then each process should be tightening the columns with the same row and at the same time. */
          assert_if_then(node == -1, PIPS_MPIisValueEqual(row.index()));
 
-         bool _, is_infeasible;
+         bool _, infeasible;
          if (is_fixing) {
             assert(row.is_empty());
             PIPSdebugMessage("Dual fixing %s [%g, %g] to its lower bound\n", to_string(col).c_str(), lb[column], ub[column]);
@@ -508,7 +508,7 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
             presolve_data.postsolver->notify_fixed_column(col, lb[column], ub[column], lb[column], obj_coef,
                   presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
-            presolve_data.fix_column(col, lb[column], is_infeasible);
+            presolve_data.fix_column(col, lb[column], infeasible);
          }
          else {
             PIPSdebugMessage(
@@ -517,9 +517,9 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
             presolve_data.postsolver->notify_dual_tightened_column(col, ub[column], dual_upper_bound[column], BoundChangeType::UPPER,
                   presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
 
-            presolve_data.update_bound(col, dual_upper_bound[column], BoundChangeType::UPPER, false, _, is_infeasible);
+            presolve_data.update_bound(col, dual_upper_bound[column], BoundChangeType::UPPER, false, _, infeasible);
          }
-         assert(!is_infeasible);
+         assert(!infeasible);
       }
    }
 }

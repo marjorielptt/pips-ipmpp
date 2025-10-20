@@ -53,7 +53,7 @@ void StochPresolverBoundStrengthening::resetArrays() {
    std::fill(used_linking_ineq_row.begin(), used_linking_ineq_row.end(), false);
 }
 
-void StochPresolverBoundStrengthening::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverBoundStrengthening::run(bool& infeasible, bool& unbounded) {
    int iter = 0;
    bool tightened = false;
 
@@ -70,25 +70,25 @@ void StochPresolverBoundStrengthening::run(bool& is_infeasible, bool& is_unbound
       /* root nodes */
       /* it is important to do the root nodes first - we later communicate around bounds we found in BlockType::A_MAT and want to get all the
        * tightenings we can get from the root node before */
-      if (strengthenBoundsInNode(SystemType::EQUALITY_SYSTEM, -1, is_infeasible))
+      if (strengthenBoundsInNode(SystemType::EQUALITY_SYSTEM, -1, infeasible))
          tightened = true;
-      if (strengthenBoundsInNode(SystemType::INEQUALITY_SYSTEM, -1, is_infeasible))
+      if (strengthenBoundsInNode(SystemType::INEQUALITY_SYSTEM, -1, infeasible))
          tightened = true;
 
       // children:
-      for (int node = 0; node < nChildren && !is_infeasible; node++) {
+      for (int node = 0; node < nChildren && !infeasible; node++) {
          // dummy child?
          if (!presolve_data.nodeIsDummy(node)) {
-            if (strengthenBoundsInNode(SystemType::EQUALITY_SYSTEM, node, is_infeasible))
+            if (strengthenBoundsInNode(SystemType::EQUALITY_SYSTEM, node, infeasible))
                tightened = true;
 
-            if (strengthenBoundsInNode(SystemType::INEQUALITY_SYSTEM, node, is_infeasible))
+            if (strengthenBoundsInNode(SystemType::INEQUALITY_SYSTEM, node, infeasible))
                tightened = true;
          }
       }
 
       /* update bounds on all processors */
-      communicateLinkingVarBounds(is_infeasible);
+      communicateLinkingVarBounds(infeasible);
       resetArrays();
 
       /* storing the linking rows in A and C that have been modified during the presolve. This is required in the
@@ -108,11 +108,11 @@ void StochPresolverBoundStrengthening::run(bool& is_infeasible, bool& is_unbound
       assert(!linking_row_propagation_needed);
       assert(presolve_data.reductionsEmpty());
       assert(presolve_data.presolve_dataInSync());
-   } while (tightened && iter < limit_iter && !is_infeasible);
+   } while (tightened && iter < limit_iter && !infeasible);
 
    // TODO : bounds found with linking_rows: mark all rows that need to be stored by all procs and store them after tightening in the postsolver
    // later when postsolving and syncing the linking row multipliers use these rows to adjust all var bounds duals
-   PIPS_MPIgetLogicOrInPlace(is_infeasible, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
 }
 
 void StochPresolverBoundStrengthening::communicateLinkingVarBounds(bool& infeasible) {
@@ -391,10 +391,10 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(
          assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(xupp_old));
 
          bool updated = false;
-         bool is_infeasible = false;
-         presolve_data.update_bound(col, xupp_new, BoundChangeType::UPPER, false, updated, is_infeasible);
+         bool infeasible = false;
+         presolve_data.update_bound(col, xupp_new, BoundChangeType::UPPER, false, updated, infeasible);
 
-         if (is_infeasible) {
+         if (infeasible) {
             infeasible_message("Detected infeasible new upper bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
             infeasible = true;
          }
@@ -417,10 +417,10 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(
          assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(xlow_old));
 
          bool updated = false;
-         bool is_infeasible = false;
-         presolve_data.update_bound(col, xlow_new, BoundChangeType::LOWER, false, updated, is_infeasible);
+         bool infeasible = false;
+         presolve_data.update_bound(col, xlow_new, BoundChangeType::LOWER, false, updated, infeasible);
 
-         if (is_infeasible) {
+         if (infeasible) {
             infeasible_message("Detected infeasible new lower bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
             infeasible = true;
          }

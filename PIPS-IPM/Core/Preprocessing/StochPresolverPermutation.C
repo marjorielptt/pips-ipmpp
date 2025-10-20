@@ -625,7 +625,7 @@ void StochPresolverPermutation::permute_columns() {
    move_local_columns_to_linking(local_to_linking, nnz_eq_local_columns, nnz_ineq_local_columns);
 }
 
-void StochPresolverPermutation::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverPermutation::run(bool& infeasible, bool& unbounded) {
    /* Do the column permutation. We do column permutation first as we then don't have to care for the row permutation presolver permuting rows to B/D0
     * which could break potential column permutations. */
    permute_columns();

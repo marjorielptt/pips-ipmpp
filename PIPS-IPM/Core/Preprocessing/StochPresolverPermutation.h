@@ -69,7 +69,7 @@ public:
    ~StochPresolverPermutation() override = default;
 
 protected:
-   void run(bool& is_infeasible, bool& is_unbounded) override;
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** Collect rows k in [A/C_i B/D_i] with (B/D_i)k. is empty (and which can be permuted into B/D_0). */

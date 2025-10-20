@@ -32,20 +32,20 @@ StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_
       n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS")) {
 }
 
-void StochPresolverSingletonRows::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverSingletonRows::run(bool& infeasible, bool& unbounded) {
    int n_round = 0;
    int n_removed_last = -1;
    int n_removed_local = 0;
    int n_removed_global = 0;
 
-   while (!is_infeasible && n_removed_last != 0 && n_round < n_max_removal_rounds) {
+   while (!infeasible && n_removed_last != 0 && n_round < n_max_removal_rounds) {
       ++n_round;
 
       /* Collect local singletons and run local singleton removal. */
       std::queue<ROW_INDEX> local_singletons = collect_singletons(false);
 
       /* Exhaustively remove local singleton rows. */
-      while (!local_singletons.empty() && !is_infeasible) {
+      while (!local_singletons.empty() && !infeasible) {
          const ROW_INDEX row = local_singletons.front();
          local_singletons.pop();
 
@@ -54,14 +54,14 @@ void StochPresolverSingletonRows::run(bool& is_infeasible, bool& is_unbounded) {
             continue;
 
          /* Remove the singleton row and append newly created singletons to the queue. */
-         const bool removed = remove_singleton_row(row, is_infeasible, local_singletons);
+         const bool removed = remove_singleton_row(row, infeasible, local_singletons);
          if (removed)
             ++n_removed_local;
       }
 
-      PIPS_MPIgetLogicOrInPlace(is_infeasible);
+      PIPS_MPIgetLogicOrInPlace(infeasible);
 
-      if (is_infeasible)
+      if (infeasible)
          break;
 
       /* Communicate non-zero changes to detect more singleton rows in the root node. */
@@ -69,7 +69,7 @@ void StochPresolverSingletonRows::run(bool& is_infeasible, bool& is_unbounded) {
 
       /* Collect global singletons. */
       std::queue<ROW_INDEX> global_singletons = collect_singletons(true);
-      while (!global_singletons.empty() && !is_infeasible) {
+      while (!global_singletons.empty() && !infeasible) {
          const ROW_INDEX row = global_singletons.front();
          global_singletons.pop();
 
@@ -77,7 +77,7 @@ void StochPresolverSingletonRows::run(bool& is_infeasible, bool& is_unbounded) {
          if (row.node() != -1)
             continue;
 
-         const bool removed = remove_singleton_row(row, is_infeasible, global_singletons);
+         const bool removed = remove_singleton_row(row, infeasible, global_singletons);
          if (removed)
             ++n_removed_global;
       }
@@ -207,9 +207,9 @@ bool StochPresolverSingletonRows::remove_singleton_row(const ROW_INDEX& row, boo
       presolve_data.postsolver->notify_fixed_column(col, lb_new, ub_new, lb_new, obj_coef, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
             presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
-      bool is_infeasible;
-      presolve_data.fix_column(col, fixing_value, is_infeasible, &singleton_queue);
-      assert(!is_infeasible);
+      bool infeasible;
+      presolve_data.fix_column(col, fixing_value, infeasible, &singleton_queue);
+      assert(!infeasible);
    }
 
    return true;

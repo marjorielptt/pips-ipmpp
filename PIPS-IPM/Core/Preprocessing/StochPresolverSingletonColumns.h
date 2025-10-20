@@ -12,7 +12,7 @@ public:
    ~StochPresolverSingletonColumns() override = default;
 
 protected:
-   void run(bool& is_infeasible, bool& is_unbounded) override;
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** Collect singletons in

@@ -29,7 +29,7 @@ StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& pre
       n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS")) {
 }
 
-void StochPresolverSingletonColumns::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverSingletonColumns::run(bool& infeasible, bool& unbounded) {
    int n_round = 0;
    int n_removed_last = -1;
    int n_removed_local = 0;
@@ -46,14 +46,14 @@ void StochPresolverSingletonColumns::run(bool& is_infeasible, bool& is_unbounded
     * Similarly, we only process global singletons that appear in the B/C_0 and B/Dl_0 blocks. Singletons in the A/C_i blocks are moved by the
     * permutation presolver to B/Di.
     */
-   while (!is_unbounded && n_removed_last != 0 && n_round < n_max_removal_rounds) {
+   while (!unbounded && n_removed_last != 0 && n_round < n_max_removal_rounds) {
       ++n_round;
 
       /* Collect local singletons and run local singleton removal. */
       std::queue<COL_INDEX> local_singletons = collect_local_singletons();
 
       /* Exhaustively remove local singleton columns. */
-      while (!local_singletons.empty() && !is_unbounded) {
+      while (!local_singletons.empty() && !unbounded) {
          const COL_INDEX col = local_singletons.front();
          local_singletons.pop();
 
@@ -62,14 +62,14 @@ void StochPresolverSingletonColumns::run(bool& is_infeasible, bool& is_unbounded
             continue;
 
          /* Remove the singleton and append newly created singletons to the queue. */
-         const bool removed = try_remove_singleton_column(col, is_unbounded, local_singletons);
+         const bool removed = try_remove_singleton_column(col, unbounded, local_singletons);
          if (removed)
             ++n_removed_local;
       }
 
-      PIPS_MPIgetLogicOrInPlace(is_unbounded);
+      PIPS_MPIgetLogicOrInPlace(unbounded);
 
-      if (is_unbounded)
+      if (unbounded)
          break;
 
       /* Communicate the non-zero changes caused by the local column removal. Also update the linking row activities and bounds as we might use them
@@ -82,7 +82,7 @@ void StochPresolverSingletonColumns::run(bool& is_infeasible, bool& is_unbounded
       std::queue<COL_INDEX> global_singletons = collect_global_singletons();
 
       /* Exhaustively remove global singletons. This is done at the same time by all processes. */
-      while (!global_singletons.empty() && !is_unbounded) {
+      while (!global_singletons.empty() && !unbounded) {
          const COL_INDEX col = global_singletons.front();
          global_singletons.pop();
 
@@ -91,7 +91,7 @@ void StochPresolverSingletonColumns::run(bool& is_infeasible, bool& is_unbounded
             continue;
 
          /* Remove the singleton and append newly created singletons to the queue. */
-         const bool removed = try_remove_singleton_column(col, is_unbounded, global_singletons);
+         const bool removed = try_remove_singleton_column(col, unbounded, global_singletons);
          if (removed)
             ++n_removed_global;
       }

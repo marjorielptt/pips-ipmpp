@@ -17,7 +17,7 @@ StochPresolverColumnFixation::StochPresolverColumnFixation(PresolveData& presolv
 }
 
 /* scan through columns and fix those that have tight bounds */
-void StochPresolverColumnFixation::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverColumnFixation::run(bool& infeasible, bool& unbounded) {
    presolve_data.postsolver->putLinkingRowIneqSyncEvent();
 
    /* remove fixed columns from system */
@@ -103,11 +103,11 @@ void StochPresolverColumnFixation::run(bool& is_infeasible, bool& is_unbounded) 
 void StochPresolverColumnFixation::remove_fixed_column(const COL_INDEX& col, double value) {
    const double obj_coeff = presolve_data.get_objective(col);
    const auto [lb, ub] = presolve_data.get_bounds(col);
-   bool is_infeasible;
+   bool infeasible;
 
    presolve_data.postsolver->notify_fixed_column(col, lb, ub, value, obj_coeff, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
          presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
-   presolve_data.fix_column(col, value, is_infeasible);
-   assert(!is_infeasible);
+   presolve_data.fix_column(col, value, infeasible);
+   assert(!infeasible);
 }

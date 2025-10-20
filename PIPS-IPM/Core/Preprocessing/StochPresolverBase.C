@@ -33,8 +33,8 @@ void StochPresolverBase::print_presolve_statistics(std::ostream& os) const {
 
 PresolveStatus StochPresolverBase::apply_presolver() {
    PresolveStatus status = PresolveStatus::DIDNOTRUN;
-   bool is_infeasible = false;
-   bool is_unbounded = false;
+   bool infeasible = false;
+   bool unbounded = false;
 
    assert(presolve_data.presolve_dataInSync());
    assert(presolve_data.reductionsEmpty());
@@ -43,7 +43,7 @@ PresolveStatus StochPresolverBase::apply_presolver() {
    MPI_Barrier(MPI_COMM_WORLD);
    LocalTimer timer;
 
-   this->run(is_infeasible, is_unbounded);
+   this->run(infeasible, unbounded);
 
    /* Retrieve the new presolve data statistics and add the diff to our own statistics. */
    presolve_data.synchronize_statistics();
@@ -59,9 +59,9 @@ PresolveStatus StochPresolverBase::apply_presolver() {
    }
 
    /* Update the presolve status. */
-   if (is_infeasible)
+   if (infeasible)
       status = PresolveStatus::INFEASIBLE;
-   else if (is_unbounded)
+   else if (unbounded)
       status = PresolveStatus::UNBOUNDED;
    else if (diff.empty())
       status = PresolveStatus::DIDNOTFIND;

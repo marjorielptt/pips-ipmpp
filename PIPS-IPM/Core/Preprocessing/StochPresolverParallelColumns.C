@@ -36,7 +36,7 @@ StochPresolverParallelColumns::StochPresolverParallelColumns(PresolveData& preso
 /** The presolve routine assumes that all columns are in their respective blocks. This methods first identifies parallel block
  * columns to remove, then the parallel linking columns are detected.
  */
-void StochPresolverParallelColumns::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverParallelColumns::run(bool& infeasible, bool& unbounded) {
 
    /* first hash support of all columns then per hashbucket hash coeffs to find (nearly) parallel columns */
 
@@ -44,18 +44,18 @@ void StochPresolverParallelColumns::run(bool& is_infeasible, bool& is_unbounded)
     * columns, since these are processed separately. Also, there are no linking columns that will be parallel to the
     * block columns. If they are, these should be moved in the permutation presolver.
     */
-   preprocess_parallel_block_columns(is_infeasible, is_unbounded);
+   preprocess_parallel_block_columns(infeasible, unbounded);
 
    /* investigating the linking columns matrices to identify parallel columns */
-   preprocess_parallel_linking_columns(is_infeasible, is_unbounded);
+   preprocess_parallel_linking_columns(infeasible, unbounded);
 
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceObjOffset();
 
-   PIPS_MPIgetLogicOrInPlace(is_infeasible, MPI_COMM_WORLD);
-   PIPS_MPIgetLogicOrInPlace(is_unbounded, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
+   PIPS_MPIgetLogicOrInPlace(unbounded, MPI_COMM_WORLD);
 }
 
 /* investigating the block and linking row matrices for parallel columns. These are the (B, Bl) and (D, Dl) matrix pairs.
@@ -952,8 +952,8 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
 
    bool fixed = false;
    double fixed_value = lowerj;
-   bool is_unbounded = false;
-   bool is_infeasible = false;
+   bool unbounded_loc = false;
+   bool infeasible_loc = false;
    /* the cases considered here follow Table 3 from Andersen and Andersen (1995). As in the paper, we assume that we are
     * working with a minimisation problem
     */
@@ -963,7 +963,7 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
           * result that the problem is unbounded
           */
          if (lowerj == INF_NEG) {
-            is_unbounded = true;
+            unbounded_loc = true;
          }
          else {
             /* fixing column j to its lower bound */
@@ -976,7 +976,7 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
           * result that the problem is unbounded
           */
          if (upperj == INF_POS) {
-            is_unbounded = true;
+            unbounded_loc = true;
          }
          else {
             /* fixing column j to its upper bound */
@@ -991,7 +991,7 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
           * result that the problem is unbounded
           */
          if (upperj == INF_POS) {
-            is_unbounded = true;
+            unbounded_loc = true;
          }
          else {
             /* fixing column j to its upper bound */
@@ -1004,7 +1004,7 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
           * result that the problem is unbounded
           */
          if (lowerj == INF_NEG) {
-            is_unbounded = true;
+            unbounded_loc = true;
          }
          else {
             /* fixing column j to its lower bound */
@@ -1017,17 +1017,17 @@ bool StochPresolverParallelColumns::two_nearly_parallel_columns(const COL_INDEX&
    /* fixing the value of the column and removing it from the problem */
    if (!check_only && fixed) {
       presolve_data.getPostsolver().notify_fixed_column(colj, lowerj, upperj, fixed_value, cost_coeffj, matrixA, matrixC);
-      presolve_data.fix_column(colj, fixed_value, is_infeasible);
+      presolve_data.fix_column(colj, fixed_value, infeasible_loc);
    }
 
-   if (!check_only && is_unbounded) {
+   if (!check_only && unbounded_loc) {
       infeasible_message("Unboundedness identified in parallel columns", "StochPresolverParallelColumns.C", "two_nearly_parallel_columns");
-      unbounded = unbounded || is_unbounded;
+      unbounded = unbounded || unbounded_loc;
    }
 
-   if (!check_only && is_infeasible) {
+   if (!check_only && infeasible_loc) {
       infeasible_message("Dual infeasibility identified in parallel columns", "StochPresolverParallelColumns.C", "two_nearly_parallel_columns");
-      infeasible = infeasible || is_infeasible;
+      infeasible = infeasible || infeasible_loc;
    }
 
    return fixed;
@@ -1081,16 +1081,16 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(
 
    bool updated;
    bool loc_infeasible = false;
-   bool is_infeasible = false;
+   bool infeasible = false;
 
    /* updating the lower bound */
    presolve_data.update_bound(colk, lower_new, BoundChangeType::LOWER, false, updated, loc_infeasible);
-   is_infeasible = loc_infeasible;
+   infeasible = loc_infeasible;
 
    /* updating the upper bound */
    presolve_data.update_bound(colk, upper_new, BoundChangeType::UPPER, false, updated, loc_infeasible);
-   is_infeasible = is_infeasible || loc_infeasible;
-   assert(!is_infeasible);
+   infeasible = infeasible || loc_infeasible;
+   assert(!infeasible);
 
 #ifndef NDEBUG
    // TODO : assert that columns are actually parallel...
@@ -1108,5 +1108,5 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(
     * variable k.
     */
    presolve_data.remove_column(colj);
-   assert(!is_infeasible);
+   assert(!infeasible);
 }

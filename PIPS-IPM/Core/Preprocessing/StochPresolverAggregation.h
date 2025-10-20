@@ -38,15 +38,15 @@ public:
    ~StochPresolverAggregation() override = default;
 
 protected:
-   void run(bool& is_infeasible, bool& is_unbounded) override;
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** For a given block, iterate all its rows and apply potential aggregations within the block. */
-   void apply_aggregation_block(const BLOCK_INDEX& block, bool& is_infeasible);
+   void apply_aggregation_block(const BLOCK_INDEX& block, bool& infeasible);
 
    /** Try to aggregate jcol2 = scalar * jcol1 - constant; jcol2 is removed from the problem. */
    void try_aggregate_columns(
-         const ROW_INDEX& aggr_row, int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& is_infeasible);
+         const ROW_INDEX& aggr_row, int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& infeasible);
 
    const double max_abs_scalar = 10000.0;
    const double min_abs_scalar = 1e-5;

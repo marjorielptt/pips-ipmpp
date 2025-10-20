@@ -15,7 +15,7 @@ StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_da
 
 /// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be
 /// local up to that singleton column linking variables not in A0/C0 cannot be completely in the linking vars block etc.
-void StochPresolverParallelRows::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;
    std::vector<int> row_index;
@@ -41,35 +41,32 @@ void StochPresolverParallelRows::run(bool& is_infeasible, bool& is_unbounded) {
          assert(norm_Bmat);
          assert(normNnzRowA);
 
-         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, norm_Amat.get(),
-            norm_Bmat.get(), SystemType::EQUALITY_SYSTEM, normNnzRowA.get(), currNnzRow);
+         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, norm_Amat.get(), norm_Bmat.get(), SystemType::EQUALITY_SYSTEM,
+               normNnzRowA.get(), currNnzRow);
          assert(static_cast<int>(row_data.size()) <= mA);
 
          assert(norm_Cmat);
          assert(norm_Dmat);
          assert(normNnzRowC);
-         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, norm_Cmat.get(),
-            norm_Dmat.get(), SystemType::INEQUALITY_SYSTEM, normNnzRowC.get(), currNnzRowC);
+         insertRowsIntoHashtable(row_support_hashtable, row_data, row_index, norm_Cmat.get(), norm_Dmat.get(), SystemType::INEQUALITY_SYSTEM,
+               normNnzRowC.get(), currNnzRowC);
 
          assert(static_cast<int>(row_data.size()) <= mA + norm_Cmat->n_rows());
 
          // sorting the row indices w.r.t. the support id and the index hashes
          std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
-            return row_data[a].supportid < row_data[b].supportid ||
-               (row_data[a].supportid == row_data[b].supportid && a < b);
+            return row_data[a].supportid < row_data[b].supportid || (row_data[a].supportid == row_data[b].supportid && a < b);
          });
 
          start = 0;
-         while (start < row_index.size())
-         {
+         while (start < row_index.size()) {
             size_t end = getBucketEnd(row_index, row_data, start);
             assert(end <= row_index.size());
 
             // we are only interested in buckets with at least 2 elements
-            if (end - start >= 2)
-            {
+            if (end - start >= 2) {
                // Compare the rows in the bucket
-               compareRowsInBucket(start, end, row_index, row_data, node, is_infeasible);
+               compareRowsInBucket(start, end, row_index, row_data, node, infeasible);
             }
 
             start = end;
@@ -83,8 +80,8 @@ void StochPresolverParallelRows::run(bool& is_infeasible, bool& is_unbounded) {
    presolve_data.allreduceAndApplyBoundChanges();
 
    /* checking whether infeasibility has been detected */
-   PIPS_MPIgetLogicOrInPlace(is_infeasible, MPI_COMM_WORLD);
-   if (!is_infeasible) {
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
+   if (!infeasible) {
       row_support_hashtable.clear();
       row_index.clear();
       row_data.clear();
@@ -115,7 +112,7 @@ void StochPresolverParallelRows::run(bool& is_infeasible, bool& is_unbounded) {
          // we are only interested in buckets with at least 2 elements
          if (end - start >= 2) {
             // Compare the rows in the bucket
-            compareRowsInBucket(start, end, row_index, row_data, -1, is_infeasible);
+            compareRowsInBucket(start, end, row_index, row_data, -1, infeasible);
          }
 
          start = end;
@@ -130,7 +127,7 @@ void StochPresolverParallelRows::run(bool& is_infeasible, bool& is_unbounded) {
       presolve_data.allreduceObjOffset();
 
       /* checking whether infeasibility has been detected */
-      PIPS_MPIgetLogicOrInPlace(is_infeasible, MPI_COMM_WORLD);
+      PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
       // TODO: add detection for linking constraints
    }
 }
@@ -166,21 +163,21 @@ void StochPresolverParallelRows::setNormalizedPointersMatrices(int node) {
       if (!presolve_data.nodeIsDummy(node)) {
          /* EQUALITY_SYSTEM */
          norm_Amat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Amat).getStorageDynamic());
-         norm_AmatTrans = std::make_unique<SparseStorageDynamic>(
-               dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Amat).getStorageDynamicTransposed());
+         norm_AmatTrans =
+               std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Amat).getStorageDynamicTransposed());
 
          norm_Bmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Bmat).getStorageDynamic());
-         norm_BmatTrans = std::make_unique<SparseStorageDynamic>(
-               dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Bmat).getStorageDynamicTransposed());
+         norm_BmatTrans =
+               std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixA.children[node]->Bmat).getStorageDynamicTransposed());
 
          /* INEQUALITY_SYSTEM */
          norm_Cmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Amat).getStorageDynamic());
-         norm_CmatTrans = std::make_unique<SparseStorageDynamic>(
-               dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Amat).getStorageDynamicTransposed());
+         norm_CmatTrans =
+               std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Amat).getStorageDynamicTransposed());
 
          norm_Dmat = std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Bmat).getStorageDynamic());
-         norm_DmatTrans = std::make_unique<SparseStorageDynamic>(
-               dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Bmat).getStorageDynamicTransposed());
+         norm_DmatTrans =
+               std::make_unique<SparseStorageDynamic>(dynamic_cast<SparseMatrix&>(*matrixC.children[node]->Bmat).getStorageDynamicTransposed());
       }
       else {
          norm_Amat.reset();
@@ -192,7 +189,6 @@ void StochPresolverParallelRows::setNormalizedPointersMatrices(int node) {
          norm_Dmat.reset();
          norm_DmatTrans.reset();
       }
-
    }
 }
 
@@ -202,10 +198,14 @@ void StochPresolverParallelRows::setNormalizedPointersMatrixBounds(int node) {
 
    norm_b.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, false).clone_full()));
 
-   norm_cupp.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false).clone_full()));
-   norm_icupp.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, node, false).clone_full()));
-   norm_clow.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bounds, node, false).clone_full()));
-   norm_iclow.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, node, false).clone_full()));
+   norm_cupp.reset(dynamic_cast<DenseVector<double>*>(
+         getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false).clone_full()));
+   norm_icupp.reset(dynamic_cast<DenseVector<double>*>(
+         getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, node, false).clone_full()));
+   norm_clow.reset(dynamic_cast<DenseVector<double>*>(
+         getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bounds, node, false).clone_full()));
+   norm_iclow.reset(dynamic_cast<DenseVector<double>*>(
+         getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, node, false).clone_full()));
 }
 
 // TODO : does not yet set any pointers for linking constraints of the other system - necessary when trying to process parallel linking constraints
@@ -218,45 +218,68 @@ void StochPresolverParallelRows::updateExtendedPointersForCurrentNode(int node) 
 
    if (node == -1) {
       /* INEQUALITY_SYSTEM */
-      currCmat = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).Bmat).getStorageDynamicPtr();
-      currCmatTrans = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).Bmat).getStorageDynamicTransposedPtr();
+      currCmat = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).Bmat)
+                       .getStorageDynamicPtr();
+      currCmatTrans = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).Bmat)
+                            .getStorageDynamicTransposedPtr();
 
       currDmat = nullptr;
       currDmatTrans = nullptr;
 
-      currIneqRhs = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bounds)).first.get());
-      currIneqLhs = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bounds)).first.get());
-      currIcupp = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bound_indicators)).first.get());
-      currIclow = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bound_indicators)).first.get());
+      currIneqRhs = dynamic_cast<const DenseVector<double>*>(
+            dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bounds)).first.get());
+      currIneqLhs = dynamic_cast<const DenseVector<double>*>(
+            dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bounds)).first.get());
+      currIcupp = dynamic_cast<const DenseVector<double>*>(
+            dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bound_indicators)).first.get());
+      currIclow = dynamic_cast<const DenseVector<double>*>(
+            dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bound_indicators)).first.get());
 
       currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.get_nnzRowC().first.get());
    }
    else {
 
       /* INEQUALITY_SYSTEM */
-      currCmat = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Amat).getStorageDynamicPtr();
-      currCmatTrans = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Amat).getStorageDynamicTransposedPtr();
+      currCmat = dynamic_cast<SparseMatrix&>(
+            *dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Amat)
+                       .getStorageDynamicPtr();
+      currCmatTrans = dynamic_cast<SparseMatrix&>(
+            *dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Amat)
+                            .getStorageDynamicTransposedPtr();
 
-      currDmat = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Bmat).getStorageDynamicPtr();
-      currDmatTrans = dynamic_cast<SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Bmat).getStorageDynamicTransposedPtr();
+      currDmat = dynamic_cast<SparseMatrix&>(
+            *dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Bmat)
+                       .getStorageDynamicPtr();
+      currDmatTrans = dynamic_cast<SparseMatrix&>(
+            *dynamic_cast<const DistributedMatrix&>(*(presolve_data.getPresProb().inequality_jacobian)).children[node]->Bmat)
+                            .getStorageDynamicTransposedPtr();
 
-      currIneqRhs = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bounds)).children[node]->first.get());
-      currIneqLhs = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bounds)).children[node]->first.get());
-      currIcupp = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bound_indicators)).children[node]->first.get());
-      currIclow = dynamic_cast<const DenseVector<double>*>(dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bound_indicators)).children[node]->first.get());
+      currIneqRhs = dynamic_cast<const DenseVector<double>*>(
+            dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bounds)).children[node]->first.get());
+      currIneqLhs = dynamic_cast<const DenseVector<double>*>(
+            dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bounds)).children[node]->first.get());
+      currIcupp = dynamic_cast<const DenseVector<double>*>(
+            dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_upper_bound_indicators))
+                  .children[node]
+                  ->first.get());
+      currIclow = dynamic_cast<const DenseVector<double>*>(
+            dynamic_cast<const DistributedVector<double>&>(*(presolve_data.getPresProb().inequality_lower_bound_indicators))
+                  .children[node]
+                  ->first.get());
 
       currNnzRowC = dynamic_cast<const DenseVector<int>*>(presolve_data.get_nnzRowC().children[node]->first.get());
    }
-
 }
 
 void StochPresolverParallelRows::setNormalizedNormFactors(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
-   norm_factorA.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, false).clone()));
+   norm_factorA.reset(
+         dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().equality_rhs, node, false).clone()));
    norm_factorA->setToZero();
-   norm_factorC.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false).clone()));
+   norm_factorC.reset(
+         dynamic_cast<DenseVector<double>*>(getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false).clone()));
    norm_factorC->setToZero();
 }
 
@@ -264,7 +287,8 @@ void StochPresolverParallelRows::setNormalizedSingletonFlags(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
-   singletonCoeffsColParent.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, -1).clone()));
+   singletonCoeffsColParent.reset(
+         dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, -1).clone()));
    singletonCoeffsColParent->setToZero();
 
    rowContainsSingletonVariableA = std::make_unique<DenseVector<int>>(getSimpleVecFromRowStochVec(presolve_data.get_nnzRowA(), node, false).length());
@@ -275,7 +299,8 @@ void StochPresolverParallelRows::setNormalizedSingletonFlags(int node) {
    if (node == -1)
       singletonCoeffsColChild.reset();
    else {
-      singletonCoeffsColChild.reset(dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node).clone()));
+      singletonCoeffsColChild.reset(
+            dynamic_cast<DenseVector<double>*>(getSimpleVecFromColStochVec(*presolve_data.getPresProb().objective_gradient, node).clone()));
       singletonCoeffsColChild->setToZero();
    }
 }
@@ -284,8 +309,8 @@ void StochPresolverParallelRows::setNormalizedReductionPointers(int node) {
    assert(-1 <= node && node < nChildren);
 
    normNnzColParent.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), -1).clone_full()));
-   (node == -1) ? normNnzColChild.reset() : normNnzColChild.reset(
-         dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), node).clone_full()));
+   (node == -1) ? normNnzColChild.reset()
+                : normNnzColChild.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromColStochVec(presolve_data.get_nnzCol(), node).clone_full()));
 
    normNnzRowA.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.get_nnzRowA(), node, false).clone_full()));
    normNnzRowC.reset(dynamic_cast<DenseVector<int>*>(getSimpleVecFromRowStochVec(presolve_data.get_nnzRowC(), node, false).clone_full()));
@@ -344,8 +369,8 @@ void StochPresolverParallelRows::setNormalizedPointers(int node) {
       assert(norm_clow);
       assert(norm_icupp);
       assert(norm_iclow);
-      normalizeBlocksRowwise(SystemType::INEQUALITY_SYSTEM, norm_Cmat.get(), norm_Dmat.get(), norm_cupp.get(), norm_clow.get(), norm_icupp.get(),
-            norm_iclow.get());
+      normalizeBlocksRowwise(
+            SystemType::INEQUALITY_SYSTEM, norm_Cmat.get(), norm_Dmat.get(), norm_cupp.get(), norm_clow.get(), norm_icupp.get(), norm_iclow.get());
    }
 
    /* asserts */
@@ -454,8 +479,8 @@ void StochPresolverParallelRows::removeEntry(int col, DenseVector<int>& rowConta
       (*singletonCoeffsColChild)[col] = val;
 }
 
-
-// TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients could be regarded equal
+// TODO : there seems to be no numerical threshold for the normalization below .. this should be fixed - rows with fairly different coefficients could
+// be regarded equal
 /// cupp can be either the rhs for the equality system or upper bounds for inequalities
 void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat,
       DenseVector<double>* cupp, DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const {
@@ -554,10 +579,9 @@ void StochPresolverParallelRows::normalizeBlocksRowwise(SystemType system_type, 
  * If at root, Bblock should be nullptr.
  */
 // TODO : I think this is wrong or at least not complete - in theory we should sort the rows first (according to the colindices)
-void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
-      std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
-      const SparseStorageDynamic* a_mat, const SparseStorageDynamic* b_mat, SystemType system_type,
-      const DenseVector<int>* nnz_row_norm, const DenseVector<int>* nnz_row_orig) {
+void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
+      const SparseStorageDynamic* a_mat, const SparseStorageDynamic* b_mat, SystemType system_type, const DenseVector<int>* nnz_row_norm,
+      const DenseVector<int>* nnz_row_orig) {
    assert(b_mat);
    if (a_mat)
       assert(a_mat->n_rows() == b_mat->n_rows());
@@ -597,9 +621,8 @@ void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
 
          // colIndices and normalized entries are set as pointers to the original data.
          // create and insert the new element:
-         row_data.emplace_back(rowId, nA, row_B_length, b_mat->get_idx() + row_B_start,
-               b_mat->get_coef() + row_B_start, row_A_length, a_mat->get_idx() + row_A_start,
-               a_mat->get_coef() + row_A_start);
+         row_data.emplace_back(rowId, nA, row_B_length, b_mat->get_idx() + row_B_start, b_mat->get_coef() + row_B_start, row_A_length,
+               a_mat->get_idx() + row_A_start, a_mat->get_coef() + row_A_start);
       }
       else {
          assert(row_B_length != 0);
@@ -619,19 +642,15 @@ void StochPresolverParallelRows::insertRowsIntoHashtable(row_hashtable& rows,
    }
 }
 
-
 /* given a start index, determines the end index of the bucket.
  * The bucket requires the support id and coefficient hash values to be the same.
  */
-size_t StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index,
-   const std::vector<rowlib::rowData>& row_data, size_t start)
-{
+size_t StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start) {
    assert(start >= 0 && start < row_data.size());
    int startrow = row_index[start];
 
    size_t end = start + 1;
-   while (end < row_index.size())
-   {
+   while (end < row_index.size()) {
       int endrow = row_index[end];
       if (row_data[startrow].supportid != row_data[endrow].supportid)
          break;
@@ -667,7 +686,8 @@ void StochPresolverParallelRows::compareRowsInBucket(
       const int r1 = row_index[i];
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
-      const ROW_INDEX row1((row1_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row1_id < mA) ? row1_id : row1_id - mA, false);
+      const ROW_INDEX row1(
+            (row1_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row1_id < mA) ? row1_id : row1_id - mA, false);
 
       /* if row1 has been removed in the meanwhile do not continue with it */
       if (presolve_data.was_removed(row1))
@@ -693,7 +713,8 @@ void StochPresolverParallelRows::compareRowsInBucket(
             continue;
 
          const int row2_id = row_data[r2].id;
-         const ROW_INDEX row2((row2_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row2_id < mA) ? row2_id : row2_id - mA, false);
+         const ROW_INDEX row2(
+               (row2_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row2_id < mA) ? row2_id : row2_id - mA, false);
          assert(row2_id != row1_id);
 
          /* if row2 has been removed in the meanwhile do not continue with it */
@@ -829,17 +850,12 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& 
    /* calculate t and d */
    const double s = (*norm_factorA)[row_other.index()] / (*norm_factorA)[row_singleton.index()];
    const double t = a_col_other / (a_col_singleton * s);
-   const double d =
-         ((*norm_b)[row_singleton.index()] - (*norm_b)[row_other.index()]) * (*norm_factorA)[row_singleton.index()] / a_col_singleton;
+   const double d = ((*norm_b)[row_singleton.index()] - (*norm_b)[row_other.index()]) * (*norm_factorA)[row_singleton.index()] / a_col_singleton;
 
-   double ixlow_col_singleton = col_singleton.is_linking_col() ? (*currIxlowParent)[col_singleton.index()]
-                                                             : (*currIxlowChild)[col_singleton.index()];
-   double ixupp_col_singleton = col_singleton.is_linking_col() ? (*currIxuppParent)[col_singleton.index()]
-                                                             : (*currIxuppChild)[col_singleton.index()];
-   double xlow_col_singleton = col_singleton.is_linking_col() ? (*currxlowParent)[col_singleton.index()]
-                                                            : (*currxlowChild)[col_singleton.index()];
-   double xupp_col_singleton = col_singleton.is_linking_col() ? (*currxuppParent)[col_singleton.index()]
-                                                            : (*currxuppChild)[col_singleton.index()];
+   double ixlow_col_singleton = col_singleton.is_linking_col() ? (*currIxlowParent)[col_singleton.index()] : (*currIxlowChild)[col_singleton.index()];
+   double ixupp_col_singleton = col_singleton.is_linking_col() ? (*currIxuppParent)[col_singleton.index()] : (*currIxuppChild)[col_singleton.index()];
+   double xlow_col_singleton = col_singleton.is_linking_col() ? (*currxlowParent)[col_singleton.index()] : (*currxlowChild)[col_singleton.index()];
+   double xupp_col_singleton = col_singleton.is_linking_col() ? (*currxuppParent)[col_singleton.index()] : (*currxuppChild)[col_singleton.index()];
 
    /* effectively tighten bounds of variable col2 */
    double xlow_new = INF_NEG;
@@ -909,7 +925,6 @@ bool StochPresolverParallelRows::twoParallelInequalityRows(const ROW_INDEX& row1
    presolve_data.writeRowLocalToStreamDense(std::cout, row1);
 #endif
 
-
    /* delete row2 in the original system */
    presolve_data.removeRedundantParallelRow(row2, row1);
 
@@ -949,7 +964,7 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(const ROW_INDEX& ro
 
    /* test for infeasibility */
    if ((!PIPSisZero(iclow_row1) && PIPSisLT(norm_cupp_row2, norm_clow_row1)) ||
-       (!PIPSisZero(icupp_row1) && PIPSisLT(norm_cupp_row1, norm_clow_row2))) {
+         (!PIPSisZero(icupp_row1) && PIPSisLT(norm_cupp_row1, norm_clow_row2))) {
       infeasible_message("Found incompatible row rhs/lhs", "StochPresolverParallelRows.C", "tightenOriginalBoundsOfRow1");
       infeasible = true;
       return;
@@ -963,7 +978,7 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(const ROW_INDEX& ro
       norm_clow_row1 = norm_clow_row2;
       iclow_row1 = 1.0;
 
-      (PIPSisLT(0.0, norm_factor_row1)) ? new_lhs = norm_factor_row1 * norm_clow_row2 : new_rhs = norm_factor_row1 * norm_clow_row2;
+      (PIPSisLT(0.0, norm_factor_row1)) ? new_lhs = norm_factor_row1* norm_clow_row2 : new_rhs = norm_factor_row1 * norm_clow_row2;
    }
 
    if (PIPSisLT(norm_cupp_row2, norm_cupp_row1) || (PIPSisZero(icupp_row1) && norm_cupp_row2 != INF_POS)) {
@@ -971,7 +986,7 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(const ROW_INDEX& ro
       norm_cupp_row1 = norm_cupp_row2;
       icupp_row1 = 1.0;
 
-      (PIPSisLT(0.0, norm_factor_row1)) ? new_rhs = norm_factor_row1 * norm_cupp_row2 : new_lhs = norm_factor_row1 * norm_cupp_row2;
+      (PIPSisLT(0.0, norm_factor_row1)) ? new_rhs = norm_factor_row1* norm_cupp_row2 : new_lhs = norm_factor_row1 * norm_cupp_row2;
    }
 
    assert(PIPSisLE(new_lhs, new_rhs));
@@ -1208,7 +1223,7 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
    const auto [clow_curr, cupp_curr] = presolve_data.get_bounds(row_ineq);
    const auto [lb_old, ub_old] = presolve_data.get_bounds(col);
    const auto [rhs_curr, dummy] = presolve_data.get_bounds(row_eq);
-   (void) dummy;
+   (void)dummy;
 
    if (0 < faq) {
       if (clow_curr != INF_NEG)
@@ -1343,29 +1358,29 @@ void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX
          row1, row2, col1, col2, lb1, ub1, lb2, ub2, coef1, coef2, scalar, translation, parallel_factor, rhs1, lhs2, rhs2);
 
    /* adjust bounds and remove inequality row */
-   bool is_infeasible = false;
+   bool infeasible_loc = false;
    bool _;
    if (lb_new > lb1) {
-      bool is_infeasible_lb;
+      bool infeasible_loc_lb;
       /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
-      presolve_data.update_bound(col1, lb_new, BoundChangeType::LOWER, false, _, is_infeasible_lb);
+      presolve_data.update_bound(col1, lb_new, BoundChangeType::LOWER, false, _, infeasible_loc_lb);
       if (col1.is_linking_col() && row1.node() != -1)
          presolve_data.mark_linking_var_bounds_outdated();
-      is_infeasible = is_infeasible || is_infeasible_lb;
+      infeasible_loc = infeasible_loc || infeasible_loc_lb;
    }
 
    if (ub_new < ub1) {
-      bool is_infeasible_ub;
+      bool infeasible_loc_ub;
       /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
-      presolve_data.update_bound(col1, ub_new, BoundChangeType::UPPER, false, _, is_infeasible_ub);
+      presolve_data.update_bound(col1, ub_new, BoundChangeType::UPPER, false, _, infeasible_loc_ub);
 
       if (col1.is_linking_col() && row1.node() != -1)
          presolve_data.mark_linking_var_bounds_outdated();
 
-      is_infeasible = is_infeasible || is_infeasible_ub;
+      infeasible_loc = infeasible_loc || infeasible_loc_ub;
    }
 
-   if (is_infeasible) {
+   if (infeasible_loc) {
       infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "tightenBoundsNearlyParallelRows");
       infeasible = true;
    }

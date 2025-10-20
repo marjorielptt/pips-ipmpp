@@ -8,7 +8,7 @@ StochPresolverAggregation::StochPresolverAggregation(PresolveData& presolve_data
     : StochPresolverBase(presolve_data, origProb, "Aggregation") {
 }
 
-void StochPresolverAggregation::run(bool& is_infeasible, bool& is_unbounded) {
+void StochPresolverAggregation::run(bool& infeasible, bool& unbounded) {
    /* Aggregating a column might change the max/min activity of linking rows. */
    presolve_data.getPostsolver().putLinkingRowIneqSyncEvent();
 
@@ -20,14 +20,14 @@ void StochPresolverAggregation::run(bool& is_infeasible, bool& is_unbounded) {
          continue;
 
       const BLOCK_INDEX Bi(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
-      apply_aggregation_block(Bi, is_infeasible);
+      apply_aggregation_block(Bi, infeasible);
 
-      if (is_infeasible)
+      if (infeasible)
          break;
    }
 
-   PIPS_MPIgetLogicOrInPlace(is_infeasible);
-   if (is_infeasible) {
+   PIPS_MPIgetLogicOrInPlace(infeasible);
+   if (infeasible) {
       infeasible_message("Aggregation presolver found infeasibility.", "StochPresolverAggregation.C", "apply_aggregation_block");
    }
 
@@ -41,13 +41,13 @@ void StochPresolverAggregation::run(bool& is_infeasible, bool& is_unbounded) {
 }
 
 /** For a given block, iterate all its rows and apply potential aggregations within the block. */
-void StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& block, bool& is_infeasible) {
+void StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& block, bool& infeasible) {
    const auto& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
    const auto& nnzs = presolve_data.get_nnz(block);
    const auto& rhss = presolve_data.get_rhs(block);
    const auto* row_ptrs = mat.getRowPtrs();
 
-   is_infeasible = false;
+   infeasible = false;
 
    /* Iterate the rows of the matrix. */
    for (int irow = 0; irow < mat.n_rows(); ++irow) {
@@ -72,28 +72,28 @@ void StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& block
 
       /* Try to aggregate y = rhs/b - a/b x. */
       bool success;
-      try_aggregate_columns(block.row_from_block(irow), block.node(), x, y, -a / b, rhs / b, success, is_infeasible);
+      try_aggregate_columns(block.row_from_block(irow), block.node(), x, y, -a / b, rhs / b, success, infeasible);
 
-      if (is_infeasible)
+      if (infeasible)
          return;
 
       if (success)
          continue;
 
       /* Try to aggregate x = rhs/a - b/a y. */
-      try_aggregate_columns(block.row_from_block(irow), block.node(), y, x, -b / a, rhs / a, success, is_infeasible);
+      try_aggregate_columns(block.row_from_block(irow), block.node(), y, x, -b / a, rhs / a, success, infeasible);
 
-      if (is_infeasible)
+      if (infeasible)
          return;
    }
 }
 
 /** Try to aggregate jcol2 = scalar * jcol1 - constant; jcol2 is removed from the problem. */
 void StochPresolverAggregation::try_aggregate_columns(
-      const ROW_INDEX& aggr_row, int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& is_infeasible) {
+      const ROW_INDEX& aggr_row, int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& infeasible) {
 
    success = false;
-   is_infeasible = false;
+   infeasible = false;
 
    if (scalar < min_abs_scalar || max_abs_scalar < scalar)
       return;
@@ -145,9 +145,9 @@ void StochPresolverAggregation::try_aggregate_columns(
 
       PIPSdebugMessage("Updating lower bound of %s from %g to %g", to_string(col1_INDEX).c_str(), lb1, lb1_implied);
 
-      presolve_data.update_bound(col1_INDEX, lb1_implied, BoundChangeType::LOWER, false, updated, is_infeasible);
+      presolve_data.update_bound(col1_INDEX, lb1_implied, BoundChangeType::LOWER, false, updated, infeasible);
 
-      if (is_infeasible) {
+      if (infeasible) {
          PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
                to_string(col1_INDEX).c_str(), lb1, ub1, constant);
          return;
@@ -168,9 +168,9 @@ void StochPresolverAggregation::try_aggregate_columns(
 
       PIPSdebugMessage("Updating upper bound of %s from %g to %g", to_string(col1_INDEX).c_str(), ub1_implied, ub1);
 
-      presolve_data.update_bound(col1_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, is_infeasible);
+      presolve_data.update_bound(col1_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, infeasible);
 
-      if (is_infeasible) {
+      if (infeasible) {
          PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
                to_string(col2_INDEX).c_str(), lb1, ub1, constant);
          return;

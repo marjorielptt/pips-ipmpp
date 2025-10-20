@@ -33,7 +33,7 @@ public:
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
-   virtual void run(bool& is_infeasible, bool& is_unbounded) = 0;
+   virtual void run(bool& infeasible, bool& unbounded) = 0;
 
    /** Print the current presolver statistics. */
    void print_presolve_statistics(std::ostream& os) const;
