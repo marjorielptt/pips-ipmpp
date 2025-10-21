@@ -798,7 +798,7 @@ void StochPostsolver::notify_redundant_expression(const COL_INDEX& col, double l
       const std::vector<ROW_INDEX>& rows, const DistributedMatrix& mat_C, const DistributedVector<double>& lhs,
       const DistributedVector<double>& rhs) {
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
-   assert(rows.size() > 0);
+   assert_if_then_else(col.is_linking_col(), PIPS_MPIgetSum(rows.size()) > 0, rows.size() > 0);
    assert(!was_removed(col));
 
    reductions.push_back(REDUNDANT_EXPRESSION);
@@ -3224,7 +3224,7 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
    const BoundChangeType lock_free_direction = static_cast<BoundChangeType>(lock_free_direction_int);
 
    assert(was_removed(col));
-   assert(n_rows > 0);
+   assert_if_then_else(col.is_linking_col(), PIPS_MPIgetSum(n_rows) > 0, n_rows);
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
 
    const auto redundant_rows = get_row_index_values(reduction_idx, n_rows, 0);
