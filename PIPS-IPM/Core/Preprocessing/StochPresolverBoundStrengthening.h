@@ -14,10 +14,12 @@
 class StochPresolverBoundStrengthening : public StochPresolverBase {
 public:
    StochPresolverBoundStrengthening(PresolveData& presolve_data, const DistributedProblem& origProb);
-
    ~StochPresolverBoundStrengthening() override = default;
 
-   PresolveStatus applyPresolving() override;
+protected:
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** limit for rounds of bound strengthening per call of presolver */
@@ -31,7 +33,6 @@ private:
 
    const double limit_max_bound_accepted;
 
-   long long tightenings;
    bool local_bound_tightenings;
 
    /// vectors for syncing linking variable tightenings

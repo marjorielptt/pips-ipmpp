@@ -70,7 +70,7 @@ public:
    void notify_column_moved(const COL_INDEX& source, const COL_INDEX& target);
 
    void notifySingletonRowBoundsTightened(const ROW_INDEX& row, const COL_INDEX& col, double lb_old, double ub_old, double lb_new, double ub_new, double coef);
-   void notifyRedundantSide(const ROW_INDEX& row, bool is_upper_side, double lhs, double rhs);
+   void notifyRedundantSide(const ROW_INDEX& row, BoundChangeType type, double lhs, double rhs);
    void notifyRedundantRow(const ROW_INDEX& row, int iclow, int icupp, double lhs, double rhs, const DistributedMatrix& matrix_row);
    void notify_fixed_column(const COL_INDEX& col, double old_lb, double old_ub, double value, double obj_coeff, const DistributedMatrix& eq_mat,
          const DistributedMatrix& ineq_mat);

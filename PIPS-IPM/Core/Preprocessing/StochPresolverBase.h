@@ -14,20 +14,32 @@
 #include "DistributedProblem.hpp"
 #include "PresolveStatistics.h"
 #include "StochPostsolver.h"
+
 #include <vector>
 
 enum class PresolveStatus { SUCCESS = 0, DIDNOTFIND, INFEASIBLE, UNBOUNDED, UNKNOWN, DIDNOTRUN };
 
 class StochPresolverBase {
 public:
-   StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb);
+   StochPresolverBase(PresolveData& presolve_data, const DistributedProblem& origProb, const std::string& presolver_name);
    virtual ~StochPresolverBase() = default;
 
-   virtual PresolveStatus applyPresolving() = 0;
    void countRowsCols(); // theoretically const but sets pointers
+   PresolveStatus apply_presolver();
+
+   const std::string& name() const { return presolver_name; };
+   const PresolveStatistics& get_statistics() const { return statistics; };
+   const double elapsed() const { return elapsed_seconds; };
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
+
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
+   virtual void run(bool& infeasible, bool& unbounded) = 0;
+
+   /** Print the current presolver statistics. */
+   void print_presolve_statistics(std::ostream& os) const;
 
 private:
    void countRowsBlock(int& n_rows_total, int& n_rows_empty, int& n_rows_onesided, int& n_rows_boxed, int& n_rows_fixed, int& n_rows_singleton,
@@ -44,7 +56,12 @@ private:
    void setPointersToNull();
 
 protected:
+   /** Presolve name; should not be more than 15 characters for the statistics table. */
+   const std::string presolver_name;
+
    PresolveStatistics statistics;
+   /** Time spent in the presolver. Will be slightly different on all presolvers; we do not care and only print the time measured by rank 0. */
+   double elapsed_seconds{};
 
    const int my_rank;
    const bool distributed;
@@ -101,8 +118,6 @@ protected:
 
    /** the number of children */
    int nChildren;
-   /** number of entry eliminations on this process in the current elimination routine */
-   int localNelims;
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERBASE_H_ */

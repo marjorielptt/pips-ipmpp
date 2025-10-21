@@ -15,12 +15,12 @@
 #include "PIPSIPMppOptions.h"
 
 StochPresolverBoundStrengthening::StochPresolverBoundStrengthening(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb), limit_iter(pipsipmpp_options::get_int_parameter("PRESOLVE_BOUND_STR_MAX_ITER")),
+    : StochPresolverBase(presolve_data, origProb, "BoundTightening"), limit_iter(pipsipmpp_options::get_int_parameter("PRESOLVE_BOUND_STR_MAX_ITER")),
       limit_entry(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY")),
       limit_partial_activity(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY")),
       limit_bounds(pipsipmpp_options::get_double_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS")),
-      limit_max_bound_accepted(pipsipmpp_options::get_double_parameter("PRESOLVE_MAX_BOUND_ACCEPTED")), tightenings(0),
-      local_bound_tightenings(false), linking_row_propagation_needed(false) {
+      limit_max_bound_accepted(pipsipmpp_options::get_double_parameter("PRESOLVE_MAX_BOUND_ACCEPTED")), local_bound_tightenings(false),
+      linking_row_propagation_needed(false) {
 }
 
 /** Adjust linking variable arrays after the amount of linking variables increased. */
@@ -53,28 +53,7 @@ void StochPresolverBoundStrengthening::resetArrays() {
    std::fill(used_linking_ineq_row.begin(), used_linking_ineq_row.end(), false);
 }
 
-PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   bool infeasible = false;
-
-   tightenings = 0;
-   local_bound_tightenings = false;
-
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
-      std::cout << "--- Before Bound Strengthening Presolving:\n";
-   }
-   countRowsCols();
-#endif
-
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "Start Bound Strengthening Presolving...\n";
-
-
+void StochPresolverBoundStrengthening::run(bool& infeasible, bool& unbounded) {
    int iter = 0;
    bool tightened = false;
 
@@ -133,28 +112,7 @@ PresolveStatus StochPresolverBoundStrengthening::applyPresolving() {
 
    // TODO : bounds found with linking_rows: mark all rows that need to be stored by all procs and store them after tightening in the postsolver
    // later when postsolving and syncing the linking row multipliers use these rows to adjust all var bounds duals
-
-   tightenings = PIPS_MPIgetSum(tightenings, MPI_COMM_WORLD);
    PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
-
-   statistics.num_chg_bounds += tightenings;
-   if (tightened)
-      status = PresolveStatus::SUCCESS;
-
-   if (infeasible)
-      status = PresolveStatus::INFEASIBLE;
-
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- After " << iter << " rounds of bound strengthening and " << tightenings << " times of tightening bounds:" << "\n";
-   if (my_rank == 0 && verbosity == 1)
-      std::cout << "Tight:\t tightened " << tightenings << "\n";
-#ifndef NDEBUG
-   countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-#endif
-
-   return status;
 }
 
 void StochPresolverBoundStrengthening::communicateLinkingVarBounds(bool& infeasible) {
@@ -173,7 +131,7 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds(bool& infeasi
    std::copy(lb_linking_var.begin(), lb_linking_var.end(), lbx_ubx.begin());
    std::copy(ub_linking_var.begin(), ub_linking_var.end(), lbx_ubx.begin() + n_linking_vars);
 
-   std::vector<std::pair<double, int> > maxloc_bounds = PIPS_MPImaxlocArray(lbx_ubx);
+   std::vector<std::pair<double, int>> maxloc_bounds = PIPS_MPImaxlocArray(lbx_ubx);
 
    /* now that the best bounds and the respective processes are determined actually tighten the bounds */
    for (int i = 0; i < 2 * n_linking_vars; ++i) {
@@ -189,16 +147,10 @@ void StochPresolverBoundStrengthening::communicateLinkingVarBounds(bool& infeasi
       else if (best_rank == my_rank) {
          is_lower_bound ? assert(lb_linking_var[i] == best_bound) : assert(ub_linking_var[i - n_linking_vars] == best_bound);
          const ROW_INDEX& row = is_lower_bound ? rows_lb[i] : rows_ub[i - n_linking_vars];
-         const bool propagated =
-               rowPropagatedBounds(row, col, is_lower_bound ? best_bound : INF_NEG, is_lower_bound ? INF_POS : -best_bound, infeasible);
-         if (propagated)
-            ++tightenings;
+         rowPropagatedBounds(row, col, is_lower_bound ? best_bound : INF_NEG, is_lower_bound ? INF_POS : -best_bound, infeasible);
       }
       else if (best_rank != -1) {
-         const bool propagated = rowPropagatedBounds(
-               ROW_INDEX::EMPTY_ROW(), col, is_lower_bound ? best_bound : INF_NEG, is_lower_bound ? INF_POS : -best_bound, infeasible);
-         if (propagated)
-            ++tightenings;
+         rowPropagatedBounds(ROW_INDEX::EMPTY_ROW(), col, is_lower_bound ? best_bound : INF_NEG, is_lower_bound ? INF_POS : -best_bound, infeasible);
       }
       else
          assert(false && "This cannot happen!");
@@ -375,9 +327,6 @@ bool StochPresolverBoundStrengthening::strengthenBoundsInBlock(const BLOCK_INDEX
          }
          else
             row_propagated = rowPropagatedBounds(row_INDEX, block.col_from_block(col), lbx_new, ubx_new, infeasible);
-
-         if (row_propagated && (block.node() != -1 || my_rank == 0))
-            ++tightenings;
          tightened = tightened || row_propagated;
       }
    }
@@ -442,10 +391,10 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(
          assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(xupp_old));
 
          bool updated = false;
-         bool is_infeasible = false;
-         presolve_data.update_bound(col, xupp_new, BoundChangeType::UPPER, false, updated, is_infeasible);
+         bool infeasible = false;
+         presolve_data.update_bound(col, xupp_new, BoundChangeType::UPPER, false, updated, infeasible);
 
-         if (is_infeasible) {
+         if (infeasible) {
             infeasible_message("Detected infeasible new upper bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
             infeasible = true;
          }
@@ -468,10 +417,10 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(
          assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(xlow_old));
 
          bool updated = false;
-         bool is_infeasible = false;
-         presolve_data.update_bound(col, xlow_new, BoundChangeType::LOWER, false, updated, is_infeasible);
+         bool infeasible = false;
+         presolve_data.update_bound(col, xlow_new, BoundChangeType::LOWER, false, updated, infeasible);
 
-         if (is_infeasible) {
+         if (infeasible) {
             infeasible_message("Detected infeasible new lower bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
             infeasible = true;
          }
