@@ -2522,6 +2522,11 @@ COL_INDEX PresolveData::append_ineq_column_to_linking_columns(int row_node, cons
 
    assert(val_dl != nullptr && idx_dl != nullptr);
 
+   /* Update the presolve statistics.This column becomes a linking column, only count the change on rank 0. */
+   if (my_rank == 0) {
+      ++statistics_local.num_cols_added;
+   }
+
    /* Extend the problem data: [lb, ub] and cost. We need to modify the problem first as append_col_to_block will update row activities using the new
     * column's bounds. */
    dynamic_cast<DistributedVector<double>&>(*presProb->primal_lower_bounds).append_to_back(-1, false, 1, lb);
