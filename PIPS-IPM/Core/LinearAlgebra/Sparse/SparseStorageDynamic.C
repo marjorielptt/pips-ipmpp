@@ -105,7 +105,9 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
 
    /* Iterate storage, check for each row whether it is sorted and remove entries == 0.0. */
    int64_t pos = 0;
+#ifndef NDEBUG
    int64_t zero_entries = 0;
+#endif
    for (int irow = 0; irow < m_rows; ++irow) {
       const int orig_row_start = orig_row_ptr[irow];
       const int orig_row_end = orig_row_ptr[irow + 1];
@@ -116,7 +118,9 @@ SparseStorageDynamic::SparseStorageDynamic(const SparseStorage& storage, int n_s
       for (int64_t inz = orig_row_start; inz < orig_row_end; ++inz) {
 
          if (PIPSisZero(orig_val[inz])) {
+#ifndef NDEBUG
             ++zero_entries;
+#endif
             continue;
          }
 

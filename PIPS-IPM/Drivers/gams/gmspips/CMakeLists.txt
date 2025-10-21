@@ -30,6 +30,11 @@ add_library(gdx
     ${GDXDIR}/src/gdx.h
 )
 
+# Set Intel compiler flags for this library only. This allows std::is_nan checks to not be optimized for the gdx lib.
+if (CMAKE_CXX_COMPILER_ID STREQUAL "Intel")
+    target_compile_options(gdx PRIVATE "-fp-model precise")
+endif()
+
 target_include_directories(gdx PRIVATE ${GDXDIR}/src ${GDXDIR}/generated)
 
 target_link_libraries(gdx PRIVATE ZLIB::ZLIB)

@@ -42,7 +42,7 @@ TEST_P(GmspipsReaderTest, TestReadGamsSmallProblems) {
    DistributedFactory factory(tree.get(), MPI_COMM_WORLD);
 };
 
-INSTANTIATE_TEST_CASE_P
+INSTANTIATE_TEST_SUITE_P
 (TestReadGamsSmallProblems, GmspipsReaderTest,
       ::testing::Values(
             std::make_tuple(GmspipsReaderTest::examples_path + "test_1/test_1", 3),
