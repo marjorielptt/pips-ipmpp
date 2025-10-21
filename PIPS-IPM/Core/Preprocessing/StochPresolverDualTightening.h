@@ -35,7 +35,8 @@ public:
    ~StochPresolverDualTightening() override = default;
 
 protected:
-   /** apply dual tightening */
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
    void run(bool& infeasible, bool& unbounded) override;
 
 private:

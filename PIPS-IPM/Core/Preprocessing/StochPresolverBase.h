@@ -33,6 +33,9 @@ public:
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
+
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
    virtual void run(bool& infeasible, bool& unbounded) = 0;
 
    /** Print the current presolver statistics. */

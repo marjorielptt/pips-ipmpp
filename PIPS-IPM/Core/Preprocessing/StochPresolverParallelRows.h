@@ -16,103 +16,87 @@
 #include <unordered_set>
 
 namespace rowlib {
-   struct rowData {
-      const int id;
-      int supportid;
-      const int offset_nA;
-      const int lengthA;
-      const int* const colIndicesA;
-      const double* const entriesA;
-      const int lengthB;
-      const int* const colIndicesB;
-      const double* const entriesB;
+struct rowData {
+   const int id;
+   int supportid;
+   const int offset_nA;
+   const int lengthA;
+   const int* const colIndicesA;
+   const double* const entriesA;
+   const int lengthB;
+   const int* const colIndicesB;
+   const double* const entriesB;
 
-      rowData(int id, int offset_nA, int lengthA, const int* const colIndicesA,
-            const double* const entriesA, const int lengthB, const int* const colIndicesB,
-            const double* const entriesB)
-         :  id(id),
-            supportid(id),
-            offset_nA(offset_nA),
-            lengthA(lengthA),
-            colIndicesA(colIndicesA),
-            entriesA(entriesA),
-            lengthB(lengthB),
-            colIndicesB(colIndicesB),
-            entriesB(entriesB)
-      {
+   rowData(int id, int offset_nA, int lengthA, const int* const colIndicesA, const double* const entriesA, const int lengthB,
+         const int* const colIndicesB, const double* const entriesB)
+       : id(id), supportid(id), offset_nA(offset_nA), lengthA(lengthA), colIndicesA(colIndicesA), entriesA(entriesA), lengthB(lengthB),
+         colIndicesB(colIndicesB), entriesB(entriesB) {}
+
+   friend std::ostream& operator<<(std::ostream& out, const rowData& row) {
+      out << "ID: " << row.id << ",offset_nA: " << row.offset_nA << ", A_col[";
+      for (int i = 0; i < row.lengthA; ++i) {
+         if (i != 0)
+            out << ",";
+         out << row.colIndicesA[i];
+      }
+      out << "], B_col[";
+      for (int i = 0; i < row.lengthB; ++i) {
+         if (i != 0)
+            out << ",";
+         out << row.colIndicesB[i];
+      }
+      out << "]";
+      return out;
+   }
+
+   uint64_t hash_value() const {
+      HashUtils hash(lengthA + lengthB);
+      for (int i = 0; i < lengthA; i++) {
+         hash.combine(colIndicesA[i]);
+      }
+      for (int i = 0; i < lengthB; i++) {
+         hash.combine(colIndicesB[i] + offset_nA);
       }
 
-      friend std::ostream& operator<<(std::ostream& out, const rowData& row) {
-         out << "ID: " << row.id << ",offset_nA: " << row.offset_nA << ", A_col[";
-         for (int i = 0; i < row.lengthA; ++i) {
-            if (i != 0)
-               out << ",";
-            out << row.colIndicesA[i];
-         }
-         out << "], B_col[";
-         for (int i = 0; i < row.lengthB; ++i) {
-            if (i != 0)
-               out << ",";
-            out << row.colIndicesB[i];
-         }
-         out << "]";
-         return out;
+      return hash.getHash();
+   }
+
+   uint64_t coeff_hash_value() const {
+      HashUtils hash(lengthA + lengthB);
+
+      for (int i = 0; i < lengthA; i++) {
+         hash.combine(entriesA[i]);
+      }
+      for (int i = 0; i < lengthB; i++) {
+         hash.combine(entriesB[i]);
       }
 
-      uint64_t hash_value() const {
-         HashUtils hash(lengthA + lengthB);
-         for (int i = 0; i < lengthA; i++) {
-            hash.combine(colIndicesA[i]);
-         }
-         for(int i = 0; i < lengthB; i++) {
-            hash.combine(colIndicesB[i] + offset_nA);
-         }
+      return hash.getHash();
+   }
 
-         return hash.getHash();
-      }
+   /* the comparison operator is used to determine if two rows have the same column indices */
+   bool operator==(rowData const& other) const {
+      if (lengthA != other.lengthA)
+         return false;
 
-      uint64_t coeff_hash_value() const {
-         HashUtils hash(lengthA + lengthB);
+      if (lengthB != other.lengthB)
+         return false;
 
-         for (int i = 0; i < lengthA; i++) {
-            hash.combine(entriesA[i]);
-         }
-         for(int i = 0; i < lengthB; i++) {
-            hash.combine(entriesB[i]);
-         }
+      if (lengthA > 0 && memcmp(static_cast<const void*>(colIndicesA), static_cast<const void*>(other.colIndicesA), lengthA * sizeof(int)))
+         return false;
 
-         return hash.getHash();
-      }
+      return !(lengthB > 0 && memcmp(static_cast<const void*>(colIndicesB), static_cast<const void*>(other.colIndicesB), lengthB * sizeof(int)));
+   }
+};
 
-      /* the comparison operator is used to determine if two rows have the same column indices */
-      bool operator==(rowData const& other) const {
-         if (lengthA != other.lengthA)
-            return false;
+struct supportHash {
+   uint64_t operator()(const rowData& row) const { return row.hash_value(); }
+};
 
-         if (lengthB != other.lengthB)
-            return false;
-
-         if (lengthA > 0 && memcmp(static_cast<const void*>(colIndicesA),
-               static_cast<const void*>(other.colIndicesA),
-               lengthA * sizeof(int)))
-            return false;
-
-         return !(lengthB > 0 && memcmp(static_cast<const void*>(colIndicesB),
-               static_cast<const void*>(other.colIndicesB),
-               lengthB * sizeof(int)));
-      }
-   };
-
-   struct supportHash {
-      uint64_t operator()(const rowData& row) const { return row.hash_value(); }
-   };
-
-   struct supportEqual {
-      bool operator()(const rowData& row1, const rowData& row2) const {
-         return (row1 == row2);
-      }
-   };
-}
+struct supportEqual {
+   bool operator()(const rowData& row1, const rowData& row2) const { return (row1 == row2); }
+};
+} // namespace rowlib
 
 class StochPresolverParallelRows : public StochPresolverBase {
 public:
@@ -122,10 +106,11 @@ public:
    ~StochPresolverParallelRows() override = default;
 
 protected:
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
    void run(bool& infeasible, bool& unbounded) override;
 
 private:
-
    /** tolerance for comparing two double values in two different rows and for them being considered equal */
    const double limit_tol_compare_entries;
 
@@ -184,10 +169,9 @@ private:
 
    void normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
          DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const;
-   void insertRowsIntoHashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data,
-      std::vector<int>& row_index, const SparseStorageDynamic* Ablock,
-      const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_norm,
-      const DenseVector<int>* nnz_row_orig);
+   void insertRowsIntoHashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
+         const SparseStorageDynamic* Ablock, const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_norm,
+         const DenseVector<int>* nnz_row_orig);
    size_t getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
    void compareRowsInBucket(
          size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int node, bool& infeasible);
