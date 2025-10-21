@@ -31,7 +31,8 @@ add_library(gdx
 )
 
 # Set Intel compiler flags for this library only. This allows std::is_nan checks to not be optimized for the gdx lib.
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Intel")
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Intel" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
     set(STRUTILX_SRC "${GDXDIR}/src/gdlib/strutilx.cpp")
     set(GXFILE_SRC   "${GDXDIR}/src/gxfile.cpp")
 
