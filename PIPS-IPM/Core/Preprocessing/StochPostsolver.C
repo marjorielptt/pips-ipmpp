@@ -3217,7 +3217,6 @@ bool StochPostsolver::postsolve_transformed_to_equality(DistributedVariables& or
 bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& original_vars, int reduction_idx) {
    assert(reductions.at(reduction_idx) == REDUNDANT_EXPRESSION);
 
-   // TODO set the column slack!!!!!
    const auto [col] = get_col_index_values<1>(reduction_idx);
    const auto [lock_free_direction_int, n_rows] = get_int_values<2>(reduction_idx);
    const auto [lb, ub] = get_double_values<2>(reduction_idx);
@@ -3304,6 +3303,16 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
          else {
             col_val = std::max(col_val, (rhs - activity) / coef);
          }
+      }
+   }
+
+   /* Reduce the column value if this is a linking column. */
+   if (col.is_linking_col()) {
+      if (lock_free_direction == BoundChangeType::LOWER) {
+         PIPS_MPIgetMinInPlace(col_val);
+      }
+      else {
+         PIPS_MPIgetMaxInPlace(col_val);
       }
    }
 

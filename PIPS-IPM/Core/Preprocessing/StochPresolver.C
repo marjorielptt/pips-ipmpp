@@ -240,9 +240,11 @@ void StochPresolver::run_presolve_loop() {
          update_presolve_status(loc_status);
       }
 
-      /* Run the root node (see comment for StochPresolverLinearDependencies::apply_presolver()). */
-      loc_status = presolver_lindep.apply_presolver();
-      update_presolve_status(loc_status);
+      if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED) {
+         /* Run the root node (see comment for StochPresolverLinearDependencies::apply_presolver()). */
+         loc_status = presolver_lindep.apply_presolver();
+         update_presolve_status(loc_status);
+      }
    }
 
    print_round_statistics(n_rounds, timer.elapsed());
