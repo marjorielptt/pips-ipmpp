@@ -798,7 +798,7 @@ void StochPostsolver::notify_redundant_expression(const COL_INDEX& col, double l
       const std::vector<ROW_INDEX>& rows, const DistributedMatrix& mat_C, const DistributedVector<double>& lhs,
       const DistributedVector<double>& rhs) {
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
-   assert_if_then_else(col.is_linking_col(), PIPS_MPIgetSum(rows.size()) > 0, rows.size() > 0);
+   assert(rows.size() >= 0);
    assert(!was_removed(col));
 
    reductions.push_back(REDUNDANT_EXPRESSION);
@@ -3224,7 +3224,7 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
    const BoundChangeType lock_free_direction = static_cast<BoundChangeType>(lock_free_direction_int);
 
    assert(was_removed(col));
-   assert_if_then_else(col.is_linking_col(), PIPS_MPIgetSum(n_rows) > 0, n_rows);
+   assert(n_rows >= 0);
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
 
    const auto redundant_rows = get_row_index_values(reduction_idx, n_rows, 0);
@@ -3314,6 +3314,13 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
       else {
          PIPS_MPIgetMaxInPlace(col_val);
       }
+   }
+
+   /* This can happen if we called this presolver for a redundant expression without any rows. This is normally a dual fixing but when fixing linking
+    * row redundant expressions, it can happen that we also call this presolve reduction with a column with no non-zeros and zero objective. */
+   if (col_val == INF_NEG || col_val == INF_POS) {
+      assert(ub == INF_POS && lb == INF_NEG);
+      col_val = 0.0;
    }
 
    assert_if_then_else(lock_free_direction == BoundChangeType::LOWER, col_val<INF_POS, col_val> INF_NEG);
