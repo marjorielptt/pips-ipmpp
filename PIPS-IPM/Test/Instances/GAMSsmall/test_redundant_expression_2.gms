@@ -61,7 +61,7 @@ i19  1     1     1     1                       1                       1        
 i20
 ;
 
-Variables          x(j) / j1.lo -1, j1.up -1, j8.up 10 /
+Variables          x(j) / j1.lo -1, j1.up 1, j8.up 10 /
 Variable           z      objective variable
 Equations          e(i)   equality equations
                    le(i)  less than inequality equations
