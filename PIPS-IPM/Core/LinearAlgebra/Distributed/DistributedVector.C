@@ -1014,41 +1014,41 @@ bool DistributedVector<T>::componentEqual(const Vector<T>& v_, T tol) const {
    return component_equal;
 }
 
-/** Return whether for any of the vectors elements std::isnan() == true. */
+/** Return whether for any of the vectors elements v[i] == std::numeric_limits<T>::max(). */
 template <typename T>
-bool DistributedVector<T>::is_nan() const {
-   bool is_nan = false;
+bool DistributedVector<T>::is_any_max() const {
+   bool is_any_max = false;
 
    if (first) {
-      const bool is_nan_tmp = first->is_nan();
+      const bool is_any_max_tmp = first->is_any_max();
 
-      if (is_nan_tmp && parent == nullptr)
-         std::cout << "is_nan in root node non-link" << std::endl;
+      if (is_any_max_tmp && parent == nullptr)
+         std::cout << "is_any_max in root node non-link" << std::endl;
 
-      is_nan = is_nan_tmp || is_nan;
+      is_any_max = is_any_max_tmp || is_any_max;
    }
 
    if (last) {
-      const bool is_nan_tmp = last->is_nan();
+      const bool is_any_max_tmp = last->is_any_max();
 
-      if (is_nan_tmp)
-         std::cout << "is_nan in root node link" << std::endl;
+      if (is_any_max_tmp)
+         std::cout << "is_any_max in root node link" << std::endl;
 
-      is_nan = is_nan_tmp || is_nan;
+      is_any_max = is_any_max_tmp || is_any_max;
    }
 
    for (size_t child = 0; child < children.size(); child++) {
-      const bool is_nan_tmp = children[child]->is_nan();
+      const bool is_any_max_tmp = children[child]->is_any_max();
 
-      if (is_nan_tmp)
-         std::cout << "is_nan in child node " << child << std::endl;
-      is_nan = is_nan_tmp || is_nan;
+      if (is_any_max_tmp)
+         std::cout << "is_any_max in child node " << child << std::endl;
+      is_any_max = is_any_max_tmp || is_any_max;
    }
 
    if (iAmDistrib)
-      PIPS_MPIgetLogicOrInPlace(is_nan, mpiComm);
+      PIPS_MPIgetLogicOrInPlace(is_any_max, mpiComm);
 
-   return is_nan;
+   return is_any_max;
 }
 
 template<typename T>
@@ -1991,11 +1991,8 @@ bool DistributedVector<T>::isRootNodeInSync() const {
    PIPS_MPImaxArray(sendbuf.data(), recvbuf.data(), count, mpiComm);
 
    for (int i = 0; i < count; ++i) {
-      if (!PIPSisEQ(sendbuf[i], recvbuf[i]) && (sendbuf[i] != recvbuf[i]) && !(std::isnan(sendbuf[i]) && std::isnan(recvbuf[i]))) {
-//         std::cout << std::setprecision(16);
-//         std::cout << sendbuf[i] << " != " << recvbuf[i] << std::endl;
-
-         /* someone else had a higher value here */
+      /* We are not in sync if the values are not equal. */
+      if (!PIPSisEQ(sendbuf[i], recvbuf[i]) && (sendbuf[i] != recvbuf[i])) {
          in_sync = false;
       }
    }

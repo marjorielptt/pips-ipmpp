@@ -79,8 +79,8 @@ public:
    void scalarMult(T num) override;
    void componentDiv(const Vector<T>& v) override;
    bool componentEqual(const Vector<T>& vec, T tol) const override;
-   /** Return whether for any of the vectors elements std::isnan() == true. */
-   [[nodiscard]] bool is_nan() const override;
+   /** Return whether for any of the vectors elements v[i] == std::numeric_limits<T>::max(). */
+   [[nodiscard]] bool is_any_max() const override;
 
    void setNotIndicatedEntriesToVal(const T val, const Vector<T>& ind) override;
 

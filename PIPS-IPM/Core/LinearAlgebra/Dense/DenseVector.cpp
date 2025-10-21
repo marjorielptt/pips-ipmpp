@@ -312,11 +312,11 @@ bool DenseVector<T>::componentEqual(const Vector<T>& vec, T tol) const {
    return true;
 }
 
-/** Return whether for any of the vectors elements std::isnan() == true. */
-template<typename T>
-bool DenseVector<T>::is_nan() const {
+/** Return whether for any of the vectors elements v[i] == std::numeric_limits<T>::max(). */
+template <typename T>
+bool DenseVector<T>::is_any_max() const {
    for (int i = 0; i < this->n; ++i) {
-      if (std::isnan(v[i]))
+      if (v[i] == std::numeric_limits<T>::max())
          return true;
    }
    return false;

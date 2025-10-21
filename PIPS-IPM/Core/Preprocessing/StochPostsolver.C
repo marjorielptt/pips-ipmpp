@@ -3201,17 +3201,17 @@ bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars)
       if (was_removed(COL_INDEX(-1, i)))
          continue;
 
-      if (std::isnan(linking_x[i])) {
+      if (linking_x[i] == std::numeric_limits<double>::max()) {
          linking_x[i] = (*x_changes)[i];
          linking_v[i] = (*v_changes)[i];
          linking_w[i] = (*w_changes)[i];
          linking_gamma[i] = (*gamma_changes)[i];
          linking_phi[i] = (*phi_changes)[i];
       } else {
-         assert(!std::isnan(linking_v[i]));
-         assert(!std::isnan(linking_w[i]));
-         assert(!std::isnan(linking_gamma[i]));
-         assert(!std::isnan(linking_phi[i]));
+         assert(linking_v[i] != std::numeric_limits<double>::max());
+         assert(linking_w[i] != std::numeric_limits<double>::max());
+         assert(linking_gamma[i] != std::numeric_limits<double>::max());
+         assert(linking_phi[i] != std::numeric_limits<double>::max());
 
          linking_x[i] += (*x_changes)[i];
          linking_v[i] += (*v_changes)[i];
@@ -3261,7 +3261,7 @@ bool StochPostsolver::syncEqLinkingRowChanges(DistributedVariables& original_var
       if (was_removed(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true)))
          continue;
 
-      if (!was_removed(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true)) && std::isnan(linking_y[i]))
+      if (!was_removed(ROW_INDEX(SystemType::EQUALITY_SYSTEM, -1, i, true)) && linking_y[i] == std::numeric_limits<double>::max())
          linking_y[i] = (*y_changes)[i];
       else
          linking_y[i] += (*y_changes)[i];
@@ -3308,20 +3308,21 @@ bool StochPostsolver::syncIneqLinkingRowChanges(DistributedVariables& original_v
       if (was_removed(ROW_INDEX(SystemType::INEQUALITY_SYSTEM, -1, i, true)))
          continue;
 
-      if (std::isnan(linking_z[i])) {
+      if (linking_z[i] == std::numeric_limits<double>::max()) {
          linking_z[i] = (*z_changes)[i];
          linking_lambda[i] = std::max(0.0, linking_z[i]);
          linking_pi[i] = -std::min(0.0, linking_z[i]);
          linking_s[i] = (*s_changes)[i];
          linking_t[i] = (*t_changes)[i];
          linking_u[i] = (*u_changes)[i];
-      } else {
-         assert(!std::isnan(linking_z[i]));
-         assert(!std::isnan(linking_lambda[i]));
-         assert(!std::isnan(linking_pi[i]));
-         assert(!std::isnan(linking_s[i]));
-         assert(!std::isnan(linking_t[i]));
-         assert(!std::isnan(linking_u[i]));
+      }
+      else {
+         assert(linking_z[i] != std::numeric_limits<double>::max());
+         assert(linking_lambda[i] != std::numeric_limits<double>::max());
+         assert(linking_pi[i] != std::numeric_limits<double>::max());
+         assert(linking_s[i] != std::numeric_limits<double>::max());
+         assert(linking_t[i] != std::numeric_limits<double>::max());
+         assert(linking_u[i] != std::numeric_limits<double>::max());
 
          addIneqRowDual(linking_z[i], linking_lambda[i], linking_pi[i], (*z_changes)[i]);
          linking_s[i] += (*s_changes)[i];
@@ -3524,7 +3525,7 @@ bool StochPostsolver::sameNonZeroPatternDistributed(const DenseVector<double>& v
  * shrinking the presolved problem. Presolved variables are the variable vectors after presolve and may contain, additionally to (potentially
  * deleted) original variables, variables added during presolve. */
 void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables& reduced_vars, DistributedVariables& presolved_vars) const {
-   const double nan = std::nan("");
+   const double double_max = std::numeric_limits<double>::max();
 
    if (transformed_inequalities_to_equalities) {
       /* If inequalites were transformed into equalities + slack variable after presolve, then each row lhs <= c'x <= rhs became an equality with
@@ -3566,8 +3567,8 @@ void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables
 
       auto& x_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primals);
       auto* s_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slacks.get());
-      x_pres.setToConstant(nan);
-      s_pres->setToConstant(nan);
+      x_pres.setToConstant(double_max);
+      s_pres->setToConstant(double_max);
 
       set_presolved_values_from_reduced(x_reduced, x_pres, *padding_origcol, s_pres, padding_origrow_inequality.get());
 
@@ -3577,8 +3578,8 @@ void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables
 
       auto& y_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.equality_duals);
       auto* z_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.inequality_duals.get());
-      y_pres.setToConstant(nan);
-      z_pres->setToConstant(nan);
+      y_pres.setToConstant(double_max);
+      z_pres->setToConstant(double_max);
 
       set_presolved_values_from_reduced(y_reduced, y_pres, *padding_origrow_equality, z_pres, padding_origrow_inequality.get());
 
@@ -3588,8 +3589,8 @@ void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables
 
       auto& v_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_lower_bound_gap);
       auto* t_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slack_lower_bound_gap.get());
-      v_pres.setToConstant(nan);
-      t_pres->setToConstant(nan);
+      v_pres.setToConstant(double_max);
+      t_pres->setToConstant(double_max);
 
       set_presolved_values_from_reduced(v_reduced, v_pres, *padding_origcol, t_pres, padding_origrow_inequality.get());
 
@@ -3599,8 +3600,8 @@ void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables
 
       auto& w_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_upper_bound_gap);
       auto* u_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slack_upper_bound_gap.get());
-      w_pres.setToConstant(nan);
-      u_pres->setToConstant(nan);
+      w_pres.setToConstant(double_max);
+      u_pres->setToConstant(double_max);
 
       set_presolved_values_from_reduced(w_reduced, w_pres, *padding_origcol, u_pres, padding_origrow_inequality.get());
 
@@ -3610,8 +3611,8 @@ void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables
 
       auto& gamma_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_lower_bound_gap_dual);
       auto* lambda_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slack_lower_bound_gap_dual.get());
-      gamma_pres.setToConstant(nan);
-      lambda_pres->setToConstant(nan);
+      gamma_pres.setToConstant(double_max);
+      lambda_pres->setToConstant(double_max);
 
       set_presolved_values_from_reduced(gamma_reduced, gamma_pres, *padding_origcol, lambda_pres, padding_origrow_inequality.get());
 
@@ -3621,8 +3622,8 @@ void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables
 
       auto& phi_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_upper_bound_gap_dual);
       auto* pi_pres = dynamic_cast<DistributedVector<double>*>(presolved_vars.slack_upper_bound_gap_dual.get());
-      phi_pres.setToConstant(nan);
-      pi_pres->setToConstant(nan);
+      phi_pres.setToConstant(double_max);
+      pi_pres->setToConstant(double_max);
 
       set_presolved_values_from_reduced(phi_reduced, phi_pres, *padding_origcol, pi_pres, padding_origrow_inequality.get());
    }
@@ -3630,73 +3631,73 @@ void StochPostsolver::set_presolved_vars_from_reduced(const DistributedVariables
       /* x */
       const auto& x_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primals);
       auto& x_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primals);
-      x_pres.setToConstant(nan);
+      x_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(x_reduced, x_pres, *padding_origcol);
 
       /* s */
       const auto& s_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slacks);
       auto& s_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slacks);
-      s_pres.setToConstant(nan);
+      s_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(s_reduced, s_pres, *padding_origrow_inequality);
 
       /* y */
       const auto& y_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.equality_duals);
       auto& y_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.equality_duals);
-      y_pres.setToConstant(nan);
+      y_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(y_reduced, y_pres, *padding_origrow_equality);
 
       /* z */
       const auto& z_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.inequality_duals);
       auto& z_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.inequality_duals);
-      z_pres.setToConstant(nan);
+      z_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(z_reduced, z_pres, *padding_origrow_inequality);
 
       /* v */
       const auto& v_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap);
       auto& v_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_lower_bound_gap);
-      v_pres.setToConstant(nan);
+      v_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(v_reduced, v_pres, *padding_origcol);
 
       /* gamma */
       const auto& gamma_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_lower_bound_gap_dual);
       auto& gamma_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_lower_bound_gap_dual);
-      gamma_pres.setToConstant(nan);
+      gamma_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(gamma_reduced, gamma_pres, *padding_origcol);
 
       /* w */
       const auto& w_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap);
       auto& w_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_upper_bound_gap);
-      w_pres.setToConstant(nan);
+      w_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(w_reduced, w_pres, *padding_origcol);
 
       /* phi */
       const auto& phi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.primal_upper_bound_gap_dual);
       auto& phi_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.primal_upper_bound_gap_dual);
-      phi_pres.setToConstant(nan);
+      phi_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(phi_reduced, phi_pres, *padding_origcol);
 
       /* t */
       const auto& t_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_lower_bound_gap);
       auto& t_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slack_lower_bound_gap);
-      t_pres.setToConstant(nan);
+      t_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(t_reduced, t_pres, *padding_origrow_inequality);
 
       /* lambda */
       const auto& lambda_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_lower_bound_gap_dual);
       auto& lambda_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slack_lower_bound_gap_dual);
-      lambda_pres.setToConstant(nan);
+      lambda_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(lambda_reduced, lambda_pres, *padding_origrow_inequality);
 
       /* u */
       const auto& u_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_upper_bound_gap);
       auto& u_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slack_upper_bound_gap);
-      u_pres.setToConstant(nan);
+      u_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(u_reduced, u_pres, *padding_origrow_inequality);
 
       /* pi */
       const auto& pi_reduced = dynamic_cast<const DistributedVector<double>&>(*reduced_vars.slack_upper_bound_gap_dual);
       auto& pi_pres = dynamic_cast<DistributedVector<double>&>(*presolved_vars.slack_upper_bound_gap_dual);
-      pi_pres.setToConstant(nan);
+      pi_pres.setToConstant(double_max);
       set_presolved_values_from_reduced(pi_reduced, pi_pres, *padding_origrow_inequality);
    }
 }
@@ -3705,84 +3706,84 @@ bool StochPostsolver::allVariablesSet(const DistributedVariables& vars) const {
    bool all_set = true;
 
    /* x */
-   if (vars.primals->is_nan()) {
+   if (vars.primals->is_any_max()) {
       if (my_rank == 0)
          std::cout << "x not all set" << "\n";
       all_set = false;
    }
 
    /* s */
-   if (vars.slacks->is_nan()) {
+   if (vars.slacks->is_any_max()) {
       if (my_rank == 0)
          std::cout << "s not all set" << "\n";
       all_set = false;
    }
 
    /* y */
-   if (vars.equality_duals->is_nan()) {
+   if (vars.equality_duals->is_any_max()) {
       if (my_rank == 0)
          std::cout << "y not all set" << "\n";
       all_set = false;
    }
 
    /* z */
-   if (vars.inequality_duals->is_nan()) {
+   if (vars.inequality_duals->is_any_max()) {
       if (my_rank == 0)
          std::cout << "z not all set" << "\n";
       all_set = false;
    }
 
    /* v */
-   if (vars.primal_lower_bound_gap->is_nan()) {
+   if (vars.primal_lower_bound_gap->is_any_max()) {
       if (my_rank == 0)
          std::cout << "v not all set" << "\n";
       all_set = false;
    }
 
    /* gamma */
-   if (vars.primal_lower_bound_gap_dual->is_nan()) {
+   if (vars.primal_lower_bound_gap_dual->is_any_max()) {
       if (my_rank == 0)
          std::cout << "gamma not all set" << "\n";
       all_set = false;
    }
 
    /* w */
-   if (vars.primal_upper_bound_gap->is_nan()) {
+   if (vars.primal_upper_bound_gap->is_any_max()) {
       if (my_rank == 0)
          std::cout << "w not all set" << "\n";
       all_set = false;
    }
 
    /* phi */
-   if (vars.primal_upper_bound_gap_dual->is_nan()) {
+   if (vars.primal_upper_bound_gap_dual->is_any_max()) {
       if (my_rank == 0)
          std::cout << "phi not all set" << "\n";
       all_set = false;
    }
 
    /* t */
-   if (vars.slack_lower_bound_gap->is_nan()) {
+   if (vars.slack_lower_bound_gap->is_any_max()) {
       if (my_rank == 0)
          std::cout << "t not all set" << "\n";
       all_set = false;
    }
 
    /* lambda */
-   if (vars.primal_upper_bound_gap_dual->is_nan()) {
+   if (vars.primal_upper_bound_gap_dual->is_any_max()) {
       if (my_rank == 0)
          std::cout << "phi not all set" << "\n";
       all_set = false;
    }
 
    /* u */
-   if (vars.slack_upper_bound_gap->is_nan()) {
+   if (vars.slack_upper_bound_gap->is_any_max()) {
       if (my_rank == 0)
          std::cout << "u not all set" << "\n";
       all_set = false;
    }
 
    /* pi */
-   if (vars.slack_upper_bound_gap_dual->is_nan()) {
+   if (vars.slack_upper_bound_gap_dual->is_any_max()) {
       if (my_rank == 0)
          std::cout << "pi not all set" << "\n";
       all_set = false;
@@ -3791,8 +3792,7 @@ bool StochPostsolver::allVariablesSet(const DistributedVariables& vars) const {
    return all_set;
 }
 
-bool
-StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars, const COL_INDEX& col, double tol) const {
+bool StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars, const COL_INDEX& col, double tol) const {
    assert(!col.is_empty());
    assert(!was_removed(col));
    assert(tol > 0);
@@ -3814,10 +3814,10 @@ StochPostsolver::complementarySlackVariablesMet(const DistributedVariables& vars
       phi = std::max(0.0, varbound_dual_total);
    }
 
-   assert(!std::isnan(v));
-   assert(!std::isnan(w));
-   assert(!std::isnan(gamma));
-   assert(!std::isnan(phi));
+   assert(v != std::numeric_limits<double>::max());
+   assert(w != std::numeric_limits<double>::max());
+   assert(gamma != std::numeric_limits<double>::max());
+   assert(phi != std::numeric_limits<double>::max());
 
    if (std::fabs(v * gamma) >= tol) {
       std::cout << "rv " << v << " " << gamma << " " << v * gamma << " vs " << tol << "\n";
@@ -3841,10 +3841,10 @@ bool StochPostsolver::complementarySlackRowMet(const DistributedVariables& vars,
    const double lambda = getSimpleVecFromRowStochVec(*vars.slack_lower_bound_gap_dual, row);
    const double pi = getSimpleVecFromRowStochVec(*vars.slack_upper_bound_gap_dual, row);
 
-   assert(!std::isnan(t));
-   assert(!std::isnan(u));
-   assert(!std::isnan(lambda));
-   assert(!std::isnan(pi));
+   assert(t != std::numeric_limits<double>::max());
+   assert(u != std::numeric_limits<double>::max());
+   assert(lambda != std::numeric_limits<double>::max());
+   assert(pi != std::numeric_limits<double>::max());
 
    if (std::fabs(t * lambda) >= tol) {
       std::cout << "rt " << t << " " << lambda << " " << t * lambda << " vs " << tol << "\n";
