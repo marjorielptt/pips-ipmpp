@@ -4,46 +4,33 @@
 #include "StochPresolverLinearDependencies.h"
 
 StochPresolverLinearDependencies::StochPresolverLinearDependencies(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb) {
+    : StochPresolverBase(presolve_data, origProb, "LinDependencies") {
 }
 
 /** On each odd call (so the 1st, 3rd, ..) to applyPresolving)(), this presolver runs on all child nodes. On each even call (so 2nd, 4th, ..), it
  * runs on the root node exclusively. This is implemented to be able to call the permutation presolver in-between and move rows for which B_i has
  * been eliminated but A_i is non-empty to the B_0 block and include them in the next call when processing B_0. */
-PresolveStatus StochPresolverLinearDependencies::applyPresolving() {
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   bool is_infeasible = false;
-   int n_rows_removed = 0;
-
+void StochPresolverLinearDependencies::run(bool& infeasible, bool& unbounded) {
    ++n_calls;
 
    /* On odd calls, run the child nodes, on even calls, run the root node. */
    if (n_calls % 2 == 1) {
       for (int i_node = 0; i_node < nChildren; ++i_node) {
-         n_rows_removed += eliminate_linear_dependencies(i_node, is_infeasible);
+         eliminate_linear_dependencies(i_node, infeasible);
 
-         if (is_infeasible)
+         if (infeasible)
             break;
       }
 
       /* Allreduce is only needed for non-root elimination. */
-      PIPS_MPIgetLogicOrInPlace(is_infeasible);
+      PIPS_MPIgetLogicOrInPlace(infeasible);
 
       /* Presolver only touches non-zeros of linking columns. */
       presolve_data.allreduceAndApplyNnzChanges();
    }
    else {
-      n_rows_removed += eliminate_linear_dependencies(-1, is_infeasible);
+      eliminate_linear_dependencies(-1, infeasible);
    }
-
-   if (is_infeasible)
-      status = PresolveStatus::INFEASIBLE;
-   else if (n_rows_removed > 0)
-      status = PresolveStatus::SUCCESS;
-
-   assert(presolve_data.presolve_dataInSync());
-
-   return status;
 }
 
 /** Return whether we should switch to the dense elimination. */
@@ -85,18 +72,17 @@ void StochPresolverLinearDependencies::mark_col_inactive(int jcol) {
 /** Run presolver for node, find linear dependent rows in the B_i block, and eliminate these. The Gaussian elimination is run in two steps, first,
  * we run a sparse version, then, once the remaining submatrix has become sufficiently dense, we switch to a dense Gauss elimination. The density
  * check only applies to the B_i part of the matrix (e.g., the pivoting part), not to the appended identity block. */
-int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bool& is_infeasible) {
-   int n_rows_removed = 0;
+void StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bool& infeasible) {
 
    if (presolve_data.nodeIsDummy(node))
-      return n_rows_removed;
+      return;
 
    BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
    const auto& bi_mat = *presolve_data.getSparseGenMatrix(bi_block);
 
    /* No need to run if the bi_mat does not contain any non-zeros. */
    if (bi_mat.isEmpty())
-      return n_rows_removed;
+      return;
 
    PIPSdebugMessage("Running linear dependencies check for node %d", node);
 
@@ -120,9 +106,9 @@ int StochPresolverLinearDependencies::eliminate_linear_dependencies(int node, bo
     * simply remove all linearly dependent rows we have found so far. The linear combination required to get these rows is encoded in the columns
     * [n_cols + 1,..,n_cols + n_rows]. We iterate the empty local B_i rows, apply the linear combination to A_i and buffer the non-zero counters. If a
     * row becomes completely empty, e.g., A_i is empty after linear combination, then also rhs[i] must be zero. Else, we are infeasible. */
-   eliminate_linearly_dependent_rows(node, is_infeasible);
+   eliminate_linearly_dependent_rows(node, infeasible);
 
-   return n_rows_removed;
+   return;
 }
 
 /** Coming from the sparse elimination, setup the dense data structures. Copy the active SparseStorageDynamic matrices over to DenseStorage. */
@@ -716,7 +702,7 @@ double StochPresolverLinearDependencies::combine_rhs(int node, const std::vector
 }
 
 /** After finishing the elimination, remove B_i rows which were detected as linearly dependent. */
-void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int node, bool& is_infeasible) {
+void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int node, bool& infeasible) {
    const int n_linking_vars = presolve_data.n_linking_vars();
    std::vector<double> lin_comb_coef(m_rows);
    std::vector<int> lin_comb_idx(m_rows);
@@ -836,7 +822,7 @@ void StochPresolverLinearDependencies::eliminate_linearly_dependent_rows(int nod
        * If the combined row's right hand side is not zero, the problem is infeasible! */
       if (!PIPSisZero(rhs_new, feastol)) {
          std::cout << "Row " << row << " is linearly dependent with non-zero right hand side after elimination\n";
-         is_infeasible = true;
+         infeasible = true;
       }
 
       const auto [lhs, rhs] = presolve_data.get_bounds(row);

@@ -12,30 +12,13 @@
 #include <cmath>
 
 StochPresolverColumnFixation::StochPresolverColumnFixation(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb),
+    : StochPresolverBase(presolve_data, origProb, "ColumnFixation"),
       limit_fixation_max_fixing_impact(pipsipmpp_options::get_double_parameter("PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT")) {
 }
 
-StochPresolverColumnFixation::~StochPresolverColumnFixation() {
-}
-
 /* scan through columns and fix those that have tight bounds */
-PresolveStatus StochPresolverColumnFixation::applyPresolving() {
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-      std::cout << "--- Before column fixation presolving:" << "\n";
-   }
-   countRowsCols();
-#endif
-
-   presolve_data.startColumnFixation();
-
-   int fixed_columns_run = 0;
+void StochPresolverColumnFixation::run(bool& infeasible, bool& unbounded) {
+   presolve_data.postsolver->putLinkingRowIneqSyncEvent();
 
    /* remove fixed columns from system */
    updatePointersForCurrentNode(-1, SystemType::EQUALITY_SYSTEM);
@@ -51,7 +34,8 @@ PresolveStatus StochPresolverColumnFixation::applyPresolving() {
       // if the column is fixed to a value I want abs(xlow - xupp) to be low enough such that
       // in the whole column for each aij != 0 abs(xlow - xupp) * abs(aij) < epsilon <= feastol
       // this way we ensure that even if the fixing is not quite accurate the column stays valid
-      // TODO : include also objective coefficient into this criterion ? - so that fixing the column somehow inaccurately will not majorly impact the objective value
+      // TODO : include also objective coefficient into this criterion ? - so that fixing the column somehow inaccurately will not majorly impact the
+      // objective value
       double absmax_row = 1.0;
 
       if (!PIPSisZero((*currIxlowParent)[col]) && !PIPSisZero((*currIxuppParent)[col])) {
@@ -66,12 +50,10 @@ PresolveStatus StochPresolverColumnFixation::applyPresolving() {
                value = (*currxlowParent)[col];
             else if (std::modf((*currxuppParent)[col], &intpart) == 0.0)
                value = (*currxuppParent)[col];
-            else  // set the variable to the arithmetic mean:
+            else // set the variable to the arithmetic mean:
                value = ((*currxlowParent)[col] + (*currxuppParent)[col]) / 2.0;
 
-            presolve_data.remove_fixed_column(col_index, value);
-            if (my_rank == 0)
-               ++fixed_columns_run;
+            remove_fixed_column(col_index, value);
          }
       }
    }
@@ -103,10 +85,9 @@ PresolveStatus StochPresolverColumnFixation::applyPresolving() {
                   value = (*currxlowChild)[col];
                else if (std::modf((*currxuppChild)[col], &intpart) == 0.0)
                   value = (*currxuppChild)[col];
-               else  // set the variable to the arithmetic mean:
+               else // set the variable to the arithmetic mean:
                   value = ((*currxlowChild)[col] + (*currxuppChild)[col]) / 2.0;
-               presolve_data.remove_fixed_column(COL_INDEX(node, col), value);
-               ++fixed_columns_run;
+               remove_fixed_column(COL_INDEX(node, col), value);
             }
          }
       }
@@ -117,27 +98,16 @@ PresolveStatus StochPresolverColumnFixation::applyPresolving() {
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceObjOffset();
+}
 
-   PIPS_MPIgetSumInPlace(fixed_columns_run, MPI_COMM_WORLD);
-   statistics.num_fixed_cols += fixed_columns_run;
-   if (fixed_columns_run)
-      status = PresolveStatus::SUCCESS;
+void StochPresolverColumnFixation::remove_fixed_column(const COL_INDEX& col, double value) {
+   const double obj_coeff = presolve_data.get_objective(col);
+   const auto [lb, ub] = presolve_data.get_bounds(col);
+   bool infeasible;
 
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tFixed columns during column fixation: " << fixed_columns_run << "\n";
-   else if (my_rank == 0 && verbosity == 1)
-      std::cout << "Colfix:\t removed " << fixed_columns_run << " columns" << "\n";
+   presolve_data.postsolver->notify_fixed_column(col, lb, ub, value, obj_coeff, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
+         presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- After column fixation presolving:" << "\n";
-   countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-#endif
-
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   return status;
+   presolve_data.fix_column(col, value, infeasible);
+   assert(!infeasible);
 }

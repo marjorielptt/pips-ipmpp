@@ -96,7 +96,6 @@ public:
 
    const StripMatrix& getLocalFBorder() const;
 
-
    void printLinkVarsStats();
 
    void printLinkConsStats();

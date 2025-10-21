@@ -35,18 +35,20 @@
 class StochPresolverAggregation : public StochPresolverBase {
 public:
    StochPresolverAggregation(PresolveData& presolve_data, const DistributedProblem& origProb);
+   ~StochPresolverAggregation() override = default;
 
-   virtual ~StochPresolverAggregation();
-
-   PresolveStatus applyPresolving() override;
+protected:
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** For a given block, iterate all its rows and apply potential aggregations within the block. */
-   size_t apply_aggregation_block(const BLOCK_INDEX& block, bool& is_infeasible);
+   void apply_aggregation_block(const BLOCK_INDEX& block, bool& infeasible);
 
    /** Try to aggregate jcol2 = scalar * jcol1 - constant; jcol2 is removed from the problem. */
    void try_aggregate_columns(
-         const ROW_INDEX& aggr_row, int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& is_infeasible);
+         const ROW_INDEX& aggr_row, int node, int jcol1, int jcol2, double scalar, double constant, bool& success, bool& infeasible);
 
    const double max_abs_scalar = 10000.0;
    const double min_abs_scalar = 1e-5;

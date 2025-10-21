@@ -16,11 +16,12 @@
 class StochPresolverSingletonRows : public StochPresolverBase {
 public:
    StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb);
-
    ~StochPresolverSingletonRows() override = default;
 
-   // remove singleton rows
-   PresolveStatus applyPresolving() override;
+protected:
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    bool remove_singleton_row(const ROW_INDEX& row, bool& infeasible, std::queue<ROW_INDEX>& singleton_queue);

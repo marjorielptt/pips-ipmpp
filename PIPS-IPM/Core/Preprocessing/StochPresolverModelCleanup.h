@@ -16,11 +16,12 @@ enum class ForcingBound { NONE = 0, LOWER, UPPER };
 class StochPresolverModelCleanup : public StochPresolverBase {
 public:
    StochPresolverModelCleanup(PresolveData& presolve_data, const DistributedProblem& origProb);
-
    ~StochPresolverModelCleanup() override = default;
 
-   // remove small matrix entries
-   PresolveStatus applyPresolving() override;
+protected:
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** limit for the size of a matrix entry below which it will be removed from the problem */
@@ -32,8 +33,8 @@ private:
 
    /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is
     * found to be redundant, it is removed. */
-   void remove_redundant_rows(SystemType system_type, bool& is_infeasible);
-   void remove_redundant_rows(SystemType system_type, int node, bool linking, bool& is_infeasible);
+   void remove_redundant_rows(SystemType system_type, bool& infeasible);
+   void remove_redundant_rows(SystemType system_type, int node, bool linking, bool& infeasible);
 
    /** For the given system, transform inequalities with equal lhs and rhs into equalities. */
    void transform_inequalities_to_equalities();
@@ -42,11 +43,11 @@ private:
    void transform_inequalities_to_equalities(int node, bool linking);
 
    /** Remove forcing rows from system. */
-   void remove_forcing_rows(SystemType system_type, bool& is_infeasible);
-   void remove_forcing_rows_root(SystemType system_type, bool linking_rows, bool& is_infeasible);
+   void remove_forcing_rows(SystemType system_type, bool& infeasible);
+   void remove_forcing_rows_root(SystemType system_type, bool linking_rows, bool& infeasible);
 
    void collect_forcing_rows_and_bound_changes(
-         SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows, std::vector<double>& linking_vars_fixing, bool& is_infeasible);
+         SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows, std::vector<double>& linking_vars_fixing, bool& infeasible);
 
    /** Return the forcing bound for a given row. Does not check infeasibility with respect to the row activities. */
    ForcingBound is_row_forcing(const ROW_INDEX& row) const;
@@ -54,15 +55,18 @@ private:
    /** Remove a forcing row form the system. Fix all columns of the row in forcing direction and remove the row.
     *
     * Root node rows need to be removed by all processes at the same time to guarantee correct postsolve. */
-   void remove_forcing_row(const ROW_INDEX& row, bool& is_infeasible);
+   void remove_forcing_row(const ROW_INDEX& row, bool& infeasible);
 
    /** Iterate a given row and fix all columns in the row towards their min or max activity. */
-   void fix_columns_in_forcing_row(const ROW_INDEX& row, ForcingBound forcing_bound, bool& is_infeasible);
-   void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, ForcingBound forcing_bound, bool& is_infeasible);
+   void fix_columns_in_forcing_row(const ROW_INDEX& row, ForcingBound forcing_bound, bool& infeasible);
+   void fix_columns_in_forcing_row_block(int row, const BLOCK_INDEX& block, ForcingBound forcing_bound, bool& infeasible);
 
-   int removeTinyEntriesFromSystem(SystemType system_type);
-   int removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
-   int fixEmptyColumns(bool& infeasible);
+   void removeTinyEntriesFromSystem(SystemType system_type);
+   void removeTinyInnerLoop(SystemType system_type, int node, BlockType block_type);
+   void fixEmptyColumns(bool& infeasible);
+   void fix_empty_column(const COL_INDEX& col, double val);
+   void remove_redundant_side(const ROW_INDEX& row, BoundChangeType side);
+   void remove_redundant_row(const ROW_INDEX& row);
 };
 
 #endif /* PIPS_IPM_CORE_QPPREPROCESS_STOCHPRESOLVERMODELCLEANUP_H_ */

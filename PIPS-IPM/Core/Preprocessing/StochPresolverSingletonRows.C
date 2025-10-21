@@ -28,24 +28,11 @@
 #include <algorithm>
 
 StochPresolverSingletonRows::StochPresolverSingletonRows(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb), n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS")) {
+    : StochPresolverBase(presolve_data, origProb, "SingletonRows"),
+      n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS")) {
 }
 
-PresolveStatus StochPresolverSingletonRows::applyPresolving() {
-   assert(presolve_data.presolve_dataInSync());
-   assert(presolve_data.reductionsEmpty());
-
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   bool infeasible = false;
-
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-      std::cout << "--- Before singleton Row Presolving:" << "\n";
-   }
-   countRowsCols();
-#endif
-
+void StochPresolverSingletonRows::run(bool& infeasible, bool& unbounded) {
    int n_round = 0;
    int n_removed_last = -1;
    int n_removed_local = 0;
@@ -99,40 +86,9 @@ PresolveStatus StochPresolverSingletonRows::applyPresolving() {
    }
 
    presolve_data.allreduceAndApplyNnzChanges();
-
-   PIPS_MPIgetSumInPlace(n_removed_local, MPI_COMM_WORLD);
-
-   const int n_removed = n_removed_local + n_removed_global;
-   statistics.num_rows_removed += n_removed;
-
-   if (n_removed != 0)
-      status = PresolveStatus::SUCCESS;
-
-   if (infeasible)
-      status = PresolveStatus::INFEASIBLE;
-
-   presolve_data.allreduceAndApplyNnzChanges();
    presolve_data.allreduceAndApplyBoundChanges();
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceObjOffset();
-
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "\tRemoved singleton rows during singleton row elimination: " << n_removed << "\n";
-   else if (my_rank == 0 && verbosity == 1)
-      std::cout << "SinRow:\t removed " << n_removed << " rows" << "\n";
-
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "--- After singleton row presolving:" << "\n";
-   countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" << "\n";
-#endif
-
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   return status;
 }
 
 /** Remove the given singleton row
@@ -251,9 +207,9 @@ bool StochPresolverSingletonRows::remove_singleton_row(const ROW_INDEX& row, boo
       presolve_data.postsolver->notify_fixed_column(col, lb_new, ub_new, lb_new, obj_coef, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
             presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
-      bool is_infeasible;
-      presolve_data.fix_column(col, fixing_value, is_infeasible, &singleton_queue);
-      assert(!is_infeasible);
+      bool infeasible;
+      presolve_data.fix_column(col, fixing_value, infeasible, &singleton_queue);
+      assert(!infeasible);
    }
 
    return true;

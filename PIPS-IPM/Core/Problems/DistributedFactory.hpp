@@ -14,7 +14,7 @@
 #pragma GCC diagnostic ignored "-Wsuggest-override"
 
 #include "mpi.h"
-// turn the warnings back 
+// turn the warnings back
 #pragma GCC diagnostic pop
 
 #include <cassert>

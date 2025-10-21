@@ -25,25 +25,11 @@
 #include <queue>
 
 StochPresolverSingletonColumns::StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb)
-    : StochPresolverBase(presolve_data, origProb),
+    : StochPresolverBase(presolve_data, origProb, "SingletonCols"),
       n_max_removal_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS")) {
 }
 
-PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   PresolveStatus status = PresolveStatus::DIDNOTFIND;
-   bool unbounded = false;
-
-#ifndef NDEBUG
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
-      std::cout << "--- Before singleton columns presolving:\n";
-   }
-   countRowsCols();
-#endif
-
+void StochPresolverSingletonColumns::run(bool& infeasible, bool& unbounded) {
    int n_round = 0;
    int n_removed_last = -1;
    int n_removed_local = 0;
@@ -118,35 +104,6 @@ PresolveStatus StochPresolverSingletonColumns::applyPresolving() {
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyObjVecChanges();
    presolve_data.allreduceObjOffset();
-
-   PIPS_MPIgetSumInPlace(n_removed_local, MPI_COMM_WORLD);
-
-   const int n_removed = n_removed_local + n_removed_global;
-   statistics.num_fixed_cols += n_removed;
-
-   if (n_removed != 0)
-      status = PresolveStatus::SUCCESS;
-
-   if (unbounded)
-      status = PresolveStatus::UNBOUNDED;
-
-   if (my_rank == 0 && verbosity > 1) {
-      std::cout << "--- After singleton columns presolving:\n";
-      std::cout << "\tRemoved columns during singleton column elimination: " << n_removed << "\n";
-   }
-   else if (my_rank == 0 && verbosity == 1)
-      std::cout << "SinCol:\t removed " << n_removed << " cols\n";
-
-#ifndef NDEBUG
-   countRowsCols();
-   if (my_rank == 0 && verbosity > 1)
-      std::cout << "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n";
-#endif
-
-   assert(presolve_data.reductionsEmpty());
-   assert(presolve_data.presolve_dataInSync());
-
-   return status;
 }
 
 /** Collect singletons in

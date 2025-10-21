@@ -11,8 +11,9 @@
 #include "BoundChangeType.h"
 #include "DistributedMatrixIndex.hpp"
 #include "DistributedProblem.hpp"
-#include "StochPostsolver.h"
+#include "PresolveStatistics.h"
 #include "SparseStorageDynamic.h"
+#include "StochPostsolver.h"
 
 #include <algorithm>
 #include <list>
@@ -26,6 +27,12 @@ public:
 
 private:
    DistributedProblem* presProb;
+
+   /** Statistics object tracking all the changes made by presolvers by calling member functions; statistics_local keeps track of changes that have
+    * not yet been communicated globally. E.g., all changes are stored in statistics_local until synchronize_statistics() is called which allreduces
+    * the local objects and stores the sum of local changes into statistics_synced. */
+   PresolveStatistics statistics_local{};
+   PresolveStatistics statistics_global{};
 
    const int length_array_outdated_indicators{6};
    bool* array_outdated_indicators;
@@ -121,6 +128,12 @@ private:
 public:
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
+
+   /** Communicate the local changes made by the presolvers. */
+   void synchronize_statistics();
+
+   /** Retrieve the presolve data statistics. */
+   PresolveStatistics get_statistics() const { return statistics_global; };
 
    [[nodiscard]] const DistributedProblem& getPresProb() const { return *presProb; };
    [[nodiscard]] DistributedProblem* getPresProbPtr() const { return presProb; };
@@ -254,19 +267,13 @@ public:
    /** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
    ROW_INDEX append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha = 1.0);
 
-   /// interface methods called from the presolvers when they detect a possible modification
-   void startColumnFixation();
-   void remove_fixed_column(const COL_INDEX& col, double value);
-   void fixEmptyColumn(const COL_INDEX& col, double val);
-
-   void syncPostsolveOfBoundsPropagatedByLinkingRows();
-
+   // TODO: move me to parallelRowPresolver
    void startParallelRowPresolve();
 
+   // TODO: move me to parallelRowPresolver
    void removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row);
-   void removeRedundantRow(const ROW_INDEX& row);
-   void removeRedundantSide(const ROW_INDEX& row, bool is_rhs);
 
+   // TODO: move me to parallelRowPresolver
    void tightenRowBoundsParallelRow(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor);
 
    void transfrom_ineqalities_to_equalities();
@@ -290,8 +297,6 @@ private:
    [[nodiscard]] bool iTrackColumn() const;
    [[nodiscard]] bool iTrackRow() const;
 
-   void setRowBounds(const ROW_INDEX& row, double clow, double cupp);
-
 public:
    /** Fix a column to value and remove it from the problem.
     *
@@ -308,10 +313,10 @@ public:
     *
     * If singleton_queue is given, appends newly created singleton rows to it.
     */
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, bool force_fixing = false, bool update_row_activities = true,
+   void fix_column(const COL_INDEX& col, double value, bool& infeasible, bool force_fixing = false, bool update_row_activities = true,
       std::queue<ROW_INDEX>* singleton_queue = nullptr);
-   void fix_column(const COL_INDEX& col, double value, bool& is_infeasible, std::queue<ROW_INDEX>* singleton_queue) {
-      return fix_column(col, value, is_infeasible, false, true, singleton_queue);
+   void fix_column(const COL_INDEX& col, double value, bool& infeasible, std::queue<ROW_INDEX>* singleton_queue) {
+      return fix_column(col, value, infeasible, false, true, singleton_queue);
    }
 
    /** removes a column from the problem
@@ -348,7 +353,7 @@ public:
     * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
     * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
     */
-   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& is_infeasible);
+   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible);
 
    /** Remove a row from the system.
     *
@@ -409,13 +414,10 @@ public:
    /** Mark the linking variable bounds as outdated. Setting this, will make a subsequent call to allreduceLinkingVarBounds min/max the linking
     * variable bound arrays over all processes and set the tightest lower and upper bounds as the new linking variable bounds.
     * Bounds communicated this way can only get tighter, communicating a bound lifting/increase is not possible. */
+   // TODO: make this private; currenlty used in StochPresolverParallelRows.C
    void mark_linking_var_bounds_outdated();
 
-   /** Mark the objective vector as outdated. Setting this will make a subsequent call to allreduceAndApplyObjVecChanges
-    * communicate the changes to the objective vector
-    */
-   void mark_objective_vector_outdated();
-
+   // TODO: make this private; currenlty used in StochPresolverParallelRows.C
    void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
 
    void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);
@@ -531,26 +533,28 @@ private:
    int append_col_to_block(const BLOCK_INDEX& block, const double* val, const int* idx, int nnz, bool update_row_data);
 
 public:
+   // TODO : these should be private; currently used in StochPresolverParallelRows.C
    void reduceNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
+   void reduceNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
+
+private:
    void increaseNnzCounterRowBy(const ROW_INDEX& row, int amount, bool at_root);
 
    void changeNnzCounterRow(const ROW_INDEX& row, int amount, bool at_root);
 
-   void reduceNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
    void increaseNnzCounterColumnBy(const COL_INDEX& col, int amount, bool at_root);
 
    void changeNnzCounterColumn(const COL_INDEX& col, int amount, bool at_root);
 
-private:
    /** Return whether a bound change is infeasible. */
-   void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& is_infeasible) const;
+   void checkBoundInfeasible(const COL_INDEX& col, double new_bound, BoundChangeType type, bool& infeasible) const;
 
    /** Return whether a bound change is infeasible. */
-   void checkBoundsInfeasible(const COL_INDEX& col, double xlow, double xupp, bool& is_infeasible) const {
+   void checkBoundsInfeasible(const COL_INDEX& col, double xlow, double xupp, bool& infeasible) const {
       if (xlow != INF_NEG)
-         checkBoundInfeasible(col, xlow, BoundChangeType::LOWER, is_infeasible);
+         checkBoundInfeasible(col, xlow, BoundChangeType::LOWER, infeasible);
       if (xupp != INF_POS)
-         checkBoundInfeasible(col, xupp, BoundChangeType::UPPER, is_infeasible);
+         checkBoundInfeasible(col, xupp, BoundChangeType::UPPER, infeasible);
    };
 
    void transform_inequalities_into_equalities(int node);

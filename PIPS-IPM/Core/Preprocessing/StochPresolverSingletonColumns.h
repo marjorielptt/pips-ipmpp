@@ -11,7 +11,10 @@ public:
    StochPresolverSingletonColumns(PresolveData& presolve_data, const DistributedProblem& origProb);
    ~StochPresolverSingletonColumns() override = default;
 
-   PresolveStatus applyPresolving() override;
+protected:
+   /** Execution method of the presolver. The presolver needs to make sure that infeasible and unbounded are synchronised between all MPI processes.
+    */
+   void run(bool& infeasible, bool& unbounded) override;
 
 private:
    /** Collect singletons in
@@ -55,8 +58,6 @@ private:
     *   INF_NEG < lhs, rhs == INF_POS and cost(y) >= 0.0.
     */
    void check_implied_free(const COL_INDEX& col, const ROW_INDEX& row, bool& lb_implied_free, bool& ub_implied_free);
-
-   void resetArrays();
 
    void remove_column_singleton(
          const ROW_INDEX& row, const COL_INDEX& col, BoundChangeType dir, double col_coef, double obj_coef, std::queue<COL_INDEX>& singleton_queue);
