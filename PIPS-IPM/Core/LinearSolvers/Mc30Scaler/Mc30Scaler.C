@@ -38,15 +38,14 @@ void Mc30Scaler::loadHSLFunction(std::shared_ptr<LibraryLoader>& hslloader)
    assert(mc30ad != NULL);
 }
 
-void Mc30Scaler::getFortranIndex(const int* rowM, const int* colM, int length, int max_index) {
+void Mc30Scaler::getFortranIndex(const int* rowM, const int* colM, int length) {
    assert(length > 0);
    if (static_cast<size_t>(length) > rowM_ft_indexed.size()) {
       rowM_ft_indexed.resize(length);
       colM_ft_indexed.resize(length);
    }
 
-   auto transform_index = [max_index](int c_idx) {
-      assert(c_idx + 1 < max_index);
+   auto transform_index = [](int c_idx) {
       return c_idx + 1;
    };
 
@@ -59,7 +58,7 @@ void Mc30Scaler::scaleMatrixTripletFormat(int n, int nnz, double* M, const int* 
    assert(nnz > 0);
 
    if (!fortran_indexed)
-      getFortranIndex(rowM, colM, nnz, n);
+      getFortranIndex(rowM, colM, nnz);
 
    /* set working arrays for scaling */
    if (scaling_factors.size() < static_cast<size_t>(n)) {
@@ -106,4 +105,3 @@ void Mc30Scaler::unscaleVector(Vector<double>& vec_in) const {
    for (size_t i = 0; i < scaling_factors.size(); ++i)
       vec[i] /= scaling_factors[i];
 }
-

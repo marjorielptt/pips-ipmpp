@@ -46,7 +46,7 @@ public:
    void unscaleVector(Vector<double>& vec_in) const override;
 
 private:
-   void getFortranIndex(const int* rowM, const int* colM, int length, int max_index);
+   void getFortranIndex(const int* rowM, const int* colM, int length);
 
    std::vector<int> rowM_ft_indexed;
    std::vector<int> colM_ft_indexed;

@@ -20,7 +20,7 @@ TEST_P(HierarchicalDataSplittingTest, TestPermutationOfLinkingConstraintsForSpli
    EXPECT_THAT(result, ::testing::ContainerEq(expected_permutation));
 }
 
-INSTANTIATE_TEST_CASE_P
+INSTANTIATE_TEST_SUITE_P
 (SplitPermutationTests, HierarchicalDataSplittingTest, ::testing::Values(
       std::make_tuple(std::vector<unsigned int>{0, 0, 1, 1}, std::vector<int>{0, 0, 0, 1, 1, 2, 2, 2, 2, -1, -1, -1, -1}, 6,
             std::vector<unsigned int>{0, 1, 2, 5, 6, 7, 8, 3, 4, 9, 10, 11, 12}),

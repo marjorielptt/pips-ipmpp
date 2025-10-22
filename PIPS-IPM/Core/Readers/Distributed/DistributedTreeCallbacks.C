@@ -345,6 +345,7 @@ void DistributedTreeCallbacks::assertTreeStructureIsNotMyNode() const {
 }
 
 void DistributedTreeCallbacks::assertTreeStructureIsMyNodeChildren() const {
+#ifndef NDEBUG
    assert(!sub_root);
 
    int NX_children{0};
@@ -395,6 +396,7 @@ void DistributedTreeCallbacks::assertTreeStructureIsMyNodeChildren() const {
    assert(MZ == MZ_children + std::max(0, mz_active));
    assert(MYL == MYL_children + myl_active);
    assert(MZL == MZL_children + mzl_active);
+#endif
 }
 
 void DistributedTreeCallbacks::assertTreeStructureIsMyNodeSubRoot() const {

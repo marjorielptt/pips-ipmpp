@@ -19,7 +19,6 @@ add_library(pips-ipmpp STATIC
         Readers/Distributed/DistributedInputTree.C
         Readers/Distributed/DistributedTree.C
         Readers/Distributed/DistributedTreeCallbacks.C
-        Readers/MpsReader.C
 
         Utilities/custom_mpi_types.cpp
         Utilities/pipschecks.C

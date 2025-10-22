@@ -81,8 +81,8 @@ public:
    void componentMult(const Vector<T>& v) override;
    void componentDiv(const Vector<T>& v) override;
    [[nodiscard]] bool componentEqual(const Vector<T>& v, T tol) const override;
-   /** Return whether for any of the vectors elements std::isnan() == true. */
-   [[nodiscard]] bool is_nan() const override;
+   /** Return whether for any of the vectors elements v[i] == std::numeric_limits<T>::max(). */
+   [[nodiscard]] bool is_any_max() const override;
 
    void setNotIndicatedEntriesToVal(const T val, const Vector<T>& ind) override;
 
@@ -229,7 +229,7 @@ public:
       return v.isKindOf(kStochDummy);
    };
 
-   [[nodiscard]] bool is_nan() const override { return false; };
+   [[nodiscard]] bool is_any_max() const override { return false; };
    void setNotIndicatedEntriesToVal(T, const Vector<T>&) override {};
 
    void scalarMult(T) override {};

@@ -5,7 +5,7 @@
 #include <memory>
 #include "Filter.hpp"
 
-class FilterParameters;
+struct FilterParameters;
 
 class Residuals;
 

@@ -9,7 +9,7 @@ class MatTimesVec;
 
 /** implements the linear solver class using an implementation of the stabilized BiCG
  *
- * @ingroup LinearSolvers 
+ * @ingroup LinearSolvers
  */
 class BiCGStabSolver : public DoubleIterativeLinearSolver {
 public:
@@ -27,7 +27,7 @@ public:
     * contains the solution
     */
     using DoubleLinearSolver::solve;
-   void solve(Vector<double>& rhs);
+   void solve(Vector<double>& rhs) override;
 
 protected:
    BiCGStabSolver() = default;
@@ -40,6 +40,3 @@ protected:
 
 
 #endif
-
-
-

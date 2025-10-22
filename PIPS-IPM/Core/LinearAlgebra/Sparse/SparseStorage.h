@@ -26,13 +26,11 @@ private:
    class index_sort {
    private:
       const int* indices;
-      const int maxsize;
 
    public:
-      index_sort(const int* indices, int maxsize) : indices(indices), maxsize(maxsize) {}
+      index_sort(const int* indices, int maxsize) : indices(indices) {}
 
       bool operator()(int i, int j) const {
-         assert(i < maxsize && j < maxsize);
          return (indices[i] < indices[j]);
       }
    };

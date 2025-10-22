@@ -101,7 +101,7 @@ TEST_P(DistributedMatrixSplittingTest, TestSplitDistributedMatrixOnce) {
    EXPECT_EQ(sum_child_Bmat_children, map_blocks_children.size());
 };
 
-INSTANTIATE_TEST_CASE_P
+INSTANTIATE_TEST_SUITE_P
 (TestSplitDistributedMatrixOnce, DistributedMatrixSplittingTest, ::testing::Values(
       std::make_tuple(std::vector<unsigned int>{5, 5, 10, 3, 10, 25}, std::vector<int>{2, 2, 2, 2, 2, 2, 2, 2, 2, 0},
             std::vector<unsigned int>{0, 0, 0, 1, 1, 2, 2, 2, 2, 3}),

@@ -1,7 +1,7 @@
 #include "Problem.hpp"
 #include "Variables.h"
 #include "AbstractMatrix.h"
-#include "MpsReader.h"
+#include "DenseVector.hpp"
 
 #include <iomanip>
 #include <cmath>
@@ -139,23 +139,6 @@ void Problem::print() {
 void Problem::hessian_multiplication(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const {
    // y = beta * y + alpha * Q * x
    hessian->mult(beta, y, alpha, x);
-}
-
-void Problem::datainput(MpsReader* reader, int& iErr) {
-   reader->readQpGen(*objective_gradient, *hessian, *primal_lower_bounds, *primal_lower_bound_indicators, *primal_upper_bounds,
-         *primal_upper_bound_indicators, *equality_jacobian, *equality_rhs, *inequality_jacobian, *inequality_lower_bounds,
-         *inequality_lower_bound_indicators, *inequality_upper_bounds, *inequality_upper_bound_indicators, iErr);
-
-   if (reader->scalingOption == 1) {
-      // TODO ?
-   }
-
-   /* If objective sense is "MAX", flip the objective function */
-   if (!strncmp(reader->objectiveSense, "MAX", 3)) {
-      this->flip_objective_gradient();
-      this->flip_hessian();
-      this->objective_constant = -this->objective_constant;
-   }
 }
 
 void Problem::hessian_diagonal(Vector<double>& hessian_diagonal) const {

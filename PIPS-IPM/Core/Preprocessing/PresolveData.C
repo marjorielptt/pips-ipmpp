@@ -785,11 +785,9 @@ void PresolveData::resetOriginallyFreeVarsBounds(const DistributedProblem& orig_
          n = 0;
    }
 
-#ifndef NDEBUG
    PIPS_MPIgetSumInPlace(n);
    if (my_rank == 0)
       std::cout << "Reset " << n << " bounds\n";
-#endif
 }
 
 // todo the -2 thing..

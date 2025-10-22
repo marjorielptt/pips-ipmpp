@@ -30,7 +30,18 @@ include_directories(SYSTEM ${MPI_CXX_INCLUDE_DIRS})
 ### TODO : introduce Wextra/pedantic -Wconversion -Wno-zero-as-null-pointer-const maybe
 #add_compile_options( -Wall -Wno-long-long -Wnon-virtual-dtor -Woverloaded-virtual )
 set(c_flags -Wall -g -Wno-long-long -fPIC)
-set(cxx_flags -Wall -g -Wno-long-long -Wnon-virtual-dtor -Wno-zero-as-null-pointer-constant -Woverloaded-virtual -fopenmp -fPIC)
+set(cxx_flags -Wall -g -Wno-long-long -Wnon-virtual-dtor -Wno-zero-as-null-pointer-constant -Woverloaded-virtual -fPIC)
+
+# Detect Intel vs GCC/Clang for OpenMP flag
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Intel" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    message(STATUS "Using Intel compiler — adding -qopenmp")
+    list(APPEND cxx_flags -qopenmp)
+else()
+    message(STATUS "Using GCC/Clang — adding -fopenmp")
+    list(APPEND cxx_flags -fopenmp)
+endif()
+
 add_compile_options(
   "$<$<COMPILE_LANGUAGE:C>:${c_flags}>"
   "$<$<COMPILE_LANGUAGE:CXX>:${cxx_flags}>"
@@ -96,9 +107,21 @@ else(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
    message( FATAL_ERROR "Operating system not supported")
 endif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 
-## required packages
-#find_library(GFORTRAN_LIBRARY NAMES gfortran REQUIRED)
-set(GFORTRAN_LIBRARY "-lgfortran")
+# Require a Fortran compiler. MA57 is built with this.
+enable_language(Fortran)
+
+# Detect which compiler is being used
+# TODO: probably it suffices to only require Fortran when MA27/MA57 is present?
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM" OR CMAKE_Fortran_COMPILER_ID STREQUAL "Intel")
+    message(STATUS "Using Intel Fortran (ifx), linking with ifcore")
+    set(FORTRAN_LIBRARY "-lifcore")
+elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+    message(STATUS "Using GNU Fortran (gfortran), linking with gfortran")
+    set(FORTRAN_LIBRARY "-lgfortran")
+else()
+    message(WARNING "Unknown Fortran compiler, may need to set the runtime manually")
+    set(FORTRAN_LIBRARY "")
+endif()
 
 find_package(ZLIB REQUIRED)
 

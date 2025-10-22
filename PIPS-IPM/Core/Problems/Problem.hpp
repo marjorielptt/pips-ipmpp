@@ -13,8 +13,6 @@ enum class IntegralityType {
    CONTINUOUS = 0, BINARY = 1, INTEGER = 2,
 };
 
-class MpsReader;
-
 class Variables;
 
 class Problem {
@@ -112,8 +110,6 @@ public:
    void flip_objective_gradient();
 
    void flip_hessian();
-
-   virtual void datainput(MpsReader* reader, int& iErr);
 
    void print_ranges() const;
 
