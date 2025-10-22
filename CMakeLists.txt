@@ -33,6 +33,7 @@ set(c_flags -Wall -g -Wno-long-long -fPIC)
 set(cxx_flags -Wall -g -Wno-long-long -Wnon-virtual-dtor -Wno-zero-as-null-pointer-constant -Woverloaded-virtual -fPIC)
 
 # Detect Intel vs GCC/Clang for OpenMP flag
+# TODO use find_package(OpenMP)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Intel" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
     message(STATUS "Using Intel compiler — adding -qopenmp")
@@ -108,6 +109,8 @@ else(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 endif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 
 # Require a Fortran compiler. MA57 is built with this.
+# TODO we actually only need to know which Fortran runtime libs to link, if the MA57 lib does not link them yet
+# TODO with autotools, there is a macro to find these libs, what does cmake provide?
 enable_language(Fortran)
 
 # Detect which compiler is being used
