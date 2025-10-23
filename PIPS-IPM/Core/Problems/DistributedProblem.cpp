@@ -2239,41 +2239,59 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
    nnzD = dynamic_cast<const SparseMatrix&>(*Cst.Bmat).getStorage().len;
 }
 
-/*
- * At this stage we expect the Schur Complement to be of the form
- *                                                                                             nx  my0  mz0  myl  mzl
- *         [  Xsymi   0     0    X1iT FiT      X1iT GiT  ]     [ Q0  A0T  C0T  F0T  G0T  ]   [  x   x    x    x    x ]
- *         [   0      0     0       0             0      ]     [ A0   0    0    0    0   ]   [  x   0    0    0    0 ]
- * - SUM_i [   0      0     0       0             0      ]  +  [ C0   0   Om0   0    0   ] = [  x   0    x    0    0 ] =: global Schur complement (symmetric)
- *         [ Fi X1i   0     0   Fi K11i FiT  Fi K11i GiT ]     [ F0   0    0    0    0   ]   [  x   0    0    x    x ]
- *         [ Gi X1i   0     0   Gi K11i FiT  Gi K11i GiT ]     [ G0   0    0    0  OmN+1 ]   [  x   0    0    x    x ]
+/* The system matrices are of the form
+ *  [ A00 A0                   ]    [ C00 C0                   ]
+ *  [  0  A1 B1                ]    [  0  C1 D1                ]
+ *  [  0  A2    B2             ]    [  0  C2    D2             ]
+ *  [  .   .       .           ]    [  .   .       .           ]
+ *  [  .   .          .        ]    [  .   .          .        ]
+ *  [  .   .             .     ]    [  .   .             .     ]
+ *  [  0  AN                BN ]    [  0  CN                DN ]
+ *  [ F00 F0 F1 F2 .  .  .  FN ]    [ G00 G0 G1 G2 .  .  .  GN ]
  *
- * since we know, that x_3 = Om0^-1 ( b_3 - C0 x1 ) we can substitute x_3 in this system and arrive at the smaller
+ *               [ Q00  0  A00T C00T F00T G00T  ]
+ *               [  0   Q0 A0T  C0T  F0T  G0T   ]
+ * We set K_0 := [ A00  A0  0    0    0    0    ]
+ *               [ C00  C0  0   Om0   0    0    ]
+ *               [ F00  F0  0    0    0    0    ]
+ *               [ G00  G0  0    0    0   OmN+1 ]
  *
- *         [  Xsymi   0      X1iT FiT      X1iT GiT  ]     [ Q0  A0T  F0T  G0T  ]   [  x   x    x    x ]
- *         [   0      0         0             0      ]  +  [ A0   0    0    0   ] = [  x   0    0    0 ] =: global Schur complement (symmetric)
- * - SUM_i [ Fi X1i   0     Fi K11i FiT  Fi K11i GiT ]     [ F0   0    0    0   ]   [  x   0    x    x ]
- *         [ Gi X1i   0     Gi K11i FiT  Gi K11i GiT ]     [ G0   0    0  OmN+1 ]   [  x   0    x    x ]
+ * The i-the Schur complement contribution of the i-th block can be computed using
  *
- * additionally we detect n0linkVars - Varaibles only appearing in one linking constraint block (dual to the A0/B0 block).
- * These will not get dense since no one adds to them - we add them separately with their correct number of non-zeros:
+ *         [ Qi BiT DiT ]            [ Ki11 Ki12 Ki13 ]         [ 0 0  0 0 FiT GiT ]
+ *  K_i := [ Bi  0   0  ], K_i^-1 := [ Ki21 Ki22 Ki23 ], L_i := [ 0 Ai 0 0  0   0  ]
+ *         [ Di  0  Omi ]            [ Ki31 Ki32 Ki33 ]         [ 0 Ci 0 0  0   0  ]
  *
- *                                                                                                   nx  my0  myl-myl00 mzl-mzl00 myl00 mzl00
- *         [  Xsymi   0   X1iT FiT      X1iT GiT  0  0 ]     [ Q0  A0T  F0T  G0T F00T   G00T  ]   [   x   x      x         x        x     x  ]
- *         [   0      0      0             0      0  0 ]     [ A0   0    0    0    0     0    ]   [   x   0      0         0        0     0  ]
- * - SUM_i [ Fi X1i   0  Fi K11i FiT  Fi K11i GiT 0  0 ]  +  [ F0   0    0    0    0     0    ] = [   x   0      x         x        0     0  ]
- *         [ Gi X1i   0  Gi K11i FiT  Gi K11i GiT 0  0 ]     [ G0   0    0  OmN+1  0     0    ]   [   x   0      x         x        0     0  ]
- *         [    0     0      0             0      0  0 ]     [ F00  0    0    0    0     0    ]   [   x   0      0         0        0     0  ]
- *         [    0     0      0             0      0  0 ]     [ G00  0    0    0    0  OmN+100 ]   [   x   0      0         0        0     x  ]
+ * via
+ *        [ 0   0   0  ]                                           [ 0   0   0  ]
+ *        [ 0  AiT CiT ] [ Ki11 Ki12 Ki13 ] [ 0 0  0 0 FiT GiT ]   [ 0  AiT CiT ] [ 0  Ki12 Ai + K13 Ci  0  0  Ki11 FiT  Ki11 GiT ]
+ *        [ 0   0   0  ] [ Ki21 Ki22 Ki23 ] [ 0 Ai 0 0  0   0  ] = [ 0   0   0  ] [ 0  Ki22 Ai + K23 Ci  0  0  Ki21 FiT  Ki21 GiT ]
+ *  Si := [ 0   0   0  ] [ Ki31 Ki32 Ki33 ] [ 0 Ci 0 0  0   0  ]  `[ 0   0   0  ] [ 0  Ki32 Ai + K33 Ci  0  0  Ki31 FiT  Ki31 GiT ]
+ *        [ Fi  0   0  ] `                                         [ Fi  0   0  ]
+ *        [ Gi  0   0  ]                                           [ Gi  0   0  ]
  *
+ *        [ 0    0    0  0       0            0      ]
+ *        [ 0  Xsymi  0  0    XiT FiT      XiT GiT   ]
+ *        [ 0    0    0  0       0            0      ]
+ *      = [ 0    0    0  0       0            0      ]
+ *        [ 0  Fi Xi  0  0  Fi Ki11 FiT  Fi Ki11 GiT ]
+ *        [ 0  Gi Xi  0  0  Gi Ki11 FiT  Gi Ki11 GiT ]
  *
- *                       [ Qi BiT DiT ]^-1     [ K11 K12 K13 ]
- * Where Ki = (Ki)_lk =  [ Bi  0   0  ]      = [ K21 K22 K23 ]
- *                       [ Di  0   0  ]        [ K31 K32 K33 ] symmetric, and Om0 OmN+1 are diagonal and Xsym symmetric too.
+ * with Xsymi := AiT Ki22 Ai + AiT Ki23 Ci + CiT Ki32 Ai + CiT Ki33 Ci (symmetric as Ki23 = Ki32)
+ *         Xi := Ki12 Ai + Ki13 Ci
  *
+ * Thus, the final Schur complement looks like
  *
- * Structure:
- * SUM_i Fi K11i FiT = SUM_i Fi K11i GiT = SUM_i Gi K11i FiT = SUM_i Gi K11i GiT
+ * [ Q00  0  A00T C00T F00T G00T  ]       [ 0    0    0  0       0            0      ]   [ Q00  0  A00T C00T x x ]
+ * [  0   Q0 A0T  C0T  F0T  G0T   ]       [ 0  Xsymi  0  0    XiT FiT      XiT GiT   ]   [  0   x  A0T  C0T  x x ]
+ * [ A00  A0  0    0    0    0    ]       [ 0    0    0  0       0            0      ]   [ A00  A0  0    0   0 0 ]
+ * [ C00  C0  0   Om0   0    0    ] - sum [ 0    0    0  0       0            0      ] = [ C00  C0  0   Om0  0 0 ]
+ * [ F00  F0  0    0    0    0    ]       [ 0  Fi Xi  0  0  Fi Ki11 FiT  Fi Ki11 GiT ]   [ F00  x   0    0   x x ]
+ * [ G00  G0  0    0    0   OmN+1 ]       [ 0  Gi Xi  0  0  Gi Ki11 FiT  Gi Ki11 GiT ]   [ G00  x   0    0   x x ]
+ *
+ * where 'x' are nonempty (possibly dense) matrix blocks. In the above system we use  that x_3 = Om0^-1 ( b_3 - C00 x00 + C0 x0) we can substitute x_3 in this system.
+ * Structure of linking blocks:
+ * SUM_i Fi Ki11 FiT = SUM_i Fi Ki11 GiT = SUM_i Gi Ki11 FiT = SUM_i Gi Ki11 GiT
  *
  *      [ x  x  x  x  .  .  x  x  x ]
  *      [ x  x  x                   ]
@@ -2289,27 +2307,9 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  *
  * For the (distributed) computation of the Schur Complement we only need to communicate
  *
- *       [  Xsymi   X1iT FiT      X1iT GiT  ]     [ Q0  F0T  G0T  ]   [  x   x   x ]
- * SUM_i [ Fi X1i  Fi K11i FiT  Fi K11i GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
- *       [ Gi X1i  Gi K11i FiT  Gi K11i GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
- *
- *       and even more structure can be exploited : define n0LinkVars variables that do only appear in the A_0(B_0) / C_0(D_0) block and in non of
- *       the other A_i, C_i
- *
- *       X1i = K11iRi + K12i Ai + K13i Ci
-
- *       Since Fi X1i := Fi (K11i Ri + K12i Ai + K12i Ci) = Fi (K11i [0, Ri] + K12i [0, Ai] + K13i [0, Ci] )
- *           =  [     0        Fi (K11i Ri + K12i Ai + K13i Ci] myl
- *                 n0LinkVars             n - n0LinkVars
- *
- *       So we need not to store the n0LinkVars (same for sym?) part either (neither for F, not for G), thus:
- *
- *                                                                      nx  myl mzl
- *       [  Xsymi   X1iT FiT      X1iT GiT  ]     [ Q0  F0T  G0T  ]   [  x   x   x ]
- * SUM_i [ Fi X1i  Fi K11i FiT  Fi K11i GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
- *       [ Gi X1i  Gi K11i FiT  Gi K11i GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
- *
- *
+ *       [ Xsymi    XiT FiT      XiT GiT   ]     [ Q0  F0T  G0T  ]   [  x   x   x ]
+ * SUM_i [ Fi Xi  Fi Ki11 FiT  Fi Ki11 GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
+ *       [ Gi Xi  Gi Ki11 FiT  Gi Ki11 GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
  */
 int DistributedProblem::getSchurCompMaxNnz() const {
    if (is_hierarchy_root)
@@ -2361,6 +2361,7 @@ int DistributedProblem::getSchurCompMaxNnz() const {
    nnz += getSCmixedBlocksMaxNnz(linkStartBlockIdA.size(), linkStartBlockIdC.size(), linkStartBlockLengthsA,
       linkStartBlockLengthsC);
 
+   /* Add nonzeros fo F00 and G00. */
    if (myl > 0) {
       const SparseMatrix& Ft = getLocalF().getTranspose();
       const int* startRowFtrans = Ft.krowM();
@@ -2374,7 +2375,6 @@ int DistributedProblem::getSchurCompMaxNnz() const {
    }
    return nnz;
 }
-
 
 int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd) const {
    assert(!children.empty());
