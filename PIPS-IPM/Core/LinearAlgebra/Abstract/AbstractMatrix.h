@@ -264,12 +264,6 @@ public:
    /** y = beta * y + alpha * transform(this^T) * x */
    virtual void transpose_mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const = 0;
 
-   /** C = this^T * D * this where D=diag(d) is a diagonal matrix. */
-   virtual void matTransDMultMat(const Vector<double>& d, SymmetricMatrix** res) const = 0;
-
-   /** C = this^T * inv(D) * this where D=diag(d) is a diagonal matrix. */
-   virtual void matTransDinvMultMat(const Vector<double>& d, SymmetricMatrix** res) const = 0;
-
    virtual void writeMPSformatRows(std::ostream& /*out*/, int /*rowType*/, const Vector<double>* /*irhs*/) const {}
 
    /** get number of elements per row to given vector */

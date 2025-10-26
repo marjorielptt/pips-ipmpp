@@ -12,7 +12,7 @@ extern int gLackOfAccuracy;
  * Computes U = Gi * inv(H_i) * Gi^T.
  *        [ R 0 0 ]
  * Gi^T = [ A 0 0 ]
- *        [ C 0 0]
+ *        [ C 0 0 ]
  *
  * A and C are the recourse eq. and ineq. matrices, R is the cross
  * Hessian term.
@@ -46,16 +46,5 @@ void sLinsysLeafSchurSlv::addTermToSparseSchurCompl(SparseSymmetricMatrix& SC) {
 }
 
 void sLinsysLeafSchurSlv::factor2() {
-   // if(gLackOfAccuracy) {
-   //   cout << "sLinsysLeafSchurSlv -> accuracy lost, switching to vanilla PARDISO" << endl;
-   //   delete solver;
-   //   //cout << "\tsolver deleted\n";
-   //   SparseSymMatrix* kktsp = dynamic_cast<SparseSymMatrix*>(kkt);
-   //   solver = new PardisoSolver(kktsp);
-   //   //solver = new Ma57Solver(kktsp);
-   //   //cout << "\tnew solver created." << endl;
-   //   switchedToSafeSlv=true;
-   // }
-
    DistributedLeafLinearSystem::factor2();
 }

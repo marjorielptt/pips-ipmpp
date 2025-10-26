@@ -11,6 +11,7 @@
 #include "../Dense/DenseVector.hpp"
 
 #include "SparseStorage.h"
+#include "SparseSymmetricMatrix.h"
 #include "SparseStorageDynamic.h"
 
 #include <vector>
@@ -93,19 +94,18 @@ public:
    void transmultMatSymUpper(double beta, SymmetricMatrix& y, double alpha, const double x[], int yrowstart, int ycolstart) const;
 
    /** y = beta * y + this^T diag(d)^-1 x */
-   void transMultD(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const Vector<double>& d) const;
+   void transpose_mult_div(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const Vector<double>& d) const;
 
-   /** res = this^T * D * this where D=diag(d) is a diagonal matrix. */
-   void matTransDMultMat(const Vector<double>& d, SymmetricMatrix** res) const override;
-   /** res = this^T * inv(D) * this where D=diag(d) is a diagonal matrix. */
-   void matTransDinvMultMat(const Vector<double>& d, SymmetricMatrix** res) const override;
-   /** C = this^T * D * this where D=diag(d) is a diagonal matrix. */
+   /** Return upper triangular symbolic (unset values) matrix whose pattern matches this^T * this. */
+   std::unique_ptr<SparseSymmetricMatrix> compute_symbolic_ATA() const;
+
+   /** Compute res = this^T D this where D=diag(d) is a diagonal matrix. Assumes res has been allocated calling compute_symbolic_ATA first. If invD is
+    * true, D is inverted during computation and computes res = this^T int(D) this. */
+   template <bool invD>
+   void compute_values_ATDA(const DenseVector<double>& d, SparseSymmetricMatrix& res) const;
 
    /** initialize (dynamic) transposed matrix */
    void initTransposed(bool dynamic = false) const;
-
-   /** res = this * this^T */
-   void matMultTrans(SymmetricMatrix** res) const;
 
    [[nodiscard]] double inf_norm() const override;
    [[nodiscard]] double abminnormNonZero(double tol) const override;

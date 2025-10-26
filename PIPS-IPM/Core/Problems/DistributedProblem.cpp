@@ -24,7 +24,7 @@ static int nnzTriangular(int size) {
    return ((1 + size) * size) / 2;
 }
 
-static void appendRowDense(int start, int end, int& nnz, int* jcolM) {
+static void appendRowDense(int start, int end, int64_t& nnz, int* jcolM) {
    assert(jcolM);
    assert(nnz >= 0);
    assert(start >= 0 && end >= start);
@@ -34,7 +34,7 @@ static void appendRowDense(int start, int end, int& nnz, int* jcolM) {
 }
 
 static void
-appendRowSparse(int startColIdx, int endColIdx, int colOffset, const int* jcolM_append, int& nnz, int* jcolM) {
+appendRowSparse(int startColIdx, int endColIdx, int colOffset, const int* jcolM_append, int64_t& nnz, int* jcolM) {
    assert(jcolM);
    assert(nnz >= 0);
    assert(startColIdx >= 0 && startColIdx <= endColIdx);
@@ -43,11 +43,49 @@ appendRowSparse(int startColIdx, int endColIdx, int colOffset, const int* jcolM_
       jcolM[nnz++] = colOffset + jcolM_append[c];
 }
 
+/** Append the sparse row indices in idx_source[inz_start,..,inz_end) to idx_target starting at position nnz and using the offset col_offset. Ignore
+ * any (col_offset + idx_source[inz]) < col_start. Return the number of appended indices. */
+static int appendRowSparseStartingFromCol(
+      int inz_start, int inz_end, int col_offset, int col_start, const int* idx_source, int64_t& nnz, int* idx_target) {
+   assert(inz_start <= inz_end);
+   assert(col_offset >= 0);
+   assert(col_start >= 0);
+   assert(idx_source != nullptr);
+   assert(idx_target != nullptr);
+   assert(nnz >= 0);
 
-static int
-appendDiagBlocks(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths,
-   int borderstart, int bordersize, int rowSC,
-   int rowBlock, int& blockStartrow, int& nnz, int* jcolM) {
+   int n_appended = 0;
+   for (int inz = inz_start; inz < inz_end; ++inz) {
+      const int jcol = col_offset + idx_source[inz];
+
+      if (jcol >= col_start) {
+         idx_target[nnz] = jcol;
+         ++nnz;
+         ++n_appended;
+      }
+   }
+   return n_appended;
+}
+
+/* Return the number of indices in the given sparse row idx[inz_start,..,inz_end) that are >= col_start. Row must be sorted. */
+static int get_nnz_row_sparse_starting_from_col(int inz_start, int inz_end, int col_start, const int* idx) {
+   /* We need to find the first entry in each row with column index >= col_start. */
+   while (inz_start < inz_end) {
+      const int jcol = idx[inz_start];
+
+      /* Break if we found the start of the subrow. */
+      if (jcol >= col_start)
+         break;
+
+      ++inz_start;
+   }
+   assert(inz_start <= inz_end);
+
+   return inz_end - inz_start;
+}
+
+static int appendDiagBlocks(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths, int borderstart, int bordersize,
+      int rowSC, int rowBlock, int& blockStartrow, int64_t& nnz, int* jcolM) {
    assert(rowBlock >= blockStartrow && blockStartrow >= 0 && borderstart >= 0 && bordersize >= 0 && nnz >= 0);
 
    const int block = linkStartBlockId[rowBlock];
@@ -87,10 +125,8 @@ appendDiagBlocks(const std::vector<int>& linkStartBlockId, const std::vector<int
    return rownnz;
 }
 
-static void
-appendDiagBlocksDist(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths,
-   int borderstart, int bordersize,
-   int rowSC, int rowBlock, int blocksStart, int blocksEnd, int& blockStartrow, int& nnz, int* jcolM) {
+static void appendDiagBlocksDist(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths, int borderstart,
+      int bordersize, int rowSC, int rowBlock, int blocksStart, int blocksEnd, int& blockStartrow, int64_t& nnz, int* jcolM) {
    assert(rowBlock >= blockStartrow && blockStartrow >= 0 && borderstart >= 0 && bordersize >= 0 && nnz >= 0);
 
    const int block = linkStartBlockId[rowBlock];
@@ -138,12 +174,9 @@ appendDiagBlocksDist(const std::vector<int>& linkStartBlockId, const std::vector
    }
 }
 
-
-static int
-appendMixedBlocks(const std::vector<int>& linkStartBlockId_Left, const std::vector<int>& linkStartBlockId_Right,
-   const std::vector<int>& linkStartBlockLengths_Left, const std::vector<int>& linkStartBlockLengths_Right,
-   int colStartIdxSC, int bordersize_cols,
-   int rowIdx, int& colIdxOffset, int& rowBlockStartIdx, int& nnz, int* jcolM) {
+static int appendMixedBlocks(const std::vector<int>& linkStartBlockId_Left, const std::vector<int>& linkStartBlockId_Right,
+      const std::vector<int>& linkStartBlockLengths_Left, const std::vector<int>& linkStartBlockLengths_Right, int colStartIdxSC, int bordersize_cols,
+      int rowIdx, int& colIdxOffset, int& rowBlockStartIdx, int64_t& nnz, int* jcolM) {
    assert(rowIdx >= rowBlockStartIdx && rowBlockStartIdx >= 0 && colStartIdxSC >= 0 && nnz >= 0);
    assert(bordersize_cols >= 0 && colIdxOffset >= 0);
    assert(linkStartBlockLengths_Left.size() == linkStartBlockLengths_Right.size());
@@ -222,12 +255,9 @@ appendMixedBlocks(const std::vector<int>& linkStartBlockId_Left, const std::vect
    return rownnz;
 }
 
-
-static void
-appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left, const std::vector<int>& linkStartBlockId_Right,
-   const std::vector<int>& linkStartBlockLengths_Left, const std::vector<int>& linkStartBlockLengths_Right,
-   int colStartIdxSC, int bordersize_cols,
-   int rowIdx, int blocksStart, int blocksEnd, int& colIdxOffset, int& rowBlockStartIdx, int& nnz, int* jcolM) {
+static void appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left, const std::vector<int>& linkStartBlockId_Right,
+      const std::vector<int>& linkStartBlockLengths_Left, const std::vector<int>& linkStartBlockLengths_Right, int colStartIdxSC, int bordersize_cols,
+      int rowIdx, int blocksStart, int blocksEnd, int& colIdxOffset, int& rowBlockStartIdx, int64_t& nnz, int* jcolM) {
    assert(rowIdx >= rowBlockStartIdx && rowBlockStartIdx >= 0 && colStartIdxSC >= 0 && nnz >= 0);
    assert(bordersize_cols >= 0 && colIdxOffset >= 0);
    assert(linkStartBlockLengths_Left.size() == linkStartBlockLengths_Right.size());
@@ -309,8 +339,7 @@ appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left, const std::
    }
 }
 
-
-void DistributedProblem::getSCrangeMarkers(int blocksStart, int blocksEnd, int& local2linksStartEq, int& local2linksEndEq,
+void DistributedProblem::getSCrangeMarkers(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
    int& local2linksStartIneq,
    int& local2linksEndIneq) const {
    const int blocksStartReal = (blocksStart > 0) ? (blocksStart - 1) : blocksStart;
@@ -319,6 +348,12 @@ void DistributedProblem::getSCrangeMarkers(int blocksStart, int blocksEnd, int& 
    const int myl = getLocalmyl();
    local2linksStartEq = nx0 + my0;
    local2linksStartIneq = nx0 + my0 + myl;
+
+   if (!eliminate_c) {
+      const int mz0 = getLocalmz();
+      local2linksStartEq = mz0;
+      local2linksStartIneq = mz0;
+   }
 
    for (int block = 0; block < blocksStartReal; ++block) {
       const int lengthEq = linkStartBlockLengthsA[block];
@@ -334,7 +369,7 @@ void DistributedProblem::getSCrangeMarkers(int blocksStart, int blocksEnd, int& 
    local2linksEndIneq = local2linksStartIneq + getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
 }
 
-void DistributedProblem::getSCrangeMarkersMy(int blocksStart, int blocksEnd, int& local2linksStartEq, int& local2linksEndEq,
+void DistributedProblem::getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
    int& local2linksStartIneq,
    int& local2linksEndIneq) const {
    const int nx0 = getLocalnx();
@@ -342,6 +377,12 @@ void DistributedProblem::getSCrangeMarkersMy(int blocksStart, int blocksEnd, int
    const int myl = getLocalmyl();
    local2linksStartEq = nx0 + my0;
    local2linksStartIneq = nx0 + my0 + myl;
+
+   if (!eliminate_c) {
+      const int mz0 = getLocalmz();
+      local2linksStartEq += mz0;
+      local2linksStartIneq += mz0;
+   }
 
    for (int block = 0; block < blocksStart; ++block) {
       const int lengthEq = linkStartBlockLengthsA[block];
@@ -633,296 +674,489 @@ std::vector<int> DistributedProblem::get2LinkLengthsVec(const std::vector<int>& 
    return linkStartBlockLengths;
 }
 
-std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::createSchurCompSymbSparseUpper() const {
-   assert(!children.empty());
+/** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the Schur complement. Either, we create the
+ * augmented Schur complement with C0 eliminated
+ *
+ *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+ *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+ *   [ 0            0              0    0    0   ]
+ *   [ 0            0              0    x    x   ]
+ *   [ 0            0              0    0    x   ]
+ * or we create the non-augmented version
+ *
+ *   [ x   0   A0T  C0T   x    x   ]
+ *   [ 0  Q00  A00T C00T F00T G00T ]
+ *   [ 0   0    0    0    0    0   ]
+ *   [ 0   0    0   Om0   0    0   ]
+ *   [ 0   0    0    0    x    x   ]
+ *   [ 0   0    0    0    0    x   ]
+ *
+ * for eliminate_c == false.
+ *
+ * @note if eliminate_c == false, CTDC is ignored.
+ *
+ */
+std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_SC(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
    const int nx0 = getLocalnx();
    const int my0 = getLocalmy();
+   const int mz0 = getLocalmz();
    const int myl = getLocalmyl();
    const int mzl = getLocalmzl();
-   const int sizeSC = nx0 + my0 + myl + mzl;
-   const int nnz = getSchurCompMaxNnz();
+   assert_if_then(eliminate_c, CTDC != nullptr);
 
-   assert(nnz > 0);
+   int size_SC;
+   if (eliminate_c)
+      size_SC = nx0 + my0 + myl + mzl;
+   else
+      size_SC = nx0 + my0 + mz0 + myl + mzl;
+   const int nnz_SC = getSchurCompMaxNnz(eliminate_c, CTDC);
 
-   int* krowM = new int[sizeSC + 1];
-   int* jcolM = new int[nnz];
-   auto* M = new double[nnz];
-   std::uninitialized_fill(M, M + nnz, 0);
+   assert(nnz_SC >= 0);
 
-   krowM[0] = 0;
+   /* Allocate Schur complement arrays. */
+   int* const krowM_SC = new int[size_SC + 1];
+   int* const jcolM_SC = new int[nnz_SC];
+   double* const M_SC = new double[nnz_SC];
+   std::uninitialized_fill(M_SC, M_SC + nnz_SC, 0.0);
+
+   krowM_SC[0] = 0;
 
 #ifndef NDEBUG
    if (!is_hierarchy_inner_leaf) {
-      const auto[bm, bn] = getLocalB().getTranspose().n_rows_columns();
+      const auto [bm, bn] = getLocalB().getTranspose().n_rows_columns();
       assert(bm == nx0 && (bn == my0 || my0 == 0));
-   } else {
+   }
+   else {
       assert(nx0 == 0);
       assert(my0 == 0);
    }
 #endif
 
-   const int nx0NonZero = nx0 - n0LinkVars;
-   int nnzcount = 0;
+   const int n_true_link_vars = nx0 - n0LinkVars;
+   int64_t nnzcount = 0;
 
-   assert(nx0NonZero >= 0);
+   assert(n_true_link_vars >= 0);
 
-   // dense square block, B_0^T, and dense border blocks
-   for (int i = 0; i < nx0NonZero; ++i) {
-      // get B_0^T (resp. A_0^T)
-      const SparseMatrix& Btrans = getLocalB().getTranspose();
-      const int* startRowBtrans = Btrans.krowM();
-      const int* colidxBtrans = Btrans.jcolM();
-
-      const int blength = my0 > 0 ? startRowBtrans[i + 1] - startRowBtrans[i] : 0;
-      assert(blength >= 0);
-
-      krowM[i + 1] = krowM[i] + (nx0 - i) + blength + myl + mzl;
-
-      /* dense square block */
-      appendRowDense(i, nx0, nnzcount, jcolM);
-
-      /* B0^T */
-      if (my0 > 0) {
-         appendRowSparse(startRowBtrans[i], startRowBtrans[i + 1], nx0, colidxBtrans, nnzcount, jcolM);
-      }
-
-      /* dense sum X1^T Fi^T and X1^T Gi^T */
-      appendRowDense(nx0 + my0, nx0 + my0 + myl + mzl, nnzcount, jcolM);
-
-      assert(nnzcount == krowM[i + 1]);
-   }
-
-   // dense square block from 0LinkVars and rest of B_0^T, F_0^T, G_0^T
-   for (int i = nx0NonZero; i < nx0; ++i) {
-      appendRowDense(i, nx0, nnzcount, jcolM);
-
-      if (my0 > 0) {
-         // get B_0^T (resp. A_0^T)
-         const SparseMatrix& Btrans = getLocalB().getTranspose();
-         const int* startRowBtrans = Btrans.krowM();
-         const int* colidxBtrans = Btrans.jcolM();
-
-         appendRowSparse(startRowBtrans[i], startRowBtrans[i + 1], nx0, colidxBtrans, nnzcount, jcolM);
-      }
-
-      if (myl > 0) {
-         const SparseMatrix& Ft = getLocalF().getTranspose();
-         const int* startRowFtrans = Ft.krowM();
-         const int* colidxFtrans = Ft.jcolM();
-
-         appendRowSparse(startRowFtrans[i], startRowFtrans[i + 1], nx0 + my0, colidxFtrans, nnzcount, jcolM);
-      }
-
-      if (mzl > 0) {
-         const SparseMatrix& Gt = getLocalG().getTranspose();
-         const int* startRowGtrans = Gt.krowM();
-         const int* colidxGtrans = Gt.jcolM();
-
-         appendRowSparse(startRowGtrans[i], startRowGtrans[i + 1], nx0 + my0 + myl, colidxGtrans, nnzcount, jcolM);
-      }
-
-      krowM[i + 1] = nnzcount;
-   }
-
-   // empty rows; put diagonal for PARDISO
-   for (int i = nx0; i < nx0 + my0; ++i) {
-      const int rowStartIdx = krowM[i];
-
-      jcolM[rowStartIdx] = i;
-      krowM[i + 1] = rowStartIdx + 1;
-   }
-
-   nnzcount += my0;
-
-   // equality linking: sparse diagonal blocks, and mixed rows
-   int blockStartrow = 0;
-   const int n2linksRowsEq = n2linkRowsEq();
-   const int bordersizeEq = linkStartBlockIdA.size() - n2linksRowsEq;
-   const int borderstartEq = nx0 + my0 + n2linksRowsEq;
-   const int n2linksRowsIneq = n2linkRowsIneq();
-   const int bordersizeIneq = linkStartBlockIdC.size() - n2linksRowsIneq;
-   const int borderstartIneq = nx0 + my0 + myl + n2linksRowsIneq;
-
-   assert(bordersizeEq >= 0 && n2linksRowsEq <= myl);
-   assert(bordersizeIneq >= 0 && n2linksRowsIneq <= mzl);
-
-   for (int i = nx0 + my0, j = 0, colIdxOffset = 0, blockStartrowMix = 0; i < nx0 + my0 + myl; ++i, ++j) {
-      int blockrownnz = appendDiagBlocks(linkStartBlockIdA, linkStartBlockLengthsA, borderstartEq, bordersizeEq, i, j,
-         blockStartrow, nnzcount,
-         jcolM);
-
-      blockrownnz += appendMixedBlocks(linkStartBlockIdA, linkStartBlockIdC, linkStartBlockLengthsA,
-         linkStartBlockLengthsC, (nx0 + my0 + myl),
-         bordersizeIneq, j, colIdxOffset, blockStartrowMix, nnzcount, jcolM);
-
-      assert(blockStartrowMix == blockStartrow);
-
-      krowM[i + 1] = krowM[i] + blockrownnz;
-   }
-
-   // inequality linking: dense border block and sparse diagonal blocks
-   blockStartrow = 0;
-
-   for (int i = nx0 + my0 + myl, j = 0; i < nx0 + my0 + myl + mzl; ++i, ++j) {
-      const int blockrownnz = appendDiagBlocks(linkStartBlockIdC, linkStartBlockLengthsC, borderstartIneq,
-         bordersizeIneq, i, j, blockStartrow,
-         nnzcount, jcolM);
-
-      krowM[i + 1] = krowM[i] + blockrownnz;
-   }
-
-   assert(nnzcount == nnz);
-
-   return std::make_unique<SparseSymmetricMatrix>(sizeSC, nnz, krowM, jcolM, M, 1, false);
-}
-
-
-std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::createSchurCompSymbSparseUpperDist(int blocksStart, int blocksEnd) const {
-   assert(!children.empty());
-
-   const int nx0 = getLocalnx();
-   const int my0 = getLocalmy();
-   const int myl = getLocalmyl();
-   const int mzl = getLocalmzl();
-   const int mylLocal = myl - getSCdiagBlocksNRows(linkStartBlockLengthsA) +
-      getSCdiagBlocksNRows(linkStartBlockLengthsA, blocksStart, blocksEnd);
-   const int mzlLocal = mzl - getSCdiagBlocksNRows(linkStartBlockLengthsC) +
-      getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
-   const int sizeSC = nx0 + my0 + myl + mzl;
-   const int nnz = getSchurCompMaxNnzDist(blocksStart, blocksEnd);
-
-   assert(getSchurCompMaxNnzDist(0, linkStartBlockLengthsA.size()) == getSchurCompMaxNnz());
-   assert(blocksStart >= 0 && blocksStart < blocksEnd);
-   assert(nnz > 0);
-   assert(myl >= 0 && mzl >= 0);
-
-   int* const krowM = new int[sizeSC + 1];
-   int* const jcolM = new int[nnz];
-   auto* const M = new double[nnz];
-   std::uninitialized_fill(M, M + nnz, 0);
-
-   krowM[0] = 0;
-
-   // get B_0^T (resp. A_0^T)
    const SparseMatrix& Btrans = getLocalB().getTranspose();
    const int* startRowBtrans = Btrans.krowM();
    const int* colidxBtrans = Btrans.jcolM();
 
+   const SparseMatrix& Dtrans = getLocalD().getTranspose();
+   const int* startRowDtrans = Dtrans.krowM();
+   const int* colidxDtrans = Dtrans.jcolM();
+
+   const SparseMatrix& Ft = getLocalF().getTranspose();
+   const int* startRowFtrans = Ft.krowM();
+   const int* colidxFtrans = Ft.jcolM();
+
+   const SparseMatrix& Gt = getLocalG().getTranspose();
+   const int* startRowGtrans = Gt.krowM();
+   const int* colidxGtrans = Gt.jcolM();
+
+   /* Initialize the pattern of
+    *   [ x  -C0T Om0^-1 C00  A0T  x  x  ]
+    * for eliminate_c == true or
+    *   [ x  0  A0T  C0T  x  x  ]
+    * for eliminate_c == false.
+    */
+   for (int irow = 0; irow < n_true_link_vars; ++irow) {
+      int col_offset = irow;
+      krowM_SC[irow + 1] = krowM_SC[irow];
+
+      /* Append the dense x. */
+      appendRowDense(col_offset, n_true_link_vars, nnzcount, jcolM_SC);
+      krowM_SC[irow + 1] += (n_true_link_vars - irow);
+      col_offset += (n_true_link_vars - irow);
+
+      /* If we eliminate C, append the sparsity pattern of CTDC starting from column n_true_link_vars. */
+      if (eliminate_c && n0LinkVars > 0) {
+         const int n_appended = appendRowSparseStartingFromCol(
+               CTDC->krowM()[irow], CTDC->krowM()[irow + 1], 0, n_true_link_vars, CTDC->jcolM(), nnzcount, jcolM_SC);
+         ;
+         krowM_SC[irow + 1] += n_appended;
+      }
+      col_offset += n0LinkVars;
+      assert(col_offset == nx0);
+
+      /* Append A0T. */
+      if (my0 > 0) {
+         appendRowSparse(startRowBtrans[irow], startRowBtrans[irow + 1], col_offset, colidxBtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowBtrans[irow + 1] - startRowBtrans[irow]);
+         col_offset += my0;
+      }
+
+      /* If we did not eliminate C, append C0T now. */
+      if (!eliminate_c && mz0 > 0) {
+         appendRowSparse(startRowDtrans[irow], startRowDtrans[irow + 1], col_offset, colidxDtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowDtrans[irow + 1] - startRowDtrans[irow]);
+         col_offset += mz0;
+      }
+
+      /* Append the last two dense blocks sum X1^T Fi^T and X1^T Gi^T. */
+      assert_if_then_else(eliminate_c, col_offset == nx0 + my0, col_offset == nx0 + my0 + mz0);
+      appendRowDense(col_offset, col_offset + myl + mzl, nnzcount, jcolM_SC);
+      krowM_SC[irow + 1] += myl + mzl;
+
+      assert(nnzcount == krowM_SC[irow + 1]);
+   }
+
+   /* Initialize the pattern of
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T  F00T  G00T ]
+    * for eliminate_c == true or
+    *   [ 0  Q00  A00T  C00T  F00T  G00T ]
+    * for eliminate_c == false.
+    */
+   for (int irow = n_true_link_vars; irow < nx0; ++irow) {
+      int col_offset = irow;
+      krowM_SC[irow + 1] = krowM_SC[irow];
+
+      /* If eliminate_C == true, append Q00 - C00T Om0^-1 C00T, else append only a diagonal. We are not guaranteed that CtDC contains a diagonal. So
+       * we always append the diagonal element first, then, if eliminate_c == true the rest of the row. */
+      jcolM_SC[nnzcount] = irow;
+      ++nnzcount;
+      ++krowM_SC[irow + 1];
+
+      if (eliminate_c) {
+         const int n_appended =
+               appendRowSparseStartingFromCol(CTDC->krowM()[irow], CTDC->krowM()[irow + 1], 0, irow + 1, CTDC->jcolM(), nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += n_appended;
+      }
+      col_offset += (nx0 - irow);
+      assert(col_offset == nx0);
+
+      /* Append A00T. */
+      if (my0 > 0) {
+         appendRowSparse(startRowBtrans[irow], startRowBtrans[irow + 1], col_offset, colidxBtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowBtrans[irow + 1] - startRowBtrans[irow]);
+         col_offset += my0;
+      }
+
+      /* If we did not eliminate it, append C00T. */
+      if (!eliminate_c && mz0 > 0) {
+         appendRowSparse(startRowDtrans[irow], startRowDtrans[irow + 1], col_offset, colidxDtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowDtrans[irow + 1] - startRowDtrans[irow]);
+         col_offset += mz0;
+      }
+
+      /* Append F00T. */
+      if (myl > 0) {
+         appendRowSparse(startRowFtrans[irow], startRowFtrans[irow + 1], col_offset, colidxFtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowFtrans[irow + 1] - startRowFtrans[irow]);
+         col_offset += myl;
+      }
+
+      /* Append G00T. */
+      if (mzl > 0) {
+         appendRowSparse(startRowGtrans[irow], startRowGtrans[irow + 1], col_offset, colidxGtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowGtrans[irow + 1] - startRowGtrans[irow]);
+      }
+
+      assert(krowM_SC[irow + 1] == nnzcount);
+   }
+
+   /* Add empty diagonal below A0; PARDISO requires this. */
+   for (int irow = nx0; irow < nx0 + my0; ++irow) {
+      jcolM_SC[nnzcount] = irow;
+      ++nnzcount;
+      krowM_SC[irow + 1] = krowM_SC[irow] + 1;
+   }
+
+   /* If we did not eliminate C0, add the diagonal Om0 for C0. */
+   if (!eliminate_c) {
+      for (int irow = nx0 + my0; irow < nx0 + my0 + mz0; ++irow) {
+         jcolM_SC[nnzcount] = irow;
+         ++nnzcount;
+         krowM_SC[irow + 1] = krowM_SC[irow] + 1;
+      }
+   }
+
+   /* Now put the linking blocks with inner two-link sparsity structure. */
+   int blockStartrow = 0;
+   const int row_offset_eq_border = eliminate_c ? nx0 + my0 : nx0 + my0 + mz0;
+   const int row_offset_ineq_border = row_offset_eq_border + myl;
+
+   const int n2linksRowsEq = n2linkRowsEq();
+   const int bordersizeEq = linkStartBlockIdA.size() - n2linksRowsEq;
+   const int borderstartEq = row_offset_eq_border + n2linksRowsEq;
+   const int n2linksRowsIneq = n2linkRowsIneq();
+   const int bordersizeIneq = linkStartBlockIdC.size() - n2linksRowsIneq;
+   const int borderstartIneq = row_offset_ineq_border + n2linksRowsIneq;
+
+   assert(bordersizeEq >= 0 && n2linksRowsEq <= myl);
+   assert(bordersizeIneq >= 0 && n2linksRowsIneq <= mzl);
+
+   /* Append the equality linking part and the mixed part. */
+   for (int irow = row_offset_eq_border, ieq = 0, colIdxOffset = 0, blockStartrowMix = 0; irow < row_offset_ineq_border; ++irow, ++ieq) {
+      int blockrownnz =
+            appendDiagBlocks(linkStartBlockIdA, linkStartBlockLengthsA, borderstartEq, bordersizeEq, irow, ieq, blockStartrow, nnzcount, jcolM_SC);
+
+      blockrownnz += appendMixedBlocks(linkStartBlockIdA, linkStartBlockIdC, linkStartBlockLengthsA, linkStartBlockLengthsC, row_offset_ineq_border,
+            bordersizeIneq, ieq, colIdxOffset, blockStartrowMix, nnzcount, jcolM_SC);
+
+      assert(blockStartrowMix == blockStartrow);
+      krowM_SC[irow + 1] = krowM_SC[irow] + blockrownnz;
+   }
+
+   blockStartrow = 0;
+   /* Append the inequality linking part. */
+   for (int irow = row_offset_ineq_border, iineq = 0; irow < row_offset_ineq_border + mzl; ++irow, ++iineq) {
+      const int blockrownnz = appendDiagBlocks(
+            linkStartBlockIdC, linkStartBlockLengthsC, borderstartIneq, bordersizeIneq, irow, iineq, blockStartrow, nnzcount, jcolM_SC);
+
+      krowM_SC[irow + 1] = krowM_SC[irow] + blockrownnz;
+   }
+
+   assert(nnzcount == krowM_SC[size_SC]);
+   assert(nnzcount == nnz_SC);
+
+   return std::make_unique<SparseSymmetricMatrix>(size_SC, nnzcount, krowM_SC, jcolM_SC, M_SC, 1, false);
+}
+
+/** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the distributed Schur complement. Either, we create the
+ * augmented Schur complement with C0 eliminated
+ *
+ *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+ *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+ *   [ 0            0              0    0    0   ]
+ *   [ 0            0              0    x    x   ]
+ *   [ 0            0              0    0    x   ]
+ *
+ * or we create the non-augmented version
+ *
+ *   [ x   0   A0T  C0T   x    x   ]
+ *   [ 0  Q00  A00T C00T F00T G00T ]
+ *   [ 0   0    0    0    0    0   ]
+ *   [ 0   0    0   Om0   0    0   ]
+ *   [ 0   0    0    0    x    x   ]
+ *   [ 0   0    0    0    0    x   ]
+ *
+ * for eliminate_c == false.
+ *
+ * TODO: currently, only eliminate_c == true is supported.
+ */
+std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_SC_distributed(
+      int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
+   const int nx0 = getLocalnx();
+   const int my0 = getLocalmy();
+   const int mz0 = getLocalmz();
+   const int myl = getLocalmyl();
+   const int mzl = getLocalmzl();
+   assert_if_then(eliminate_c, CTDC != nullptr);
+   assert(0 <= blocksStart && blocksStart < blocksEnd);
+
+   const int mylLocal = myl - getSCdiagBlocksNRows(linkStartBlockLengthsA) + getSCdiagBlocksNRows(linkStartBlockLengthsA, blocksStart, blocksEnd);
+   const int mzlLocal = mzl - getSCdiagBlocksNRows(linkStartBlockLengthsC) + getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
+
+   int size_SC;
+   if (eliminate_c)
+      size_SC = nx0 + my0 + myl + mzl;
+   else
+      size_SC = nx0 + my0 + mz0 + myl + mzl;
+   const int nnz_SC = getSchurCompMaxNnzDist(blocksStart, blocksEnd, eliminate_c, CTDC);
+   assert(nnz_SC >= 0);
+   assert(getSchurCompMaxNnzDist(0, linkStartBlockLengthsA.size(), eliminate_c, CTDC) == getSchurCompMaxNnz(eliminate_c, CTDC));
+
+   /* Allocate Schur complement arrays. */
+   int* const krowM_SC = new int[size_SC + 1];
+   int* const jcolM_SC = new int[nnz_SC];
+   double* const M_SC = new double[nnz_SC];
+   std::uninitialized_fill(M_SC, M_SC + nnz_SC, 0.0);
+
+   krowM_SC[0] = 0;
+
 #ifndef NDEBUG
-   const auto[bm, bn] = Btrans.n_rows_columns();
+   const auto [bm, bn] = getLocalB().getTranspose().n_rows_columns();
    assert(bm == nx0 && bn == my0);
 #endif
 
-   const int nx0NonZero = nx0 - n0LinkVars;
+   const int n_true_link_vars = nx0 - n0LinkVars;
+   const int row_offset_eq_border = eliminate_c ? nx0 + my0 : nx0 + my0 + mz0;
+   const int row_offset_ineq_border = row_offset_eq_border + myl;
+
    const int n2linksRowsEq = n2linkRowsEq();
    const int bordersizeEq = linkStartBlockIdA.size() - n2linksRowsEq;
-   const int borderstartEq = nx0 + my0 + n2linksRowsEq;
+   const int borderstartEq = row_offset_eq_border + n2linksRowsEq;
    const int n2linksRowsIneq = n2linkRowsIneq();
    const int bordersizeIneq = linkStartBlockIdC.size() - n2linksRowsIneq;
-   const int borderstartIneq = nx0 + my0 + myl + n2linksRowsIneq;
+   const int borderstartIneq = row_offset_ineq_border + n2linksRowsIneq;
+
    int local2linksStartEq;
    int local2linksEndEq;
    int local2linksStartIneq;
    int local2linksEndIneq;
 
-   this->getSCrangeMarkers(blocksStart, blocksEnd, local2linksStartEq, local2linksEndEq, local2linksStartIneq,
-      local2linksEndIneq);
+   this->getSCrangeMarkers(blocksStart, blocksEnd, eliminate_c, local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq);
 
-   assert(nx0NonZero >= 0);
+   assert(n_true_link_vars >= 0);
    assert(bordersizeEq >= 0 && n2linksRowsEq <= myl);
    assert(bordersizeIneq >= 0 && n2linksRowsIneq <= mzl);
-   assert(local2linksStartEq >= nx0 + my0 && local2linksEndEq <= borderstartEq);
-   assert(local2linksStartIneq >= nx0 + my0 + myl && local2linksEndIneq <= borderstartIneq);
+   assert(local2linksStartEq >= row_offset_eq_border && local2linksEndEq <= borderstartEq);
+   assert(local2linksStartIneq >= row_offset_ineq_border && local2linksEndIneq <= borderstartIneq);
 
-   int nnzcount = 0;
+   int64_t nnzcount = 0;
 
-   // dense square block, B_0^T, and dense border blocks todo: add space for CDCt
-   for (int i = 0; i < nx0NonZero; ++i) {
-      const int blength = startRowBtrans[i + 1] - startRowBtrans[i];
-      assert(blength >= 0);
+   const SparseMatrix& Btrans = getLocalB().getTranspose();
+   const int* startRowBtrans = Btrans.krowM();
+   const int* colidxBtrans = Btrans.jcolM();
 
-      krowM[i + 1] = krowM[i] + (nx0 - i) + blength + mylLocal + mzlLocal;
+   const SparseMatrix& Dtrans = getLocalD().getTranspose();
+   const int* startRowDtrans = Dtrans.krowM();
+   const int* colidxDtrans = Dtrans.jcolM();
 
-      appendRowDense(i, nx0, nnzcount, jcolM);
-      appendRowSparse(startRowBtrans[i], startRowBtrans[i + 1], nx0, colidxBtrans, nnzcount, jcolM);
+   const SparseMatrix& Ft = getLocalF().getTranspose();
+   const int* startRowFtrans = Ft.krowM();
+   const int* colidxFtrans = Ft.jcolM();
 
-      appendRowDense(local2linksStartEq, local2linksEndEq, nnzcount, jcolM);
-      appendRowDense(borderstartEq, borderstartEq + bordersizeEq, nnzcount, jcolM);
-      appendRowDense(local2linksStartIneq, local2linksEndIneq, nnzcount, jcolM);
-      appendRowDense(borderstartIneq, borderstartIneq + bordersizeIneq, nnzcount, jcolM);
+   const SparseMatrix& Gt = getLocalG().getTranspose();
+   const int* startRowGtrans = Gt.krowM();
+   const int* colidxGtrans = Gt.jcolM();
 
-      assert(nnzcount == krowM[i + 1]);
+   /* Initalize pattern of
+    *   [ x  -C0T Om0^-1 C00  A0T  x  x ]
+    * for eliminate_c == true or
+    *   [ x  0  A0T  C0T  x  x ]
+    * for eliminate_c == false.
+    */
+   for (int irow = 0; irow < n_true_link_vars; ++irow) {
+      int col_offset = irow;
+      krowM_SC[irow + 1] = krowM_SC[irow];
+
+      /* Append the dense x. */
+      appendRowDense(col_offset, n_true_link_vars, nnzcount, jcolM_SC);
+      krowM_SC[irow + 1] += (n_true_link_vars - irow);
+      col_offset += (n_true_link_vars - irow);
+
+      /* If we eliminate C, append the sparsity pattern of CTDC starting from n_true_link_vars.*/
+      if (eliminate_c && n0LinkVars > 0) {
+         const int n_appended =
+               appendRowSparseStartingFromCol(CTDC->krowM()[irow], CTDC->krowM()[irow + 1], 0, n_true_link_vars, CTDC->jcolM(), nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += n_appended;
+      }
+      col_offset += n0LinkVars;
+      assert(col_offset == nx0);
+
+      /* Append A0T. */
+      if (my0 > 0) {
+         appendRowSparse(startRowBtrans[irow], startRowBtrans[irow + 1], col_offset, colidxBtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowBtrans[irow + 1] - startRowBtrans[irow]);
+         col_offset += my0;
+      }
+
+      /* If we did not eliminate C, append C0T now. */
+      if (!eliminate_c && mz0 > 0) {
+         appendRowSparse(startRowDtrans[irow], startRowDtrans[irow + 1], col_offset, colidxDtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowDtrans[irow + 1] - startRowDtrans[irow]);
+         col_offset += mz0;
+      }
+
+      /* Dense blocks. */
+      appendRowDense(local2linksStartEq, local2linksEndEq, nnzcount, jcolM_SC);
+      appendRowDense(borderstartEq, borderstartEq + bordersizeEq, nnzcount, jcolM_SC);
+      appendRowDense(local2linksStartIneq, local2linksEndIneq, nnzcount, jcolM_SC);
+      appendRowDense(borderstartIneq, borderstartIneq + bordersizeIneq, nnzcount, jcolM_SC);
+      krowM_SC[irow + 1] += mylLocal + mzlLocal;
+
+      assert(nnzcount == krowM_SC[irow + 1]);
    }
 
-   // dense square block and rest of B_0, F_0^T, G_0^T
-   for (int i = nx0NonZero; i < nx0; ++i) {
-      appendRowDense(i, nx0, nnzcount, jcolM);
+   /* Initialize the pattern of
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T  F00T  G00T ]
+    * for eliminate_c == true or
+    *   [ 0  Q00  A00T  C00T  F00T  G00T ]
+    * for eliminate_c == false.
+    */
+   for (int irow = n_true_link_vars; irow < nx0; ++irow) {
+      int col_offset = irow;
+      krowM_SC[irow + 1] = krowM_SC[irow];
 
-      appendRowSparse(startRowBtrans[i], startRowBtrans[i + 1], nx0, colidxBtrans, nnzcount, jcolM);
+      /* If eliminate_C == true, append Q00 - C00T Om0^-1 C00T, else append only a diagonal. We are not guaranteed that CtDC contains a diagonal. So
+       * we always append the diagonal element first, then, if eliminate_c == true the rest of the row. */
+      jcolM_SC[nnzcount] = irow;
+      ++nnzcount;
+      ++krowM_SC[irow + 1];
 
+      if (eliminate_c) {
+         const int n_appended =
+               appendRowSparseStartingFromCol(CTDC->krowM()[irow], CTDC->krowM()[irow + 1], 0, irow + 1, CTDC->jcolM(), nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += n_appended;
+      }
+      col_offset += (nx0 - irow);
+      assert(col_offset == nx0);
+
+      /* Append A00T. */
+      if (my0 > 0) {
+         appendRowSparse(startRowBtrans[irow], startRowBtrans[irow + 1], col_offset, colidxBtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowBtrans[irow + 1] - startRowBtrans[irow]);
+         col_offset += my0;
+      }
+
+      /* If we did not eliminate it, append C00T. */
+      if (!eliminate_c && mz0 > 0) {
+         appendRowSparse(startRowDtrans[irow], startRowDtrans[irow + 1], col_offset, colidxDtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowDtrans[irow + 1] - startRowDtrans[irow]);
+         col_offset += mz0;
+      }
+
+      /* Append F00T. */
       if (myl > 0) {
-         const SparseMatrix& Ft = getLocalF().getTranspose();
-         const int* startRowFtrans = Ft.krowM();
-         const int* colidxFtrans = Ft.jcolM();
-
-         appendRowSparse(startRowFtrans[i], startRowFtrans[i + 1], nx0 + my0, colidxFtrans, nnzcount, jcolM);
+         appendRowSparse(startRowFtrans[irow], startRowFtrans[irow + 1], col_offset, colidxFtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowFtrans[irow + 1] - startRowFtrans[irow]);
+         col_offset += myl;
       }
 
+      /* Append G00T. */
       if (mzl > 0) {
-         const SparseMatrix& Gt = getLocalG().getTranspose();
-         const int* startRowGtrans = Gt.krowM();
-         const int* colidxGtrans = Gt.jcolM();
-
-         appendRowSparse(startRowGtrans[i], startRowGtrans[i + 1], nx0 + my0 + myl, colidxGtrans, nnzcount, jcolM);
+         appendRowSparse(startRowGtrans[irow], startRowGtrans[irow + 1], col_offset, colidxGtrans, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (startRowGtrans[irow + 1] - startRowGtrans[irow]);
       }
 
-      krowM[i + 1] = nnzcount;
+      assert(krowM_SC[irow + 1] == nnzcount);
    }
 
-   // empty rows; put diagonal for PARDISO
-   for (int i = nx0; i < nx0 + my0; ++i) {
-      const int rowStartIdx = krowM[i];
-
-      jcolM[rowStartIdx] = i;
-      krowM[i + 1] = rowStartIdx + 1;
+   /* Add empty diagonal below A0; PARDISO requires this. */
+   for (int irow = nx0; irow < nx0 + my0; ++irow) {
+      jcolM_SC[nnzcount] = irow;
+      ++nnzcount;
+      krowM_SC[irow + 1] = krowM_SC[irow] + 1;
    }
 
-   nnzcount += my0;
+   /* If we did not eliminate C0, add the diagonal Om0 for C0. */
+   if (!eliminate_c) {
+      for (int irow = nx0 + my0; irow < nx0 + my0 + mz0; ++irow) {
+         jcolM_SC[nnzcount] = irow;
+         ++nnzcount;
+         krowM_SC[irow + 1] = krowM_SC[irow] + 1;
+      }
+   }
 
-   // equality linking: sparse diagonal blocks, and mixed rows
+   /* Append the equality linking part and the mixed part. */
    int blockStartrow = 0;
 
-   for (int i = nx0 + my0, j = 0, colIdxOffset = 0, blockStartrowMix = 0; i < nx0 + my0 + myl; ++i, ++j) {
-      appendDiagBlocksDist(linkStartBlockIdA, linkStartBlockLengthsA, borderstartEq, bordersizeEq, i, j, blocksStart,
-         blocksEnd, blockStartrow,
-         nnzcount, jcolM);
+   for (int irow = row_offset_eq_border, ieq = 0, colIdxOffset = 0, blockStartrowMix = 0; irow < row_offset_ineq_border; ++irow, ++ieq) {
+      appendDiagBlocksDist(linkStartBlockIdA, linkStartBlockLengthsA, borderstartEq, bordersizeEq, irow, ieq, blocksStart, blocksEnd, blockStartrow,
+            nnzcount, jcolM_SC);
 
-      appendMixedBlocksDist(linkStartBlockIdA, linkStartBlockIdC, linkStartBlockLengthsA, linkStartBlockLengthsC,
-         (nx0 + my0 + myl), bordersizeIneq,
-         j, blocksStart, blocksEnd, colIdxOffset, blockStartrowMix, nnzcount, jcolM);
+      appendMixedBlocksDist(linkStartBlockIdA, linkStartBlockIdC, linkStartBlockLengthsA, linkStartBlockLengthsC, row_offset_ineq_border,
+            bordersizeIneq, ieq, blocksStart, blocksEnd, colIdxOffset, blockStartrowMix, nnzcount, jcolM_SC);
 
       assert(blockStartrowMix == blockStartrow);
-
-      krowM[i + 1] = nnzcount;
+      krowM_SC[irow + 1] = nnzcount;
    }
 
-   // inequality linking: dense border block and sparse diagonal blocks
-
+   /* Append the inequality linking part. */
    blockStartrow = 0;
+   for (int irow = row_offset_ineq_border, iineq = 0; irow < row_offset_ineq_border + mzl; ++irow, ++iineq) {
+      appendDiagBlocksDist(linkStartBlockIdC, linkStartBlockLengthsC, borderstartIneq, bordersizeIneq, irow, iineq, blocksStart, blocksEnd,
+            blockStartrow, nnzcount, jcolM_SC);
 
-   for (int i = nx0 + my0 + myl, j = 0; i < nx0 + my0 + myl + mzl; ++i, ++j) {
-      appendDiagBlocksDist(linkStartBlockIdC, linkStartBlockLengthsC, borderstartIneq, bordersizeIneq, i, j,
-         blocksStart, blocksEnd, blockStartrow,
-         nnzcount, jcolM);
-
-      krowM[i + 1] = nnzcount;
+      krowM_SC[irow + 1] = nnzcount;
    }
 
-   assert(nnzcount == nnz);
+   assert(krowM_SC[size_SC + 1] == nnzcount);
+   assert(nnzcount == nnz_SC);
+   initDistMarker(blocksStart, blocksEnd, eliminate_c);
 
-   initDistMarker(blocksStart, blocksEnd);
-
-   return std::make_unique<SparseSymmetricMatrix>(sizeSC, nnzcount, krowM, jcolM, M, 1, false);
+   return std::make_unique<SparseSymmetricMatrix>(size_SC, nnzcount, krowM_SC, jcolM_SC, M_SC, 1, false);
 }
 
 Permutation DistributedProblem::get0VarsLastGlobalsFirstPermutation(std::vector<int>& link_vars_n_blocks, int& n_globals) {
@@ -2022,7 +2256,6 @@ void DistributedProblem::activateLinkStructureExploitation() {
       permuteLinkingCons(linkConsPermutationA, linkConsPermutationC);
 
       assert(linkVarsPermutation.empty());
-      //n0LinkVars = 0;
       linkVarsPermutation = get0VarsLastGlobalsFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
       permuteLinkingVars(linkVarsPermutation);
    }
@@ -2249,13 +2482,14 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  *  [  0  AN                BN ]    [  0  CN                DN ]
  *  [ F00 F0 F1 F2 .  .  .  FN ]    [ G00 G0 G1 G2 .  .  .  GN ]
  *
- *               [ Q00  0  A00T C00T F00T G00T  ]
- *               [  0   Q0 A0T  C0T  F0T  G0T   ]
- * We set K_0 := [ A00  A0  0    0    0    0    ]
- *               [ C00  C0  0   Om0   0    0    ]
- *               [ F00  F0  0    0    0    0    ]
- *               [ G00  G0  0    0    0   OmN+1 ]
+ *               [ Q0   0   A0T  C0T  F0T  G0T   ]
+ *               [ 0   Q00  A00T C00T F00T G00T  ]
+ * We set K_0 := [ A0  A00   0    0    0    0    ]
+ *               [ C0  C00   0   Om0   0    0    ]
+ *               [ F0  F00   0    0    0    0    ]
+ *               [ G0  G00   0    0    0   OmN+1 ]
  *
+ * Q00 and Q0 being diagonal matrices containing the primal diagonal (and, should we ever allow quadratic objectives again, the Q matrix).
  * The i-the Schur complement contribution of the i-th block can be computed using
  *
  *         [ Qi BiT DiT ]            [ Ki11 Ki12 Ki13 ]         [ 0 0  0 0 FiT GiT ]
@@ -2263,35 +2497,55 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  *         [ Di  0  Omi ]            [ Ki31 Ki32 Ki33 ]         [ 0 Ci 0 0  0   0  ]
  *
  * via
- *        [ 0   0   0  ]                                           [ 0   0   0  ]
- *        [ 0  AiT CiT ] [ Ki11 Ki12 Ki13 ] [ 0 0  0 0 FiT GiT ]   [ 0  AiT CiT ] [ 0  Ki12 Ai + K13 Ci  0  0  Ki11 FiT  Ki11 GiT ]
- *        [ 0   0   0  ] [ Ki21 Ki22 Ki23 ] [ 0 Ai 0 0  0   0  ] = [ 0   0   0  ] [ 0  Ki22 Ai + K23 Ci  0  0  Ki21 FiT  Ki21 GiT ]
- *  Si := [ 0   0   0  ] [ Ki31 Ki32 Ki33 ] [ 0 Ci 0 0  0   0  ]  `[ 0   0   0  ] [ 0  Ki32 Ai + K33 Ci  0  0  Ki31 FiT  Ki31 GiT ]
+ *        [ 0  AiT CiT ]                                           [ 0  AiT CiT ]
+ *        [ 0   0   0  ] [ Ki11 Ki12 Ki13 ] [ 0  0 0 0 FiT GiT ]   [ 0   0   0  ] [ Ki12 Ai + K13 Ci  0  0  0  Ki11 FiT  Ki11 GiT ]
+ *        [ 0   0   0  ] [ Ki21 Ki22 Ki23 ] [ Ai 0 0 0  0   0  ] = [ 0   0   0  ] [ Ki22 Ai + K23 Ci  0  0  0  Ki21 FiT  Ki21 GiT ]
+ *  Si := [ 0   0   0  ] [ Ki31 Ki32 Ki33 ] [ Ci 0 0 0  0   0  ]  `[ 0   0   0  ] [ Ki32 Ai + K33 Ci  0  0  0  Ki31 FiT  Ki31 GiT ]
  *        [ Fi  0   0  ] `                                         [ Fi  0   0  ]
  *        [ Gi  0   0  ]                                           [ Gi  0   0  ]
  *
- *        [ 0    0    0  0       0            0      ]
- *        [ 0  Xsymi  0  0    XiT FiT      XiT GiT   ]
- *        [ 0    0    0  0       0            0      ]
- *      = [ 0    0    0  0       0            0      ]
- *        [ 0  Fi Xi  0  0  Fi Ki11 FiT  Fi Ki11 GiT ]
- *        [ 0  Gi Xi  0  0  Gi Ki11 FiT  Gi Ki11 GiT ]
+ *        [ Xsymi  0  0  0    XiT FiT      XiT GiT   ]
+ *        [   0    0  0  0       0            0      ]
+ *        [   0    0  0  0       0            0      ]
+ *      = [   0    0  0  0       0            0      ]
+ *        [ Fi Xi  0  0  0  Fi Ki11 FiT  Fi Ki11 GiT ]
+ *        [ Gi Xi  0  0  0  Gi Ki11 FiT  Gi Ki11 GiT ]
  *
  * with Xsymi := AiT Ki22 Ai + AiT Ki23 Ci + CiT Ki32 Ai + CiT Ki33 Ci (symmetric as Ki23 = Ki32)
  *         Xi := Ki12 Ai + Ki13 Ci
  *
  * Thus, the final Schur complement looks like
  *
- * [ Q00  0  A00T C00T F00T G00T  ]       [ 0    0    0  0       0            0      ]   [ Q00  0  A00T C00T x x ]
- * [  0   Q0 A0T  C0T  F0T  G0T   ]       [ 0  Xsymi  0  0    XiT FiT      XiT GiT   ]   [  0   x  A0T  C0T  x x ]
- * [ A00  A0  0    0    0    0    ]       [ 0    0    0  0       0            0      ]   [ A00  A0  0    0   0 0 ]
- * [ C00  C0  0   Om0   0    0    ] - sum [ 0    0    0  0       0            0      ] = [ C00  C0  0   Om0  0 0 ]
- * [ F00  F0  0    0    0    0    ]       [ 0  Fi Xi  0  0  Fi Ki11 FiT  Fi Ki11 GiT ]   [ F00  x   0    0   x x ]
- * [ G00  G0  0    0    0   OmN+1 ]       [ 0  Gi Xi  0  0  Gi Ki11 FiT  Gi Ki11 GiT ]   [ G00  x   0    0   x x ]
+ * [ Q0   0   A0T  C0T  F0T  G0T   ]       [ Xsymi  0  0  0    XiT FiT      XiT GiT   ]   [ x   0   A0T  C0T   x    x   ]
+ * [ 0   Q00  A00T C00T F00T G00T  ]       [   0    0  0  0       0            0      ]   [ 0  Q00  A00T C00T F00T G00T ]
+ * [ A0  A00   0    0    0    0    ]       [   0    0  0  0       0            0      ]   [ A0 A00   0    0    0    0   ]
+ * [ C0  C00   0   Om0   0    0    ] - sum [   0    0  0  0       0            0      ] = [ C0 C00   0   Om0   0    0   ]
+ * [ F0  F00   0    0    0    0    ]       [ Fi Xi  0  0  0  Fi Ki11 FiT  Fi Ki11 GiT ]   [ x  F00   0    0    x    x   ]
+ * [ G0  G00   0    0    0   OmN+1 ]       [ Gi Xi  0  0  0  Gi Ki11 FiT  Gi Ki11 GiT ]   [ x  G00   0    0    x    x   ]
  *
- * where 'x' are nonempty (possibly dense) matrix blocks. In the above system we use  that x_3 = Om0^-1 ( b_3 - C00 x00 + C0 x0) we can substitute x_3 in this system.
- * Structure of linking blocks:
- * SUM_i Fi Ki11 FiT = SUM_i Fi Ki11 GiT = SUM_i Gi Ki11 FiT = SUM_i Gi Ki11 GiT
+ * where 'x' are nonempty (possibly dense) matrix blocks.
+ *
+ * We can potentially shrink this system by eliminating x4 via
+ *
+ *   x_4 = Om0^-1 ( b_4 - C0 x0 - C00 x00)
+ *
+ * and transforming
+ *
+ * [ Q0   0   A0T  C0T  F0T  G0T   ]
+ * [ 0   Q00  A00T C00T F00T G00T  ]    [ Q0 - C0T Om0^-1 C0     -C0T Om0^-1 C00      A0T  F0T  G0T   ]
+ * [ A0  A00   0    0    0    0    ]    [ -C00T Om0^-1 C0     Q00 - C00T Om0^-1 C00T  A00T F00T G00T  ]
+ * [ C0  C00   0   Om0   0    0    ] to [        A0                   A00              0    0    0    ]
+ * [ F0  F00   0    0    0    0    ]    [        F0                   F00              0    0    0    ]
+ * [ G0  G00   0    0    0   OmN+1 ]    [        G0                   G00              0    0   OmN+1 ]
+ *
+ * in this system. For this elimination, we need to compute the sparsity pattern of C0T C00 and C00T C0; we dont care about the pattern of C0T C0 as
+ * this gets added to the dense part of the Schur complement.
+ *
+ * TODO: currently, this is not done properly. The whole leading 2x2 matrix is assumed to be dense. This is horrible if we have many 0link variables.
+ * I also don't understand the point of this elimination to be honest. Would it not be better to have the linear solver decide whether or not to
+ * eliminate this block?
+ *
+ * The stucture of the Structure of linking blocks: SUM_i Fi Ki11 FiT = SUM_i Fi Ki11 GiT = SUM_i Gi Ki11 FiT = SUM_i Gi Ki11 GiT
  *
  *      [ x  x  x  x  .  .  x  x  x ]
  *      [ x  x  x                   ]
@@ -2311,45 +2565,113 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  * SUM_i [ Fi Xi  Fi Ki11 FiT  Fi Ki11 GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
  *       [ Gi Xi  Gi Ki11 FiT  Gi Ki11 GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
  */
-int DistributedProblem::getSchurCompMaxNnz() const {
+int DistributedProblem::getSchurCompMaxNnz(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
+   assert(!children.empty());
    if (is_hierarchy_root)
       assert(0 && "not available in hierarchy root");
-   assert(!children.empty());
 
    const int n0 = getLocalnx();
    const int my = getLocalmy();
+   const int mz = getLocalmz();
    const int myl = getLocalmyl();
    const int mzl = getLocalmzl();
 
 #ifndef NDEBUG
    if (!is_hierarchy_inner_leaf) {
-      const auto[mB, nB] = getLocalB().n_rows_columns();
-      assert( (mB == my || my == 0) && nB == n0);
-   } else {
+      const auto [mB, nB] = getLocalB().n_rows_columns();
+      assert((mB == my || my == 0) && nB == n0);
+   }
+   else {
       assert(my == 0);
       assert(n0 == 0);
    }
 #endif
 
-   int nnz = 0;
+   const int n_true_link_vars = n0 - n0LinkVars;
+   int64_t nnz = 0;
 
    assert(n0 >= n0LinkVars);
 
-   /* Xsym */
-   nnz += nnzTriangular(n0);
+   /* For eliminate_c we have
+    *
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+    *   [ 0            0              0    0    0   ]
+    *   [ 0            0              0    x    x   ]
+    *   [ 0            0              0    0    x   ]
+    *
+    * or we create the non-augmented version
+    *
+    *   [ x   0   A0T  C0T   x    x   ]
+    *   [ 0  Q00  A00T C00T F00T G00T ]
+    *   [ 0   0    0    0    0    0   ]
+    *   [ 0   0    0   Om0   0    0   ]
+    *   [ 0   0    0    0    x    x   ]
+    *   [ 0   0    0    0    0    x   ]
+    *
+    */
 
-   // add B_0 (or A_0, depending on notation)
-   if (my > 0)
+
+   /* x and diagonal Q00; the diagonal will be added in either case, we skip diagonal entries when adding the CTDC part as we cannot assume that CTDC has its diagonal set. */
+   nnz += nnzTriangular(n_true_link_vars);
+   nnz += n0LinkVars;
+
+   if (eliminate_c) {
+      /* -C0T Om0^-1 C00 */
+      for (int irow = 0; irow < n_true_link_vars; ++irow) {
+         const int irow_beg = CTDC->krowM()[irow];
+         const int irow_end = CTDC->krowM()[irow + 1];
+
+         /* We need to find the first entry in each row with column index >= n_true_link_vars. */
+         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, n_true_link_vars, CTDC->jcolM());
+         nnz += len;
+      }
+
+      /* Q00 - C00T Om0^-1 C00T; we already added the diagonal, so we skip it in the loop below. */
+      for (int irow = n_true_link_vars; irow < n0; ++irow) {
+         const int irow_beg = CTDC->krowM()[irow];
+         const int irow_end = CTDC->krowM()[irow + 1];
+
+         /* We need to find the first entry in each row with column index >= irow + 1 (we already added the diagonal). */
+         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, irow + 1, CTDC->jcolM());
+         nnz += len;
+      }
+   }
+
+   /* Add B_0 (or A_0, depending on the notation). */
+   if (my > 0) {
       nnz += getLocalB().numberOfNonZeros();
 
-   // add borders
-   /* X1iT FiT */
-   nnz += myl * (n0 - n0LinkVars);
-   /* X1iT GiT */
-   nnz += mzl * (n0 - n0LinkVars);
+      /* (empty) diagonal */
+      nnz += my;
+   }
 
-   // (empty) diagonal
-   nnz += my;
+   /* Add D_0 (or C_0, depending on the notation). */
+   if (!eliminate_c && mz > 0) {
+      nnz += getLocalD().numberOfNonZeros();
+      /* diagonal */
+      nnz += mz;
+   }
+
+   /* add borders; dense */
+
+   /* X1iT FiT */
+   nnz += myl * n_true_link_vars;
+   /* X1iT GiT */
+   nnz += mzl * n_true_link_vars;
+
+   /* Add nonzeros fo F00 and G00. */
+   if (myl > 0) {
+      const SparseMatrix& Ft = getLocalF().getTranspose();
+      const int* startRowFtrans = Ft.krowM();
+      nnz += startRowFtrans[n0] - startRowFtrans[n_true_link_vars];
+   }
+
+   if (mzl > 0) {
+      const SparseMatrix& Gt = getLocalG().getTranspose();
+      const int* startRowGtrans = Gt.krowM();
+      nnz += startRowGtrans[n0] - startRowGtrans[n_true_link_vars];
+   }
 
    // add linking equality parts
    nnz += getSCdiagBlocksMaxNnz(linkStartBlockIdA.size(), linkStartBlockLengthsA);
@@ -2358,59 +2680,101 @@ int DistributedProblem::getSchurCompMaxNnz() const {
    nnz += getSCdiagBlocksMaxNnz(linkStartBlockIdC.size(), linkStartBlockLengthsC);
 
    // add linking mixed parts
-   nnz += getSCmixedBlocksMaxNnz(linkStartBlockIdA.size(), linkStartBlockIdC.size(), linkStartBlockLengthsA,
-      linkStartBlockLengthsC);
+   nnz += getSCmixedBlocksMaxNnz(linkStartBlockIdA.size(), linkStartBlockIdC.size(), linkStartBlockLengthsA, linkStartBlockLengthsC);
 
-   /* Add nonzeros fo F00 and G00. */
-   if (myl > 0) {
-      const SparseMatrix& Ft = getLocalF().getTranspose();
-      const int* startRowFtrans = Ft.krowM();
-      nnz += startRowFtrans[n0] - startRowFtrans[n0 - n0LinkVars];
-   }
 
-   if (mzl > 0) {
-      const SparseMatrix& Gt = getLocalG().getTranspose();
-      const int* startRowGtrans = Gt.krowM();
-      nnz += startRowGtrans[n0] - startRowGtrans[n0 - n0LinkVars];
-   }
    return nnz;
 }
 
-int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd) const {
+int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
    assert(!children.empty());
 
    const int n0 = getLocalnx();
    const int my = getLocalmy();
+   const int mz = getLocalmz();
    const int myl = getLocalmyl();
    const int mzl = getLocalmzl();
-   const int mylLocal = myl - getSCdiagBlocksNRows(linkStartBlockLengthsA) +
-      getSCdiagBlocksNRows(linkStartBlockLengthsA, blocksStart, blocksEnd);
-   const int mzlLocal = mzl - getSCdiagBlocksNRows(linkStartBlockLengthsC) +
-      getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
+
+   const int mylLocal = myl - getSCdiagBlocksNRows(linkStartBlockLengthsA) + getSCdiagBlocksNRows(linkStartBlockLengthsA, blocksStart, blocksEnd);
+   const int mzlLocal = mzl - getSCdiagBlocksNRows(linkStartBlockLengthsC) + getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
 
 #ifndef NDEBUG
    {
-      const auto[mB, nB] = getLocalB().n_rows_columns();
+      const auto [mB, nB] = getLocalB().n_rows_columns();
       assert(mB == my && nB == n0);
    }
 #endif
 
-   int nnz = 0;
+   const int n_true_link_vars = n0 - n0LinkVars;
+   int64_t nnz = 0;
 
    assert(n0 >= n0LinkVars);
 
-   // sum up half of dense square
-   nnz += nnzTriangular(n0);
+   /* For eliminate_c we have
+    *
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+    *   [ 0            0              0    0    0   ]
+    *   [ 0            0              0    x    x   ]
+    *   [ 0            0              0    0    x   ]
+    *
+    * or we create the non-augmented version
+    *
+    *   [ x   0   A0T  C0T   x    x   ]
+    *   [ 0  Q00  A00T C00T F00T G00T ]
+    *   [ 0   0    0    0    0    0   ]
+    *   [ 0   0    0   Om0   0    0   ]
+    *   [ 0   0    0    0    x    x   ]
+    *   [ 0   0    0    0    0    x   ]
+    *
+    */
 
-   // add B_0 (or A_0, depending on notation)
-   nnz += getLocalB().numberOfNonZeros();
+   /* x and diagonal Q00; the diagonal will be added in either case, we skip diagonal entries when adding the CTDC part as we cannot assume that CTDC
+    * has its diagonal set. */
+   nnz += nnzTriangular(n_true_link_vars);
+   nnz += n0LinkVars;
 
-   // add borders
-   nnz += mylLocal * (n0 - n0LinkVars);
-   nnz += mzlLocal * (n0 - n0LinkVars);
+   if (eliminate_c) {
+      /* -C0T Om0^-1 C00 */
+      for (int irow = 0; irow < n_true_link_vars; ++irow) {
+         const int irow_beg = CTDC->krowM()[irow];
+         const int irow_end = CTDC->krowM()[irow + 1];
 
-   // (empty) diagonal
-   nnz += my;
+         /* We need to find the first entry in each row with column index >= n_true_link_vars. */
+         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, n_true_link_vars, CTDC->jcolM());
+         nnz += len;
+      }
+
+      /* Q00 - C00T Om0^-1 C00T; we already added the diagonal , so we skip it in the loop below. */
+      for (int irow = n_true_link_vars; irow < n0; ++irow) {
+         const int irow_beg = CTDC->krowM()[irow];
+         const int irow_end = CTDC->krowM()[irow + 1];
+
+         /* We need to find the first entry in each row with column index >= irow + 1 (we already added the diagonal). */
+         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, irow + 1, CTDC->jcolM());
+         nnz += len;
+      }
+   }
+
+   /* Add B_0 (or A_0, depending on the notation). */
+   if (my > 0) {
+      nnz += getLocalB().numberOfNonZeros();
+
+      /* (empty) diagonal */
+      nnz += my;
+   }
+
+   /* Add D_0 (or C_0, depending on the notation). */
+   if (!eliminate_c && mz > 0) {
+      nnz += getLocalD().numberOfNonZeros();
+      /* diagonal */
+      nnz += mz;
+   }
+
+   /* X1iT FiT */
+   nnz += mylLocal * n_true_link_vars;
+   /* X1iT GiT */
+   nnz += mzlLocal * n_true_link_vars;
 
    // add linking equality parts
    nnz += getSCdiagBlocksMaxNnzDist(linkStartBlockIdA.size(), linkStartBlockLengthsA, blocksStart, blocksEnd);
@@ -2423,16 +2787,17 @@ int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd) c
       linkStartBlockLengthsC, blocksStart,
       blocksEnd);
 
+   /* Add nonzeros fo F00 and G00. */
    if (myl > 0) {
       const SparseMatrix& Ft = getLocalF().getTranspose();
       const int* startRowFtrans = Ft.krowM();
-      nnz += startRowFtrans[n0] - startRowFtrans[n0 - n0LinkVars];
+      nnz += startRowFtrans[n0] - startRowFtrans[n_true_link_vars];
    }
 
    if (mzl > 0) {
       const SparseMatrix& Gt = getLocalG().getTranspose();
       const int* startRowGtrans = Gt.krowM();
-      nnz += startRowGtrans[n0] - startRowGtrans[n0 - n0LinkVars];
+      nnz += startRowGtrans[n0] - startRowGtrans[n_true_link_vars];
    }
 
    return nnz;
@@ -2631,7 +2996,7 @@ DistributedProblem::cleanUpPresolvedData(const DistributedVector<int>& rowNnzVec
    number_inequality_upper_bounds = icupp_stoch.number_nonzeros();
 }
 
-void DistributedProblem::initDistMarker(int blocksStart, int blocksEnd) const {
+void DistributedProblem::initDistMarker(int blocksStart, int blocksEnd, bool eliminate_c) const {
    assert(isSCrowLocal.empty());
    assert(isSCrowMyLocal.empty());
 
@@ -2640,9 +3005,10 @@ void DistributedProblem::initDistMarker(int blocksStart, int blocksEnd) const {
 
    const int nx0 = getLocalnx();
    const int my0 = getLocalmy();
+   const int mz0 = getLocalmz();
    const int myl = getLocalmyl();
    const int mzl = getLocalmzl();
-   const int sizeSC = nx0 + my0 + myl + mzl;
+   const int sizeSC = eliminate_c ? nx0 + my0 + myl + mzl : nx0 + my0 + mz0 + myl + mzl;
 
    assert(sizeSC > 0);
 
@@ -2660,7 +3026,8 @@ void DistributedProblem::initDistMarker(int blocksStart, int blocksEnd) const {
    }
 
    // equality linking
-   for (int i = nx0 + my0, j = 0; i < nx0 + my0 + myl; i++, j++) {
+   const int offset_eq_link = eliminate_c ? nx0 + my0 : nx0 + my0 + mz0;
+   for (int i = offset_eq_link, j = 0; i < offset_eq_link + myl; i++, j++) {
       assert(unsigned(j) < linkStartBlockIdA.size());
       const int block = linkStartBlockIdA[j];
       isSCrowLocal[i] = (block != -1);
@@ -2668,7 +3035,7 @@ void DistributedProblem::initDistMarker(int blocksStart, int blocksEnd) const {
    }
 
    // inequality linking
-   for (int i = nx0 + my0 + myl, j = 0; i < nx0 + my0 + myl + mzl; i++, j++) {
+   for (int i = offset_eq_link + myl, j = 0; i < offset_eq_link + myl + mzl; i++, j++) {
       assert(unsigned(j) < linkStartBlockIdC.size());
       const int block = linkStartBlockIdC[j];
       isSCrowLocal[i] = (block != -1);

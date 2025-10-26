@@ -92,20 +92,10 @@ public:
    void matMult(double alpha, GeneralMatrix& A_, int transA, GeneralMatrix& B_, int transB, double beta);
    void symAtPutSubmatrix(int destRow, int destCol, const AbstractMatrix& M, int srcRow, int srcCol, int rowExtent, int colExtent, int forceSymUpdate);
 
-   /**
-    * Performs a rank-k update. Depending on the value of 'trans', i.e.,
-    *   - this=alpha*this + beta*U*U'   if trans=0
-    *   - this=alpha*this + beta*U'*U   if trans<>0
-    */
-   void atRankkUpdate(double alpha, double beta, DenseMatrix& U, int trans);
-
    [[nodiscard]] int getNumberOfNonZeros() const;
 
    /** adds matrix to this starting at row_0 col_0 - matrix must lie completely either in lower or upper triangular part */
-   void add_matrix_at(const DenseMatrix& matrix, int row_0, int col_0);
-   void add_matrix_at_without_diag(const SparseSymmetricMatrix& matrix, int row_0, int col_0);
    void add_matrix_at(const SparseMatrix& matrix, int row_0, int col_0);
-
 };
 
 

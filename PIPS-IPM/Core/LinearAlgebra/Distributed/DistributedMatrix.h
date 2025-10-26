@@ -164,8 +164,6 @@ public:
    void atPutDiagonal(int, const Vector<double>&) override { assert("Not implemented" && 0); };
    void atAddDiagonal(int, const Vector<double>&) override { assert("Not implemented" && 0); };
    void fromGetDiagonal(int, Vector<double>&) const override { assert("Not implemented" && 0); };
-   void matTransDMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert("Not implemented" && 0); };
-   void matTransDinvMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert("Not implemented" && 0); };
 
    void getNnzPerRow(Vector<int>& nnzVec) const override {
       getNnzPerRow(nnzVec, nullptr);

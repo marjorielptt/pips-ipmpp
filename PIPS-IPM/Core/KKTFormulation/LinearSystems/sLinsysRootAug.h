@@ -1,6 +1,21 @@
-/* PIPS
-   Authors: Cosmin Petra
-   See license and copyright information in the documentation */
+/* Implements the solution of the reduced linear root system:
+ *
+ *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+ *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+ *   [ 0            0              0    0    0   ]
+ *   [ 0            0              0    x    x   ]
+ *   [ 0            0              0    0    x   ]
+ *
+ * with C eliminated, or
+ *
+ *   [ x   0   A0T  C0T   x    x   ]
+ *   [ 0  Q00  A00T C00T F00T G00T ]
+ *   [ 0   0    0    0    0    0   ]
+ *   [ 0   0    0   Om0   0    0   ]
+ *   [ 0   0    0    0    x    x   ]
+ *   [ 0   0    0    0    0    x   ]
+ *
+ */
 
 #ifndef SAUGLINSYS
 #define SAUGLINSYS
@@ -22,7 +37,6 @@ public:
    ~sLinsysRootAug() override = default;
 
    void finalizeKKT() override;
-   void finalizeKKTdist() override;
 
    void Lsolve(Vector<double>& x) override;
    void Dsolve(Vector<double>& x) override;
@@ -50,27 +64,19 @@ protected:
          bool sparse_res, DenseMatrix& buffer_b0, int begin_cols, int end_cols);
 
 private:
-   void finalizeKKTdense();
-   void finalizeKKTsparse();
    void solveWithIterRef(DenseVector<double>& b);
    void solveWithBiCGStab(DenseVector<double>& b);
 
    void DsolveHierarchyBorder(DenseMatrix& b, int n_cols) override;
 
-   void add_CtDC_to_sparse_schur_complement(const SymmetricMatrix& CtDC);
-   void add_CtDC_to_dense_schur_complement(const SymmetricMatrix& CtDC);
+   /** Computes CtDC and adds it to the Schur complement. */
+   void schur_complement_compute_CtDC_and_add(const DenseVector<double>& diagonal);
 
    /** computes CtDC and stores it in CtDC_loc + adds it to the Schur complement. If CtDC == nullptr it will also allocate CtDC */
-   void compute_CtDC_and_add_to_Schur_complement(SymmetricMatrix*& CtDC_loc, const Vector<double>& diagonal);
-
-   void clear_CtDC_from_sparse_schur_complement(const SymmetricMatrix& CtDC);
-   void clear_CtDC_from_dense_schur_complement(const SymmetricMatrix& CtDC);
-
-   /** computes CtDC and stores it  in CtDC_loc + adds it to the Schur complement. If CtDC == nullptr it will also allocate CtDC */
-   void clear_CtDC_from_schur_complement(const SymmetricMatrix& CtDC_loc);
+   void clear_CtDC_from_schur_complement();
 
    // add specified columns of given matrix Ht (either Ft or Gt) to Schur complement
-   void addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCols, int nKktOffsetCols, int startCol, int endCol);
+   void addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCols, int nKktOffsetCols, int startCol, int endCol) const;
 
    void addBorderX0ToRhs(DistributedVector<double>& rhs, const DenseVector<double>& x0, BorderLinsys& border) override;
 
@@ -79,18 +85,26 @@ private:
    /** y = beta*y - alpha* SC * x */
    void SCmult(double beta, DenseVector<double>& y, double alpha, DenseVector<double>& x);
 
-   void schur_complement_put_primal_block(const Vector<double>* diagonal, SymmetricMatrix& schur_complement) const;
-   void schur_complement_add_CTDC_block(const Vector<double>* diagonal, SymmetricMatrix& schur_complement);
-   void schur_complement_put_AT_block(SymmetricMatrix& schur_complement) const;
+   void schur_complement_put_primal_block(const DenseVector<double>& diagonal) const;
+   void schur_complement_put_AT_block() const;
+   void schur_complement_put_CT_block() const;
+   void schur_complement_put_FT_block() const;
+   void schur_complement_put_GT_block(const DenseVector<double>& zDiagLinkCons) const;
+   void schur_complement_put_FT_and_GT_dist(const DenseVector<double>& zDiagLinkCons) const;
+   void schur_complement_put_FT_and_GT_block(const DenseVector<double>& zDiagLinkCons) const;
 
-   /** stores C^T (Omega + Reg)^-1 C from the KKT matrix */
-   std::unique_ptr<SymmetricMatrix> CtDC;
+   /* For elimination of C. */
+   template <bool if_neg>
+   void schur_complement_sparse_add_CtDC();
+   template <bool if_neg>
+   void schur_complement_dense_add_CtDC();
 
-   /** since we eliminate the C0 block we need a buffer for (D + reg)^-1 */
-   std::unique_ptr<Vector<double>> dual_inequality_diagonal_regularized{};
-
+   /** Vectors for computing the right hand side with C eliminated. reduced_rhss_blocked is used for the hierarchical approach. */
    std::vector<double> reduced_rhss_blocked;
-   std::unique_ptr<DenseVector<double>> redRhs;
+   std::unique_ptr<DenseVector<double>> reduced_rhs;
+
+   /** Buffer for (D + reg)^-1. */
+   std::unique_ptr<DenseVector<double>> dual_inequality_diagonal_regularized{};
 
 #ifdef TIMING
    double troot_total{0.0};

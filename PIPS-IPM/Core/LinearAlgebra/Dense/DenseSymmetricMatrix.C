@@ -281,47 +281,6 @@ void DenseSymmetricMatrix::symAtPutSubmatrix(int destRow, int destCol, const Abs
    }
 }
 
-void DenseSymmetricMatrix::atRankkUpdate(double alpha, double beta, DenseMatrix& U, int trans) {
-   //-----------------------------------------------
-   // setup if the U is stored in column-major form
-   // (FORTRAN Style)
-   //   char UPLO  = 'U'; char TRANS = trans==0?'N':'T';
-
-   //   U.getSize(n,k); ldu=n;
-   //   if(trans) k=n;
-
-   //   n = mStorage->n;
-   //   lda=n;
-   //----------------------------------------------
-
-   // U and 'this' are stored in row-major form -> a little change in passing params to FORTRAN is needed
-   char UPLO = 'U'; //update LOWER triagular part for symmetric matrix 'this'
-   //trans=1 -> this += U'*U -> tell BLAS to do U*U'
-   //trans=0 -> this += U*U' -> tell BLAS to do U'*U
-   char TRANS = trans == 0 ? 'T' : 'N';
-
-
-   auto[m, k] = U.getStorageRef().n_rows_columns();
-   int ldu = k; // change leading dim so that U in row-major  in col-major
-   if (trans)
-      k = m;
-
-   int n = mStorage->n;
-   int lda = n;
-
-#ifdef DEBUG
-   //TRANS = 'N', k specifies the number of columns of the matrix U
-   //we pass U' instead of U, so k should be the number of rows of U
-   int r,c; U.getSize(r,c);
-   if(TRANS=='N') assert(k==r);
-   else if(TRANS=='T') assert(k==c);
-   else assert(false);
-#endif
-
-
-   dsyrk_(&UPLO, &TRANS, &n, &k, &beta, &U.getStorageRef().M[0][0], &ldu, &alpha, &mStorage->M[0][0], &lda);
-}
-
 int DenseSymmetricMatrix::getNumberOfNonZeros() const {
    assert(mStorage->m == mStorage->n);
    int nnz = 0;
@@ -332,47 +291,6 @@ int DenseSymmetricMatrix::getNumberOfNonZeros() const {
       nnz++; //always have diags
    }
    return nnz;
-}
-
-void DenseSymmetricMatrix::add_matrix_at(const DenseMatrix& matrix, int row_0, int col_0)
-{
-   const auto m_matrix = matrix.n_rows();
-
-#ifndef NDEBUG
-   assert(row_0 != col_0);
-   const int row_n = row_0 + m_matrix;
-   const int col_n = col_0 + matrix.n_columns();
-   assert(row_n <= this->size());
-   assert(col_n <= this->size());
-
-   /* either in upper or in lower triangular part */
-   assert((row_0 > col_0 && row_0 > col_n) || (row_0 < col_0 && row_n < col_0));
-#endif
-
-   for (int row = 0; row < m_matrix; ++row) {
-      for (int col = 0; col < m_matrix; ++col) {
-
-         (*this)[row_0 + row][col_0 + col] += matrix[row][col];
-         (*this)[col_0 + col][row_0 + row] += matrix[row][col];
-      }
-   }
-}
-
-void DenseSymmetricMatrix::add_matrix_at_without_diag(const SparseSymmetricMatrix& matrix, int row_0, int col_0) {
-   const int* krowQ = matrix.krowM();
-   const int* jcolQ = matrix.jcolM();
-   const double* dQ = matrix.M();
-   for (int i = 0; i < matrix.n_rows(); i++) {
-      const int pend = krowQ[i + 1];
-      for (int p = krowQ[i]; p < pend; p++) {
-         const int j = jcolQ[p];
-         if (i == j)
-            continue;
-         double val = dQ[p];
-         (*this)[i][j] += val;
-         (*this)[j][i] += val;
-      }
-   }
 }
 
 void DenseSymmetricMatrix::add_matrix_at(const SparseMatrix& matrix, int row_0, int col_0)
@@ -407,4 +325,3 @@ void DenseSymmetricMatrix::add_matrix_at(const SparseMatrix& matrix, int row_0, 
       }
    }
 }
-

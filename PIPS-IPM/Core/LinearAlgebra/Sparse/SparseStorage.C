@@ -900,7 +900,7 @@ void SparseStorage::transpose_mult_transform(double beta, double* y, double alph
    }
 }
 
-void SparseStorage::transMultD(double beta, double y[], double alpha, const double x[], const double d[]) const {
+void SparseStorage::transpose_mult_div(double beta, double y[], double alpha, const double x[], const double d[]) const {
    if (beta != 1.0) {
       for (int j = 0; j < n; j++)
          y[j] *= beta;
@@ -1162,145 +1162,154 @@ void SparseStorage::clear() {
       M[i] = 0.0;
 }
 
-void SparseStorage::matTransDSymbMultMat(const double*, const int* krowMt, const int* jcolMt, const double*, int** krowAtDA, int** jcolAtDA, double** AtDA) const {
-   int k, j, nnzAtA = 0, pend, ptend;
+/** Computes the sparsity pattern of MtM = M^T * M where M=this.
+ *
+ * Find the nonzero pattern of the product matrix, allocate, and return it.
+ *
+ * @note as M^T * M is symmetric, this method returns the upper triangular CSR result of the symbolic multiplication.
+ */
+void SparseStorage::compute_symbolic_ATA(const int* krowMt, const int* jcolMt, int** krowATA, int** jcolATA) const {
+   /* We iterate the columns i of the transposed matrix (the rows of A^TA) and set marker[j] = i if column j appears in a column/row i. This way we
+    * need not reset the marker array for each column. */
+   std::vector<int> marker(n, -1);
+   *krowATA = new int[n + 1];
 
-   ////////////////////////////////////////////////////
-   // count the number of entries in the result AtA  //
-   ////////////////////////////////////////////////////
-   char* flag = new char[n];
-   for (int i = 0; i < n; i++) {
-      memset(flag, 0, n);
+   /* We count in the alias row_count[i] the number of non-zeros of row i. */
+   int* row_count = *krowATA;
+   std::memset(row_count, 0, sizeof(int) * (n + 1));
 
-      ptend = krowMt[i + 1];
-      for (int pt = krowMt[i]; pt < ptend; pt++) {
-         k = jcolMt[pt]; //At[i,j] is nz
+   /* Count the entries per row. */
+   for (int irow = 0; irow < n; ++irow) {
+      /* Iterate irow of AT. This row is responsible for the non-zero pattern of irow in ATA. We know that if we have (irow, jcol) non-zero in AT and
+       * (jcol, jcol') nonzero in A, we get a non-zero in (irow, jcol') of ATA. So, we iterate all rows irow of AT, and for each non-zero (irow,
+       * jcol), we iterate the i-th row of A and add (irow, jcol') to the non-zero pattern of irow. */
+      for (int inzT = krowMt[irow]; inzT < krowMt[irow + 1]; ++inzT) {
+         const int jcol = jcolMt[inzT];
 
-         //add the nonzero pattern of row i of A to AtA
-         pend = krowM[k + 1];
-         for (int p = krowM[k]; p < pend; p++) {
-            j = jcolM[p];
+         /* We have a non-zero (irow, jcol) in AT. Add all non-zeros added to this row by the row Airow.. */
+         for (int inz = krowM[jcol]; inz < krowM[jcol + 1]; ++inz) {
+            /* Each non-zero adds (irow, jcol') to ATA. */
+            const int jcold = jcolM[inz];
 
-            if (flag[j] == 0) {
-               nnzAtA++;
-               flag[j] = 1;
+            /* Only add this non-zero if it is part of the upper triangular matrix. */
+            if (jcold >= irow) {
+               /* If this is a new non-zero, record it. */
+               if (marker[jcold] != irow) {
+                  ++row_count[irow];
+                  marker[jcold] = irow;
+               }
             }
          }
       }
    }
-   assert(nnzAtA >= 0); //overflow?!?
 
-   delete[] flag;
-   ////////////////////////////////////////////////////
-   // alocate AtDA
-   ///////////////////////////////////////////////////
-   *krowAtDA = new int[n + 1];
-   *jcolAtDA = new int[nnzAtA];
-   *AtDA = new double[nnzAtA];
+   /* Have row_count point to one past the the last element of each row in ATA. */
+   for (int jcol = 0; jcol < n; ++jcol)
+      row_count[jcol + 1] += row_count[jcol];
 
-   std::uninitialized_fill(*krowAtDA, *krowAtDA + n + 1, 0);
-   std::uninitialized_fill(*jcolAtDA, *jcolAtDA + nnzAtA, 0);
-   std::uninitialized_fill(*AtDA, *AtDA + nnzAtA, 0);
-}
+   const int64_t nnzATA = row_count[n];
+   *jcolATA = new int[nnzATA];
+#ifndef NDEBUG
+   std::fill((*jcolATA), (*jcolATA) + nnzATA, -1);
+#endif
 
+   /* Second pass: fill the matrix with the actual non-zeros. */
+   std::fill(marker.begin(), marker.end(), -1);
 
-void SparseStorage::matTransDMultMat(const double* d, const int* krowMt, const int* jcolMt, const double* Mt, int* krowAtDA, int* jcolAtDA, double* AtDA) const {
-   int k, j, pend, ptend;
-   double val;
-   ////////////////////////////////////////////////////
-   // AtDA = A'*D*A
-   ////////////////////////////////////////////////////
-   auto* W = new double[n];
-   auto* flag = new char[n];
+   /* Run the same loop as before, but this time add the non-zero to jcolATA whenever we encounter one. */
+   for (int irow = 0; irow < n; ++irow) {
+      for (int inzT = krowMt[irow]; inzT < krowMt[irow + 1]; ++inzT) {
+         const int jcol = jcolMt[inzT];
 
-   for (int it = 0; it < n; it++)
-      W[it] = 0.0;
+         for (int inz = krowM[jcol]; inz < krowM[jcol + 1]; ++inz) {
+            const int jcold = jcolM[inz];
 
-   int nnzAtA = 0;
-   for (int i = 0; i < n; i++) {
-      memset(flag, 0, n);
+            if (jcold >= irow) {
+               if (marker[jcold] != irow) {
+                  marker[jcold] = irow;
 
-      //start row i of AtDA
-      krowAtDA[i] = nnzAtA;
-
-      ptend = krowMt[i + 1];
-      for (int pt = krowMt[i]; pt < ptend; pt++) {
-         k = jcolMt[pt]; //At[i,k] is non-zero
-         val = Mt[pt] * d[k];
-
-         //iterate the row k of A and scatter the values into W
-         pend = krowM[k + 1];
-         for (int p = krowM[k]; p < pend; p++) {
-            j = jcolM[p];
-            //we have A[k,j]
-            if (flag[j] == 0) {
-               jcolAtDA[nnzAtA++] = j;
-               flag[j] = 1;
+                  --row_count[irow];
+                  (*jcolATA)[row_count[irow]] = jcold;
+               }
             }
-
-            W[j] += (M[p] * val);
          }
       }
-      //gather the values into the i-th row AtDA
-      for (int p = krowAtDA[i]; p < nnzAtA; p++) {
-         j = jcolAtDA[p];
-         AtDA[p] = W[j];
-         W[j] = 0.0;
-      }
    }
-   krowAtDA[n] = nnzAtA;
-   delete[] W;
-   delete[] flag;
+
+#ifndef NDEBUG
+   for (int64_t inz = 0; inz < nnzATA; ++inz)
+      assert((*jcolATA)[inz] != -1);
+#endif
+
+   /* Finally, sort each row's column indices. */
+   for (int irow = 0; irow < n; ++irow)
+      std::sort((*jcolATA) + (*krowATA)[irow], (*jcolATA) + (*krowATA)[irow + 1]);
 }
 
-void SparseStorage::matTransDinvMultMat(const double* d, const int* krowMt, const int* jcolMt, const double* Mt, int* krowAtDA, int* jcolAtDA, double* AtDA) const {
-   int k, j, pend, ptend;
-   double val;
-   ////////////////////////////////////////////////////
-   // AtDA = A'*D*A
-   ////////////////////////////////////////////////////
-   auto* W = new double[n];
-   auto* flag = new char[n];
+/** Computes numerical values of AT D A for A = this.
+ *
+ * Needs transposed matrix of A passed in krowMt and jcolMt, and valMt.
+ * Assumes that result matrix is upper triangular and has correct non-zero pattern. If invD is set computes AT ind(D) A instead.
+ */
+template <bool invD>
+void SparseStorage::compute_values_ATDA(
+      const double* d, const int* krowMt, const int* jcolMt, const double* valMt, int* krowATA, int* jcolATA, double* valATA) const {
+   const int64_t nnzATA = krowATA[n];
 
-   for (int it = 0; it < n; it++)
-      W[it] = 0.0;
+   /* Reset the result matrix. */
+   std::fill(valATA, valATA + nnzATA, 0.0);
 
-   int nnzAtA = 0;
-   for (int i = 0; i < n; i++) {
-      memset(flag, 0, n);
+   /* Temporary lookup index for each column in a given output row; -1 implies the column does not exist in the current row. */
+#ifndef NDEBUG
+   /* In debug, we check thoroughly that the target pattern contains the computed non-zeros. */
+   std::vector<int> col_lookup(n, -1);
+#else
+   std::vector<int> col_lookup(n);
+#endif
+   /* Same loop as in symbolic computation. */
+   for (int irow = 0; irow < n; ++irow) {
 
-      //start row i of AtDA
-      krowAtDA[i] = nnzAtA;
+      /* Build lookup index for row i in the output ATA */
+      for (int inz = krowATA[irow]; inz < krowATA[irow + 1]; ++inz)
+         col_lookup[jcolATA[inz]] = inz;
 
-      ptend = krowMt[i + 1];
-      for (int pt = krowMt[i]; pt < ptend; pt++) {
-         k = jcolMt[pt]; //At[i,k] is non-zero
-         val = Mt[pt] / d[k];
+      for (int inzT = krowMt[irow]; inzT < krowMt[irow + 1]; ++inzT) {
+         int jcol = jcolMt[inzT];
+         double jcol_val = valMt[inzT]; /* AT[irow, jcol] */
 
-         //iterate the row k of A and scatter the values into W
-         pend = krowM[k + 1];
-         for (int p = krowM[k]; p < pend; p++) {
-            j = jcolM[p];
-            //we have A[k,j]
-            if (flag[j] == 0) {
-               jcolAtDA[nnzAtA++] = j;
-               flag[j] = 1;
+         assert_if_then(invD, d[jcol] != 0.0);
+         double jcol_diag = d[jcol];
+
+         for (int inz = krowM[jcol]; inz < krowM[jcol + 1]; ++inz) {
+            const int jcold = jcolM[inz];
+
+            /* Only compute upper triangular contributions. */
+            if (jcold >= irow) {
+               /* Use the loopup array over linear search to find the position we are contributing to. */
+               int64_t pos = col_lookup[jcold];
+               assert(0 <= pos && pos < nnzATA);
+
+               if (invD) {
+                  assert(jcol_diag != 0.0);
+                  valATA[pos] += jcol_val * M[inz] / jcol_diag;
+               }
+               else
+                  valATA[pos] += jcol_val * M[inz] * jcol_diag;
             }
-
-            W[j] += (M[p] * val);
          }
       }
-      //gather the values into the i-th row AtDA
-      for (int p = krowAtDA[i]; p < nnzAtA; p++) {
-         j = jcolAtDA[p];
-         AtDA[p] = W[j];
-         W[j] = 0.0;
-      }
+
+#ifndef NDEBUG
+      /* Reset the lookup table for debugging */
+      for (int inz = krowATA[irow]; inz < krowATA[irow + 1]; ++inz)
+         col_lookup[jcolATA[inz]] = -1;
+#endif
    }
-   krowAtDA[n] = nnzAtA;
-   delete[] W;
-   delete[] flag;
 }
+
+template void SparseStorage::compute_values_ATDA<true>(const double*, const int*, const int*, const double*, int*, int*, double*) const;
+template void SparseStorage::compute_values_ATDA<false>(const double*, const int*, const int*, const double*, int*, int*, double*) const;
+
 
 void SparseStorage::reduceToLower() {
    assert(m == n); //available only for square matrices

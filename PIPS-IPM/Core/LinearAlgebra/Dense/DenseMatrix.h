@@ -63,9 +63,6 @@ public:
    void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
    void transpose_mult_transform(double beta, Vector<double>& y, double alpha, const Vector<double>& x, const std::function<double(const double&)>& transform) const override;
 
-   void matTransDMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert(false && "not implemented"); };
-   void matTransDinvMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert(false && "not implemented"); };
-
    void fromGetDense(int row, int col, double* A, int lda, int rowExtent, int colExtent) const override;
    void fromGetSpRow(int row, int col, double A[], int lenA, int jcolA[], int& nnz, int rowExtent, int& info) const override;
 

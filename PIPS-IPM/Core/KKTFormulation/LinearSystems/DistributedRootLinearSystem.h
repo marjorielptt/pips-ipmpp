@@ -16,7 +16,7 @@ class DistributedFactory;
 
 class DistributedProblem;
 
-/** 
+/**
  * ROOT (= NON-leaf) linear system
  */
 class DistributedRootLinearSystem : public DistributedLinearSystem {
@@ -62,8 +62,6 @@ public:
    virtual void factorizeKKT();
 
    virtual void finalizeKKT() = 0;
-
-   virtual void finalizeKKTdist() { assert("not implemented here \n" && 0); };
 
    void Ltsolve2(DistributedVector<double>& x, DenseVector<double>& xp, bool) override;
 
@@ -130,19 +128,32 @@ public:
 
    SCsparsifier precondSC;
 
-protected: //buffers
+protected:
 
    void createSolverAndSchurComplement(bool sub_root);
    void createSparseSolver(bool sub_root);
    void createDenseSolver();
-   [[nodiscard]] virtual std::unique_ptr<SymmetricMatrix> createKKT() const;
+
+   /** Initialize C^T * C as a symbolic empty matrix. */
+   void create_CTDC_symbolic();
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> createKKT();
+
+   /* Whether we eliminate C from the Schur complement system. */
+   const bool eliminate_c;
+
+   /* The following are only allocated if we eliminate C from the system. */
+
+   /** Stores C^T (Omega + Reg)^-1 C from the KKT matrix. */
+   std::unique_ptr<SparseSymmetricMatrix> CTDC;
+   /** Stores for each row of CtDC whether or not that rows contains the diagonal element. */
+   std::vector<bool> CtDC_has_diag;
+
 
    SparseSymmetricMatrix* kktDist{};
 
-   Vector<double>* xDiag{};
-
-   Vector<double>* zDiag{};
-   Vector<double>* zDiagLinkCons{};
+   DenseVector<double>* xDiag{};
+   DenseVector<double>* zDiag{};
+   DenseVector<double>* zDiagLinkCons{};
 
    double* sparseKktBuffer{};
 
@@ -191,11 +202,6 @@ private:
 
    MPI_Datatype MatrixEntryTriplet_mpi;
 
-#ifdef STOCH_TESTING
-   protected:
-    static void dumpRhs(int proc, const char* nameToken,  DenseVector<double>& rhs);
-    static void dumpMatrix(int scen, int proc, const char* nameToken, DenseSymmetricMatrix& M);
-#endif
 #ifdef TIMING
    protected:
     void afterFactor();
@@ -203,4 +209,3 @@ private:
 };
 
 #endif
-

@@ -64,18 +64,66 @@ public:
    [[nodiscard]] int getN0LinkVars() const { return n0LinkVars; }
 
    // returns upper bound on number of non-zeroes in Schur complement
-   int getSchurCompMaxNnz() const;
+   int getSchurCompMaxNnz(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
 
    // distributed version
-   int getSchurCompMaxNnzDist(int blocksStart, int blocksEnd) const;
+   int getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
 
    [[nodiscard]] bool exploitingLinkStructure() const { return useLinkStructure; };
 
-   std::unique_ptr<SparseSymmetricMatrix> createSchurCompSymbSparseUpper() const;
+   /** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the distributed Schur complement. Either, we create the
+    * augmented Schur complement with C0 eliminated
+    *
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+    *   [ 0            0              0    0    0   ]
+    *   [ 0            0              0    x    x   ]
+    *   [ 0            0              0    0    x   ]
+    *
+    * or we create the non-augmented version
+    *
+    *   [ x   0   A0T  C0T   x    x   ]
+    *   [ 0  Q00  A00T C00T F00T G00T ]
+    *   [ 0   0    0    0    0    0   ]
+    *   [ 0   0    0   Om0   0    0   ]
+    *   [ 0   0    0    0    x    x   ]
+    *   [ 0   0    0    0    0    x   ]
+    *
+    * for eliminate_c == false.
+    *
+    * @note if eliminate_c == false, CTDC is ignored.
+    *
+    * TODO: currently, only eliminate_c == true is supported.
+    */
+   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_SC_distributed(
+         int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
 
-   // distributed version
-   std::unique_ptr<SparseSymmetricMatrix> createSchurCompSymbSparseUpperDist(int blocksStart, int blocksEnd) const;
+   /** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the Schur complement. Either, we create the
+    * augmented Schur complement with C0 eliminated
+    *
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+    *   [ 0            0              0    0    0   ]
+    *   [ 0            0              0    x    x   ]
+    *   [ 0            0              0    0    x   ]
+    * or we create the non-augmented version
+    *
+    *   [ x   0   A0T  C0T   x    x   ]
+    *   [ 0  Q00  A00T C00T F00T G00T ]
+    *   [ 0   0    0    0    0    0   ]
+    *   [ 0   0    0   Om0   0    0   ]
+    *   [ 0   0    0    0    x    x   ]
+    *   [ 0   0    0    0    0    x   ]
+    *
+    * for eliminate_c == false.
+    *
+    * @note if eliminate_c == false, CTDC is ignored.
+    *
+    * TODO: currently, only eliminate_c == true is supported.
+    */
+   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_SC(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
 
+public:
    const SparseSymmetricMatrix& getLocalQ() const;
 
    const SparseMatrix& getLocalCrossHessian() const;
@@ -175,15 +223,13 @@ public:
 
    // start and end positions for local 2-links in Schur complement that are non-zero if only
    // blocks greater equal blocksStart and smaller blocksEnd are considered
-   void getSCrangeMarkers(int blocksStart, int blocksEnd, int& local2linksStartEq, int& local2linksEndEq,
-      int& local2linksStartIneq,
-      int& local2linksEndIneq) const;
+   void getSCrangeMarkers(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq, int& local2linksStartIneq,
+         int& local2linksEndIneq) const;
 
    // start and end positions for local 2-links in Schur complement that are owned by
    // blocks greater equal blocksStart and smaller blocksEnd are considered
-   void getSCrangeMarkersMy(int blocksStart, int blocksEnd, int& local2linksStartEq, int& local2linksEndEq,
-      int& local2linksStartIneq,
-      int& local2linksEndIneq) const;
+   void getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
+         int& local2linksStartIneq, int& local2linksEndIneq) const;
 
    bool isHierarchySparseTopLayerOnlyTwolinks() const {
       return (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) &&
@@ -297,7 +343,7 @@ private:
    mutable std::vector<bool> isSCrowLocal;
    mutable std::vector<bool> isSCrowMyLocal;
 
-   void initDistMarker(int blocksStart, int blocksEnd) const;
+   void initDistMarker(int blocksStart, int blocksEnd, bool eliminate_c) const;
 
    void permuteLinkStructureDetection(const Permutation& perm_A, const Permutation& perm_C);
 

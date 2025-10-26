@@ -293,7 +293,7 @@ void sLinsysRootAugHierInner::put_primal_diagonal() {
    assert(primal_diagonal->isKindOf(kStochVector));
 
    auto& primal_diagonal_loc = dynamic_cast<DistributedVector<double>&>(*primal_diagonal);
-   xDiag = primal_diagonal_loc.first.get();
+   xDiag = dynamic_cast<DenseVector<double>*>(primal_diagonal_loc.first.get());
 
    assert(children.size() == primal_diagonal_loc.children.size());
    for (auto& it : children)
@@ -307,8 +307,8 @@ void sLinsysRootAugHierInner::put_dual_inequalites_diagonal() {
 
    auto& dual_inequality_diagonal_loc = dynamic_cast<DistributedVector<double>&>(*nomegaInv);
 
-   zDiag = dual_inequality_diagonal_loc.first.get();
-   zDiagLinkCons = dual_inequality_diagonal_loc.last.get();
+   zDiag = dynamic_cast<DenseVector<double>*>(dual_inequality_diagonal_loc.first.get());
+   zDiagLinkCons = dynamic_cast<DenseVector<double>*>(dual_inequality_diagonal_loc.last.get());
 
    assert(children.size() == dual_inequality_diagonal_loc.children.size());
    for (auto& it : children)

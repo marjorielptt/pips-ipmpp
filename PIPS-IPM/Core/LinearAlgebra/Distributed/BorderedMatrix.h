@@ -120,13 +120,6 @@ public:
       assert(0 && "not implemented");
    }; // TODO : not sure - maybe we want this to get forwarded to the underlying matrix?
 
-   void matTransDMultMat(const Vector<double>&, SymmetricMatrix**) const override {
-      assert(0 && "not implemented");
-   }; // TODO : needed?
-   void matTransDinvMultMat(const Vector<double>&, SymmetricMatrix**) const override {
-      assert(0 && "not implemented");
-   }; // TODO : needed?
-
    void getNnzPerRow(Vector<int>&) const override { assert(0 && "not implemented"); };
 
    void getNnzPerCol(Vector<int>&) const override { assert(0 && "not implemented"); };

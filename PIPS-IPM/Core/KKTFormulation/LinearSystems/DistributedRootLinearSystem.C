@@ -41,8 +41,8 @@
 double g_scenNum;
 #endif
 
-DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_,
-   bool is_hierarchy_root) : DistributedLinearSystem(factory_, prob_, is_hierarchy_root) {
+DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root)
+    : DistributedLinearSystem(factory_, prob_, is_hierarchy_root), eliminate_c(pipsipmpp_options::get_bool_parameter("SC_ELIMINATE_C0")) {
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
       assert(is_hierarchy_root);
    init();
@@ -54,29 +54,30 @@ DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactor
 }
 
 DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_,
-   std::shared_ptr<Vector<double>> dd_, std::shared_ptr<Vector<double>> dq_, std::shared_ptr<Vector<double>> nomegaInv_,
-   std::shared_ptr<Vector<double>> primal_reg_, std::shared_ptr<Vector<double>> dual_y_reg_,
-   std::shared_ptr<Vector<double>> dual_z_reg_, std::shared_ptr<Vector<double>> rhs_, bool create_sub_root_solver) : DistributedLinearSystem(
-   factory_,
-   prob_, std::move(dd_), std::move(dq_), std::move(nomegaInv_), std::move(primal_reg_), std::move(dual_y_reg_), std::move(dual_z_reg_), std::move(rhs_), true) {
+      std::shared_ptr<Vector<double>> dd_, std::shared_ptr<Vector<double>> dq_, std::shared_ptr<Vector<double>> nomegaInv_,
+      std::shared_ptr<Vector<double>> primal_reg_, std::shared_ptr<Vector<double>> dual_y_reg_, std::shared_ptr<Vector<double>> dual_z_reg_,
+      std::shared_ptr<Vector<double>> rhs_, bool create_sub_root_solver)
+    : DistributedLinearSystem(factory_, prob_, std::move(dd_), std::move(dq_), std::move(nomegaInv_), std::move(primal_reg_), std::move(dual_y_reg_),
+            std::move(dual_z_reg_), std::move(rhs_), true),
+      eliminate_c(pipsipmpp_options::get_bool_parameter("SC_ELIMINATE_C0")) {
    init();
    createSolverAndSchurComplement(create_sub_root_solver);
 
    if (apply_regularization) {
       regularization_strategy = factory.make_regularization_strategy(locnx, locmy + locmyl + locmzl);
    }
-
 }
 
 void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const std::string&& name) const {
    if (hasSparseKkt) {
-      std::cout << name << ": sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << data->getSchurCompMaxNnz() << "\n";
+      assert_if_then(eliminate_c, CTDC != nullptr);
+
+      std::cout << name << ": sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << data->getSchurCompMaxNnz(eliminate_c, CTDC.get()) << "\n";
       std::cout << name << ": linear solver: " << sparse_solver_type << "\n";
    } else {
       std::cout << name << ": dense Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << kkt->size() * kkt->size() << "\n";
       std::cout << name << ": linear solver: " << pipsipmpp_options::get_solver_dense() << "\n";
    }
-
 
    if (regularization_strategy) {
       std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " "
@@ -160,41 +161,71 @@ void DistributedRootLinearSystem::createDenseSolver() {
    }
 }
 
+/** Initialize C^T * C as a symbolic empty matrix. */
+void DistributedRootLinearSystem::create_CTDC_symbolic() {
+   assert(eliminate_c);
+   assert(CTDC == nullptr);
 
-/* Create the root level Schur complement. Will be formed as K_0 - sum_i=1..N BT_i K_i^-1 Bi, where
-*
-*        [Q_0  AT_0    CT_0    FT_0      GT_0    ]
-*        [A_0                                    ]
-*  K_0 = [C_0       \Sigma_0                     ]
-*        [F_0                                    ]
-*        [G_0                         \Sigma_N+1 ]
-*
-* with Sigma the duals for the C0 and linking inequalities.
-*
-* As
-*       [RT_i AT_i CT_i]
-*       [              ]
-* B_i = [              ]
-*       [F_i           ]
-*       [G_i           ]
-*
-* we can eliminate C_0 with \Sigma_0. Thus the SC has size
-*   locnx + locmy + locmyl + locmzl = colums(A0) + rows(A0) + rows(F0) + rows(G0).
-*/
-std::unique_ptr<SymmetricMatrix> DistributedRootLinearSystem::createKKT() const {
-   const int n = locnx + locmy + locmyl + locmzl;
+   const SparseMatrix& C = data->getLocalD();
+   CTDC = C.compute_symbolic_ATA();
 
-   if (hasSparseKkt) {
-      if (usePrecondDist) {
-         return data->createSchurCompSymbSparseUpperDist(childrenProperStart, childrenProperEnd);
-      } else {
-         return data->createSchurCompSymbSparseUpper();
-      }
-   } else {
-      return std::make_unique<DenseSymmetricMatrix>(n);
+   assert(CTDC->size() == locnx);
+
+   CtDC_has_diag.resize(locnx, false);
+
+   const int* krowM = CTDC->krowM();
+   const int* jcolM = CTDC->jcolM();
+
+   for (int irow = 0; irow < locnx; ++irow) {
+      if (krowM[irow + 1] - krowM[irow] > 0 && jcolM[krowM[irow]] == irow)
+         CtDC_has_diag[irow] = true;
    }
 }
 
+/* Create the root level Schur complement. Will be formed as K_0 - sum_i=1..N BT_i K_i^-1 Bi, where
+ *
+ *        [Q_0  AT_0    CT_0    FT_0      GT_0    ]
+ *        [A_0                                    ]
+ *  K_0 = [C_0       \Sigma_0                     ]
+ *        [F_0                                    ]
+ *        [G_0                         \Sigma_N+1 ]
+ *
+ * with Sigma the duals for the C0 and linking inequalities.
+ *
+ * As
+ *       [RT_i AT_i CT_i]
+ *       [              ]
+ * B_i = [              ]
+ *       [F_i           ]
+ *       [G_i           ]
+ *
+ * we can eliminate C_0 with \Sigma_0. Thus the SC has size
+ *   locnx + locmy + locmyl + locmzl = colums(A0) + rows(A0) + rows(F0) + rows(G0).
+ */
+std::unique_ptr<SymmetricMatrix> DistributedRootLinearSystem::createKKT() {
+
+   if (eliminate_c)
+      create_CTDC_symbolic();
+
+   if (hasSparseKkt) {
+      if (usePrecondDist) {
+         return data->create_sparse_upper_SC_distributed(childrenProperStart, childrenProperEnd, eliminate_c, CTDC.get());
+      }
+      else {
+         return data->create_sparse_upper_SC(eliminate_c, CTDC.get());
+      }
+   }
+   else {
+      if (eliminate_c) {
+         const int n = locnx + locmy + locmyl + locmzl;
+         return std::make_unique<DenseSymmetricMatrix>(n);
+      }
+      else {
+         const int n = locnx + locmy + locmz + locmyl + locmzl;
+         return std::make_unique<DenseSymmetricMatrix>(n);
+      }
+   }
+}
 
 DistributedRootLinearSystem::~DistributedRootLinearSystem() {
    delete kktDist;
@@ -291,11 +322,6 @@ void DistributedRootLinearSystem::finalizeZ0Hierarchical(DenseMatrix& buffer, Bo
       assert(end_rows - begin_rows <= buffer.n_rows());
    else
       assert(end_rows <= buffer.n_rows());
-// TODO : why was this here?
-//   if (!Br.has_RAC && !Br.use_local_RAC) {
-//      std::cout << "early quitting" << std::endl;
-//      return;
-//   }
 
    bool has_RAC = Br.has_RAC;
 
@@ -450,9 +476,6 @@ void DistributedRootLinearSystem::finalizeInnerSchurComplementContribution(Abstr
       assert(is_sym);
 
    const bool has_RAC = Br.has_RAC;
-// why was this here?
-//   if (!has_RAC && !Br.use_local_RAC)
-//      return;
 
    const SparseMatrix* F0cons_border = has_RAC ? dynamic_cast<SparseMatrix*>(Br.F.first.get()) : nullptr;
    const SparseMatrix* G0cons_border = has_RAC ? dynamic_cast<SparseMatrix*>(Br.G.first.get()) : nullptr;
@@ -831,7 +854,7 @@ void DistributedRootLinearSystem::put_primal_diagonal() {
    const auto& primal_diagonal_stoch = dynamic_cast<const DistributedVector<double>&>(*primal_diagonal);
    assert(children.size() == primal_diagonal_stoch.children.size());
 
-   xDiag = primal_diagonal_stoch.first.get();
+   xDiag = dynamic_cast<DenseVector<double>*>(primal_diagonal_stoch.first.get());
 
    for (auto& it : children)
       it->put_primal_diagonal();
@@ -849,8 +872,8 @@ void DistributedRootLinearSystem::put_dual_inequalites_diagonal() {
    const auto& nomegaInv_stoch = dynamic_cast<const DistributedVector<double>&>(*nomegaInv);
    assert(children.size() == nomegaInv_stoch.children.size());
 
-   zDiag = nomegaInv_stoch.first.get();
-   zDiagLinkCons = nomegaInv_stoch.last.get();
+   zDiag = dynamic_cast<DenseVector<double>*>(nomegaInv_stoch.first.get());
+   zDiagLinkCons = dynamic_cast<DenseVector<double>*>(nomegaInv_stoch.last.get());
 
    for (auto& it : children)
       it->put_dual_inequalites_diagonal();
@@ -1277,7 +1300,7 @@ void DistributedRootLinearSystem::reduceKKTdist() {
    syncKKTdistLocalEntries();
 
    // add B_0, F_0, G_0 and diagonals (all scattered)
-   finalizeKKTdist();
+   finalizeKKT();
 
    precondSC.updateDiagDomBound();
    precondSC.unmarkDominatedSCdistLocals(*data, kkts);

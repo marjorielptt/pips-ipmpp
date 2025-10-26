@@ -98,8 +98,6 @@ public:
    void fromGetSpRow(int, int, double[], int, int[], int&, int, int&) const override { assert("not implemented" && 0); };
    void getDiagonal(Vector<double>&) const override { assert("not implemented" && 0); };
    void setToDiagonal(const Vector<double>&) override { assert("not implemented" && 0); };
-   void matTransDMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert("not implemented" && 0); };
-   void matTransDinvMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert("not implemented" && 0); };
    void symmetricScale(const Vector<double>&) override { assert("not implemented" && 0); };
    void write_to_stream(std::ostream&) const override { assert("not implemented" && 0); };
    void atPutSubmatrix(int, int, const AbstractMatrix&, int, int, int, int) override { assert("not implemented" && 0); };

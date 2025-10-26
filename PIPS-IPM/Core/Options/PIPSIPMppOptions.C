@@ -241,7 +241,7 @@ namespace pipsipmpp_options {
       int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 20;
 
       /* Whether to eliminate C from the Schur complement. */
-      bool_options["SC_ELIMINATE_C0"] = false;
+      bool_options["SC_ELIMINATE_C0"] = true;
 
       /// HIERARCHICAL APPROACH
       bool_options["HIERARCHICAL"] = false;

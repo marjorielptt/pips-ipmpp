@@ -39,7 +39,7 @@ protected:
    void calculate_inertia_from_factorization() const;
 
    /* in PIPS symmetric matrices will be lower diagonal matrices which makes them upper diagonal in fortran access */
-   const char fortranUplo = 'U';
+   const char fortranUplo = 'L';
 
    const SymmetricMatrix& matrix;
    bool is_mat_sparse{false};
