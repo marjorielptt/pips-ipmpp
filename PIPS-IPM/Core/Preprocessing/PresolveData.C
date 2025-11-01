@@ -3036,12 +3036,12 @@ void PresolveData::aggregate_columns_in_block(
    const auto* col_idx = mat_tp.get_idx();
    const auto* col_val = mat_tp.get_coef();
 
-   const auto col1_ptr = mat_tp.getRowPtr(jcol1);
+   const auto col1_ptr_before = mat_tp.getRowPtr(jcol1);
 
    /* For each row, remember col1's position in it. These positions should not change as we do not add elements to rows. We use the buffer array for
     * this. */
    auto& col1_in_row = get_buffer(mat.n_rows());
-   for (int64_t inz1 = col1_ptr.start; inz1 < col1_ptr.end; ++inz1) {
+   for (int64_t inz1 = col1_ptr_before.start; inz1 < col1_ptr_before.end; ++inz1) {
       col1_in_row[col_idx[inz1]] = mat_tp.get_map(inz1);
    }
 
@@ -3073,8 +3073,10 @@ void PresolveData::aggregate_columns_in_block(
          const double new_coef = coef1 + coef_change;
 
          /* Update jcol1. */
-         if (PIPSisZero(new_coef))
-         {
+         if (PIPSisZero(new_coef)) {
+            /* Reset the loopup array here as well as the column will not be part of mat_tp anymore! */
+            col1_in_row[irow] = -1;
+
             mat.remove_entry_at_pos(irow, row_idx_col1);
             reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
             reduceNnzCounterColumnBy(col1, 1, do_not_buffer_changes);
@@ -3095,16 +3097,23 @@ void PresolveData::aggregate_columns_in_block(
          increaseNnzCounterColumnBy(col1, 1, do_not_buffer_changes);
       }
 
-      /* Reset the buffer. */
-      col1_in_row[irow] = -1;
-
       adjust_row_activity_from_coef_change(row, col1, coef1, coef1 + coef_change);
 
-      if (isTrackedRow(row))
-      {
+      if (isTrackedRow(row)) {
          printf("TRACKING_ROW: aggregated %s = %g %s + %g\n", to_string(col2).c_str(), scalar, to_string(col1).c_str(), constant);
          writeRowLocalToStreamDense(std::cout, row);
       }
+   }
+
+   /* As we reserved space in mat_tp, col_idx should not have been reallocated. */
+   assert(col_idx == mat_tp.get_idx());
+
+   /* Reset the buffer. Note that the row_ptr may have changed in length. */
+   const auto col1_ptr_after = mat_tp.getRowPtr(jcol1);
+   assert(col1_ptr_before.start == col1_ptr_after.start);
+
+   for (int64_t inz1 = col1_ptr_after.start; inz1 < col1_ptr_after.end; ++inz1) {
+      col1_in_row[col_idx[inz1]] = -1;
    }
 }
 
