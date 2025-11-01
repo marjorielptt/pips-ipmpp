@@ -3038,8 +3038,9 @@ void PresolveData::aggregate_columns_in_block(
 
    const auto col1_ptr = mat_tp.getRowPtr(jcol1);
 
-   /* For each row, remember col1's position in it. These positions should not change as we do not add elements to rows. */
-   std::vector<int> col1_in_row(mat.n_rows(), -1);
+   /* For each row, remember col1's position in it. These positions should not change as we do not add elements to rows. We use the buffer array for
+    * this. */
+   auto& col1_in_row = get_buffer(mat.n_rows());
    for (int64_t inz1 = col1_ptr.start; inz1 < col1_ptr.end; ++inz1) {
       col1_in_row[col_idx[inz1]] = mat_tp.get_map(inz1);
    }
@@ -3093,6 +3094,9 @@ void PresolveData::aggregate_columns_in_block(
          /* Row nnz do not change, col1's nonzeros increase by 1. */
          increaseNnzCounterColumnBy(col1, 1, do_not_buffer_changes);
       }
+
+      /* Reset the buffer. */
+      col1_in_row[irow] = -1;
 
       adjust_row_activity_from_coef_change(row, col1, coef1, coef1 + coef_change);
 
@@ -3539,4 +3543,19 @@ std::vector<double> PresolveData::get_slack_diagonal_for_inequality_equality_tra
       }
    }
    return diagonal_for_identity;
+}
+
+/** Retrieve the integer buffer from PresolveData. The integer buffer is initialized to -1 everywhere and must be returned like this as well. */
+std::vector<int>& PresolveData::get_buffer(int size) {
+   assert(size >= 0);
+
+   if (static_cast<size_t>(size) < buffer.size())
+      return buffer;
+
+   const size_t new_size = std::max(static_cast<size_t>(size * 1.6), size_t(100));
+   assert(new_size > buffer.size());
+
+   buffer.resize(new_size, -1);
+
+   return buffer;
 }

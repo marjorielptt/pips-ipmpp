@@ -261,7 +261,7 @@ private:
    /** Remove the entry at pos in irow. Update map from the transposed matrix. Helper function for remove_entry_at_pos. */
    void remove_entry_at_pos_update_transposed_map(int irow, int64_t pos);
 
-   /** Extends the row arrays by n_rows without actually adding rows to the matrix. */
+   /** Make sure at least n_rows can be added to the matrix (e.g. m_rows_max >= m_rows + n_rows). */
    void reserve_rows(int n_rows);
 
    /** Appends n empty rows to the back of the matrix. */

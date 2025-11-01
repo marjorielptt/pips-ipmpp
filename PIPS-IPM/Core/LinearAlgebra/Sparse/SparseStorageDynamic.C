@@ -1427,13 +1427,22 @@ void SparseStorageDynamic::remove_entry_at_pos_update_transposed_map(int irow, i
    map[row_last] = -1;
 }
 
-/** Extends the row arrays by n_rows without actually adding rows to the matrix. */
+/** Make sure at least n_rows can be added to the matrix (e.g. m_rows_max >= m_rows + n_rows). */
 void SparseStorageDynamic::reserve_rows(int n_rows) {
    assert(n_rows >= 0);
 
-   row_ptr.insert(row_ptr.end(), n_rows, {0, 0});
-   sorted.insert(sorted.end(), n_rows, true);
-   ++m_rows_max;
+   /* There is enough space in the matrix to append at least n new rows. */
+   if (n_rows < m_rows_max - m_rows)
+      return;
+
+   /* We increase the amount of available rows by a factor of 1.6, but use at least 100 and increase by at least n_rows. */
+   const int m_rows_max_new = std::max(std::max(m_rows_max + n_rows, (int)(m_rows_max * 1.6)), 100);
+   const int n_new = m_rows_max_new - m_rows_max;
+
+   row_ptr.insert(row_ptr.end(), n_new, {0, 0});
+   sorted.insert(sorted.end(), n_new, true);
+
+   m_rows_max = m_rows_max_new;
 }
 
 /** Appends n empty rows to the back of the matrix. */
