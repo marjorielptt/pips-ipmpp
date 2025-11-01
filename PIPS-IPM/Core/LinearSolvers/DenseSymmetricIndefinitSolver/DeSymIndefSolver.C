@@ -74,7 +74,6 @@ void DeSymIndefSolver::matrixChanged() {
       std::cout << "DENSE_SYM_INDEF: starting factorization" << std::endl;
 #endif
 
-   matrix.write_to_streamDense(std::cout);
    const int query_workspace_size = -1;
    double optimal_workspace_size_output;
    FNAME(dsytrf)(&fortranUplo, &n, &mStorage->M[0][0], &n, ipiv.data(), &optimal_workspace_size_output, &query_workspace_size, &info);

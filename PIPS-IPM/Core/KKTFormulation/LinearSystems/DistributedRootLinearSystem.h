@@ -123,8 +123,8 @@ public:
    // all_reduces specified submatrix as a while
    static void submatrixAllReduceFull(double** A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
 
-   // all_reducees lower half (including diagonal) of specified submatrix
-   static void submatrixAllReduceDiagLower(DenseSymmetricMatrix& A, int substart, int subsize, MPI_Comm comm);
+   // all_reduces upper half (including diagonal) of specified submatrix
+   static void submatrixAllReduceDiagUpper(DenseSymmetricMatrix& A, int substart, int subsize, MPI_Comm comm);
 
    SCsparsifier precondSC;
 

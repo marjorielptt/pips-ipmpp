@@ -262,7 +262,8 @@ void DistributedRootLinearSystem::factor2() {
       if (is_hierarchy_root) {
          assert(children.size() == 1);
          std::cout << "\n Building dense outer Schur Complement...\n\n";
-      } else if (data->isHierarchyInnerRoot())
+      }
+      else if (data->isHierarchyInnerRoot())
          std::cout << " Building sparse top level Schur Complement...\n\n";
    }
 
@@ -913,7 +914,7 @@ void DistributedRootLinearSystem::reduceKKT() {
 }
 
 
-/* collects (reduces) lower left part of dense global symmetric Schur complement */
+/* collects (reduces) upper right part of dense global symmetric Schur complement */
 void DistributedRootLinearSystem::reduceKKTdense() {
    auto& schur_complement = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
    assert(schur_complement.size() == locnx + locmy + locmyl + locmzl);
@@ -921,18 +922,18 @@ void DistributedRootLinearSystem::reduceKKTdense() {
    // parallel communication
    if (iAmDistrib) {
       if (locnx > 0) {
-         submatrixAllReduceDiagLower(schur_complement, 0, locnx, mpiComm);
+         submatrixAllReduceDiagUpper(schur_complement, 0, locnx, mpiComm);
       }
 
       if (locmyl > 0 || locmzl > 0) {
          const int locNxMy = locnx + locmy;
 
-         // reduce lower left part
+         // reduce upper right part
          if (locnx > 0)
-            submatrixAllReduceFull(schur_complement, locNxMy, 0, locmyl + locmzl, locnx, mpiComm);
+            submatrixAllReduceFull(schur_complement, 0, locNxMy, locnx, locmyl + locmzl, mpiComm);
 
-         // reduce lower diagonal linking part
-         submatrixAllReduceDiagLower(schur_complement, locNxMy, locmyl + locmzl, mpiComm);
+         // reduce upper diagonal linking part
+         submatrixAllReduceDiagUpper(schur_complement, locNxMy, locmyl + locmzl, mpiComm);
       }
    }
 }
@@ -1714,7 +1715,7 @@ void DistributedRootLinearSystem::submatrixAllReduceFull(double** A, int startRo
 }
 
 
-void DistributedRootLinearSystem::submatrixAllReduceDiagLower(DenseSymmetricMatrix& A, int substart, int subsize,
+void DistributedRootLinearSystem::submatrixAllReduceDiagUpper(DenseSymmetricMatrix& A, int substart, int subsize,
    MPI_Comm comm) {
    double** const M = A.mStorage->M;
 
@@ -1727,7 +1728,7 @@ void DistributedRootLinearSystem::submatrixAllReduceDiagLower(DenseSymmetricMatr
    const int subend = substart + subsize;
    assert(A.mStorage->n >= subend);
 
-   // number of elements in lower matrix triangle (including diagonal)
+   // number of elements in upper matrix triangle (including diagonal)
    const int buffersize = (subsize * subsize + subsize) / 2;
    assert(buffersize > 0);
 
@@ -1739,7 +1740,7 @@ void DistributedRootLinearSystem::submatrixAllReduceDiagLower(DenseSymmetricMatr
    for (int i = substart; i < subend; i++)
       for (int j = substart; j <= i; j++) {
          assert(counter < buffersize);
-         bufferSend[counter++] = M[i][j];
+         bufferSend[counter++] = M[j][i];
       }
 
    assert(counter == buffersize);
@@ -1755,7 +1756,7 @@ void DistributedRootLinearSystem::submatrixAllReduceDiagLower(DenseSymmetricMatr
    for (int i = substart; i < subend; i++)
       for (int j = substart; j <= i; j++) {
          assert(counter < buffersize);
-         M[i][j] = bufferRecv[counter++];
+         M[j][i] = bufferRecv[counter++];
       }
 
    delete[] bufferSend;

@@ -87,7 +87,7 @@ void sLinsysRootAug::finalizeKKT() {
    /* put Q+ X^{-1} Z - C' * diag(zDiag) * C into Schur complement */
 
    /* For the distributed KKT, only the last rank adds non-linking blocks. */
-   if (!usePrecondDist || !iAmLastRank) {
+   if (!usePrecondDist || iAmLastRank) {
 
       /* put Q + diag(q) + X^{-1} Z */
       schur_complement_put_primal_block(*xDiag);
@@ -1643,12 +1643,11 @@ void sLinsysRootAug::schur_complement_sparse_add_CtDC() {
 
       /* Now, iterate the row and add it to the Schur complement. */
       for (int inz = row_start_CtDC; inz < krow_CtDC[irow + 1]; ++inz) {
-         const int jcol = jcol_CtDC[inz];
          int pos = row_start_SC + (inz - row_start_CtDC);
          if (!CtDC_has_diag[irow])
             ++pos;
 
-         assert(jcolKkt[pos] == jcol);
+         assert(jcolKkt[pos] == jcol_CtDC[inz]);
 
          if (if_neg)
             MKkt[pos] -= M_CtDC[inz];
@@ -1664,8 +1663,7 @@ void sLinsysRootAug::schur_complement_compute_CtDC_and_add(const DenseVector<dou
    assert(CTDC->size() == locnx);
 
    const SparseMatrix& C = data->getLocalD();
-   // TODO: false correct?
-   C.compute_values_ATDA<false>(diagonal, *CTDC);
+   C.compute_values_ATDA<true>(diagonal, *CTDC);
 
    /* Add -CtDC to leading 2x2 SC matrix. */
    if (hasSparseKkt) {
