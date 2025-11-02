@@ -543,12 +543,14 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
    /* Eliminate the pivot and update the column length lists. First, pop all columns from the length lists that appear in the pivot row. We iterate
     * the pivot column and eliminate jcol in every row (except irow_pivot). Afterwards, get the new columns counts and push the columns of irow_pivot
     * back into the linked lists. */
-   const auto row_ptr_elim = elimination_matrix->getRowPtr(irow_pivot);
-   const int* row_idx_elim = elimination_matrix->get_idx() + row_ptr_elim.start;
+   const auto row_ptr_elim_before = elimination_matrix->getRowPtr(irow_pivot);
+   const int* row_idx_elim_before = elimination_matrix->get_idx() + row_ptr_elim_before.start;
+
+   const int nnz_elim = elimination_matrix->get_nnz(irow_pivot);
 
    /* Iterate the pivot row once, and pop all columns from the column length lists. Also, setup the lookup table for irow_pivot. */
-   for (int inz = 0; inz < elimination_matrix->get_nnz(irow_pivot); ++inz) {
-      const int jcol = row_idx_elim[inz];
+   for (int inz = 0; inz < nnz_elim; ++inz) {
+      const int jcol = row_idx_elim_before[inz];
       assert(0 <= jcol && jcol < n_cols);
 
       lookup_elim[jcol] = inz;
@@ -568,12 +570,14 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
       }
    }
 
-   const auto row_ptr_lincomb = linear_combination_matrix->getRowPtr(irow_pivot);
-   const int* row_idx_lincomb = linear_combination_matrix->get_idx() + row_ptr_lincomb.start;
+   const auto row_ptr_lincomb_before = linear_combination_matrix->getRowPtr(irow_pivot);
+   const int* row_idx_lincomb_before = linear_combination_matrix->get_idx() + row_ptr_lincomb_before.start;
+
+   const int nnz_lincomb = linear_combination_matrix->get_nnz(irow_pivot);
 
    /* Setup the lookup table for the linear combinations part of irow_pivot. */
-   for (int inz = 0; inz < linear_combination_matrix->get_nnz(irow_pivot); ++inz) {
-      const int irow = row_idx_lincomb[inz];
+   for (int inz = 0; inz < nnz_lincomb; ++inz) {
+      const int irow = row_idx_lincomb_before[inz];
       assert(0 <= irow && irow < m_rows);
 
       lookup_lincomb[irow] = inz;
@@ -617,12 +621,12 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
    }
 
    /* These might have changed during elimination (e.g., if the matrix got re-allocated). */
-   const auto row_ptr_after = elimination_matrix->getRowPtr(irow_pivot);
-   const int* row_idx_after = elimination_matrix->get_idx() + row_ptr_after.start;
+   const auto row_ptr_elim_after = elimination_matrix->getRowPtr(irow_pivot);
+   const int* row_idx_elim_after = elimination_matrix->get_idx() + row_ptr_elim_after.start;
 
    /* Finally, re-add all columns (except the pivot column) in our pivot row with their new lengths. Reset the lookup array. */
-   for (int inz = 0; inz < elimination_matrix->get_nnz(irow_pivot); ++inz) {
-      const int jcol = row_idx_after[inz];
+   for (int inz = 0; inz < nnz_elim; ++inz) {
+      const int jcol = row_idx_elim_after[inz];
       assert(0 <= jcol && jcol < n_cols);
 
       lookup_elim[jcol] = -1;
@@ -651,9 +655,13 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
          prev[head] = jcol;
    }
 
+   /* The matrix was modified, so these might have moved. */
+   const auto row_ptr_lincomb_after = linear_combination_matrix->getRowPtr(irow_pivot);
+   const int* row_idx_lincomb_after = linear_combination_matrix->get_idx() + row_ptr_lincomb_after.start;
+
    /* Reset the linear combinations matrix lookup table. */
-   for (int inz = 0; inz < linear_combination_matrix->get_nnz(irow_pivot); ++inz) {
-      const int irow = row_idx_lincomb[inz];
+   for (int inz = 0; inz < nnz_lincomb; ++inz) {
+      const int irow = row_idx_lincomb_after[inz];
       assert(0 <= irow && irow < m_rows);
 
       lookup_lincomb[irow] = -1;
