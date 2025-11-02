@@ -39,7 +39,7 @@ Ma27Solver::Ma27Solver(const SparseSymmetricMatrix& sgm, std::shared_ptr<Library
 
 void Ma27Solver::init() {
    assert(mat_storage->n == mat_storage->m);
-   assert(n > 0);
+   assert(n >= 0);
 
 #ifdef WITH_MA27
    // use HSL functions that should be available in linked HSL library
@@ -80,6 +80,9 @@ void Ma27Solver::init() {
 }
 
 void Ma27Solver::firstCall() {
+   if (n == 0)
+      return;
+
    /* convert to MA27 format */
    irowM.resize(nnz);
    jcolM.resize(nnz);
@@ -130,6 +133,9 @@ void Ma27Solver::diagonalChanged(int /* idiag */, int /* extent */) {
 }
 
 void Ma27Solver::matrixChanged() {
+   if (n == 0)
+      return;
+
    if (fact.empty())
       this->firstCall();
 
@@ -163,6 +169,9 @@ void Ma27Solver::matrixChanged() {
 }
 
 void Ma27Solver::solve(int nrhss, double* rhss, int*) {
+   if (n == 0)
+      return;
+
    const double tmp = max_n_iter_refinement;
    max_n_iter_refinement = 2;
 
