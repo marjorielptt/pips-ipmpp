@@ -128,13 +128,15 @@ void DeSymIndefSolver::solve(Vector<double>& v) {
 #endif
 
 #ifdef CHECK_RESIDUALS
-   // Compute r = b - A*x
+   /* Compute the residual b -= Ax; A is upper triangular! */
    for (int i = 0; i < n; ++i) {
-      double Ax_i = 0.0;
-      for (int j = 0; j < n; ++j) {
-         Ax_i += dynamic_cast<const DenseSymmetricMatrix&>(matrix)[i][j] * sv[j];
+      for (int j = i; j < n; ++j) {
+         /* A_ij * rhs_j */
+         residual[i] -= dynamic_cast<const DenseSymmetricMatrix&>(matrix)[i][j] * sv[j];
+         /* A_ji * rhs_i */
+         if (i != j)
+            residual[j] -= dynamic_cast<const DenseSymmetricMatrix&>(matrix)[i][j] * sv[i];
       }
-      residual[i] -= Ax_i;
    }
 
    // Compute residual norm
