@@ -180,7 +180,6 @@ void sLinsysRootAug::schur_complement_put_CT_block() const {
 
    const int C_index_offset = locnx + locmy;
    const SparseMatrix& CT = data->getLocalD().getTranspose(); /* yes, D */
-   data->getLocalD().write_to_streamDense(std::cout);
 
    if (hasSparseKkt) {
       const SparseMatrix& AT = data->getLocalB().getTranspose(); /* yes, B */
