@@ -1152,7 +1152,7 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_S
       krowM_SC[irow + 1] = nnzcount;
    }
 
-   assert(krowM_SC[size_SC + 1] == nnzcount);
+   assert(krowM_SC[size_SC] == nnzcount);
    assert(nnzcount == nnz_SC);
    initDistMarker(blocksStart, blocksEnd, eliminate_c);
 
