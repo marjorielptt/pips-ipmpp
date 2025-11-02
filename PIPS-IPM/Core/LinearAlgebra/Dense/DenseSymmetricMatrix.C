@@ -126,7 +126,7 @@ double DenseSymmetricMatrix::abminnormNonZero(double tol) const {
 void DenseSymmetricMatrix::write_to_stream(std::ostream& out) const {
    for (int i = 0; i < mStorage->m; i++) {
       for (int j = 0; j < mStorage->n; j++)
-         printf("%10.4f", mStorage->M[i][j]);
+         out << mStorage->M[i][j] << "\t";
 
       out << "\n";
    }

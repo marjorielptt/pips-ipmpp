@@ -444,3 +444,12 @@ void DenseStorage::clear(int irow) {
 
    std::fill(M[irow], M[irow] + n, 0);
 }
+
+void DenseStorage::write_to_stream(std::ostream& out) const {
+   for (int i = 0; i < m; i++) {
+      for (int j = 0; j < n; j++)
+         out << M[i][j] << "\t";
+
+      out << "\n";
+   }
+}

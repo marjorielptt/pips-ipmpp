@@ -93,6 +93,8 @@ public:
 
    /** Set given row to zero. */
    void clear(int irow);
+
+   void write_to_stream(std::ostream& out) const;
 };
 
 #endif

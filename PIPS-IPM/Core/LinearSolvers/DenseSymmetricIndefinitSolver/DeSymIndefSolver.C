@@ -110,10 +110,43 @@ void DeSymIndefSolver::solve(Vector<double>& v) {
       HPM_Start("DSYTRSSolve");
 #endif
 
+#ifdef CHECK_RESIDUALS
+   sv.write_to_stream(std::cout);
+   DenseVector<double> residual(sv);
+
+   double norm_b = 0.0;
+   for (int i = 0; i < n; ++i) {
+      norm_b += sv[i] * sv[i];
+   }
+   norm_b = std::sqrt(norm_b);
+#endif
+
    FNAME(dsytrs)(&fortranUplo, &n, &one, &mStorage->M[0][0], &n, ipiv.data(), &sv[0], &n, &info);
 
 #ifdef TIMING_FLOPS
    HPM_Stop("DSYTRSSolve");
+#endif
+
+#ifdef CHECK_RESIDUALS
+   // Compute r = b - A*x
+   for (int i = 0; i < n; ++i) {
+      double Ax_i = 0.0;
+      for (int j = 0; j < n; ++j) {
+         Ax_i += dynamic_cast<const DenseSymmetricMatrix&>(matrix)[i][j] * sv[j];
+      }
+      residual[i] -= Ax_i;
+   }
+
+   // Compute residual norm
+   double norm_r = 0.0;
+   for (int i = 0; i < n; ++i) {
+      norm_r += residual[i] * residual[i];
+   }
+   norm_r = std::sqrt(norm_r);
+
+   double rel_residual = norm_r / norm_b;
+
+   std::cout << "Residual norm: " << norm_r << ", relative residual: " << rel_residual << std::endl;
 #endif
    assert(info == 0);
 }
