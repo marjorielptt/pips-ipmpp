@@ -16,6 +16,7 @@
 #define FNAME(f) f ## _
 #endif
 
+// #define CHECK_RESIDUALS
 
 #if defined(TIMING)
 #include "mpi.h"
