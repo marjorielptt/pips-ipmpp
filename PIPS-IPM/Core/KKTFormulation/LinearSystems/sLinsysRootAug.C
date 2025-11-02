@@ -422,6 +422,8 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
    double* const MKkt = kkt_sparse.M();
 
    assert(childStart >= 0 && childStart < childEnd);
+
+   // TODO?
    assert(kkt_sparse.size() == locnx + locmy + locmyl + locmzl);
    assert(!kkt_sparse.is_lower());
    assert(locmyl >= 0 && locmzl >= 0);
@@ -912,13 +914,15 @@ sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCol
    const int* const krowHt = Ht.krowM();
    const int* const jcolHt = Ht.jcolM();
    const int n0Links = data->getN0LinkVars();
+   const int n_true_link_vars = locnx - n0Links;
 
    /* main loop going over all rows of Ht */
    for (int i = 0; i < locnx; ++i) {
-      const bool sparseRow = (i >= locnx - n0Links);
+      const bool sparseRow = (i >= n_true_link_vars);
 
+      // TODO : improve all this. Maybe we do want update maps???
       // note: upper left block ignores 0-link variables pattern, since CtC pattern is not implemented
-      int pKkt = krowKkt[i] + locnx - i;
+      int pKkt = krowKkt[i] + n_true_link_vars - i;
 
       if (!sparseRow)
          pKkt += nKktOffsetCols;

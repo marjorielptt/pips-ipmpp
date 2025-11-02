@@ -952,6 +952,7 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_S
       size_SC = nx0 + my0 + myl + mzl;
    else
       size_SC = nx0 + my0 + mz0 + myl + mzl;
+
    const int nnz_SC = getSchurCompMaxNnzDist(blocksStart, blocksEnd, eliminate_c, CTDC);
    assert(nnz_SC >= 0);
    assert(getSchurCompMaxNnzDist(0, linkStartBlockLengthsA.size(), eliminate_c, CTDC) == getSchurCompMaxNnz(eliminate_c, CTDC));
