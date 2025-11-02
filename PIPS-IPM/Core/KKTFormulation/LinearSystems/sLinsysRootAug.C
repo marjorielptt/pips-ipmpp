@@ -397,9 +397,9 @@ void sLinsysRootAug::schur_complement_put_GT_block(const DenseVector<double>& zD
                MKkt[blockStart + col] += MGt[inz];
             }
          }
-
-         kkt->atAddDiagonal(offset, zDiagLinkCons);
       }
+
+      kkt->atAddDiagonal(offset, zDiagLinkCons);
    }
    else {
       auto& kkt_dense = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
