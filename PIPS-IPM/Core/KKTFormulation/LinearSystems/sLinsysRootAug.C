@@ -102,6 +102,7 @@ void sLinsysRootAug::finalizeKKT() {
 
       if (!eliminate_c) {
          schur_complement_put_CT_block();
+         schur_complement_put_ineq_duals();
       }
    }
 
@@ -142,6 +143,28 @@ void sLinsysRootAug::schur_complement_put_primal_block(const DenseVector<double>
    kkt->atAddDiagonal(0, diagonal);
 }
 
+/* Add Om0 diagonal to Schur complement. */
+void sLinsysRootAug::schur_complement_put_ineq_duals() const {
+   const int row_offset = locnx + locmy;
+
+   if (hasSparseKkt) {
+      auto& sparse_schur_complement = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
+      const int* krowKkt = sparse_schur_complement.krowM();
+      double* MKkt = sparse_schur_complement.M();
+
+      for (int i_ineq = 0; i_ineq < locmz; ++i_ineq) {
+         const int diag_pos = krowKkt[row_offset + i_ineq];
+         assert(sparse_schur_complement.jcolM()[diag_pos] == row_offset + i_ineq);
+
+         MKkt[diag_pos] = (*zDiag)[i_ineq];
+      }
+   }
+   else {
+      auto& dense_schur_complement = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
+      dense_schur_complement.atPutDiagonal(row_offset, *zDiag);
+   }
+}
+
 /* Put Ct into
  *   [ x   0   A0T  C0T   x    x   ]
  *   [ 0  Q00  A00T C00T F00T G00T ]
@@ -155,7 +178,9 @@ void sLinsysRootAug::schur_complement_put_CT_block() const {
    if (locmz == 0)
       return;
 
+   const int C_index_offset = locnx + locmy;
    const SparseMatrix& CT = data->getLocalD().getTranspose(); /* yes, D */
+   data->getLocalD().write_to_streamDense(std::cout);
 
    if (hasSparseKkt) {
       const SparseMatrix& AT = data->getLocalB().getTranspose(); /* yes, B */
@@ -165,7 +190,6 @@ void sLinsysRootAug::schur_complement_put_CT_block() const {
       int* jcolKkt = sparse_schur_complement.jcolM();
 #endif
       double* MKkt = sparse_schur_complement.M();
-
 
       /* the structure for At has been pre-allocated in the schur complement */
       const int* krowAt = AT.krowM();
@@ -178,22 +202,21 @@ void sLinsysRootAug::schur_complement_put_CT_block() const {
       const int n_0link_vars = data->getN0LinkVars();
       const int n_true_link_vars = locnx - n_0link_vars;
 
-      /* Offset 'x'. */
-      int Ct_offset = n_true_link_vars;
-
       /* Add to the first block row. */
       for (int irow = 0; irow < n_true_link_vars; ++irow) {
          const int Ct_row_start = krowCt[irow];
          const int Ct_row_end = krowCt[irow + 1];
-
+         /* Offset 'x'. */
+         int Ct_offset = n_true_link_vars - irow;
+         /* Offset A0T. */
          Ct_offset += (krowAt[irow + 1] - krowAt[irow]);
 
-         const int Ct_block_start = krowKkt[irow] + Ct_offset - irow;
+         const int Ct_block_start = krowKkt[irow] + Ct_offset;
          assert(Ct_block_start + (Ct_row_end - Ct_row_start) <= krowKkt[irow + 1]);
 
          for (int inz = Ct_row_start; inz < Ct_row_end; ++inz) {
             assert(jcolCt[inz] < locmz);
-            assert(jcolKkt[Ct_block_start + (inz - Ct_row_start)] == (locnx + locmy + jcolCt[inz]));
+            assert(jcolKkt[Ct_block_start + (inz - Ct_row_start)] == (C_index_offset + jcolCt[inz]));
 
             MKkt[Ct_block_start + (inz - Ct_row_start)] += MCt[inz];
          }
@@ -203,12 +226,14 @@ void sLinsysRootAug::schur_complement_put_CT_block() const {
       for (int irow = n_true_link_vars; irow < locnx; ++irow) {
          const int Ct_row_start = krowCt[irow];
          const int Ct_row_end = krowCt[irow + 1];
-         int Ct_block_start = 1 + krowAt[irow + 1] - krowAt[irow];
+
+         /* Offset diagonal and A00T. */
+         int Ct_block_start = krowKkt[irow] + 1 + krowAt[irow + 1] - krowAt[irow];
          assert(Ct_block_start + (Ct_row_end - Ct_row_start) <= krowKkt[irow + 1]);
 
          for (int inz = Ct_row_start; inz < Ct_row_end; ++inz) {
             assert(jcolCt[inz] < locmz);
-            assert(jcolKkt[Ct_block_start + (inz - Ct_row_start)] == (locnx + jcolCt[inz]));
+            assert(jcolKkt[Ct_block_start + (inz - Ct_row_start)] == (C_index_offset + jcolCt[inz]));
 
             MKkt[Ct_block_start + (inz - Ct_row_start)] += MCt[inz];
          }
@@ -216,7 +241,7 @@ void sLinsysRootAug::schur_complement_put_CT_block() const {
    }
    else {
       auto& dense_schur_complement = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
-      dense_schur_complement.add_matrix_at(CT, 0, locnx + locmy);
+      dense_schur_complement.add_matrix_at(CT, 0, C_index_offset);
    }
 }
 
@@ -532,8 +557,9 @@ void sLinsysRootAug::schur_complement_put_AT_block() const {
       /* the structure for At has been pre-allocated in the schur complement */
       const double* MAt = AT.M();
       const int* krowAt = AT.krowM();
-      const int* jcolCtDC = CTDC->jcolM();
-      const int* krowCtDC = CTDC->krowM();
+
+      const int* jcolCtDC = eliminate_c ? CTDC->jcolM() : nullptr;
+      const int* krowCtDC = eliminate_c ? CTDC->krowM() : nullptr;
 
 #ifndef NDEBUG
       const int* jcolAt = AT.jcolM();
@@ -635,7 +661,11 @@ void sLinsysRootAug::Dsolve(Vector<double>& x) {
    /* children have already computed Li^T\Di\Li\bi in Lsolve() */
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
    auto& b0 = dynamic_cast<DenseVector<double>&>(*b.first);
-   solveReducedLinkCons(b0);
+
+   if (eliminate_c)
+      solveReduced(b0);
+   else
+      solve(b0);
 }
 
 void sLinsysRootAug::Ltsolve(Vector<double>& x) {
@@ -665,7 +695,25 @@ sLinsysRootAug::LtsolveHierarchyBorder(AbstractMatrix& res, const DenseMatrix& X
 
 extern int gLackOfAccuracy;
 
-void sLinsysRootAug::solveReducedLinkCons(DenseVector<double>& b_vec) {
+void sLinsysRootAug::solve(DenseVector<double>& b_vec) {
+   assert(locnx + locmy + locmz + locmyl + locmzl == b_vec.length());
+
+   if (innerSCSolve == 0) {
+      // Option 1. - solve with the factors
+      solver->solveSynchronized(b_vec);
+   }
+   else if (innerSCSolve == 1) {
+      // Option 2 - solve with the factors and perform iter. ref.
+      solveWithIterRef(b_vec);
+   }
+   else {
+      assert(innerSCSolve == 2);
+      // Option 3 - use the factors as preconditioner and apply BiCGStab
+      solveWithBiCGStab(b_vec);
+   }
+}
+
+void sLinsysRootAug::solveReduced(DenseVector<double>& b_vec) {
    assert(locmyl >= 0 && locmzl >= 0);
    assert(locnx + locmy + locmz + locmyl + locmzl == b_vec.length());
    assert(locnx + locmy + locmyl + locmzl == reduced_rhs->length());
@@ -740,7 +788,18 @@ void sLinsysRootAug::solveReducedLinkCons(DenseVector<double>& b_vec) {
    std::copy(rhs_elems + locnx + locmy, rhs_elems + locnx + locmy + locmyl + locmzl, b + locnx + locmy + locmz);
 }
 
-void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs) {
+void sLinsysRootAug::solveBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs) {
+   const int length_rhs = rhs_mat_transp.n_columns();
+   assert(locmyl >= 0 && locmzl >= 0);
+   assert(locnx + locmy + locmz + locmyl + locmzl == length_rhs);
+
+   if (innerSCSolve == 0)
+      solver->solve(n_rhs, rhs_mat_transp.elements(), nullptr);
+   else
+      assert(false && "bicg and iterref not available for blocked solution");
+}
+
+void sLinsysRootAug::solveReducedBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs) {
    const int length_rhs = rhs_mat_transp.n_columns();
 
    assert(locmyl >= 0 && locmzl >= 0);
@@ -1861,7 +1920,7 @@ void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, 
    }
 
    /* C^T reg^-1 C block */
-   if (locmz > 0) {
+   if (locmz > 0 && eliminate_c) {
       const auto& dual_inequality_regularization_vec = dynamic_cast<DistributedVector<double>&>(*this->dual_inequality_regularization_diagonal).first;
       assert(dual_inequality_regularization_vec);
       dual_inequality_regularization_vec->add_constant(-dual_inequality_regularization);
@@ -1888,20 +1947,34 @@ void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, 
       kkt->diagonal_add_constant_from(locnx, locmy, -dual_equality_regularization);
    }
 
+   if (locmz > 0 && !eliminate_c) {
+      assert(dual_inequality_diagonal_regularized == nullptr);
+
+      const auto& dual_inequality_regularization_vec = dynamic_cast<DistributedVector<double>&>(*this->dual_inequality_regularization_diagonal).first;
+      assert(dual_inequality_regularization_vec);
+
+      printf("adding %g\n", -dual_inequality_regularization);
+      dual_inequality_regularization_vec->add_constant(-dual_inequality_regularization);
+      kkt->diagonal_add_constant_from(locnx + locmy, locmz, -dual_inequality_regularization);
+   }
+
    if (locmyl > 0) {
       const auto& dual_equality_regularization_link_cons = dynamic_cast<DistributedVector<double>&>(*this->dual_equality_regularization_diagonal).last;
+      const int offset = eliminate_c ? locnx + locmy : locnx + locmy + locmz;
       assert(dual_equality_regularization_link_cons);
 
       dual_equality_regularization_link_cons->add_constant(-dual_equality_regularization);
-      kkt->diagonal_add_constant_from(locnx + locmy, locmyl, -dual_equality_regularization);
+      kkt->diagonal_add_constant_from(offset, locmyl, -dual_equality_regularization);
    }
 
    if (locmzl > 0) {
       const auto& dual_inequality_regularization_link_cons = dynamic_cast<DistributedVector<double>&>(*this->dual_inequality_regularization_diagonal).last;
+      const int offset = eliminate_c ? locnx + locmy + locmyl : locnx + locmy + locmz + locmyl;
+
       assert(dual_inequality_regularization_link_cons);
 
       dual_inequality_regularization_link_cons->add_constant(-dual_inequality_regularization);
-      kkt->diagonal_add_constant_from(locnx + locmy + locmyl, locmzl, -dual_inequality_regularization);
+      kkt->diagonal_add_constant_from(offset, locmzl, -dual_inequality_regularization);
    }
 }
 
@@ -1911,10 +1984,13 @@ void sLinsysRootAug::put_dual_inequalites_diagonal() {
    if (locmz == 0)
       return;
 
-   if (!dual_inequality_diagonal_regularized) {
-      dual_inequality_diagonal_regularized.reset(dynamic_cast<DenseVector<double>*>(zDiag->clone_full()));
-   } else {
-      dual_inequality_diagonal_regularized->copyFrom(*zDiag);
+   if (eliminate_c) {
+      if (!dual_inequality_diagonal_regularized) {
+         dual_inequality_diagonal_regularized.reset(dynamic_cast<DenseVector<double>*>(zDiag->clone_full()));
+      }
+      else {
+         dual_inequality_diagonal_regularized->copyFrom(*zDiag);
+      }
    }
 }
 
@@ -1957,7 +2033,10 @@ void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_co
       b.setToZero();
    }
 
-   solveReducedLinkConsBlocked(rhs_mat_transp, rhs_start, n_rhs);
+   if (eliminate_c)
+      solveReducedBlocked(rhs_mat_transp, rhs_start, n_rhs);
+   else
+      solveBlocked(rhs_mat_transp, rhs_start, n_rhs);
 
    if (iAmDistrib) {
       // TODO only allreduce relevant part

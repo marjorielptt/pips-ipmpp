@@ -2254,11 +2254,14 @@ void DistributedProblem::activateLinkStructureExploitation() {
          nBlocks,
          n_global_ineq_linking_conss);
       permuteLinkingCons(linkConsPermutationA, linkConsPermutationC);
-
-      assert(linkVarsPermutation.empty());
-      linkVarsPermutation = get0VarsLastGlobalsFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
-      permuteLinkingVars(linkVarsPermutation);
    }
+
+   if (myrank == 0)
+      std::cout << "Permuting 0link variables to the back of the matix" << std::endl;
+   /* We always permute 0 link variables. */
+   assert(linkVarsPermutation.empty());
+   linkVarsPermutation = get0VarsLastGlobalsFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
+   permuteLinkingVars(linkVarsPermutation);
 }
 
 void DistributedProblem::add_child(DistributedProblem* child) {
@@ -2473,14 +2476,14 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
 }
 
 /* The system matrices are of the form
- *  [ A00 A0                   ]    [ C00 C0                   ]
- *  [  0  A1 B1                ]    [  0  C1 D1                ]
- *  [  0  A2    B2             ]    [  0  C2    D2             ]
- *  [  .   .       .           ]    [  .   .       .           ]
- *  [  .   .          .        ]    [  .   .          .        ]
- *  [  .   .             .     ]    [  .   .             .     ]
- *  [  0  AN                BN ]    [  0  CN                DN ]
- *  [ F00 F0 F1 F2 .  .  .  FN ]    [ G00 G0 G1 G2 .  .  .  GN ]
+ *  [ A0 A00                   ]    [ C0 C00                   ]
+ *  [ A1  0  B1                ]    [ C1  0  D1                ]
+ *  [ A2  0     B2             ]    [ C2  0     D2             ]
+ *  [  .  .        .           ]    [  .  .        .           ]
+ *  [  .  .           .        ]    [  .  .           .        ]
+ *  [  .  .              .     ]    [  .  .              .     ]
+ *  [ AN  0                 BN ]    [ CN  0                 DN ]
+ *  [ F0 F00 F1 F2 .  .  .  FN ]    [ G0 G00 G1 G2 .  .  .  GN ]
  *
  *               [ Q0   0   A0T  C0T  F0T  G0T   ]
  *               [ 0   Q00  A00T C00T F00T G00T  ]
@@ -2492,16 +2495,16 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  * Q00 and Q0 being diagonal matrices containing the primal diagonal (and, should we ever allow quadratic objectives again, the Q matrix).
  * The i-the Schur complement contribution of the i-th block can be computed using
  *
- *         [ Qi BiT DiT ]            [ Ki11 Ki12 Ki13 ]         [ 0 0  0 0 FiT GiT ]
- *  K_i := [ Bi  0   0  ], K_i^-1 := [ Ki21 Ki22 Ki23 ], L_i := [ 0 Ai 0 0  0   0  ]
- *         [ Di  0  Omi ]            [ Ki31 Ki32 Ki33 ]         [ 0 Ci 0 0  0   0  ]
+ *         [ Qi BiT DiT ]            [ Ki11 Ki12 Ki13 ]         [ 0  0 0 0 FiT GiT ]
+ *  K_i := [ Bi  0   0  ], K_i^-1 := [ Ki21 Ki22 Ki23 ], L_i := [ Ai 0 0 0  0   0  ]
+ *         [ Di  0  Omi ]            [ Ki31 Ki32 Ki33 ]         [ Ci 0 0 0  0   0  ]
  *
  * via
  *        [ 0  AiT CiT ]                                           [ 0  AiT CiT ]
  *        [ 0   0   0  ] [ Ki11 Ki12 Ki13 ] [ 0  0 0 0 FiT GiT ]   [ 0   0   0  ] [ Ki12 Ai + K13 Ci  0  0  0  Ki11 FiT  Ki11 GiT ]
  *        [ 0   0   0  ] [ Ki21 Ki22 Ki23 ] [ Ai 0 0 0  0   0  ] = [ 0   0   0  ] [ Ki22 Ai + K23 Ci  0  0  0  Ki21 FiT  Ki21 GiT ]
- *  Si := [ 0   0   0  ] [ Ki31 Ki32 Ki33 ] [ Ci 0 0 0  0   0  ]  `[ 0   0   0  ] [ Ki32 Ai + K33 Ci  0  0  0  Ki31 FiT  Ki31 GiT ]
- *        [ Fi  0   0  ] `                                         [ Fi  0   0  ]
+ *  Si := [ 0   0   0  ] [ Ki31 Ki32 Ki33 ] [ Ci 0 0 0  0   0  ]   [ 0   0   0  ] [ Ki32 Ai + K33 Ci  0  0  0  Ki31 FiT  Ki31 GiT ]
+ *        [ Fi  0   0  ]                                           [ Fi  0   0  ]
  *        [ Gi  0   0  ]                                           [ Gi  0   0  ]
  *
  *        [ Xsymi  0  0  0    XiT FiT      XiT GiT   ]

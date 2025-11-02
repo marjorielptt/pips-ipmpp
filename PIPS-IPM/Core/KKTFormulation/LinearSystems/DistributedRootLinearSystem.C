@@ -42,14 +42,17 @@ double g_scenNum;
 #endif
 
 DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root)
-    : DistributedLinearSystem(factory_, prob_, is_hierarchy_root), eliminate_c(pipsipmpp_options::get_bool_parameter("SC_ELIMINATE_C0")) {
+    : DistributedLinearSystem(factory_, prob_, is_hierarchy_root) {
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
       assert(is_hierarchy_root);
    init();
    createSolverAndSchurComplement(false);
 
    if (apply_regularization) {
-      regularization_strategy = factory.make_regularization_strategy(locnx, locmy + locmyl + locmzl);
+      if (eliminate_c)
+         regularization_strategy = factory.make_regularization_strategy(locnx, locmy + locmyl + locmzl);
+      else
+         regularization_strategy = factory.make_regularization_strategy(locnx, locmy + locmz + locmyl + locmzl);
    }
 }
 
@@ -58,13 +61,15 @@ DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactor
       std::shared_ptr<Vector<double>> primal_reg_, std::shared_ptr<Vector<double>> dual_y_reg_, std::shared_ptr<Vector<double>> dual_z_reg_,
       std::shared_ptr<Vector<double>> rhs_, bool create_sub_root_solver)
     : DistributedLinearSystem(factory_, prob_, std::move(dd_), std::move(dq_), std::move(nomegaInv_), std::move(primal_reg_), std::move(dual_y_reg_),
-            std::move(dual_z_reg_), std::move(rhs_), true),
-      eliminate_c(pipsipmpp_options::get_bool_parameter("SC_ELIMINATE_C0")) {
+            std::move(dual_z_reg_), std::move(rhs_), true) {
    init();
    createSolverAndSchurComplement(create_sub_root_solver);
 
    if (apply_regularization) {
-      regularization_strategy = factory.make_regularization_strategy(locnx, locmy + locmyl + locmzl);
+      if (eliminate_c)
+         regularization_strategy = factory.make_regularization_strategy(locnx, locmy + locmyl + locmzl);
+      else
+         regularization_strategy = factory.make_regularization_strategy(locnx, locmy + locmz + locmyl + locmzl);
    }
 }
 
@@ -913,31 +918,47 @@ void DistributedRootLinearSystem::reduceKKT() {
       reduceKKTdense();
 }
 
-
-/* collects (reduces) upper right part of dense global symmetric Schur complement */
+/* collects (reduces) upper right part of dense global symmetric Schur complement; reduces
+ *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]       |_ locnx
+ *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ] 0link |
+ *   [ 0            0              0    0    0   ] locmy
+ *   [ 0            0              0    x    x   ] locmyl
+ *   [ 0            0              0    0    x   ] locmzl
+ *
+ * with C eliminated, or
+ *
+ *   [ x   0   A0T  C0T   x    x   ]       |_locnx
+ *   [ 0  Q00  A00T C00T F00T G00T ] 0link |
+ *   [ 0   0    0    0    0    0   ] locmy
+ *   [ 0   0    0   Om0   0    0   ] locmz
+ *   [ 0   0    0    0    x    x   ] locmyl
+ *   [ 0   0    0    0    0    x   ] locmzl
+ */
 void DistributedRootLinearSystem::reduceKKTdense() {
    auto& schur_complement = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
-   assert(schur_complement.size() == locnx + locmy + locmyl + locmzl);
+   assert_if_then_else(eliminate_c, kkt->size() == locnx + locmy + locmyl + locmzl, kkt->size() == locnx + locmy + locmz + locmyl + locmzl);
 
    // parallel communication
    if (iAmDistrib) {
-      if (locnx > 0) {
-         submatrixAllReduceDiagUpper(schur_complement, 0, locnx, mpiComm);
+      const int n_true_link_vars = locnx - data->getN0LinkVars();
+
+      /* Reduce dense (1,1) block. */
+      if (n_true_link_vars > 0) {
+         submatrixAllReduceDiagUpper(schur_complement, 0, n_true_link_vars, mpiComm);
       }
 
       if (locmyl > 0 || locmzl > 0) {
-         const int locNxMy = locnx + locmy;
+         const int offset = eliminate_c ? locnx + locmy : locnx + locmy + locmz;
 
          // reduce upper right part
-         if (locnx > 0)
-            submatrixAllReduceFull(schur_complement, 0, locNxMy, locnx, locmyl + locmzl, mpiComm);
+         if (n_true_link_vars > 0)
+            submatrixAllReduceFull(schur_complement, 0, offset, n_true_link_vars, locmyl + locmzl, mpiComm);
 
          // reduce upper diagonal linking part
-         submatrixAllReduceDiagUpper(schur_complement, locNxMy, locmyl + locmzl, mpiComm);
+         submatrixAllReduceDiagUpper(schur_complement, offset, locmyl + locmzl, mpiComm);
       }
    }
 }
-
 
 // collects sparse global Schur complement
 void DistributedRootLinearSystem::reduceKKTsparse() {
@@ -949,7 +970,7 @@ void DistributedRootLinearSystem::reduceKKTsparse() {
 
    int* const krowKkt = kkts.krowM();
    double* const MKkt = kkts.M();
-   const int sizeKkt = locnx + locmy + locmyl + locmzl;
+   const int sizeKkt = eliminate_c ? locnx + locmy + locmyl + locmzl : locnx + locmy + locmz + locmyl + locmzl;
    const int nnzKkt = krowKkt[sizeKkt];
 
    assert(kkts.size() == sizeKkt);
@@ -1737,10 +1758,11 @@ void DistributedRootLinearSystem::submatrixAllReduceDiagUpper(DenseSymmetricMatr
 
    int counter = 0;
 
+   /* Retrieve the upper diagonal part of the sub-matrix. */
    for (int i = substart; i < subend; i++)
-      for (int j = substart; j <= i; j++) {
+      for (int j = i; j < subend; j++) {
          assert(counter < buffersize);
-         bufferSend[counter++] = M[j][i];
+         bufferSend[counter++] = M[i][j];
       }
 
    assert(counter == buffersize);
@@ -1753,10 +1775,11 @@ void DistributedRootLinearSystem::submatrixAllReduceDiagUpper(DenseSymmetricMatr
 #endif
 
    counter = 0;
+   /* Write back the upper diagonal. */
    for (int i = substart; i < subend; i++)
-      for (int j = substart; j <= i; j++) {
+      for (int j = i; j < subend; j++) {
          assert(counter < buffersize);
-         M[j][i] = bufferRecv[counter++];
+         M[i][j] = bufferRecv[counter++];
       }
 
    delete[] bufferSend;

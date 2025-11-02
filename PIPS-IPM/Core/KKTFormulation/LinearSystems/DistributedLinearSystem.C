@@ -14,6 +14,7 @@
 DistributedLinearSystem::DistributedLinearSystem(const DistributedFactory& factory_, DistributedProblem* problem,
    bool is_hierarchy_root) : LinearSystem(
    factory_, *problem), data{problem},
+   eliminate_c(pipsipmpp_options::get_bool_parameter("SC_ELIMINATE_C0")),
    computeBlockwiseSC(pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE")),
    blocksizemax(pipsipmpp_options::get_int_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX")),
    is_hierarchy_root(is_hierarchy_root),
@@ -42,6 +43,7 @@ DistributedLinearSystem::DistributedLinearSystem(const DistributedFactory& facto
    std::shared_ptr<Vector<double>> rhs_,
    bool create_iter_ref_vecs) : LinearSystem(factory_, *problem, std::move(dd_), std::move(dq_), std::move(nomegaInv_),
    std::move(primal_reg_), std::move(dual_y_reg_), std::move(dual_z_reg_), std::move(rhs_), create_iter_ref_vecs), data{problem},
+   eliminate_c(pipsipmpp_options::get_bool_parameter("SC_ELIMINATE_C0")),
    computeBlockwiseSC(pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE")),
    blocksizemax(pipsipmpp_options::get_int_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX")),
    blocksize_hierarchical(pipsipmpp_options::get_int_parameter("SC_BLOCKSIZE_HIERARCHICAL")),

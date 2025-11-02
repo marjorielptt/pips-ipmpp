@@ -138,9 +138,6 @@ protected:
    void create_CTDC_symbolic();
    [[nodiscard]] std::unique_ptr<SymmetricMatrix> createKKT();
 
-   /* Whether we eliminate C from the Schur complement system. */
-   const bool eliminate_c;
-
    /* The following are only allocated if we eliminate C from the system. */
 
    /** Stores C^T (Omega + Reg)^-1 C from the KKT matrix. */

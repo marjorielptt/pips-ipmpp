@@ -72,6 +72,9 @@ protected:
 
    const DistributedProblem* data{};
 
+   /* Whether we eliminate C from the Schur complement system. */
+   const bool eliminate_c;
+
    int iAmDistrib;
 
    /* members for blockwise schur complement computation */

@@ -56,8 +56,14 @@ public:
 
 protected:
    void assembleLocalKKT() override;
-   void solveReducedLinkCons(DenseVector<double>& b);
-   void solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs);
+
+   void solveReduced(DenseVector<double>& b);
+   void solveReducedBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs);
+
+   using LinearSystem::solve; /* Bring base class solve into scope to avoid hiding with solve(DenseVector<double>&). */
+   void solve(DenseVector<double>& b);
+   void solveBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs);
+
    void addBlTKiInvBrToRes(AbstractMatrix& result, BorderLinsys& Bl, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool sym_res,
          bool sparse_res) override;
    void addBlTKiInvBrToResBlockwise(AbstractMatrix& result, BorderLinsys& Bl, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool sym_res,
@@ -88,6 +94,7 @@ private:
    void schur_complement_put_primal_block(const DenseVector<double>& diagonal) const;
    void schur_complement_put_AT_block() const;
    void schur_complement_put_CT_block() const;
+   void schur_complement_put_ineq_duals() const;
    void schur_complement_put_FT_block() const;
    void schur_complement_put_GT_block(const DenseVector<double>& zDiagLinkCons) const;
    void schur_complement_put_FT_and_GT_dist(const DenseVector<double>& zDiagLinkCons) const;
