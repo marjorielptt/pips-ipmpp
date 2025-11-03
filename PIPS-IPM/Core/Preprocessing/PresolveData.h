@@ -125,6 +125,10 @@ private:
    std::unique_ptr<DistributedVector<double>> absmin_col{};
    std::unique_ptr<DistributedVector<double>> absmax_col{};
 
+   /* Reusable buffer used currently only in aggregate_columns_in_block. Can only grow in size and users must initialize it to -1 when extending and
+    * return it filled with -1 when using it. Retrieve this buffer with a size via get_buffer(size). */
+   std::vector<int> buffer;
+
 public:
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
@@ -569,6 +573,8 @@ private:
    void extend_linking_variable_child_matrices_by(int n_new_slack_variables);
    std::vector<double> get_slack_diagonal_for_inequality_equality_tranformation(int node, bool linking);
 
+   /** Retrieve the integer buffer from PresolveData. The integer buffer is initialized to -1 everywhere and must be returned like this as well. */
+   std::vector<int>& get_buffer(int size);
 public:
    void writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX& row) const;
    void printRowColStats() const;
