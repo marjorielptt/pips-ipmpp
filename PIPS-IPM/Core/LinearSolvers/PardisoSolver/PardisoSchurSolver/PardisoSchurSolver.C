@@ -83,6 +83,7 @@ void PardisoSchurSolver::firstCall() {
 // this function is called only once and creates the augmented system
 void
 PardisoSchurSolver::firstSolveCall( const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F, const SparseMatrix& G, int nSC0) {
+   assert(Msys->size() > 0);
    nnz = 0;
 
    const auto nF = F.n_rows();
@@ -214,7 +215,6 @@ PardisoSchurSolver::firstSolveCall( const SparseMatrix& R, const SparseMatrix& A
          jcolAug[nnzIt] = row;
          MAug[nnzIt] = 0.0;
          nnzIt++;
-
       }
       krowAug[row] = nnzIt;
    }
@@ -438,6 +438,10 @@ void PardisoSchurSolver::schur_solve(const SparseMatrix& R, const SparseMatrix& 
    int* colidxSC = nullptr;
    double* eltsSC = nullptr;
 
+   /* Return if the local block is empty. */
+   if (Msys->size() == 0)
+      return;
+
    computeSC(static_cast<int>(SC0.size()), R, A, C, F, G, rowptrSC, colidxSC, eltsSC);
 
 #ifdef SHRINK_SC
@@ -483,6 +487,10 @@ void PardisoSchurSolver::schur_solve_sparse(const SparseMatrix& R, const SparseM
    int* rowptrSC = nullptr;
    int* colidxSC = nullptr;
    double* eltsSC = nullptr;
+
+   /* Return if the local block is empty. */
+   if (Msys->size() == 0)
+      return;
 
    computeSC(static_cast<int>(SC0.size()), R, A, C, F, G, rowptrSC, colidxSC, eltsSC);
 

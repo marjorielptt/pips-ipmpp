@@ -102,6 +102,9 @@ void PardisoIndefSolver::initPardiso() {
 void PardisoIndefSolver::matrixChanged() {
    const int my_rank = PIPS_MPIgetRank(mpi_comm);
 
+   if (n == 0)
+      return;
+
    if (solve_in_parallel || my_rank == 0) {
       if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL") && my_rank == 0)
          printf("\n PardisoIndefSolver: Schur complement factorization is starting ...\n ");
@@ -118,6 +121,10 @@ void PardisoIndefSolver::matrixChanged() {
 
 void PardisoIndefSolver::matrixRebuild(const AbstractMatrix& matrixNew) {
    const int my_rank = PIPS_MPIgetRank(mpi_comm);
+
+   if (n == 0)
+      return;
+
    if (solve_in_parallel || my_rank == 0) {
       auto& matrixNewSym = dynamic_cast<const SparseSymmetricMatrix&>(matrixNew);
 
@@ -299,6 +306,9 @@ void PardisoIndefSolver::factorize() {
    int error;
    const int my_rank = PIPS_MPIgetRank(mpi_comm);
 
+   if (n == 0)
+      return;
+
    assert(!ia.empty() && !ja.empty() && !a.empty());
    checkMatrix();
 
@@ -364,6 +374,9 @@ void PardisoIndefSolver::solve(Vector<double>& v) {
 
    const int size = PIPS_MPIgetSize(mpi_comm);
    const int my_rank = PIPS_MPIgetRank(mpi_comm);
+
+   if (n == 0)
+      return;
 
    phase = 33;
    auto& sv = dynamic_cast<DenseVector<double>&>(v);

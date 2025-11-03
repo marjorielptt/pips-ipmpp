@@ -27,6 +27,10 @@ PardisoProjectSchurSolver::PardisoProjectSchurSolver(const SparseSymmetricMatrix
 void PardisoProjectSchurSolver::solve(Vector<double>& rhs_in) {
    auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
 
+   /* Return if the local block is empty. */
+   if (Msys->size() == 0)
+      return;
+
    int error = 0;
    assert(iparmUnchanged());
 
