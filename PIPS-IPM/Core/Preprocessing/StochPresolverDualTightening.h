@@ -1,5 +1,7 @@
 /** Dual bound tightening presolver.
  *
+ * 1) Dual bound tightening.
+ *
  * This presolver implements the reductions described in 4.4 Dual fixing, substitution and bound strengthening in the Gurobi presolve paper. However,
  * we treat dual fixing as a special case of dual bound tightening where the only constraint is the bound constraint.
  *
@@ -21,6 +23,17 @@
  *   l~_i <= b_k + a_k'y, k \in K
  * If we treat x_i <= u_i and x_i >= l_i as rows, then dual fixing is applied when c >= 0 and x_i >= l_i is the only down-locking row. We then set
  * l~_i = l_i. Analogously, if c <= 0 and x_i <= u_i is the only up-locking row, we can set u~_i = u_i.
+ *
+ * 2) Redundant expressions
+ *
+ * During dual bound tightening, it can happen that we find columns with zero objective that are lock free in one direction. Such columns appear in
+ * only inquality rows; w.l.o.g. we have a column y with cost(y) = 0.0, lb <= y <= +inf and
+ *
+ *   a_i'x + y >= rhs.
+ *
+ * Writing y >= rhs - a_i'x we know that for any solution x*, we can set y* = max(lb, max_i(a_i'x*)). During presolve, we remove y and all its rows
+ * from the problem and in postsolve, we compute the tightest optimal y*.
+ *
  */
 
 #ifndef _PIPS_IPM_CORE_PREPROCESSING_STOCHPRESOLVERDUALTIGHTENING_H_
@@ -41,6 +54,10 @@ protected:
 
 private:
    const double tol_tiny_dual_bound_change = 1e-8;
+
+   /* Vector for buffering locally removable columns appearing in redundant expressions. */
+   std::vector<COL_INDEX> stored_cols_redundant_expr;
+   std::vector<int> stored_cols_direction;
 
    /** Apply dual tightening at a single node.
     * Dual tightening of linking columns needs communication among the processes. Dual tightening of local columns happens independently. */
@@ -70,6 +87,31 @@ private:
    /** Apply the dual bound tightening and call the respective postsolve routine. */
    void dual_tighten_columns(int node, const std::vector<double>& dual_lower_bound, const std::vector<ROW_INDEX>& dual_lower_bound_row,
          const std::vector<double>& dual_upper_bound, const std::vector<ROW_INDEX>& dual_upper_bound_row, bool& infeasible);
+
+   /** Remove a column and all rows it appears in. The column has no locks in lock_free_direction and zero objective. Store columns that cannot
+    * directly be removed into stored_cols_redundant_expr. */
+   void remove_redundant_expression_with_col(const COL_INDEX& col, BoundChangeType lock_free_direction);
+
+   /** Checks whether the given non-linking column appears in an inequality linking row. */
+   bool nonlink_column_appears_in_linking_inequality(const COL_INDEX& col);
+
+   /** Iterate the given block along the given column and retrieve the columns rows. */
+   void collect_local_inequality_rows_of_col(const BLOCK_INDEX& block, int col, std::vector<ROW_INDEX>& rows);
+
+   /** Iterates the given column and retrieve its inequality rows.
+    *
+    * @note assumes that Dl_i is empty for non-linking rows!
+    */
+   std::vector<ROW_INDEX> collect_local_inequality_rows_of_col(const COL_INDEX& col);
+
+   /** Append column which is non-zero only in Dl_i to the given arrays. */
+   void append_local_ineq_linking_part_to_arrays(const COL_INDEX& col, std::vector<double>& col_val_link, std::vector<int>& col_idx_link,
+         std::vector<double>& col_lb, std::vector<double>& col_ub, std::vector<double>& col_obj, std::vector<int>& col_nnz_link,
+         std::vector<int>& col_nnz_local);
+
+   /** Move the rows collected in stored_cols_redundant_expr to linking columns. Then, remove these columns and their associated redundant
+    * expressions. */
+   void move_redundant_expression_columns_to_linking_columns_and_remove();
 };
 
 #endif /* #define _PIPS_IPM_CORE_PREPROCESSING_STOCHPRESOLVERDUALTIGHTENING_H_ */

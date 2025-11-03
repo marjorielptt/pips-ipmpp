@@ -11,6 +11,7 @@ StochPresolverDualTightening::StochPresolverDualTightening(PresolveData& presolv
 }
 
 void StochPresolverDualTightening::run(bool& infeasible, bool& unbounded) {
+   assert(stored_cols_redundant_expr.empty());
    /* This presolver tightens column bounds. When lifting these bounds in postsolve, we potentially need to make the bound-implying row slack basic.
     * Currently, we are requiring that the associated row is non-linking, or all processes do this lifting at once. So, no row duals can become
     * outdated. Linking column duals might become changed, however, if a local row was used to derive a dual bound tightening. */
@@ -24,6 +25,10 @@ void StochPresolverDualTightening::run(bool& infeasible, bool& unbounded) {
    }
 
    PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
+
+   /* During dual tightening, we might have collected a set of non-linking columns that can be used to remove redundant expressions but had non-zeros
+    * in linking inequality rows. We move these columns to the root node first and then remove them synchronously. */
+   move_redundant_expression_columns_to_linking_columns_and_remove();
 
    presolve_data.allreduceAndApplyLinkingRowActivities();
    presolve_data.allreduceAndApplyNnzChanges();
@@ -433,10 +438,18 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
       if (dual_lower_bound[column] == INF_POS && dual_upper_bound[column] == INF_NEG)
          continue;
 
-      /* TODO: the column has no locks in one direction and zero objective. We can remove it an all rows it appears in and in postsolve, simply set it
+      /* The column has no locks in one direction and zero objective. We can remove it in all rows it appears in and in postsolve, simply set it
        * to satisfy all rows it is involved in. */
-      if (dual_lower_bound[column] == INF_POS || dual_upper_bound[column] == INF_NEG)
+      if (dual_lower_bound[column] == INF_POS || dual_upper_bound[column] == INF_NEG) {
+         assert(PIPSisZero(obj_coef));
+
+         /* If the dual lower bound is infinity, column has no up-locks. We remove all down-locking rows. If dual_upper_bound[column] is infinity, the
+          * column has down-locks and we remove all up locking rows. */
+         const auto lock_free_direction = (dual_lower_bound[column] == INF_POS) ? BoundChangeType::UPPER : BoundChangeType::LOWER;
+
+         remove_redundant_expression_with_col(COL_INDEX(node, column), lock_free_direction);
          continue;
+      }
 
       /* Do not tighten because of tiny bound changes. */
       bool tighten_lower = PIPSisLT(lb[column], dual_lower_bound[column], tol_tiny_dual_bound_change);
@@ -522,4 +535,238 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
          assert(!infeasible);
       }
    }
+}
+
+/** Remove a column and all rows it appears in. The column has no locks in lock_free_direction and zero objective. Store columns that cannot
+ * directly be removed into stored_cols_redundant_expr. */
+void StochPresolverDualTightening::remove_redundant_expression_with_col(const COL_INDEX& col, BoundChangeType lock_free_direction) {
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
+   /* Try to remove the column and its rows. If the column is a local column and has non-zeros in a linking row, we cannot remove it right now.
+    * Instead, we store it for later. Local columns with linking row entries are first all moved to the linking row block and then removed normally.
+    * By moving them first we ensure:
+    *   a) no two processes remove the same row at the same time using different local columns.
+    *   b) in postsolve when computing the values of the removed linking rows, we know that all processes are synchronized.
+    */
+
+   if (!col.is_linking_col() && nonlink_column_appears_in_linking_inequality(col)) {
+      /* Store the column for later. */
+      stored_cols_redundant_expr.push_back(col);
+      stored_cols_direction.push_back(static_cast<int>(lock_free_direction));
+      return;
+   }
+
+   /* Iterate the column and retrieve its rows, the row lhs and rhs on this process. We then push those on the poststack. Then, remove the column and
+    * all collected rows. */
+   const auto column_rows = collect_local_inequality_rows_of_col(col);
+   const auto [lb, ub] = presolve_data.get_bounds(col);
+
+   /* The column together with all its rows can be removed safely. Notify the postsolver and remove the column and rows. */
+   presolve_data.postsolver->notify_redundant_expression(col, lb, ub, lock_free_direction, column_rows,
+         presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), presolve_data.get_lhs(SystemType::INEQUALITY_SYSTEM),
+         presolve_data.get_rhs(SystemType::INEQUALITY_SYSTEM));
+
+   /* Now, remove the rows and column. */
+   for (const auto& row : column_rows) {
+      presolve_data.remove_row(row);
+   }
+
+   presolve_data.remove_column(col);
+}
+
+/** Checks whether the given non-linking column appears in an inequality linking row. */
+bool StochPresolverDualTightening::nonlink_column_appears_in_linking_inequality(const COL_INDEX& col) {
+   assert(!col.is_linking_col());
+
+   /* Check Dl_i. */
+   const SparseStorageDynamic& dli_mat_tp =
+         presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()))->getStorageDynamicTransposed();
+
+   return dli_mat_tp.get_nnz(col.index()) > 0;
+}
+
+/** Iterate the given block along the given column and retrieve the columns rows. */
+void StochPresolverDualTightening::collect_local_inequality_rows_of_col(const BLOCK_INDEX& block, int col, std::vector<ROW_INDEX>& rows) {
+   const SparseStorageDynamic& mat_tp = presolve_data.getSparseGenMatrix(block)->getStorageDynamicTransposed();
+   const auto col_ptr = mat_tp.getRowPtr(col);
+
+   for (int inz = col_ptr.start; inz < col_ptr.end; ++inz) {
+      const int irow = mat_tp.get_idx(inz);
+      const ROW_INDEX row = block.row_from_block(irow);
+
+      rows.push_back(row);
+   }
+}
+
+/** Iterates the given column and retrieve its inequality rows.
+ *
+ * @note assumes that Dl_i is empty for non-linking rows!
+ */
+std::vector<ROW_INDEX> StochPresolverDualTightening::collect_local_inequality_rows_of_col(const COL_INDEX& col) {
+   std::vector<ROW_INDEX> rows;
+   const int nnz = presolve_data.get_nnz(col);
+   rows.reserve(nnz);
+
+   if (col.is_linking_col()) {
+      /* C0, Dl0. */
+      collect_local_inequality_rows_of_col(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), col.index(), rows);
+      collect_local_inequality_rows_of_col(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), col.index(), rows);
+
+      for (int node = 0; node < nChildren; ++node) {
+         if (presolve_data.nodeIsDummy(node))
+            continue;
+         collect_local_inequality_rows_of_col(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, node), col.index(), rows);
+      }
+   }
+   else {
+      collect_local_inequality_rows_of_col(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col.index(), rows);
+   }
+
+   return rows;
+}
+
+/** Append column which is non-zero only in Dl_i to the given arrays. */
+void StochPresolverDualTightening::append_local_ineq_linking_part_to_arrays(const COL_INDEX& col, std::vector<double>& col_val_link,
+      std::vector<int>& col_idx_link, std::vector<double>& col_lb, std::vector<double>& col_ub, std::vector<double>& col_obj,
+      std::vector<int>& col_nnz_link, std::vector<int>& col_nnz_local) {
+   assert(col.node() != -1);
+
+   int j_col = col.index();
+
+   const auto& d_matT =
+         presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()))->getStorageDynamicTransposed();
+   const auto& dl_matT =
+         presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()))->getStorageDynamicTransposed();
+
+   auto col_ptr_local = d_matT.getRowPtr(j_col);
+   auto col_ptr_link = dl_matT.getRowPtr(j_col);
+
+   /* arrays must be pre-allocated properly */
+   assert(col_val_link.capacity() >= col_val_link.size() + (col_ptr_link.end - col_ptr_link.start));
+
+   col_val_link.insert(col_val_link.end(), dl_matT.get_coef() + col_ptr_link.start, dl_matT.get_coef() + col_ptr_link.end);
+   col_idx_link.insert(col_idx_link.end(), dl_matT.get_idx() + col_ptr_link.start, dl_matT.get_idx() + col_ptr_link.end);
+
+   const auto [lb, ub] = presolve_data.get_bounds(col);
+
+   col_lb.push_back(lb);
+   col_ub.push_back(ub);
+   col_obj.push_back(presolve_data.get_column_objective(col));
+   col_nnz_link.push_back(col_ptr_link.end - col_ptr_link.start);
+   col_nnz_local.push_back(col_ptr_local.end - col_ptr_local.start);
+}
+
+/** Move the rows collected in stored_cols_redundant_expr to linking columns. Then, remove these columns and their associated redundant expressions.
+ */
+void StochPresolverDualTightening::move_redundant_expression_columns_to_linking_columns_and_remove() {
+   const int n_cols = static_cast<int>(stored_cols_redundant_expr.size());
+   const bool update_row_data = false;
+
+   /* Nothing to do. */
+   if (PIPS_MPIgetSum(n_cols) == 0)
+      return;
+
+   int64_t nnz = 0;
+   for (const auto& col : stored_cols_redundant_expr) {
+      const BLOCK_INDEX bli_block = BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node());
+      const SparseStorageDynamic& mat_tp = presolve_data.getSparseGenMatrix(bli_block)->getStorageDynamicTransposed();
+      nnz += mat_tp.get_nnz(col.index());
+   }
+
+   /* We need to communicate the Dl_i part of the columns to all processes. Collect the local Dli part of the column. */
+   std::vector<double> col_val_link;
+   std::vector<int> col_idx_link;
+   std::vector<double> col_lb;
+   std::vector<double> col_ub;
+   std::vector<double> col_obj;
+   std::vector<int> col_nnz_link;
+   std::vector<int> col_nnz_local;
+
+   col_val_link.reserve(nnz);
+   col_idx_link.reserve(nnz);
+   col_lb.reserve(n_cols);
+   col_ub.reserve(n_cols);
+   col_obj.reserve(n_cols);
+   col_nnz_link.reserve(n_cols);
+   col_nnz_local.reserve(n_cols);
+
+   /* First, gather values, indices, lb/ub, objective, and non-zeros of all local columns into long arrays. */
+   for (const auto& col : stored_cols_redundant_expr) {
+      append_local_ineq_linking_part_to_arrays(col, col_val_link, col_idx_link, col_lb, col_ub, col_obj, col_nnz_link, col_nnz_local);
+   }
+
+   /* Allreduce the Dl_i arrays. Remember, which ones are 'our' columns. */
+   int my_nnz_beg, my_nnz_end;
+   auto col_val_link_gathered = PIPS_MPIallgather(col_val_link);
+   auto col_idx_link_gathered = PIPS_MPIallgather(col_idx_link);
+   auto col_lb_gathered = PIPS_MPIallgather(col_lb);
+   auto col_ub_gathered = PIPS_MPIallgather(col_ub);
+   auto col_obj_gathered = PIPS_MPIallgather(col_obj);
+   auto col_nnz_link_gathered = PIPS_MPIallgather(col_nnz_link);
+   auto col_nnz_local_gathered = PIPS_MPIallgather(col_nnz_local, my_nnz_beg, my_nnz_end);
+   auto stored_cols_direction_gathered = PIPS_MPIallgather(stored_cols_direction);
+
+   if (my_rank == 0) {
+      PIPSdebugMessage("Gathered %zu new C_i/Dl_0 columns.", col_nnz_link_gathered.size());
+   }
+
+   /* Append the columns to C_i/Dl_0. */
+   std::vector<COL_INDEX> new_cols;
+   new_cols.reserve(col_nnz_link_gathered.size());
+
+   int64_t col_pos = 0;
+   for (int i_col_gathered = 0; i_col_gathered < static_cast<int>(col_nnz_link_gathered.size()); ++i_col_gathered) {
+      COL_INDEX old_col;
+      const bool my_col = my_nnz_beg <= i_col_gathered && i_col_gathered < my_nnz_end;
+
+      if (my_col)
+         old_col = stored_cols_redundant_expr[i_col_gathered - my_nnz_beg];
+      else
+         old_col = COL_INDEX::EMPTY_COL();
+
+      /* If this was our local column, our process will append a local B_i column to A_i. All processes append the Dl_i part to Dl_0. */
+      COL_INDEX new_col;
+
+      if (my_col) {
+         const SparseStorageDynamic& c_mat_tp =
+               presolve_data.getSparseGenMatrix(BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, old_col.node()))
+                     ->getStorageDynamicTransposed();
+
+         const auto col_ptr = c_mat_tp.getRowPtr(old_col.index());
+         const double* val_c = c_mat_tp.get_coef() + col_ptr.start;
+         const int* idx_c = c_mat_tp.get_idx() + col_ptr.start;
+
+         assert(col_ptr.end - col_ptr.start == col_nnz_local_gathered[i_col_gathered]);
+
+         new_col = presolve_data.append_ineq_column_to_linking_columns(old_col.node(), val_c, idx_c, col_nnz_local_gathered[i_col_gathered],
+               col_val_link_gathered.data() + col_pos, col_idx_link_gathered.data() + col_pos, col_nnz_link_gathered[i_col_gathered],
+               col_lb_gathered[i_col_gathered], col_ub_gathered[i_col_gathered], col_obj_gathered[i_col_gathered], update_row_data);
+      }
+      else {
+         /* Empty columns node == -1, so exactly what we need to pass as the non-owning process. */
+         new_col = presolve_data.append_ineq_column_to_linking_columns(old_col.node(), nullptr, nullptr, col_nnz_local_gathered[i_col_gathered],
+               col_val_link_gathered.data() + col_pos, col_idx_link_gathered.data() + col_pos, col_nnz_link_gathered[i_col_gathered],
+               col_lb_gathered[i_col_gathered], col_ub_gathered[i_col_gathered], col_obj_gathered[i_col_gathered], update_row_data);
+      }
+
+      col_pos += col_nnz_link_gathered[i_col_gathered];
+
+      presolve_data.postsolver->notify_column_moved(old_col, new_col);
+      new_cols.push_back(new_col);
+
+      /* Remove the local column. */
+      if (old_col != COL_INDEX::EMPTY_COL()) {
+         presolve_data.remove_column(old_col, update_row_data);
+      }
+   }
+   /* Clear all now removed columns. */
+   stored_cols_redundant_expr.clear();
+
+   assert(stored_cols_direction_gathered.size() == stored_cols_direction_gathered.size());
+   /* Now, iterate the newly moved columns and remove them together with their redundant rows. */
+   for (int j_col = 0; j_col < static_cast<int>(stored_cols_direction_gathered.size()); ++j_col) {
+      remove_redundant_expression_with_col(new_cols[j_col], static_cast<BoundChangeType>(stored_cols_direction_gathered[j_col]));
+   }
+
+   /* We should not have stored new cols by calling remove_redundant_expression_with_col. */
+   assert(stored_cols_redundant_expr.empty());
 }
