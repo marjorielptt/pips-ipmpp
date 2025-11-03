@@ -803,7 +803,8 @@ void StochPostsolver::notify_redundant_expression(const COL_INDEX& col, double l
 
    reductions.push_back(REDUNDANT_EXPRESSION);
 
-   /* The number of rows is pushed on the poststack first to retrieve it first in the postsolve operation. */
+   /* The number of rows is pushed on the poststack before the indices of the stored rows, so that it can be retrieved before processing the rows in
+    * the postsolve operation. */
    int_values.push_back(static_cast<int>(lock_free_direction));
    int_values.push_back(static_cast<int>(rows.size()));
 
