@@ -144,6 +144,10 @@ void PardisoSolver::diagonalChanged(int /* idiag */, int /* extent */) {
 }
 
 void PardisoSolver::matrixChanged() {
+
+   if (n == 0)
+      return;
+
    if (first) {
       firstCall();
       first = false;
@@ -213,6 +217,9 @@ void PardisoSolver::solve(Vector<double>& rhs_in) {
    auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
    double* sol_local = nvec;
 
+   if (n == 0)
+      return;
+
    //int maxRefinSteps=(gLackOfAccuracy==0?3:6);
 
    /* same for mkl_pardiso and pardiso */
@@ -234,6 +241,9 @@ void PardisoSolver::solve(Vector<double>& rhs_in) {
 
 void PardisoSolver::solve(GeneralMatrix& rhs_in) {
    auto& rhs = dynamic_cast<DenseMatrix&>(rhs_in);
+
+   if (n == 0)
+      return;
 
    const auto [nrows, ncols] = rhs.n_rows_columns();
    assert(nrows == n);

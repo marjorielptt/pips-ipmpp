@@ -2499,16 +2499,105 @@ void PresolveData::remove_column(const COL_INDEX& col, bool update_row_data) {
    fix_column(col, 0.0, infeasible, true, update_row_data);
 }
 
+/** Given a local column only appearing in inequality rows, append it to C_i Dl_0 for i == row_node. Returns index of the newly appended column.
+ *
+ * All processes must call this method simultaneously. Only one process must call this method with row_node != -1 and non-empty C_i arrays, e.g. only
+ * one process calls this method with val_c != nullptr and idx_c != nullptr. All other data must be the same for each calling process.
+ *
+ * The linking part of the column must not be empty, e.g., nnz_dl > 0.
+ *
+ * Setting update_row_data to false will append the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the
+ * column is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily
+ * trigger an update of row activities/non-zeros.
+ */
+COL_INDEX PresolveData::append_ineq_column_to_linking_columns(int row_node, const double* val_c, const int* idx_c, int nnz_c, const double* val_dl,
+      const int* idx_dl, int nnz_dl, double lb, double ub, double cost, bool update_row_data) {
+   assert(nnz_dl > 0);
+   assert(PIPS_MPIgetSum(static_cast<int>(row_node != -1)) == 1);
+   assert(PIPS_MPIgetSum(static_cast<int>(val_c != nullptr)) == 1);
+   assert(PIPS_MPIgetSum(static_cast<int>(idx_c != nullptr)) == 1);
+   assert(PIPS_MPIisValueEqual(nnz_c) == 1);
+
+   assert(val_dl != nullptr && idx_dl != nullptr);
+
+   /* Update the presolve statistics.This column becomes a linking column, only count the change on rank 0. */
+   if (my_rank == 0) {
+      ++statistics_local.num_cols_added;
+   }
+
+   /* Extend the problem data: [lb, ub] and cost. We need to modify the problem first as append_col_to_block will update row activities using the new
+    * column's bounds. */
+   dynamic_cast<DistributedVector<double>&>(*presProb->primal_lower_bounds).append_to_back(-1, false, 1, lb);
+   dynamic_cast<DistributedVector<double>&>(*presProb->primal_upper_bounds).append_to_back(-1, false, 1, ub);
+
+   dynamic_cast<DistributedVector<double>&>(*presProb->primal_lower_bound_indicators).append_to_back(-1, false, 1, lb != INF_NEG);
+   dynamic_cast<DistributedVector<double>&>(*presProb->primal_upper_bound_indicators).append_to_back(-1, false, 1, ub != INF_POS);
+
+   dynamic_cast<DistributedVector<double>&>(*presProb->objective_gradient).append_to_back(-1, false, 1, cost);
+
+   extend_q_matrix_by_new_variables(-1, 1);
+
+   /* Append empty column to B_MAT in the EQUALITY_SYSTEM. */
+   BLOCK_INDEX b_mat(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1);
+   const int new_col_index = append_col_to_block(b_mat, nullptr, nullptr, 0, update_row_data);
+
+   /* Append empty column to BL_MAT in the EQUALITY_SYSTEM. */
+   BLOCK_INDEX bl_mat(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1);
+   append_col_to_block(bl_mat, nullptr, nullptr, 0, update_row_data);
+
+   /* Append empty column to B_MAT in the INEQUALITY_SYSTEM. */
+   BLOCK_INDEX d_mat(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1);
+   append_col_to_block(d_mat, nullptr, nullptr, 0, update_row_data);
+
+   /* Append dl part to BL_MAT in the INEQUALITY_SYSTEM. */
+   BLOCK_INDEX dl_mat(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1);
+   append_col_to_block(dl_mat, val_dl, idx_dl, nnz_dl, update_row_data);
+
+   /* Append empty columns to all A_MAT in the systems. */
+   for (int node = 0; node < nChildren; ++node) {
+      if (!nodeIsDummy(node)) {
+         BLOCK_INDEX a_mat(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, node);
+         BLOCK_INDEX c_mat(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, node);
+
+         append_col_to_block(a_mat, nullptr, nullptr, 0, update_row_data);
+
+         if (node == row_node) {
+            /* Append the non-empty A_i mat. */
+            append_col_to_block(c_mat, val_c, idx_c, val_c != nullptr ? nnz_c : 0, update_row_data);
+         }
+         else {
+            /* Append empty column. */
+            append_col_to_block(c_mat, nullptr, nullptr, 0, update_row_data);
+         }
+      }
+   }
+
+   /* Now, extend the vector data. Affected arrays are the nonzeros and bound implied by arrays. */
+   nnzs_col->append_to_back(-1, false, 1, nnz_c + nnz_dl);
+
+   upper_bound_implied_by_system->append_to_back(-1, false, 1, -10);
+   lower_bound_implied_by_row->append_to_back(-1, false, 1, -10);
+   lower_bound_implied_by_node->append_to_back(-1, false, 1, -10);
+
+   lower_bound_implied_by_system->append_to_back(-1, false, 1, -10);
+   upper_bound_implied_by_row->append_to_back(-1, false, 1, -10);
+   upper_bound_implied_by_node->append_to_back(-1, false, 1, -10);
+
+   /* Extend the buffer arrays for linking columns. */
+   nnzs_col_chgs->append_to_back(1, 0);
+   objective_vec_chgs->append_to_back(1, 0.0);
+
+   return COL_INDEX(-1, new_col_index);
+}
+
 /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
  * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0 (see permutation presolver).
  *
  * If node == -1, then nnz_b + nnz_d must be 0 (val_b/d etc. are ignored in this case) and the column is appended to B/Dl0 (all A/Ci are empty).
  *
- * This method does not update row activities.
- *
  * Setting update_row_data to false will append the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the
  * column is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily
- * trigger an update of row activites/non-zeros.
+ * trigger an update of row activities/non-zeros.
  */
 COL_INDEX PresolveData::append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
       const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost,
@@ -3036,11 +3125,12 @@ void PresolveData::aggregate_columns_in_block(
    const auto* col_idx = mat_tp.get_idx();
    const auto* col_val = mat_tp.get_coef();
 
-   const auto col1_ptr = mat_tp.getRowPtr(jcol1);
+   const auto col1_ptr_before = mat_tp.getRowPtr(jcol1);
 
-   /* For each row, remember col1's position in it. These positions should not change as we do not add elements to rows. */
-   std::vector<int> col1_in_row(mat.n_rows(), -1);
-   for (int64_t inz1 = col1_ptr.start; inz1 < col1_ptr.end; ++inz1) {
+   /* For each row, remember col1's position in it. These positions should not change as we do not add elements to rows. We use the buffer array for
+    * this. */
+   auto& col1_in_row = get_buffer(mat.n_rows());
+   for (int64_t inz1 = col1_ptr_before.start; inz1 < col1_ptr_before.end; ++inz1) {
       col1_in_row[col_idx[inz1]] = mat_tp.get_map(inz1);
    }
 
@@ -3072,8 +3162,10 @@ void PresolveData::aggregate_columns_in_block(
          const double new_coef = coef1 + coef_change;
 
          /* Update jcol1. */
-         if (PIPSisZero(new_coef))
-         {
+         if (PIPSisZero(new_coef)) {
+            /* Reset the loopup array here as well as the column will not be part of mat_tp anymore! */
+            col1_in_row[irow] = -1;
+
             mat.remove_entry_at_pos(irow, row_idx_col1);
             reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
             reduceNnzCounterColumnBy(col1, 1, do_not_buffer_changes);
@@ -3096,11 +3188,21 @@ void PresolveData::aggregate_columns_in_block(
 
       adjust_row_activity_from_coef_change(row, col1, coef1, coef1 + coef_change);
 
-      if (isTrackedRow(row))
-      {
+      if (isTrackedRow(row)) {
          printf("TRACKING_ROW: aggregated %s = %g %s + %g\n", to_string(col2).c_str(), scalar, to_string(col1).c_str(), constant);
          writeRowLocalToStreamDense(std::cout, row);
       }
+   }
+
+   /* As we reserved space in mat_tp, col_idx should not have been reallocated. */
+   assert(col_idx == mat_tp.get_idx());
+
+   /* Reset the buffer. Note that the row_ptr may have changed in length. */
+   const auto col1_ptr_after = mat_tp.getRowPtr(jcol1);
+   assert(col1_ptr_before.start == col1_ptr_after.start);
+
+   for (int64_t inz1 = col1_ptr_after.start; inz1 < col1_ptr_after.end; ++inz1) {
+      col1_in_row[col_idx[inz1]] = -1;
    }
 }
 
@@ -3539,4 +3641,19 @@ std::vector<double> PresolveData::get_slack_diagonal_for_inequality_equality_tra
       }
    }
    return diagonal_for_identity;
+}
+
+/** Retrieve the integer buffer from PresolveData. The integer buffer is initialized to -1 everywhere and must be returned like this as well. */
+std::vector<int>& PresolveData::get_buffer(int size) {
+   assert(size >= 0);
+
+   if (static_cast<size_t>(size) < buffer.size())
+      return buffer;
+
+   const size_t new_size = std::max(static_cast<size_t>(size * 1.6), size_t(100));
+   assert(new_size > buffer.size());
+
+   buffer.resize(new_size, -1);
+
+   return buffer;
 }

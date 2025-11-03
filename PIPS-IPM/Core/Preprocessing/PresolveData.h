@@ -125,6 +125,10 @@ private:
    std::unique_ptr<DistributedVector<double>> absmin_col{};
    std::unique_ptr<DistributedVector<double>> absmax_col{};
 
+   /* Reusable buffer used currently only in aggregate_columns_in_block. Can only grow in size and users must initialize it to -1 when extending and
+    * return it filled with -1 when using it. Retrieve this buffer with a size via get_buffer(size). */
+   std::vector<int> buffer;
+
 public:
    PresolveData(const DistributedProblem& sorigprob, StochPostsolver* postsolver);
    ~PresolveData();
@@ -195,14 +199,25 @@ public:
    [[nodiscard]] DistributedVector<int>& get_nnzRow(SystemType system_type) const {
       return (system_type == SystemType::EQUALITY_SYSTEM) ? *nnzs_row_A : *nnzs_row_C;
    }
-   [[nodiscard]] DistributedVector<int>& get_nnzRowA() const {
-      return *nnzs_row_A;
-   }; // todo maybe this is a problem - these counters might not be up to date
+   [[nodiscard]] DistributedVector<int>& get_nnzRowA() const { return *nnzs_row_A; };
+   // todo maybe this is a problem - these counters might not be up to date
    [[nodiscard]] DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
    [[nodiscard]] DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
 
    /** Returns the row non-zeros associated with a given block. */
    [[nodiscard]] const DenseVector<int>& get_nnz(const BLOCK_INDEX& block);
+
+   /** Returns the system's lhs vector. Returns rhs for equalities. */
+   [[nodiscard]] const DistributedVector<double>& get_lhs(SystemType system_type) const {
+      return (system_type == SystemType::EQUALITY_SYSTEM) ? dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs)
+                                                          : dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds);
+   }
+
+   /** Returns the system's rhs vector. */
+   [[nodiscard]] const DistributedVector<double>& get_rhs(SystemType system_type) const {
+      return (system_type == SystemType::EQUALITY_SYSTEM) ? dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs)
+                                                          : dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds);
+   }
 
    /** Returns the lhs vector associated with a given block. */
    [[nodiscard]] const DenseVector<double>& get_lhs(const BLOCK_INDEX& block);
@@ -314,7 +329,7 @@ public:
     * If singleton_queue is given, appends newly created singleton rows to it.
     */
    void fix_column(const COL_INDEX& col, double value, bool& infeasible, bool force_fixing = false, bool update_row_activities = true,
-      std::queue<ROW_INDEX>* singleton_queue = nullptr);
+         std::queue<ROW_INDEX>* singleton_queue = nullptr);
    void fix_column(const COL_INDEX& col, double value, bool& infeasible, std::queue<ROW_INDEX>* singleton_queue) {
       return fix_column(col, value, infeasible, false, true, singleton_queue);
    }
@@ -329,16 +344,29 @@ public:
     */
    void remove_column(const COL_INDEX& col, bool update_row_data = true);
 
+   /** Given a local column only appearing in inequality rows, append it to C_i Dl_0 for i == row_node. Returns index of the newly appended column.
+    *
+    * All processes must call this method simultaneously. Only one process must call this method with row_node != -1 and non-empty C_i arrays, e.g.
+    * only one process calls this method with val_c != nullptr and idx_c != nullptr. All other data must be the same for each calling process.
+    *
+    * The linking part of the column must not be empty, e.g., nnz_dl > 0.
+    *
+    * Setting update_row_data to false will append the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the
+    * column is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily
+    * trigger an update of row activities/non-zeros.
+    */
+
+   COL_INDEX append_ineq_column_to_linking_columns(int row_node, const double* val_c, const int* idx_c, int nnz_c, const double* val_dl,
+         const int* idx_dl, int nnz_dl, double lb, double ub, double cost, bool update_row_data);
+
    /** Given a local column, append it to [B^T | Bl^T | D^T | Dl^T ]^T of the specified node. Returns index of the newly appended column. The column
     * cannot be fully empty and at least one of nnz_b/nnz_d must be > 0; else it should actually be moved to B/Dl0 (see permutation presolver).
     *
     * If node == -1, then nnz_b + nnz_d must be 0 (val_b/d etc. are ignored in this case) and the column is appended to B/Dl0 (all A/Ci are empty).
     *
-    * This method does not update row activities.
-    *
     * Setting update_row_data to false will append the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the
     * column is actually being permuted. In that case, we call both, fix_column and append_col with update_row_data == false to not unnecessarily
-    * trigger an update of row activites/non-zeros.
+    * trigger an update of row activities/non-zeros.
     */
    COL_INDEX append_column(int node, const double* val_b, const int* idx_b, int nnz_b, const double* val_bl, const int* idx_bl, int nnz_bl,
          const double* val_d, const int* idx_d, int nnz_d, const double* val_dl, const int* idx_dl, int nnz_dl, double lb, double ub, double cost,
@@ -569,6 +597,8 @@ private:
    void extend_linking_variable_child_matrices_by(int n_new_slack_variables);
    std::vector<double> get_slack_diagonal_for_inequality_equality_tranformation(int node, bool linking);
 
+   /** Retrieve the integer buffer from PresolveData. The integer buffer is initialized to -1 everywhere and must be returned like this as well. */
+   std::vector<int>& get_buffer(int size);
 public:
    void writeRowLocalToStreamDense(std::ostream& out, const ROW_INDEX& row) const;
    void printRowColStats() const;

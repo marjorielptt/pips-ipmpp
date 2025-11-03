@@ -792,6 +792,47 @@ void StochPostsolver::notify_slack_variable(const COL_INDEX& col, double lb, dou
    finishNotify();
 }
 
+/* We've found a column with either no up/down-locks in direction lock_free_direction and zero objective. We can remove the column and all its rows and,
+ * during poststolve, compute the value the column needs to be set to. */
+void StochPostsolver::notify_redundant_expression(const COL_INDEX& col, double lb, double ub, BoundChangeType lock_free_direction,
+      const std::vector<ROW_INDEX>& rows, const DistributedMatrix& mat_C, const DistributedVector<double>& lhs,
+      const DistributedVector<double>& rhs) {
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
+   assert(rows.size() >= 0);
+   assert(!was_removed(col));
+
+   reductions.push_back(REDUNDANT_EXPRESSION);
+
+   /* The number of rows is pushed on the poststack before the indices of the stored rows, so that it can be retrieved before processing the rows in
+    * the postsolve operation. */
+   int_values.push_back(static_cast<int>(lock_free_direction));
+   int_values.push_back(static_cast<int>(rows.size()));
+
+   float_values.push_back(lb);
+   float_values.push_back(ub);
+
+   /* Store all rows, their lower and upper bounds */
+   for (const auto& row : rows) {
+      assert(!was_removed(row));
+      assert(row.is_inequality());
+
+      float_values.push_back(getSimpleVecFromRowStochVec(lhs, row));
+      float_values.push_back(getSimpleVecFromRowStochVec(rhs, row));
+      row_indices.push_back(row);
+
+      const int row_stored_index = row_storage.storeRow(row, mat_C);
+      int_values.push_back(row_stored_index);
+
+      markRowRemoved(row);
+   }
+
+   col_indices.push_back(col);
+
+   markColumnRemoved(col);
+
+   finishNotify();
+}
+
 void StochPostsolver::notifyDeletedRow(SystemType, int, int, bool) {
    throw std::runtime_error("Not yet implemented");
 }
@@ -1066,6 +1107,11 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
          }
          case TRANSFORMED_TO_EQ: {
             const bool success = postsolve_transformed_to_equality(stoch_original_sol, i);
+            postsolve_success = postsolve_success && success;
+            break;
+         }
+         case REDUNDANT_EXPRESSION: {
+            const bool success = postsolve_redundant_expression(stoch_original_sol, i);
             postsolve_success = postsolve_success && success;
             break;
          }
@@ -3166,6 +3212,172 @@ bool StochPostsolver::postsolve_transformed_to_equality(DistributedVariables& or
    return true;
 }
 
+/** Postsolve a redundant expression. Redundant expressions are columns with no locks in one direction and zero objective. These columns can be set to
+ * any value requiered by the rows they appear in. In presolve, we removed the column together with all its rows. Now, reintroduce the redundant rows
+ * + column. Duals are all set to zero. */
+bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& original_vars, int reduction_idx) {
+   assert(reductions.at(reduction_idx) == REDUNDANT_EXPRESSION);
+
+   const auto [col] = get_col_index_values<1>(reduction_idx);
+   const auto [lock_free_direction_int, n_rows] = get_int_values<2>(reduction_idx);
+   const auto [lb, ub] = get_double_values<2>(reduction_idx);
+
+   const BoundChangeType lock_free_direction = static_cast<BoundChangeType>(lock_free_direction_int);
+
+   assert(was_removed(col));
+   assert(n_rows >= 0);
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
+
+   const auto redundant_rows = get_row_index_values(reduction_idx, n_rows, 0);
+   const auto stored_row_indices = get_int_values(reduction_idx, n_rows, 2);
+   const auto stored_row_lhsrhs = get_double_values(reduction_idx, 2 * n_rows, 2);
+
+   /* Set the primal value and dual of col to 0.0; as the objective of col was 0.0, reduced costs are satisfied for all zero duals. */
+   markColumnAdded(col);
+
+   get_primal(original_vars, col) = 0.0;
+   const auto [dual_lower, dual_upper] = get_varbound_duals(original_vars, col);
+   dual_lower.get() = 0.0;
+   dual_upper.get() = 0.0;
+
+   /* Now, iterate all stored rows and determine the actual primal value of col. Set the duals of all stored rows to 0.0. In a second pass, after determining the actual value of col, set the row slacks correctly. */
+   auto& x_vec = dynamic_cast<DistributedVector<double>&>(*original_vars.primals);
+   std::vector<double> row_activites(n_rows);
+   std::vector<double> col_coefs(n_rows);
+
+   double col_val = (lock_free_direction == BoundChangeType::LOWER) ? ub : lb;
+
+   for (int i_row = 0; i_row < n_rows; ++i_row) {
+      const auto& row = redundant_rows[i_row];
+      const auto stored_idx = stored_row_indices[i_row];
+
+      assert(row.is_inequality());
+      assert(was_removed(row));
+      markRowAdded(row);
+
+      /* Row duals to zero. */
+      auto [lambda, pi, z] = get_inequality_duals(original_vars, row);
+      lambda.get() = 0.0;
+      pi.get() = 0.0;
+      z.get() = 0.0;
+
+      const ROW_INDEX stored_row(SystemType::INEQUALITY_SYSTEM, row.node(), stored_idx, row.is_linking_row());
+
+      row_activites[i_row] = row_storage.multRowTimesVec(stored_row, x_vec);
+      col_coefs[i_row] = row_storage.getRowCoefficientAtColumn(stored_row, col);
+
+      /* We have lhs <= row_activity + col_coef * x <= rhs.
+       *
+       * If lock_free_direction == LOWER, then 
+       * either lhs == -INF and col_coef > 0 and we set
+       *   x <= (rhs - row_activity) / col_coef
+       * or rhs == INF and col_coef < 0 and we set
+       *   x <= (lhs - row_activity) / col_coef.
+       *
+       * For lock_free_direction == UPPER, we have
+       * either rhs == INF and col_coef > 0
+       *   x >= (lhs - row_activity) / col_coef
+       * or lhs == -INF and col_coef < 0 and
+       *   x >= (rhs - row_activity) / col_coef
+       */
+      const double lhs = stored_row_lhsrhs[i_row * 2];
+      const double rhs = stored_row_lhsrhs[i_row * 2 + 1];
+      const double coef = col_coefs[i_row];
+      const double activity = row_activites[i_row];
+
+      assert(!PIPSisZero(coef));
+
+      if (lock_free_direction == BoundChangeType::LOWER) {
+         assert_if_then_else(lhs == INF_NEG, coef > 0.0, coef < 0.0 && rhs == INF_POS);
+
+         if (lhs == INF_NEG) {
+            col_val = std::min(col_val, (rhs - activity) / coef);
+         }
+         else {
+            col_val = std::min(col_val, (lhs - activity) / coef);
+         }
+      }
+      else {
+         assert_if_then_else(rhs == INF_POS, coef > 0.0, coef < 0.0 && lhs == INF_NEG);
+
+         if (rhs == INF_POS) {
+            col_val = std::max(col_val, (lhs - activity) / coef);
+         }
+         else {
+            col_val = std::max(col_val, (rhs - activity) / coef);
+         }
+      }
+   }
+
+   /* Reduce the column value if this is a linking column. */
+   if (col.is_linking_col()) {
+      if (lock_free_direction == BoundChangeType::LOWER) {
+         PIPS_MPIgetMinInPlace(col_val);
+      }
+      else {
+         PIPS_MPIgetMaxInPlace(col_val);
+      }
+   }
+
+   /* This can happen if we called this presolver for a redundant expression without any rows. This is normally a dual fixing but when fixing linking
+    * row redundant expressions, it can happen that we also call this presolve reduction with a column with no non-zeros and zero objective. */
+   if (col_val == INF_NEG || col_val == INF_POS) {
+      assert(ub == INF_POS && lb == INF_NEG);
+      col_val = 0.0;
+   }
+
+   assert_if_then_else(lock_free_direction == BoundChangeType::LOWER, col_val<INF_POS, col_val> INF_NEG);
+
+   /* Set col to its final value, iterate the rows again and set their slacks correctly. */
+   get_primal(original_vars, col) = col_val;
+   auto [slack_lower, slack_upper] = get_primal_slacks(original_vars, col);
+
+   if (lb != INF_NEG) {
+      assert(PIPSisLE(lb, col_val));
+      slack_lower.get() = col_val - lb;
+   }
+   else {
+      slack_lower.get() = 0.0;
+   }
+
+   if (ub != INF_POS) {
+      assert(PIPSisLE(col_val, ub));
+      slack_upper.get() = ub - col_val;
+   }
+   else {
+      slack_upper.get() = 0.0;
+   }
+
+   for (int i_row = 0; i_row < n_rows; ++i_row) {
+      const auto& row = redundant_rows[i_row];
+      const double lhs = stored_row_lhsrhs[i_row * 2];
+      const double rhs = stored_row_lhsrhs[i_row * 2 + 1];
+
+      auto [t, u, s] = get_inequality_slacks(original_vars, row);
+
+      const double final_activity = row_activites[i_row] + col_coefs[i_row] * col_val;
+      s.get() = final_activity;
+
+      if (lhs != INF_NEG) {
+         assert(PIPSisLE(lhs, final_activity));
+         t.get() = final_activity - lhs;
+      }
+      else {
+         t.get() = 0.0;
+      }
+
+      if (rhs != INF_POS) {
+         assert(PIPSisLE(final_activity, rhs));
+         u.get() = rhs - final_activity;
+      }
+      else {
+         u.get() = 0.0;
+      }
+   }
+
+   return true;
+}
+
 /* sync linking variables - either the variables are not set everywhere or on some procs they are set to something non-zero while on others they are zero */
 bool StochPostsolver::syncLinkingVarChanges(DistributedVariables& original_vars) {
    assert(dynamic_cast<const DistributedVector<double>&>(*original_vars.primals).isRootNodeInSync());
@@ -4014,7 +4226,7 @@ void StochPostsolver::set_presolved_values_from_reduced(const DenseVector<T>* z,
 /** returns a tuple of size I that corresponds to the I elements of the float post-solve array starting from
  * reduction_index
  */
-template<size_t I>
+template <size_t I>
 tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_float_values.size());
 
@@ -4029,12 +4241,11 @@ tuple_of<I, double> StochPostsolver::get_double_values(size_t reduction_index) c
 
 /** returns a vector of size n_values that contains the n_values elements of the float post-solve array starting
  * from reduction_index + offset */
-std::vector<double> StochPostsolver::get_double_values(size_t reduction_index, size_t n_values, size_t offset) const
-{
+std::vector<double> StochPostsolver::get_double_values(size_t reduction_index, size_t n_values, size_t offset) const {
    assert(reduction_index + 1 < start_idx_float_values.size());
    const size_t first_float_val = start_idx_float_values[reduction_index] + offset;
 
-   assert(start_idx_float_values[reduction_index + 1] >= n_values);
+   assert(start_idx_float_values[reduction_index + 1] >= n_values + first_float_val);
 
    std::vector<double> values;
    values.reserve(n_values);
@@ -4046,7 +4257,7 @@ std::vector<double> StochPostsolver::get_double_values(size_t reduction_index, s
 /** returns a tuple of size I that corresponds to the I elements of the integer post-solve array starting from
  * reduction_index
  */
-template<size_t I>
+template <size_t I>
 tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_int_values.size());
 
@@ -4061,12 +4272,11 @@ tuple_of<I, int> StochPostsolver::get_int_values(size_t reduction_index) const {
 
 /** returns a vector of size n_values that contains the n_values elements of the integer post-solve array starting
  * from reduction_index + offset */
-std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t n_values, size_t offset) const
-{
+std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t n_values, size_t offset) const {
    assert(reduction_index + 1 < start_idx_int_values.size());
    const size_t first_int_val = start_idx_int_values[reduction_index] + offset;
 
-   assert(start_idx_int_values[reduction_index + 1] >= n_values);
+   assert(start_idx_int_values[reduction_index + 1] >= n_values + first_int_val);
 
    std::vector<int> values;
    values.reserve(n_values);
@@ -4078,7 +4288,7 @@ std::vector<int> StochPostsolver::get_int_values(size_t reduction_index, size_t 
 /** returns a tuple of size I that corresponds to the I elements of the row index post-solve array starting from
  * reduction_index
  */
-template<size_t I>
+template <size_t I>
 tuple_of<I, ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_row_indices.size());
 
@@ -4091,10 +4301,25 @@ tuple_of<I, ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_in
    return create_tuple<ROW_INDEX, I>(it);
 }
 
+/** returns a vector of size n_values that corresponds to the n_values elements of the row index post-solve array starting from
+ * reduction_index + offset */
+std::vector<ROW_INDEX> StochPostsolver::get_row_index_values(size_t reduction_index, size_t n_values, size_t offset) const {
+   assert(reduction_index + 1 < start_idx_row_indices.size());
+   const size_t first_row_index = start_idx_row_indices[reduction_index] + offset;
+
+   assert(start_idx_row_indices[reduction_index + 1] >= n_values + first_row_index);
+
+   std::vector<ROW_INDEX> values;
+   values.reserve(n_values);
+
+   values.insert(values.begin(), row_indices.begin() + first_row_index, row_indices.begin() + first_row_index + n_values);
+   return values;
+}
+
 /** returns a tuple of size I that corresponds to the I elements of the column index post-solve array starting from
  * reduction_index
  */
-template<size_t I>
+template <size_t I>
 tuple_of<I, COL_INDEX> StochPostsolver::get_col_index_values(size_t reduction_index) const {
    assert(reduction_index + 1 < start_idx_col_indices.size());
 
@@ -4105,6 +4330,22 @@ tuple_of<I, COL_INDEX> StochPostsolver::get_col_index_values(size_t reduction_in
    std::advance(it, first_col_index);
 
    return create_tuple<COL_INDEX, I>(it);
+}
+
+/** returns a vector of size n_values that corresponds to the n_values elements of the column index post-solve array starting from
+ * reduction_index + offset
+ */
+std::vector<COL_INDEX> StochPostsolver::get_col_index_values(size_t reduction_index, size_t n_values, size_t offset) const {
+   assert(reduction_index + 1 < start_idx_col_indices.size());
+   const size_t first_col_index = start_idx_col_indices[reduction_index] + offset;
+
+   assert(start_idx_col_indices[reduction_index + 1] >= n_values + first_col_index);
+
+   std::vector<COL_INDEX> values;
+   values.reserve(n_values);
+
+   values.insert(values.begin(), col_indices.begin() + first_col_index, col_indices.begin() + first_col_index + n_values);
+   return values;
 }
 
 /** Return primal value of column. */

@@ -305,7 +305,6 @@ bool DenseVector<T>::componentEqual(const Vector<T>& vec, T tol) const {
    for (int i = 0; i < this->n; ++i) {
       /* two comparisons - a numerical one and one for stuff like infinity/nan/max/min */
       if (!PIPSisRelEQ(v[i], sv[i], tol) && v[i] != sv[i]) {
-//         std::cout << v[i] << " != " << sv[i] << "\n";
          return false;
       }
    }
@@ -930,13 +929,18 @@ void DenseVector<T>::append_to_back(unsigned int n_to_add, const T& value) {
    T* new_v;
 
    if (new_len > n_alloc) {
-      new_v = new T[new_len];
-      n_alloc = new_len;
+      /* Expand vector by 30%; add at least space for n_to_add at the back. We also allocate at least 1000 elements to keep this efficient. */
+      const int n_alloc_new = std::max(std::max((int)(1.6 * n_alloc), n_alloc + (int)n_to_add), (int)1000);
+      assert(n_alloc_new > new_len);
+
+      new_v = new T[n_alloc_new];
+      n_alloc = n_alloc_new;
+
+      std::uninitialized_copy(this->v, this->v + this->n, new_v);
    }
    else
       new_v = v;
 
-   std::uninitialized_copy(this->v, this->v + this->n, new_v);
    std::uninitialized_fill(new_v + this->n, new_v + new_len, value);
 
    if (new_v != v) {

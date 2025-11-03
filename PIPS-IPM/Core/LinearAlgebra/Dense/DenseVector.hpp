@@ -2,8 +2,7 @@
  * Authors: E. Michael Gertz, Stephen J. Wright                       *
  * (C) 2001 University of Chicago. See Copyright Notification in OOQP */
 
-#ifndef DENSEVECTOR
-#define DENSEVECTOR
+#pragma once
 
 #include "../Abstract/Vector.hpp"
 
@@ -11,11 +10,6 @@
 
 //#define RANGECHECKS
 
-/**
- * Simple sequential vectors with element access.
- * @ingroup SparseLinearAlgebra
- * @ingroup DenseLinearAlgebra
- */
 template<typename T>
 class DenseVector : public Vector<T> {
 protected:
@@ -29,23 +23,20 @@ public:
     * the vector is destroyed. */
    DenseVector(T* v, int nx, bool is_view);
    DenseVector(const DenseVector<T>& other);
-   //@{
-   /**
-    * Access the individual elements of this vector.
-    */
+
    T& operator[](int i) {
 #ifdef RANGECHECKS
       assert( i >= 0 && i < this->n );
 #endif
       return v[i];
    }
+
    const T& operator[](int i) const {
 #ifdef RANGECHECKS
       assert( i >= 0 && i < this->n );
 #endif
       return v[i];
    }
-   //@}
 
    /** Shallow clone the given vector and return a vector of the same size (entries not copied). */
    Vector<T>* clone() const override;
@@ -178,5 +169,3 @@ public:
    /** Make vector match size of other. This method either adds or removes entries from the back of the vector. */
    void resize_to(const Vector<int>& other) override;
 };
-
-#endif
