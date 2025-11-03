@@ -792,7 +792,7 @@ void StochPostsolver::notify_slack_variable(const COL_INDEX& col, double lb, dou
    finishNotify();
 }
 
-/* We've found a column with no up/down-locks in direction lock_free_direction and zero objective. We can remove the column and all its rows and,
+/* We've found a column with either no up/down-locks in direction lock_free_direction and zero objective. We can remove the column and all its rows and,
  * during poststolve, compute the value the column needs to be set to. */
 void StochPostsolver::notify_redundant_expression(const COL_INDEX& col, double lb, double ub, BoundChangeType lock_free_direction,
       const std::vector<ROW_INDEX>& rows, const DistributedMatrix& mat_C, const DistributedVector<double>& lhs,
@@ -3267,12 +3267,14 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
 
       /* We have lhs <= row_activity + col_coef * x <= rhs.
        *
-       * If lock_free_direction == LOWER, then either lhs == -INF and col_coef > 0 and we set
+       * If lock_free_direction == LOWER, then 
+       * either lhs == -INF and col_coef > 0 and we set
        *   x <= (rhs - row_activity) / col_coef
        * or rhs == INF and col_coef < 0 and we set
        *   x <= (lhs - row_activity) / col_coef.
        *
-       * For lock_free_direction == UPPER, we have rhs == INF and col_coef > 0
+       * For lock_free_direction == UPPER, we have
+       * either rhs == INF and col_coef > 0
        *   x >= (lhs - row_activity) / col_coef
        * or lhs == -INF and col_coef < 0 and
        *   x >= (rhs - row_activity) / col_coef

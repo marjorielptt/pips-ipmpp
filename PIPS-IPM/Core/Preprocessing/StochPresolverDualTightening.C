@@ -438,7 +438,7 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
       if (dual_lower_bound[column] == INF_POS && dual_upper_bound[column] == INF_NEG)
          continue;
 
-      /* The column has no locks in one direction and zero objective. We can remove it an all rows it appears in and in postsolve, simply set it
+      /* The column has no locks in one direction and zero objective. We can remove it in all rows it appears in and in postsolve, simply set it
        * to satisfy all rows it is involved in. */
       if (dual_lower_bound[column] == INF_POS || dual_upper_bound[column] == INF_NEG) {
          assert(PIPSisZero(obj_coef));
