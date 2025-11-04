@@ -609,7 +609,7 @@ DistributedRootLinearSystem::finalizeInnerSchurComplementContributionSparse(Abst
    // multiply each column with B_{outer]}^T and add it to res
    // todo: #pragma omp parallel for schedule(dynamic, 10)
    for (int i = begin_rows; i < end_rows; i++) {
-      const double* const col = X0[i];
+      const double* const col = X0[i - begin_rows];
       if (A0_border)
          A0_border->transmultMatSymUpper(1.0, SC, -1.0, &col[nF0C], i, 0);
 
