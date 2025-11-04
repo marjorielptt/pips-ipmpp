@@ -92,7 +92,9 @@ void sLinsysRootAug::finalizeKKT() {
       /* put Q + diag(q) + X^{-1} Z */
       schur_complement_put_primal_block(*xDiag);
 
-      if (eliminate_c) {
+      if (eliminate_c && locmz > 0) {
+         assert(zDiag);
+
          /* update Schur complement with -C' diag(zDiag) C */
          schur_complement_compute_CtDC_and_add(*zDiag);
       }
@@ -100,7 +102,7 @@ void sLinsysRootAug::finalizeKKT() {
       /* put AT into Schur complement */
       schur_complement_put_AT_block();
 
-      if (!eliminate_c) {
+      if (!eliminate_c && locmz > 0) {
          schur_complement_put_CT_block();
          schur_complement_put_ineq_duals();
       }
@@ -1723,6 +1725,10 @@ void sLinsysRootAug::schur_complement_compute_CtDC_and_add(const DenseVector<dou
    assert(diagonal.all_of([](auto& v) { return v <= 0.0; }));
    assert(CTDC != nullptr);
    assert(CTDC->size() == locnx);
+
+   /* CtDC is empty. */
+   if (locmz == 0)
+      return;
 
    const SparseMatrix& C = data->getLocalD();
    C.compute_values_ATDA<true>(diagonal, *CTDC);

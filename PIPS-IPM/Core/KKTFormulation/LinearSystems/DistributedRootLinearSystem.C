@@ -75,7 +75,7 @@ DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactor
 
 void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const std::string&& name) const {
    if (hasSparseKkt) {
-      assert_if_then(eliminate_c, CTDC != nullptr);
+      assert_if_then(eliminate_c , CTDC != nullptr);
 
       std::cout << name << ": sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << data->getSchurCompMaxNnz(eliminate_c, CTDC.get()) << "\n";
       std::cout << name << ": linear solver: " << sparse_solver_type << "\n";
@@ -170,6 +170,13 @@ void DistributedRootLinearSystem::createDenseSolver() {
 void DistributedRootLinearSystem::create_CTDC_symbolic() {
    assert(eliminate_c);
    assert(CTDC == nullptr);
+
+   if (locmz == 0)
+   {
+      /* CTDC is empty. */
+      CTDC = std::make_unique<SparseSymmetricMatrix>(locnx, 0, false);
+      return;
+   }
 
    const SparseMatrix& C = data->getLocalD();
    CTDC = C.compute_symbolic_ATA();
