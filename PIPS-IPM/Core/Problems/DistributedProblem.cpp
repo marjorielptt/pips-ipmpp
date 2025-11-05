@@ -1160,7 +1160,10 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_S
    return std::make_unique<SparseSymmetricMatrix>(size_SC, nnzcount, krowM_SC, jcolM_SC, M_SC, 1, false);
 }
 
-Permutation DistributedProblem::get0VarsLastGlobalsFirstPermutation(std::vector<int>& link_vars_n_blocks, int& n_globals) {
+/** Get a permutation vector for the linking variables that permutes all zero link variables to the back of the linking variable block. All other
+ * linking variables are classified as global linking variables and will be moved into the dense layer of the hierarchical approach. Permutes
+ * link_vars_n_blocks on exit. */
+Permutation DistributedProblem::get0VarsLastOthersFirstPermutation(std::vector<int>& link_vars_n_blocks, int& n_globals) {
    const size_t n_link_vars = link_vars_n_blocks.size();
    n_globals = 0;
 
@@ -1172,54 +1175,22 @@ Permutation DistributedProblem::get0VarsLastGlobalsFirstPermutation(std::vector<
    int count = 0;
    int back_count = n_link_vars - 1;
 
+   /* Iterate the linking variables, put zero linking variables from the back, globals from the front. */
    for (size_t i = 0; i < n_link_vars; ++i) {
       assert(count <= back_count);
       assert(link_vars_n_blocks[i] >= -1);
 
-      if (link_vars_n_blocks[i] > threshold_global_vars) {
+      if (link_vars_n_blocks[i] > 0) {
          ++n_globals;
          permvec[count++] = i;
-      } else if (link_vars_n_blocks[i] == 0) {
+      } else {
+         assert(link_vars_n_blocks[i] == 0);
          permvec[back_count--] = i;
       }
    }
 
-   if (threshold_global_vars >= -1) {
-      for (size_t i = 0; i < n_link_vars; ++i) {
-         if (link_vars_n_blocks[i] == -1 ||
-            (link_vars_n_blocks[i] > 0 && link_vars_n_blocks[i] <= threshold_global_vars)) {
-            assert(count <= back_count);
-            permvec[count++] = i;
-         }
-      }
-   }
    assert(count == back_count + 1);
-
    permuteVector(permvec, link_vars_n_blocks);
-
-#ifndef NDEBUG
-   int n_globals_copy = 0;
-   int phase = 0;
-   for (size_t i = 0; i < n_link_vars; ++i) {
-      if (phase == 0) {
-         if (link_vars_n_blocks[i] <= threshold_global_vars) {
-            ++phase;
-            --i;
-         } else
-            ++n_globals_copy;
-      } else if (phase == 1) {
-         if (link_vars_n_blocks[i] == 0) {
-            ++phase;
-            --i;
-         } else {
-            assert(0 < link_vars_n_blocks[i] || link_vars_n_blocks[i] == -1);
-            assert(link_vars_n_blocks[i] <= threshold_global_vars);
-         }
-      } else if (phase == 2)
-         assert(link_vars_n_blocks[i] == 0);
-   }
-   assert(n_globals_copy == n_globals);
-#endif
 
    return permvec;
 }
@@ -1290,7 +1261,7 @@ DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int
 
       /* blocks == -1 indicates a non-local 2 link */
       auto is_local_link = [](int blocks) {
-         return (blocks <= threshold_global_cons && (blocks != -1 || !shave_nonlocal_2links));
+         return (blocks <= 2 && (blocks != -1 || !shave_nonlocal_2links));
       };
 
       /* keep link at front if it is not global and either not a 2 link or we don't shave the 2links */
@@ -1301,8 +1272,8 @@ DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int
       else {
          assert(front_pointer < end_pointer);
          std::swap(permvec[end_pointer], permvec[front_pointer]);
-         assert(n_blocks_per_row[permvec[front_pointer]] <= threshold_global_cons);
-         assert(n_blocks_per_row[permvec[end_pointer]] > threshold_global_cons);
+         assert(n_blocks_per_row[permvec[front_pointer]] <= 2);
+         assert(n_blocks_per_row[permvec[end_pointer]] > 2);
 
          ++front_pointer;
          --end_pointer;
@@ -1332,7 +1303,7 @@ DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int
       }
          /* n-links up to the threshold */
       else if (phase == 1) {
-         if (n_blocks_per_row[i] > threshold_global_cons) {
+         if (n_blocks_per_row[i] > 2) {
             ++phase;
             --i;
          } else
@@ -1341,7 +1312,7 @@ DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int
          /* global linking constraints */
       else {
          ++n_globals_copy;
-         assert(n_blocks_per_row[i] > threshold_global_cons);
+         assert(n_blocks_per_row[i] > 2);
       }
    }
    assert(n_globals == n_globals_copy);
@@ -2053,9 +2024,12 @@ DistributedProblem::getResidsUnperm(const Residuals& resids, const Problem& unpe
    return unperm_resids;
 }
 
-void DistributedProblem::removeN0LinkVarsIn2Links(std::vector<int>& n_blocks_per_link_var, const DistributedMatrix& Astoch,
-   const DistributedMatrix& Cstoch,
-   const std::vector<int>& linkStartBlockIdA, const std::vector<int>& linkStartBlockIdC) {
+void DistributedProblem::removeN0LinkVarsIn2Links() {
+   const auto& Astoch = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
+   const auto& Cstoch = dynamic_cast<const DistributedMatrix&>(*inequality_jacobian);
+
+   assert(static_cast<int>(n_blocks_per_link_var.size()) == getLocalnx());
+
    for (size_t i = 0; i < n_blocks_per_link_var.size(); ++i) {
       /* variable is n0LinkVar */
       if (n_blocks_per_link_var[i] == 0) {
@@ -2071,6 +2045,7 @@ void DistributedProblem::removeN0LinkVarsIn2Links(std::vector<int>& n_blocks_per
                /* variable appears in a 2link */
                if (linkStartBlockIdA[row_for_col] >= 0) {
                   n_blocks_per_link_var[i] = -1;
+                  --n0LinkVars;
                   continue;
                }
             }
@@ -2088,6 +2063,7 @@ void DistributedProblem::removeN0LinkVarsIn2Links(std::vector<int>& n_blocks_per
                /* variable appears in a 2link */
                if (linkStartBlockIdC[row_for_col] >= 0) {
                   n_blocks_per_link_var[i] = -1;
+                  --n0LinkVars;
                   continue;
                }
             }
@@ -2096,8 +2072,87 @@ void DistributedProblem::removeN0LinkVarsIn2Links(std::vector<int>& n_blocks_per
    }
 }
 
+/* Initializes n_blocks_per_link_var. Counts for each linking variable the amount of blocks it appears in and stores this in n_blocks_per_link_var[i].
+ */
+void DistributedProblem::detect_zero_link_structure() {
+   const auto& Astoch = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
+   const auto& Cstoch = dynamic_cast<const DistributedMatrix&>(*inequality_jacobian);
+   const int nx0 = getLocalnx();
 
+   n_blocks_per_link_var = std::vector<int>(nx0, 0);
+   Astoch.updateKLinkVarsCount(n_blocks_per_link_var);
+
+   std::vector<int> tmp = std::vector<int>(nx0, 0);
+   Cstoch.updateKLinkVarsCount(tmp);
+
+   /* Add the two counts. */
+   std::transform(n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), tmp.begin(),
+      n_blocks_per_link_var.begin(), std::plus<int>());
+
+   n0LinkVars = std::count_if(n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), [](int blocks) {
+      return (blocks == 0);
+   });
+
+#ifndef NDEBUG
+   int n0LinkVars_cpy = 0;
+   for (int i : n_blocks_per_link_var) {
+      if (i == 0)
+         n0LinkVars_cpy++;
+   }
+   assert(n0LinkVars_cpy == n0LinkVars);
+#endif
+}
+
+/* Detect the two link row structure of the problem. */
+void DistributedProblem::detect_two_link_structure () {
+   const auto& Astoch = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
+   const auto& Cstoch = dynamic_cast<const DistributedMatrix&>(*inequality_jacobian);
+
+   /* Initialize the linkStartBlock and n_blocks_per_link_row arrays. Get the start block for each consecutive two-link. Get the number of blocks for
+    * each linking row. */
+   Astoch.get_two_link_start_blocks_and_block_counts(linkStartBlockIdA, n_blocks_per_link_row_A);
+   Cstoch.get_two_link_start_blocks_and_block_counts(linkStartBlockIdC, n_blocks_per_link_row_C);
+
+   /* Initialize the linkStartBlock arrays. Count how many 2 link rows start in which block. */
+   linkStartBlockLengthsA = get2LinkLengthsVec(linkStartBlockIdA, stochNode->nChildren());
+   linkStartBlockLengthsC = get2LinkLengthsVec(linkStartBlockIdC, stochNode->nChildren());
+
+   /* When using the hierarchical approach, we do not classify zero linking variables as zero links if they appear in a two link row as these two-link
+    * rows might get permuted 'into' the problem. */
+   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
+      removeN0LinkVarsIn2Links();
+#ifndef NDEBUG
+      int n0LinkVars_cpy = 0;
+      for (int i : n_blocks_per_link_var) {
+         if (i == 0)
+            n0LinkVars_cpy++;
+      }
+      assert(n0LinkVars_cpy == n0LinkVars);
+#endif
+   }
+
+#ifndef NDEBUG
+   int n2LinksEq = std::count_if(linkStartBlockIdA.begin(), linkStartBlockIdA.end(), [](int blocks) {
+      return (blocks >= 0);
+   });
+
+   int n2LinksIneq = std::count_if(linkStartBlockIdC.begin(), linkStartBlockIdC.end(), [](int blocks) {
+      return (blocks >= 0);
+   });
+   assert(n2LinksEq == n2linkRowsEq());
+   assert(n2LinksIneq == n2linkRowsIneq());
+#endif
+}
+
+/** Detect structure in the Schur complement. This will determine whether or not the Schur complement can be treated as a dense or sparse matrix.
+ *
+ * Detects zero link variables, e.g., variables that only appear in B/D_0 and B/Dl_0 and two links, e.g.,
+ * linking rows that are non-zero in Bl_i, Bl_i+1 and Bl_0 (or Dl) for exactly one i.
+ *
+ * Zero link variables will always be permuted to the back of the linking variable block. These appear sparse in the global Schur complement. If we
+ * find sufficient 2-link structure, the Schur complement is assembled as a sparse matrix. */
 void DistributedProblem::activateLinkStructureExploitation() {
+   /* This detection must happen before the hierarchical splitting procedure is applied. */
    assert(!stochNode->isHierarchicalRoot());
 
    if (useLinkStructure)
@@ -2106,162 +2161,73 @@ void DistributedProblem::activateLinkStructureExploitation() {
 
    const int myrank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
-   /* don't attempt to use linking structure when there actually is no linking constraints */
+   /* First, detect zero linking variables. This is needed for the hierarchical approach and its two-link permutation. */
+   detect_zero_link_structure();
+
+   /* Don't attempt to use linking structure when there actually is no linking constraints */
    if (stochNode->myl() == 0 && stochNode->mzl() == 0) {
       if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
          if (myrank == 0)
-            std::cout << "No linking constraints found - hierarchical approach cannot be used\n";
+            std::cout << "No linking constraints found - hierarchical approach cannot be used.\n";
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
 
-      useLinkStructure = false;
-      if (myrank == 0)
-         std::cout << "no linking constraints so no linking structure found\n";
-      return;
+      if (n0LinkVars == 0) {
+         useLinkStructure = false;
+         if (myrank == 0)
+            std::cout << "No linking constraints and no zero linking variables detected; will not exploit linking structure for a sparse Schur "
+                         "complemen.\n";
+         return;
+      }
    }
 
-   const int nx0 = getLocalnx();
-
-   const auto& Astoch = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
-   const auto& Cstoch = dynamic_cast<const DistributedMatrix&>(*inequality_jacobian);
-
-   n_blocks_per_link_var = std::vector<int>(nx0, 0);
-   Astoch.updateKLinkVarsCount(n_blocks_per_link_var);
-
-   std::vector<int> tmp = std::vector<int>(nx0,
-      0); // to avoid doubling through second Allreduce inside the count functions
-   Cstoch.updateKLinkVarsCount(tmp);
-
-   std::transform(n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), tmp.begin(),
-      n_blocks_per_link_var.begin(), std::plus<int>());
-
-   Astoch.get2LinkStartBlocksAndCountsNew(linkStartBlockIdA, n_blocks_per_link_row_A);
-   Cstoch.get2LinkStartBlocksAndCountsNew(linkStartBlockIdC, n_blocks_per_link_row_C);
-
-   /* since 2 links can get permuted out of the linking part we cannot rely on n0Linkvars the appear in 2links */
-   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      removeN0LinkVarsIn2Links(n_blocks_per_link_var, Astoch, Cstoch, linkStartBlockIdA, linkStartBlockIdC);
-
-#ifndef NDEBUG
-   std::vector<int> linkStart_A2 = Astoch.get2LinkStartBlocks();
-   assert(linkStartBlockIdA.size() == linkStart_A2.size());
-   for (size_t i = 0; i < linkStart_A2.size(); ++i) {
-      assert(linkStart_A2[i] == linkStartBlockIdA[i]);
-      if (linkStart_A2[i] != linkStartBlockIdA[i] && myrank == 0)
-         std::cout << "New : " << linkStart_A2[i] << " != " << linkStartBlockIdA[i] << " old\n";
-   }
-
-   std::vector<int> linkStart_C2 = Cstoch.get2LinkStartBlocks();
-   assert(linkStartBlockIdC.size() == linkStart_C2.size());
-   for (size_t i = 0; i < linkStart_C2.size(); ++i) {
-      assert(linkStart_C2[i] == linkStartBlockIdC[i]);
-      if (linkStart_C2[i] != linkStartBlockIdC[i] && myrank == 0)
-         std::cout << "New : " << linkStart_C2[i] << " != " << linkStartBlockIdC[i] << " old\n";
-   }
-#endif
-
-   linkStartBlockLengthsA = get2LinkLengthsVec(linkStartBlockIdA, stochNode->nChildren());
-   linkStartBlockLengthsC = get2LinkLengthsVec(linkStartBlockIdC, stochNode->nChildren());
+   detect_two_link_structure();
+   assert(linkStartBlockIdA.size() == unsigned(stochNode->myl()));
+   assert(linkStartBlockIdC.size() == unsigned(stochNode->mzl()));
 
    printLinkConsStats();
+   /* Print the linking variable stats after the two link detection as this might change the number of zero link variables when running the
+   * hierarchical appraoch. */
    printLinkVarsStats();
 
-   int n2LinksEq = 0;
-   int n2LinksIneq = 0;
-
-   n0LinkVars = std::count_if(n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), [](int blocks) {
-      return (blocks == 0);
-   });
-
-   if (threshold_global_vars <= 0) {
-      n0LinkVars = 0;
-   }
-
-   n2LinksEq = std::count_if(linkStartBlockIdA.begin(), linkStartBlockIdA.end(), [](int blocks) {
-      return (blocks >= 0);
-   });
-
-   n2LinksIneq = std::count_if(linkStartBlockIdC.begin(), linkStartBlockIdC.end(), [](int blocks) {
-      return (blocks >= 0);
-   });
-
-#ifndef NDEBUG
-   int n0LinkVars_cpy = 0;
-   for (int i : n_blocks_per_link_var)
-      if (i == 0)
-         n0LinkVars_cpy++;
-   if (threshold_global_vars <= 0) {
-      n0LinkVars_cpy = 0;
-   }
-   int n2LinksEq_cpy = 0;
-   for (int i : linkStartBlockIdA)
-      if (i >= 0)
-         n2LinksEq_cpy++;
-
-   int n2LinksIneq_cpy = 0;
-   for (int i : linkStartBlockIdC)
-      if (i >= 0)
-         n2LinksIneq_cpy++;
-
-   assert(n0LinkVars_cpy == n0LinkVars);
-   assert(n2LinksEq_cpy == n2LinksEq);
-   assert(n2LinksIneq_cpy == n2LinksIneq);
-   assert(n2LinksEq == n2linkRowsEq());
-   assert(n2LinksIneq == n2linkRowsIneq());
-#endif
+   /** Decide whether or not it is worth it to treat the Schur complement as a sparse matrix. */
+   // TODO: improve this criterion and compute the expected number of nonzeros in the Schur complement?
+   const int nx0 = getLocalnx();
+   const int n2LinksEq = n2linkRowsEq();
+   const int n2LinksIneq = n2linkRowsIneq();
 
    const double ratio =
-      (n2LinksEq + n2LinksIneq + n0LinkVars) /
-         double(linkStartBlockIdA.size() + linkStartBlockIdC.size() + n_blocks_per_link_var.size());
+         (n2LinksEq + n2LinksIneq + n0LinkVars) / double(linkStartBlockIdA.size() + linkStartBlockIdC.size() + n_blocks_per_link_var.size());
    if (myrank == 0) {
       std::cout << "number of 0-link variables: " << n0LinkVars << " (out of " << nx0 << " link variables)\n";
-      std::cout << "number of equality 2-links: " << n2LinksEq << " (out of " << linkStartBlockIdA.size()
-                << " equalities)\n";
-      std::cout << "number of inequality 2-links: " << n2LinksIneq << " (out of " << linkStartBlockIdC.size()
-                << " inequalities)\n";
-
+      std::cout << "number of equality 2-links: " << n2LinksEq << " (out of " << linkStartBlockIdA.size() << " equalities)\n";
+      std::cout << "number of inequality 2-links: " << n2LinksIneq << " (out of " << linkStartBlockIdC.size() << " inequalities)\n";
       std::cout << "ratio: " << ratio << "\n";
    }
 
-
-   if (!pipsipmpp_options::get_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS") && !pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
+   if (!pipsipmpp_options::get_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS") &&
+         !pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
       if (ratio < minStructuredLinksRatio) {
          if (myrank == 0)
             std::cout << "not enough linking structure found ( required ratio : " << minStructuredLinksRatio << ")\n";
          useLinkStructure = false;
+         return;
       }
    }
 
-   if (useLinkStructure) {
-      assert(linkStartBlockIdA.size() == unsigned(stochNode->myl()));
-      assert(linkStartBlockIdC.size() == unsigned(stochNode->mzl()));
+   /* Build the variable and linking row permutations and permute the problem. */
+   assert(linkConsPermutationA.empty());
+   assert(linkConsPermutationC.empty());
+   linkConsPermutationA =
+         getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdA, n_blocks_per_link_row_A, children.size(), n_global_eq_linking_conss);
+   linkConsPermutationC =
+         getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdC, n_blocks_per_link_row_C, children.size(), n_global_ineq_linking_conss);
 
-#ifndef NDEBUG
-      const int myl = stochNode->myl();
-      const int mzl = stochNode->mzl();
-      assert(myl >= 0 && mzl >= 0 && (mzl + myl > 0));
-#endif
+   permuteLinkingCons(linkConsPermutationA, linkConsPermutationC);
 
-      assert(linkConsPermutationA.empty());
-      assert(linkConsPermutationC.empty());
-
-      const size_t nBlocks = dynamic_cast<DistributedVector<double>&>(*objective_gradient).children.size();
-
-      // compute permutation vectors
-      linkConsPermutationA = getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdA, n_blocks_per_link_row_A,
-         nBlocks,
-         n_global_eq_linking_conss);
-      linkConsPermutationC = getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdC, n_blocks_per_link_row_C,
-         nBlocks,
-         n_global_ineq_linking_conss);
-      permuteLinkingCons(linkConsPermutationA, linkConsPermutationC);
-   }
-
-   if (myrank == 0)
-      std::cout << "Permuting 0link variables to the back of the matix" << std::endl;
-   /* We always permute 0 link variables. */
    assert(linkVarsPermutation.empty());
-   linkVarsPermutation = get0VarsLastGlobalsFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
+   linkVarsPermutation = get0VarsLastOthersFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
+
    permuteLinkingVars(linkVarsPermutation);
 }
 
@@ -2358,17 +2324,13 @@ void DistributedProblem::printLinkConsStats() {
    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
 
    if (myl > 0) {
-      std::vector<int> linkCount(myl, 0);
-
-      dynamic_cast<DistributedMatrix&>(*equality_jacobian).updateKLinkConsCount(linkCount);
-
       if (rank == 0) {
          std::vector<int> linkSizes(nLinkStats, 0);
 
          for (int i = 0; i < myl; i++)
-            if (linkCount[i] < nLinkStats) {
-               assert(linkCount[i] >= 0);
-               linkSizes[size_t(linkCount[i])]++;
+            if (n_blocks_per_link_row_A[i] < nLinkStats) {
+               assert(n_blocks_per_link_row_A[i] >= 0);
+               linkSizes[size_t(n_blocks_per_link_row_A[i])]++;
             }
 
          int nlocal = 0;
@@ -2385,17 +2347,13 @@ void DistributedProblem::printLinkConsStats() {
 
 
    if (mzl > 0) {
-      std::vector<int> linkCount(mzl, 0);
-
-      dynamic_cast<DistributedMatrix&>(*inequality_jacobian).updateKLinkConsCount(linkCount);
-
       if (rank == 0) {
          std::vector<int> linkSizes(nLinkStats, 0);
 
          for (int i = 0; i < mzl; i++)
-            if (linkCount[i] < nLinkStats) {
-               assert(linkCount[i] >= 0);
-               linkSizes[size_t(linkCount[i])]++;
+            if (n_blocks_per_link_row_C[i] < nLinkStats) {
+               assert(n_blocks_per_link_row_C[i] >= 0);
+               linkSizes[size_t(n_blocks_per_link_row_C[i])]++;
             }
 
          int nlocal = 0;

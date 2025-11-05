@@ -148,6 +148,13 @@ public:
 
    void printLinkConsStats();
 
+   /** Detect structure in the Schur complement. This will determine whether or not the Schur complement can be treated as a dense or sparse matrix.
+    *
+    * Detects zero link variables, e.g., variables that only appear in B/D_0 and B/Dl_0 and two links, e.g.,
+    * linking rows that are non-zero in Bl_i, Bl_i+1 and Bl_0 (or Dl) for exactly one i.
+    *
+    * Zero link variables will always be permuted to the back of the linking variable block. These appear sparse in the global Schur complement. If we
+    * find sufficient 2-link structure, the Schur complement is assembled as a sparse matrix. */
    void activateLinkStructureExploitation();
 
    DistributedResiduals* getResidsUnperm(const Residuals& resids, const Problem& unpermData) const;
@@ -157,9 +164,12 @@ public:
    bool isRootNodeInSync() const;
 
 protected:
-   static void removeN0LinkVarsIn2Links(std::vector<int>& n_blocks_per_link_var, const DistributedMatrix& Astoch,
-      const DistributedMatrix& Cstoch,
-      const std::vector<int>& linkStartBlockIdA, const std::vector<int>& linkStartBlockIdC);
+   /** Initializes n_blocks_per_link_var. Counts for each linking variable the amount of blocks it appears in and stores this in
+    * n_blocks_per_link_var[i]. */
+   void detect_zero_link_structure();
+   void detect_two_link_structure();
+
+   void removeN0LinkVarsIn2Links();
 
    static Permutation
    getChildLinkConsFirstOwnLinkConsLastPermutation(const std::vector<unsigned int>& map_block_subtree,
@@ -233,8 +243,7 @@ public:
 
    bool isHierarchySparseTopLayerOnlyTwolinks() const {
       return (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) &&
-         (pipsipmpp_options::get_int_parameter("HIERARCHICAL_APPROACH_N_LAYERS") > 1) &&
-         threshold_global_cons <= 2 && threshold_global_vars <= 0;
+         (pipsipmpp_options::get_int_parameter("HIERARCHICAL_APPROACH_N_LAYERS") > 1);
    };
 
    bool isHierarchyRoot() const { return is_hierarchy_root; };
@@ -253,17 +262,10 @@ protected:
    void destroyChildren();
 
 private:
-   int n0LinkVars{0};
-
-   /* trimming everything that is not a 2 link and everything that is not a 0vec at the moment - makes border computations sparser */
-   /* a constraint is global if it is in more than threshold_global_cons blocks */
-   constexpr static int threshold_global_cons{2};
-   constexpr static bool shave_nonlocal_2links{true};
-   constexpr static int threshold_global_vars{1}; // TODO: adapt properly
-   constexpr static int nLinkStats{6};
-   constexpr static double minStructuredLinksRatio{0.5};
-
-   static Permutation get0VarsLastGlobalsFirstPermutation(std::vector<int>& linkVarsNnzCount, int& n_globals);
+   /** Get a permutation vector for the linking variables that permutes all zero link variables to the back of the linking variable block. All other
+    * linking variables are classified as global linking variables and will be moved into the dense layer of the hierarchical approach. Permutes
+    * link_vars_n_blocks on exit. */
+   static Permutation get0VarsLastOthersFirstPermutation(std::vector<int>& linkVarsNnzCount, int& n_globals);
 
    static Permutation
    getAscending2LinkFirstGlobalsLastPermutation(std::vector<int>& linkStartBlockId, std::vector<int>& n_blocks_per_row,
@@ -299,29 +301,6 @@ private:
 
    static std::vector<int> get2LinkLengthsVec(const std::vector<int>& linkStartBlocks, const size_t nBlocks);
 
-   /* a two link must be in two blocks directly after one another */
-   const bool is_hierarchy_root{false};
-   bool is_hierarchy_inner_root{false};
-   bool is_hierarchy_inner_leaf{false};
-   /* only for leafs: indicate whether A_mat belongs to the child (true) or is part of the border (false) */
-   bool has_RAC{true};
-
-   bool useLinkStructure{false};
-
-   int n_global_linking_vars{-1};
-   int n_global_eq_linking_conss{-1};
-   int n_global_ineq_linking_conss{-1};
-
-   /* number non-empty of blocks for each linking column */
-   std::vector<int> n_blocks_per_link_var;
-
-   /* which blocks do the individual two-links start in */
-   std::vector<int> linkStartBlockIdA;
-   std::vector<int> n_blocks_per_link_row_A;
-
-   std::vector<int> linkStartBlockIdC;
-   std::vector<int> n_blocks_per_link_row_C;
-
 public:
    const std::vector<int>& getTwoLinksStartBlockA() { return linkStartBlockLengthsA; }
 
@@ -331,18 +310,6 @@ public:
    void write_lp_format(const std::string& out_file_name) const;
 
 private:
-   /* how many two-links start in block i */
-   std::vector<int> linkStartBlockLengthsA;
-   std::vector<int> linkStartBlockLengthsC;
-
-   Permutation linkVarsPermutation;
-   Permutation linkConsPermutationA;
-   Permutation linkConsPermutationC;
-
-   /* get initialized lazily */
-   mutable std::vector<bool> isSCrowLocal;
-   mutable std::vector<bool> isSCrowMyLocal;
-
    void initDistMarker(int blocksStart, int blocksEnd, bool eliminate_c) const;
 
    void permuteLinkStructureDetection(const Permutation& perm_A, const Permutation& perm_C);
@@ -355,6 +322,56 @@ private:
    void write_lp_objective(std::ostream& out) const;
    /** Write LP bounds section to out. */
    void write_lp_bounds(std::ostream& out) const;
+
+   /* trimming everything that is not a 2 link and everything that is not a 0vec at the moment - makes border computations sparser */
+   constexpr static bool shave_nonlocal_2links{true};
+
+   /* a two link must be in two blocks directly after one another */
+   const bool is_hierarchy_root{false};
+   bool is_hierarchy_inner_root{false};
+   bool is_hierarchy_inner_leaf{false};
+   /* only for leafs: indicate whether A_mat belongs to the child (true) or is part of the border (false) */
+   bool has_RAC{true};
+
+
+   /* Before running PIPS, we print the amount of n-links in the problem. This is done up to n = nLinkStats. */
+   constexpr static int nLinkStats{6};
+   constexpr static double minStructuredLinksRatio{0.5};
+
+   bool useLinkStructure{false};
+
+   int n_global_linking_vars{-1};
+   int n_global_eq_linking_conss{-1};
+   int n_global_ineq_linking_conss{-1};
+
+   /* Number of zero linking variables, so variables for which n_blocks_per_link_var[i] == 0. */
+   int n0LinkVars{0};
+
+   /* Number of non-empty A/C_i blocks for each linking column. Does not include B/D_0 or B/Dl_0. */
+   std::vector<int> n_blocks_per_link_var;
+
+   /* For each two block linking row which block B/Dl_i the two-link starts in; -1 for non-two links. */
+   std::vector<int> linkStartBlockIdA;
+   std::vector<int> linkStartBlockIdC;
+
+   /* For each linking row the number of B/Dl_i blocks it appears in. */
+   std::vector<int> n_blocks_per_link_row_A;
+   std::vector<int> n_blocks_per_link_row_C;
+
+   /* For each block B/Dl_i, how many consecutive two-links start in block i. */
+   std::vector<int> linkStartBlockLengthsA;
+   std::vector<int> linkStartBlockLengthsC;
+
+   /* Permutation applied to the linking variables to exploit sparsity of zero link variables in the Schur complement. */
+   Permutation linkVarsPermutation;
+
+   /* Permutation applied to the linking rows to exploit sparsity of the two link structure. */
+   Permutation linkConsPermutationA;
+   Permutation linkConsPermutationC;
+
+   /* get initialized lazily */
+   mutable std::vector<bool> isSCrowLocal;
+   mutable std::vector<bool> isSCrowMyLocal;
 };
 
 #endif

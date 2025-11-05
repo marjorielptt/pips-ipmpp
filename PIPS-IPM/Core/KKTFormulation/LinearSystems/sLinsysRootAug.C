@@ -410,6 +410,23 @@ void sLinsysRootAug::schur_complement_put_GT_block(const DenseVector<double>& zD
    }
 }
 
+/* Add F0T and F00T and G0T G00T into either
+ *
+ *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+ *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+ *   [ 0            0              0    0    0   ]
+ *   [ 0            0              0    x    x   ]
+ *   [ 0            0              0    0    x   ]
+ *
+ * with C eliminated, or
+ *
+ *   [ x   0   A0T  C0T   x    x   ]
+ *   [ 0  Q00  A00T C00T F00T G00T ]
+ *   [ 0   0    0    0    0    0   ]
+ *   [ 0   0    0   Om0   0    0   ]
+ *   [ 0   0    0    0    x    x   ]
+ *   [ 0   0    0    0    0    x   ]
+ */
 void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<double>& zDiagLinkCons) const {
    assert(hasSparseKkt);
    auto& kkt_sparse = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
@@ -425,11 +442,8 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
 
    assert(childStart >= 0 && childStart < childEnd);
 
-   // TODO?
-   assert(kkt_sparse.size() == locnx + locmy + locmyl + locmzl);
    assert(!kkt_sparse.is_lower());
    assert(locmyl >= 0 && locmzl >= 0);
-
 
    int local2linksStartEq;
    int local2linksEndEq;
@@ -583,7 +597,7 @@ void sLinsysRootAug::schur_complement_put_AT_block() const {
          int At_offset = n_true_link_vars - irow;
 
          /* Offset CtDC */
-         if (eliminate_c && n_0link_vars > 0) {
+         if (n_0link_vars > 0 && locmz > 0 && eliminate_c) {
             const int CtDC_row_start = krowCtDC[irow];
             const int CtDC_row_end = krowCtDC[irow + 1];
 
@@ -608,7 +622,7 @@ void sLinsysRootAug::schur_complement_put_AT_block() const {
          const int At_row_end = krowAt[irow + 1];
          int At_block_start = krowKkt[irow];
 
-         if (eliminate_c) {
+         if (locmz > 0 && eliminate_c) {
             const int CtDC_row_start = krowCtDC[irow];
             const int CtDC_row_end = krowCtDC[irow + 1];
 
