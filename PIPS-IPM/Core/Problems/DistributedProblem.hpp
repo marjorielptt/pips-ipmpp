@@ -63,11 +63,9 @@ public:
 
    [[nodiscard]] int getN0LinkVars() const { return n0LinkVars; }
 
-   // returns upper bound on number of non-zeroes in Schur complement
-   int getSchurCompMaxNnz(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
-
-   // distributed version
-   int getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
+   /** Returns the number of non-zeros allocated in the distributed Schur complement for the two-link blocks specified by blocksStart,..,blocksEnd. If
+    * blocks_start == 0 and blocks_end == n_blocks, return the total allocated non-zero count of the (non-distributed) Schur complement. */
+   int get_schur_complement_max_nnz(int blocks_start, int blocks_end, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
 
    [[nodiscard]] bool exploitingLinkStructure() const { return useLinkStructure; };
 
@@ -267,34 +265,81 @@ private:
     * link_vars_n_blocks on exit. */
    static Permutation get0VarsLastOthersFirstPermutation(std::vector<int>& linkVarsNnzCount, int& n_globals);
 
-   static Permutation
-   getAscending2LinkFirstGlobalsLastPermutation(std::vector<int>& linkStartBlockId, std::vector<int>& n_blocks_per_row,
-      size_t nBlocks,
-      int& n_globals);
+   /** Get a permutation vector ordering all consecutive two block linking rows first, and all other linking constraints last. The two links are
+    * ordered in ascending blockwise order starting with all two links linking block Bl_1 and Bl_2, and ending with all two-links linking Bl_n-1 and
+    * Bl_n. Permutes linkStartBlockId and n_blocks_per_row on exit. */
+   static Permutation getAscending2LinkFirstGlobalsLastPermutation(
+         std::vector<int>& linkStartBlockId, std::vector<int>& n_blocks_per_row, size_t nBlocks, int& n_globals);
 
-   // returns number of block rows
-   static int getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths);
+   /** For the given range of child nodes, return the numer of 2-links associated with these children. If start_only == true, return only the number of
+    * two links that start in the specified blocks. We have previously sorted all linking rows like
+    *
+    *         [Bl_1   to Bl_2] n_1
+    * B/D_l : [Bl_2   to Bl_3] n_2
+    *         [Bl_3   to Bl_4] n_3
+    *                 ...       .
+    *         [Bl_n-1 to Bl_n] n_n-1
+    *         [ global links ]
+    *
+    * For blocksStart = 3 and blocksEnd = 5, this returns n_2 + n_3 + n_4 + n_5 (as n_2 is the number of two links from Bl_2 to Bl_3).
+    */
+   template <bool start_only>
+   static int get_n_two_links(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd);
 
-   // returns number of non-zero block rows within specified range
-   static int getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd);
+   /** Return the number of all two links. */
+   // TODO: this should be removed
+   static int get_n_two_links(const std::vector<int>& linkStartBlockLengths) {
+      return get_n_two_links<true>(linkStartBlockLengths, 0, (int)(linkStartBlockLengths.size()));
+   }
 
-   // returns number of owned block rows within specified range
-   static int getSCdiagBlocksNRowsMy(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd);
+   /** Return the number of non-zeros required for accommodating the linking block structure of the given block range. This includes the diagonal
+    * block of the block before the blocksStart.
+    *
+    *    [ 0  0                             0 ]
+    *    [ 0  .  .                          0 ]
+    *    [    .  .  0                       0 ]
+    *    [       .  x  x                    0 ]
+    *    [          o  x  x                 x ]  <- i
+    *    [             o  x  x              x ]
+    *    [                o  x  0           x ]  <- j
+    *    [                   0  0  0        0 ]
+    *    [                      0  0  .     0 ]
+    *    [                         .  .  .  0 ]
+    *    [                            .  .  0 ]
+    *    [ 0  0  0  0  o  o  o  0  0  0  0  x ]
+    *                  ^     ^
+    *                  i     j
+    * (x are dense blocks, o are dense blocks in the full system that are not part of the upper triangular half)
+    *
+    * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
+    */
+   int get_nonzeros_in_linking_part(int n_rows, const std::vector<int>& linkStartBlockLengths, int blocks_start, int blocks_end) const;
 
-   // max nnz in Schur complement diagonal block signified by given vector
-   static int getSCdiagBlocksMaxNnz(size_t nRows, const std::vector<int>& linkStartBlockLengths);
-
-   // distributed version
-   static int getSCdiagBlocksMaxNnzDist(size_t nRows, const std::vector<int>& linkStartBlockLengths, int blocksStart,
-      int blocksEnd);
-
-   // max nnz in Schur complement mixed block signified by given vectors
-   static int getSCmixedBlocksMaxNnz(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
-      const std::vector<int>& linkStartBlockLength_Right);
-
-   // distributed version
-   static int getSCmixedBlocksMaxNnzDist(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
-      const std::vector<int>& linkStartBlockLength_Right, int blocksStart, int blocksEnd);
+   /** Return the number of non-zeros required for accommodating the mixed linking block structure of the given block range. This includes the
+    * diagonal block of the block before the blocksStart. Similar to get_nonzeros_in_linking_part but uses two arrays for the block length
+    * computation. Also, appends the full block structure as the mixed part lies fully within the upper triangular part of the Schur complement.
+    *
+    *    [ 0  0                             0 ] l1
+    *    [ 0  .  .                          0 ] l2
+    *    [    .  .  0                       0 ] .
+    *    [       .  x  x                    0 ] .
+    *    [          x  x  x                 x ] li    <- i
+    *    [             x  x  x              x ] .
+    *    [                x  x  0           x ] lj    <- j
+    *    [                   0  0  0        0 ] lj+1
+    *    [                      0  0  .     0 ] .
+    *    [                         .  .  .  0 ] .
+    *    [                            .  .  0 ] .
+    *    [ 0  0  0  0  x  x  x  0  0  0  0  x ] ln
+    *      r1 r2 ..   ri .. rj rj+1   ..    rn
+    *                  ^     ^
+    *                  i     j
+    * (x are dense blocks)
+    *
+    * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
+    */
+   int get_nonzeros_in_mixed_linking_part(int n_rows, int n_cols, const std::vector<int>& linkStartBlockLength_Left,
+         const std::vector<int>& linkStartBlockLength_Right, int blocks_start, int blocks_end) const;
 
    // number of sparse 2-link rows
    static int n2linksRows(const std::vector<int>& linkStartBlockLengths);
@@ -358,7 +403,7 @@ private:
    std::vector<int> n_blocks_per_link_row_A;
    std::vector<int> n_blocks_per_link_row_C;
 
-   /* For each block B/Dl_i, how many consecutive two-links start in block i. */
+   /* For each block B/Dl_i, how many consecutive two-links start in block i. After sparsity detection, these two links get moved  */
    std::vector<int> linkStartBlockLengthsA;
    std::vector<int> linkStartBlockLengthsC;
 
@@ -370,8 +415,44 @@ private:
    Permutation linkConsPermutationC;
 
    /* get initialized lazily */
+
+   /* For each Schur complement row, whether this row is associated with local two links. */
    mutable std::vector<bool> isSCrowLocal;
+   /* For each Schur complement row, whether this row is a two link row starting at this process. */
    mutable std::vector<bool> isSCrowMyLocal;
+
+   /// Stuff that will get deleted:
+
+   // returns number of block rows
+   static int getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths);
+
+   // returns number of non-zero block rows within specified range
+   static int getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd);
+
+   // returns number of owned block rows within specified range
+   static int getSCdiagBlocksNRowsMy(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd);
+
+   // max nnz in Schur complement diagonal block signified by given vector
+   static int getSCdiagBlocksMaxNnz(size_t nRows, const std::vector<int>& linkStartBlockLengths);
+
+   // distributed version
+   static int getSCdiagBlocksMaxNnzDist(size_t nRows, const std::vector<int>& linkStartBlockLengths, int blocksStart,
+      int blocksEnd);
+
+   // max nnz in Schur complement mixed block signified by given vectors
+   static int getSCmixedBlocksMaxNnz(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
+      const std::vector<int>& linkStartBlockLength_Right);
+
+   // distributed version
+   static int getSCmixedBlocksMaxNnzDist(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
+      const std::vector<int>& linkStartBlockLength_Right, int blocksStart, int blocksEnd);
+
+   // returns upper bound on number of non-zeroes in Schur complement
+   int getSchurCompMaxNnz(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
+
+   // distributed version
+   int getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
+
 };
 
 #endif

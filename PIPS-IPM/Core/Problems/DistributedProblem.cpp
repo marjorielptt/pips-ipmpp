@@ -125,53 +125,77 @@ static int appendDiagBlocks(const std::vector<int>& linkStartBlockId, const std:
    return rownnz;
 }
 
+/** Append a row in the local Schur complement part of this process
+ *
+ *    [ 0  0                             0 ]
+ *    [ 0  .  .                          0 ]
+ *    [    .  .  0                       0 ]
+ *    [       .  x  x                    0 ]
+ *    [          o  x  x                 x ]  <- i
+ *    [             o  x  x              x ]
+ *    [                o  x  0           x ]  <- j
+ *    [                   0  0  0        0 ]
+ *    [                      0  0  .     0 ]
+ *    [                         .  .  .  0 ]
+ *    [                            .  .  0 ]
+ *    [ 0  0  0  0  o  o  o  0  0  0  0  0 ]
+ *                  ^     ^
+ *                  i     j
+ * (x are dense blocks, o are dense blocks in the full system that are not part of the upper triangular half)
+ *
+ * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
+ */
 static void appendDiagBlocksDist(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths, int borderstart,
       int bordersize, int rowSC, int rowBlock, int blocksStart, int blocksEnd, int& blockStartrow, int64_t& nnz, int* jcolM) {
    assert(rowBlock >= blockStartrow && blockStartrow >= 0 && borderstart >= 0 && bordersize >= 0 && nnz >= 0);
 
    const int block = linkStartBlockId[rowBlock];
-   const int lastBlock = blocksEnd - 1;
+   const int last_block = blocksEnd - 1;
 
+   /* The blocks residing on this process are [blocksStart,..,blocksEnd). blockIsInRange returns true for blocks in [blocksStart-1,..,blocksEnd-1] or
+    * if block == -1; block == -1 implies that this is a linking row associated with the global linking constraints and we add the bottom border.*/
    if (blockIsInRange(block, blocksStart, blocksEnd)) {
-      const int currlength = (block >= 0) ? linkStartBlockLengths[block] : bordersize;
-      const int rownnz = currlength - (rowBlock - blockStartrow);
+      /* For block == -1, add the bottom right x block. Else, add the diagonal, and off-diagonal x in the current block row as well as the border
+       * part. */
+      const int irow_block = rowBlock - blockStartrow;
 
-      assert(currlength >= 1);
+      if (block == -1) {
+         const int diag_length = bordersize - irow_block;
 
-      // add diagonal block (possibly up to the border)
-      for (int i = 0; i < rownnz; ++i)
-         jcolM[nnz++] = rowSC + i;
+         /* Add the diagonal block; for block == -1, this is the bottom right block. */
+         for (int jcol_diag = 0; jcol_diag < diag_length; ++jcol_diag) {
+            jcolM[nnz] = rowSC + jcol_diag;
+            ++nnz;
+         }
+      }
+      else {
+         const int diag_length = linkStartBlockLengths[block] - irow_block;
+         assert(diag_length >= 1);
 
-      // with off-diagonal blocks? (at sparse part)
-      if (block >= 0) {
-         // add right off-diagonal block and border part
+         /* Add the diagonal block; for block == -1, this is the bottom right block */
+         for (int jcol_diag = 0; jcol_diag < diag_length; ++jcol_diag) {
+            jcolM[nnz] = rowSC + jcol_diag;
+            ++nnz;
+         }
 
-         const int nextlength = (block == lastBlock) ? 0 : linkStartBlockLengths[block + 1];
+         /* Add right off-diagonal block and border part. We do not append the off-diagonal block for the last block in the range. See (j, j+1) in the schematic. */
+         const int diag_next_length = (block == last_block) ? 0 : linkStartBlockLengths[block + 1];
+         assert_if_then(block == int(linkStartBlockLengths.size()) - 1, diag_next_length == 0);
 
-         assert(nextlength >= 0);
-         assert(block != int(linkStartBlockLengths.size()) - 1 || nextlength == 0);
+         assert(diag_next_length >= 0);
+         assert(block != int(linkStartBlockLengths.size()) - 1 || diag_next_length == 0);
 
-         for (int i = rownnz; i < rownnz + nextlength; ++i)
-            jcolM[nnz++] = rowSC + i;
+         for (int jcol_offdiag = diag_length; jcol_offdiag < diag_length + diag_next_length; ++jcol_offdiag)
+            jcolM[nnz++] = rowSC + jcol_offdiag;
 
-         for (int i = borderstart; i < borderstart + bordersize; ++i)
-            jcolM[nnz++] = i;
-
-         // last row of current block?
-         if (rowBlock + 1 == blockStartrow + currlength)
-            blockStartrow = rowBlock + 1;
+         for (int jcol_border = borderstart; jcol_border < borderstart + bordersize; ++jcol_border)
+            jcolM[nnz++] = jcol_border;
       }
    }
 
-   // at sparse part?
-   if (block >= 0) {
-      const int currlength = linkStartBlockLengths[block];
-      assert(currlength >= 1);
-
-      // last row of current block?
-      if (rowBlock + 1 == blockStartrow + currlength)
-         blockStartrow = rowBlock + 1;
-   }
+   /* Update the blockStartrow if this was the last row of this block. We do this also row rows not owned by this process! */
+   if (block >= 0 && rowBlock + 1 == blockStartrow + linkStartBlockLengths[block])
+      blockStartrow = rowBlock + 1;
 }
 
 static int appendMixedBlocks(const std::vector<int>& linkStartBlockId_Left, const std::vector<int>& linkStartBlockId_Right,
@@ -365,8 +389,8 @@ void DistributedProblem::getSCrangeMarkers(int blocksStart, int blocksEnd, bool 
       local2linksStartIneq += lengthIneq;
    }
 
-   local2linksEndEq = local2linksStartEq + getSCdiagBlocksNRows(linkStartBlockLengthsA, blocksStart, blocksEnd);
-   local2linksEndIneq = local2linksStartIneq + getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
+   local2linksEndEq = local2linksStartEq + get_n_two_links<false>(linkStartBlockLengthsA, blocksStart, blocksEnd);
+   local2linksEndIneq = local2linksStartIneq + get_n_two_links<false>(linkStartBlockLengthsC, blocksStart, blocksEnd);
 }
 
 void DistributedProblem::getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
@@ -394,17 +418,31 @@ void DistributedProblem::getSCrangeMarkersMy(int blocksStart, int blocksEnd, boo
       local2linksStartIneq += lengthIneq;
    }
 
-   local2linksEndEq = local2linksStartEq + getSCdiagBlocksNRowsMy(linkStartBlockLengthsA, blocksStart, blocksEnd);
-   local2linksEndIneq = local2linksStartIneq + getSCdiagBlocksNRowsMy(linkStartBlockLengthsC, blocksStart, blocksEnd);
+   local2linksEndEq = local2linksStartEq + get_n_two_links<true>(linkStartBlockLengthsA, blocksStart, blocksEnd);
+   local2linksEndIneq = local2linksStartIneq + get_n_two_links<true>(linkStartBlockLengthsC, blocksStart, blocksEnd);
 }
 
-
-int DistributedProblem::getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd) {
+/** For the given range of child nodes, return the numer of 2-links associated with these children. If start_only == true, return only the number of
+ * two links that start in the specified blocks. We have previously sorted all linking rows like
+ *
+ *         [Bl_1   to Bl_2] n_1
+ * B/D_l : [Bl_2   to Bl_3] n_2
+ *         [Bl_3   to Bl_4] n_3
+ *                 ...       .
+ *         [Bl_n-1 to Bl_n] n_n-1
+ *         [ global links ]
+ *
+ * For blocksStart = 3 and blocksEnd = 5, this returns n_2 + n_3 + n_4 + n_5 (as n_2 is the number of two links from Bl_2 to Bl_3).
+ */
+template<bool start_only>
+int DistributedProblem::get_n_two_links(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd) {
    assert(blocksStart >= 0 && blocksStart < blocksEnd);
    assert(blocksEnd <= int(linkStartBlockLengths.size()));
 
    int nRowsRange = 0;
-   const int blocksStartReal = (blocksStart > 0) ? (blocksStart - 1) : blocksStart;
+
+   /* Include the previous block in our count if we're not counting the starting two links only. */
+   const int blocksStartReal = (start_only || blocksStart == 0) ? blocksStart : (blocksStart - 1);
 
    // main loop, going over specified 2-link blocks
    for (int block = blocksStartReal; block < blocksEnd; ++block) {
@@ -413,235 +451,167 @@ int DistributedProblem::getSCdiagBlocksNRows(const std::vector<int>& linkStartBl
 
       nRowsRange += length;
    }
+
+   if (start_only)
+      assert(nRowsRange == getSCdiagBlocksNRowsMy(linkStartBlockLengths, blocksStart, blocksEnd));
+   else
+      assert(nRowsRange == getSCdiagBlocksNRows(linkStartBlockLengths, blocksStart, blocksEnd));
+
    return nRowsRange;
 }
 
+/** Return the number of non-zeros required for accommodating the linking block structure of the given block range. This includes the diagonal block
+ * of the block before the blocksStart.
+ *
+ *    [ 0  0                             0 ]
+ *    [ 0  .  .                          0 ]
+ *    [    .  .  0                       0 ]
+ *    [       .  x  x                    0 ]
+ *    [          o  x  x                 x ]  <- i
+ *    [             o  x  x              x ]
+ *    [                o  x  0           x ]  <- j
+ *    [                   0  0  0        0 ]
+ *    [                      0  0  .     0 ]
+ *    [                         .  .  .  0 ]
+ *    [                            .  .  0 ]
+ *    [ 0  0  0  0  o  o  o  0  0  0  0  x ]
+ *                  ^     ^
+ *                  i     j
+ * (x are dense blocks, o are dense blocks in the full system that are not part of the upper triangular half)
+ *
+ * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
+ */
+int DistributedProblem::get_nonzeros_in_linking_part(
+      int n_rows, const std::vector<int>& linkStartBlockLengths, int blocks_start, int blocks_end) const {
+   assert(0 <= blocks_start && blocks_start < blocks_end && blocks_end <= static_cast<int>(linkStartBlockLengths.size()));
+   assert(2 <= linkStartBlockLengths.size());
+   assert(linkStartBlockLengths.back() == 0);
 
-int
-DistributedProblem::getSCdiagBlocksNRowsMy(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd) {
-   assert(blocksStart >= 0 && blocksStart < blocksEnd);
-   assert(blocksEnd <= int(linkStartBlockLengths.size()));
+   /* We include the diagonal block of the previous linking row block. */
+   const int blocks_start_real = (blocks_start != 0) ? blocks_start - 1 : blocks_start;
+   const int last_block = blocks_end - 1;
 
-   int nRowsRange = 0;
-
-   // main loop, going over specified 2-link blocks
-   for (int block = blocksStart; block < blocksEnd; ++block) {
-      const int length = linkStartBlockLengths[block];
-      assert(length >= 0);
-
-      nRowsRange += length;
-   }
-   return nRowsRange;
-}
-
-int DistributedProblem::getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths) {
-   return (getSCdiagBlocksNRows(linkStartBlockLengths, 0, int(linkStartBlockLengths.size())));
-}
-
-int DistributedProblem::getSCdiagBlocksMaxNnz(size_t nRows, const std::vector<int>& linkStartBlockLengths) {
-   const size_t nBlocks = linkStartBlockLengths.size();
-   size_t nRowsSparse = 0;
-
-   int nnz = 0;
-
-   // main loop, going over all 2-link blocks
-   for (size_t block = 0; block < nBlocks; ++block) {
-      if (linkStartBlockLengths[block] == 0)
-         continue;
-
-      const int length = linkStartBlockLengths[block];
-      const int nextlength = linkStartBlockLengths[block + 1];
-
-      assert(length > 0);
-      assert(nextlength >= 0);
-      assert(block != linkStartBlockLengths.size() - 2 || nextlength == 0);
-
-      nRowsSparse += size_t(length);
-
-      // diagonal block
-      nnz += nnzTriangular(length);
-
-      // (one) off-diagonal block
-      nnz += length * nextlength;
-   }
-
-   // any rows left?
-   if (nRowsSparse < nRows) {
-      const size_t nRowsDense = nRows - nRowsSparse;
-      nnz += nnzTriangular(nRowsDense) + nRowsDense * nRowsSparse;
-   }
-
-   return nnz;
-}
-
-
-int
-DistributedProblem::getSCdiagBlocksMaxNnzDist(size_t nRows, const std::vector<int>& linkStartBlockLengths, int blocksStart,
-   int blocksEnd) {
-#ifndef NDEBUG
-   const int nblocks = int(linkStartBlockLengths.size());
-#endif
-   assert(blocksStart >= 0);
-   assert(blocksStart < blocksEnd);
-   assert(blocksEnd <= nblocks);
-   assert(nblocks >= 2);
-
-   const int nRowsSparse = getSCdiagBlocksNRows(linkStartBlockLengths);
-   const int nRowsSparseRange = getSCdiagBlocksNRows(linkStartBlockLengths, blocksStart, blocksEnd);
+   /* Get the number of total two links and the number of two links that intersect with our children. */
+   const int n_two_links_total = get_n_two_links(linkStartBlockLengths);
+   const int n_two_links_local = get_n_two_links<false>(linkStartBlockLengths, blocks_start, blocks_end);
+   assert_if_then(blocks_start_real == 0 && blocks_end == static_cast<int>(linkStartBlockLengths.size()), n_two_links_total == n_two_links_local);
 
    int nnz = 0;
 
-   // main loop, going over specified 2-link blocks
-   for (int block = blocksStart; block < blocksEnd; ++block) {
+   for (int block = blocks_start_real; block < blocks_end; ++block) {
       const int length = linkStartBlockLengths[block];
 
       if (length == 0)
          continue;
 
-      const int prevlength = (block == 0) ? 0 : linkStartBlockLengths[block - 1];
+      /* Size of the right off-diagonal block. We do not append the off-diagonal block for the last block in the range. See (j, j+1) in the schematic.
+       */
+      const int length_next = (block == last_block) ? 0 : linkStartBlockLengths[block + 1];
 
       assert(length > 0);
-      assert(prevlength >= 0);
-      assert(block != nblocks - 1); // length should be 0 for last block
+      assert(length_next >= 0);
+      assert(block != static_cast<int>(linkStartBlockLengths.size()) - 1); /* length should be 0 for last block */
 
-      // diagonal block
+      /* nonzeros for the diagonal block */
       nnz += nnzTriangular(length);
 
-      // above off-diagonal block
-      nnz += prevlength * length;
+      /* nonzeros for the right off-diagonal block */
+      nnz += length_next * length;
    }
 
-   if (blocksStart > 0) {
-      const int prevlength = linkStartBlockLengths[blocksStart - 1];
+   /* Nonzeros for the dense linking rows border. */
+   const int n_dense_links = n_rows - n_two_links_total;
 
-      nnz += nnzTriangular(prevlength);
-   }
+   /* Add nonzeros for the bottom right block and the border. */
+   nnz += nnzTriangular(n_dense_links);
+   nnz += n_dense_links * n_two_links_local;
 
-   // any rows left?
-   if (nRowsSparse < int(nRows)) {
-      const int nRowsDense = int(nRows) - nRowsSparse;
-      nnz += nnzTriangular(nRowsDense);
-      nnz += nRowsDense * nRowsSparseRange;
-   }
+   assert(nnz == getSCdiagBlocksMaxNnzDist(n_rows, linkStartBlockLengths, blocks_start, blocks_end));
+   assert(getSCdiagBlocksMaxNnz(n_rows, linkStartBlockLengths) == getSCdiagBlocksMaxNnzDist(n_rows, linkStartBlockLengths, 0, children.size()));
 
    return nnz;
 }
 
-int DistributedProblem::getSCmixedBlocksMaxNnz(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
-   const std::vector<int>& linkStartBlockLength_Right) {
-   assert(linkStartBlockLength_Left.size() == linkStartBlockLength_Right.size());
-
-   const size_t nBlocks = linkStartBlockLength_Left.size();
-   size_t nRowsSparse = 0;
-   size_t nColsSparse = 0;
-
-   int nnz = 0;
-
-   // main loop, going over all 2-link blocks
-   for (size_t block = 0; block < nBlocks; ++block) {
-      const int length_Left = linkStartBlockLength_Left[block];
-      const int length_Right = linkStartBlockLength_Right[block];
-      assert(length_Left >= 0 && length_Right >= 0);
-
-      nRowsSparse += size_t(length_Left);
-      nColsSparse += size_t(length_Right);
-
-      // diagonal block
-      nnz += length_Left * length_Right;
-
-      if (block == 0)
-         continue;
-
-      const int prevlength_Left = linkStartBlockLength_Left[block - 1];
-      const int prevlength_Right = linkStartBlockLength_Right[block - 1];
-
-      assert(prevlength_Left >= 0 && prevlength_Right >= 0);
-
-      // left off-diagonal block
-      nnz += length_Left * prevlength_Right;
-
-      // upper off-diagonal block
-      nnz += prevlength_Left * length_Right;
-   }
-
-   // dense border?
-   if (nRowsSparse < nRows || nColsSparse < nCols) {
-      assert(nRowsSparse <= nRows && nColsSparse <= nCols);
-
-      const size_t nRowsDense = nRows - nRowsSparse;
-      const size_t nColsDense = nCols - nColsSparse;
-
-      nnz += nRowsDense * nColsSparse; // lower border part without right border
-      nnz += nColsDense * nRows;       // complete right border
-   }
-
-   return nnz;
-}
-
-
+/** Return the number of non-zeros required for accommodating the mixed linking block structure of the given block range. This includes the diagonal block
+ * of the block before the blocksStart. Similar to get_nonzeros_in_linking_part but uses two arrays for the block length computation. Also, appends the full block structure as the mixed part lies fully within the upper triangular part of the Schur complement.
+ *
+ *    [ 0  0                             0 ] l1
+ *    [ 0  .  .                          0 ] l2
+ *    [    .  .  0                       0 ] .
+ *    [       .  x  x                    0 ] .
+ *    [          x  x  x                 x ] li    <- i
+ *    [             x  x  x              x ] .
+ *    [                x  x  0           x ] lj    <- j
+ *    [                   0  0  0        0 ] lj+1
+ *    [                      0  0  .     0 ] .
+ *    [                         .  .  .  0 ] .
+ *    [                            .  .  0 ] .
+ *    [ 0  0  0  0  x  x  x  0  0  0  0  x ] ln
+ *      r1 r2 ..   ri .. rj rj+1   ..    rn
+ *                  ^     ^
+ *                  i     j
+ * (x are dense blocks)
+ *
+ * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
+ */
 int
-DistributedProblem::getSCmixedBlocksMaxNnzDist(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
-   const std::vector<int>& linkStartBlockLength_Right, int blocksStart, int blocksEnd) {
+DistributedProblem::get_nonzeros_in_mixed_linking_part(int n_rows, int n_cols, const std::vector<int>& linkStartBlockLength_Left,
+   const std::vector<int>& linkStartBlockLength_Right, int blocks_start, int blocks_end) const {
    assert(linkStartBlockLength_Left.size() == linkStartBlockLength_Right.size());
-   assert(blocksStart >= 0);
-   assert(blocksStart < blocksEnd);
+   assert(0 <= blocks_start && blocks_start < blocks_end && blocks_end <= static_cast<int>(linkStartBlockLength_Left.size()));
+   assert(2 <= linkStartBlockLength_Left.size());
+   assert(linkStartBlockLength_Left.back() == 0);
+   assert(linkStartBlockLength_Right.back() == 0);
 
-#ifndef NDEBUG
-   const int nBlocks = int(linkStartBlockLength_Left.size());
-#endif
-   const int blockLast = blocksEnd - 1;
-   const int blocksStartReal = (blocksStart > 0) ? (blocksStart - 1) : 0;
-   const int nRowsSparse = getSCdiagBlocksNRows(linkStartBlockLength_Left);
-   const int nColsSparse = getSCdiagBlocksNRows(linkStartBlockLength_Right);
-   const int nRowsSparseRange = getSCdiagBlocksNRows(linkStartBlockLength_Left, blocksStart, blocksEnd);
-   const int nColsSparseRange = getSCdiagBlocksNRows(linkStartBlockLength_Right, blocksStart, blocksEnd);
+   const int last_block = blocks_end - 1;
+   const int blocks_start_real = (blocks_start != 0) ? blocks_start - 1 : blocks_start;
 
-   assert(nBlocks > 1 && blocksEnd <= nBlocks);
-   assert(linkStartBlockLength_Left[nBlocks - 1] == 0 && linkStartBlockLength_Right[nBlocks - 1] == 0);
+   const int n_two_links_total_left = get_n_two_links(linkStartBlockLength_Left);
+   const int n_two_links_total_right = get_n_two_links(linkStartBlockLength_Right);
+
+   const int n_two_links_local_left = get_n_two_links<false>(linkStartBlockLength_Left, blocks_start, blocks_end);
+   const int n_two_links_local_right = get_n_two_links<false>(linkStartBlockLength_Right, blocks_start, blocks_end);
+   assert_if_then(blocks_start_real == 0 && blocks_end == static_cast<int>(linkStartBlockLength_Left.size()),
+         n_two_links_total_left == n_two_links_local_left);
+   assert_if_then(blocks_start_real == 0 && blocks_end == static_cast<int>(linkStartBlockLength_Left.size()),
+         n_two_links_total_right == n_two_links_local_right);
 
    int nnz = 0;
 
-   // main loop, going over all 2-link blocks
-   for (int block = blocksStartReal; block < blocksEnd; ++block) {
+   for (int block = blocks_start_real; block < blocks_end; ++block) {
       const int length_Left = linkStartBlockLength_Left[block];
       const int length_Right = linkStartBlockLength_Right[block];
 
-      // left off-diagonal block
-      if (block != blocksStartReal) {
-         assert(block >= 1);
-         assert(linkStartBlockLength_Right[block - 1] >= 0);
-
-         const int lastlenght_right = linkStartBlockLength_Right[block - 1];
-         nnz += length_Left * lastlenght_right;
+      /* left off-diagonal block */
+      if (block != blocks_start_real) {
+         const int lenght_prev_right = linkStartBlockLength_Right[block - 1];
+         nnz += length_Left * lenght_prev_right;
       }
 
-      // diagonal block
+      /* diagonal block */
       nnz += length_Left * length_Right;
 
-      // right off-diagonal block
-      if (block != blockLast) {
-         assert(block < nBlocks - 1);
-
-         const int nextlength_Right = linkStartBlockLength_Right[block + 1];
-
-         assert(nextlength_Right >= 0);
-
-         nnz += length_Left * nextlength_Right;
+      /* right off-diagonal block */
+      if (block != last_block) {
+         const int length_next_Right = linkStartBlockLength_Right[block + 1];
+         nnz += length_Left * length_next_Right;
       }
    }
 
-   // dense (right or lower) border?
-   if (nRowsSparse < int(nRows) || nColsSparse < int(nCols)) {
-      assert(nRowsSparse <= int(nRows) && nColsSparse <= int(nCols));
+   /* dense (right or lower) borders */
+   assert(n_two_links_total_left <= n_rows && n_two_links_total_right <= n_cols);
 
-      const int nRowsDense = int(nRows) - nRowsSparse;
-      const int nColsDense = int(nCols) - nColsSparse;
+   const int n_dense_links_left = n_rows - n_two_links_total_left;
+   const int n_dense_links_right = n_cols - n_two_links_total_right;
 
-      nnz += nRowsDense * nColsSparseRange;  // lower left border part (without right border)
-      nnz += nRowsSparseRange * nColsDense;  // upper right border
-      nnz += nRowsDense * nColsDense;        // lower right border
+   nnz += n_dense_links_left * n_two_links_local_right; /* lower left border part */
+   nnz += n_two_links_local_left * n_dense_links_right; /* upper right border part */
 
-   }
+   nnz += n_dense_links_left * n_dense_links_right;     /* bottom right corner */
+
+   assert(nnz == getSCmixedBlocksMaxNnzDist(n_rows, n_cols, linkStartBlockLength_Left, linkStartBlockLength_Right, blocks_start, blocks_end));
+   assert(getSCmixedBlocksMaxNnz(n_rows, n_cols, linkStartBlockLength_Left, linkStartBlockLength_Right) ==
+          getSCmixedBlocksMaxNnzDist(n_rows, n_cols, linkStartBlockLength_Left, linkStartBlockLength_Right, 0, children.size()));
 
    return nnz;
 }
@@ -709,9 +679,11 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_S
       size_SC = nx0 + my0 + myl + mzl;
    else
       size_SC = nx0 + my0 + mz0 + myl + mzl;
-   const int nnz_SC = getSchurCompMaxNnz(eliminate_c, CTDC);
+
+   const int nnz_SC = get_schur_complement_max_nnz(0, linkStartBlockLengthsA.size(), eliminate_c, CTDC);
 
    assert(nnz_SC >= 0);
+   assert(nnz_SC == getSchurCompMaxNnz(eliminate_c, CTDC));
 
    /* Allocate Schur complement arrays. */
    int* const krowM_SC = new int[size_SC + 1];
@@ -931,8 +903,6 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_S
  *   [ 0   0    0    0    0    x   ]
  *
  * for eliminate_c == false.
- *
- * TODO: currently, only eliminate_c == true is supported.
  */
 std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_SC_distributed(
       int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
@@ -944,8 +914,10 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_S
    assert_if_then(eliminate_c, CTDC != nullptr);
    assert(0 <= blocksStart && blocksStart < blocksEnd);
 
-   const int mylLocal = myl - getSCdiagBlocksNRows(linkStartBlockLengthsA) + getSCdiagBlocksNRows(linkStartBlockLengthsA, blocksStart, blocksEnd);
-   const int mzlLocal = mzl - getSCdiagBlocksNRows(linkStartBlockLengthsC) + getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
+   /* Compute the amount of two-links and dense linking rows that live on this process. This is given by the number of global linking rows minus the
+    * number of local two links */
+   const int mylLocal = myl - get_n_two_links(linkStartBlockLengthsA) + get_n_two_links<false>(linkStartBlockLengthsA, blocksStart, blocksEnd);
+   const int mzlLocal = mzl - get_n_two_links(linkStartBlockLengthsC) + get_n_two_links<false>(linkStartBlockLengthsC, blocksStart, blocksEnd);
 
    int size_SC;
    if (eliminate_c)
@@ -953,9 +925,9 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_S
    else
       size_SC = nx0 + my0 + mz0 + myl + mzl;
 
-   const int nnz_SC = getSchurCompMaxNnzDist(blocksStart, blocksEnd, eliminate_c, CTDC);
+   const int nnz_SC = get_schur_complement_max_nnz(blocksStart, blocksEnd, eliminate_c, CTDC);
    assert(nnz_SC >= 0);
-   assert(getSchurCompMaxNnzDist(0, linkStartBlockLengthsA.size(), eliminate_c, CTDC) == getSchurCompMaxNnz(eliminate_c, CTDC));
+   assert(getSchurCompMaxNnzDist(blocksStart, blocksEnd, eliminate_c, CTDC) == nnz_SC);
 
    /* Allocate Schur complement arrays. */
    int* const krowM_SC = new int[size_SC + 1];
@@ -1195,10 +1167,11 @@ Permutation DistributedProblem::get0VarsLastOthersFirstPermutation(std::vector<i
    return permvec;
 }
 
-Permutation
-DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int>& linkStartBlockId,
-   std::vector<int>& n_blocks_per_row, size_t nBlocks,
-   int& n_globals) {
+/** Get a permutation vector ordering all consecutive two block linking rows first, and all other linking constraints last. The two links are
+ * ordered in ascending blockwise order starting with all two links linking block Bl_1 and Bl_2, and ending with all two-links linking Bl_n-1 and
+ * Bl_n. Permutes linkStartBlockId and n_blocks_per_row on exit. */
+Permutation DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(
+      std::vector<int>& linkStartBlockId, std::vector<int>& n_blocks_per_row, size_t nBlocks, int& n_globals) {
    assert(linkStartBlockId.size() == n_blocks_per_row.size());
    const size_t n_links = linkStartBlockId.size();
    n_globals = 0;
@@ -1209,7 +1182,7 @@ DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int
    Permutation permvec(n_links, 0);
    std::vector<int> w(nBlocks + 1, 0);
 
-   /* count the 2-links per block - the ones starting at block -1 are no 2-links and are counted in w[0] */
+   /* Count the 2-links per block; two links with start block -1 are global linking constraints */
    for (size_t i = 0; i < n_links; ++i) {
       assert(-1 <= linkStartBlockId[i]);
       assert(linkStartBlockId[i] < int(nBlocks));
@@ -1217,7 +1190,7 @@ DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int
       w[linkStartBlockId[i] + 1]++;
    }
 
-   /* set w[i] to the amount of preceding 2-links, so the start of the 2-links starting in block i */
+   /* Set w[i] to the amount of preceeding 2-links, so that w[i] is the start of the permuted 2-links starting in block i. */
    size_t n_two_links = 0;
    for (size_t i = 1; i <= nBlocks; ++i) {
       n_two_links += w[i];
@@ -1237,86 +1210,21 @@ DistributedProblem::getAscending2LinkFirstGlobalsLastPermutation(std::vector<int
 
       permvec[w[two_link_start]] = i;
 
-      /* move start of i-2-link block */
+      /* move start of i-2-link block or the end of the global block if linkStartBlockId[i] == -1 */
       w[two_link_start]++;
    }
 
-   /* permvec now moves 2-links ascending and the rest to the end */
-   /* now permute global (long) linking constraints further to the end */
+/* permvec now moves 2-links ascending and the rest to the end */
 #ifndef NDEBUG
    for (size_t i = 1; i < n_two_links; i++)
       assert(linkStartBlockId[permvec[i - 1]] <= linkStartBlockId[permvec[i]]);
    for (size_t i = n_two_links; i < n_links; ++i)
       assert(linkStartBlockId[permvec[i]] == -1);
-#endif
-
-   /* got through non-2-links from front and back and swap all globals to the back */
-   int front_pointer = n_two_links;
-   assert(n_links > 0);
-   int end_pointer = n_links - 1;
-
-   while (front_pointer <= end_pointer) {
-      assert(linkStartBlockId[permvec[front_pointer]] == -1);
-      assert(linkStartBlockId[permvec[end_pointer]] == -1);
-
-      /* blocks == -1 indicates a non-local 2 link */
-      auto is_local_link = [](int blocks) {
-         return (blocks <= 2 && (blocks != -1 || !shave_nonlocal_2links));
-      };
-
-      /* keep link at front if it is not global and either not a 2 link or we don't shave the 2links */
-      if (is_local_link(n_blocks_per_row[permvec[front_pointer]]))
-         ++front_pointer;
-      else if (!is_local_link(n_blocks_per_row[permvec[end_pointer]]))
-         --end_pointer;
-      else {
-         assert(front_pointer < end_pointer);
-         std::swap(permvec[end_pointer], permvec[front_pointer]);
-         assert(n_blocks_per_row[permvec[front_pointer]] <= 2);
-         assert(n_blocks_per_row[permvec[end_pointer]] > 2);
-
-         ++front_pointer;
-         --end_pointer;
-      }
-   }
-   n_globals = n_links - front_pointer;
-
    assert(permutation_is_valid(permvec));
+#endif
 
    permuteVector(permvec, n_blocks_per_row);
    permuteVector(permvec, linkStartBlockId);
-
-#ifndef NDEBUG
-   int phase = 0;
-   int n_globals_copy = 0;
-   for (size_t i = 0; i < linkStartBlockId.size(); ++i) {
-      /* first ones are ascending 2-links */
-      if (phase == 0) {
-         if (linkStartBlockId[i] == -1) {
-            ++phase;
-            --i;
-         } else {
-            assert(n_blocks_per_row[i] == 2);
-            if (i > 1)
-               assert(linkStartBlockId[i - 1] <= linkStartBlockId[i]);
-         }
-      }
-         /* n-links up to the threshold */
-      else if (phase == 1) {
-         if (n_blocks_per_row[i] > 2) {
-            ++phase;
-            --i;
-         } else
-            assert(linkStartBlockId[i] == -1);
-      }
-         /* global linking constraints */
-      else {
-         ++n_globals_copy;
-         assert(n_blocks_per_row[i] > 2);
-      }
-   }
-   assert(n_globals == n_globals_copy);
-#endif
 
    return permvec;
 }
@@ -2434,7 +2342,11 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
    nnzD = dynamic_cast<const SparseMatrix&>(*Cst.Bmat).getStorage().len;
 }
 
-/* The system matrices are of the form
+/** Returns the number of non-zeros allocated in the distributed Schur complement for the two-link blocks specified by blocksStart,..,blocksEnd. If
+ * blocks_start == 0 and blocks_end == n_blocks, return the total allocated non-zero count of the (non-distributed) Schur complement.
+ *
+ *The system matrices are of the form
+ *
  *  [ A0 A00                   ]    [ C0 C00                   ]
  *  [ A1  0  B1                ]    [ C1  0  D1                ]
  *  [ A2  0     B2             ]    [ C2  0     D2             ]
@@ -2487,7 +2399,104 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  *
  * where 'x' are nonempty (possibly dense) matrix blocks.
  *
- * We can potentially shrink this system by eliminating x4 via
+ * For the (distributed) computation of the Schur Complement we only need to communicate
+ *
+ *       [ Xsymi    XiT FiT      XiT GiT   ]     [ Q0  F0T  G0T  ]   [  x   x   x ]
+ * SUM_i [ Fi Xi  Fi Ki11 FiT  Fi Ki11 GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
+ *       [ Gi Xi  Gi Ki11 FiT  Gi Ki11 GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
+ *
+ * The two link structure of the problem will be present in the x blocks. First, we observe that Fi are not completely dense everywhere. Rather, we
+ * have permuted Fi to obtain
+ *
+ *   F1     F2        Fn-1    Fn
+ *
+ *  [Fl1] [Fl1']    [   0  ] [   0  ]    1
+ *  [ 0 ] [Fl2 ] .. [   0  ] [   0  ]    2
+ *  [ 0 ] [  0 ]    [   0  ] [   0  ]    3
+ *    .      .         .         .       .
+ *  [ 0 ] [  0 ]    [Fln-2'] [   0  ]   n-2
+ *  [ 0 ] [  0 ] .. [ Fln-1] [Fln-1']   n-1
+ *  [Fg1] [ Fg2]    [ Fgn-1] [  Fgn ]    n
+ *
+ *  Looking at F0T - sum_i=1..n XiT FiT (XiT GiT is treated analogously) where XiT is a dense matrix we get
+ *
+ *    X1T [Fl1T 0 0 .. 0 0 Fg1T] + X2T [Fl1'T Fl2T 0 .. 0 0 Fg2T] + .. + Xn-1T [0 0 0 .. Fln-2'T Fln-1T Fgn-1T] + XnT [0 0 0 .. 0 Fln-1'T FgnT]
+ *
+ *  = [x 0 0 .. 0 0 x] + [x x 0 .. 0 0 x ] + [0 0 0 .. x x x] + [0 0 0 .. 0 x x]
+ *
+ *  = [x x x .. x x x]
+ *
+ * which again is a fully dense matrix in the final Schur complement. However, when computing the Schur complement distributedly, each process only
+ * computes its local linking structure leading to a partially dense system for a process owning Fi,..,Fj:
+ *
+ *    XiT [.. 0 Fli-1'T FliT 0 .. 0 Fgi] + .. + XjT [.. 0 Flj-1'T FljT 0 .. 0 Fgj]
+ *
+ *  = [.. 0 x x x x x x x x 0 .. 0 x ]
+ *          ^             ^
+ *         i-1            j
+ * So, in the distributed case, we only allocate this subset of the (1,5) and (1,6) blocks. Looking at the (5,5) or (6,6) blocks, we can detect the
+ * following structure:
+ *
+ *               [   .  ]                                         [  .            .                   .          . .          .        ]
+ *               [   0  ]                                         [ .. 0          0                   0          0 ..         0        ]
+ *               [Fli-1']                                         [ .. 0  Fli-1' Ki11 Fli-1'T  Fli-1' Ki11 FliT  0 .. Fli-1' Ki11 FgiT ] < i-1
+ * Fi Ki11 FiT = [  Fli ] Ki11 [.. 0 Fli-1'T FliT 0 .. 0 FgiT ] = [ .. 0   Fli Ki11 Fli-1'T      Fli K11 FliT    0 ..   Fli Ki11 FgiT  ] < i
+ *               [   0  ]                                         [ .. 0          0                   0          0 ..         0        ]
+ *               [   .  ]                                         [  . .          .                   .          . .          .        ]
+ *               [   0  ]                                         [ .  .          .                   .          . .  .       .        ]
+ *               [  Fgi ]                                         [.   0     Fgi Ki11 Fli-1'T    Fgi Kii FliT    0 .    Fgi Ki11 FgiT  ]
+ *                                                                                ^                   ^
+ *                                                                               i-1                  i
+ * The non-zero pattern associated with the local 2 links of block i, 0 < i < n-1 thus looks like
+ *
+ * [ 0  0                    0 ]
+ * [ 0  0  0                 0 ]
+ * [    0  x  x              x ]
+ * [       x  x  x           x ]
+ * [          x  x  0        x ]
+ * [             0  0  0     0 ]
+ * [                0  0  0  0 ]
+ * [ 0  0  x  x  x  0  0  0  0 ]
+ *            ^
+ *            i
+ *
+ * So for the full sum_i Fi Ki11 FiT we get the following non-zero pattern:
+ *
+ *  [ x  x              x ]
+ *  [ x  x  x           x ]
+ *  [    x  x  x        x ]
+ *  [       x  x  x     x ]
+ *  [          x  x  x  x ]
+ *  [             x  x  x ]
+ *  [ x  x  x  x  x  x  x ]
+ *    ^              ^  ^
+ *    1             n-1 n
+ *
+ * Each diagonal block i has size rows(Fli) x rows(Fli), so is the square of the amount of local linking rows starting or ending in block i (this
+ * includes block 1 which only has a starting contribution and block n-1 which only has a ending contribution). Each off diagonal block i (with i > 0)
+ * has size rows(Fli-1') x rows(Fli) = rows(Fli-1) x rows(Fli).
+ *
+ * This structure also extends to the mixed block sum_i Fi Ki11 GiT, however here the sizes are given by rows(Fli) x rows(Gli) and rows(Fli-1) x
+ * rows(Gli). In distributed mode again, we only store the subset of diagonal blocks associated with our process. For a process owning Fi,..,Fj we
+ * get:
+ *
+ *    [ 0  0                          0 ]
+ *    [ 0  .  .                       0 ]
+ *    [    .  .  0                    0 ]
+ *    [       .  x  x                 0 ]
+ *    [          0  x  x              x ]
+ *    [             x  x  x           x ]
+ *    [                x  x  0        x ]
+ *    [                   x  0  .     0 ]
+ *    [                      0  .  .  0 ]
+ *    [                         .  .  0 ]
+ *    [ 0  0  0  0  x  x  x  0  0  0  0 ]
+ *                  ^     ^
+ *                  i     j
+ *
+ * Note that we only store the upper triangular half of the two diagonal structures.
+ *
+ * Apart from the extended linking structure detection, the final Schur complement system can be potentially shrunk by eliminating x4 via
  *
  *   x_4 = Om0^-1 ( b_4 - C0 x0 - C00 x00)
  *
@@ -2502,35 +2511,10 @@ void DistributedProblem::getLocalNnz(int& nnzQ, int& nnzB, int& nnzD) const {
  *
  * in this system. For this elimination, we need to compute the sparsity pattern of C0T C00 and C00T C0; we dont care about the pattern of C0T C0 as
  * this gets added to the dense part of the Schur complement.
- *
- * TODO: currently, this is not done properly. The whole leading 2x2 matrix is assumed to be dense. This is horrible if we have many 0link variables.
- * I also don't understand the point of this elimination to be honest. Would it not be better to have the linear solver decide whether or not to
- * eliminate this block?
- *
- * The stucture of the Structure of linking blocks: SUM_i Fi Ki11 FiT = SUM_i Fi Ki11 GiT = SUM_i Gi Ki11 FiT = SUM_i Gi Ki11 GiT
- *
- *      [ x  x  x  x  .  .  x  x  x ]
- *      [ x  x  x                   ]
- *      [ x  x  x  x                ]
- *    = [ .     x  .  .             ]
- *      [ .        .  .  .          ]
- *      [ .           .  .  .       ]
- *      [ .              .  .  x    ]
- *      [ .                 x  x  x ]
- *      [ x                    x  x ]
- *
- *      sizes depending on the blocks involved.
- *
- * For the (distributed) computation of the Schur Complement we only need to communicate
- *
- *       [ Xsymi    XiT FiT      XiT GiT   ]     [ Q0  F0T  G0T  ]   [  x   x   x ]
- * SUM_i [ Fi Xi  Fi Ki11 FiT  Fi Ki11 GiT ]  +  [ F0   0    0   ] = [  x   x   x ]
- *       [ Gi Xi  Gi Ki11 FiT  Gi Ki11 GiT ]     [ G0   0  OmN+1 ]   [  x   x   x ]
  */
-int DistributedProblem::getSchurCompMaxNnz(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
+int DistributedProblem::get_schur_complement_max_nnz(int blocks_start, int blocks_end, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
    assert(!children.empty());
-   if (is_hierarchy_root)
-      assert(0 && "not available in hierarchy root");
+   assert(!is_hierarchy_root);
 
    const int n0 = getLocalnx();
    const int my = getLocalmy();
@@ -2538,132 +2522,22 @@ int DistributedProblem::getSchurCompMaxNnz(bool eliminate_c, const SparseSymmetr
    const int myl = getLocalmyl();
    const int mzl = getLocalmzl();
 
+   /* Compute the amount of two-links and dense linking rows that live on this process. This is given by the number of global linking rows minus the
+    * number of local two links */
+   const int myl_local = myl - get_n_two_links(linkStartBlockLengthsA) + get_n_two_links<false>(linkStartBlockLengthsA, blocks_start, blocks_end);
+   const int mzl_local = mzl - get_n_two_links(linkStartBlockLengthsC) + get_n_two_links<false>(linkStartBlockLengthsC, blocks_start, blocks_end);
+
+   assert_if_then(blocks_start == 0 && blocks_end == static_cast<int>(linkStartBlockLengthsA.size()), myl_local == myl);
+   assert_if_then(blocks_start == 0 && blocks_end == static_cast<int>(linkStartBlockLengthsC.size()), mzl_local == mzl);
+
 #ifndef NDEBUG
-   if (!is_hierarchy_inner_leaf) {
+ if (!is_hierarchy_inner_leaf) {
       const auto [mB, nB] = getLocalB().n_rows_columns();
       assert((mB == my || my == 0) && nB == n0);
    }
    else {
       assert(my == 0);
       assert(n0 == 0);
-   }
-#endif
-
-   const int n_true_link_vars = n0 - n0LinkVars;
-   int64_t nnz = 0;
-
-   assert(n0 >= n0LinkVars);
-
-   /* For eliminate_c we have
-    *
-    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
-    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
-    *   [ 0            0              0    0    0   ]
-    *   [ 0            0              0    x    x   ]
-    *   [ 0            0              0    0    x   ]
-    *
-    * or we create the non-augmented version
-    *
-    *   [ x   0   A0T  C0T   x    x   ]
-    *   [ 0  Q00  A00T C00T F00T G00T ]
-    *   [ 0   0    0    0    0    0   ]
-    *   [ 0   0    0   Om0   0    0   ]
-    *   [ 0   0    0    0    x    x   ]
-    *   [ 0   0    0    0    0    x   ]
-    *
-    */
-
-
-   /* x and diagonal Q00; the diagonal will be added in either case, we skip diagonal entries when adding the CTDC part as we cannot assume that CTDC has its diagonal set. */
-   nnz += nnzTriangular(n_true_link_vars);
-   nnz += n0LinkVars;
-
-   if (eliminate_c) {
-      /* -C0T Om0^-1 C00 */
-      for (int irow = 0; irow < n_true_link_vars; ++irow) {
-         const int irow_beg = CTDC->krowM()[irow];
-         const int irow_end = CTDC->krowM()[irow + 1];
-
-         /* We need to find the first entry in each row with column index >= n_true_link_vars. */
-         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, n_true_link_vars, CTDC->jcolM());
-         nnz += len;
-      }
-
-      /* Q00 - C00T Om0^-1 C00T; we already added the diagonal, so we skip it in the loop below. */
-      for (int irow = n_true_link_vars; irow < n0; ++irow) {
-         const int irow_beg = CTDC->krowM()[irow];
-         const int irow_end = CTDC->krowM()[irow + 1];
-
-         /* We need to find the first entry in each row with column index >= irow + 1 (we already added the diagonal). */
-         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, irow + 1, CTDC->jcolM());
-         nnz += len;
-      }
-   }
-
-   /* Add B_0 (or A_0, depending on the notation). */
-   if (my > 0) {
-      nnz += getLocalB().numberOfNonZeros();
-
-      /* (empty) diagonal */
-      nnz += my;
-   }
-
-   /* Add D_0 (or C_0, depending on the notation). */
-   if (!eliminate_c && mz > 0) {
-      nnz += getLocalD().numberOfNonZeros();
-      /* diagonal */
-      nnz += mz;
-   }
-
-   /* add borders; dense */
-
-   /* X1iT FiT */
-   nnz += myl * n_true_link_vars;
-   /* X1iT GiT */
-   nnz += mzl * n_true_link_vars;
-
-   /* Add nonzeros fo F00 and G00. */
-   if (myl > 0) {
-      const SparseMatrix& Ft = getLocalF().getTranspose();
-      const int* startRowFtrans = Ft.krowM();
-      nnz += startRowFtrans[n0] - startRowFtrans[n_true_link_vars];
-   }
-
-   if (mzl > 0) {
-      const SparseMatrix& Gt = getLocalG().getTranspose();
-      const int* startRowGtrans = Gt.krowM();
-      nnz += startRowGtrans[n0] - startRowGtrans[n_true_link_vars];
-   }
-
-   // add linking equality parts
-   nnz += getSCdiagBlocksMaxNnz(linkStartBlockIdA.size(), linkStartBlockLengthsA);
-
-   // add linking inequality parts
-   nnz += getSCdiagBlocksMaxNnz(linkStartBlockIdC.size(), linkStartBlockLengthsC);
-
-   // add linking mixed parts
-   nnz += getSCmixedBlocksMaxNnz(linkStartBlockIdA.size(), linkStartBlockIdC.size(), linkStartBlockLengthsA, linkStartBlockLengthsC);
-
-
-   return nnz;
-}
-
-int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
-   assert(!children.empty());
-
-   const int n0 = getLocalnx();
-   const int my = getLocalmy();
-   const int mz = getLocalmz();
-   const int myl = getLocalmyl();
-   const int mzl = getLocalmzl();
-
-   const int mylLocal = myl - getSCdiagBlocksNRows(linkStartBlockLengthsA) + getSCdiagBlocksNRows(linkStartBlockLengthsA, blocksStart, blocksEnd);
-   const int mzlLocal = mzl - getSCdiagBlocksNRows(linkStartBlockLengthsC) + getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
-
-#ifndef NDEBUG
-   {
-      const auto [mB, nB] = getLocalB().n_rows_columns();
-      assert(mB == my && nB == n0);
    }
 #endif
 
@@ -2734,22 +2608,21 @@ int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, b
    }
 
    /* X1iT FiT */
-   nnz += mylLocal * n_true_link_vars;
+   nnz += myl_local * n_true_link_vars;
    /* X1iT GiT */
-   nnz += mzlLocal * n_true_link_vars;
+   nnz += mzl_local * n_true_link_vars;
 
    // add linking equality parts
-   nnz += getSCdiagBlocksMaxNnzDist(linkStartBlockIdA.size(), linkStartBlockLengthsA, blocksStart, blocksEnd);
+   nnz += get_nonzeros_in_linking_part(linkStartBlockIdA.size(), linkStartBlockLengthsA, blocks_start, blocks_end);
 
    // add linking inequality parts
-   nnz += getSCdiagBlocksMaxNnzDist(linkStartBlockIdC.size(), linkStartBlockLengthsC, blocksStart, blocksEnd);
+   nnz += get_nonzeros_in_linking_part(linkStartBlockIdC.size(), linkStartBlockLengthsC, blocks_start, blocks_end);
 
    // add linking mixed parts
-   nnz += getSCmixedBlocksMaxNnzDist(linkStartBlockIdA.size(), linkStartBlockIdC.size(), linkStartBlockLengthsA,
-      linkStartBlockLengthsC, blocksStart,
-      blocksEnd);
+   nnz += get_nonzeros_in_mixed_linking_part(
+         linkStartBlockIdA.size(), linkStartBlockIdC.size(), linkStartBlockLengthsA, linkStartBlockLengthsC, blocks_start, blocks_end);
 
-   /* Add nonzeros fo F00 and G00. */
+   /* Add nonzeros for F00 and G00. */
    if (myl > 0) {
       const SparseMatrix& Ft = getLocalF().getTranspose();
       const int* startRowFtrans = Ft.krowM();
@@ -3242,4 +3115,488 @@ void DistributedProblem::write_lp_bounds(std::ostream& out) const {
          out << "\n";
       }
    }
+}
+
+// Stuff I will delete:
+
+int DistributedProblem::getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths) {
+   return (getSCdiagBlocksNRows(linkStartBlockLengths, 0, int(linkStartBlockLengths.size())));
+}
+
+int DistributedProblem::getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd) {
+   assert(blocksStart >= 0 && blocksStart < blocksEnd);
+   assert(blocksEnd <= int(linkStartBlockLengths.size()));
+
+   int nRowsRange = 0;
+   const int blocksStartReal = (blocksStart > 0) ? (blocksStart - 1) : blocksStart;
+
+   // main loop, going over specified 2-link blocks
+   for (int block = blocksStartReal; block < blocksEnd; ++block) {
+      const int length = linkStartBlockLengths[block];
+      assert(length >= 0);
+
+      nRowsRange += length;
+   }
+   return nRowsRange;
+}
+
+int
+DistributedProblem::getSCdiagBlocksNRowsMy(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd) {
+   assert(blocksStart >= 0 && blocksStart < blocksEnd);
+   assert(blocksEnd <= int(linkStartBlockLengths.size()));
+
+   int nRowsRange = 0;
+
+   // main loop, going over specified 2-link blocks
+   for (int block = blocksStart; block < blocksEnd; ++block) {
+      const int length = linkStartBlockLengths[block];
+      assert(length >= 0);
+
+      nRowsRange += length;
+   }
+   return nRowsRange;
+}
+
+int DistributedProblem::getSCdiagBlocksMaxNnz(size_t nRows, const std::vector<int>& linkStartBlockLengths) {
+   const size_t nBlocks = linkStartBlockLengths.size();
+   size_t nRowsSparse = 0;
+
+   int nnz = 0;
+
+   // main loop, going over all 2-link blocks
+   for (size_t block = 0; block < nBlocks; ++block) {
+      if (linkStartBlockLengths[block] == 0)
+         continue;
+
+      const int length = linkStartBlockLengths[block];
+      const int nextlength = linkStartBlockLengths[block + 1];
+
+      assert(length > 0);
+      assert(nextlength >= 0);
+      assert(block != linkStartBlockLengths.size() - 2 || nextlength == 0);
+
+      nRowsSparse += size_t(length);
+
+      // diagonal block
+      nnz += nnzTriangular(length);
+
+      // (one) off-diagonal block
+      nnz += length * nextlength;
+   }
+
+   // any rows left?
+   if (nRowsSparse < nRows) {
+      const size_t nRowsDense = nRows - nRowsSparse;
+      nnz += nnzTriangular(nRowsDense) + nRowsDense * nRowsSparse;
+   }
+
+   return nnz;
+}
+
+int
+DistributedProblem::getSCdiagBlocksMaxNnzDist(size_t nRows, const std::vector<int>& linkStartBlockLengths, int blocksStart,
+   int blocksEnd) {
+#ifndef NDEBUG
+   const int nblocks = int(linkStartBlockLengths.size());
+#endif
+   assert(blocksStart >= 0);
+   assert(blocksStart < blocksEnd);
+   assert(blocksEnd <= nblocks);
+   assert(nblocks >= 2);
+
+   const int nRowsSparse = getSCdiagBlocksNRows(linkStartBlockLengths);
+   const int nRowsSparseRange = getSCdiagBlocksNRows(linkStartBlockLengths, blocksStart, blocksEnd);
+
+   int nnz = 0;
+
+   // main loop, going over specified 2-link blocks
+   for (int block = blocksStart; block < blocksEnd; ++block) {
+      const int length = linkStartBlockLengths[block];
+
+      if (length == 0)
+         continue;
+
+      const int prevlength = (block == 0) ? 0 : linkStartBlockLengths[block - 1];
+
+      assert(length > 0);
+      assert(prevlength >= 0);
+      assert(block != nblocks - 1); // length should be 0 for last block
+
+      // diagonal block
+      nnz += nnzTriangular(length);
+
+      // above off-diagonal block
+      nnz += prevlength * length;
+   }
+
+   if (blocksStart > 0) {
+      const int prevlength = linkStartBlockLengths[blocksStart - 1];
+
+      nnz += nnzTriangular(prevlength);
+   }
+
+   // any rows left?
+   if (nRowsSparse < int(nRows)) {
+      const int nRowsDense = int(nRows) - nRowsSparse;
+      nnz += nnzTriangular(nRowsDense);
+      nnz += nRowsDense * nRowsSparseRange;
+   }
+
+   return nnz;
+}
+
+int DistributedProblem::getSCmixedBlocksMaxNnz(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
+   const std::vector<int>& linkStartBlockLength_Right) {
+   assert(linkStartBlockLength_Left.size() == linkStartBlockLength_Right.size());
+
+   const size_t nBlocks = linkStartBlockLength_Left.size();
+   size_t nRowsSparse = 0;
+   size_t nColsSparse = 0;
+
+   int nnz = 0;
+
+   // main loop, going over all 2-link blocks
+   for (size_t block = 0; block < nBlocks; ++block) {
+      const int length_Left = linkStartBlockLength_Left[block];
+      const int length_Right = linkStartBlockLength_Right[block];
+      assert(length_Left >= 0 && length_Right >= 0);
+
+      nRowsSparse += size_t(length_Left);
+      nColsSparse += size_t(length_Right);
+
+      // diagonal block
+      nnz += length_Left * length_Right;
+
+      if (block == 0)
+         continue;
+
+      const int prevlength_Left = linkStartBlockLength_Left[block - 1];
+      const int prevlength_Right = linkStartBlockLength_Right[block - 1];
+
+      assert(prevlength_Left >= 0 && prevlength_Right >= 0);
+
+      // left off-diagonal block
+      nnz += length_Left * prevlength_Right;
+
+      // upper off-diagonal block
+      nnz += prevlength_Left * length_Right;
+   }
+
+   // dense border?
+   if (nRowsSparse < nRows || nColsSparse < nCols) {
+      assert(nRowsSparse <= nRows && nColsSparse <= nCols);
+
+      const size_t nRowsDense = nRows - nRowsSparse;
+      const size_t nColsDense = nCols - nColsSparse;
+
+      nnz += nRowsDense * nColsSparse; // lower border part without right border
+      nnz += nColsDense * nRows;       // complete right border
+   }
+
+   return nnz;
+}
+
+int
+DistributedProblem::getSCmixedBlocksMaxNnzDist(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
+   const std::vector<int>& linkStartBlockLength_Right, int blocksStart, int blocksEnd) {
+   assert(linkStartBlockLength_Left.size() == linkStartBlockLength_Right.size());
+   assert(blocksStart >= 0);
+   assert(blocksStart < blocksEnd);
+
+#ifndef NDEBUG
+   const int nBlocks = int(linkStartBlockLength_Left.size());
+#endif
+   const int blockLast = blocksEnd - 1;
+   const int blocksStartReal = (blocksStart > 0) ? (blocksStart - 1) : 0;
+   const int nRowsSparse = getSCdiagBlocksNRows(linkStartBlockLength_Left);
+   const int nColsSparse = getSCdiagBlocksNRows(linkStartBlockLength_Right);
+   const int nRowsSparseRange = getSCdiagBlocksNRows(linkStartBlockLength_Left, blocksStart, blocksEnd);
+   const int nColsSparseRange = getSCdiagBlocksNRows(linkStartBlockLength_Right, blocksStart, blocksEnd);
+
+   assert(nBlocks > 1 && blocksEnd <= nBlocks);
+   assert(linkStartBlockLength_Left[nBlocks - 1] == 0 && linkStartBlockLength_Right[nBlocks - 1] == 0);
+
+   int nnz = 0;
+
+   // main loop, going over all 2-link blocks
+   for (int block = blocksStartReal; block < blocksEnd; ++block) {
+      const int length_Left = linkStartBlockLength_Left[block];
+      const int length_Right = linkStartBlockLength_Right[block];
+
+      // left off-diagonal block
+      if (block != blocksStartReal) {
+         assert(block >= 1);
+         assert(linkStartBlockLength_Right[block - 1] >= 0);
+
+         const int lastlenght_right = linkStartBlockLength_Right[block - 1];
+         nnz += length_Left * lastlenght_right;
+      }
+
+      // diagonal block
+      nnz += length_Left * length_Right;
+
+      // right off-diagonal block
+      if (block != blockLast) {
+         assert(block < nBlocks - 1);
+
+         const int nextlength_Right = linkStartBlockLength_Right[block + 1];
+
+         assert(nextlength_Right >= 0);
+
+         nnz += length_Left * nextlength_Right;
+      }
+   }
+
+   // dense (right or lower) border?
+   if (nRowsSparse < int(nRows) || nColsSparse < int(nCols)) {
+      assert(nRowsSparse <= int(nRows) && nColsSparse <= int(nCols));
+
+      const int nRowsDense = int(nRows) - nRowsSparse;
+      const int nColsDense = int(nCols) - nColsSparse;
+
+      nnz += nRowsDense * nColsSparseRange;  // lower left border part (without right border)
+      nnz += nRowsSparseRange * nColsDense;  // upper right border
+      nnz += nRowsDense * nColsDense;        // lower right border
+
+   }
+
+   return nnz;
+}
+
+int DistributedProblem::getSchurCompMaxNnz(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
+   assert(!children.empty());
+   if (is_hierarchy_root)
+      assert(0 && "not available in hierarchy root");
+
+   const int n0 = getLocalnx();
+   const int my = getLocalmy();
+   const int mz = getLocalmz();
+   const int myl = getLocalmyl();
+   const int mzl = getLocalmzl();
+
+#ifndef NDEBUG
+   if (!is_hierarchy_inner_leaf) {
+      const auto [mB, nB] = getLocalB().n_rows_columns();
+      assert((mB == my || my == 0) && nB == n0);
+   }
+   else {
+      assert(my == 0);
+      assert(n0 == 0);
+   }
+#endif
+
+   const int n_true_link_vars = n0 - n0LinkVars;
+   int64_t nnz = 0;
+
+   assert(n0 >= n0LinkVars);
+
+   /* For eliminate_c we have
+    *
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+    *   [ 0            0              0    0    0   ]
+    *   [ 0            0              0    x    x   ]
+    *   [ 0            0              0    0    x   ]
+    *
+    * or we create the non-augmented version
+    *
+    *   [ x   0   A0T  C0T   x    x   ]
+    *   [ 0  Q00  A00T C00T F00T G00T ]
+    *   [ 0   0    0    0    0    0   ]
+    *   [ 0   0    0   Om0   0    0   ]
+    *   [ 0   0    0    0    x    x   ]
+    *   [ 0   0    0    0    0    x   ]
+    *
+    */
+
+
+   /* x and diagonal Q00; the diagonal will be added in either case, we skip diagonal entries when adding the CTDC part as we cannot assume that CTDC has its diagonal set. */
+   nnz += nnzTriangular(n_true_link_vars);
+   nnz += n0LinkVars;
+
+   if (eliminate_c) {
+      /* -C0T Om0^-1 C00 */
+      for (int irow = 0; irow < n_true_link_vars; ++irow) {
+         const int irow_beg = CTDC->krowM()[irow];
+         const int irow_end = CTDC->krowM()[irow + 1];
+
+         /* We need to find the first entry in each row with column index >= n_true_link_vars. */
+         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, n_true_link_vars, CTDC->jcolM());
+         nnz += len;
+      }
+
+      /* Q00 - C00T Om0^-1 C00T; we already added the diagonal, so we skip it in the loop below. */
+      for (int irow = n_true_link_vars; irow < n0; ++irow) {
+         const int irow_beg = CTDC->krowM()[irow];
+         const int irow_end = CTDC->krowM()[irow + 1];
+
+         /* We need to find the first entry in each row with column index >= irow + 1 (we already added the diagonal). */
+         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, irow + 1, CTDC->jcolM());
+         nnz += len;
+      }
+   }
+
+   /* Add B_0 (or A_0, depending on the notation). */
+   if (my > 0) {
+      nnz += getLocalB().numberOfNonZeros();
+
+      /* (empty) diagonal */
+      nnz += my;
+   }
+
+   /* Add D_0 (or C_0, depending on the notation). */
+   if (!eliminate_c && mz > 0) {
+      nnz += getLocalD().numberOfNonZeros();
+      /* diagonal */
+      nnz += mz;
+   }
+
+   /* add borders; dense */
+
+   /* X1iT FiT */
+   nnz += myl * n_true_link_vars;
+   /* X1iT GiT */
+   nnz += mzl * n_true_link_vars;
+
+   /* Add nonzeros fo F00 and G00. */
+   if (myl > 0) {
+      const SparseMatrix& Ft = getLocalF().getTranspose();
+      const int* startRowFtrans = Ft.krowM();
+      nnz += startRowFtrans[n0] - startRowFtrans[n_true_link_vars];
+   }
+
+   if (mzl > 0) {
+      const SparseMatrix& Gt = getLocalG().getTranspose();
+      const int* startRowGtrans = Gt.krowM();
+      nnz += startRowGtrans[n0] - startRowGtrans[n_true_link_vars];
+   }
+
+   // add linking equality parts
+   nnz += getSCdiagBlocksMaxNnz(linkStartBlockIdA.size(), linkStartBlockLengthsA);
+
+   // add linking inequality parts
+   nnz += getSCdiagBlocksMaxNnz(linkStartBlockIdC.size(), linkStartBlockLengthsC);
+
+   // add linking mixed parts
+   nnz += getSCmixedBlocksMaxNnz(linkStartBlockIdA.size(), linkStartBlockIdC.size(), linkStartBlockLengthsA, linkStartBlockLengthsC);
+
+
+   return nnz;
+}
+
+int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const {
+   assert(!children.empty());
+
+   const int n0 = getLocalnx();
+   const int my = getLocalmy();
+   const int mz = getLocalmz();
+   const int myl = getLocalmyl();
+   const int mzl = getLocalmzl();
+
+   const int mylLocal = myl - getSCdiagBlocksNRows(linkStartBlockLengthsA) + getSCdiagBlocksNRows(linkStartBlockLengthsA, blocksStart, blocksEnd);
+   const int mzlLocal = mzl - getSCdiagBlocksNRows(linkStartBlockLengthsC) + getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
+
+#ifndef NDEBUG
+   {
+      const auto [mB, nB] = getLocalB().n_rows_columns();
+      assert(mB == my && nB == n0);
+   }
+#endif
+
+   const int n_true_link_vars = n0 - n0LinkVars;
+   int64_t nnz = 0;
+
+   assert(n0 >= n0LinkVars);
+
+   /* For eliminate_c we have
+    *
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+    *   [ 0            0              0    0    0   ]
+    *   [ 0            0              0    x    x   ]
+    *   [ 0            0              0    0    x   ]
+    *
+    * or we create the non-augmented version
+    *
+    *   [ x   0   A0T  C0T   x    x   ]
+    *   [ 0  Q00  A00T C00T F00T G00T ]
+    *   [ 0   0    0    0    0    0   ]
+    *   [ 0   0    0   Om0   0    0   ]
+    *   [ 0   0    0    0    x    x   ]
+    *   [ 0   0    0    0    0    x   ]
+    *
+    */
+
+   /* x and diagonal Q00; the diagonal will be added in either case, we skip diagonal entries when adding the CTDC part as we cannot assume that CTDC
+    * has its diagonal set. */
+   nnz += nnzTriangular(n_true_link_vars);
+   nnz += n0LinkVars;
+
+   if (eliminate_c) {
+      /* -C0T Om0^-1 C00 */
+      for (int irow = 0; irow < n_true_link_vars; ++irow) {
+         const int irow_beg = CTDC->krowM()[irow];
+         const int irow_end = CTDC->krowM()[irow + 1];
+
+         /* We need to find the first entry in each row with column index >= n_true_link_vars. */
+         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, n_true_link_vars, CTDC->jcolM());
+         nnz += len;
+      }
+
+      /* Q00 - C00T Om0^-1 C00T; we already added the diagonal , so we skip it in the loop below. */
+      for (int irow = n_true_link_vars; irow < n0; ++irow) {
+         const int irow_beg = CTDC->krowM()[irow];
+         const int irow_end = CTDC->krowM()[irow + 1];
+
+         /* We need to find the first entry in each row with column index >= irow + 1 (we already added the diagonal). */
+         const int len = get_nnz_row_sparse_starting_from_col(irow_beg, irow_end, irow + 1, CTDC->jcolM());
+         nnz += len;
+      }
+   }
+
+   /* Add B_0 (or A_0, depending on the notation). */
+   if (my > 0) {
+      nnz += getLocalB().numberOfNonZeros();
+
+      /* (empty) diagonal */
+      nnz += my;
+   }
+
+   /* Add D_0 (or C_0, depending on the notation). */
+   if (!eliminate_c && mz > 0) {
+      nnz += getLocalD().numberOfNonZeros();
+      /* diagonal */
+      nnz += mz;
+   }
+
+   /* X1iT FiT */
+   nnz += mylLocal * n_true_link_vars;
+   /* X1iT GiT */
+   nnz += mzlLocal * n_true_link_vars;
+
+   // add linking equality parts
+   nnz += getSCdiagBlocksMaxNnzDist(linkStartBlockIdA.size(), linkStartBlockLengthsA, blocksStart, blocksEnd);
+
+   // add linking inequality parts
+   nnz += getSCdiagBlocksMaxNnzDist(linkStartBlockIdC.size(), linkStartBlockLengthsC, blocksStart, blocksEnd);
+
+   // add linking mixed parts
+   nnz += getSCmixedBlocksMaxNnzDist(linkStartBlockIdA.size(), linkStartBlockIdC.size(), linkStartBlockLengthsA,
+      linkStartBlockLengthsC, blocksStart,
+      blocksEnd);
+
+   /* Add nonzeros fo F00 and G00. */
+   if (myl > 0) {
+      const SparseMatrix& Ft = getLocalF().getTranspose();
+      const int* startRowFtrans = Ft.krowM();
+      nnz += startRowFtrans[n0] - startRowFtrans[n_true_link_vars];
+   }
+
+   if (mzl > 0) {
+      const SparseMatrix& Gt = getLocalG().getTranspose();
+      const int* startRowGtrans = Gt.krowM();
+      nnz += startRowGtrans[n0] - startRowGtrans[n_true_link_vars];
+   }
+
+   return nnz;
 }

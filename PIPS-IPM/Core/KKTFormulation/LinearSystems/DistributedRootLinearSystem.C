@@ -77,7 +77,7 @@ void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const 
    if (hasSparseKkt) {
       assert_if_then(eliminate_c , CTDC != nullptr);
 
-      std::cout << name << ": sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << data->getSchurCompMaxNnz(eliminate_c, CTDC.get()) << "\n";
+      std::cout << name << ": sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << data->get_schur_complement_max_nnz(0, children.size(), eliminate_c, CTDC.get()) << "\n";
       std::cout << name << ": linear solver: " << sparse_solver_type << "\n";
    } else {
       std::cout << name << ": dense Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << kkt->size() * kkt->size() << "\n";
