@@ -445,12 +445,9 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
    assert(!kkt_sparse.is_lower());
    assert(locmyl >= 0 && locmzl >= 0);
 
-   int local2linksStartEq;
-   int local2linksEndEq;
-   int local2linksStartIneq;
-   int local2linksEndIneq;
-
-   data->getSCrangeMarkersMy(childStart, childEnd, eliminate_c, local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq);
+   // TODO: instead of true pass childStart + 1 if it is clear enough?
+   const auto [local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq] =
+         data->get_schur_complement_start_end_rows_of_local_two_links<true>(childStart, childEnd, eliminate_c);
 
    const int n2linksRowsLocalEq = local2linksEndEq - local2linksStartEq;
 

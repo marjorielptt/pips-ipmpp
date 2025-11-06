@@ -363,64 +363,94 @@ static void appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left,
    }
 }
 
-void DistributedProblem::getSCrangeMarkers(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
-   int& local2linksStartIneq,
-   int& local2linksEndIneq) const {
-   const int blocksStartReal = (blocksStart > 0) ? (blocksStart - 1) : blocksStart;
+/* For the schur complement
+ *
+ * [ Q0   0   A0T  C0T  F0T  G0T   ]       [ Xsymi  0  0  0    XiT FiT      XiT GiT   ]   [ x   0   A0T  C0T   x    x   ]
+ * [ 0   Q00  A00T C00T F00T G00T  ]       [   0    0  0  0       0            0      ]   [ 0  Q00  A00T C00T F00T G00T ]
+ * [ A0  A00   0    0    0    0    ]       [   0    0  0  0       0            0      ]   [ A0 A00   0    0    0    0   ]  (1)
+ * [ C0  C00   0   Om0   0    0    ] - sum [   0    0  0  0       0            0      ] = [ C0 C00   0   Om0   0    0   ]
+ * [ F0  F00   0    0    0    0    ]       [ Fi Xi  0  0  0  Fi Ki11 FiT  Fi Ki11 GiT ]   [ x  F00   0    0    x    x   ]
+ * [ G0  G00   0    0    0   OmN+1 ]       [ Gi Xi  0  0  0  Gi Ki11 FiT  Gi Ki11 GiT ]   [ x  G00   0    0    x    x   ]
+ *
+ * or its transformed version
+ *
+ * [ Q0 - C0T Om0^-1 C0     -C0T Om0^-1 C00      A0T  F0T  G0T   ]
+ * [ -C00T Om0^-1 C0     Q00 - C00T Om0^-1 C00T  A00T F00T G00T  ]
+ * [        A0                   A00              0    0    0    ]
+ * [        F0                   F00              0    0    0    ]
+ * [        G0                   G00              0    0   OmN+1 ]
+ *
+ * return start and end row positions of the local equality linking and inequality linking part, that is return the SC-global start and end positions
+ * i and j in
+ *
+ *                          [ 0  0                             0 ]
+ *                          [ 0  .  .                          0 ]
+ *                          [    .  .  0                       0 ]
+ *                          [       .  x  x                    0 ]
+ *                          [          o  x  x                 x ]  <- i
+ *                          [             o  x  x              x ]
+ * sum_i F/Gi Ki11 F/GiT =  [                o  x  0           x ]  <- j
+ *                          [                   0  0  0        0 ]
+ *                          [                      0  0  .     0 ]
+ *                          [                         .  .  .  0 ]
+ *                          [                            .  .  0 ]
+ *                          [ 0  0  0  0  o  o  o  0  0  0  0  x ]
+ *                                        ^     ^
+ *                                        i     j
+ *
+ * If start_only == false, returns the start positions of i-1 and j (the ones we actually allocated locally).
+ * // TODO: remove start_only?
+ * Returns {two_links_eq_start, two_links_eq_end, two_links_ineq_start, two_links_ineq_end}.
+ */
+template <bool start_only>
+std::tuple<int, int, int, int> DistributedProblem::get_schur_complement_start_end_rows_of_local_two_links(
+      int blocks_start, int blocks_end, bool eliminate_c) const {
    const int nx0 = getLocalnx();
    const int my0 = getLocalmy();
    const int myl = getLocalmyl();
-   local2linksStartEq = nx0 + my0;
-   local2linksStartIneq = nx0 + my0 + myl;
+
+   const int blocks_start_real = (blocks_start != 0 && !start_only) ? (blocks_start - 1) : blocks_start;
+   int two_links_eq_start = nx0 + my0;
+   int two_links_ineq_start = nx0 + my0 + myl;
 
    if (!eliminate_c) {
       const int mz0 = getLocalmz();
-      local2linksStartEq = mz0;
-      local2linksStartIneq = mz0;
+      two_links_eq_start += mz0;
+      two_links_ineq_start += mz0;
    }
 
-   for (int block = 0; block < blocksStartReal; ++block) {
-      const int lengthEq = linkStartBlockLengthsA[block];
-      const int lengthIneq = linkStartBlockLengthsC[block];
+   /* Offset all non-specified blocks. */
+   for (int block = 0; block < blocks_start_real; ++block) {
+      const int length_eq = linkStartBlockLengthsA[block];
+      const int length_ineq = linkStartBlockLengthsC[block];
 
-      assert(lengthEq >= 0 && lengthIneq >= 0);
+      assert(length_eq >= 0 && length_ineq >= 0);
 
-      local2linksStartEq += lengthEq;
-      local2linksStartIneq += lengthIneq;
+      two_links_eq_start += length_eq;
+      two_links_ineq_start += length_ineq;
    }
 
-   local2linksEndEq = local2linksStartEq + get_n_two_links<false>(linkStartBlockLengthsA, blocksStart, blocksEnd);
-   local2linksEndIneq = local2linksStartIneq + get_n_two_links<false>(linkStartBlockLengthsC, blocksStart, blocksEnd);
+   int two_links_eq_end = two_links_eq_start + get_n_two_links<start_only>(linkStartBlockLengthsA, blocks_start, blocks_end);
+   int two_links_ineq_end = two_links_ineq_start + get_n_two_links<start_only>(linkStartBlockLengthsC, blocks_start, blocks_end);
+
+#ifndef NDEBUG
+   int start_eq, end_eq, start_ineq, end_ineq;
+   if (start_only)
+      getSCrangeMarkersMy(blocks_start, blocks_end, eliminate_c, start_eq, end_eq, start_ineq, end_ineq);
+   else
+      getSCrangeMarkers(blocks_start, blocks_end, eliminate_c, start_eq, end_eq, start_ineq, end_ineq);
+   assert(start_eq == two_links_eq_start);
+   assert(end_eq == two_links_eq_end);
+   assert(start_ineq == two_links_ineq_start);
+   assert(end_ineq == two_links_ineq_end);
+#endif
+   return {two_links_eq_start, two_links_eq_end, two_links_ineq_start, two_links_ineq_end};
 }
 
-void DistributedProblem::getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
-   int& local2linksStartIneq,
-   int& local2linksEndIneq) const {
-   const int nx0 = getLocalnx();
-   const int my0 = getLocalmy();
-   const int myl = getLocalmyl();
-   local2linksStartEq = nx0 + my0;
-   local2linksStartIneq = nx0 + my0 + myl;
-
-   if (!eliminate_c) {
-      const int mz0 = getLocalmz();
-      local2linksStartEq += mz0;
-      local2linksStartIneq += mz0;
-   }
-
-   for (int block = 0; block < blocksStart; ++block) {
-      const int lengthEq = linkStartBlockLengthsA[block];
-      const int lengthIneq = linkStartBlockLengthsC[block];
-
-      assert(lengthEq >= 0 && lengthIneq >= 0);
-
-      local2linksStartEq += lengthEq;
-      local2linksStartIneq += lengthIneq;
-   }
-
-   local2linksEndEq = local2linksStartEq + get_n_two_links<true>(linkStartBlockLengthsA, blocksStart, blocksEnd);
-   local2linksEndIneq = local2linksStartIneq + get_n_two_links<true>(linkStartBlockLengthsC, blocksStart, blocksEnd);
-}
+template std::tuple<int, int, int, int> DistributedProblem::get_schur_complement_start_end_rows_of_local_two_links<true>(
+      int blocks_start, int blocks_end, bool eliminate_c) const;
+template std::tuple<int, int, int, int> DistributedProblem::get_schur_complement_start_end_rows_of_local_two_links<false>(
+      int blocks_start, int blocks_end, bool eliminate_c) const;
 
 /** For the given range of child nodes, return the numer of 2-links associated with these children. If start_only == true, return only the number of
  * two links that start in the specified blocks. We have previously sorted all linking rows like
@@ -953,12 +983,8 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_S
    const int bordersizeIneq = linkStartBlockIdC.size() - n2linksRowsIneq;
    const int borderstartIneq = row_offset_ineq_border + n2linksRowsIneq;
 
-   int local2linksStartEq;
-   int local2linksEndEq;
-   int local2linksStartIneq;
-   int local2linksEndIneq;
-
-   this->getSCrangeMarkers(blocksStart, blocksEnd, eliminate_c, local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq);
+   const auto [local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq] =
+         get_schur_complement_start_end_rows_of_local_two_links<false>(blocksStart, blocksEnd, eliminate_c);
 
    assert(n_true_link_vars >= 0);
    assert(bordersizeEq >= 0 && n2linksRowsEq <= myl);
@@ -3599,4 +3625,64 @@ int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, b
    }
 
    return nnz;
+}
+
+
+void DistributedProblem::getSCrangeMarkers(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
+   int& local2linksStartIneq,
+   int& local2linksEndIneq) const {
+   const int blocksStartReal = (blocksStart > 0) ? (blocksStart - 1) : blocksStart;
+   const int nx0 = getLocalnx();
+   const int my0 = getLocalmy();
+   const int myl = getLocalmyl();
+   local2linksStartEq = nx0 + my0;
+   local2linksStartIneq = nx0 + my0 + myl;
+
+   if (!eliminate_c) {
+      const int mz0 = getLocalmz();
+      local2linksStartEq = mz0;
+      local2linksStartIneq = mz0;
+   }
+
+   for (int block = 0; block < blocksStartReal; ++block) {
+      const int lengthEq = linkStartBlockLengthsA[block];
+      const int lengthIneq = linkStartBlockLengthsC[block];
+
+      assert(lengthEq >= 0 && lengthIneq >= 0);
+
+      local2linksStartEq += lengthEq;
+      local2linksStartIneq += lengthIneq;
+   }
+
+   local2linksEndEq = local2linksStartEq + get_n_two_links<false>(linkStartBlockLengthsA, blocksStart, blocksEnd);
+   local2linksEndIneq = local2linksStartIneq + get_n_two_links<false>(linkStartBlockLengthsC, blocksStart, blocksEnd);
+}
+
+void DistributedProblem::getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
+   int& local2linksStartIneq,
+   int& local2linksEndIneq) const {
+   const int nx0 = getLocalnx();
+   const int my0 = getLocalmy();
+   const int myl = getLocalmyl();
+   local2linksStartEq = nx0 + my0;
+   local2linksStartIneq = nx0 + my0 + myl;
+
+   if (!eliminate_c) {
+      const int mz0 = getLocalmz();
+      local2linksStartEq += mz0;
+      local2linksStartIneq += mz0;
+   }
+
+   for (int block = 0; block < blocksStart; ++block) {
+      const int lengthEq = linkStartBlockLengthsA[block];
+      const int lengthIneq = linkStartBlockLengthsC[block];
+
+      assert(lengthEq >= 0 && lengthIneq >= 0);
+
+      local2linksStartEq += lengthEq;
+      local2linksStartIneq += lengthIneq;
+   }
+
+   local2linksEndEq = local2linksStartEq + get_n_two_links<true>(linkStartBlockLengthsA, blocksStart, blocksEnd);
+   local2linksEndIneq = local2linksStartIneq + get_n_two_links<true>(linkStartBlockLengthsC, blocksStart, blocksEnd);
 }

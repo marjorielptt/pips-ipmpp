@@ -229,15 +229,11 @@ public:
    // number of sparse 2-link inequality rows
    int n2linkRowsIneq() const;
 
-   // start and end positions for local 2-links in Schur complement that are non-zero if only
-   // blocks greater equal blocksStart and smaller blocksEnd are considered
-   void getSCrangeMarkers(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq, int& local2linksStartIneq,
-         int& local2linksEndIneq) const;
-
-   // start and end positions for local 2-links in Schur complement that are owned by
-   // blocks greater equal blocksStart and smaller blocksEnd are considered
-   void getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
-         int& local2linksStartIneq, int& local2linksEndIneq) const;
+   /** Return start and end row positions of the local equality linking and inequality linking part associated with blocks_start and blocks_end, e.g.,
+    * return the SC-global start and end positions of the local linking structures. If start_only == false, actually return the start position of the
+    * blocks_start-1'th diagonal block. */
+   template <bool start_only>
+   std::tuple<int, int, int, int> get_schur_complement_start_end_rows_of_local_two_links(int blocks_start, int blocks_end, bool eliminate_c) const;
 
    bool isHierarchySparseTopLayerOnlyTwolinks() const {
       return (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) &&
@@ -452,6 +448,16 @@ private:
 
    // distributed version
    int getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
+
+   // start and end positions for local 2-links in Schur complement that are non-zero if only
+   // blocks greater equal blocksStart and smaller blocksEnd are considered
+   void getSCrangeMarkers(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq, int& local2linksStartIneq,
+         int& local2linksEndIneq) const;
+
+   // start and end positions for local 2-links in Schur complement that are owned by
+   // blocks greater equal blocksStart and smaller blocksEnd are considered
+   void getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
+         int& local2linksStartIneq, int& local2linksEndIneq) const;
 
 };
 
