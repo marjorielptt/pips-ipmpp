@@ -221,10 +221,10 @@ std::unique_ptr<SymmetricMatrix> DistributedRootLinearSystem::createKKT() {
 
    if (hasSparseKkt) {
       if (usePrecondDist) {
-         return data->create_sparse_upper_SC_distributed(childrenProperStart, childrenProperEnd, eliminate_c, CTDC.get());
+         return data->create_sparse_upper_schur_complement(childrenProperStart, childrenProperEnd, eliminate_c, CTDC.get());
       }
       else {
-         return data->create_sparse_upper_SC(eliminate_c, CTDC.get());
+         return data->create_sparse_upper_schur_complement(0, children.size(), eliminate_c, CTDC.get());
       }
    }
    else {

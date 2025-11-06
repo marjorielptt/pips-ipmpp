@@ -87,39 +87,13 @@ public:
     *   [ 0   0    0    0    x    x   ]
     *   [ 0   0    0    0    0    x   ]
     *
-    * for eliminate_c == false.
+    * for eliminate_c == false; Creates the Schur complement for two link blocks in [blocks_start,..,blocks_end). If blocks_start == 0 and
+    * blocks_end == nChildren, creates full Schur complement.
     *
     * @note if eliminate_c == false, CTDC is ignored.
-    *
-    * TODO: currently, only eliminate_c == true is supported.
     */
-   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_SC_distributed(
-         int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
-
-   /** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the Schur complement. Either, we create the
-    * augmented Schur complement with C0 eliminated
-    *
-    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
-    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
-    *   [ 0            0              0    0    0   ]
-    *   [ 0            0              0    x    x   ]
-    *   [ 0            0              0    0    x   ]
-    * or we create the non-augmented version
-    *
-    *   [ x   0   A0T  C0T   x    x   ]
-    *   [ 0  Q00  A00T C00T F00T G00T ]
-    *   [ 0   0    0    0    0    0   ]
-    *   [ 0   0    0   Om0   0    0   ]
-    *   [ 0   0    0    0    x    x   ]
-    *   [ 0   0    0    0    0    x   ]
-    *
-    * for eliminate_c == false.
-    *
-    * @note if eliminate_c == false, CTDC is ignored.
-    *
-    * TODO: currently, only eliminate_c == true is supported.
-    */
-   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_SC(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
+   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_schur_complement(
+         int blocks_start, int blocks_end, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
 
 public:
    const SparseSymmetricMatrix& getLocalQ() const;
@@ -458,6 +432,58 @@ private:
    // blocks greater equal blocksStart and smaller blocksEnd are considered
    void getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
          int& local2linksStartIneq, int& local2linksEndIneq) const;
+
+   /** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the distributed Schur complement. Either, we create the
+    * augmented Schur complement with C0 eliminated
+    *
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+    *   [ 0            0              0    0    0   ]
+    *   [ 0            0              0    x    x   ]
+    *   [ 0            0              0    0    x   ]
+    *
+    * or we create the non-augmented version
+    *
+    *   [ x   0   A0T  C0T   x    x   ]
+    *   [ 0  Q00  A00T C00T F00T G00T ]
+    *   [ 0   0    0    0    0    0   ]
+    *   [ 0   0    0   Om0   0    0   ]
+    *   [ 0   0    0    0    x    x   ]
+    *   [ 0   0    0    0    0    x   ]
+    *
+    * for eliminate_c == false.
+    *
+    * @note if eliminate_c == false, CTDC is ignored.
+    *
+    * TODO: currently, only eliminate_c == true is supported.
+    */
+   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_SC_distributed(
+         int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
+
+   /** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the Schur complement. Either, we create the
+    * augmented Schur complement with C0 eliminated
+    *
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+    *   [ 0            0              0    0    0   ]
+    *   [ 0            0              0    x    x   ]
+    *   [ 0            0              0    0    x   ]
+    * or we create the non-augmented version
+    *
+    *   [ x   0   A0T  C0T   x    x   ]
+    *   [ 0  Q00  A00T C00T F00T G00T ]
+    *   [ 0   0    0    0    0    0   ]
+    *   [ 0   0    0   Om0   0    0   ]
+    *   [ 0   0    0    0    x    x   ]
+    *   [ 0   0    0    0    0    x   ]
+    *
+    * for eliminate_c == false.
+    *
+    * @note if eliminate_c == false, CTDC is ignored.
+    *
+    * TODO: currently, only eliminate_c == true is supported.
+    */
+   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_SC(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
 
 };
 
