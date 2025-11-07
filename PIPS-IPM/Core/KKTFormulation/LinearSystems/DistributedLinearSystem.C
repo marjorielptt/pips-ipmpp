@@ -541,6 +541,32 @@ void DistributedLinearSystem::addTermToSchurResidual(DenseVector<double>& res, D
       G.getStorage().mult(1.0, &res[res.length() - locmzl], 1.0, &y[0]);
 }
 
+/* Compute this childs Schur complement contribution and add it to the upper triangular part of the dense Schur complement.
+ *
+ *   [ Q0   0   A0T  C0T  F0T  G0T   ]    [ Ri AiT CiT ]
+ *   [ 0   Q00  A00T C00T F00T G00T  ]    [ 0   0   0  ] [ Ki11 Ki12 Ki13 ] [ Ri 0 0 0 FiT GiT ]
+ *   [ 0    0    0    0    0    0    ]    [ 0   0   0  ] [ Ki21 Ki22 Ki23 ] [ Ai 0 0 0  0   0  ]
+ *   [ 0    0    0   Om0   0    0    ] -= [ 0   0   0  ] [ Ki31 Ki32 Ki33 ] [ Ci 0 0 0  0   0  ]
+ *   [ 0    0    0    0    0    0    ]    [ Fi  0   0  ]
+ *   [ 0    0    0    0    0   OmN+1 ]    [ Gi  0   0  ]
+ *
+ * if C0 got eliminated, actually do
+ *
+ *   [ Q0 - C0T Om0^-1 C0     -C0T Om0^-1 C00      A0T  F0T  G0T   ]    [ Ri AiT CiT ]
+ *   [         0           Q00 - C00T Om0^-1 C00T  A00T F00T G00T  ]    [ 0   0   0  ] [ Ki11 Ki12 Ki13 ] [ Ri 0 0 FiT GiT ]
+ *   [         0                     0              0    0    0    ] -= [ 0   0   0  ] [ Ki21 Ki22 Ki23 ] [ Ai 0 0  0   0  ]
+ *   [         0                     0              0    0    0    ]    [ Fi  0   0  ] [ Ki31 Ki32 Ki33 ] [ Ci 0 0  0   0  ]
+ *   [         0                     0              0    0   OmN+1 ]    [ Gi  0   0  ]
+ *
+ * The contibution in either case has the form
+ *
+ *   [ Xsymi  0    XiT FiT      XiT GiT   ]
+ *   [   0    0       0            0      ]
+ *   [   0    0  Fi Ki11 FiT  Fi Ki11 GiT ]
+ *   [   0    0       0       Gi Ki11 GiT ]
+ *
+ * so we only need to know the offsets and do not actuall care about whether or not C was eliminated
+ */
 void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC) {
    const SparseMatrix& A = data->getLocalA();
    const SparseMatrix& C = data->getLocalC();
@@ -552,11 +578,11 @@ void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC)
    const bool withA = (A.n_columns() != -1);
    const bool withC = (C.n_columns() != -1);
 
-
    assert(A.n_rows() == locmy);
    assert(locmyl >= 0);
    assert(locmzl >= 0);
 
+   /* These offsets are eliminate_c agnostic. */
    const int nxMyP = SC.size() - locmyl - locmzl;
    const int nxMyMzP = SC.size() - locmzl;
 
@@ -570,7 +596,6 @@ void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC)
    }
 
    assert(SC.size() >= nRAC);
-
 
    const int N = locnx + locmy + locmz;
 
@@ -589,6 +614,7 @@ void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC)
    const int withMyl = (locmyl > 0);
    const int withMzl = (locmzl > 0);
 
+   // TODO: parallelize this?
    for (int it = 0; it < nRAC; it++) {
       if (nnzPerColRAC[it] == 0)
          continue;
@@ -604,16 +630,15 @@ void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC)
 
       solver->solve(col);
 
-      //here we have colGi = inv(H_i)* it-th col of Gi^t
-      //now do colSC = Gi * inv(H_i)* it-th col of Gi^t
+      /* SC[1,1] += [Ri AiT CiT] x */
 
-      // SC+=R*x
+      /* SC[1,1] += Rx */
       R.getStorage().transMult(1.0, &SC[it][0], -1.0, &col[0]);
 
-      // SC+=At*y
+      /* SC[1,1] += Aty */
       A.getStorage().transMult(1.0, &SC[it][0], -1.0, &col[locnx]);
 
-      // SC+=Ct*z
+      /* SC[1,1] += Ctz */
       C.getStorage().transMult(1.0, &SC[it][0], -1.0, &col[locnx + locmy]);
 
       // do we have linking equality constraints? If so, set SC+=F*x
