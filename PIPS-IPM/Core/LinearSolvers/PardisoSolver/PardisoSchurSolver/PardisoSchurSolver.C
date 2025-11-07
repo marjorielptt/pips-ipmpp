@@ -456,10 +456,8 @@ void PardisoSchurSolver::schur_solve(const SparseMatrix& R, const SparseMatrix& 
          assert(c >= r);
          assert(c_org >= c && c_org < SC0.size());
 
-         SC0[c_org][r_org] += eltsSC[ci];
-
-         // NOTE: we only save half of the matrix, so we don't need
-         // if( r_org != c_org ) SC0[r_org][c_org] += eltsSC[ci];
+         /* Schur complement is upper triangular. */
+         SC0[r_org][c_org] += eltsSC[ci];
       }
    }
 #else
@@ -470,7 +468,7 @@ void PardisoSchurSolver::schur_solve(const SparseMatrix& R, const SparseMatrix& 
          const int c = colidxSC[ci];
          assert(c >= r);
 
-         SC0[c][r] += eltsSC[ci];
+         SC0[r][c] += eltsSC[ci];
 
       }
    }
