@@ -3316,8 +3316,8 @@ void DistributedProblem::getSCrangeMarkers(int blocksStart, int blocksEnd, bool 
 
    if (!eliminate_c) {
       const int mz0 = getLocalmz();
-      local2linksStartEq = mz0;
-      local2linksStartIneq = mz0;
+      local2linksStartEq += mz0;
+      local2linksStartIneq += mz0;
    }
 
    for (int block = 0; block < blocksStartReal; ++block) {

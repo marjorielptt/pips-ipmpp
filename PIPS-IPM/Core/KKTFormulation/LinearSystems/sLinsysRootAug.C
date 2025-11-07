@@ -67,7 +67,8 @@ sLinsysRootAug::sLinsysRootAug(const DistributedFactory& factory_, DistributedPr
       reduced_rhs = std::make_unique<DenseVector<double>>(locnx + locmy + locmyl + locmzl);
 }
 
-/* Add corner block
+/* Add corner block (or its reduced version if eliminate_c == true) to the KKT matrix
+ *
  * [ Q0 A0T C0T F0T G0T  ]
  * [ A0  0   0   0   0   ]
  * [ C0  0  Om0  0   0   ]
@@ -426,6 +427,26 @@ void sLinsysRootAug::schur_complement_put_GT_block(const DenseVector<double>& zD
  *   [ 0   0    0   Om0   0    0   ]
  *   [ 0   0    0    0    x    x   ]
  *   [ 0   0    0    0    0    x   ]
+ *
+ * In the distributed case, we only put parts of F00T and G00T that correspond to two-link rows that reside on this process (and the rest of the
+ * matrix is not allocated). So if this process owns blocks i,..,j, we put F0 like so
+ *
+ *    Fi      Fi+1        Fj-1      Fj        F0
+ *
+ *  [   .  ] [   .  ]    [   0  ] [   0  ]   [   ]
+ *  [Fli-1'] [   0  ]    [   .  ] [   .  ]   [ x ]
+ *  [  Fli ] [ Fli' ]    [   .  ] [   .  ]   [ x ]
+ *  [   0  ] [ Fli+1]    [   0  ] [   .  ]   [ x ]
+ *  [   .  ] [   0  ] .. [Flj-2'] [   0  ]   [ x ]
+ *  [   .  ] [   .  ]    [Flj-1 ] [Flj-1']   [ x ]
+ *  [   .  ] [   .  ]    [   0  ] [  Flj ]   [ x ]
+ *  [   .  ] [   .  ]    [   .  ] [   0  ]   [   ]
+ *  [   .  ] [   .  ]    [   .  ] [   .  ]   [   ]
+ *  [   0  ] [   0  ]    [   0  ] [   0  ]   [   ]
+ *  [  Fgi ] [ Fgi+1]    [ Fgj-1] [  Fgj ]   [ x ]
+ *
+ *
+ * F00T and G00T is put completely (as it is not being allreduced). The part corresponding to the dense border is only put by one process.
  */
 void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<double>& zDiagLinkCons) const {
    assert(hasSparseKkt);
@@ -446,6 +467,7 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
    assert(locmyl >= 0 && locmzl >= 0);
 
    // TODO: instead of true pass childStart + 1 if it is clear enough?
+   /* Get this prcesses range of two link diagonal blocks. */
    const auto [local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq] =
          data->get_schur_complement_start_end_rows_of_local_two_links<true>(childStart, childEnd, eliminate_c);
 
@@ -453,7 +475,6 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
 
    PIPSdebugMessage("rank %d FT local columns: %d-%d \n", myRank, local2linksStartEq, local2linksEndEq);
    PIPSdebugMessage("rank %d GT local columns: %d-%d \n", myRank, local2linksStartIneq, local2linksEndIneq);
-   PIPSdebugMessage("rank %d FT local columns: %d-%d \n", myRank, local2linksStartEq, local2linksEndEq);
 
    /////////////////////////////////////////////////////////////
    // update the KKT with Ft
@@ -462,16 +483,18 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
    if (locmyl > 0) {
       const SparseMatrix& Ft = data->getLocalF().getTranspose();
 
-      // add locally owned sparse part of Ft
+      /* Add locally owned sparse part of Ft. This would be the part corresponding to the Fli and Fli' blocks. */
       addLinkConsBlock0Matrix(Ft, offset_Ft, 0, local2linksStartEq, local2linksEndEq);
 
       const int n2linksRowsEq = data->n2linkRowsEq();
       const int bordersizeEq = locmyl - n2linksRowsEq;
       const int borderstartEq = offset_Ft + n2linksRowsEq;
+
+      /* Rank 0 also adds the rest of FT. This is both, the global part of F */
       if (myRank == 0) {
          PIPSdebugMessage("rank %d FT border columns: %d-%d \n", myRank, borderstartEq, borderstartEq + bordersizeEq);
 
-         // add (shared) border part of Ft
+         /* Add (shared) border part of Ft. */
          addLinkConsBlock0Matrix(Ft, offset_Ft, n2linksRowsLocalEq, borderstartEq, borderstartEq + bordersizeEq);
       }
    }
@@ -662,7 +685,6 @@ void sLinsysRootAug::Lsolve(Vector<double>& x) {
    // compute Bi^T Ki^-1 rhs_i and sum it up
    for (size_t it = 0; it < children.size(); it++) {
       children[it]->addLniziLinkCons(b0, *b.children[it], true);
-
    }
    if (iAmDistrib)
       PIPS_MPIsumArrayInPlace(b0.elements(), b0.length(), mpiComm);
@@ -686,21 +708,20 @@ void sLinsysRootAug::Ltsolve(Vector<double>& x) {
    auto& b = dynamic_cast<DistributedVector<double>&>(x);
    auto& b0 = dynamic_cast<DenseVector<double>&>(*b.first);
 
-   DenseVector<double>& z0 = b0; //just another name, for clarity
+   DenseVector<double>& z0 = b0; // just another name, for clarity
 
    for (size_t it = 0; it < children.size(); it++)
       children[it]->Ltsolve2(*b.children[it], z0, true);
 }
 
 /* gets called for computing the dense schur complement*/
-void sLinsysRootAug::LsolveHierarchyBorder(DenseMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border,
-   int begin_cols, int end_cols) {
+void sLinsysRootAug::LsolveHierarchyBorder(
+      DenseMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, int begin_cols, int end_cols) {
    LsolveHierarchyBorder(result, Br, Br_mod_border, true, begin_cols, end_cols);
 }
 
-void
-sLinsysRootAug::LtsolveHierarchyBorder(AbstractMatrix& res, const DenseMatrix& X0, BorderLinsys& Bl, BorderLinsys& Br,
-   std::vector<BorderMod>& br_mod_border, bool sym_res, bool sparse_res, int begin_cols, int end_cols) {
+void sLinsysRootAug::LtsolveHierarchyBorder(AbstractMatrix& res, const DenseMatrix& X0, BorderLinsys& Bl, BorderLinsys& Br,
+      std::vector<BorderMod>& br_mod_border, bool sym_res, bool sparse_res, int begin_cols, int end_cols) {
    if (Bl.isEmpty() || (Br.isEmpty() && br_mod_border.empty()))
       return;
 
@@ -908,15 +929,28 @@ void sLinsysRootAug::solveReducedBlocked(DenseMatrix& rhs_mat_transp, int rhs_st
    }
 }
 
-
-/** Ht should be either Ft or Gt */
-void
-sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCols, int nKktOffsetCols, int startCol,
-   int endCol) const {
-   assert(startCol >= 0 && startCol <= endCol && nKktOffsetCols >= 0 && nKktOffsetCols <= startCol);
+/** Put either Ft or Gt into the upper triangular sparse KKT. The column indices of Ht are offset by nHtOffsetCols and we put columns
+ * [startCol,..,endCol) of H (e.g. the row's of Ht). We are either adding FT and GT to
+ *
+ *   [ x      - C0T Om0^-1 C00     A0T  x    x   ]
+ *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+ * or
+ *   [ x   0   A0T  C0T   x    x   ]
+ *   [ 0  Q00  A00T C00T F00T G00T ]
+ *
+ *
+ * */
+void sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCols, int nKktOffsetCols, int startCol, int endCol) const {
+   assert(0 <= startCol && startCol <= endCol && 0 <= nKktOffsetCols && nKktOffsetCols <= startCol);
 
    if (startCol == endCol)
       return;
+
+   const SparseMatrix& AT = data->getLocalB().getTranspose();
+   const SparseMatrix& CT = data->getLocalD().getTranspose();
+   const int* krowA = AT.krowM();
+   const int* krowC = CT.krowM();
+   const int* krowCtDC = eliminate_c ? CTDC->krowM() : nullptr;
 
    auto& kkts = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
 
@@ -929,32 +963,55 @@ sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCol
    const int n0Links = data->getN0LinkVars();
    const int n_true_link_vars = locnx - n0Links;
 
-   /* main loop going over all rows of Ht */
-   for (int i = 0; i < locnx; ++i) {
-      const bool sparseRow = (i >= n_true_link_vars);
+   /* Iterate all rows in Ht and put the specified column range. */
+   for (int irow = 0; irow < locnx; ++irow) {
+      /* We need to add F00T / G00T if we have a sparse row, else, we are adding to the dense x. */
+      const bool sparseRow = (irow >= n_true_link_vars);
+
+      /* We are looking for */
 
       // TODO : improve all this. Maybe we do want update maps???
-      // note: upper left block ignores 0-link variables pattern, since CtC pattern is not implemented
-      int pKkt = krowKkt[i] + n_true_link_vars - i;
+      int pKkt = krowKkt[irow];
 
-      if (!sparseRow)
+      /* We are going to linearly search the row for the indices to add. We can always safely offset the first few entires. */
+      /* Always offset AT. */
+      pKkt += krowA[irow + 1] - krowA[irow];
+
+      if (!sparseRow) {
+         /* For dense rows, always offset the (1,1) 'x'. */
+         pKkt += n_true_link_vars - irow;
+         /* Offset the amount specified for the top right 'x x' block. */
          pKkt += nKktOffsetCols;
+      }
 
-      assert(pKkt <= krowKkt[i + 1]);
-      assert(sparseRow || pKkt == krowKkt[i + 1] || jcolKkt[pKkt] <= startCol);
+      if (eliminate_c && sparseRow) {
+         /* Offset Q00 - C00T Om0^-1 C00T. */
+         pKkt += krowCtDC[irow + 1] - krowCtDC[irow];
+      }
+      else {
+         /** Always offset CT. */
+         pKkt += krowC[irow + 1] - krowC[irow];
+
+         /** Offset the diagonal. */
+         if (sparseRow)
+            ++pKkt;
+      }
+
+      /* We should have not offset past the end of the row! */
+      assert(pKkt <= krowKkt[irow + 1]);
 
       if (jcolKkt[pKkt] >= endCol) {
 #ifndef NDEBUG
          // make sure that there is no entry of Ht in the given range
          int pHt;
 
-         for (pHt = krowHt[i]; pHt < krowHt[i + 1]; pHt++) {
+         for (pHt = krowHt[irow]; pHt < krowHt[irow + 1]; pHt++) {
             const int colHt = jcolHt[pHt] + nHtOffsetCols;
             if (colHt >= startCol && colHt < endCol)
                break;
          }
 
-         assert(pHt == krowHt[i + 1]);
+         assert(pHt == krowHt[irow + 1]);
 #endif
          return;
       }
@@ -962,7 +1019,7 @@ sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCol
       bool hit = false;
 
       // get first in-range entry of Kkt
-      for (; pKkt < krowKkt[i + 1]; pKkt++) {
+      for (; pKkt < krowKkt[irow + 1]; pKkt++) {
          const int colKkt = jcolKkt[pKkt];
          if (colKkt >= startCol && colKkt < endCol) {
             hit = true;
@@ -979,14 +1036,14 @@ sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCol
          continue;
       }
 
-      assert(pKkt < krowKkt[i + 1]);
+      assert(pKkt < krowKkt[irow + 1]);
 
       int pHt;
       int colHt = -1;
       hit = false;
 
       // get first in-range entry of Ht
-      for (pHt = krowHt[i]; pHt < krowHt[i + 1]; pHt++) {
+      for (pHt = krowHt[irow]; pHt < krowHt[irow + 1]; pHt++) {
          colHt = jcolHt[pHt] + nHtOffsetCols;
          if (colHt >= startCol && colHt < endCol) {
             hit = true;
@@ -1004,27 +1061,26 @@ sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCol
       assert(colHt >= startCol && colHt < endCol);
 
       // add in-range entries of Ht to Kkt
-      for (; pKkt < krowKkt[i + 1]; pKkt++) {
+      for (; pKkt < krowKkt[irow + 1]; pKkt++) {
          const int colKkt = jcolKkt[pKkt];
 
          if (colKkt >= endCol)
             break;
 
          if (colKkt == colHt) {
-            assert(pHt < krowHt[i + 1]);
+            assert(pHt < krowHt[irow + 1]);
 
             MKkt[pKkt] += MHt[pHt++];
 
             // end of Ht row reached?
-            if (pHt == krowHt[i + 1])
+            if (pHt == krowHt[irow + 1])
                break;
 
             colHt = jcolHt[pHt] + nHtOffsetCols;
          }
       }
 
-      assert(
-         pHt == krowHt[i + 1] || jcolHt[pHt] + nHtOffsetCols >= endCol); // asserts that no entry of Ht has been missed
+      assert(pHt == krowHt[irow + 1] || jcolHt[pHt] + nHtOffsetCols >= endCol); // asserts that no entry of Ht has been missed
    }
 }
 
