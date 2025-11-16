@@ -1821,19 +1821,20 @@ void DistributedProblem::activateLinkStructureExploitation() {
          if (myrank == 0)
             std::cout << "not enough linking structure found ( required ratio : " << minStructuredLinksRatio << ")\n";
          useLinkStructure = false;
-         return;
       }
    }
 
    /* Build the variable and linking row permutations and permute the problem. */
-   assert(linkConsPermutationA.empty());
-   assert(linkConsPermutationC.empty());
-   linkConsPermutationA =
-         getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdA, n_blocks_per_link_row_A, children.size(), n_global_eq_linking_conss);
-   linkConsPermutationC =
-         getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdC, n_blocks_per_link_row_C, children.size(), n_global_ineq_linking_conss);
+   if (useLinkStructure) {
+      assert(linkConsPermutationA.empty());
+      assert(linkConsPermutationC.empty());
+      linkConsPermutationA =
+            getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdA, n_blocks_per_link_row_A, children.size(), n_global_eq_linking_conss);
+      linkConsPermutationC =
+            getAscending2LinkFirstGlobalsLastPermutation(linkStartBlockIdC, n_blocks_per_link_row_C, children.size(), n_global_ineq_linking_conss);
 
-   permuteLinkingCons(linkConsPermutationA, linkConsPermutationC);
+      permuteLinkingCons(linkConsPermutationA, linkConsPermutationC);
+   }
 
    assert(linkVarsPermutation.empty());
    linkVarsPermutation = get0VarsLastOthersFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
