@@ -13,8 +13,8 @@
 #include "DistributedDummyLinearSystem.h"
 #include "DistributedLeafLinearSystem.h"
 #include "PIPSIPMppOptions.h"
-#include "DeSymIndefSolver.h"
-#include "DeSymIndefSolver2.h"
+#include "DeSymIndefSolverRoot.h"
+#include "DeSymIndefSolver2Root.h"
 #include "DeSymPSDSolver.h"
 
 #ifdef WITH_PARDISO
@@ -157,9 +157,9 @@ void DistributedRootLinearSystem::createDenseSolver() {
    const auto& kktmat = dynamic_cast<const DenseSymmetricMatrix&>(*kkt);
 
    if (solver_type == SolverTypeDense::SOLVER_DENSE_SYM_INDEF)
-      solver = std::make_unique<DeSymIndefSolver>(kktmat);
+      solver = std::make_unique<DeSymIndefSolverRoot>(kktmat, allreduce_kkt, mpiComm);
    else if (solver_type == SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT)
-      solver = std::make_unique<DeSymIndefSolver2>(kktmat, locnx);
+      solver = std::make_unique<DeSymIndefSolver2Root>(kktmat, locnx, allreduce_kkt, mpiComm);
    else {
       assert(solver_type == SolverTypeDense::SOLVER_DENSE_SYM_PSD);
       solver = std::make_unique<DeSymPSDSolver>(kktmat);
