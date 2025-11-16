@@ -199,7 +199,13 @@ void StochPresolver::run_presolve_loop() {
       std::cout << "\n--- Before Presolving:\n";
    presolverCleanup.countRowsCols();
 
+   // printing statistics changes the formatting flags of std::cout, without restoring it
+   // so we store the current state and restore it after each call to a print function
+   std::ios coutstate(nullptr);
+   coutstate.copyfmt(std::cout);
+
    print_statistics_header();
+   std::cout.copyfmt(coutstate);
 
    // some while iterating over the list over and over until either every presolver says I'm done or some iterlimit is reached?
    status = presolverCleanup.apply_presolver();
@@ -250,6 +256,7 @@ void StochPresolver::run_presolve_loop() {
    print_round_statistics(n_rounds, timer.elapsed());
    if (my_rank == 0)
       std::cout << "Objective offset: " << presolve_data.getObjOffset() << "\n";
+   std::cout.copyfmt(coutstate);
 
    print_final_statistics(presolverCleanup, presolver_permutation, presolver_lindep);
 
@@ -258,6 +265,7 @@ void StochPresolver::run_presolve_loop() {
    presolverCleanup.countRowsCols();
    if (my_rank == 0 && verbosity > 1)
       std::cout << "\n";
+   std::cout.copyfmt(coutstate);
 }
 
 /* updates the presolve status based on the local status from a presolve rule */
