@@ -107,15 +107,16 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
    assert(problem);
    assert(primal_diagonal);
    const SolverType leaf_solver = pipsipmpp_options::get_solver_leaf();
-   static bool printed = false;
+   // TODO: this messes with the test prints. We need to find a better way to limit prints in the hierarchical approach.
+   // static bool printed = false;
 
    assert_if_then(!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE"),
          leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MUMPS || leaf_solver == SolverType::SOLVER_MKL_PARDISO);
 
    if (!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE")) {
-      if (PIPS_MPIgetRank() == 0 && !printed)
+      if (PIPS_MPIgetRank() == 0 /*&& !printed */)
          std::cout << "Using " << leaf_solver << " for leaf schur complement computation - sFactory\n";
-      printed = true;
+      /* printed = true; */
 
       assert(leaf_solver == SolverType::SOLVER_MUMPS || leaf_solver == SolverType::SOLVER_MKL_PARDISO || leaf_solver == SolverType::SOLVER_PARDISO);
 
@@ -134,10 +135,10 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
       }
    }
    else {
-      if (PIPS_MPIgetRank() == 0 && !printed)
+      if (PIPS_MPIgetRank() == 0 /*&& !printed */)
          std::cout << "Using " << leaf_solver << " for blockwise Schur Complement computation. Deactivating distributed preconditioner.\n";
       pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED", false);
-      printed = true;
+      /* printed = true; */
 
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
 #ifdef WITH_MUMPS

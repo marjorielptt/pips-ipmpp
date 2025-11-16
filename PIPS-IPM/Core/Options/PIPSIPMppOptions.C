@@ -236,6 +236,7 @@ namespace pipsipmpp_options {
       /// PRECONDITIONERS
       bool_options["SC_COMPUTE_BLOCKWISE"] = false;
       bool_options["PRECONDITION_DISTRIBUTED"] = false;
+      bool_options["PRECONDITION_DISTRIBUTED_FAKE"] = false; /* Set this if you want to run distributed computation but also deactivate the preconditioner (debug only) */
       bool_options["PRECONDITION_SPARSE"] = false;
 
       int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 20;

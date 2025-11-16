@@ -188,10 +188,11 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
  *  - sparse SC (SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS=true) + SC_ELIMINATE_C0=true;
  *  - sparse SC + SC_ELIMINATE_C0=false;
  *  - hierarchical??
- * 
+ *
  * Using PARDISO (if available):
- *  - distributed SC + SC_ELIMINATE_C0=false
- *  - distributed SC + SC_ELIMINATE_C0=true
+ *  - automatic SC + PARDISO
+ *  - distributed SC (preconditioning turned off) + SC_ELIMINATE_C0=false (only for >= 2 procs)
+ *  - distributed SC (preconditioning turned off) + SC_ELIMINATE_C0=true (only for >= 2 procs)
  *
 */
 TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveDontEliminateC0) {
@@ -221,7 +222,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSC) {
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
-TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminatedC0) {
+TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminateC0) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -235,6 +236,70 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminatedC0) {
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
+#ifdef WITH_PARDISO
+TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardiso) {
+   const std::string& problem_paths(GetParam().name);
+   const size_t n_blocks(GetParam().n_blocks);
+   const double result(GetParam().result);
+   const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("LINEAR_ROOT_SOLVER", 3);
+   guard.set("LINEAR_SUB_ROOT_SOLVER", 3);
+   guard.set("LINEAR_LEAF_SOLVER", 3);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+         InteriorPointMethodType::PRIMAL_DUAL);
+};
+
+TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardisoDistPrecon) {
+   if (world_size == 1)
+      return;
+
+   const std::string& problem_paths(GetParam().name);
+   const size_t n_blocks(GetParam().n_blocks);
+   const double result(GetParam().result);
+   const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("LINEAR_ROOT_SOLVER", 3);
+   guard.set("LINEAR_SUB_ROOT_SOLVER", 3);
+   guard.set("LINEAR_LEAF_SOLVER", 3);
+
+   guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   guard.set("PRECONDITION_DISTRIBUTED", true);
+   guard.set("PRECONDITION_DISTRIBUTED_FAKE", true);
+
+   guard.set("SC_ELIMINATE_C0", true);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+         InteriorPointMethodType::PRIMAL_DUAL);
+};
+
+TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardisoDistPreconDontEliminateC0) {
+   if (world_size == 1)
+      return;
+
+   const std::string& problem_paths(GetParam().name);
+   const size_t n_blocks(GetParam().n_blocks);
+   const double result(GetParam().result);
+   const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("LINEAR_ROOT_SOLVER", 3);
+   guard.set("LINEAR_SUB_ROOT_SOLVER", 3);
+   guard.set("LINEAR_LEAF_SOLVER", 3);
+
+   guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   guard.set("PRECONDITION_DISTRIBUTED", true);
+   guard.set("PRECONDITION_DISTRIBUTED_FAKE", true);
+
+   guard.set("SC_ELIMINATE_C0", false);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+         InteriorPointMethodType::PRIMAL_DUAL);
+};
+#endif
 
 auto CustomTestName = [](const ::testing::TestParamInfo<Instance>& info) {
    // Sanitize the name (no special characters, spaces, etc.)

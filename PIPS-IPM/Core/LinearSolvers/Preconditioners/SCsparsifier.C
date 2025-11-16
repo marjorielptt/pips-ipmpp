@@ -22,7 +22,8 @@ SCsparsifier::SCsparsifier(MPI_Comm mpiComm_) {
    diagDomBoundLeaf = diagDomBoundsLeaf[0];
    mpiComm = mpiComm_;
    diagDomBoundsPosition = 0;
-   usePrecondSparse = pipsipmpp_options::get_bool_parameter("PRECONDITION_DISTRIBUTED");
+   usePrecondSparse =
+         pipsipmpp_options::get_bool_parameter("PRECONDITION_DISTRIBUTED") && !pipsipmpp_options::get_bool_parameter("PRECONDITION_DISTRIBUTED_FAKE");
 
 #ifdef SCSPARSIFIER_SAVE_STATS
    nEntriesLocal = 0;
