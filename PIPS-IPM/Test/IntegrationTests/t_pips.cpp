@@ -11,7 +11,7 @@
 #include "PIPSIPMppSolver.hpp"
 #include "PIPSIPMppInterface.hpp"
 #include "gmspips_reader.hpp"
-#include "PIPSIPMppOptions.h"
+#include "pips_parameter_guard.hpp"
 #include "utilities.hpp"
 
 #include <memory>
@@ -179,6 +179,62 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL);
 };
+
+/* We test the following SC setups.
+ *
+ * Using MA57:
+ *  - automatic SC (e.g. dense or sparse) + SC_ELIMINATE_C0=false;
+ *  - automatic SC + SC_ELIMINATE_C0=true;                                                   // default; done above!
+ *  - sparse SC (SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS=true) + SC_ELIMINATE_C0=true;
+ *  - sparse SC + SC_ELIMINATE_C0=false;
+ *  - hierarchical??
+ * 
+ * Using PARDISO (if available):
+ *  - distributed SC + SC_ELIMINATE_C0=false
+ *  - distributed SC + SC_ELIMINATE_C0=true
+ *
+*/
+TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveDontEliminateC0) {
+   const std::string& problem_paths(GetParam().name);
+   const size_t n_blocks(GetParam().n_blocks);
+   const double result(GetParam().result);
+   const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("SC_ELIMINATE_C0", false);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+         InteriorPointMethodType::PRIMAL_DUAL);
+};
+
+TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSC) {
+   const std::string& problem_paths(GetParam().name);
+   const size_t n_blocks(GetParam().n_blocks);
+   const double result(GetParam().result);
+   const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("SC_ELIMINATE_C0", true);
+   guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+         InteriorPointMethodType::PRIMAL_DUAL);
+};
+
+TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminatedC0) {
+   const std::string& problem_paths(GetParam().name);
+   const size_t n_blocks(GetParam().n_blocks);
+   const double result(GetParam().result);
+   const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("SC_ELIMINATE_C0", false);
+   guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+         InteriorPointMethodType::PRIMAL_DUAL);
+};
+
 
 auto CustomTestName = [](const ::testing::TestParamInfo<Instance>& info) {
    // Sanitize the name (no special characters, spaces, etc.)

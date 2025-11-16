@@ -75,12 +75,15 @@ DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactor
 
 void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const std::string&& name) const {
    if (hasSparseKkt) {
-      assert_if_then(eliminate_c , CTDC != nullptr);
+      assert_if_then(eliminate_c, CTDC != nullptr);
 
-      std::cout << name << ": sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << data->get_schur_complement_max_nnz(0, children.size(), eliminate_c, CTDC.get()) << "\n";
+      std::cout << name << ": sparse Schur complement (SC_ELIMINATE_C0 = " << (eliminate_c ? "true" : "false") << ") (dim " << kkt->size()
+                << "): max non-zeros: " << data->get_schur_complement_max_nnz(0, children.size(), eliminate_c, CTDC.get()) << "\n";
       std::cout << name << ": linear solver: " << sparse_solver_type << "\n";
-   } else {
-      std::cout << name << ": dense Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << kkt->size() * kkt->size() << "\n";
+   }
+   else {
+      std::cout << name << ": dense Schur complement (SC_ELIMINATE_C0 = " << (eliminate_c ? "true" : "false") << ") (dim " << kkt->size()
+                << "): max non-zeros: " << kkt->size() * kkt->size() << "\n";
       std::cout << name << ": linear solver: " << pipsipmpp_options::get_solver_dense() << "\n";
    }
 

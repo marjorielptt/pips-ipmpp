@@ -44,10 +44,11 @@ sLinsysRootAug::sLinsysRootAug(const DistributedFactory& factory_, DistributedPr
     : DistributedRootLinearSystem(factory_, prob_, is_hierarchy_root) {
 
    if (!is_hierarchy_root) {
-      static bool printed = false;
-      if (!printed && PIPS_MPIgetRank() == 0) {
+      // TODO: this is messing with the print in the tests .. We need a better way to not print this multiple times in the hierarchical approach!
+      // static bool printed = false;
+      if (/* !printed && */ PIPS_MPIgetRank() == 0) {
          print_solver_regularization_and_sc_info("sLinsysRootAug");
-         printed = true;
+         // printed = true;
       }
    }
 
