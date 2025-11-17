@@ -933,8 +933,8 @@ void sLinsysRootAug::solveReducedBlocked(DenseMatrix& rhs_mat_transp, int rhs_st
 /** Put either Ft or Gt into the upper triangular sparse KKT. The column indices of Ht are offset by nHtOffsetCols and we put columns
  * [startCol,..,endCol) of H (e.g. the row's of Ht). We are either adding FT and GT to
  *
- *   [ x      - C0T Om0^-1 C00     A0T  x    x   ]
- *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
+ *   [ x      - C0T Om0^-1 C00    A0T  x    x   ]
+ *   [ 0  Q00 - C00T Om0^-1 C00  A00T F00T G00T ]
  * or
  *   [ x   0   A0T  C0T   x    x   ]
  *   [ 0  Q00  A00T C00T F00T G00T ]
@@ -949,8 +949,8 @@ void sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffs
 
    const SparseMatrix& AT = data->getLocalB().getTranspose();
    const SparseMatrix& CT = data->getLocalD().getTranspose();
-   const int* krowA = AT.krowM();
-   const int* krowC = CT.krowM();
+   const int* krowAT = AT.krowM();
+   const int* krowCT = CT.krowM();
    const int* krowCtDC = eliminate_c ? CTDC->krowM() : nullptr;
 
    auto& kkts = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
@@ -973,29 +973,32 @@ void sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffs
 
       // TODO : improve all this. Maybe we do want update maps???
       int pKkt = krowKkt[irow];
+      assert(jcolKkt[pKkt] == irow);
 
       /* We are going to linearly search the row for the indices to add. We can always safely offset the first few entires. */
       /* Always offset AT. */
-      pKkt += krowA[irow + 1] - krowA[irow];
+      pKkt += (krowAT[irow + 1] - krowAT[irow]);
 
       if (!sparseRow) {
+         assert(irow <= n_true_link_vars);
+
          /* For dense rows, always offset the (1,1) 'x'. */
-         pKkt += n_true_link_vars - irow;
+         pKkt += (n_true_link_vars - irow);
          /* Offset the amount specified for the top right 'x x' block. */
          pKkt += nKktOffsetCols;
-      }
+      } else {
+         if (eliminate_c) {
+            /* Offset Q00 - C00T Om0^-1 C00T. */
+            pKkt += (krowCtDC[irow + 1] - krowCtDC[irow]);
+         }
+         else {
+            /** Always offset CT. */
+            pKkt += (krowCT[irow + 1] - krowCT[irow]);
 
-      if (eliminate_c && sparseRow) {
-         /* Offset Q00 - C00T Om0^-1 C00T. */
-         pKkt += krowCtDC[irow + 1] - krowCtDC[irow];
-      }
-      else {
-         /** Always offset CT. */
-         pKkt += krowC[irow + 1] - krowC[irow];
-
-         /** Offset the diagonal. */
-         if (sparseRow)
-            ++pKkt;
+            /** Offset the diagonal. */
+            if (sparseRow)
+               ++pKkt;
+         }
       }
 
       /* We should have not offset past the end of the row! */
@@ -1014,7 +1017,7 @@ void sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffs
 
          assert(pHt == krowHt[irow + 1]);
 #endif
-         return;
+         continue;
       }
 
       bool hit = false;

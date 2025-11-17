@@ -1140,8 +1140,9 @@ void DistributedRootLinearSystem::syncKKTdistLocalEntries() {
       const int col = myEntries[i].col;
 
       assert(myRank != size - 1);
-      assert(row >= 0 && row < locnx + locmy + locmyl + locmzl);
-      assert(col >= row && col < locnx + locmy + locmyl + locmzl);
+      assert_if_then_else(eliminate_c, 0 <= row && row < locnx + locmy + locmyl + locmzl, 0 <= row && row < locnx + locmy + locmz + locmyl + locmzl);
+      assert_if_then_else(
+            eliminate_c, row <= col && col < locnx + locmy + locmyl + locmzl, row <= col && col < locnx + locmy + locmz + locmyl + locmzl);
       assert(val == val); // catch NaNs
 
       assert(rowIsMyLocal[row] || (rowIsMyLocal[col] && !rowIsLocal[row]));
@@ -1315,7 +1316,7 @@ void DistributedRootLinearSystem::reduceKKTdist() {
    int* const krowKkt = kkts.krowM();
    int* const jColKkt = kkts.jcolM();
    double* const MKkt = kkts.M();
-   const int sizeKkt = locnx + locmy + locmyl + locmzl;
+   const int sizeKkt = eliminate_c ? locnx + locmy + locmyl + locmzl : locnx + locmy + locmz + locmyl + locmzl;
    int nnzDistMyLocal = 0;
    int nnzDistShared = 0;
    int nnzDistLocal;
