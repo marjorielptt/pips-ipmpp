@@ -204,7 +204,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveDontEliminateC0) {
    PipsParameterGuard guard;
    guard.set("SC_ELIMINATE_C0", false);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -218,7 +218,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSC) {
    guard.set("SC_ELIMINATE_C0", true);
    guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -232,7 +232,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminateC0) {
    guard.set("SC_ELIMINATE_C0", false);
    guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -248,7 +248,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardiso) {
    guard.set("LINEAR_SUB_ROOT_SOLVER", 3);
    guard.set("LINEAR_LEAF_SOLVER", 3);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -272,7 +272,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardisoDistPrecon) {
 
    guard.set("SC_ELIMINATE_C0", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -296,7 +296,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardisoDistPreconDontEliminat
 
    guard.set("SC_ELIMINATE_C0", false);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 #endif
