@@ -87,9 +87,11 @@ PardisoProjectSolver::~PardisoProjectSolver() {
    phase = -1; // release internal memory
    nrhs = 1;
 
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, krowM, jcolM, nullptr, &nrhs, iparm, &msglev, nullptr, nullptr, &error, dparm);
+   if (n > 0) {
+      pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, krowM, jcolM, nullptr, &nrhs, iparm, &msglev, nullptr, nullptr, &error, dparm);
 
-   if (error != 0) {
-      printf("PardisoSolver - ERROR in pardiso release: %d", error);
+      if (error != 0) {
+         printf("PardisoSolver - ERROR in pardiso release: %d", error);
+      }
    }
 }

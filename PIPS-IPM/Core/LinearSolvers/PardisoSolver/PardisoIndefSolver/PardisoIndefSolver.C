@@ -561,8 +561,10 @@ bool PardisoIndefSolver::reports_inertia() const {
       return false;
 };
 
-
 std::tuple<unsigned int, unsigned int, unsigned int> PardisoIndefSolver::get_inertia() const {
+   if (n == 0)
+      return {0, 0, 0};
+
    assert(solve_in_parallel || PIPS_MPIgetRank(mpi_comm) == 0);
    const int positive_eigenvalues = iparm[21];
    const int negative_eigenvalues = iparm[22];

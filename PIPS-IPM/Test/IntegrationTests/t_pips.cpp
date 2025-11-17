@@ -68,8 +68,6 @@ ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, 
    gmspips_reader reader(path_instance, n_blocks);
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
 
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
-
    double objective = std::numeric_limits<double>::infinity();
    int n_iterations = -1;
 
@@ -116,6 +114,9 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeo) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
+   PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
+
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
 };
@@ -125,6 +126,9 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeoPresolve) {
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
    const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -136,6 +140,9 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStep) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
+   PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
+
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE,
          InteriorPointMethodType::PRIMAL_DUAL);
 };
@@ -145,6 +152,9 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepPresolve) {
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
    const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -156,6 +166,9 @@ TEST_P(ScenarioTests, TestGamssmallNoSettings) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
+   PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
+
    solveInstanceAndCheckResult(
          result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
 };
@@ -166,6 +179,9 @@ TEST_P(ScenarioTests, TestGamssmallPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
+   PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
+
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE,
          InteriorPointMethodType::PRIMAL);
 };
@@ -175,6 +191,9 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
    const int status(GetParam().status);
+
+   PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL);
@@ -202,6 +221,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveDontEliminateC0) {
    const int status(GetParam().status);
 
    PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
    guard.set("SC_ELIMINATE_C0", false);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
@@ -216,6 +236,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSC) {
 
    PipsParameterGuard guard;
    guard.set("SC_ELIMINATE_C0", true);
+   guard.set("REGULARIZATION", true);
    guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
@@ -230,6 +251,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminateC0) {
 
    PipsParameterGuard guard;
    guard.set("SC_ELIMINATE_C0", false);
+   guard.set("REGULARIZATION", true);
    guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
@@ -244,6 +266,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardiso) {
    const int status(GetParam().status);
 
    PipsParameterGuard guard;
+   guard.set("REGULARIZATION", true);
    guard.set("LINEAR_ROOT_SOLVER", 3);
    guard.set("LINEAR_SUB_ROOT_SOLVER", 3);
    guard.set("LINEAR_LEAF_SOLVER", 3);
@@ -267,6 +290,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardisoDistPrecon) {
    guard.set("LINEAR_LEAF_SOLVER", 3);
 
    guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   guard.set("REGULARIZATION", false);
    guard.set("PRECONDITION_DISTRIBUTED", true);
    guard.set("PRECONDITION_DISTRIBUTED_FAKE", true);
 
@@ -291,6 +315,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardisoDistPreconDontEliminat
    guard.set("LINEAR_LEAF_SOLVER", 3);
 
    guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   guard.set("REGULARIZATION", false);
    guard.set("PRECONDITION_DISTRIBUTED", true);
    guard.set("PRECONDITION_DISTRIBUTED_FAKE", true);
 

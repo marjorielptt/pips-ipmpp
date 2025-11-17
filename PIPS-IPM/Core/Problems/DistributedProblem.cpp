@@ -1786,7 +1786,7 @@ void DistributedProblem::activateLinkStructureExploitation() {
          useLinkStructure = false;
          if (myrank == 0)
             std::cout << "No linking constraints and no zero linking variables detected; will not exploit linking structure for a sparse Schur "
-                         "complemen.\n";
+                         "complement.\n";
          return;
       }
    }
