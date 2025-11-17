@@ -31,6 +31,8 @@ class DistributedProblem;
 class sLinsysRootAug : public DistributedRootLinearSystem {
 
 public:
+   static void reset_print() { printed_slinsys_root = false; }
+
    sLinsysRootAug(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root = false);
    sLinsysRootAug(const DistributedFactory& factory, DistributedProblem* prob_, std::shared_ptr<Vector<double>> dd_, std::shared_ptr<Vector<double>> dq_, std::shared_ptr<Vector<double>> nomegaInv_,
          std::shared_ptr<Vector<double>> regP, std::shared_ptr<Vector<double>> regDy, std::shared_ptr<Vector<double>> regDz, std::shared_ptr<Vector<double>> rhs_, bool creat_solvers);
@@ -106,12 +108,16 @@ private:
    template <bool if_neg>
    void schur_complement_dense_add_CtDC();
 
+   static bool should_print();
+
    /** Vectors for computing the right hand side with C eliminated. reduced_rhss_blocked is used for the hierarchical approach. */
    std::vector<double> reduced_rhss_blocked;
    std::unique_ptr<DenseVector<double>> reduced_rhs;
 
    /** Buffer for (D + reg)^-1. */
    std::unique_ptr<DenseVector<double>> dual_inequality_diagonal_regularized{};
+
+   static inline bool printed_slinsys_root = false;
 
 #ifdef TIMING
    double troot_total{0.0};

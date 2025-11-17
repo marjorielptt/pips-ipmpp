@@ -12,6 +12,8 @@
 
 class PardisoProjectSchurSolver : public PardisoSchurSolver {
 public:
+   static void reset_print() { printed_pardiso_project_schur = false; };
+
    explicit PardisoProjectSchurSolver(const SparseSymmetricMatrix& sgm);
    ~PardisoProjectSchurSolver() override;
 
@@ -30,6 +32,10 @@ protected:
    int solver{0};
    int num_threads{1};
 
+private:
+   static bool should_print();
+
+   static inline bool printed_pardiso_project_schur = false;
 };
 
 #endif /* PARDISO_PROJECT_SCHUR_LINSYS_H */

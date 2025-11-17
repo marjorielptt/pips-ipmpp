@@ -16,6 +16,7 @@
 
 /* root pardiso solver */
 class PardisoIndefSolver : public DoubleLinearSolver {
+   static void reset_print() { printed_pardiso_indef = false; }
 
 protected:
    const DenseStorage* mStorage{};
@@ -101,6 +102,9 @@ private:
 
    bool iparmUnchanged();
 
+   static bool should_print();
+
+   static inline bool printed_pardiso_indef = false;
 };
 
 #endif /* _PARDISOINDEFSOLVER_H_ */

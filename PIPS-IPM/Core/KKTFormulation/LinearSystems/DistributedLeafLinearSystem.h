@@ -19,6 +19,8 @@
  */
 class DistributedLeafLinearSystem : public DistributedLinearSystem {
 public:
+   static void reset_print() { printed_leaf = false; }
+
    DistributedLeafLinearSystem(const DistributedFactory& factory, DistributedProblem* prob_, std::shared_ptr<Vector<double>> dd_,
       std::shared_ptr<Vector<double>> dq_, std::shared_ptr<Vector<double>> nomegaInv_,
       std::shared_ptr<Vector<double>> primal_reg_, std::shared_ptr<Vector<double>> dual_y_reg_,
@@ -89,6 +91,10 @@ private:
    void addLeftBorderKiInvBrToRes(AbstractMatrix& result, BorderBiBlock& Bl, BorderLinsys& Br,
       std::vector<BorderMod>& Br_mod_border, bool sparse_res,
       bool sym_res, int begin_cols_br, int end_cols_br, int begin_cols_res, int end_cols_res);
+
+   static bool should_print();
+
+   static inline bool printed_leaf = false;
 };
 
 #endif

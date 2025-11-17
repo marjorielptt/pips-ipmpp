@@ -23,6 +23,16 @@
 extern double g_iterNumber;
 #endif
 
+bool sLinsysRootAug::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_slinsys_root) {
+      printed_slinsys_root = true;
+      return true;
+   }
+   return false;
+}
+
 /* Return the number of indices in the given sparse row idx[inz_start,..,inz_end) that are >= col_start. Row must be sorted. */
 static int get_nnz_row_sparse_starting_from_col(int inz_start, int inz_end, int col_start, const int* idx) {
    /* We need to find the first entry in each row with column index >= col_start. */
@@ -44,12 +54,8 @@ sLinsysRootAug::sLinsysRootAug(const DistributedFactory& factory_, DistributedPr
     : DistributedRootLinearSystem(factory_, prob_, is_hierarchy_root) {
 
    if (!is_hierarchy_root) {
-      // TODO: this is messing with the print in the tests .. We need a better way to not print this multiple times in the hierarchical approach!
-      // static bool printed = false;
-      if (/* !printed && */ PIPS_MPIgetRank() == 0) {
+      if (should_print())
          print_solver_regularization_and_sc_info("sLinsysRootAug");
-         // printed = true;
-      }
    }
 
    if (eliminate_c)
@@ -825,9 +831,8 @@ void sLinsysRootAug::solveReduced(DenseVector<double>& b_vec) {
 }
 
 void sLinsysRootAug::solveBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, int n_rhs) {
-   const int length_rhs = rhs_mat_transp.n_columns();
    assert(locmyl >= 0 && locmzl >= 0);
-   assert(locnx + locmy + locmz + locmyl + locmzl == length_rhs);
+   assert(locnx + locmy + locmz + locmyl + locmzl == rhs_mat_transp.n_columns());
 
    if (innerSCSolve == 0)
       solver->solve(n_rhs, rhs_mat_transp.elements(), nullptr);

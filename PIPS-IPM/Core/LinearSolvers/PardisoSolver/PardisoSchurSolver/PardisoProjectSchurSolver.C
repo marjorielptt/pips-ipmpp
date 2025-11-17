@@ -18,6 +18,16 @@ extern "C" void pardiso_get_schur(void*, int*, int*, int*, double*, int*, int*);
 
 extern double g_iterNumber;
 
+bool PardisoProjectSchurSolver::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_pardiso_project_schur) {
+      printed_pardiso_project_schur = true;
+      return true;
+   }
+   return false;
+}
+
 PardisoProjectSchurSolver::PardisoProjectSchurSolver(const SparseSymmetricMatrix& sgm) : PardisoSchurSolver(sgm) {
    num_threads = PIPSgetnOMPthreads();
 
@@ -229,16 +239,14 @@ void PardisoProjectSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const
 #endif
 
    const int nIter = (int) g_iterNumber;
-   const int myRank = PIPS_MPIgetRank();
 
-   static bool printed = false;
    if ((nIter % symbFactorInterval) == 0) {
       doSymbFact = true;
-      if (myRank == 0 && !printed)
+      if (should_print())
          printf("PardisoSchur: starting symbolic analysis ... ");
    }
    else
-      printed = false;
+      reset_print();
 
    int phase = 22; // numerical factorization
    if (doSymbFact)
@@ -259,14 +267,10 @@ void PardisoProjectSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const
    HPM_Stop("PARDISOFact");
 #endif
 
-   if (doSymbFact && myRank == 0 && !printed) {
-      printf("finished \n");
-      printed = true;
-   }
-
    const int nnzSC = iparm[38];
 
 #ifdef TIMING
+   const int myRank = PIPS_MPIgetRank();
    if(1001*(myRank/1001)==myRank)
    printf("rank %d perturbPiv %d peakmem %d\n", myRank, iparm[13], iparm[14]); // same for MKL and pardiso
    //cout << "NNZ(SCHUR) " << nnzSC << "    SPARSITY " << nnzSC/(1.0*nSC*nSC) << endl;

@@ -7,6 +7,16 @@
 
 #include "sLinsysRootAugHierInner.h"
 
+bool sLinsysRootAugHierInner::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_hier_inner) {
+      printed_hier_inner = true;
+      return true;
+   }
+   return false;
+}
+
 sLinsysRootAugHierInner::sLinsysRootAugHierInner(const DistributedFactory& factory, DistributedProblem* prob_,
    std::shared_ptr<Vector<double>> dd_, std::shared_ptr<Vector<double>> dq_,
    std::shared_ptr<Vector<double>> nomegaInv_, std::shared_ptr<Vector<double>> regP_,
@@ -20,11 +30,8 @@ sLinsysRootAugHierInner::sLinsysRootAugHierInner(const DistributedFactory& facto
    assert(locnx == 0 && locmy == 0 && locmz == 0);
    assert(hasSparseKkt);
 
-   static bool printed = false;
-   if (!printed && PIPS_MPIgetRank() == 0) {
+   if (should_print())
       print_solver_regularization_and_sc_info("sLinsysRootAugHierInner");
-      printed = true;
-   }
 }
 
 void sLinsysRootAugHierInner::assembleLocalKKT() {

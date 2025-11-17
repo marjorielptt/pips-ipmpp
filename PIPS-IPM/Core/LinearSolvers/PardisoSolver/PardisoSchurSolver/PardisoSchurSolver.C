@@ -36,8 +36,17 @@ extern "C" {
 
 #define SHRINK_SC
 
+bool PardisoSchurSolver::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_pardiso_schur) {
+      printed_pardiso_schur = true;
+      return true;
+   }
+   return false;
+}
+
 PardisoSchurSolver::PardisoSchurSolver(const SparseSymmetricMatrix& sgm) : Msys{&sgm} {
-   const int myRank = PIPS_MPIgetRank(MPI_COMM_WORLD);
    msglev = pipsipmpp_options::get_int_parameter("LINEARSOLVER_LEAF_VERBOSE");
 
    useSparseRhs = pipsipmpp_options::get_bool_parameter("PARDISO_SPARSE_RHS_LEAF");
@@ -58,10 +67,7 @@ PardisoSchurSolver::PardisoSchurSolver(const SparseSymmetricMatrix& sgm) : Msys{
 
    factorizationTwoLevel = factorizationTwoLevelDefault;
 
-   static bool printed = false;
-
-   if (myRank == 0 && !printed) {
-      printed = true;
+   if (should_print()) {
       printf(" using pivot perturbation 10^-%d \n", pivotPerturbationExp);
 
       printf(" using maximum of %d iterative refinements  \n", nIterativeRefins);

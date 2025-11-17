@@ -54,6 +54,8 @@ class RegularizationStrategy;
 
 class DistributedFactory : public ProblemFactory {
 public:
+   static void reset_print() { printed_factory = false; }
+
    explicit DistributedFactory(DistributedInputTree* tree, MPI_Comm comm = MPI_COMM_WORLD);
 
    [[nodiscard]] std::unique_ptr<Problem> make_problem() const override;
@@ -136,6 +138,10 @@ protected:
    std::unique_ptr<DistributedTree> hier_tree_swap{};
 
    DistributedFactory() = default;
+
+   static bool should_print();
+
+   static inline bool printed_factory = false;
 };
 
 #endif

@@ -8,6 +8,16 @@
 #include "PardisoIndefSolver.h"
 #include "../../../Options/PIPSIPMppOptions.h"
 
+bool PardisoIndefSolver::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_pardiso_indef) {
+      printed_pardiso_indef = true;
+      return true;
+   }
+   return false;
+}
+
 PardisoIndefSolver::PardisoIndefSolver(const DenseSymmetricMatrix& matrix, bool solve_in_parallel, MPI_Comm mpi_comm) :
    mStorage{&matrix.getStorage()}, mpi_comm{mpi_comm}, solve_in_parallel{solve_in_parallel} {
    assert(mStorage);
@@ -49,8 +59,6 @@ bool PardisoIndefSolver::iparmUnchanged() {
 }
 
 void PardisoIndefSolver::initPardiso() {
-   const int myRank = PIPS_MPIgetRank();
-
    msglev = pipsipmpp_options::get_int_parameter("LINEARSOLVER_ROOT_VERBOSE");
 
    iparm[0] = 0;
@@ -63,8 +71,7 @@ void PardisoIndefSolver::initPardiso() {
    if (nIterativeRefins < 0)
       nIterativeRefins = nIterativeRefinsDefault;
 
-   static bool printed = false;
-   if (myRank == 0 && !printed) {
+   if (should_print()) {
       printf("\nPARDISO solver settings\n\n");
       printf("PARDISO root: using pivot perturbation 10^-%d \n", pivotPerturbationExp);
 
@@ -95,7 +102,6 @@ void PardisoIndefSolver::initPardiso() {
          printf("PARDISO root: only rank 0 does the SC solve \n");
       printf("\n");
    }
-   printed = true;
 }
 
 

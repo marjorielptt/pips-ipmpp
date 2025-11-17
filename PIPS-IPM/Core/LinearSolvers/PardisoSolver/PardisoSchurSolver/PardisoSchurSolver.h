@@ -25,6 +25,8 @@ class PardisoSchurSolver : public DoubleLinearSolver {
 
 
 public:
+   static void reset_print() { printed_pardiso_schur = false; };
+
    virtual void firstCall(); //first factorization call
    void firstSolveCall(const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F, const SparseMatrix& G, int nSC0); //first solve call
 
@@ -108,6 +110,11 @@ protected:
       const SparseMatrix& G, int*& rowptrSC, int*& colidxSC, double*& eltsSC) = 0;
 
    ~PardisoSchurSolver() override;
+
+   private:
+   static bool should_print();
+
+   static inline bool printed_pardiso_schur = false;
 };
 
 #endif

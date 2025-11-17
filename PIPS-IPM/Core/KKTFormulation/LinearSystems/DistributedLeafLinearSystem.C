@@ -7,6 +7,16 @@
 
 #include "DistributedLeafLinearSystem.h"
 
+bool DistributedLeafLinearSystem::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_leaf) {
+      printed_leaf = true;
+      return true;
+   }
+   return false;
+}
+
 DistributedLeafLinearSystem::DistributedLeafLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob,
    std::shared_ptr<Vector<double>> dd_, std::shared_ptr<Vector<double>> dq_, std::shared_ptr<Vector<double>> nomegaInv_,
    std::shared_ptr<Vector<double>> primal_reg_, std::shared_ptr<Vector<double>> dual_y_reg_,
@@ -25,19 +35,16 @@ DistributedLeafLinearSystem::DistributedLeafLinearSystem(const DistributedFactor
    assert(this->primal_diagonal);
    mpiComm = (dynamic_cast<DistributedVector<double>&>(*this->primal_diagonal)).mpiComm;
 
-   static bool printed = false;
-   if( !printed && PIPS_MPIgetRank() == 0) {
-
+   if (should_print()) {
       int nnzQ, nnzB, nnzD;
       data->getLocalNnz(nnzQ, nnzB, nnzD);
 
-      std::cout << "DistributedLeafLinearSystem: sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << nnzQ + nnzB * 2 + nnzD * 2 << "\n";
+      std::cout << "DistributedLeafLinearSystem: sparse Schur complement (dim " << kkt->size() << "): max non-zeros: " << nnzQ + nnzB * 2 + nnzD * 2
+                << "\n";
       std::cout << "DistributedLeafLinearSystem: linear solver: " << sparse_solver_type << "\n";
       if (apply_regularization) {
-         std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " "
-            << locmzl << std::endl;
+         std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " " << locmzl << std::endl;
       }
-      printed = true;
    }
 }
 

@@ -45,6 +45,15 @@
 #include "../LinearSolvers/MumpsSolver/MumpsSolverLeaf.h"
 #endif
 
+bool DistributedFactory::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_factory) {
+      printed_factory = true;
+      return true;
+   }
+   return false;
+}
 
 DistributedFactory::DistributedFactory(DistributedInputTree* inputTree, MPI_Comm comm) : tree(
    new DistributedTreeCallbacks(inputTree)) {
@@ -107,16 +116,13 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
    assert(problem);
    assert(primal_diagonal);
    const SolverType leaf_solver = pipsipmpp_options::get_solver_leaf();
-   // TODO: this messes with the test prints. We need to find a better way to limit prints in the hierarchical approach.
-   // static bool printed = false;
 
    assert_if_then(!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE"),
          leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MUMPS || leaf_solver == SolverType::SOLVER_MKL_PARDISO);
 
    if (!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE")) {
-      if (PIPS_MPIgetRank() == 0 /*&& !printed */)
+      if (should_print())
          std::cout << "Using " << leaf_solver << " for leaf schur complement computation - sFactory\n";
-      /* printed = true; */
 
       assert(leaf_solver == SolverType::SOLVER_MUMPS || leaf_solver == SolverType::SOLVER_MKL_PARDISO || leaf_solver == SolverType::SOLVER_PARDISO);
 

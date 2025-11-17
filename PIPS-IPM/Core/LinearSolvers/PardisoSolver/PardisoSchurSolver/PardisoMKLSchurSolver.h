@@ -12,6 +12,8 @@
 
 class PardisoMKLSchurSolver : public PardisoSchurSolver {
 public:
+   static void reset_print() { printed_mkl_schur = false; }
+
    PardisoMKLSchurSolver(const SparseSymmetricMatrix* sgm);
 
    void solve(Vector<double>& rhs) override;
@@ -27,6 +29,10 @@ protected:
    void setIparm(int* iparm) const override;
 
    void initPardiso() override;
+
+   static bool should_print();
+
+   static inline bool printed_mkl_schur = false;
 };
 
 #endif /* PARDISO_MKL_SCHUR_LINSYS_H */
