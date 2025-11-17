@@ -49,9 +49,11 @@ namespace pipsipmpp_options {
    double get_double_parameter(const std::string& identifier);
    bool get_bool_parameter(const std::string& identifier);
 
+   void set_defaults();
    class PIPSIPMppOptions : public options::Options {
 
    private:
+      friend void set_defaults();
       friend void set_int_parameter(const std::string& identifier, int value);
       friend void set_double_parameter(const std::string& identifier, double value);
       friend void set_bool_parameter(const std::string& identifier, bool value);

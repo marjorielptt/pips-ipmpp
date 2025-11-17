@@ -80,6 +80,10 @@ namespace pipsipmpp_options {
 #endif
          SolverType::SOLVER_NONE};
 
+   void set_defaults() {
+      PIPSIPMppOptions::getInstance().setDefaults();
+   }
+
    bool is_solver_available(SolverType solver) {
       return std::find(solvers_available.begin(), solvers_available.end(), solver) != solvers_available.end();
    }

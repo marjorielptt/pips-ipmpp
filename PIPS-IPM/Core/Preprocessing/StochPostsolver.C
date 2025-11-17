@@ -1536,7 +1536,7 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    /* set z/y of corresponding row such that c_i * delta_z // a_i * delta_y = +- diff_dual_bound */
    assert(!PIPSisZero(coeff));
    const double change_dual_row = is_upper_bound ? (diff_dual_bound / coeff) : (-diff_dual_bound / coeff);
-   assert(PIPSisEQ(-coeff * change_dual_row, is_upper_bound ? -diff_dual_bound : diff_dual_bound));
+   assert(PIPSisEQ(-coeff * change_dual_row, is_upper_bound ? -diff_dual_bound : diff_dual_bound, postsolve_tol));
 
    /* add -dz/dy * row to gamma/phi */
    /* store linking variable changes and allreduce them later except when using a row from D/B0 or D/Bl0 */
@@ -3268,7 +3268,7 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
 
       /* We have lhs <= row_activity + col_coef * x <= rhs.
        *
-       * If lock_free_direction == LOWER, then 
+       * If lock_free_direction == LOWER, then
        * either lhs == -INF and col_coef > 0 and we set
        *   x <= (rhs - row_activity) / col_coef
        * or rhs == INF and col_coef < 0 and we set

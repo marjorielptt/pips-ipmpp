@@ -8,10 +8,10 @@
 #include "gmock/gmock.h"
 #include "../Verbosity.hpp"
 
+#include "PIPSIPMppOptions.h"
 #include "PIPSIPMppSolver.hpp"
 #include "PIPSIPMppInterface.hpp"
 #include "gmspips_reader.hpp"
-#include "pips_parameter_guard.hpp"
 #include "utilities.hpp"
 
 #include <memory>
@@ -114,8 +114,8 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeo) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -127,8 +127,8 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeoPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -140,8 +140,8 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStep) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -153,8 +153,8 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -166,8 +166,8 @@ TEST_P(ScenarioTests, TestGamssmallNoSettings) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(
          result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
@@ -179,8 +179,8 @@ TEST_P(ScenarioTests, TestGamssmallPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE,
          InteriorPointMethodType::PRIMAL);
@@ -192,8 +192,8 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL);
@@ -220,9 +220,9 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveDontEliminateC0) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
-   guard.set("SC_ELIMINATE_C0", false);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", false);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -234,10 +234,10 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSC) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("SC_ELIMINATE_C0", true);
-   guard.set("REGULARIZATION", true);
-   guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", true);
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -249,10 +249,10 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminateC0) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("SC_ELIMINATE_C0", false);
-   guard.set("REGULARIZATION", true);
-   guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", false);
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -265,11 +265,11 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardiso) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("REGULARIZATION", true);
-   guard.set("LINEAR_ROOT_SOLVER", 3);
-   guard.set("LINEAR_SUB_ROOT_SOLVER", 3);
-   guard.set("LINEAR_LEAF_SOLVER", 3);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_int_parameter("LINEAR_ROOT_SOLVER", 3);
+   pipsipmpp_options::set_int_parameter("LINEAR_SUB_ROOT_SOLVER", 3);
+   pipsipmpp_options::set_int_parameter("LINEAR_LEAF_SOLVER", 3);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -284,17 +284,17 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardisoDistPrecon) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("LINEAR_ROOT_SOLVER", 3);
-   guard.set("LINEAR_SUB_ROOT_SOLVER", 3);
-   guard.set("LINEAR_LEAF_SOLVER", 3);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_int_parameter("LINEAR_ROOT_SOLVER", 3);
+   pipsipmpp_options::set_int_parameter("LINEAR_SUB_ROOT_SOLVER", 3);
+   pipsipmpp_options::set_int_parameter("LINEAR_LEAF_SOLVER", 3);
 
-   guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
-   guard.set("REGULARIZATION", false);
-   guard.set("PRECONDITION_DISTRIBUTED", true);
-   guard.set("PRECONDITION_DISTRIBUTED_FAKE", true);
+   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", false);
+   pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED", true);
+   pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED_FAKE", true);
 
-   guard.set("SC_ELIMINATE_C0", true);
+   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", true);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
@@ -309,17 +309,17 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolvePardisoDistPreconDontEliminat
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   PipsParameterGuard guard;
-   guard.set("LINEAR_ROOT_SOLVER", 3);
-   guard.set("LINEAR_SUB_ROOT_SOLVER", 3);
-   guard.set("LINEAR_LEAF_SOLVER", 3);
+   pipsipmpp_options::set_defaults();
+   pipsipmpp_options::set_int_parameter("LINEAR_ROOT_SOLVER", 3);
+   pipsipmpp_options::set_int_parameter("LINEAR_SUB_ROOT_SOLVER", 3);
+   pipsipmpp_options::set_int_parameter("LINEAR_LEAF_SOLVER", 3);
 
-   guard.set("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
-   guard.set("REGULARIZATION", false);
-   guard.set("PRECONDITION_DISTRIBUTED", true);
-   guard.set("PRECONDITION_DISTRIBUTED_FAKE", true);
+   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::set_bool_parameter("REGULARIZATION", false);
+   pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED", true);
+   pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED_FAKE", true);
 
-   guard.set("SC_ELIMINATE_C0", false);
+   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", false);
 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
          InteriorPointMethodType::PRIMAL_DUAL);
