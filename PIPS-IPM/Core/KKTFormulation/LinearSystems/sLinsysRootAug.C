@@ -2033,7 +2033,6 @@ void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, 
       const auto& dual_inequality_regularization_vec = dynamic_cast<DistributedVector<double>&>(*this->dual_inequality_regularization_diagonal).first;
       assert(dual_inequality_regularization_vec);
 
-      printf("adding %g\n", -dual_inequality_regularization);
       dual_inequality_regularization_vec->add_constant(-dual_inequality_regularization);
       kkt->diagonal_add_constant_from(locnx + locmy, locmz, -dual_inequality_regularization);
    }
