@@ -1050,8 +1050,8 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(
    const auto [lowerk, upperk] = presolve_data.get_bounds(colk);
    /* only handing the case where the objectives are parallel */
 #ifndef NDEBUG
-   const double cost_coeffj = presolve_data.get_column_objective(colj);
-   const double cost_coeffk = presolve_data.get_column_objective(colk);
+   const double cost_coeffj = presolve_data.get_objective(colj);
+   const double cost_coeffk = presolve_data.get_objective(colk);
    assert(PIPSisZero(cost_coeffj - cost_coeffk * factor));
 #endif
 

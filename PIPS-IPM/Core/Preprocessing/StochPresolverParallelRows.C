@@ -1256,8 +1256,8 @@ void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_
    assert_if_then(row1.is_inequality(), PIPSisZero(translation));
 
    // TODO: track row
-   const double obj_col1 = !col1.is_empty() ? presolve_data.get_column_objective(col1) : INF_POS;
-   const double obj_col2 = presolve_data.get_column_objective(col2);
+   const double obj_col1 = !col1.is_empty() ? presolve_data.get_objective(col1) : INF_POS;
+   const double obj_col2 = presolve_data.get_objective(col2);
 
    const auto [lb_col2, ub_col2] = presolve_data.get_bounds(col2);
 
@@ -1299,7 +1299,7 @@ void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_
       presolve_data.change_objective_offset(val_offset, !col1.is_linking_col() || col1_at_root);
    }
 
-   presolve_data.change_objective_coefficient(col2, -presolve_data.get_column_objective(col2), col2_at_root);
+   presolve_data.change_objective_coefficient(col2, -presolve_data.get_objective(col2), col2_at_root);
 }
 
 /* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
