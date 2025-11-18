@@ -75,6 +75,8 @@ void StochPresolverBoundStrengthening::run(bool& infeasible, bool& unbounded) {
       if (strengthenBoundsInNode(SystemType::INEQUALITY_SYSTEM, -1, infeasible))
          tightened = true;
 
+      presolve_data.postsolver->putLinkingVarsSyncEvent();
+
       // children:
       for (int node = 0; node < nChildren && !infeasible; node++) {
          // dummy child?
