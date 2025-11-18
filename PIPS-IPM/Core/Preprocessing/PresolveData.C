@@ -3197,9 +3197,9 @@ void PresolveData::aggregate_columns_in_block(
    /* As we reserved space in mat_tp, col_idx should not have been reallocated. */
    assert(col_idx == mat_tp.get_idx());
 
-   /* Reset the buffer. Note that the row_ptr may have changed in length. */
+   /* Reset the buffer. Note that the row_ptr start and end may have changed du to addition. It should not have been reallocated/moved though! */
    const auto col1_ptr_after = mat_tp.getRowPtr(jcol1);
-   assert(col1_ptr_before.start == col1_ptr_after.start);
+   assert(col1_ptr_after.start <= col1_ptr_before.start && col1_ptr_before.end <= col1_ptr_after.end);
 
    for (int64_t inz1 = col1_ptr_after.start; inz1 < col1_ptr_after.end; ++inz1) {
       col1_in_row[col_idx[inz1]] = -1;
