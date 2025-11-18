@@ -77,9 +77,12 @@ void StochPresolverSingletonColumns::run(bool& infeasible, bool& unbounded) {
       presolve_data.allreduceAndApplyNnzChanges();
       presolve_data.allreduceAndApplyBoundChanges();
       presolve_data.allreduceAndApplyLinkingRowActivities();
+      presolve_data.allreduceAndApplyObjVecChanges();
+      assert(presolve_data.presolve_dataInSync());
 
       /* Collect global singletons. */
       std::queue<COL_INDEX> global_singletons = collect_global_singletons();
+      assert(PIPS_MPIisValueEqual(global_singletons.size()));
 
       /* Exhaustively remove global singletons. This is done at the same time by all processes. */
       while (!global_singletons.empty() && !unbounded) {
@@ -96,6 +99,14 @@ void StochPresolverSingletonColumns::run(bool& infeasible, bool& unbounded) {
             ++n_removed_global;
       }
 
+#ifndef NDEBUG
+      presolve_data.allreduceAndApplyNnzChanges();
+      presolve_data.allreduceAndApplyObjVecChanges();
+      presolve_data.allreduceAndApplyLinkingRowActivities();
+      presolve_data.allreduceAndApplyBoundChanges();
+
+      assert(presolve_data.presolve_dataInSync());
+#endif
       n_removed_last = PIPS_MPIgetSum(n_removed_local) + n_removed_global;
    }
 
@@ -173,6 +184,8 @@ bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX
    /* find the associated row */
    ROW_INDEX row = find_suitable_row_for_singleton_column(col);
 
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(row.index()));
+
    if (row.is_empty()) {
       PIPSdebugMessage("Singleton column lies in A/C_i or B/Dl_i. Wait for permutation presolver.");
       return false;
@@ -190,7 +203,7 @@ bool StochPresolverSingletonColumns::try_remove_singleton_column(const COL_INDEX
    bool ub_implied_free = false;
    const auto [lhs, rhs] = presolve_data.get_bounds(row);
    const auto [lb, ub] = presolve_data.get_bounds(col);
-   const double obj_coef = presolve_data.get_column_objective(col);
+   const double obj_coef = presolve_data.get_objective(col);
    const double singleton_coef = presolve_data.getRowCoeff(row, col);
 
    // TODO : we should probably not do anything if the coefficient of the column we are looking at is too small
@@ -367,6 +380,7 @@ void StochPresolverSingletonColumns::remove_column_singleton(
       const ROW_INDEX& row, const COL_INDEX& col, BoundChangeType dir, double col_coef, double obj_coef, std::queue<COL_INDEX>& singleton_queue) {
    assert(!col.is_empty());
    assert(!row.is_empty());
+   assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
 
    const auto [lhs, rhs] = presolve_data.get_bounds(row);
    const auto [lb, ub] = presolve_data.get_bounds(col);

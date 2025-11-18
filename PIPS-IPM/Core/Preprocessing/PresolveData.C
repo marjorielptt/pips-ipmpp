@@ -2204,8 +2204,8 @@ int PresolveData::n_linking_vars() const {
    return nnzs_col_chgs->length();
 }
 
-/** returns the objective coefficient for the given column */
-double PresolveData::get_column_objective(const COL_INDEX& col) const {
+/** returns the objective coefficient for the given column; includes local changes */
+double PresolveData::get_objective(const COL_INDEX& col) const {
    return col.is_linking_col() ? presol_get_column_objective(col) + presol_get_linkcol_obj_changes(col) : presol_get_column_objective(col);
 }
 
@@ -2322,12 +2322,6 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
    assert_iff(presol_has_column_lb(col), lb != INF_NEG);
 
    return std::make_pair(lb, ub);
-}
-
-double PresolveData::get_objective(const COL_INDEX& col) const {
-   assert(!col.is_empty());
-
-   return presol_get_column_objective(col);
 }
 
 /** Fix a column to value and remove it from the problem.
@@ -2945,7 +2939,7 @@ void PresolveData::change_coefs_row_block(int irow, const BLOCK_INDEX& block, co
 
          /* Removed coefficient. */
          const COL_INDEX col = block.col_from_block(jcol_old);
-         mat.remove_entry_at_pos(irow, row_ptr.start + jcol_old);
+         mat.remove_entry_at_pos(irow, row_ptr.start + inz_old);
          reduceNnzCounterColumnBy(col, 1, at_root);
 
          ++n_removed;

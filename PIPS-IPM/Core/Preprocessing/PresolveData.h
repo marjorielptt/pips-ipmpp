@@ -154,8 +154,8 @@ public:
     * buffered changes. */
    [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row, bool with_buffered_changes = true) const;
 
-   /** returns the objective coefficient for the given column */
-   [[nodiscard]] double get_column_objective(const COL_INDEX& col) const;
+   /** returns the objective coefficient for the given column; includes local changes */
+   [[nodiscard]] double get_objective(const COL_INDEX& col) const;
 
    /** Returns {lhs, rhs} the lower and upper bound of any row. Returns lhs == rhs for equality rows.
     * @note adds the current bound_chgs buffers to the returned bounds.
@@ -164,8 +164,6 @@ public:
    [[nodiscard]] std::pair<double, double> get_bounds(const ROW_INDEX& row, bool with_buffered_changes = true) const;
    /** Returns {lb, ub} for given column. */
    [[nodiscard]] std::pair<double, double> get_bounds(const COL_INDEX& col) const;
-
-   [[nodiscard]] double get_objective(const COL_INDEX& col) const;
 
    /** Returns the lower/upper bound indicators for any row. Returns {1,1} for equality rows.
     * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
