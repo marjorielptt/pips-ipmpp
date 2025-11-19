@@ -2737,6 +2737,9 @@ void PresolveData::update_bound(
    updated = true;
 
    if (type == BoundChangeType::LOWER) {
+      /* Fix numerical dirt. */
+      new_bound = std::min(new_bound, presol_get_column_ub(col));
+
       presol_get_column_lb(col) = new_bound;
 
       if (new_bound != INF_NEG)
@@ -2745,6 +2748,9 @@ void PresolveData::update_bound(
          presol_has_column_lb(col) = 0.0;
    }
    else {
+      /* Fix numerical dirt. */
+      new_bound = std::max(new_bound, presol_get_column_lb(col));
+
       presol_get_column_ub(col) = new_bound;
 
       if (new_bound != INF_POS)
