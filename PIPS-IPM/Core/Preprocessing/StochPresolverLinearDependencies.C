@@ -296,8 +296,11 @@ void StochPresolverLinearDependencies::eliminate_pivot_dense(int irow_pivot, int
       if (!PIPSisZero(target_jcol_pivot, zero_tol)) {
          const double factor = -target_jcol_pivot / pivot_elem;
 
-         bool is_empty = elimination_matrix_dense->add_row_mult(irow_dense, irow, factor, zero_tol);
-         linear_combination_matrix_dense->add_row_mult(irow_dense, irow, factor, zero_tol);
+         /* We guarantee that at least the pivot column gets eliminated. */
+         const double elem_zero_tol = std::max(zero_tol, std::abs(pivot_elem * factor + target_jcol_pivot));
+
+         bool is_empty = elimination_matrix_dense->add_row_mult(irow_dense, irow, factor, elem_zero_tol);
+         linear_combination_matrix_dense->add_row_mult(irow_dense, irow, factor, elem_zero_tol);
 
          /* The row became empty during elimination. It is linearly dependent. Move it to the back and mark it linearly dependent. */
          if (is_empty) {
@@ -611,10 +614,13 @@ void StochPresolverLinearDependencies::eliminate_pivot_sparse(int irow_pivot, in
       /* We add -irow_other/col_val * irow_pivot to irow_other */
       const double factor = -irow_other_pivot_col_coef / pivot_elem;
 
-      elimination_matrix->add_row_mult(irow_pivot, irow_other, factor, lookup_elim, zero_tol);
-      linear_combination_matrix->add_row_mult(irow_pivot, irow_other, factor, lookup_lincomb, zero_tol);
+      /* We guarantee that at least the pivot column gets eliminated. */
+      const double elem_zero_tol = std::max(zero_tol, std::abs(pivot_elem * factor + irow_other_pivot_col_coef));
 
-      /* If the other row became empty, it was linearly dependent. Mark it as such (also marks is inactive). */
+      elimination_matrix->add_row_mult(irow_pivot, irow_other, factor, lookup_elim, elem_zero_tol);
+      linear_combination_matrix->add_row_mult(irow_pivot, irow_other, factor, lookup_lincomb, elem_zero_tol);
+
+      /* If the other row became empty, it was linearly dependent. Mark it as such (also marks it inactive). */
       if (elimination_matrix->get_nnz(irow_other) == 0) {
          mark_row_lindep(irow_other);
       }
