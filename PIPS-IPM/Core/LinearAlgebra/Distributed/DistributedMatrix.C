@@ -1711,15 +1711,18 @@ bool DistributedMatrix::isRootNodeInSync() const {
          }
       }
       assert(count_row_col ==
-         2 * length_rowoffset_bmat_dynamic + length_columns_bmat_dynamic + 2 * length_rowoffset_blmat_dynamic +
-            length_columns_blmat_dynamic);
+             2 * length_rowoffset_bmat_dynamic + length_columns_bmat_dynamic + 2 * length_rowoffset_blmat_dynamic + length_columns_blmat_dynamic);
 
       /* Reduce Bmat and Blmat buffers */
-      MPI_Allreduce(sendbuf_entries_dynamic.data(), recvbuf_entries_dynamic.data(), static_cast<int>(count_entries_dyn),
-         MPI_DOUBLE, MPI_MAX, mpiComm);
+      if (count_entries_dyn > 0) {
+         MPI_Allreduce(
+               sendbuf_entries_dynamic.data(), recvbuf_entries_dynamic.data(), static_cast<int>(count_entries_dyn), MPI_DOUBLE, MPI_MAX, mpiComm);
+      }
 
-      MPI_Allreduce(sendbuf_row_col_dynamic.data(), recvbuf_row_coldynamic.data(), static_cast<int>(count_row_cols_dyn),
-         MPI_INT, MPI_MAX, mpiComm);
+      if (count_row_cols_dyn > 0) {
+         MPI_Allreduce(
+               sendbuf_row_col_dynamic.data(), recvbuf_row_coldynamic.data(), static_cast<int>(count_row_cols_dyn), MPI_INT, MPI_MAX, mpiComm);
+      }
 
       /* check recvbuf_entries */
       for (int i = 0; i < count_entries_dyn; ++i) {

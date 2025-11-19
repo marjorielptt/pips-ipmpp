@@ -188,8 +188,8 @@ void StochPresolverAggregation::try_aggregate_columns(
 
    PIPSdebugMessage("Aggregating using row %s.", to_string(aggr_row).c_str());
    success = true;
-   presolve_data.getPostsolver().notify_aggregation(aggr_row, col1_INDEX, col2_INDEX, lb2, ub2, presolve_data.get_column_objective(col2_INDEX),
-         scalar, constant, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+   presolve_data.getPostsolver().notify_aggregation(aggr_row, col1_INDEX, col2_INDEX, lb2, ub2, presolve_data.get_objective(col2_INDEX), scalar,
+         constant, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM), presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
    presolve_data.aggregate_columns(col1_INDEX, col2_INDEX, scalar, constant);
    presolve_data.remove_row(aggr_row);

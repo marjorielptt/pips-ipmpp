@@ -650,7 +650,7 @@ void StochPresolverDualTightening::append_local_ineq_linking_part_to_arrays(cons
 
    col_lb.push_back(lb);
    col_ub.push_back(ub);
-   col_obj.push_back(presolve_data.get_column_objective(col));
+   col_obj.push_back(presolve_data.get_objective(col));
    col_nnz_link.push_back(col_ptr_link.end - col_ptr_link.start);
    col_nnz_local.push_back(col_ptr_local.end - col_ptr_local.start);
 }

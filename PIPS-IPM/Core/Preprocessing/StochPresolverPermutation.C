@@ -431,7 +431,7 @@ void StochPresolverPermutation::move_linking_columns_to_local(const std::vector<
          const auto* val_dl = dl_mat_tp.get_coef() + row_ptr_dl.start;
          const auto* idx_dl = dl_mat_tp.get_idx() + row_ptr_dl.start;
 
-         const auto cost = presolve_data.get_column_objective(old_col);
+         const auto cost = presolve_data.get_objective(old_col);
          const auto [lb, ub] = presolve_data.get_bounds(old_col);
 
          const auto new_col = presolve_data.append_column(
@@ -523,7 +523,7 @@ void StochPresolverPermutation::append_local_linking_only_column_to_arrays(const
 
    col_lb.push_back(lb);
    col_ub.push_back(ub);
-   col_obj.push_back(presolve_data.get_column_objective(col));
+   col_obj.push_back(presolve_data.get_objective(col));
    col_nnz_eq.push_back(col_ptr_eq.end - col_ptr_eq.start);
    col_nnz_ineq.push_back(col_ptr_ineq.end - col_ptr_ineq.start);
 }
