@@ -501,7 +501,6 @@ void StochPresolverParallelRows::compareRowsInBucket(
          if (presolve_data.was_removed(row2))
             continue;
 
-         bool removed = false;
          /* When two parallel rows are found, check if they are both =, both <=, or = and <= */
          if (checkRowsAreParallel(row_data[r1], row_data[r2])) {
 
@@ -509,15 +508,15 @@ void StochPresolverParallelRows::compareRowsInBucket(
             if (row1.is_equality() && row2.is_equality()) {
                /* check if one constraint contains a singleton variable */
                if (row_contains_singleton_col(row_data[r1]) || row_contains_singleton_col(row_data[r2]))
-                  removed = twoNearlyParallelEqualityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
+                  twoNearlyParallelEqualityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
                else
-                  removed = twoParallelEqualityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
+                  twoParallelEqualityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
             }
             else if (row1.is_inequality() && row2.is_inequality()) {
                if (row_contains_singleton_col(row_data[r1]) && row_contains_singleton_col(row_data[r2]))
-                  removed = twoNearlyParallelInequalityRows(row1, row2, row_data[r1], row_data[r2]);
+                  twoNearlyParallelInequalityRows(row1, row2, row_data[r1], row_data[r2]);
                else if (!row_contains_singleton_col(row_data[r1]) && !row_contains_singleton_col(row_data[r2]))
-                  removed = twoParallelInequalityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
+                  twoParallelInequalityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
             }
             else {
                assert((row1.is_equality() && row2.is_inequality()) || (row1.is_inequality() && row2.is_equality()));
@@ -528,9 +527,9 @@ void StochPresolverParallelRows::compareRowsInBucket(
                const rowlib::rowData& row_eq_data = row1.is_equality() ? row_data[r1] : row_data[r2];
 
                if (!row_contains_singleton_col(row_eq_data) && !row_contains_singleton_col(row_ineq_data))
-                  removed = parallelEqualityAndInequalityRow(row_eq, row_ineq, row_eq_data, row_ineq_data, infeasible);
+                  parallelEqualityAndInequalityRow(row_eq, row_ineq, row_eq_data, row_ineq_data, infeasible);
                else if (row_contains_singleton_col(row_eq_data) && !row_contains_singleton_col(row_ineq_data))
-                  removed = nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq, row_eq_data, row_ineq_data, infeasible);
+                  nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq, row_eq_data, row_ineq_data, infeasible);
             }
          }
       }
