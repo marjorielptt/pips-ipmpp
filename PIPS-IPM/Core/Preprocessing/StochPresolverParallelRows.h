@@ -286,8 +286,12 @@ private:
 
    // number of rows of the A or B block
    int mA{0};
-   // number of columns of the A or C block
+   // number of rows of the C or D block
+   int mC{0};
+   // number of columns of the A block
    int nA{0};
+   // number of columns of the C block
+   int nC{0};
 
    void set_matrix_pointers(int node);
    void setNormalizedPointersMatrices(int node);
@@ -308,7 +312,7 @@ private:
    void insert_rows_into_hashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data,
       std::vector<int>& row_index, const SparseStorageDynamic* Ablock,
       const SparseStorageDynamic* Bblock, SystemType system_type,
-      const DenseVector<int>* nnz_row_orig, const bool parent);
+      const DenseVector<int>* nnz_row_orig, const int& offset, const bool parent);
    size_t getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
    void compareRowsInBucket(size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data,
          int node, bool& infeasible);
@@ -324,7 +328,7 @@ private:
    void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
 
    bool twoParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData row2_data, bool& infeasible) const;
-   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, bool& infeasible) const;
+   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& roweq_data, const rowlib::rowData rowineq_data, bool& infeasible) const;
    bool twoParallelInequalityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
 
    bool twoNearlyParallelEqualityRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
