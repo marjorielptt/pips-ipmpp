@@ -300,7 +300,7 @@ private:
 
    void findSingletonVars();
    void store_singleton_entry(int colIdx, std::vector<int>& rowContainsSingletonVar, SparseStorageDynamic& matrixTrans,
-         bool parent);
+         const int offset, bool parent);
    double removeEntryInDynamicStorage(SparseStorageDynamic& storage, int row, int col) const;
 
    void normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
