@@ -647,7 +647,7 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& 
    const double s = factor_other / factor_singleton;
    const double t = a_col_other / (a_col_singleton * s);
    const double d =
-         (rhs_other - rhs_singleton / s) / a_col_singleton;
+         (rhs_singleton - rhs_other / s) / a_col_singleton;
 
    auto [xlow_col_singleton, xupp_col_singleton] = presolve_data.get_bounds(col_singleton);
 
