@@ -19,7 +19,7 @@ namespace rowlib {
       const int id;
       int supportid;
       const int offset_nA;
-      const double factor;
+      double factor;
       const int singletoncol;
       const double singletoncoeff;
       const int lengthA;
@@ -29,13 +29,13 @@ namespace rowlib {
       const int* const colindicesB;
       const double* const entriesB;
 
-      rowData(int id, int offset_nA, double factor, int singletoncol, double singletoncoeff, int lengthA, const int* const colindicesA,
+      rowData(int id, int offset_nA, int singletoncol, double singletoncoeff, int lengthA, const int* const colindicesA,
             const double* const entriesA, const int lengthB, const int* const colindicesB,
             const double* const entriesB)
          :  id(id),
             supportid(id),
             offset_nA(offset_nA),
-            factor(factor),
+            factor(0.0),
             singletoncol(singletoncol),
             singletoncoeff(singletoncoeff),
             lengthA(lengthA),
@@ -45,11 +45,27 @@ namespace rowlib {
             colindicesB(colindicesB),
             entriesB(entriesB)
       {
+         if (get_length_a() > 0)
+         {
+            if (colindicesA[0] == singletoncol)
+               factor = entriesA[1];
+            else
+               factor = entriesA[0];
+         }
+         else
+         {
+            assert(get_length_b() > 0);
+            if (colindicesB[0] + offset_nA == singletoncol)
+               factor = entriesB[1];
+            else
+               factor = entriesB[0];
+         }
+         assert(!PIPSisZero(factor));
       }
 
       friend std::ostream& operator<<(std::ostream& out, const rowData& row) {
          out << "ID: " << row.id << ",offset_nA: " << row.offset_nA;
-         out << ", factor: " << row.factor << ", singletoncol: " << row.singletoncol;
+      out << ", factor: " << row.factor << ", singletoncol: " << row.singletoncol;
          out << ", A_col[";
          for (int i = 0; i < row.lengthA; ++i) {
             if (i != 0)
@@ -66,8 +82,20 @@ namespace rowlib {
          return out;
       }
 
+      const int get_length_a() const {
+         return lengthA - (singletoncol >= 0 && singletoncol < offset_nA ? 1 : 0);
+      }
+
+      const int get_length_b() const {
+         return lengthB - (singletoncol >= offset_nA ? 1 : 0);
+      }
+
+      const int get_length() const {
+         return get_length_a() + get_length_b();
+      }
+
       size_t hash_value() const {
-         HashUtils hash(lengthA + lengthB);
+         HashUtils hash(get_length());
          for (int i = 0; i < lengthA; i++) {
             if (colindicesA[i] == singletoncol)
                continue;
@@ -85,7 +113,7 @@ namespace rowlib {
       }
 
       size_t coeff_hash_value() const {
-         HashUtils hash(lengthA + lengthB);
+         HashUtils hash(get_length());
 
          for (int i = 0; i < lengthA; i++) {
             if (colindicesA[i] == singletoncol)
@@ -115,8 +143,7 @@ namespace rowlib {
             }
          }
          else {
-            if (lengthA - (singletoncol >= 0 && singletoncol < offset_nA ? 1 : 0) \
-               != other.lengthA - (other.singletoncol >= 0 && other.singletoncol < other.offset_nA ? 1 : 0))
+            if (get_length_a() != other.get_length_a())
                return false;
 
             int i = 0;
@@ -126,7 +153,7 @@ namespace rowlib {
                   i++;
                if (other.colindicesA[j] == other.singletoncol)
                   j++;
-               if(entriesA[i] / factor != other.entriesA[j] / factor)
+               if(!PIPSisEQ(entriesA[i] / factor, other.entriesA[j] / other.factor, tolerance))
                   return false;
                i++; j++;
             }
@@ -144,8 +171,7 @@ namespace rowlib {
             }
          }
          else {
-            if (lengthB - (singletoncol >= 0 && singletoncol < offset_nA ? 1 : 0) \
-               != other.lengthB - (other.singletoncol >= 0 && other.singletoncol < other.offset_nA ? 1 : 0))
+            if (get_length_b() != other.get_length_b())
                return false;
 
             int i = 0;
@@ -155,7 +181,7 @@ namespace rowlib {
                   i++;
                if (other.colindicesB[j] + other.offset_nA == other.singletoncol)
                   j++;
-               if(entriesB[i] != other.entriesB[j])
+               if(!PIPSisEQ(entriesB[i] / factor, other.entriesB[j] / other.factor, tolerance))
                   return false;
                i++; j++;
             }
@@ -177,8 +203,7 @@ namespace rowlib {
                return false;
          }
          else {
-            if (lengthA - (singletoncol >= 0 && singletoncol < offset_nA ? 1 : 0) \
-               != other.lengthA - (other.singletoncol >= 0 && other.singletoncol < other.offset_nA ? 1 : 0))
+            if (get_length_a() != other.get_length_a())
                return false;
 
             int i = 0;
@@ -206,8 +231,7 @@ namespace rowlib {
                return false;
          }
          else {
-            if (lengthB - (singletoncol >= 0 && singletoncol < offset_nA ? 1 : 0) \
-               != other.lengthB - (other.singletoncol >= 0 && other.singletoncol < other.offset_nA ? 1 : 0))
+            if (get_length_b() != other.get_length_b())
                return false;
 
             int i = 0;

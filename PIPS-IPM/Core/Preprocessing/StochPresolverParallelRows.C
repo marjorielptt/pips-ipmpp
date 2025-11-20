@@ -398,36 +398,23 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
       const int64_t row_B_start = b_mat->getRowPtr(row).start;
       const int64_t row_B_length = b_mat->getRowPtr(row).end - row_B_start;
 
-      /* getting the normalisation factor */
-      double factor = 0.0;
-      if (row_B_length > 0)
-         factor = b_mat->get_coef(row_B_start);
-
       if (a_mat) {
          const int64_t row_A_start = a_mat->getRowPtr(row).start;
          const int64_t row_A_length = a_mat->getRowPtr(row).end - row_A_start;
 
          assert(row_B_length + row_A_length != 0);
 
-         /* if the row has no coefficients in the B matrix, then there must be coefficients in the A matrix */
-         if (row_B_length == 0) {
-            assert(row_A_length > 0);
-            factor = a_mat->get_coef(row_A_start);
-         }
-         assert(!PIPSisZero(factor));
-
          // colIndices and normalized entries are set as pointers to the original data.
          // create and insert the new element:
-         row_data.emplace_back(rowId, offset, factor, singleton_col, singleton_coeff, row_A_length, a_mat->get_idx() + row_A_start,
+         row_data.emplace_back(rowId, offset, singleton_col, singleton_coeff, row_A_length, a_mat->get_idx() + row_A_start,
                a_mat->get_coef() + row_A_start, row_B_length, b_mat->get_idx() + row_B_start,
                b_mat->get_coef() + row_B_start);
       }
       else {
          assert(row_B_length != 0);
-         assert(!PIPSisZero(factor));
 
          /* TODO: I don't think that an offset is needed here. */
-         row_data.emplace_back(rowId, offset, factor, singleton_col, singleton_coeff, 0, nullptr, nullptr, row_B_length, b_mat->get_idx() + row_B_start, b_mat->get_coef() + row_B_start);
+         row_data.emplace_back(rowId, offset, singleton_col, singleton_coeff, 0, nullptr, nullptr, row_B_length, b_mat->get_idx() + row_B_start, b_mat->get_coef() + row_B_start);
       }
 
       // computing the hash for the row and storing the support id
@@ -569,7 +556,7 @@ bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowData& row
       return false;
 
    // ensuring that the lengths are equal. The hashing should have already verified this.
-   assert(row1.lengthA == row2.lengthA && row1.lengthB == row2.lengthB);
+   assert(row1.get_length() == row2.get_length());
 
    // ensuring that the indices of the rows are identical. This should need to be checked, since the hashing should
    // already verify this.
