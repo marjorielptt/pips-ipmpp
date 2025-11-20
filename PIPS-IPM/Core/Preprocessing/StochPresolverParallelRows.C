@@ -156,7 +156,7 @@ void StochPresolverParallelRows::update_extended_pointers_for_current_node(int n
       AmatTrans = nullptr;
 
       Bmat = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicPtr();
-      BmatTrans = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicPtr();
+      BmatTrans = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposedPtr();
 
       /* INEQUALITY_SYSTEM */
       Cmat = nullptr;
@@ -168,10 +168,10 @@ void StochPresolverParallelRows::update_extended_pointers_for_current_node(int n
    else {
       /* EQUALITY_SYSTEM */
       Amat = presolve_data.getSparseGenMatrix(A_block)->getStorageDynamicPtr();
-      AmatTrans = presolve_data.getSparseGenMatrix(A_block)->getStorageDynamicPtr();
+      AmatTrans = presolve_data.getSparseGenMatrix(A_block)->getStorageDynamicTransposedPtr();
 
       Bmat = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicPtr();
-      BmatTrans = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicPtr();
+      BmatTrans = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposedPtr();
 
       /* INEQUALITY_SYSTEM */
       Cmat = presolve_data.getSparseGenMatrix(C_block)->getStorageDynamicPtr();
@@ -267,10 +267,10 @@ void StochPresolverParallelRows::findSingletonVars() {
          // check if the singleton column is part of the current b_mat/d_mat
          // else, the singleton entry is in one of the other B_i or D_i blocks
          if (BmatTrans && (BmatTrans->getRowPtr(col).start + 1 == BmatTrans->getRowPtr(col).end)) {
-            store_singleton_entry(col, rowContainsSingletonVariableA, *BmatTrans, at_root_node);
+            store_singleton_entry(col, rowContainsSingletonVariableA, *BmatTrans, nA, at_root_node);
          }
          else if (DmatTrans && (DmatTrans->getRowPtr(col).start + 1 == DmatTrans->getRowPtr(col).end)) {
-            store_singleton_entry(col, rowContainsSingletonVariableC, *DmatTrans, at_root_node);
+            store_singleton_entry(col, rowContainsSingletonVariableC, *DmatTrans, nA, at_root_node);
          }
       }
    }
@@ -283,10 +283,10 @@ void StochPresolverParallelRows::findSingletonVars() {
             // check if the singleton column is part of the current a_mat/c_mat
             // else, the singleton entry is in one of the other A_i or C_i blocks
             if (AmatTrans && (AmatTrans->getRowPtr(col).start + 1 == AmatTrans->getRowPtr(col).end)) {
-               store_singleton_entry(col, rowContainsSingletonVariableA, *AmatTrans, true);
+               store_singleton_entry(col, rowContainsSingletonVariableA, *AmatTrans, 0, true);
             }
             else if (CmatTrans && (CmatTrans->getRowPtr(col).start + 1 == CmatTrans->getRowPtr(col).end)) {
-               store_singleton_entry(col, rowContainsSingletonVariableC, *CmatTrans, true);
+               store_singleton_entry(col, rowContainsSingletonVariableC, *CmatTrans, 0, true);
             }
          }
       }
@@ -298,7 +298,7 @@ void StochPresolverParallelRows::findSingletonVars() {
  * rowContainsSingletonVar to the corresponding column index in which the singleton entry occurs.
  */
 void StochPresolverParallelRows::store_singleton_entry(int col, std::vector<int>& rowContainsSingletonVar,
-      SparseStorageDynamic& matrixTrans, bool parent) {
+      SparseStorageDynamic& matrixTrans, const int offset, bool parent) {
    assert(0 <= col && col < matrixTrans.n_rows());
    assert(matrixTrans.getRowPtr(col).start + 1 == matrixTrans.getRowPtr(col).end);
 
@@ -333,7 +333,7 @@ void StochPresolverParallelRows::store_singleton_entry(int col, std::vector<int>
    // (possibly add offset to col so that Amat and Bmat are distinct)
    if (parent)
    {
-      rowContainsSingletonVar[row] = col;
+      rowContainsSingletonVar[row] = col + offset;
       singletonCoeffsColParent[col] = val;
    }
    else
@@ -411,15 +411,15 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
 
          // colIndices and normalized entries are set as pointers to the original data.
          // create and insert the new element:
-         row_data.emplace_back(rowId, nA, factor, singleton_col, singleton_coeff, row_B_length, b_mat->get_idx() + row_B_start,
-               b_mat->get_coef() + row_B_start, row_A_length, a_mat->get_idx() + row_A_start,
-               a_mat->get_coef() + row_A_start);
+         row_data.emplace_back(rowId, nA, factor, singleton_col, singleton_coeff, row_A_length, a_mat->get_idx() + row_A_start,
+               a_mat->get_coef() + row_A_start, row_B_length, b_mat->get_idx() + row_B_start,
+               b_mat->get_coef() + row_B_start);
       }
       else {
          assert(row_B_length != 0);
          assert(!PIPSisZero(factor));
 
-         row_data.emplace_back(rowId, nA, factor, singleton_col, singleton_coeff, row_B_length, b_mat->get_idx() + row_B_start, b_mat->get_coef() + row_B_start, 0, nullptr, nullptr);
+         row_data.emplace_back(rowId, nA, factor, singleton_col, singleton_coeff, 0, nullptr, nullptr, row_B_length, b_mat->get_idx() + row_B_start, b_mat->get_coef() + row_B_start);
       }
 
       // computing the hash for the row and storing the support id
@@ -647,7 +647,7 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(const ROW_INDEX& 
    const double s = factor_other / factor_singleton;
    const double t = a_col_other / (a_col_singleton * s);
    const double d =
-         (rhs_other - rhs_singleton) * factor_singleton / a_col_singleton;
+         (rhs_other - rhs_singleton / s) / a_col_singleton;
 
    auto [xlow_col_singleton, xupp_col_singleton] = presolve_data.get_bounds(col_singleton);
 
