@@ -2538,7 +2538,6 @@ void DistributedProblem::initDistMarker(int blocksStart, int blocksEnd, bool eli
    assert(isSCrowLocal.empty());
    assert(isSCrowMyLocal.empty());
 
-   assert(!linkStartBlockIdA.empty() || !linkStartBlockIdC.empty());
    assert(blocksStart >= 0 && blocksStart < blocksEnd && blocksEnd <= int(linkStartBlockLengthsA.size()));
 
    const int nx0 = getLocalnx();
