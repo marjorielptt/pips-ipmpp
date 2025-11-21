@@ -797,7 +797,7 @@ bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDE
    auto [ineq_lhs, ineq_rhs] = presolve_data.get_bounds(row_ineq);
    const auto [eq_rhs, dummy] = presolve_data.get_bounds(row_eq);
 
-   if (PIPSisLT(0.0, s)) {
+   if (PIPSisLT(s, 0.0)) {
       std::swap(ineq_lhs, ineq_rhs);
    }
 
