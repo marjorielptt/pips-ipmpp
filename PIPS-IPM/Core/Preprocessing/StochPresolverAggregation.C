@@ -111,9 +111,6 @@ void StochPresolverAggregation::try_aggregate_columns(
    const auto [lb1, ub1] = presolve_data.get_bounds(col1_INDEX);
    const auto [lb2, ub2] = presolve_data.get_bounds(col2_INDEX);
 
-   assert(PIPSisLE(lb1, ub1));
-   assert(PIPSisLE(lb2, ub2));
-
    /* First, propagate the aggregation and check whether the bound changes implied by the aggregation are feasible. Update col1's bounds wrt col2. */
    double lb1_implied;
    double ub1_implied;
@@ -141,21 +138,14 @@ void StochPresolverAggregation::try_aggregate_columns(
          ub1_implied = (ub2 - constant) / scalar;
    }
 
-   assert(PIPSisLE(lb1_implied, ub1_implied));
+   PIPSdebugMessage("Implied bounds on %s: [%g, %g]", to_string(col1_INDEX).c_str(), lb1_implied, ub1_implied);
 
-   /* Numerical fix for nearly fixed columns. */
-   const double lower_new_adjust = std::min(lb1_implied, ub1_implied);
-   const double upper_new_adjust = std::max(lb1_implied, ub1_implied);
-   assert(lower_new_adjust <= upper_new_adjust);
-
-   PIPSdebugMessage("Implied bounds on %s: [%g, %g]", to_string(col1_INDEX).c_str(), lower_new_adjust, upper_new_adjust);
-
-   if (lb1 < lower_new_adjust) {
+   if (lb1 < lb1_implied) {
       bool updated;
 
-      PIPSdebugMessage("Updating lower bound of %s from %g to %g", to_string(col1_INDEX).c_str(), lb1, lower_new_adjust);
+      PIPSdebugMessage("Updating lower bound of %s from %g to %g", to_string(col1_INDEX).c_str(), lb1, lb1_implied);
 
-      presolve_data.update_bound(col1_INDEX, lower_new_adjust, BoundChangeType::LOWER, false, updated, infeasible);
+      presolve_data.update_bound(col1_INDEX, lb1_implied, BoundChangeType::LOWER, false, updated, infeasible);
 
       if (infeasible) {
          PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
@@ -166,19 +156,19 @@ void StochPresolverAggregation::try_aggregate_columns(
       if (updated) {
          PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g propagated tighter lower bound on %s; new bounds [%g, %g]!",
                to_string(col2_INDEX).c_str(), lb2, ub2, scalar, to_string(col1_INDEX).c_str(), lb1, ub1, constant, to_string(col1_INDEX).c_str(),
-               lower_new_adjust, std::min(upper_new_adjust, ub1));
+               lb1_implied, std::min(ub1_implied, ub1));
 
          presolve_data.getPostsolver().notifyRowPropagatedBound(
-               aggr_row, col1_INDEX, lb1, lower_new_adjust, false, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
+               aggr_row, col1_INDEX, lb1, lb1_implied, false, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
       }
    }
 
-   if (upper_new_adjust < ub1) {
+   if (ub1_implied < ub1) {
       bool updated;
 
-      PIPSdebugMessage("Updating upper bound of %s from %g to %g", to_string(col1_INDEX).c_str(), upper_new_adjust, ub1);
+      PIPSdebugMessage("Updating upper bound of %s from %g to %g", to_string(col1_INDEX).c_str(), ub1_implied, ub1);
 
-      presolve_data.update_bound(col1_INDEX, upper_new_adjust, BoundChangeType::UPPER, false, updated, infeasible);
+      presolve_data.update_bound(col1_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, infeasible);
 
       if (infeasible) {
          PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
@@ -189,10 +179,10 @@ void StochPresolverAggregation::try_aggregate_columns(
       if (updated) {
          PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g propagated tighter upper bound on %s; new bounds [%g, %g]!",
                to_string(col2_INDEX).c_str(), lb2, ub2, scalar, to_string(col1_INDEX).c_str(), lb1, ub1, constant, to_string(col1_INDEX).c_str(),
-               std::max(lb1, lower_new_adjust), upper_new_adjust);
+               std::max(lb1, lb1_implied), ub1_implied);
 
          presolve_data.getPostsolver().notifyRowPropagatedBound(
-               aggr_row, col1_INDEX, ub1, upper_new_adjust, true, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
+               aggr_row, col1_INDEX, ub1, ub1_implied, true, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM));
       }
    }
 

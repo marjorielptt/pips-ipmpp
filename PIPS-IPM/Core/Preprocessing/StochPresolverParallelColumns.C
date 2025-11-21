@@ -1083,27 +1083,19 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(
    bool loc_infeasible = false;
    bool infeasible = false;
 
-   assert(PIPSisLE(lower_new, upper_new));
-
-   /* Numerical fix for nearly fixed columns. */
-   const double lower_new_adjust = std::min(lower_new, upper_new);
-   const double upper_new_adjust = std::max(lower_new, upper_new);
-
-   assert(lower_new_adjust <= upper_new_adjust);
-
    /* updating the lower bound */
-   presolve_data.update_bound(colk, lower_new_adjust, BoundChangeType::LOWER, false, updated, loc_infeasible);
+   presolve_data.update_bound(colk, lower_new, BoundChangeType::LOWER, false, updated, loc_infeasible);
    infeasible = loc_infeasible;
 
    /* updating the upper bound */
-   presolve_data.update_bound(colk, upper_new_adjust, BoundChangeType::UPPER, false, updated, loc_infeasible);
+   presolve_data.update_bound(colk, upper_new, BoundChangeType::UPPER, false, updated, loc_infeasible);
    infeasible = infeasible || loc_infeasible;
    assert(!infeasible);
 
 #ifndef NDEBUG
    // TODO : assert that columns are actually parallel...
 #endif
-   presolve_data.getPostsolver().notifyParallelColumn(colj, colk, lowerj, upperj, lowerk, upperk, lower_new_adjust, upper_new_adjust, factor);
+   presolve_data.getPostsolver().notifyParallelColumn(colj, colk, lowerj, upperj, lowerk, upperk, lower_new, upper_new, factor);
    assert(presolve_data.was_removed(colj));
 
    if (presolve_data.isTrackedColumn(colj))
