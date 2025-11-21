@@ -12,7 +12,10 @@
 
 class PardisoMKLSchurSolver : public PardisoSchurSolver {
 public:
-   static void reset_print() { printed_mkl_schur = false; }
+   static void reset_print() {
+      printed_mkl_schur = false;
+      PardisoSchurSolver::reset_print();
+   }
 
    PardisoMKLSchurSolver(const SparseSymmetricMatrix* sgm);
 
@@ -23,8 +26,8 @@ public:
 protected:
    ~PardisoMKLSchurSolver() override;
 
-   void computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F,
-      const SparseMatrix& G, int*& rowptrSC, int*& colidxSC, double*& eltsSC) override;
+   void computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F, const SparseMatrix& G,
+         int*& rowptrSC, int*& colidxSC, double*& eltsSC) override;
 
    void setIparm(int* iparm) const override;
 

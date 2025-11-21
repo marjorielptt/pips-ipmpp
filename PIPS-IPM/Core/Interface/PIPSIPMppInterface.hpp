@@ -40,6 +40,8 @@ public:
    TerminationStatus presolve();
    TerminationStatus termination_status() const;
 
+   static void reset_print();
+
    double getObjective();
 
    [[nodiscard]] int n_iterations() const;

@@ -35,6 +35,7 @@ private:
    void init();
 
 public:
+   static void reset_print();
    std::vector<std::unique_ptr<DistributedLinearSystem>> children;
 
    DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root = false);

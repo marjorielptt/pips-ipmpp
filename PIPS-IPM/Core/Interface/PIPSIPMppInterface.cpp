@@ -255,6 +255,12 @@ int PIPSIPMppInterface::n_iterations() const {
    return solver->n_iterations();
 }
 
+
+void PIPSIPMppInterface::reset_print() {
+   DistributedFactory::reset_print();
+}
+
+
 double PIPSIPMppInterface::getObjective() {
    if (result != TerminationStatus::SUCCESSFUL_TERMINATION) {
       return std::numeric_limits<double>::infinity();

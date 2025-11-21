@@ -71,6 +71,8 @@ ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, 
    double objective = std::numeric_limits<double>::infinity();
    int n_iterations = -1;
 
+   /* Call reset to get all PIPS output. */
+   PIPSIPMppInterface::reset_print();
    PIPSIPMppInterface pipsIpm(tree.get(), primal_dual_type, MPI_COMM_WORLD, scaler, presolver);
 
    TerminationStatus result = TerminationStatus::DID_NOT_RUN;

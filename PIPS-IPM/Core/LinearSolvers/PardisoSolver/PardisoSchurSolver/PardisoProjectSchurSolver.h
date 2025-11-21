@@ -12,7 +12,10 @@
 
 class PardisoProjectSchurSolver : public PardisoSchurSolver {
 public:
-   static void reset_print() { printed_pardiso_project_schur = false; };
+   static void reset_print() {
+      printed_pardiso_project_schur = false;
+      PardisoSchurSolver::reset_print();
+   };
 
    explicit PardisoProjectSchurSolver(const SparseSymmetricMatrix& sgm);
    ~PardisoProjectSchurSolver() override;
@@ -20,10 +23,10 @@ public:
    void solve(Vector<double>& rhs_in) override;
 
    using DoubleLinearSolver::solve;
-protected:
 
-   void computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F,
-         const SparseMatrix& G, int*& rowptrSC, int*& colidxSC, double*& eltsSC) override;
+protected:
+   void computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F, const SparseMatrix& G,
+         int*& rowptrSC, int*& colidxSC, double*& eltsSC) override;
    void initPardiso() override;
    void setIparm(int* iparm) const override;
 

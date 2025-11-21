@@ -55,6 +55,24 @@ bool DistributedFactory::should_print() {
    return false;
 }
 
+void DistributedFactory::reset_print() {
+   printed_factory = false;
+
+   DistributedRootLinearSystem::reset_print();
+   DistributedLeafLinearSystem::reset_print();
+
+   sLinsysRootAug::reset_print();
+   sLinsysRootAugHierInner::reset_print();
+
+#ifdef WITH_PARDISO
+   PardisoProjectSchurSolver::reset_print();
+#endif
+
+#ifdef WITH_MKL_PARDISO
+   PardisoMKLSchurSolver::reset_print();
+#endif
+}
+
 DistributedFactory::DistributedFactory(DistributedInputTree* inputTree, MPI_Comm comm) : tree(
    new DistributedTreeCallbacks(inputTree)) {
    tree->assignProcesses(comm);

@@ -41,6 +41,12 @@
 double g_scenNum;
 #endif
 
+void DistributedRootLinearSystem::reset_print() {
+#if defined(WITH_PARDISO) || defined(WITH_MKL_PARDISO)
+   PardisoIndefSolver::reset_print();
+#endif
+}
+
 DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root)
     : DistributedLinearSystem(factory_, prob_, is_hierarchy_root) {
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
