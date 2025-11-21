@@ -1120,7 +1120,7 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
    assert(row.is_node_valid(nChildren));
 
    /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
-   if (row.node() != -1 || my_rank == 0) {
+   if (row.node() != -1 || (!at_root || my_rank == 0)) {
       statistics_local.num_rows_rhs_changed += 2;
    }
 
@@ -2443,11 +2443,9 @@ void PresolveData::fix_column_in_block(
       postsolver->notifyRowModified(row);
 
       if (update_row_data) {
-         /* Change are buffered for changes in linking rows coming from columns in local B/Dl_i. */
+         /* Changes are buffered for changes in linking rows coming from columns in local B/Dl_i. */
          const bool do_not_buffer_changes = (block.block_type() != BlockType::BL_MAT) || (block.node() == -1);
 
-         /* It this is a linking column, we do not buffer the changes to non-zeros, lhs/rhs, and activities. Changes are buffered if at_root == true.
-          */
          reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
          adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
 
