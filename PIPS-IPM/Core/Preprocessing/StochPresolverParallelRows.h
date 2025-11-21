@@ -10,6 +10,7 @@
 #include "Hashing.h"
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"
+#include "SystemType.hpp"
 
 #include <functional>
 #include <unordered_set>
@@ -247,6 +248,9 @@ public:
    void run(bool& infeasible, bool& unbounded) override;
 
 private:
+   const int SingletonStatusNone = -1;
+   const int SingletonStatusMultiple = -2;
+
    /** tolerance for comparing two double values in two different rows and for them being considered equal */
    const double limit_tol_compare_entries;
 
@@ -273,17 +277,18 @@ private:
    // data for the nearly parallel row case
    std::vector<int> rowContainsSingletonVariableA{};
    std::vector<int> rowContainsSingletonVariableC{};
-   std::vector<double> singletonCoeffsColParent{};
-   std::vector<double> singletonCoeffsColChild{};
+   std::vector<double> singletonCoeffsRowA{};
+   std::vector<double> singletonCoeffsRowC{};
 
    // number of rows of the A or B block
-   int mA{0};
+   int num_rows_eq{0};
    // number of rows of the C or D block
-   int mC{0};
-   // number of columns of the A block
-   int nA{0};
-   // number of columns of the C block
-   int nC{0};
+   int num_rows_ineq{0};
+   // number of linking columns
+   int num_linking_cols{0};
+   // number of columns in the block of the current node
+   int num_block_cols_eq{0};
+   int num_block_cols_ineq{0};
 
    void set_matrix_pointers(int node);
    void setNormalizedPointersMatrices(int node);
@@ -295,8 +300,7 @@ private:
    void cleanup();
 
    void findSingletonVars();
-   void store_singleton_entry(
-         int colIdx, std::vector<int>& rowContainsSingletonVar, SparseStorageDynamic& matrixTrans, const int offset, bool parent);
+   void store_singleton_entry(SystemType system_type, int colIdx, SparseStorageDynamic& matrixTrans, const int offset);
    double removeEntryInDynamicStorage(SparseStorageDynamic& storage, int row, int col) const;
 
    void normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
@@ -312,7 +316,7 @@ private:
    void tightenOriginalBoundsOfRow1(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
 
-   double get_singleton_coeff(const COL_INDEX& col) const;
+   double get_row_singleton_coeff(const rowlib::rowData& data) const;
 
    COL_INDEX get_row_singleton_col(const ROW_INDEX& row, const rowlib::rowData& data) const;
    bool row_contains_singleton_col(const rowlib::rowData& data) const;

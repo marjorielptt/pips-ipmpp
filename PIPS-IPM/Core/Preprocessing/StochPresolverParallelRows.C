@@ -44,17 +44,17 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
          assert(Bmat);
          assert(currNnzRow);
 
-         insert_rows_into_hashtable(
-               row_support_hashtable, row_data, row_index, Amat, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, nA, currNnzColChild == nullptr);
-         assert(static_cast<int>(row_data.size()) <= mA);
+         insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, Amat, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, num_linking_cols,
+               currNnzColChild == nullptr);
+         assert(static_cast<int>(row_data.size()) <= num_rows_eq);
 
          assert(Cmat);
          assert(Dmat);
          assert(currNnzRowC);
-         insert_rows_into_hashtable(
-               row_support_hashtable, row_data, row_index, Cmat, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC, nC, currNnzColChild == nullptr);
+         insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, Cmat, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC,
+               num_linking_cols, currNnzColChild == nullptr);
 
-         assert(static_cast<int>(row_data.size()) <= mA + Cmat->n_rows());
+         assert(static_cast<int>(row_data.size()) <= num_rows_eq + Cmat->n_rows());
 
          // sorting the row indices w.r.t. the support id and the index hashes
          std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
@@ -95,13 +95,13 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
       assert(Dmat);
 
       // First Hashing: Fill 'row_support_hashtable':
-      insert_rows_into_hashtable(
-            row_support_hashtable, row_data, row_index, nullptr, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, nA, currNnzColChild == nullptr);
-      assert(static_cast<int>(row_support_hashtable.size()) <= mA);
+      insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, nullptr, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, num_linking_cols,
+            currNnzColChild == nullptr);
+      assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq);
 
-      insert_rows_into_hashtable(
-            row_support_hashtable, row_data, row_index, nullptr, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC, nC, currNnzColChild == nullptr);
-      assert(static_cast<int>(row_support_hashtable.size()) <= mA + Dmat->n_rows());
+      insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, nullptr, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC,
+            num_linking_cols, currNnzColChild == nullptr);
+      assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq + Dmat->n_rows());
 
       // sorting the row indices w.r.t. the support id and the index hashes
       std::sort(row_index.begin(), row_index.end(),
@@ -181,12 +181,6 @@ void StochPresolverParallelRows::update_extended_pointers_for_current_node(int n
       DmatTrans = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposedPtr();
    }
 
-   currIneqLhsLink = currIclowLink = currIneqRhsLink = currIcuppLink = nullptr;
-   currIneqLhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bounds, node, false);
-   currIclow = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, node, false);
-   currIneqRhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false);
-   currIcupp = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, node, false);
-
    currNnzRowC = &getSimpleVecFromRowStochVec(presolve_data.get_nnzRowC(), node, false);
 }
 
@@ -194,20 +188,24 @@ void StochPresolverParallelRows::set_singleton_flags(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
-   singletonCoeffsColParent.clear();
-   singletonCoeffsColParent.resize(currgParent->length(), 0.0);
+   /* the singleton coefficients are stored per equality/inequality systems. Since we only store only one singleton, we
+    * don't need to distinguish between whether the singleton belongs to the A/C or B/D blocks.
+    */
+   if (singletonCoeffsRowA.size() < (unsigned int)num_rows_eq)
+      singletonCoeffsRowA.resize(num_rows_eq);
+   std::fill(singletonCoeffsRowA.begin(), singletonCoeffsRowA.begin() + num_rows_eq, 0.0);
 
-   rowContainsSingletonVariableA.clear();
-   rowContainsSingletonVariableA.resize(mA, -1);
+   if (singletonCoeffsRowC.size() < (unsigned int)num_rows_ineq)
+      singletonCoeffsRowC.resize(num_rows_ineq);
+   std::fill(singletonCoeffsRowC.begin(), singletonCoeffsRowC.begin() + num_rows_ineq, 0.0);
 
-   rowContainsSingletonVariableC.clear();
-   rowContainsSingletonVariableC.resize(mC, -1);
+   if (rowContainsSingletonVariableA.size() < (unsigned int)num_rows_eq)
+      rowContainsSingletonVariableA.resize(num_rows_eq, -1);
+   std::fill(rowContainsSingletonVariableA.begin(), rowContainsSingletonVariableA.begin() + num_rows_eq, -1);
 
-   singletonCoeffsColChild.clear();
-   if (node != -1) {
-      singletonCoeffsColChild.clear();
-      singletonCoeffsColChild.resize(nA, 0.0);
-   }
+   if (rowContainsSingletonVariableC.size() < (unsigned int)num_rows_ineq)
+      rowContainsSingletonVariableC.resize(num_rows_ineq, -1);
+   std::fill(rowContainsSingletonVariableC.begin(), rowContainsSingletonVariableC.begin() + num_rows_ineq, -1);
 }
 
 void StochPresolverParallelRows::set_matrix_pointers(int node) {
@@ -217,11 +215,12 @@ void StochPresolverParallelRows::set_matrix_pointers(int node) {
    update_extended_pointers_for_current_node(node);
 
    assert(Bmat);
-   /* set mA, nA */
-   mA = (Amat) ? Amat->n_rows() : Bmat->n_rows();
-   nA = (Amat) ? Amat->n_columns() : Bmat->n_columns();
-   mC = (Cmat) ? Cmat->n_rows() : Dmat->n_rows();
-   nC = (Cmat) ? Cmat->n_columns() : Dmat->n_columns();
+   /* setting the number of rows and columns */
+   num_rows_eq = Bmat->n_rows();
+   num_rows_ineq = Dmat->n_rows();
+   num_linking_cols = (Amat) ? Amat->n_columns() : Bmat->n_columns();
+   num_block_cols_eq = Bmat->n_columns();
+   num_block_cols_ineq = Dmat->n_columns();
 
    /* set up singleton flag pointers */
    set_singleton_flags(node);
@@ -252,8 +251,8 @@ void StochPresolverParallelRows::set_matrix_pointers(int node) {
 void StochPresolverParallelRows::cleanup() {
    rowContainsSingletonVariableA.clear();
    rowContainsSingletonVariableC.clear();
-   singletonCoeffsColChild.clear();
-   singletonCoeffsColParent.clear();
+   singletonCoeffsRowA.clear();
+   singletonCoeffsRowC.clear();
 }
 
 void StochPresolverParallelRows::findSingletonVars() {
@@ -265,13 +264,15 @@ void StochPresolverParallelRows::findSingletonVars() {
    /* Bmat */
    for (int col = 0; col < nnzs_bmat.length(); col++) {
       if (nnzs_bmat[col] == 1) {
+         assert(BmatTrans);
+         assert(DmatTrans);
          // check if the singleton column is part of the current b_mat/d_mat
          // else, the singleton entry is in one of the other B_i or D_i blocks
-         if (BmatTrans && (BmatTrans->getRowPtr(col).start + 1 == BmatTrans->getRowPtr(col).end)) {
-            store_singleton_entry(col, rowContainsSingletonVariableA, *BmatTrans, nA, at_root_node);
+         if (BmatTrans->getRowPtr(col).start + 1 == BmatTrans->getRowPtr(col).end) {
+            store_singleton_entry(SystemType::EQUALITY_SYSTEM, col, *BmatTrans, num_linking_cols);
          }
-         else if (DmatTrans && (DmatTrans->getRowPtr(col).start + 1 == DmatTrans->getRowPtr(col).end)) {
-            store_singleton_entry(col, rowContainsSingletonVariableC, *DmatTrans, nC, at_root_node);
+         else if (DmatTrans->getRowPtr(col).start + 1 == DmatTrans->getRowPtr(col).end) {
+            store_singleton_entry(SystemType::INEQUALITY_SYSTEM, col, *DmatTrans, num_linking_cols);
          }
       }
    }
@@ -284,10 +285,10 @@ void StochPresolverParallelRows::findSingletonVars() {
             // check if the singleton column is part of the current a_mat/c_mat
             // else, the singleton entry is in one of the other A_i or C_i blocks
             if (AmatTrans && (AmatTrans->getRowPtr(col).start + 1 == AmatTrans->getRowPtr(col).end)) {
-               store_singleton_entry(col, rowContainsSingletonVariableA, *AmatTrans, 0, true);
+               store_singleton_entry(SystemType::EQUALITY_SYSTEM, col, *AmatTrans, 0);
             }
             else if (CmatTrans && (CmatTrans->getRowPtr(col).start + 1 == CmatTrans->getRowPtr(col).end)) {
-               store_singleton_entry(col, rowContainsSingletonVariableC, *CmatTrans, 0, true);
+               store_singleton_entry(SystemType::INEQUALITY_SYSTEM, col, *CmatTrans, 0);
             }
          }
       }
@@ -298,8 +299,7 @@ void StochPresolverParallelRows::findSingletonVars() {
  * the nnz vectors nnzRow and nnzColChild accordingly. Sets the entries in
  * rowContainsSingletonVar to the corresponding column index in which the singleton entry occurs.
  */
-void StochPresolverParallelRows::store_singleton_entry(
-      int col, std::vector<int>& rowContainsSingletonVar, SparseStorageDynamic& matrixTrans, const int offset, bool parent) {
+void StochPresolverParallelRows::store_singleton_entry(SystemType system_type, int col, SparseStorageDynamic& matrixTrans, const int offset) {
    assert(0 <= col && col < matrixTrans.n_rows());
    assert(matrixTrans.getRowPtr(col).start + 1 == matrixTrans.getRowPtr(col).end);
 
@@ -308,38 +308,19 @@ void StochPresolverParallelRows::store_singleton_entry(
    const int row = matrixTrans.get_idx(idx);
    const double val = matrixTrans.get_coef(idx); // TODO check that this actually works
 
-   // find row in matrix
-#if 0 // I don't think this is necessary. This is all to get the coefficient of the variable.
-   assert(0 <= row && row < matrix.n_rows());
-   int i = -1;
-   int64_t end = matrix.getRowPtr(row).end;
-   int64_t start = matrix.getRowPtr(row).start;
-
-   for (i = start; i < end; i++) {
-      if (matrix.get_idx(i) == col)
-         break;
-   }
-   assert(matrix.get_idx(i) == col);
-   const double val = matrix.get_coef(i);
-#endif
+   int& rowContainsSingletonVar =
+         system_type == SystemType::EQUALITY_SYSTEM ? rowContainsSingletonVariableA[row] : rowContainsSingletonVariableC[row];
+   double& singletonCoeffsRow = system_type == SystemType::EQUALITY_SYSTEM ? singletonCoeffsRowA[row] : singletonCoeffsRowC[row];
 
    // check if there are no more than one singleton entry in this row
    // if so the row is neither parallel nor nearly parallel to any other row
-   if (0 <= rowContainsSingletonVar[row]) {
-      rowContainsSingletonVar[row] = -2;
+   if (0 <= rowContainsSingletonVar) {
+      rowContainsSingletonVar = SingletonStatusMultiple;
       return;
    }
 
-   // store the col in rowContainsSingletonVar
-   // (possibly add offset to col so that Amat and Bmat are distinct)
-   if (parent) {
-      rowContainsSingletonVar[row] = col + offset;
-      singletonCoeffsColParent[col] = val;
-   }
-   else {
-      rowContainsSingletonVar[row] = col + offset;
-      singletonCoeffsColChild[col] = val;
-   }
+   rowContainsSingletonVar = col + offset;
+   singletonCoeffsRow = val;
 }
 
 /** Inserts all non-empty rows into the given unordered set 'rows'.
@@ -353,9 +334,9 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
    if (a_mat)
       assert(a_mat->n_rows() == b_mat->n_rows());
    if (system_type == SystemType::EQUALITY_SYSTEM && (b_mat != nullptr && a_mat == nullptr))
-      assert(mA == b_mat->n_rows());
+      assert(num_rows_eq == b_mat->n_rows());
    if (system_type == SystemType::EQUALITY_SYSTEM && a_mat != nullptr)
-      assert(mA == a_mat->n_rows());
+      assert(num_rows_eq == a_mat->n_rows());
 
    for (int row = 0; row < b_mat->n_rows(); row++) {
       /* ignore rows with more than one singleton. We can handle rows with one singleton in the nearly parallel rows
@@ -363,18 +344,10 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
        * with any other row.
        */
       int singleton_col = system_type == SystemType::EQUALITY_SYSTEM ? rowContainsSingletonVariableA[row] : rowContainsSingletonVariableC[row];
-      if (singleton_col == -2)
+      if (singleton_col == SingletonStatusMultiple)
          continue;
 
-      double singleton_coeff = 0.0;
-      if (singleton_col != -1) {
-         int singleton_idx = singleton_col < nA ? singleton_col : singleton_col - nA;
-
-         if (parent)
-            singleton_coeff = singletonCoeffsColParent[singleton_idx];
-         else
-            singleton_coeff = singletonCoeffsColChild[singleton_idx];
-      }
+      double singleton_coeff = system_type == SystemType::EQUALITY_SYSTEM ? singletonCoeffsRowA[row] : singletonCoeffsRowC[row];
 
       // calculate rowId including possible offset (for Inequality rows):
       int rowId = row;
@@ -385,7 +358,7 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
       if ((*nnz_row_orig)[rowId] == 1)
          continue;
       if (system_type == SystemType::INEQUALITY_SYSTEM)
-         rowId += mA;
+         rowId += num_rows_eq;
 
       // calculate rowlength of a_mat and b_mat
       const int64_t row_B_start = b_mat->getRowPtr(row).start;
@@ -466,8 +439,8 @@ void StochPresolverParallelRows::compareRowsInBucket(
       const int r1 = row_index[i];
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
-      const ROW_INDEX row1(
-            (row1_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row1_id < mA) ? row1_id : row1_id - mA, false);
+      const ROW_INDEX row1((row1_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node,
+            (row1_id < num_rows_eq) ? row1_id : row1_id - num_rows_eq, false);
 
       /* if row1 has been removed in the meanwhile do not continue with it */
       if (presolve_data.was_removed(row1))
@@ -493,8 +466,8 @@ void StochPresolverParallelRows::compareRowsInBucket(
             continue;
 
          const int row2_id = row_data[r2].id;
-         const ROW_INDEX row2(
-               (row2_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row2_id < mA) ? row2_id : row2_id - mA, false);
+         const ROW_INDEX row2((row2_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node,
+               (row2_id < num_rows_eq) ? row2_id : row2_id - num_rows_eq, false);
          assert(row2_id != row1_id);
 
          /* if row2 has been removed in the meanwhile do not continue with it */
@@ -565,7 +538,7 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(
    assert(row2.is_equality());
    assert(row1.is_node_valid(nChildren));
    assert(row2.is_node_valid(nChildren));
-   assert(row1.index() < mA && row2.index() < mA);
+   assert(row1.index() < num_rows_eq && row2.index() < num_rows_eq);
 
    PIPSdebugMessage("Found two parallel equality rows: %s and %s", to_string(row1).c_str(), to_string(row2).c_str());
 #ifdef PIPS_DEBUG
@@ -614,8 +587,8 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(
 
    assert(!col_singleton.is_empty());
 
-   const double a_col_singleton = get_singleton_coeff(col_singleton);
-   const double a_col_other = get_singleton_coeff(col_other);
+   const double a_col_singleton = get_row_singleton_coeff(row_singleton_data);
+   const double a_col_other = get_row_singleton_coeff(row_other_data);
 
    const double factor_other = row_other_data.factor;
    const double factor_singleton = row_singleton_data.factor;
@@ -783,23 +756,11 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(
 }
 
 /** Returns the matrix coefficient of the singleton variable with index singleColIdx.
- * This index is possibly offset by nA, if it is in a B- or D-block.
+ * This index is possibly offset by num_linking_cols, if it is in a B- or D-block.
  * If singleColIdx == -1, then 0.0 is returned.
  */
-double StochPresolverParallelRows::get_singleton_coeff(const COL_INDEX& col) const {
-   if (col.is_empty())
-      return 0.0;
-
-#ifndef NDEBUG
-   if (!col.is_linking_col()) {
-      assert((unsigned int)col.index() < singletonCoeffsColChild.size());
-   }
-   else {
-      assert((unsigned int)col.index() < singletonCoeffsColParent.size());
-   }
-#endif
-
-   return col.is_linking_col() ? singletonCoeffsColParent[col.index()] : singletonCoeffsColChild[col.index()];
+double StochPresolverParallelRows::get_row_singleton_coeff(const rowlib::rowData& data) const {
+   return data.singletoncoeff;
 }
 
 COL_INDEX StochPresolverParallelRows::get_row_singleton_col(const ROW_INDEX& row, const rowlib::rowData& data) const {
@@ -808,11 +769,11 @@ COL_INDEX StochPresolverParallelRows::get_row_singleton_col(const ROW_INDEX& row
 
    COL_INDEX col = COL_INDEX::EMPTY_COL();
 
-   if (col_index != -1) {
-      if (col_index < nA)
+   if (col_index != SingletonStatusNone) {
+      if (col_index < num_linking_cols)
          col = COL_INDEX(-1, col_index);
       else
-         col = COL_INDEX(row.node(), col_index - nA);
+         col = COL_INDEX(row.node(), col_index - num_linking_cols);
    }
 
    return col;
@@ -898,8 +859,8 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
    assert(!col2.is_empty());
 
    /* a_col1 != 0.0, a_col2 != 0.0 */
-   const double a_col1 = get_singleton_coeff(col1);
-   const double a_col2 = get_singleton_coeff(col2);
+   const double a_col1 = get_row_singleton_coeff(row1_data);
+   const double a_col2 = get_row_singleton_coeff(row2_data);
 
    if (PIPSisZero(a_col1) || PIPSisZero(a_col2))
       return false;
@@ -968,7 +929,7 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
    // TODO - don't do anything if a_col is far too small...
    /* compute the new variable bounds for row_eq */
    const COL_INDEX col = get_row_singleton_col(row_eq, row_data_eq);
-   const double a_col = get_singleton_coeff(col);
+   const double a_col = get_row_singleton_coeff(row_data_eq);
 
    assert(!col.is_empty());
    assert(!PIPSisZero(a_col));
