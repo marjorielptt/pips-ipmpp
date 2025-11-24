@@ -248,13 +248,6 @@ void StochPresolverParallelRows::set_matrix_pointers(int node) {
    }
 }
 
-void StochPresolverParallelRows::cleanup() {
-   rowContainsSingletonVariableA.clear();
-   rowContainsSingletonVariableC.clear();
-   singletonCoeffsRowA.clear();
-   singletonCoeffsRowC.clear();
-}
-
 void StochPresolverParallelRows::find_singleton_vars() {
    assert(currNnzColChild || currNnzColParent);
    const bool at_root_node = (currNnzColChild == nullptr);
