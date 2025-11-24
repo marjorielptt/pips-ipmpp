@@ -710,12 +710,15 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(
    const double factor2 = row2_data.factor;
 
    const double s = factor1 / factor2;
+   assert(!PIPSisZero(s));
 
    const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
    const auto [row2_lhs, row2_rhs] = presolve_data.get_bounds(row2);
+   const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.row_get_bound_indicators(row1);
+   const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.row_get_bound_indicators(row2);
 
    /* test for infeasibility */
-   if ((row1_lhs != INF_NEG && PIPSisLT(row2_rhs, row1_lhs)) || (row1_rhs != INF_POS && PIPSisLT(row1_rhs, row2_lhs))) {
+   if ((!PIPSisZero(row1_lhs_ind) && PIPSisLT(row2_rhs, row1_lhs / s)) || (!PIPSisZero(row1_rhs_ind) && PIPSisLT(row1_rhs / s, row2_lhs))) {
       infeasible_message("Found incompatible row rhs/lhs", "StochPresolverParallelRows.C", "tightenOriginalBoundsOfRow1");
       infeasible = true;
       return;
@@ -725,23 +728,23 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(
    double new_rhs = INF_POS;
 
    if (PIPSisLT(s, 0.0)) {
-      if (PIPSisLT(row1_lhs, row2_rhs * s) || (row1_lhs == INF_NEG && row2_rhs != INF_POS)) {
+      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row1_lhs, row2_rhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_rhs != INF_POS)) {
          assert(row2_rhs != INF_POS);
          new_lhs = s * row2_rhs;
       }
 
-      if (PIPSisLT(row2_lhs * s, row1_rhs) || (row1_rhs == INF_POS && row2_rhs != INF_NEG)) {
+      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row2_lhs * s, row1_rhs)) || (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_NEG)) {
          assert(row2_lhs != INF_NEG);
          new_rhs = s * row2_lhs;
       }
    }
    else {
-      if (PIPSisLT(row1_lhs, row2_lhs * s) || (row1_lhs == INF_NEG && row2_lhs != INF_NEG)) {
+      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row1_lhs, row2_lhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_lhs != INF_NEG)) {
          assert(row2_lhs != INF_NEG);
          new_lhs = s * row2_lhs;
       }
 
-      if (PIPSisLT(row2_rhs * s, row1_rhs) || (row1_rhs == INF_POS && row2_rhs != INF_POS)) {
+      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row2_rhs * s, row1_rhs)) || (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_POS)) {
          assert(row2_rhs != INF_POS);
          new_rhs = s * row2_rhs;
       }
@@ -780,9 +783,12 @@ COL_INDEX StochPresolverParallelRows::get_row_singleton_col(const ROW_INDEX& row
 }
 
 bool StochPresolverParallelRows::row_contains_singleton_col(const rowlib::rowData& data) const {
-   return data.singletoncol >= 0;
+ return data.singletoncol >= 0;
 }
 
+/* in the case of parallel equality and inequality rows, the check is to determine if there is a conflict in the bounds
+ * of the rows. If there is no conflict, then it is possible to discard the inequality
+ */
 bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq,
       const rowlib::rowData& roweq_data, const rowlib::rowData rowineq_data, bool& infeasible) const {
 
@@ -796,18 +802,25 @@ bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDE
 
    auto [ineq_lhs, ineq_rhs] = presolve_data.get_bounds(row_ineq);
    const auto [eq_rhs, dummy] = presolve_data.get_bounds(row_eq);
+   auto [ineq_lhs_ind, ineq_rhs_ind] = presolve_data.row_get_bound_indicators(row_ineq);
 
+   /* if s is negative, this means that the factors for the two rows are of different signs. As such, it is necessary to
+    * swap the left and right hand sides of the inequality so that the comparisons are correct w.r.t to the factors.
+    */
    if (PIPSisLT(s, 0.0)) {
       std::swap(ineq_lhs, ineq_rhs);
+      std::swap(ineq_lhs_ind, ineq_rhs_ind);
    }
 
-   /* check for infeasibility */
-   if (ineq_lhs * s != INF_NEG && PIPSisLT(eq_rhs, ineq_lhs * s)) {
+   /* check for infeasibility. If there is a conflict between the equality bound and the inequality bound, this would
+    * indicate that the problem is infeasible. It is necessary to multiple the inequality bounds by s to normalise them with the equality bounds.
+    */
+   if (!PIPSisZero(ineq_lhs_ind) && PIPSisLT(eq_rhs, ineq_lhs * s)) {
       infeasible_message(
             "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
       infeasible = true;
    }
-   if (ineq_rhs * s != INF_POS && PIPSisLT(ineq_rhs * s, eq_rhs)) {
+   if (!PIPSisZero(ineq_rhs_ind) && PIPSisLT(ineq_rhs * s, eq_rhs)) {
       infeasible_message(
             "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
       infeasible = true;
@@ -868,13 +881,15 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
    /* getting the bounds */
    const auto [row1_lower, row1_upper] = presolve_data.get_bounds(row1);
    const auto [row2_lower, row2_upper] = presolve_data.get_bounds(row2);
+   const auto [row1_lower_ind, row1_upper_ind] = presolve_data.row_get_bound_indicators(row1);
+   const auto [row2_lower_ind, row2_upper_ind] = presolve_data.row_get_bound_indicators(row2);
 
    /* clow_row1 = clow_row2 && clow_row1 = clow_row2 */
-   if ((row1_lower != INF_NEG) != (row2_lower != INF_NEG) || (row1_upper != INF_POS) != (row2_upper != INF_POS))
+   if (!PIPSisEQ(row1_lower_ind, row2_lower_ind) || !PIPSisEQ(row1_upper_ind, row2_upper_ind))
       return false;
-   if (row1_lower != INF_NEG && !PIPSisEQ(row1_lower / factor1, row2_lower / factor2))
+   if (!PIPSisZero(row1_lower_ind) && !PIPSisEQ(row1_lower, PIPSisZero(row2_lower_ind) ? INF_NEG : row2_lower * s))
       return false;
-   if (row1_upper != INF_POS && !PIPSisEQ(row1_upper / factor1, row2_upper / factor2))
+   if (!PIPSisZero(row1_upper_ind) && !PIPSisEQ(row1_upper, PIPSisZero(row2_upper_ind) ? INF_POS : row2_upper * s))
       return false;
 
    const int col1_index = col1.index();
@@ -889,17 +904,19 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
    /* lower and upper bounds matching */
    const auto [col1_lower, col1_upper] = presolve_data.get_bounds(col1);
    const auto [col2_lower, col2_upper] = presolve_data.get_bounds(col2);
+   const auto [col1_lower_ind, col1_upper_ind] = presolve_data.col_get_bound_indicators(col1);
+   const auto [col2_lower_ind, col2_upper_ind] = presolve_data.col_get_bound_indicators(col2);
 
    /* a_col1 * xlow_col1 = s * a_col2 * xlow_col2 */
-   if ((col1_lower != INF_NEG) != (col2_lower != INF_NEG))
+   if (!PIPSisEQ(col1_lower_ind, col2_lower_ind))
       return false;
-   if (col1_lower != INF_NEG && !PIPSisEQ(a_col1 * col1_lower, s * a_col2 * col2_lower))
+   if (!PIPSisZero(col1_lower_ind) && !PIPSisEQ(a_col1 * col1_lower, PIPSisZero(col2_lower_ind) ? INF_NEG : s * a_col2 * col2_lower))
       return false;
 
    /* a_col1 * xupp_col1 = s * a_col2 * xupp_col2 */
-   if ((col1_upper != INF_POS) != (col2_upper != INF_POS))
+   if (!PIPSisEQ(col1_upper_ind, col2_upper_ind))
       return false;
-   if (col1_upper != INF_POS && !PIPSisEQ(a_col1 * col1_upper, s * a_col2 * col2_upper))
+   if (!PIPSisZero(col1_upper_ind) && !PIPSisEQ(a_col1 * col1_upper, PIPSisZero(col2_upper_ind) ? INF_POS : s * a_col2 * col2_upper))
       return false;
 
    /* aggregate x_2: adapt objectiveCost(x_1) */
@@ -941,29 +958,30 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
 
    assert(faq != 0.0);
 
-   double xlow_new = INF_NEG;
-   double xupp_new = INF_POS;
+   double col_lower_new = INF_NEG;
+   double col_upper_new = INF_POS;
 
-   const auto [clow_curr, cupp_curr] = presolve_data.get_bounds(row_ineq);
-   const auto [lb_old, ub_old] = presolve_data.get_bounds(col);
-   const auto [rhs_curr, dummy] = presolve_data.get_bounds(row_eq);
+   const auto [row_ineq_lhs, row_ineq_rhs] = presolve_data.get_bounds(row_ineq);
+   const auto [row_ineq_lhs_ind, row_ineq_rhs_ind] = presolve_data.row_get_bound_indicators(row_ineq);
+   const auto [col_lower, col_upper] = presolve_data.get_bounds(col);
+   const auto [row_eq_rhs, dummy] = presolve_data.get_bounds(row_eq);
    (void)dummy;
 
    if (0 < faq) {
-      if (clow_curr != INF_NEG)
-         xupp_new = (rhs_curr - clow_curr * s) / a_col;
-      if (cupp_curr != INF_POS)
-         xlow_new = (rhs_curr - cupp_curr * s) / a_col;
+      if (!PIPSisZero(row_ineq_lhs_ind))
+         col_upper_new = (row_eq_rhs - row_ineq_lhs * s) / a_col;
+      if (!PIPSisZero(row_ineq_rhs_ind))
+         col_lower_new = (row_eq_rhs - row_ineq_rhs * s) / a_col;
    }
    else if (faq < 0) {
-      if (cupp_curr != INF_POS)
-         xupp_new = (rhs_curr - cupp_curr * s) / a_col;
-      if (clow_curr != INF_NEG)
-         xlow_new = (rhs_curr - clow_curr * s) / a_col;
+      if (!PIPSisZero(row_ineq_rhs_ind))
+         col_upper_new = (row_eq_rhs - row_ineq_rhs * s) / a_col;
+      if (!PIPSisZero(row_ineq_lhs_ind))
+         col_lower_new = (row_eq_rhs - row_ineq_lhs * s) / a_col;
    }
 
-   if (lb_old < xlow_new || xupp_new < ub_old)
-      tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), xlow_new, xupp_new, INF_POS, INF_POS, s, infeasible);
+   if (col_lower < col_lower_new || col_upper_new < col_upper)
+      tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), col_lower_new, col_upper_new, INF_POS, INF_POS, s, infeasible);
 
    presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
 

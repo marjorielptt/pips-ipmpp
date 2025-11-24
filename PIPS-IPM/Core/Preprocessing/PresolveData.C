@@ -2324,6 +2324,13 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
    return std::make_pair(lb, ub);
 }
 
+/** returns the upper and lower bound indicators for any column. */
+std::pair<int, int> PresolveData::col_get_bound_indicators(const COL_INDEX& col) {
+   assert(!col.is_empty());
+
+   return std::make_pair(presol_has_column_lb(col), presol_has_column_ub(col));
+}
+
 /** Fix a column to value and remove it from the problem.
  *
  * If a linking variable is fixed, the caller needs to make sure that all processes fix this column to the same value at some point.

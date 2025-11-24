@@ -170,6 +170,9 @@ public:
     */
    [[nodiscard]] std::pair<int, int> row_get_bound_indicators(const ROW_INDEX& row) const;
 
+   /** returns the upper and lower bound indicators for any column. */
+   [[nodiscard]] std::pair<int, int> col_get_bound_indicators(const COL_INDEX& col);
+
    /** Returns the lhs vector for the given row block. */
    [[nodiscard]] const DenseVector<double>& get_left_hand_sides(const BLOCK_INDEX& block) const;
 
