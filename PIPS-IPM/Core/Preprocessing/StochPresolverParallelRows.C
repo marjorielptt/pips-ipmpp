@@ -879,17 +879,17 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
       return false;
 
    /* getting the bounds */
-   const auto [row1_lower, row1_upper] = presolve_data.get_bounds(row1);
-   const auto [row2_lower, row2_upper] = presolve_data.get_bounds(row2);
-   const auto [row1_lower_ind, row1_upper_ind] = presolve_data.row_get_bound_indicators(row1);
-   const auto [row2_lower_ind, row2_upper_ind] = presolve_data.row_get_bound_indicators(row2);
+   const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
+   const auto [row2_lhs, row2_rhs] = presolve_data.get_bounds(row2);
+   const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.row_get_bound_indicators(row1);
+   const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.row_get_bound_indicators(row2);
 
    /* clow_row1 = clow_row2 && clow_row1 = clow_row2 */
-   if (!PIPSisEQ(row1_lower_ind, row2_lower_ind) || !PIPSisEQ(row1_upper_ind, row2_upper_ind))
+   if (!PIPSisEQ(row1_lhs_ind, row2_lhs_ind) || !PIPSisEQ(row1_rhs_ind, row2_rhs_ind))
       return false;
-   if (!PIPSisZero(row1_lower_ind) && !PIPSisEQ(row1_lower, PIPSisZero(row2_lower_ind) ? INF_NEG : row2_lower * s))
+   if (!PIPSisZero(row1_lhs_ind) && !PIPSisEQ(row1_lhs, PIPSisZero(row2_lhs_ind) ? INF_NEG : row2_lhs * s))
       return false;
-   if (!PIPSisZero(row1_upper_ind) && !PIPSisEQ(row1_upper, PIPSisZero(row2_upper_ind) ? INF_POS : row2_upper * s))
+   if (!PIPSisZero(row1_rhs_ind) && !PIPSisEQ(row1_rhs, PIPSisZero(row2_rhs_ind) ? INF_POS : row2_rhs * s))
       return false;
 
    const int col1_index = col1.index();
