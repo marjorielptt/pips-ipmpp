@@ -551,7 +551,7 @@ bool StochPresolverParallelRows::two_parallel_equality_rows(
 
    if (!PIPSisEQ(rhs1, rhs2)) {
       infeasible_message(
-            "Found parallel equality rows with non-compatible right hand sides", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
+            "Found parallel equality rows with non-compatible right hand sides", "StochPresolverParallelRows.C", "two_parallel_equality_rows");
       infeasible = true;
       return false;
    }
@@ -817,12 +817,12 @@ bool StochPresolverParallelRows::parallel_equality_and_inequality_row(const ROW_
     */
    if (!PIPSisZero(ineq_lhs_ind) && PIPSisLT(eq_rhs, ineq_lhs * s)) {
       infeasible_message(
-            "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
+            "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "parallel_equality_and_inequality_row");
       infeasible = true;
    }
    if (!PIPSisZero(ineq_rhs_ind) && PIPSisLT(ineq_rhs * s, eq_rhs)) {
       infeasible_message(
-            "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
+            "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "parallel_equality_and_inequality_row");
       infeasible = true;
    }
 
