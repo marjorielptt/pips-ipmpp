@@ -548,8 +548,9 @@ bool StochPresolverParallelRows::two_parallel_equality_rows(
 
    const auto [rhs1, dummy1] = presolve_data.get_bounds(row1);
    const auto [rhs2, dummy2] = presolve_data.get_bounds(row2);
+   const double s = row1_data.factor / row2_data.factor;
 
-   if (!PIPSisEQ(rhs1, rhs2)) {
+   if (!PIPSisEQ(rhs1, rhs2 * s)) {
       infeasible_message(
             "Found parallel equality rows with non-compatible right hand sides", "StochPresolverParallelRows.C", "two_parallel_equality_rows");
       infeasible = true;
