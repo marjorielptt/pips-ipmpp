@@ -291,29 +291,29 @@ private:
    int num_block_cols_ineq{0};
 
    void set_matrix_pointers(int node);
-   void setNormalizedPointersMatrices(int node);
-   void setNormalizedPointersMatrixBounds(int node);
-   void setNormalizedNormFactors(int node);
+   void set_normalized_pointers_matrices(int node);
+   void set_normalized_pointers_matrix_bounds(int node);
+   void set_normalized_norm_factors(int node);
    void set_singleton_flags(int node);
    void update_extended_pointers_for_current_node(int node);
 
    void cleanup();
 
-   void findSingletonVars();
+   void find_singleton_vars();
    void store_singleton_entry(SystemType system_type, int colIdx, SparseStorageDynamic& matrixTrans, const int offset);
-   double removeEntryInDynamicStorage(SparseStorageDynamic& storage, int row, int col) const;
+   double remove_entry_in_dynamic_storage(SparseStorageDynamic& storage, int row, int col) const;
 
-   void normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
+   void normalize_blocks_rowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
          DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const;
    void insert_rows_into_hashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
          const SparseStorageDynamic* Ablock, const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_orig,
          const int& offset, const bool parent);
-   size_t getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
-   void compareRowsInBucket(
+   size_t get_bucket_end(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
+   void compare_rows_in_bucket(
          size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int node, bool& infeasible);
-   bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
+   bool check_rows_are_parallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
-   void tightenOriginalBoundsOfRow1(
+   void tighten_original_bounds_of_row1(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
 
    double get_row_singleton_coeff(const rowlib::rowData& data) const;
@@ -321,26 +321,26 @@ private:
    COL_INDEX get_row_singleton_col(const ROW_INDEX& row, const rowlib::rowData& data) const;
    bool row_contains_singleton_col(const rowlib::rowData& data) const;
 
-   void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
+   void tighten_bounds_for_single_var(int singleColIdx, double newxlow, double newxupp);
 
-   bool twoParallelEqualityRows(
+   bool two_parallel_equality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData row2_data, bool& infeasible) const;
-   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& roweq_data,
+   bool parallel_equality_and_inequality_row(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& roweq_data,
          const rowlib::rowData rowineq_data, bool& infeasible) const;
-   bool twoParallelInequalityRows(
+   bool two_parallel_inequality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
 
-   bool twoNearlyParallelEqualityRows(
+   bool two_nearly_parallel_equality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
-   bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& row_data_eq,
+   bool nearly_parallel_equality_and_inequality_row(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& row_data_eq,
          const rowlib::rowData& row_data_ineq, bool& infeasible) const;
-   bool twoNearlyParallelInequalityRows(
+   bool two_nearly_parallel_inequality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data) const;
 
-   void tightenLinkingVarsBounds();
+   void tighten_linking_vars_bounds();
 
-   void substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
+   void substitute_variable_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
          double scalar, double translation, double parallelity) const;
-   void tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double xlow_new,
-         double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
+   void tighten_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
+         double xlow_new, double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
 };
