@@ -200,12 +200,12 @@ void StochPresolverParallelRows::set_singleton_flags(int node) {
    std::fill(singletonCoeffsRowC.begin(), singletonCoeffsRowC.begin() + num_rows_ineq, 0.0);
 
    if (rowContainsSingletonVariableA.size() < (unsigned int)num_rows_eq)
-      rowContainsSingletonVariableA.resize(num_rows_eq, -1);
-   std::fill(rowContainsSingletonVariableA.begin(), rowContainsSingletonVariableA.begin() + num_rows_eq, -1);
+      rowContainsSingletonVariableA.resize(num_rows_eq);
+   std::fill(rowContainsSingletonVariableA.begin(), rowContainsSingletonVariableA.begin() + num_rows_eq, SingletonStatusNone);
 
    if (rowContainsSingletonVariableC.size() < (unsigned int)num_rows_ineq)
-      rowContainsSingletonVariableC.resize(num_rows_ineq, -1);
-   std::fill(rowContainsSingletonVariableC.begin(), rowContainsSingletonVariableC.begin() + num_rows_ineq, -1);
+      rowContainsSingletonVariableC.resize(num_rows_ineq);
+   std::fill(rowContainsSingletonVariableC.begin(), rowContainsSingletonVariableC.begin() + num_rows_ineq, SingletonStatusNone);
 }
 
 void StochPresolverParallelRows::set_matrix_pointers(int node) {
