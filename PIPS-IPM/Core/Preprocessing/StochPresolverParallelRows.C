@@ -16,8 +16,20 @@ StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_da
       limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES")) {
 }
 
-/// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be
-/// local up to that singleton column linking variables not in A0/C0 cannot be completely in the linking vars block etc.
+/** @brief Main presolve routine that identifies and processes parallel rows.
+ *
+ * The presolve routine assumes that all rows are in their correct blocks (linking rows are pure
+ * linking rows, singleton columns are properly identified, etc.). This method:
+ * 1. Processes non-linking, non-root blocks (A_i, B_i, C_i, D_i matrices)
+ * 2. Processes root block rows (B_0, D_0 matrices)
+ *
+ * For each block, rows are hashed by their support (non-zero pattern) and normalized coefficients
+ * to efficiently identify parallel rows. When parallel rows are found, the appropriate reduction
+ * is applied based on the constraint types and right-hand side values.
+ *
+ * @param[out] infeasible Set to true if infeasibility is detected during presolve
+ * @param[out] unbounded Set to true if unboundedness is detected (currently not used)
+ */
 void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;
@@ -523,6 +535,19 @@ bool StochPresolverParallelRows::check_rows_are_parallel(const rowlib::rowData& 
    return row1.has_same_coefficients(row2, limit_tol_compare_entries);
 }
 
+/** @brief Handles the case where two equality rows are parallel.
+ *
+ * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$:
+ * - If \f$b_q = s \cdot b_r\f$: One row is redundant and can be removed.
+ * - Otherwise: The problem is infeasible.
+ *
+ * @param row1 First equality row
+ * @param row2 Second equality row
+ * @param row1_data Normalized row data for row1
+ * @param row2_data Normalized row data for row2
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
 bool StochPresolverParallelRows::two_parallel_equality_rows(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData row2_data, bool& infeasible) const {
    assert(!row1.is_empty());
@@ -555,6 +580,22 @@ bool StochPresolverParallelRows::two_parallel_equality_rows(
    return true;
 }
 
+/** @brief Handles the case where two equality rows are nearly parallel (differ by singleton variables).
+ *
+ * Nearly parallel rows become parallel after accounting for singleton variables. The singleton variables
+ * are temporarily removed when computing row support and coefficient hashes. If \f$a_r \neq 0\f$ (where
+ * \f$a_r\f$ is the coefficient of the singleton variable in row r), this method performs a substitution
+ * for the singleton in r with the singleton in q. The bounds on the singleton in q can be tightened
+ * based on the relationship between the rows. After the substitution, the rows are now parallel and
+ * can be handled as such, with one row being removed as redundant.
+ *
+ * @param row1 First equality row
+ * @param row2 Second equality row
+ * @param row1_data Normalized row data for row1 (contains singleton information)
+ * @param row2_data Normalized row data for row2 (contains singleton information)
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
 bool StochPresolverParallelRows::two_nearly_parallel_equality_rows(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const {
    assert(!row1.is_empty());
@@ -649,6 +690,23 @@ bool StochPresolverParallelRows::two_nearly_parallel_equality_rows(
    return true;
 }
 
+/** @brief Handles the case where two inequality rows are parallel.
+ *
+ * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$:
+ * - If \f$s > 0\f$: Discard row r if \f$b_q \leq s \cdot b_r\f$
+ * - If \f$s < 0\f$:
+ *   * Discard row q if \f$b_q \geq s \cdot b_r\f$
+ *   * Merge into ranged row \f$s \cdot b_r \leq A_{q \cdot} x \leq b_q\f$ if \f$b_q > s \cdot b_r\f$
+ *   * Merge into equation \f$A_{q \cdot} x = b_q\f$ if \f$b_q = s \cdot b_r\f$
+ *   * Infeasible if \f$b_q < s \cdot b_r\f$
+ *
+ * @param row1 First inequality row
+ * @param row2 Second inequality row
+ * @param row1_data Normalized row data for row1
+ * @param row2_data Normalized row data for row2
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
 bool StochPresolverParallelRows::two_parallel_inequality_rows(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const {
    assert(!row1.is_empty());
@@ -680,12 +738,17 @@ bool StochPresolverParallelRows::two_parallel_inequality_rows(
    return true;
 }
 
-/**
- * Tightens the original lower and upper bounds of the first row, given the lower
- * and upper bounds of the second row. The normalized bounds are compared and the
- * normalizing factor of row1 is used to determine which bound can be tightened to
- * which value. The normalized bounds of row1 are also updated.
- * Assumes that both rows are inequality constraints.
+/** @brief Tightens the bounds of row1 based on the bounds of row2 when both are parallel inequalities.
+ *
+ * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$ where both q and r are inequalities, this method tightens the bounds
+ * of row1 (q) based on the normalized bounds of row2 (r). The normalizing factor \f$s\f$ determines
+ * how the bounds are combined.
+ *
+ * @param row1 First inequality row (bounds will be tightened)
+ * @param row2 Second inequality row (used to tighten row1)
+ * @param row1_data Normalized row data for row1
+ * @param row2_data Normalized row data for row2
+ * @param[out] infeasible Set to true if infeasibility is detected
  */
 void StochPresolverParallelRows::tighten_original_bounds_of_row1(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const {
@@ -780,8 +843,18 @@ bool StochPresolverParallelRows::row_contains_singleton_col(const rowlib::rowDat
  return data.singletoncol >= 0;
 }
 
-/* in the case of parallel equality and inequality rows, the check is to determine if there is a conflict in the bounds
- * of the rows. If there is no conflict, then it is possible to discard the inequality
+/** @brief Handles the case where one equality row and one inequality row are parallel.
+ *
+ * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$ where q is equality and r is inequality:
+ * - If \f$s > 0\f$: Discard inequality if \f$b_q \leq s \cdot b_r\f$, infeasible if \f$b_q > s \cdot b_r\f$
+ * - If \f$s < 0\f$: Discard inequality if \f$b_q \geq s \cdot b_r\f$, infeasible if \f$b_q < s \cdot b_r\f$
+ *
+ * @param row_eq Equality row
+ * @param row_ineq Inequality row
+ * @param roweq_data Normalized row data for equality row
+ * @param rowineq_data Normalized row data for inequality row
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
  */
 bool StochPresolverParallelRows::parallel_equality_and_inequality_row(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq,
       const rowlib::rowData& roweq_data, const rowlib::rowData rowineq_data, bool& infeasible) const {
@@ -829,9 +902,31 @@ bool StochPresolverParallelRows::parallel_equality_and_inequality_row(const ROW_
    return true;
 }
 
-/**
- * Executes the Nearly Parallel Row Case 3: Both constraints are inequalities and both contain
- * a singleton variable entry.
+/** @brief Handles the case where two inequality rows are nearly parallel (both contain singleton variables).
+ *
+ * Both rows q and r contain singleton variables, where the singleton in row q is \f$x_1\f$ and the singleton
+ * in row r is \f$x_2\f$. The singleton variables are temporarily removed when computing row support and
+ * coefficient hashes to identify the parallel relationship. This method performs variable aggregation to
+ * eliminate one singleton variable and then removes the redundant row.
+ *
+ * The reduction requires the following conditions to be satisfied:
+ * - \f$s > 0\f$ (the scaling factor between the rows)
+ * - \f$b_q = s \cdot b_r\f$ (the right-hand sides are proportional)
+ * - \f$a_q \cdot l_1 = s \cdot a_r \cdot l_2\f$ (lower bounds on singletons are proportional, where
+ *   \f$l_1\f$ is the lower bound on singleton \f$x_1\f$ in row q and \f$l_2\f$ is the lower bound on
+ *   singleton \f$x_2\f$ in row r)
+ * - \f$a_q \cdot u_1 = s \cdot a_r \cdot u_2\f$ (upper bounds on singletons are proportional, where
+ *   \f$u_1\f$ is the upper bound on singleton \f$x_1\f$ in row q and \f$u_2\f$ is the upper bound on
+ *   singleton \f$x_2\f$ in row r)
+ *
+ * If these conditions are met, it is possible to aggregate \f$x_2 = x_1 \cdot (a_q / (s \cdot a_r))\f$
+ * and discard row r.
+ *
+ * @param row1 First inequality row
+ * @param row2 Second inequality row
+ * @param row1_data Normalized row data for row1 (contains singleton information)
+ * @param row2_data Normalized row data for row2 (contains singleton information)
+ * @return true if reduction was successful, false otherwise
  */
 bool StochPresolverParallelRows::two_nearly_parallel_inequality_rows(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data) const {
@@ -926,6 +1021,21 @@ bool StochPresolverParallelRows::two_nearly_parallel_inequality_rows(
    return true;
 }
 
+/** @brief Handles the case where one equality row and one inequality row are nearly parallel.
+ *
+ * The equality row q contains a singleton variable, and there is a parallel inequality row r.
+ * The singleton variable is temporarily removed when computing row support and coefficient hashes
+ * to identify the parallel relationship. This method tightens the bounds on the singleton variable
+ * in row q based on the inequality constraint in row r. After the bound tightening, the inequality
+ * row r is redundant and can be removed.
+ *
+ * @param row_eq Equality row (contains singleton variable)
+ * @param row_ineq Inequality row
+ * @param row_data_eq Normalized row data for equality row (contains singleton information)
+ * @param row_data_ineq Normalized row data for inequality row
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
 bool StochPresolverParallelRows::nearly_parallel_equality_and_inequality_row(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq,
       const rowlib::rowData& row_data_eq, const rowlib::rowData& row_data_ineq, bool& infeasible) const {
    assert(row_contains_singleton_col(row_data_eq));
