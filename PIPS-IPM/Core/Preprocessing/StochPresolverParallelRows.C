@@ -774,8 +774,23 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.row_get_bound_indicators(row1);
    const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.row_get_bound_indicators(row2);
 
-   /* test for infeasibility */
-   if ((!PIPSisZero(row1_lhs_ind) && PIPSisLT(row2_rhs, row1_lhs / s)) || (!PIPSisZero(row1_rhs_ind) && PIPSisLT(row1_rhs / s, row2_lhs))) {
+   double row2_check_rhs = INF_POS;
+   double row2_check_lhs = INF_NEG;
+
+   /* infeasibility check. This checks whether there is a violation between the lhs and rhs for the parallel inequality
+    * rows. If s is negative, then we need to swap the rhs and  lhs, because one of the rows is negated when normalised.
+    */
+   if (PIPSisLT(s, 0.0)) {
+      row2_check_rhs = PIPSisZero(row2_lhs_ind) ? INF_POS : row2_lhs * s;
+      row2_check_lhs = PIPSisZero(row2_rhs_ind) ? INF_NEG : row2_rhs * s;
+   }
+   else {
+      row2_check_rhs = PIPSisZero(row2_rhs_ind) ? INF_POS : row2_rhs * s;
+      row2_check_lhs = PIPSisZero(row2_lhs_ind) ? INF_NEG : row2_rhs * s;
+   }
+
+   if ((!PIPSisZero(row1_lhs_ind) && PIPSisLT(row2_check_rhs, row1_lhs))
+      || (!PIPSisZero(row1_rhs_ind) && PIPSisLT(row1_rhs, row2_check_lhs))) {
       infeasible_message("Found incompatible row rhs/lhs", "StochPresolverParallelRows.C", "tighten_original_bounds_of_row1");
       infeasible = true;
       return;
