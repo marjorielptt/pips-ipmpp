@@ -786,7 +786,7 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    }
    else {
       row2_check_rhs = PIPSisZero(row2_rhs_ind) ? INF_POS : row2_rhs * s;
-      row2_check_lhs = PIPSisZero(row2_lhs_ind) ? INF_NEG : row2_rhs * s;
+      row2_check_lhs = PIPSisZero(row2_lhs_ind) ? INF_NEG : row2_lhs * s;
    }
 
    if ((!PIPSisZero(row1_lhs_ind) && PIPSisLT(row2_check_rhs, row1_lhs))
