@@ -656,7 +656,7 @@ bool StochPresolverParallelRows::two_nearly_parallel_equality_rows(
       /* tighten the bounds of singleton variable x_1 (if existent) */
 
       /* calculate new bounds depending on the sign of t */
-      const bool swapped = PIPSisLT(t, 0);
+      const bool swapped = t < 0.0;
       if (swapped) {
          std::swap(xlow_col_singleton, xupp_col_singleton);
       }
