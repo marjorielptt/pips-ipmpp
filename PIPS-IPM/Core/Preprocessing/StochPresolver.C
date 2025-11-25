@@ -234,7 +234,7 @@ void StochPresolver::run_presolve_loop() {
 
    /* Run the linear dependency presolver at the very end. */
    if (status != PresolveStatus::INFEASIBLE && status != PresolveStatus::UNBOUNDED &&
-         pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES")) {
+         pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES") && limit_max_rounds > 0) {
 
       /* Run the child nodes (see comment for StochPresolverLinearDependencies::apply_presolver()). */
       loc_status = presolver_lindep.apply_presolver();
