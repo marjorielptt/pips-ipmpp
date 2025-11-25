@@ -758,8 +758,10 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    assert(row2.is_inequality());
 
    assert(Dmat);
+#ifndef NDEBUG
    const int row1_index = row1.index();
    const int row2_index = row2.index();
+#endif
 
    assert(row1_index < Dmat->n_rows() && row2_index < Dmat->n_rows());
 
