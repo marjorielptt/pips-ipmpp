@@ -187,14 +187,13 @@ public:
 
    double evaluate_objective(const Variables& variables) const override;
 
-   void
-   cleanUpPresolvedData(const DistributedVector<int>& rowNnzVecA, const DistributedVector<int>& rowNnzVecC,
-      const DistributedVector<int>& colNnzVec);
+   void cleanUpPresolvedData(
+         const DistributedVector<int>& rowNnzVecA, const DistributedVector<int>& rowNnzVecC, const DistributedVector<int>& colNnzVec);
 
-   // marker that indicates whether a Schur complement row is (2-link) local
+   /* Return isSCrowLocal: for each Schur complement row, whether this row is associated with local two links */
    const std::vector<bool>& getSCrowMarkerLocal() const;
 
-   // marker that indicates whether a Schur complement row is (2-link) local and owned by this MPI process
+   /* Return isScRowMyLocal: for each Schur complement row, whether this row is a two link row starting at this process. */
    const std::vector<bool>& getSCrowMarkerMyLocal() const;
 
    // number of sparse 2-link equality rows

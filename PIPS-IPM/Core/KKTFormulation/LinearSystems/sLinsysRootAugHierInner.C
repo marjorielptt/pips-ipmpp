@@ -307,7 +307,6 @@ void sLinsysRootAugHierInner::put_primal_diagonal() {
       it->put_primal_diagonal();
 }
 
-
 void sLinsysRootAugHierInner::put_dual_inequalites_diagonal() {
    assert(nomegaInv);
    assert(nomegaInv->isKindOf(kStochVector));

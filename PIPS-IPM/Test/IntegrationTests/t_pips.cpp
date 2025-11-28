@@ -205,7 +205,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
  *
  * Using MA57:
  *  - automatic SC (e.g. dense or sparse) + SC_ELIMINATE_C0=false;
- *  - automatic SC + SC_ELIMINATE_C0=true;                                                   // default; done above!
+ *  - automatic SC + SC_ELIMINATE_C0=true;                                            // these are the default settings, so this is tested above!
  *  - sparse SC (SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS=true) + SC_ELIMINATE_C0=true;
  *  - sparse SC + SC_ELIMINATE_C0=false;
  *  - hierarchical??
@@ -215,7 +215,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
  *  - distributed SC (preconditioning turned off) + SC_ELIMINATE_C0=false (only for >= 2 procs)
  *  - distributed SC (preconditioning turned off) + SC_ELIMINATE_C0=true (only for >= 2 procs)
  *
-*/
+ */
 TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolveDontEliminateC0) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);

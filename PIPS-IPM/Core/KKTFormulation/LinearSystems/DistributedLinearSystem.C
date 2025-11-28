@@ -541,7 +541,7 @@ void DistributedLinearSystem::addTermToSchurResidual(DenseVector<double>& res, D
       G.getStorage().mult(1.0, &res[res.length() - locmzl], 1.0, &y[0]);
 }
 
-/* Compute this childs Schur complement contribution and add it to the upper triangular part of the dense Schur complement.
+/* Compute this child's Schur complement contribution and add it to the upper triangular part of the dense Schur complement.
  *
  *   [ Q0   0   A0T  C0T  F0T  G0T   ]    [ Ri AiT CiT ]
  *   [ 0   Q00  A00T C00T F00T G00T  ]    [ 0   0   0  ] [ Ki11 Ki12 Ki13 ] [ Ri 0 0 0 FiT GiT ]
