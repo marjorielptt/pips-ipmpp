@@ -106,14 +106,15 @@ protected:
    virtual void setIparm(int* iparm) const = 0;
    bool iparmUnchanged();
 
-   virtual void computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F,
-      const SparseMatrix& G, int*& rowptrSC, int*& colidxSC, double*& eltsSC) = 0;
+   virtual void computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F, const SparseMatrix& G,
+         int*& rowptrSC, int*& colidxSC, double*& eltsSC) = 0;
 
    ~PardisoSchurSolver() override;
 
-   private:
+private:
+   /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
    static bool should_print();
-
+   /** Static member tracking for should_print's behavior. */
    static inline bool printed_pardiso_schur = false;
 };
 

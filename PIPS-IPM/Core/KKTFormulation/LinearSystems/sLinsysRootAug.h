@@ -108,7 +108,10 @@ private:
    template <bool if_neg>
    void schur_complement_dense_add_CtDC();
 
+   /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
    static bool should_print();
+   /** Static member tracking for should_print's behavior. */
+   static inline bool printed_slinsys_root = false;
 
    /** Vectors for computing the right hand side with C eliminated. reduced_rhss_blocked is used for the hierarchical approach. */
    std::vector<double> reduced_rhss_blocked;
@@ -117,7 +120,6 @@ private:
    /** Buffer for (D + reg)^-1. */
    std::unique_ptr<DenseVector<double>> dual_inequality_diagonal_regularized{};
 
-   static inline bool printed_slinsys_root = false;
 
 #ifdef TIMING
    double troot_total{0.0};

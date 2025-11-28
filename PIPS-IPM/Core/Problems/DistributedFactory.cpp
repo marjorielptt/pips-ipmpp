@@ -45,6 +45,7 @@
 #include "../LinearSolvers/MumpsSolver/MumpsSolverLeaf.h"
 #endif
 
+/** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
 bool DistributedFactory::should_print() {
    if (PIPS_MPIgetRank() != 0)
       return false;
@@ -55,6 +56,7 @@ bool DistributedFactory::should_print() {
    return false;
 }
 
+/** Reset the print behavior of distributed factory. */
 void DistributedFactory::reset_print() {
    printed_factory = false;
 

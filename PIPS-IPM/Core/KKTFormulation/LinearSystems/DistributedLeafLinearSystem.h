@@ -92,8 +92,9 @@ private:
       std::vector<BorderMod>& Br_mod_border, bool sparse_res,
       bool sym_res, int begin_cols_br, int end_cols_br, int begin_cols_res, int end_cols_res);
 
+   /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
    static bool should_print();
-
+   /** Static member tracking for should_print's behavior. */
    static inline bool printed_leaf = false;
 };
 

@@ -36,8 +36,9 @@ protected:
    int num_threads{1};
 
 private:
+   /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
    static bool should_print();
-
+   /** Static member tracking for should_print's behavior. */
    static inline bool printed_pardiso_project_schur = false;
 };
 

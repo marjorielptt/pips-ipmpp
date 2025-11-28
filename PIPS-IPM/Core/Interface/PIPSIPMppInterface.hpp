@@ -40,6 +40,8 @@ public:
    TerminationStatus presolve();
    TerminationStatus termination_status() const;
 
+   /** Reset the printing behavior of PIPS. Many components (such as linear solvers, linear systems ...) track via static variables that print exactly
+    * once during a run. In order to reset these, call reset_print() between PIPS runs. */
    static void reset_print();
 
    double getObjective();

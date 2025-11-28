@@ -54,6 +54,7 @@ class RegularizationStrategy;
 
 class DistributedFactory : public ProblemFactory {
 public:
+   /** Reset the print behavior of distributed factory. */
    static void reset_print();
 
    explicit DistributedFactory(DistributedInputTree* tree, MPI_Comm comm = MPI_COMM_WORLD);
@@ -139,8 +140,9 @@ protected:
 
    DistributedFactory() = default;
 
+   /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
    static bool should_print();
-
+   /** Static member tracking for should_print's behavior. */
    static inline bool printed_factory = false;
 };
 
