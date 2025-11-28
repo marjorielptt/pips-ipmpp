@@ -565,7 +565,7 @@ void DistributedLinearSystem::addTermToSchurResidual(DenseVector<double>& res, D
  *   [   0    0  Fi Ki11 FiT  Fi Ki11 GiT ]
  *   [   0    0       0       Gi Ki11 GiT ]
  *
- * so we only need to know the offsets and do not actuall care about whether or not C was eliminated
+ * so we only need to know the offsets and do not actually care about whether or not C was eliminated.
  */
 void DistributedLinearSystem::addTermToDenseSchurCompl(DenseSymmetricMatrix& SC) {
    const SparseMatrix& A = data->getLocalA();
