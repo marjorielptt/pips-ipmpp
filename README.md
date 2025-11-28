@@ -117,6 +117,135 @@ There is no detailed description of all adjustable parameters for the options fi
     ```
     but a value of 1 is also fine and generally performance will depend on your instances.
 
+### Available Options
+
+#### Boolean Options
+
+| Name | Default | Description |
+| :--- | ------: | :---------- |
+| ALLREDUCE_SCHUR_COMPLEMENT | 0 | whether the Schur-Complement should be allreduced to all processes instead of only a single one|
+| FILTER_VERBOSE | 0 | whether to be verbose in Filter strategy|
+| GONDZIO_STOCH_ADAPTIVE_LINESEARCH | 0 | whether adaptive linesearch should be applied in the GondzioStoch solvers|
+| GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS | 1 | whether to apply additional corrector steps for small complementarity pairs|
+| GONDZIO_STOCH_PUSH_CONVERGED_VARS_FROM_BOUND | 0 | whether to push relatively early converged variables away from their bounds artificially|
+| GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE | 0 | whether to schedule the amount of Gondzio correctors dynamically; invalidates the max correctors setting|
+| HIERARCHICAL | 0 | whether to use the hierarchical approach|
+| HIERARCHICAL_APPLY_SPLIT | 1 | whether to apply splits in the hierarchical approach|
+| HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER | 0 | whether to move matrix A0 to the dense layer in the hierarchical approach|
+| HIERARCHICAL_PRINT_HIER_DATA | 0 | whether to print hierarchical approach problem data|
+| HIERARCHICAL_TESTING | 0 | whether to activate some debugging of the hierarchical approach|
+| IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS | 0 | whether to print statistics on diagonal of linear system|
+| IP_ACCURACY_REDUCED | 0 | whether to use reduced termination tolerance (mu and residual) for interior point method|
+| IP_PRINT_TIMESTAMP | 1 | whether to print timestamp when reporting interior point status|
+| IP_STEPLENGTH_CONSERVATIVE | 0 | whether to use a more conservative steplength heuristic (smaller steplength_factor and gamma_f)|
+| OUTER_BICG_DYNAMIC_TOL | 1 | whether to choose BiCGStab tolerance dynamically (according to iteration number)|
+| OUTER_BICG_PRINT_STATISTICS | 0 | whether to print BiCGStab statistics (system and residual norms)|
+| OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM | 0 | whether to compute residuals for the original instead of the regularized system for refinement at the outer level|
+| PARDISO_FOR_GLOBAL_SC | 1 | whether to use PARDISO to exploit the linking structure of the global Schur-Complement|
+| PARDISO_SPARSE_RHS_LEAF | 0 | whether to pass RHS in sparse form to PARDISO for leaf solves|
+| POSTSOLVE | 1 | whether to apply postsolve|
+| POSTSOLVE_PRINT_RESIDS | 1 | whether to print the residuals before and after unscaling and before and after postsolve|
+| PRECONDITION_DISTRIBUTED | 0 | whether to use distributed Preconditioner|
+| PRECONDITION_SPARSE | 0 | whether to use sparse Preconditioner|
+| PRESOLVE_AGGREGATION | 1 | whether to enable the aggregation presolver|
+| PRESOLVE_BOUND_STRENGTHENING | 1 | whether to enable the bound strengthening presolver|
+| PRESOLVE_COLUMN_FIXATION | 1 | whether to enable the column fixation presolver|
+| PRESOLVE_DUAL_TIGHTENING | 1 | whether to enable the dual bound tightening presolver|
+| PRESOLVE_LINEAR_DEPENDENCIES | 1 | whether to enable the linear dependencies presolver|
+| PRESOLVE_PARALLEL_COLUMNS | 1 | whether to enable the parallel columns presolver|
+| PRESOLVE_PARALLEL_ROWS | 1 | whether to enable the parallel rows presolver|
+| PRESOLVE_PERMUTATION | 1 | whether to enable the permutation presolver|
+| PRESOLVE_PRINT_PROBLEM | 0 | whether to write the problem to stdout before and after presolve|
+| PRESOLVE_RESET_FREE_VARIABLES | 0 | whether to reset free variables' bounds after presolve (given the row implying these bounds was not removed)|
+| PRESOLVE_SINGLETON_COLUMNS | 1 | whether to enable the singleton columns presolver|
+| PRESOLVE_SINGLETON_ROWS | 1 | whether to enable the singleton rows presolver|
+| PRESOLVE_TRACK_COL | 0 | whether to track a column through presolve|
+| PRESOLVE_TRACK_ROW | 0 | whether to track a row through presolve|
+| PRESOLVE_TRACK_ROW_LINKING | 0 | whether the row to track is in the linking part|
+| PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES | 0 | whether to transform inequalities into equalities at the end of presolve|
+| PRINT_TREESIZES_ON_READ | 0 | whether to print matrix sizes when initializing problem|
+| REGULARIZATION | 0 | whether to apply regularization to the linear system|
+| REGULARIZATION_VERBOSE | 0 | whether to enable verbose output of regularization|
+| SCALER_OUTPUT | 1 | whether scaler should print ratios after scaling|
+| SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS | 0 | whether to force sparse computations for Schur-Complement|
+| SC_COMPUTE_BLOCKWISE | 0 | whether to use block-wise Schur-Complement computation|
+| SC_HIERARCHICAL_COMPUTE_BLOCKWISE | 1 | whether all columns should be computed at once when computing the hierarchical Schur-Complements|
+| SILENT | 0 | whether to suppress some output in DistributedTreeCallbacks|
+| WRITE_ORIGINAL_PROBLEM_TO_LP | 0 | should the original problem be written out in LP format? (requires one MPI process)|
+| WRITE_PRESOLVED_PROBLEM_TO_LP | 0 | should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled)|
+| XYZS_SOLVE_PRINT_RESISDUAL | 0 | whether to print residuals in XYZS solve|
+
+#### Integer Options
+
+| Name | Default | Description |
+| :--- | ------: | :---------- |
+| GONDZIO_MAX_CORRECTORS | 3 | limit on number of computed Gondzio correctors|
+| GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX | 1 | maximal number of additional corrector steps to apply (in addition to the still existing gondzio corrector limit)|
+| GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS | 10 | first iteration at which to look for small corrector steps|
+| GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS | 4 | frequency by which converged variables should be pushed away from their bounds|
+| GONDZIO_STOCH_N_LINESEARCH | 10 | number of linesearch points if GONDZIO adaptive linesearch is enabled|
+| HIERARCHICAL_APPROACH_N_LAYERS | 2 | number of layers in hierarchical approach; 1: only dense border, 2: dense border + 1 additional layer, ...|
+| HIERARCHICAL_FORCE_N_SUBROOTS | -1 | force a number of subroots for the hierarchical approach instead of the automatic detection; do not use|
+| INNER_SC_SOLVE | 0 | controls the type of error absorption/correction at the inner level when solving with the dense Schur complement|
+| IPM_MAX_ITER | 300 | iteration limit for interior point method|
+| LINEARSOLVER_LEAF_VERBOSE | 0 | log verbosity level for linear solver for leaf system|
+| LINEARSOLVER_ROOT_VERBOSE | 0 | log verbosity level for linear solver for root system|
+| LINEAR_DENSE_SOLVER | 0 | solver for dense linear systems|
+| LINEAR_LEAF_SOLVER | 2 | solver for linear systems in leafs|
+| LINEAR_ROOT_SOLVER | 2 | solver for linear system in root|
+| LINEAR_SUB_ROOT_SOLVER | 2 | solver for linear system in sub-root|
+| OUTER_BICG_MAX_ITER | 75 | limit on BiCGStab iterations|
+| OUTER_BICG_MAX_NORMR_DIVERGENCES | 4 | number of consecutive BiCGStab iterations without improvement in residual norm; BiCGStab stops with DIVERGED status if this is reached|
+| OUTER_BICG_MAX_STAGNATIONS | 4 | number of consecutive BiCGStab iterations with tiny step length (determined by OUTER_BICG_EPSILON); BiCGStab stops with STAGNATION status if this is reached|
+| OUTER_SOLVE | 2 | controls the type of error absorption at the outer level of the linear system|
+| PARDISO_NITERATIVE_REFINS | -1 | number of iterative refinements (PARDISO iparm[7]); -1 for automatic choice (currently 8)|
+| PARDISO_NITERATIVE_REFINS_ROOT | -1 | number of iterative refinements for root system (PARDISO iparm[7]); -1 for automatic choice (currently 8)|
+| PARDISO_PIVOT_PERTURBATION | -1 | exponent x for pivot perturbation 10^{-x} * |A|_inf (PARDISO iparm[9]); -1 for automatic choice (currently 8)|
+| PARDISO_PIVOT_PERTURBATION_ROOT | -1 | exponent x for pivot perturbation 10^{-x} * |A|_inf for root system (PARDISO iparm[9]); -1 for automatic choice (currently 8)|
+| PARDISO_SYMB_INTERVAL | -1 | trigger PARDISO symbolic analysis any so many iterations; -1 for automatic choice (currently 8)|
+| PRESOLVE_BOUND_STR_MAX_ITER | 2 | maximal number of bound strengthening rounds per presolve round|
+| PRESOLVE_MAX_ROUNDS | 2 | maximal number of rounds to apply all presolvers|
+| PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS | 2 | maximum removal rounds in the singleton column presolver|
+| PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS | 2 | maximum removal rounds in the singleton row presolver|
+| PRESOLVE_TRACK_COL_INDEX | -1 | the index of the column to track|
+| PRESOLVE_TRACK_COL_NODE | -1 | the node of the column to track|
+| PRESOLVE_TRACK_ROW_INDEX | -1 | the index of the row to track|
+| PRESOLVE_TRACK_ROW_NODE | -1 | the node of the row to track|
+| PRESOLVE_TRACK_ROW_SYSTEM | 0 | the system of the row: 0 for equalities, 1 for inequalities|
+| PRESOLVE_VERBOSITY | 1 | verbosity of log output of presolve|
+| REGULARIZATION_STRATEGY | 1 | regularization strategy; 0: Ipopt, 1: FriedlanderOrban|
+| SC_BLOCKSIZE_HIERARCHICAL | 20 | columns to solve for at once when computing the hierarchical Schur-Complements|
+| SC_BLOCKWISE_BLOCKSIZE_MAX | 20 | maximal blocksize in blockwise Schur-Complement|
+
+#### Real-valued Options
+
+| Name | Default | Description |
+| :--- | ------: | :---------- |
+| FRIEDLANDER_ORBAN_REGULARIZATION_DUAL_MIN | 1e-10 | minimal FriedlanderOrban regularization for dual part|
+| FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y | 1 | initial FriedlanderOrban regularization for dual equalities part|
+| FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Z | 1 | initial FriedlanderOrban regularization for dual inequalities part|
+| FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL | 1 | initial FriedlanderOrban regularization for primal part|
+| FRIEDLANDER_ORBAN_REGULARIZATION_PRIMAL_MIN | 1e-10 | minimal FriedlanderOrban regularization for primal part|
+| GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS | 0.95 | maximal alpha for the IPM to try and apply small corrector steps|
+| GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS | 0.001 | from which value of mu on should converged variables be pushed away from their bounds|
+| IPM_TIMELIMIT | -1 | time limit in seconds for interior point method, or -1 for no limit|
+| IPOPT_REGULARIZATION_MAX_PRIMAL | 1e+40 | maximal Ipopt regularization|
+| IPOPT_REGULARIZATION_MIN_PRIMAL | 1e-20 | minimal Ipopt regularization|
+| OUTER_BICG_EPSILON | 1e-15 | minimal convergence tolerance for BiCGStab|
+| OUTER_BICG_TOL | 1e-10 | BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled|
+| POSTSOLVE_TOLERANCE | 0.0001 | tolerance used for checking residuals after postsolve|
+| PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY | 1.79769e+308 | maximal partial activity to be divided to derive a bound|
+| PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS | 1e+12 | maximum absolute value of newly found bound in block matrix to be accepted by bounds strengthening presolver|
+| PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY | 1e-07 | minimal entry to divide by in order to derive a bound|
+| PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT | 1e-12 | maximal impact column fixing can have on the problem (currently ub-lb)|
+| PRESOLVE_INFINITY | inf | value for infinity in presolvers|
+| PRESOLVE_MAX_BOUND_ACCEPTED | 1e+10 | maximal absolute value of newly found bound to be propagated on the row by bounds strengthening presolver|
+| PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST | 0.01 | maximal fraction between absolute value of matrix entry, multiplied by corresponding variables domain width and number of nonzeros in row, and feastol to remove the matrix entry due to having a low impact|
+| PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT | 0.001 | maximal absolute value of a matrix entry that is removed from the problem due to having low impact|
+| PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY | 1e-10 | maximal absolute value of a matrix entry that is removed from the problem|
+| PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES | 1e-08 | tolerance for considering entries in two different columns to be equal|
+| PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES | 1e-08 | tolerance for considering entries in two different rows to be equal|
+
 ### Profiling and timing for HPC 
 PIPS-IPM++ + PARDISO offers best-in-class HPC performance. PIPS-IPM++ has built-in parallel performance profiling (mostly in the form of detailed timing and extended convergence reporting). To enable this feature, build PIPS with the -DWITH_TIMING option. For example, a typical build command would be:
 ```{r, engine='bash', withtiming}
