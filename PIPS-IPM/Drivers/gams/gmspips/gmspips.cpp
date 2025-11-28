@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
    if (my_rank == 0 && pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE") == 2)
       std::cout << "Using inner BICGSTAB\n";
 
-   pipsipmpp_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", !primal_dual_step_length);
+   pipsipmpp_options::set_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", !primal_dual_step_length);
    if (primal_dual_step_length && my_rank == 0) {
       std::cout << "Different steplengths in primal and dual direction are used.\n";
    }
