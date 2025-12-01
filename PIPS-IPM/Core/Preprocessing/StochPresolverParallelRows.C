@@ -773,8 +773,8 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
 
    const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
    const auto [row2_lhs, row2_rhs] = presolve_data.get_bounds(row2);
-   const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.row_get_bound_indicators(row1);
-   const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.row_get_bound_indicators(row2);
+   const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.get_bound_indicators(row1);
+   const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.get_bound_indicators(row2);
 
    double row2_check_rhs = INF_POS;
    double row2_check_lhs = INF_NEG;
@@ -886,7 +886,7 @@ bool StochPresolverParallelRows::parallel_equality_and_inequality_row(const ROW_
 
    auto [ineq_lhs, ineq_rhs] = presolve_data.get_bounds(row_ineq);
    const auto [eq_rhs, dummy] = presolve_data.get_bounds(row_eq);
-   auto [ineq_lhs_ind, ineq_rhs_ind] = presolve_data.row_get_bound_indicators(row_ineq);
+   auto [ineq_lhs_ind, ineq_rhs_ind] = presolve_data.get_bound_indicators(row_ineq);
 
    /* if s is negative, this means that the factors for the two rows are of different signs. As such, it is necessary to
     * swap the left and right hand sides of the inequality so that the comparisons are correct w.r.t to the factors.
@@ -987,8 +987,8 @@ bool StochPresolverParallelRows::two_nearly_parallel_inequality_rows(
    /* getting the bounds */
    const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
    const auto [row2_lhs, row2_rhs] = presolve_data.get_bounds(row2);
-   const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.row_get_bound_indicators(row1);
-   const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.row_get_bound_indicators(row2);
+   const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.get_bound_indicators(row1);
+   const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.get_bound_indicators(row2);
 
    /* clow_row1 = clow_row2 && clow_row1 = clow_row2 */
    if (!PIPSisEQ(row1_lhs_ind, row2_lhs_ind) || !PIPSisEQ(row1_rhs_ind, row2_rhs_ind))
@@ -1010,8 +1010,8 @@ bool StochPresolverParallelRows::two_nearly_parallel_inequality_rows(
    /* lower and upper bounds matching */
    const auto [col1_lower, col1_upper] = presolve_data.get_bounds(col1);
    const auto [col2_lower, col2_upper] = presolve_data.get_bounds(col2);
-   const auto [col1_lower_ind, col1_upper_ind] = presolve_data.col_get_bound_indicators(col1);
-   const auto [col2_lower_ind, col2_upper_ind] = presolve_data.col_get_bound_indicators(col2);
+   const auto [col1_lower_ind, col1_upper_ind] = presolve_data.get_bound_indicators(col1);
+   const auto [col2_lower_ind, col2_upper_ind] = presolve_data.get_bound_indicators(col2);
 
    /* a_col1 * xlow_col1 = s * a_col2 * xlow_col2 */
    if (!PIPSisEQ(col1_lower_ind, col2_lower_ind))
@@ -1083,7 +1083,7 @@ bool StochPresolverParallelRows::nearly_parallel_equality_and_inequality_row(con
    double col_upper_new = INF_POS;
 
    const auto [row_ineq_lhs, row_ineq_rhs] = presolve_data.get_bounds(row_ineq);
-   const auto [row_ineq_lhs_ind, row_ineq_rhs_ind] = presolve_data.row_get_bound_indicators(row_ineq);
+   const auto [row_ineq_lhs_ind, row_ineq_rhs_ind] = presolve_data.get_bound_indicators(row_ineq);
    const auto [col_lower, col_upper] = presolve_data.get_bounds(col);
    const auto [row_eq_rhs, dummy] = presolve_data.get_bounds(row_eq);
    (void)dummy;
