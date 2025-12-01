@@ -1244,7 +1244,7 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
 
    if (postsolver) {
       const auto [lhs_row1, rhs_row1] = get_bounds(rm_row);
-      const auto [lhs_ind_row1, rhs_ind_row1] = row_get_bound_indicators(rm_row);
+      const auto [lhs_ind_row1, rhs_ind_row1] = get_bound_indicators(rm_row);
 
 #ifndef NDEBUG
       // TODO : assert that rows are actually parallel...
@@ -2258,7 +2258,7 @@ std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row, bool wit
 /** Returns the lower/upper bound indicators for any row. Returns {1,1} for equality rows.
  * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
  */
-std::pair<int, int> PresolveData::row_get_bound_indicators(const ROW_INDEX& row) const {
+std::pair<int, int> PresolveData::get_bound_indicators(const ROW_INDEX& row) const {
    assert(!row.is_empty());
 
    if (row.is_equality())
@@ -2322,6 +2322,13 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
    assert_iff(presol_has_column_lb(col), lb != INF_NEG);
 
    return std::make_pair(lb, ub);
+}
+
+/** returns the upper and lower bound indicators for any column. */
+std::pair<int, int> PresolveData::get_bound_indicators(const COL_INDEX& col) {
+   assert(!col.is_empty());
+
+   return std::make_pair(presol_has_column_lb(col), presol_has_column_ub(col));
 }
 
 /** Fix a column to value and remove it from the problem.
