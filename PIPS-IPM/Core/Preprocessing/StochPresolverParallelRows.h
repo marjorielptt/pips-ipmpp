@@ -424,7 +424,12 @@ public:
     */
    void run(bool& infeasible, bool& unbounded) override;
 
+   void preprocess_parallel_block_rows(bool& infeasibel, bool& unbounded);
+
+   void preprocess_parent_block_parallel_rows(bool& infeasible);
+
 private:
+   void synchronizeAndCheckInfeasibility(bool& infeasible);
    const int SingletonStatusNone = -1;
    const int SingletonStatusMultiple = -2;
 

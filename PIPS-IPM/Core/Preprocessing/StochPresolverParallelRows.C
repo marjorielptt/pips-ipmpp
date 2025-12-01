@@ -31,13 +31,45 @@ StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_da
  * @param[out] unbounded Set to true if unboundedness is detected (currently not used)
  */
 void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
+
+   presolve_data.startParallelRowPresolve();
+
+   /* investigate the block and linking row matrices to identify parallel rows. This doesn't include the linking
+    * rows, since these are processed separately. Also, there are no linking rows that will be parallel to the
+    * block rows. If they are, these should be moved in the permutation presolver.
+    */
+   preprocess_parallel_block_rows(infeasible, unbounded);
+
+   synchronizeAndCheckInfeasibility(infeasible);
+   if (!infeasible) {
+      preprocess_parent_block_parallel_rows(infeasible);
+
+      synchronizeAndCheckInfeasibility(infeasible);
+   }
+
+   /* investigating the linking rows matrices to identify parallel rows */
+   //preprocess_parallel_linking_rows(infeasible, unbounded);
+}
+
+void StochPresolverParallelRows::synchronizeAndCheckInfeasibility(bool& infeasible) {
+   // TODO: some not necessary?
+   presolve_data.allreduceLinkingVarBounds();
+   presolve_data.allreduceAndApplyLinkingRowActivities();
+   presolve_data.allreduceAndApplyNnzChanges();
+   presolve_data.allreduceAndApplyBoundChanges();
+   presolve_data.allreduceAndApplyObjVecChanges();
+   presolve_data.allreduceObjOffset();
+
+   /* checking whether infeasibility has been detected */
+   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
+}
+
+void StochPresolverParallelRows::preprocess_parallel_block_rows(bool& infeasible, bool& unbounded) {
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;
    std::vector<int> row_index;
    std::vector<rowlib::rowData> row_data;
    size_t start = 0;
-
-   presolve_data.startParallelRowPresolve();
 
    /// first hash support of all rows then per hashbucket hash coeffs to find (nearly) parallel rows
    /// non-linking non-root part of matrices
@@ -88,62 +120,48 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
          }
       }
    }
+}
 
-   presolve_data.allreduceLinkingVarBounds();
-   presolve_data.allreduceAndApplyLinkingRowActivities();
-   presolve_data.allreduceAndApplyNnzChanges();
-   presolve_data.allreduceAndApplyBoundChanges();
+void StochPresolverParallelRows::preprocess_parent_block_parallel_rows(bool& infeasible) {
+   row_hashtable row_support_hashtable;
+   std::vector<int> row_index;
+   std::vector<rowlib::rowData> row_data;
+   size_t start = 0;
 
-   /* checking whether infeasibility has been detected */
-   PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
-   if (!infeasible) {
-      row_support_hashtable.clear();
-      row_index.clear();
-      row_data.clear();
+   row_support_hashtable.clear();
+   row_index.clear();
+   row_data.clear();
 
-      // for the A_0 and C_0 blocks:
-      set_matrix_pointers(-1);
-      assert(Bmat);
-      assert(Dmat);
+   // for the A_0 and C_0 blocks:
+   set_matrix_pointers(-1);
+   assert(Bmat);
+   assert(Dmat);
 
-      // First Hashing: Fill 'row_support_hashtable':
-      insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, nullptr, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, num_linking_cols,
-            currNnzColChild == nullptr);
-      assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq);
+   // First Hashing: Fill 'row_support_hashtable':
+   insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, nullptr, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, num_linking_cols,
+         currNnzColChild == nullptr);
+   assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq);
 
-      insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, nullptr, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC,
-            num_linking_cols, currNnzColChild == nullptr);
-      assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq + Dmat->n_rows());
+   insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, nullptr, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC,
+         num_linking_cols, currNnzColChild == nullptr);
+   assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq + Dmat->n_rows());
 
-      // sorting the row indices w.r.t. the support id and the index hashes
-      std::sort(row_index.begin(), row_index.end(),
-            [&](int a, int b) { return row_data[a].supportid < row_data[b].supportid || (row_data[a].supportid == row_data[b].supportid && a < b); });
+   // sorting the row indices w.r.t. the support id and the index hashes
+   std::sort(row_index.begin(), row_index.end(),
+         [&](int a, int b) { return row_data[a].supportid < row_data[b].supportid || (row_data[a].supportid == row_data[b].supportid && a < b); });
 
-      start = 0;
-      while (start < row_index.size()) {
-         size_t end = get_bucket_end(row_index, row_data, start);
-         assert(end <= row_index.size());
+   start = 0;
+   while (start < row_index.size()) {
+      size_t end = get_bucket_end(row_index, row_data, start);
+      assert(end <= row_index.size());
 
-         // we are only interested in buckets with at least 2 elements
-         if (end - start >= 2) {
-            // Compare the rows in the bucket
-            compare_rows_in_bucket(start, end, row_index, row_data, -1, infeasible);
-         }
-
-         start = end;
+      // we are only interested in buckets with at least 2 elements
+      if (end - start >= 2) {
+         // Compare the rows in the bucket
+         compare_rows_in_bucket(start, end, row_index, row_data, -1, infeasible);
       }
 
-      // TODO: some not necessary?
-      presolve_data.allreduceLinkingVarBounds();
-      presolve_data.allreduceAndApplyLinkingRowActivities();
-      presolve_data.allreduceAndApplyNnzChanges();
-      presolve_data.allreduceAndApplyBoundChanges();
-      presolve_data.allreduceAndApplyObjVecChanges();
-      presolve_data.allreduceObjOffset();
-
-      /* checking whether infeasibility has been detected */
-      PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
-      // TODO: add detection for linking constraints
+      start = end;
    }
 }
 
@@ -170,12 +188,18 @@ void StochPresolverParallelRows::update_extended_pointers_for_current_node(int n
       Bmat = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicPtr();
       BmatTrans = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposedPtr();
 
+      Blmat = presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicPtr();
+      BlmatTrans = presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicTransposedPtr();
+
       /* INEQUALITY_SYSTEM */
       Cmat = nullptr;
       CmatTrans = nullptr;
 
       Dmat = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicPtr();
       DmatTrans = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposedPtr();
+
+      Dlmat = presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicPtr();
+      DlmatTrans = presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicTransposedPtr();
    }
    else {
       /* EQUALITY_SYSTEM */
@@ -185,12 +209,18 @@ void StochPresolverParallelRows::update_extended_pointers_for_current_node(int n
       Bmat = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicPtr();
       BmatTrans = presolve_data.getSparseGenMatrix(B_block)->getStorageDynamicTransposedPtr();
 
+      Blmat = presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicPtr();
+      BlmatTrans = presolve_data.getSparseGenMatrix(Bl_block)->getStorageDynamicTransposedPtr();
+
       /* INEQUALITY_SYSTEM */
       Cmat = presolve_data.getSparseGenMatrix(C_block)->getStorageDynamicPtr();
       CmatTrans = presolve_data.getSparseGenMatrix(C_block)->getStorageDynamicTransposedPtr();
 
       Dmat = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicPtr();
       DmatTrans = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposedPtr();
+
+      Dlmat = presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicPtr();
+      DlmatTrans = presolve_data.getSparseGenMatrix(Dl_block)->getStorageDynamicTransposedPtr();
    }
 
    currNnzRowC = &getSimpleVecFromRowStochVec(presolve_data.get_nnzRowC(), node, false);
