@@ -4,9 +4,11 @@
  *  Created on: 15.05.2019
  *      Author: bzfkempk
  */
+// #define PIPS_DEBUG
 #include "StochPresolverBase.h"
 #include "StochPresolverColumnFixation.h"
 
+#include "pips_debug_message.h"
 #include "pipsdef.h"
 #include "PIPSIPMppOptions.h"
 #include <cmath>
@@ -53,6 +55,7 @@ void StochPresolverColumnFixation::run(bool& infeasible, bool& unbounded) {
             else // set the variable to the arithmetic mean:
                value = ((*currxlowParent)[col] + (*currxuppParent)[col]) / 2.0;
 
+            PIPSdebugMessage("Fixing %s in [%g, %g] to %g", to_string(col_index).c_str(), (*currxlowParent)[col], (*currxuppParent)[col], value);
             remove_fixed_column(col_index, value);
          }
       }
@@ -67,6 +70,11 @@ void StochPresolverColumnFixation::run(bool& infeasible, bool& unbounded) {
 
       /* linking variables */
       for (int col = 0; col < currgChild->length(); ++col) {
+         COL_INDEX col_index(node, col);
+
+         if (presolve_data.was_removed(col_index))
+            continue;
+
          // TODO : make criterion numerically more stable
          // if the column is fixed to a value I want abs(xlow - xupp) to be low enough such that
          // in the whole column for each aij != 0 abs(xlow - xupp) * abs(aij) < epsilon <= feastol
@@ -87,7 +95,9 @@ void StochPresolverColumnFixation::run(bool& infeasible, bool& unbounded) {
                   value = (*currxuppChild)[col];
                else // set the variable to the arithmetic mean:
                   value = ((*currxlowChild)[col] + (*currxuppChild)[col]) / 2.0;
-               remove_fixed_column(COL_INDEX(node, col), value);
+
+               PIPSdebugMessage("Fixing %s in [%g, %g] to %g", to_string(col_index).c_str(), (*currxlowChild)[col], (*currxuppChild)[col], value);
+               remove_fixed_column(col_index, value);
             }
          }
       }

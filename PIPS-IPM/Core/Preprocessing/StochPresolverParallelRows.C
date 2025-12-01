@@ -16,8 +16,20 @@ StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_da
       limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES")) {
 }
 
-/// presolve assumes that all rows are in their correct blocks -> linking rows are not pure local/linking rows with one singleton column cannot be
-/// local up to that singleton column linking variables not in A0/C0 cannot be completely in the linking vars block etc.
+/** @brief Main presolve routine that identifies and processes parallel rows.
+ *
+ * The presolve routine assumes that all rows are in their correct blocks (linking rows are pure
+ * linking rows, singleton columns are properly identified, etc.). This method:
+ * 1. Processes non-linking, non-root blocks (A_i, B_i, C_i, D_i matrices)
+ * 2. Processes root block rows (B_0, D_0 matrices)
+ *
+ * For each block, rows are hashed by their support (non-zero pattern) and normalized coefficients
+ * to efficiently identify parallel rows. When parallel rows are found, the appropriate reduction
+ * is applied based on the constraint types and right-hand side values.
+ *
+ * @param[out] infeasible Set to true if infeasibility is detected during presolve
+ * @param[out] unbounded Set to true if unboundedness is detected (currently not used)
+ */
 void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;
@@ -44,17 +56,17 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
          assert(Bmat);
          assert(currNnzRow);
 
-         insert_rows_into_hashtable(
-               row_support_hashtable, row_data, row_index, Amat, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, nA, currNnzColChild == nullptr);
-         assert(static_cast<int>(row_data.size()) <= mA);
+         insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, Amat, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, num_linking_cols,
+               currNnzColChild == nullptr);
+         assert(static_cast<int>(row_data.size()) <= num_rows_eq);
 
          assert(Cmat);
          assert(Dmat);
          assert(currNnzRowC);
-         insert_rows_into_hashtable(
-               row_support_hashtable, row_data, row_index, Cmat, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC, nC, currNnzColChild == nullptr);
+         insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, Cmat, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC,
+               num_linking_cols, currNnzColChild == nullptr);
 
-         assert(static_cast<int>(row_data.size()) <= mA + Cmat->n_rows());
+         assert(static_cast<int>(row_data.size()) <= num_rows_eq + Cmat->n_rows());
 
          // sorting the row indices w.r.t. the support id and the index hashes
          std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
@@ -63,13 +75,13 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
 
          start = 0;
          while (start < row_index.size()) {
-            size_t end = getBucketEnd(row_index, row_data, start);
+            size_t end = get_bucket_end(row_index, row_data, start);
             assert(end <= row_index.size());
 
             // we are only interested in buckets with at least 2 elements
             if (end - start >= 2) {
                // Compare the rows in the bucket
-               compareRowsInBucket(start, end, row_index, row_data, node, infeasible);
+               compare_rows_in_bucket(start, end, row_index, row_data, node, infeasible);
             }
 
             start = end;
@@ -95,13 +107,13 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
       assert(Dmat);
 
       // First Hashing: Fill 'row_support_hashtable':
-      insert_rows_into_hashtable(
-            row_support_hashtable, row_data, row_index, nullptr, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, nA, currNnzColChild == nullptr);
-      assert(static_cast<int>(row_support_hashtable.size()) <= mA);
+      insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, nullptr, Bmat, SystemType::EQUALITY_SYSTEM, currNnzRow, num_linking_cols,
+            currNnzColChild == nullptr);
+      assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq);
 
-      insert_rows_into_hashtable(
-            row_support_hashtable, row_data, row_index, nullptr, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC, nC, currNnzColChild == nullptr);
-      assert(static_cast<int>(row_support_hashtable.size()) <= mA + Dmat->n_rows());
+      insert_rows_into_hashtable(row_support_hashtable, row_data, row_index, nullptr, Dmat, SystemType::INEQUALITY_SYSTEM, currNnzRowC,
+            num_linking_cols, currNnzColChild == nullptr);
+      assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq + Dmat->n_rows());
 
       // sorting the row indices w.r.t. the support id and the index hashes
       std::sort(row_index.begin(), row_index.end(),
@@ -109,13 +121,13 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
 
       start = 0;
       while (start < row_index.size()) {
-         size_t end = getBucketEnd(row_index, row_data, start);
+         size_t end = get_bucket_end(row_index, row_data, start);
          assert(end <= row_index.size());
 
          // we are only interested in buckets with at least 2 elements
          if (end - start >= 2) {
             // Compare the rows in the bucket
-            compareRowsInBucket(start, end, row_index, row_data, -1, infeasible);
+            compare_rows_in_bucket(start, end, row_index, row_data, -1, infeasible);
          }
 
          start = end;
@@ -181,12 +193,6 @@ void StochPresolverParallelRows::update_extended_pointers_for_current_node(int n
       DmatTrans = presolve_data.getSparseGenMatrix(D_block)->getStorageDynamicTransposedPtr();
    }
 
-   currIneqLhsLink = currIclowLink = currIneqRhsLink = currIcuppLink = nullptr;
-   currIneqLhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bounds, node, false);
-   currIclow = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_lower_bound_indicators, node, false);
-   currIneqRhs = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bounds, node, false);
-   currIcupp = &getSimpleVecFromRowStochVec(*presolve_data.getPresProb().inequality_upper_bound_indicators, node, false);
-
    currNnzRowC = &getSimpleVecFromRowStochVec(presolve_data.get_nnzRowC(), node, false);
 }
 
@@ -194,20 +200,24 @@ void StochPresolverParallelRows::set_singleton_flags(int node) {
    assert(-1 <= node && node < nChildren);
    assert(!presolve_data.nodeIsDummy(node));
 
-   singletonCoeffsColParent.clear();
-   singletonCoeffsColParent.resize(currgParent->length(), 0.0);
+   /* the singleton coefficients are stored per equality/inequality systems. Since we only store only one singleton, we
+    * don't need to distinguish between whether the singleton belongs to the A/C or B/D blocks.
+    */
+   if (singletonCoeffsRowA.size() < (unsigned int)num_rows_eq)
+      singletonCoeffsRowA.resize(num_rows_eq);
+   std::fill(singletonCoeffsRowA.begin(), singletonCoeffsRowA.begin() + num_rows_eq, 0.0);
 
-   rowContainsSingletonVariableA.clear();
-   rowContainsSingletonVariableA.resize(mA, -1);
+   if (singletonCoeffsRowC.size() < (unsigned int)num_rows_ineq)
+      singletonCoeffsRowC.resize(num_rows_ineq);
+   std::fill(singletonCoeffsRowC.begin(), singletonCoeffsRowC.begin() + num_rows_ineq, 0.0);
 
-   rowContainsSingletonVariableC.clear();
-   rowContainsSingletonVariableC.resize(mC, -1);
+   if (rowContainsSingletonVariableA.size() < (unsigned int)num_rows_eq)
+      rowContainsSingletonVariableA.resize(num_rows_eq);
+   std::fill(rowContainsSingletonVariableA.begin(), rowContainsSingletonVariableA.begin() + num_rows_eq, SingletonStatusNone);
 
-   singletonCoeffsColChild.clear();
-   if (node != -1) {
-      singletonCoeffsColChild.clear();
-      singletonCoeffsColChild.resize(nA, 0.0);
-   }
+   if (rowContainsSingletonVariableC.size() < (unsigned int)num_rows_ineq)
+      rowContainsSingletonVariableC.resize(num_rows_ineq);
+   std::fill(rowContainsSingletonVariableC.begin(), rowContainsSingletonVariableC.begin() + num_rows_ineq, SingletonStatusNone);
 }
 
 void StochPresolverParallelRows::set_matrix_pointers(int node) {
@@ -217,17 +227,18 @@ void StochPresolverParallelRows::set_matrix_pointers(int node) {
    update_extended_pointers_for_current_node(node);
 
    assert(Bmat);
-   /* set mA, nA */
-   mA = (Amat) ? Amat->n_rows() : Bmat->n_rows();
-   nA = (Amat) ? Amat->n_columns() : Bmat->n_columns();
-   mC = (Cmat) ? Cmat->n_rows() : Dmat->n_rows();
-   nC = (Cmat) ? Cmat->n_columns() : Dmat->n_columns();
+   /* setting the number of rows and columns */
+   num_rows_eq = Bmat->n_rows();
+   num_rows_ineq = Dmat->n_rows();
+   num_linking_cols = (Amat) ? Amat->n_columns() : Bmat->n_columns();
+   num_block_cols_eq = Bmat->n_columns();
+   num_block_cols_ineq = Dmat->n_columns();
 
    /* set up singleton flag pointers */
    set_singleton_flags(node);
 
    /* finds singleton columns and stores them for handling in the parallel rows */
-   findSingletonVars();
+   find_singleton_vars();
 
    /* the transposed matrices are only used for finding the singleton vars and for their removal - they don't need order restoration */
    if (Amat)
@@ -249,14 +260,7 @@ void StochPresolverParallelRows::set_matrix_pointers(int node) {
    }
 }
 
-void StochPresolverParallelRows::cleanup() {
-   rowContainsSingletonVariableA.clear();
-   rowContainsSingletonVariableC.clear();
-   singletonCoeffsColChild.clear();
-   singletonCoeffsColParent.clear();
-}
-
-void StochPresolverParallelRows::findSingletonVars() {
+void StochPresolverParallelRows::find_singleton_vars() {
    assert(currNnzColChild || currNnzColParent);
    const bool at_root_node = (currNnzColChild == nullptr);
 
@@ -265,13 +269,15 @@ void StochPresolverParallelRows::findSingletonVars() {
    /* Bmat */
    for (int col = 0; col < nnzs_bmat.length(); col++) {
       if (nnzs_bmat[col] == 1) {
+         assert(BmatTrans);
+         assert(DmatTrans);
          // check if the singleton column is part of the current b_mat/d_mat
          // else, the singleton entry is in one of the other B_i or D_i blocks
-         if (BmatTrans && (BmatTrans->getRowPtr(col).start + 1 == BmatTrans->getRowPtr(col).end)) {
-            store_singleton_entry(col, rowContainsSingletonVariableA, *BmatTrans, nA, at_root_node);
+         if (BmatTrans->getRowPtr(col).start + 1 == BmatTrans->getRowPtr(col).end) {
+            store_singleton_entry(SystemType::EQUALITY_SYSTEM, col, *BmatTrans, num_linking_cols);
          }
-         else if (DmatTrans && (DmatTrans->getRowPtr(col).start + 1 == DmatTrans->getRowPtr(col).end)) {
-            store_singleton_entry(col, rowContainsSingletonVariableC, *DmatTrans, nC, at_root_node);
+         else if (DmatTrans->getRowPtr(col).start + 1 == DmatTrans->getRowPtr(col).end) {
+            store_singleton_entry(SystemType::INEQUALITY_SYSTEM, col, *DmatTrans, num_linking_cols);
          }
       }
    }
@@ -284,10 +290,10 @@ void StochPresolverParallelRows::findSingletonVars() {
             // check if the singleton column is part of the current a_mat/c_mat
             // else, the singleton entry is in one of the other A_i or C_i blocks
             if (AmatTrans && (AmatTrans->getRowPtr(col).start + 1 == AmatTrans->getRowPtr(col).end)) {
-               store_singleton_entry(col, rowContainsSingletonVariableA, *AmatTrans, 0, true);
+               store_singleton_entry(SystemType::EQUALITY_SYSTEM, col, *AmatTrans, 0);
             }
             else if (CmatTrans && (CmatTrans->getRowPtr(col).start + 1 == CmatTrans->getRowPtr(col).end)) {
-               store_singleton_entry(col, rowContainsSingletonVariableC, *CmatTrans, 0, true);
+               store_singleton_entry(SystemType::INEQUALITY_SYSTEM, col, *CmatTrans, 0);
             }
          }
       }
@@ -298,8 +304,7 @@ void StochPresolverParallelRows::findSingletonVars() {
  * the nnz vectors nnzRow and nnzColChild accordingly. Sets the entries in
  * rowContainsSingletonVar to the corresponding column index in which the singleton entry occurs.
  */
-void StochPresolverParallelRows::store_singleton_entry(
-      int col, std::vector<int>& rowContainsSingletonVar, SparseStorageDynamic& matrixTrans, const int offset, bool parent) {
+void StochPresolverParallelRows::store_singleton_entry(SystemType system_type, int col, SparseStorageDynamic& matrixTrans, const int offset) {
    assert(0 <= col && col < matrixTrans.n_rows());
    assert(matrixTrans.getRowPtr(col).start + 1 == matrixTrans.getRowPtr(col).end);
 
@@ -308,38 +313,19 @@ void StochPresolverParallelRows::store_singleton_entry(
    const int row = matrixTrans.get_idx(idx);
    const double val = matrixTrans.get_coef(idx); // TODO check that this actually works
 
-   // find row in matrix
-#if 0 // I don't think this is necessary. This is all to get the coefficient of the variable.
-   assert(0 <= row && row < matrix.n_rows());
-   int i = -1;
-   int64_t end = matrix.getRowPtr(row).end;
-   int64_t start = matrix.getRowPtr(row).start;
-
-   for (i = start; i < end; i++) {
-      if (matrix.get_idx(i) == col)
-         break;
-   }
-   assert(matrix.get_idx(i) == col);
-   const double val = matrix.get_coef(i);
-#endif
+   int& rowContainsSingletonVar =
+         system_type == SystemType::EQUALITY_SYSTEM ? rowContainsSingletonVariableA[row] : rowContainsSingletonVariableC[row];
+   double& singletonCoeffsRow = system_type == SystemType::EQUALITY_SYSTEM ? singletonCoeffsRowA[row] : singletonCoeffsRowC[row];
 
    // check if there are no more than one singleton entry in this row
    // if so the row is neither parallel nor nearly parallel to any other row
-   if (0 <= rowContainsSingletonVar[row]) {
-      rowContainsSingletonVar[row] = -2;
+   if (0 <= rowContainsSingletonVar) {
+      rowContainsSingletonVar = SingletonStatusMultiple;
       return;
    }
 
-   // store the col in rowContainsSingletonVar
-   // (possibly add offset to col so that Amat and Bmat are distinct)
-   if (parent) {
-      rowContainsSingletonVar[row] = col + offset;
-      singletonCoeffsColParent[col] = val;
-   }
-   else {
-      rowContainsSingletonVar[row] = col + offset;
-      singletonCoeffsColChild[col] = val;
-   }
+   rowContainsSingletonVar = col + offset;
+   singletonCoeffsRow = val;
 }
 
 /** Inserts all non-empty rows into the given unordered set 'rows'.
@@ -353,9 +339,9 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
    if (a_mat)
       assert(a_mat->n_rows() == b_mat->n_rows());
    if (system_type == SystemType::EQUALITY_SYSTEM && (b_mat != nullptr && a_mat == nullptr))
-      assert(mA == b_mat->n_rows());
+      assert(num_rows_eq == b_mat->n_rows());
    if (system_type == SystemType::EQUALITY_SYSTEM && a_mat != nullptr)
-      assert(mA == a_mat->n_rows());
+      assert(num_rows_eq == a_mat->n_rows());
 
    for (int row = 0; row < b_mat->n_rows(); row++) {
       /* ignore rows with more than one singleton. We can handle rows with one singleton in the nearly parallel rows
@@ -363,18 +349,10 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
        * with any other row.
        */
       int singleton_col = system_type == SystemType::EQUALITY_SYSTEM ? rowContainsSingletonVariableA[row] : rowContainsSingletonVariableC[row];
-      if (singleton_col == -2)
+      if (singleton_col == SingletonStatusMultiple)
          continue;
 
-      double singleton_coeff = 0.0;
-      if (singleton_col != -1) {
-         int singleton_idx = singleton_col < nA ? singleton_col : singleton_col - nA;
-
-         if (parent)
-            singleton_coeff = singletonCoeffsColParent[singleton_idx];
-         else
-            singleton_coeff = singletonCoeffsColChild[singleton_idx];
-      }
+      double singleton_coeff = system_type == SystemType::EQUALITY_SYSTEM ? singletonCoeffsRowA[row] : singletonCoeffsRowC[row];
 
       // calculate rowId including possible offset (for Inequality rows):
       int rowId = row;
@@ -385,7 +363,7 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
       if ((*nnz_row_orig)[rowId] == 1)
          continue;
       if (system_type == SystemType::INEQUALITY_SYSTEM)
-         rowId += mA;
+         rowId += num_rows_eq;
 
       // calculate rowlength of a_mat and b_mat
       const int64_t row_B_start = b_mat->getRowPtr(row).start;
@@ -425,7 +403,7 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
 /* given a start index, determines the end index of the bucket.
  * The bucket requires the support id and coefficient hash values to be the same.
  */
-size_t StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start) {
+size_t StochPresolverParallelRows::get_bucket_end(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start) {
    assert(start >= 0 && start < row_data.size());
    int startrow = row_index[start];
 
@@ -447,7 +425,7 @@ size_t StochPresolverParallelRows::getBucketEnd(const std::vector<int>& row_inde
  * to the original matrices (not the normalized copies).
  * @param it represents the child number (or -1 for parent blocks)
  */
-void StochPresolverParallelRows::compareRowsInBucket(
+void StochPresolverParallelRows::compare_rows_in_bucket(
       size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int node, bool& infeasible) {
    assert(start >= 0);
    assert(start < end);
@@ -466,8 +444,8 @@ void StochPresolverParallelRows::compareRowsInBucket(
       const int r1 = row_index[i];
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
-      const ROW_INDEX row1(
-            (row1_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row1_id < mA) ? row1_id : row1_id - mA, false);
+      const ROW_INDEX row1((row1_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node,
+            (row1_id < num_rows_eq) ? row1_id : row1_id - num_rows_eq, false);
 
       /* if row1 has been removed in the meanwhile do not continue with it */
       if (presolve_data.was_removed(row1))
@@ -493,8 +471,8 @@ void StochPresolverParallelRows::compareRowsInBucket(
             continue;
 
          const int row2_id = row_data[r2].id;
-         const ROW_INDEX row2(
-               (row2_id < mA) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, (row2_id < mA) ? row2_id : row2_id - mA, false);
+         const ROW_INDEX row2((row2_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node,
+               (row2_id < num_rows_eq) ? row2_id : row2_id - num_rows_eq, false);
          assert(row2_id != row1_id);
 
          /* if row2 has been removed in the meanwhile do not continue with it */
@@ -502,21 +480,21 @@ void StochPresolverParallelRows::compareRowsInBucket(
             continue;
 
          /* When two parallel rows are found, check if they are both =, both <=, or = and <= */
-         if (checkRowsAreParallel(row_data[r1], row_data[r2])) {
+         if (check_rows_are_parallel(row_data[r1], row_data[r2])) {
 
             PIPSdebugMessage("Rows are parallel!");
             if (row1.is_equality() && row2.is_equality()) {
                /* check if one constraint contains a singleton variable */
                if (row_contains_singleton_col(row_data[r1]) || row_contains_singleton_col(row_data[r2]))
-                  twoNearlyParallelEqualityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
+                  two_nearly_parallel_equality_rows(row1, row2, row_data[r1], row_data[r2], infeasible);
                else
-                  twoParallelEqualityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
+                  two_parallel_equality_rows(row1, row2, row_data[r1], row_data[r2], infeasible);
             }
             else if (row1.is_inequality() && row2.is_inequality()) {
                if (row_contains_singleton_col(row_data[r1]) && row_contains_singleton_col(row_data[r2]))
-                  twoNearlyParallelInequalityRows(row1, row2, row_data[r1], row_data[r2]);
+                  two_nearly_parallel_inequality_rows(row1, row2, row_data[r1], row_data[r2]);
                else if (!row_contains_singleton_col(row_data[r1]) && !row_contains_singleton_col(row_data[r2]))
-                  twoParallelInequalityRows(row1, row2, row_data[r1], row_data[r2], infeasible);
+                  two_parallel_inequality_rows(row1, row2, row_data[r1], row_data[r2], infeasible);
             }
             else {
                assert((row1.is_equality() && row2.is_inequality()) || (row1.is_inequality() && row2.is_equality()));
@@ -527,9 +505,9 @@ void StochPresolverParallelRows::compareRowsInBucket(
                const rowlib::rowData& row_eq_data = row1.is_equality() ? row_data[r1] : row_data[r2];
 
                if (!row_contains_singleton_col(row_eq_data) && !row_contains_singleton_col(row_ineq_data))
-                  parallelEqualityAndInequalityRow(row_eq, row_ineq, row_eq_data, row_ineq_data, infeasible);
+                  parallel_equality_and_inequality_row(row_eq, row_ineq, row_eq_data, row_ineq_data, infeasible);
                else if (row_contains_singleton_col(row_eq_data) && !row_contains_singleton_col(row_ineq_data))
-                  nearlyParallelEqualityAndInequalityRow(row_eq, row_ineq, row_eq_data, row_ineq_data, infeasible);
+                  nearly_parallel_equality_and_inequality_row(row_eq, row_ineq, row_eq_data, row_ineq_data, infeasible);
             }
          }
       }
@@ -540,7 +518,7 @@ void StochPresolverParallelRows::compareRowsInBucket(
  * Compare two rowWithEntries rows if the normalized coefficients are the same, at the same
  * columns indices. If yes, return true. Else, return false.
  */
-bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const {
+bool StochPresolverParallelRows::check_rows_are_parallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const {
    assert(row1.id >= 0 && row2.id >= 0);
    if (row1.id == row2.id)
       return false;
@@ -557,7 +535,20 @@ bool StochPresolverParallelRows::checkRowsAreParallel(const rowlib::rowData& row
    return row1.has_same_coefficients(row2, limit_tol_compare_entries);
 }
 
-bool StochPresolverParallelRows::twoParallelEqualityRows(
+/** @brief Handles the case where two equality rows are parallel.
+ *
+ * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$:
+ * - If \f$b_q = s \cdot b_r\f$: One row is redundant and can be removed.
+ * - Otherwise: The problem is infeasible.
+ *
+ * @param row1 First equality row
+ * @param row2 Second equality row
+ * @param row1_data Normalized row data for row1
+ * @param row2_data Normalized row data for row2
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
+bool StochPresolverParallelRows::two_parallel_equality_rows(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData row2_data, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(row1.is_equality());
@@ -565,7 +556,7 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(
    assert(row2.is_equality());
    assert(row1.is_node_valid(nChildren));
    assert(row2.is_node_valid(nChildren));
-   assert(row1.index() < mA && row2.index() < mA);
+   assert(row1.index() < num_rows_eq && row2.index() < num_rows_eq);
 
    PIPSdebugMessage("Found two parallel equality rows: %s and %s", to_string(row1).c_str(), to_string(row2).c_str());
 #ifdef PIPS_DEBUG
@@ -575,10 +566,11 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(
 
    const auto [rhs1, dummy1] = presolve_data.get_bounds(row1);
    const auto [rhs2, dummy2] = presolve_data.get_bounds(row2);
+   const double s = row1_data.factor / row2_data.factor;
 
-   if (!PIPSisEQ(rhs1, rhs2)) {
+   if (!PIPSisEQ(rhs1, rhs2 * s)) {
       infeasible_message(
-            "Found parallel equality rows with non-compatible right hand sides", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
+            "Found parallel equality rows with non-compatible right hand sides", "StochPresolverParallelRows.C", "two_parallel_equality_rows");
       infeasible = true;
       return false;
    }
@@ -588,7 +580,23 @@ bool StochPresolverParallelRows::twoParallelEqualityRows(
    return true;
 }
 
-bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(
+/** @brief Handles the case where two equality rows are nearly parallel (differ by singleton variables).
+ *
+ * Nearly parallel rows become parallel after accounting for singleton variables. The singleton variables
+ * are temporarily removed when computing row support and coefficient hashes. If \f$a_r \neq 0\f$ (where
+ * \f$a_r\f$ is the coefficient of the singleton variable in row r), this method performs a substitution
+ * for the singleton in r with the singleton in q. The bounds on the singleton in q can be tightened
+ * based on the relationship between the rows. After the substitution, the rows are now parallel and
+ * can be handled as such, with one row being removed as redundant.
+ *
+ * @param row1 First equality row
+ * @param row2 Second equality row
+ * @param row1_data Normalized row data for row1 (contains singleton information)
+ * @param row2_data Normalized row data for row2 (contains singleton information)
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
+bool StochPresolverParallelRows::two_nearly_parallel_equality_rows(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
@@ -614,8 +622,8 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(
 
    assert(!col_singleton.is_empty());
 
-   const double a_col_singleton = get_singleton_coeff(col_singleton);
-   const double a_col_other = get_singleton_coeff(col_other);
+   const double a_col_singleton = get_row_singleton_coeff(row_singleton_data);
+   const double a_col_other = get_row_singleton_coeff(row_other_data);
 
    const double factor_other = row_other_data.factor;
    const double factor_singleton = row_singleton_data.factor;
@@ -648,7 +656,7 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(
       /* tighten the bounds of singleton variable x_1 (if existent) */
 
       /* calculate new bounds depending on the sign of t */
-      const bool swapped = PIPSisLT(t, 0);
+      const bool swapped = t < 0.0;
       if (swapped) {
          std::swap(xlow_col_singleton, xupp_col_singleton);
       }
@@ -671,10 +679,10 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(
    }
 
    /* tighten bounds of x1 */
-   tightenBoundsNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s, infeasible);
+   tighten_bounds_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s, infeasible);
 
    /* now variable substitution is possible */
-   substituteVariableNearlyParallelRows(row_other, row_singleton, col_other, col_singleton, t, d, s);
+   substitute_variable_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, t, d, s);
 
    /* now row2 is redundant and can be discarded */
    presolve_data.removeRedundantParallelRow(row_singleton, row_other);
@@ -682,7 +690,24 @@ bool StochPresolverParallelRows::twoNearlyParallelEqualityRows(
    return true;
 }
 
-bool StochPresolverParallelRows::twoParallelInequalityRows(
+/** @brief Handles the case where two inequality rows are parallel.
+ *
+ * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$:
+ * - If \f$s > 0\f$: Discard row r if \f$b_q \leq s \cdot b_r\f$
+ * - If \f$s < 0\f$:
+ *   * Discard row q if \f$b_q \geq s \cdot b_r\f$
+ *   * Merge into ranged row \f$s \cdot b_r \leq A_{q \cdot} x \leq b_q\f$ if \f$b_q > s \cdot b_r\f$
+ *   * Merge into equation \f$A_{q \cdot} x = b_q\f$ if \f$b_q = s \cdot b_r\f$
+ *   * Infeasible if \f$b_q < s \cdot b_r\f$
+ *
+ * @param row1 First inequality row
+ * @param row2 Second inequality row
+ * @param row1_data Normalized row data for row1
+ * @param row2_data Normalized row data for row2
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
+bool StochPresolverParallelRows::two_parallel_inequality_rows(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
@@ -696,7 +721,7 @@ bool StochPresolverParallelRows::twoParallelInequalityRows(
 #endif
 
    /* tighten bounds in original and normalized system */
-   tightenOriginalBoundsOfRow1(row1, row2, row1_data, row2_data, infeasible);
+   tighten_original_bounds_of_row1(row1, row2, row1_data, row2_data, infeasible);
 
    /* infeasibility could be detected when tightening bounds. If so, then we abort the row removal. */
    if (infeasible)
@@ -713,14 +738,19 @@ bool StochPresolverParallelRows::twoParallelInequalityRows(
    return true;
 }
 
-/**
- * Tightens the original lower and upper bounds of the first row, given the lower
- * and upper bounds of the second row. The normalized bounds are compared and the
- * normalizing factor of row1 is used to determine which bound can be tightened to
- * which value. The normalized bounds of row1 are also updated.
- * Assumes that both rows are inequality constraints.
+/** @brief Tightens the bounds of row1 based on the bounds of row2 when both are parallel inequalities.
+ *
+ * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$ where both q and r are inequalities, this method tightens the bounds
+ * of row1 (q) based on the normalized bounds of row2 (r). The normalizing factor \f$s\f$ determines
+ * how the bounds are combined.
+ *
+ * @param row1 First inequality row (bounds will be tightened)
+ * @param row2 Second inequality row (used to tighten row1)
+ * @param row1_data Normalized row data for row1
+ * @param row2_data Normalized row data for row2
+ * @param[out] infeasible Set to true if infeasibility is detected
  */
-void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(
+void StochPresolverParallelRows::tighten_original_bounds_of_row1(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
@@ -728,8 +758,10 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(
    assert(row2.is_inequality());
 
    assert(Dmat);
+#ifndef NDEBUG
    const int row1_index = row1.index();
    const int row2_index = row2.index();
+#endif
 
    assert(row1_index < Dmat->n_rows() && row2_index < Dmat->n_rows());
 
@@ -737,13 +769,31 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(
    const double factor2 = row2_data.factor;
 
    const double s = factor1 / factor2;
+   assert(!PIPSisZero(s));
 
    const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
    const auto [row2_lhs, row2_rhs] = presolve_data.get_bounds(row2);
+   const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.get_bound_indicators(row1);
+   const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.get_bound_indicators(row2);
 
-   /* test for infeasibility */
-   if ((row1_lhs != INF_NEG && PIPSisLT(row2_rhs, row1_lhs)) || (row1_rhs != INF_POS && PIPSisLT(row1_rhs, row2_lhs))) {
-      infeasible_message("Found incompatible row rhs/lhs", "StochPresolverParallelRows.C", "tightenOriginalBoundsOfRow1");
+   double row2_check_rhs = INF_POS;
+   double row2_check_lhs = INF_NEG;
+
+   /* infeasibility check. This checks whether there is a violation between the lhs and rhs for the parallel inequality
+    * rows. If s is negative, then we need to swap the rhs and  lhs, because one of the rows is negated when normalised.
+    */
+   if (s < 0.0) {
+      row2_check_rhs = PIPSisZero(row2_lhs_ind) ? INF_POS : row2_lhs * s;
+      row2_check_lhs = PIPSisZero(row2_rhs_ind) ? INF_NEG : row2_rhs * s;
+   }
+   else {
+      row2_check_rhs = PIPSisZero(row2_rhs_ind) ? INF_POS : row2_rhs * s;
+      row2_check_lhs = PIPSisZero(row2_lhs_ind) ? INF_NEG : row2_lhs * s;
+   }
+
+   if ((!PIPSisZero(row1_lhs_ind) && PIPSisLT(row2_check_rhs, row1_lhs))
+      || (!PIPSisZero(row1_rhs_ind) && PIPSisLT(row1_rhs, row2_check_lhs))) {
+      infeasible_message("Found incompatible row rhs/lhs", "StochPresolverParallelRows.C", "tighten_original_bounds_of_row1");
       infeasible = true;
       return;
    }
@@ -751,24 +801,24 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(
    double new_lhs = INF_NEG;
    double new_rhs = INF_POS;
 
-   if (PIPSisLT(s, 0.0)) {
-      if (PIPSisLT(row1_lhs, row2_rhs * s) || (row1_lhs == INF_NEG && row2_rhs != INF_POS)) {
+   if (s < 0.0) {
+      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row1_lhs, row2_rhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_rhs != INF_POS)) {
          assert(row2_rhs != INF_POS);
          new_lhs = s * row2_rhs;
       }
 
-      if (PIPSisLT(row2_lhs * s, row1_rhs) || (row1_rhs == INF_POS && row2_rhs != INF_NEG)) {
+      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row2_lhs * s, row1_rhs)) || (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_NEG)) {
          assert(row2_lhs != INF_NEG);
          new_rhs = s * row2_lhs;
       }
    }
    else {
-      if (PIPSisLT(row1_lhs, row2_lhs * s) || (row1_lhs == INF_NEG && row2_lhs != INF_NEG)) {
+      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row1_lhs, row2_lhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_lhs != INF_NEG)) {
          assert(row2_lhs != INF_NEG);
          new_lhs = s * row2_lhs;
       }
 
-      if (PIPSisLT(row2_rhs * s, row1_rhs) || (row1_rhs == INF_POS && row2_rhs != INF_POS)) {
+      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row2_rhs * s, row1_rhs)) || (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_POS)) {
          assert(row2_rhs != INF_POS);
          new_rhs = s * row2_rhs;
       }
@@ -783,23 +833,11 @@ void StochPresolverParallelRows::tightenOriginalBoundsOfRow1(
 }
 
 /** Returns the matrix coefficient of the singleton variable with index singleColIdx.
- * This index is possibly offset by nA, if it is in a B- or D-block.
+ * This index is possibly offset by num_linking_cols, if it is in a B- or D-block.
  * If singleColIdx == -1, then 0.0 is returned.
  */
-double StochPresolverParallelRows::get_singleton_coeff(const COL_INDEX& col) const {
-   if (col.is_empty())
-      return 0.0;
-
-#ifndef NDEBUG
-   if (!col.is_linking_col()) {
-      assert((unsigned int)col.index() < singletonCoeffsColChild.size());
-   }
-   else {
-      assert((unsigned int)col.index() < singletonCoeffsColParent.size());
-   }
-#endif
-
-   return col.is_linking_col() ? singletonCoeffsColParent[col.index()] : singletonCoeffsColChild[col.index()];
+double StochPresolverParallelRows::get_row_singleton_coeff(const rowlib::rowData& data) const {
+   return data.singletoncoeff;
 }
 
 COL_INDEX StochPresolverParallelRows::get_row_singleton_col(const ROW_INDEX& row, const rowlib::rowData& data) const {
@@ -808,21 +846,34 @@ COL_INDEX StochPresolverParallelRows::get_row_singleton_col(const ROW_INDEX& row
 
    COL_INDEX col = COL_INDEX::EMPTY_COL();
 
-   if (col_index != -1) {
-      if (col_index < nA)
+   if (col_index != SingletonStatusNone) {
+      if (col_index < num_linking_cols)
          col = COL_INDEX(-1, col_index);
       else
-         col = COL_INDEX(row.node(), col_index - nA);
+         col = COL_INDEX(row.node(), col_index - num_linking_cols);
    }
 
    return col;
 }
 
 bool StochPresolverParallelRows::row_contains_singleton_col(const rowlib::rowData& data) const {
-   return data.singletoncol >= 0;
+ return data.singletoncol >= 0;
 }
 
-bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq,
+/** @brief Handles the case where one equality row and one inequality row are parallel.
+ *
+ * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$ where q is equality and r is inequality:
+ * - If \f$s > 0\f$: Discard inequality if \f$b_q \leq s \cdot b_r\f$, infeasible if \f$b_q > s \cdot b_r\f$
+ * - If \f$s < 0\f$: Discard inequality if \f$b_q \geq s \cdot b_r\f$, infeasible if \f$b_q < s \cdot b_r\f$
+ *
+ * @param row_eq Equality row
+ * @param row_ineq Inequality row
+ * @param roweq_data Normalized row data for equality row
+ * @param rowineq_data Normalized row data for inequality row
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
+bool StochPresolverParallelRows::parallel_equality_and_inequality_row(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq,
       const rowlib::rowData& roweq_data, const rowlib::rowData rowineq_data, bool& infeasible) const {
 
    PIPSdebugMessage("Found parallel equality and inequality rows: %s and %s", to_string(row_eq).c_str(), to_string(row_ineq).c_str());
@@ -835,20 +886,27 @@ bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDE
 
    auto [ineq_lhs, ineq_rhs] = presolve_data.get_bounds(row_ineq);
    const auto [eq_rhs, dummy] = presolve_data.get_bounds(row_eq);
+   auto [ineq_lhs_ind, ineq_rhs_ind] = presolve_data.get_bound_indicators(row_ineq);
 
-   if (PIPSisLT(0.0, s)) {
+   /* if s is negative, this means that the factors for the two rows are of different signs. As such, it is necessary to
+    * swap the left and right hand sides of the inequality so that the comparisons are correct w.r.t to the factors.
+    */
+   if (s < 0.0) {
       std::swap(ineq_lhs, ineq_rhs);
+      std::swap(ineq_lhs_ind, ineq_rhs_ind);
    }
 
-   /* check for infeasibility */
-   if (ineq_lhs * s != INF_NEG && PIPSisLT(eq_rhs, ineq_lhs * s)) {
+   /* check for infeasibility. If there is a conflict between the equality bound and the inequality bound, this would
+    * indicate that the problem is infeasible. It is necessary to multiple the inequality bounds by s to normalise them with the equality bounds.
+    */
+   if (!PIPSisZero(ineq_lhs_ind) && PIPSisLT(eq_rhs, ineq_lhs * s)) {
       infeasible_message(
-            "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
+            "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "parallel_equality_and_inequality_row");
       infeasible = true;
    }
-   if (ineq_rhs * s != INF_POS && PIPSisLT(ineq_rhs * s, eq_rhs)) {
+   if (!PIPSisZero(ineq_rhs_ind) && PIPSisLT(ineq_rhs * s, eq_rhs)) {
       infeasible_message(
-            "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "compareRowsInCoeffHashTable");
+            "Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C", "parallel_equality_and_inequality_row");
       infeasible = true;
    }
 
@@ -861,11 +919,33 @@ bool StochPresolverParallelRows::parallelEqualityAndInequalityRow(const ROW_INDE
    return true;
 }
 
-/**
- * Executes the Nearly Parallel Row Case 3: Both constraints are inequalities and both contain
- * a singleton variable entry.
+/** @brief Handles the case where two inequality rows are nearly parallel (both contain singleton variables).
+ *
+ * Both rows q and r contain singleton variables, where the singleton in row q is \f$x_1\f$ and the singleton
+ * in row r is \f$x_2\f$. The singleton variables are temporarily removed when computing row support and
+ * coefficient hashes to identify the parallel relationship. This method performs variable aggregation to
+ * eliminate one singleton variable and then removes the redundant row.
+ *
+ * The reduction requires the following conditions to be satisfied:
+ * - \f$s > 0\f$ (the scaling factor between the rows)
+ * - \f$b_q = s \cdot b_r\f$ (the right-hand sides are proportional)
+ * - \f$a_q \cdot l_1 = s \cdot a_r \cdot l_2\f$ (lower bounds on singletons are proportional, where
+ *   \f$l_1\f$ is the lower bound on singleton \f$x_1\f$ in row q and \f$l_2\f$ is the lower bound on
+ *   singleton \f$x_2\f$ in row r)
+ * - \f$a_q \cdot u_1 = s \cdot a_r \cdot u_2\f$ (upper bounds on singletons are proportional, where
+ *   \f$u_1\f$ is the upper bound on singleton \f$x_1\f$ in row q and \f$u_2\f$ is the upper bound on
+ *   singleton \f$x_2\f$ in row r)
+ *
+ * If these conditions are met, it is possible to aggregate \f$x_2 = x_1 \cdot (a_q / (s \cdot a_r))\f$
+ * and discard row r.
+ *
+ * @param row1 First inequality row
+ * @param row2 Second inequality row
+ * @param row1_data Normalized row data for row1 (contains singleton information)
+ * @param row2_data Normalized row data for row2 (contains singleton information)
+ * @return true if reduction was successful, false otherwise
  */
-bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
+bool StochPresolverParallelRows::two_nearly_parallel_inequality_rows(
       const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
@@ -889,7 +969,7 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
    const double s = factor1 / factor2;
 
    /* for the nearly parallel inequality row case it is a requirement that the factor is positive */
-   if (PIPSisLT(s, 0.0))
+   if (s < 0.0)
       return false;
 
    const COL_INDEX col1 = get_row_singleton_col(row1, row1_data);
@@ -898,22 +978,24 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
    assert(!col2.is_empty());
 
    /* a_col1 != 0.0, a_col2 != 0.0 */
-   const double a_col1 = get_singleton_coeff(col1);
-   const double a_col2 = get_singleton_coeff(col2);
+   const double a_col1 = get_row_singleton_coeff(row1_data);
+   const double a_col2 = get_row_singleton_coeff(row2_data);
 
    if (PIPSisZero(a_col1) || PIPSisZero(a_col2))
       return false;
 
    /* getting the bounds */
-   const auto [row1_lower, row1_upper] = presolve_data.get_bounds(row1);
-   const auto [row2_lower, row2_upper] = presolve_data.get_bounds(row2);
+   const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
+   const auto [row2_lhs, row2_rhs] = presolve_data.get_bounds(row2);
+   const auto [row1_lhs_ind, row1_rhs_ind] = presolve_data.get_bound_indicators(row1);
+   const auto [row2_lhs_ind, row2_rhs_ind] = presolve_data.get_bound_indicators(row2);
 
    /* clow_row1 = clow_row2 && clow_row1 = clow_row2 */
-   if ((row1_lower != INF_NEG) != (row2_lower != INF_NEG) || (row1_upper != INF_POS) != (row2_upper != INF_POS))
+   if (!PIPSisEQ(row1_lhs_ind, row2_lhs_ind) || !PIPSisEQ(row1_rhs_ind, row2_rhs_ind))
       return false;
-   if (row1_lower != INF_NEG && !PIPSisEQ(row1_lower / factor1, row2_lower / factor2))
+   if (!PIPSisZero(row1_lhs_ind) && !PIPSisEQ(row1_lhs, PIPSisZero(row2_lhs_ind) ? INF_NEG : row2_lhs * s))
       return false;
-   if (row1_upper != INF_POS && !PIPSisEQ(row1_upper / factor1, row2_upper / factor2))
+   if (!PIPSisZero(row1_rhs_ind) && !PIPSisEQ(row1_rhs, PIPSisZero(row2_rhs_ind) ? INF_POS : row2_rhs * s))
       return false;
 
    const int col1_index = col1.index();
@@ -928,17 +1010,19 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
    /* lower and upper bounds matching */
    const auto [col1_lower, col1_upper] = presolve_data.get_bounds(col1);
    const auto [col2_lower, col2_upper] = presolve_data.get_bounds(col2);
+   const auto [col1_lower_ind, col1_upper_ind] = presolve_data.get_bound_indicators(col1);
+   const auto [col2_lower_ind, col2_upper_ind] = presolve_data.get_bound_indicators(col2);
 
    /* a_col1 * xlow_col1 = s * a_col2 * xlow_col2 */
-   if ((col1_lower != INF_NEG) != (col2_lower != INF_NEG))
+   if (!PIPSisEQ(col1_lower_ind, col2_lower_ind))
       return false;
-   if (col1_lower != INF_NEG && !PIPSisEQ(a_col1 * col1_lower, s * a_col2 * col2_lower))
+   if (!PIPSisZero(col1_lower_ind) && !PIPSisEQ(a_col1 * col1_lower, PIPSisZero(col2_lower_ind) ? INF_NEG : s * a_col2 * col2_lower))
       return false;
 
    /* a_col1 * xupp_col1 = s * a_col2 * xupp_col2 */
-   if ((col1_upper != INF_POS) != (col2_upper != INF_POS))
+   if (!PIPSisEQ(col1_upper_ind, col2_upper_ind))
       return false;
-   if (col1_upper != INF_POS && !PIPSisEQ(a_col1 * col1_upper, s * a_col2 * col2_upper))
+   if (!PIPSisZero(col1_upper_ind) && !PIPSisEQ(a_col1 * col1_upper, PIPSisZero(col2_upper_ind) ? INF_POS : s * a_col2 * col2_upper))
       return false;
 
    /* aggregate x_2: adapt objectiveCost(x_1) */
@@ -946,7 +1030,7 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
    const double t = a_col1 / (s * a_col2);
 
    /* variable can be substituted */
-   substituteVariableNearlyParallelRows(row1, row2, col1, col2, t, 0.0, s);
+   substitute_variable_nearly_parallel_rows(row1, row2, col1, col2, t, 0.0, s);
 
    /* row2 is now redundant */
    presolve_data.removeRedundantParallelRow(row2, row1);
@@ -954,7 +1038,22 @@ bool StochPresolverParallelRows::twoNearlyParallelInequalityRows(
    return true;
 }
 
-bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq,
+/** @brief Handles the case where one equality row and one inequality row are nearly parallel.
+ *
+ * The equality row q contains a singleton variable, and there is a parallel inequality row r.
+ * The singleton variable is temporarily removed when computing row support and coefficient hashes
+ * to identify the parallel relationship. This method tightens the bounds on the singleton variable
+ * in row q based on the inequality constraint in row r. After the bound tightening, the inequality
+ * row r is redundant and can be removed.
+ *
+ * @param row_eq Equality row (contains singleton variable)
+ * @param row_ineq Inequality row
+ * @param row_data_eq Normalized row data for equality row (contains singleton information)
+ * @param row_data_ineq Normalized row data for inequality row
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @return true if reduction was successful, false otherwise
+ */
+bool StochPresolverParallelRows::nearly_parallel_equality_and_inequality_row(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq,
       const rowlib::rowData& row_data_eq, const rowlib::rowData& row_data_ineq, bool& infeasible) const {
    assert(row_contains_singleton_col(row_data_eq));
    assert(!row_contains_singleton_col(row_data_ineq));
@@ -968,7 +1067,7 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
    // TODO - don't do anything if a_col is far too small...
    /* compute the new variable bounds for row_eq */
    const COL_INDEX col = get_row_singleton_col(row_eq, row_data_eq);
-   const double a_col = get_singleton_coeff(col);
+   const double a_col = get_row_singleton_coeff(row_data_eq);
 
    assert(!col.is_empty());
    assert(!PIPSisZero(a_col));
@@ -980,29 +1079,30 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
 
    assert(faq != 0.0);
 
-   double xlow_new = INF_NEG;
-   double xupp_new = INF_POS;
+   double col_lower_new = INF_NEG;
+   double col_upper_new = INF_POS;
 
-   const auto [clow_curr, cupp_curr] = presolve_data.get_bounds(row_ineq);
-   const auto [lb_old, ub_old] = presolve_data.get_bounds(col);
-   const auto [rhs_curr, dummy] = presolve_data.get_bounds(row_eq);
+   const auto [row_ineq_lhs, row_ineq_rhs] = presolve_data.get_bounds(row_ineq);
+   const auto [row_ineq_lhs_ind, row_ineq_rhs_ind] = presolve_data.get_bound_indicators(row_ineq);
+   const auto [col_lower, col_upper] = presolve_data.get_bounds(col);
+   const auto [row_eq_rhs, dummy] = presolve_data.get_bounds(row_eq);
    (void)dummy;
 
    if (0 < faq) {
-      if (clow_curr != INF_NEG)
-         xupp_new = (rhs_curr - clow_curr * s) / a_col;
-      if (cupp_curr != INF_POS)
-         xlow_new = (rhs_curr - cupp_curr * s) / a_col;
+      if (!PIPSisZero(row_ineq_lhs_ind))
+         col_upper_new = (row_eq_rhs - row_ineq_lhs * s) / a_col;
+      if (!PIPSisZero(row_ineq_rhs_ind))
+         col_lower_new = (row_eq_rhs - row_ineq_rhs * s) / a_col;
    }
    else if (faq < 0) {
-      if (cupp_curr != INF_POS)
-         xupp_new = (rhs_curr - cupp_curr * s) / a_col;
-      if (clow_curr != INF_NEG)
-         xlow_new = (rhs_curr - clow_curr * s) / a_col;
+      if (!PIPSisZero(row_ineq_rhs_ind))
+         col_upper_new = (row_eq_rhs - row_ineq_rhs * s) / a_col;
+      if (!PIPSisZero(row_ineq_lhs_ind))
+         col_lower_new = (row_eq_rhs - row_ineq_lhs * s) / a_col;
    }
 
-   if (lb_old < xlow_new || xupp_new < ub_old)
-      tightenBoundsNearlyParallelRows(row_eq, row_ineq, col, COL_INDEX(), xlow_new, xupp_new, INF_POS, INF_POS, s, infeasible);
+   if (col_lower < col_lower_new || col_upper_new < col_upper)
+      tighten_bounds_nearly_parallel_rows(row_eq, row_ineq, col, COL_INDEX(), col_lower_new, col_upper_new, INF_POS, INF_POS, s, infeasible);
 
    presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
 
@@ -1010,7 +1110,7 @@ bool StochPresolverParallelRows::nearlyParallelEqualityAndInequalityRow(const RO
 }
 
 /* a singleton variable is substituted out of the problem and then it's original row can be removed from the problem */
-void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
+void StochPresolverParallelRows::substitute_variable_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
       const COL_INDEX& col2, double scalar, double translation, double parallelity) const {
    assert(!row1.is_empty() && !row2.is_empty());
    assert_if_then(col1.is_empty(), row1.is_equality());
@@ -1066,7 +1166,7 @@ void StochPresolverParallelRows::substituteVariableNearlyParallelRows(const ROW_
 }
 
 /* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
-void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
+void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
       const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor, bool& infeasible) const {
    // TODO track row and col..
 
@@ -1144,7 +1244,7 @@ void StochPresolverParallelRows::tightenBoundsNearlyParallelRows(const ROW_INDEX
    }
 
    if (is_infeasible) {
-      infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "tightenBoundsNearlyParallelRows");
+      infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "tighten_bounds_nearly_parallel_rows");
       infeasible = true;
    }
 }

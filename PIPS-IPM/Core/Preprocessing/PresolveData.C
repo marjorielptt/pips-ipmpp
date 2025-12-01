@@ -1120,7 +1120,7 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
    assert(row.is_node_valid(nChildren));
 
    /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
-   if (row.node() != -1 || my_rank == 0) {
+   if (row.node() != -1 || (!at_root || my_rank == 0)) {
       statistics_local.num_rows_rhs_changed += 2;
    }
 
@@ -1244,7 +1244,7 @@ void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW
 
    if (postsolver) {
       const auto [lhs_row1, rhs_row1] = get_bounds(rm_row);
-      const auto [lhs_ind_row1, rhs_ind_row1] = row_get_bound_indicators(rm_row);
+      const auto [lhs_ind_row1, rhs_ind_row1] = get_bound_indicators(rm_row);
 
 #ifndef NDEBUG
       // TODO : assert that rows are actually parallel...
@@ -2258,7 +2258,7 @@ std::pair<double,double> PresolveData::get_bounds(const ROW_INDEX& row, bool wit
 /** Returns the lower/upper bound indicators for any row. Returns {1,1} for equality rows.
  * @note rather use the defines in StochPresolverDef.h if it is known whether row is an (in)equality
  */
-std::pair<int, int> PresolveData::row_get_bound_indicators(const ROW_INDEX& row) const {
+std::pair<int, int> PresolveData::get_bound_indicators(const ROW_INDEX& row) const {
    assert(!row.is_empty());
 
    if (row.is_equality())
@@ -2322,6 +2322,13 @@ std::pair<double,double> PresolveData::get_bounds(const COL_INDEX& col) const {
    assert_iff(presol_has_column_lb(col), lb != INF_NEG);
 
    return std::make_pair(lb, ub);
+}
+
+/** returns the upper and lower bound indicators for any column. */
+std::pair<int, int> PresolveData::get_bound_indicators(const COL_INDEX& col) {
+   assert(!col.is_empty());
+
+   return std::make_pair(presol_has_column_lb(col), presol_has_column_ub(col));
 }
 
 /** Fix a column to value and remove it from the problem.
@@ -2443,11 +2450,9 @@ void PresolveData::fix_column_in_block(
       postsolver->notifyRowModified(row);
 
       if (update_row_data) {
-         /* Change are buffered for changes in linking rows coming from columns in local B/Dl_i. */
+         /* Changes are buffered for changes in linking rows coming from columns in local B/Dl_i. */
          const bool do_not_buffer_changes = (block.block_type() != BlockType::BL_MAT) || (block.node() == -1);
 
-         /* It this is a linking column, we do not buffer the changes to non-zeros, lhs/rhs, and activities. Changes are buffered if at_root == true.
-          */
          reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
          adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
 

@@ -10,11 +10,29 @@
 #include "Hashing.h"
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"
+#include "SystemType.hpp"
 
 #include <functional>
 #include <unordered_set>
 
 namespace rowlib {
+/**
+ * @brief Row data structure for parallel row detection using normalized coefficient hashing.
+ *
+ * This structure stores row data used to identify parallel and nearly parallel rows.
+ * The row data itself is stored in its original form (not normalized), but when computing
+ * coefficient hash values, coefficients are normalized by dividing by a factor (typically
+ * the first non-zero coefficient, excluding singleton variables).
+ *
+ * Singleton variables (variables appearing in only one constraint) are handled separately
+ * and excluded from hash computations and length calculations to enable nearly parallel row detection.
+ *
+ * The row data is split into two parts (A and B) to handle stochastic programming structures,
+ * where the matrix may be partitioned.
+ *
+ * @note Singleton variables are "temporarily" removed when computing support and coefficient hashes,
+ * allowing rows that differ only by singleton variables to be identified as nearly parallel.
+ */
 struct rowData {
    const int id;
    int supportid;
@@ -29,6 +47,24 @@ struct rowData {
    const int* const colindicesB;
    const double* const entriesB;
 
+   /**
+    * @brief Constructs a rowData object with row information.
+    *
+    * The constructor initializes the row data and computes the normalization factor.
+    * The factor is set to the first non-zero coefficient (excluding the singleton variable if present)
+    * and is used when computing coefficient hash values to normalize coefficients.
+    *
+    * @param id Unique identifier for the row
+    * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param singletoncol Column index of singleton variable (-1 if no singleton)
+    * @param singletoncoeff Coefficient of the singleton variable
+    * @param lengthA Number of non-zero entries in part A
+    * @param colindicesA Column indices for part A entries
+    * @param entriesA Coefficient values for part A entries (stored as-is, not normalized)
+    * @param lengthB Number of non-zero entries in part B
+    * @param colindicesB Column indices for part B entries (relative to offset_nA)
+    * @param entriesB Coefficient values for part B entries (stored as-is, not normalized)
+    */
    rowData(int id, int offset_nA, int singletoncol, double singletoncoeff, int lengthA, const int* const colindicesA, const double* const entriesA,
          const int lengthB, const int* const colindicesB, const double* const entriesB)
        : id(id), supportid(id), offset_nA(offset_nA), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff), lengthA(lengthA),
@@ -68,12 +104,32 @@ struct rowData {
       return out;
    }
 
+   /**
+    * @brief Returns the length of part A, excluding the singleton variable if present.
+    * @return Number of non-zero entries in part A (excluding singleton)
+    */
    const int get_length_a() const { return lengthA - (singletoncol >= 0 && singletoncol < offset_nA ? 1 : 0); }
 
+   /**
+    * @brief Returns the length of part B, excluding the singleton variable if present.
+    * @return Number of non-zero entries in part B (excluding singleton)
+    */
    const int get_length_b() const { return lengthB - (singletoncol >= offset_nA ? 1 : 0); }
 
+   /**
+    * @brief Returns the total length of the row, excluding the singleton variable if present.
+    * @return Total number of non-zero entries (excluding singleton)
+    */
    const int get_length() const { return get_length_a() + get_length_b(); }
 
+   /**
+    * @brief Computes a hash value based on the row's support (column indices), excluding singleton.
+    *
+    * This hash is used to efficiently group rows with the same support pattern.
+    * The singleton variable is excluded from the hash computation to enable nearly parallel row detection.
+    *
+    * @return Hash value for the row's support pattern
+    */
    size_t hash_value() const {
       HashUtils hash(get_length());
       for (int i = 0; i < lengthA; i++) {
@@ -92,6 +148,14 @@ struct rowData {
       return hash.getHash();
    }
 
+   /**
+    * @brief Computes a hash value based on the row's coefficients, excluding singleton.
+    *
+    * Coefficients are normalized on-the-fly by dividing by the factor before hashing.
+    * The singleton variable is excluded from the hash computation to enable nearly parallel row detection.
+    *
+    * @return Hash value for the row's normalized coefficient pattern
+    */
    size_t coeff_hash_value() const {
       HashUtils hash(get_length());
 
@@ -111,6 +175,16 @@ struct rowData {
       return hash.getHash();
    }
 
+   /**
+    * @brief Checks if this row has the same normalized coefficients as another row (within tolerance).
+    *
+    * Compares coefficients normalized on-the-fly (divided by factor) between two rows, excluding singleton variables.
+    * This is used to identify parallel rows where coefficients are proportional.
+    *
+    * @param other The other rowData to compare against
+    * @param tolerance Tolerance for floating-point coefficient comparison
+    * @return true if normalized coefficients match (within tolerance), false otherwise
+    */
    bool has_same_coefficients(rowData const& other, double tolerance) const {
       if ((singletoncol < 0 || singletoncol >= offset_nA) && (other.singletoncol < 0 || other.singletoncol >= other.offset_nA)) {
          if (lengthA != other.lengthA)
@@ -169,7 +243,16 @@ struct rowData {
       return true;
    }
 
-   /* the comparison operator is used to determine if two rows have the same column indices */
+   /**
+    * @brief Equality operator: checks if two rows have the same support (column indices).
+    *
+    * Compares the column indices (support pattern) of two rows, excluding singleton variables.
+    * This operator is used by the hash table to group rows with identical support patterns.
+    * Singleton variables are excluded to enable nearly parallel row detection.
+    *
+    * @param other The other rowData to compare against
+    * @return true if both rows have the same column indices (excluding singletons), false otherwise
+    */
    bool operator==(rowData const& other) const {
       if ((singletoncol < 0 || singletoncol >= offset_nA) && (other.singletoncol < 0 || other.singletoncol >= other.offset_nA)) {
          if (lengthA != other.lengthA)
@@ -225,15 +308,99 @@ struct rowData {
    }
 };
 
+/**
+ * @brief Hash function for rowData, used in hash tables for efficient row grouping.
+ *
+ * This functor computes a hash value based on the row's support pattern (column indices),
+ * which is used to group rows with the same support in hash tables.
+ */
 struct supportHash {
+   /**
+    * @brief Computes the hash value for a rowData object.
+    * @param row The rowData object to hash
+    * @return Hash value based on the row's support pattern
+    */
    size_t operator()(const rowData& row) const { return row.hash_value(); }
 };
 
+/**
+ * @brief Equality function for rowData, used in hash tables to compare rows.
+ *
+ * This functor compares two rowData objects to determine if they have the same support
+ * (column indices), excluding singleton variables. Used in conjunction with supportHash
+ * for hash table operations.
+ */
 struct supportEqual {
+   /**
+    * @brief Checks if two rowData objects have the same support pattern.
+    * @param row1 First rowData object to compare
+    * @param row2 Second rowData object to compare
+    * @return true if both rows have the same column indices (excluding singletons), false otherwise
+    */
    bool operator()(const rowData& row1, const rowData& row2) const { return (row1 == row2); }
 };
 } // namespace rowlib
 
+/**
+ * @brief Presolver that identifies and processes parallel rows in linear programs.
+ *
+ * This presolver identifies rows that have coefficients with the same factor, meaning that
+ * given rows q and r, the constraint matrices satisfy \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$ for some scalar \f$s\f$.
+ *
+ * The reductions performed in this presolver are based on the methods described in
+ * Achterberg et al. (2020).
+ *
+ * The following reductions are performed based on the types of constraints:
+ *
+ * 1. Both rows are equality constraints:
+ *    - If \f$b_q = s \cdot b_r\f$, then one of the rows can be discarded (they are redundant).
+ *    - Otherwise, the problem is infeasible.
+ *
+ * 2. One row q is equality and row r is an inequality:
+ *    - If \f$s > 0\f$: The inequality can be discarded if \f$b_q \leq s \cdot b_r\f$. The problem is infeasible if \f$b_q > s \cdot b_r\f$.
+ *    - If \f$s < 0\f$: The inequality can be discarded if \f$b_q \geq s \cdot b_r\f$. The problem is infeasible if \f$b_q < s \cdot b_r\f$.
+ *
+ * 3. Both rows q and r are inequalities:
+ *    - If \f$s > 0\f$: Row r can be discarded if \f$b_q \leq s \cdot b_r\f$.
+ *    - If \f$s < 0\f$:
+ *      * Row q can be discarded if \f$b_q \geq s \cdot b_r\f$.
+ *      * If \f$b_q > s \cdot b_r\f$, the two inequalities can be merged into a ranged row: \f$s \cdot b_r \leq A_{q \cdot} x \leq b_q\f$.
+ *      * If \f$b_q = s \cdot b_r\f$, the two inequalities can be merged into an equation: \f$A_{q \cdot} x = b_q\f$.
+ *      * The problem is infeasible if \f$b_q < s \cdot b_r\f$.
+ *
+ * Additionally, this presolver handles "nearly parallel" rows, which are rows that become parallel
+ * after accounting for singleton variables (variables that appear in only one constraint).
+ *
+ * If a row contains exactly one singleton variable, reductions can be performed based on nearly parallel rows.
+ * In identifying whether rows q and r are parallel, the singleton is "temporarily" removed from the matrix.
+ * In this implementation, the singleton is stored in the rowlib::rowData structure, and then skipped when
+ * computing the support and coefficient hash values. The length of the row also ignores the singleton variable.
+ *
+ * In the case of nearly parallel rows, the following reductions can be performed (assuming \f$a_q\f$ and \f$a_r\f$
+ * are the coefficients of the singleton variable in rows q and r respectively, where the singleton in row q is
+ * \f$x_1\f$ and the singleton in row r is \f$x_2\f$):
+ *
+ * 4. Both rows are equality constraints:
+ *    - If \f$a_r \neq 0\f$, we can perform a substitution for the singleton \f$x_2\f$ in r with the singleton \f$x_1\f$ in q.
+ *    - The bounds on the singleton \f$x_1\f$ in q can be tightened.
+ *    - After the substitution, the rows are now parallel and can be handled as such.
+ *
+ * 5. The singleton \f$x_1\f$ is in the equality row q and there is a parallel inequality row r:
+ *    - We can tighten the bounds on the singleton variable \f$x_1\f$.
+ *    - After the bound tightening, the inequality row r is redundant and can be removed.
+ *
+ * 6. Both rows are inequalities and both contain singletons:
+ *    - With \f$s > 0\f$, \f$b_q = s \cdot b_r\f$, \f$a_q \cdot l_1 = s \cdot a_r \cdot l_2\f$ and
+ *      \f$a_q \cdot u_1 = s \cdot a_r \cdot u_2\f$ (where \f$l_1, u_1\f$ are bounds on singleton \f$x_1\f$ in q and
+ *      \f$l_2, u_2\f$ are bounds on singleton \f$x_2\f$ in r), then it is possible to aggregate
+ *      \f$x_2 = x_1 \cdot (a_q / (s \cdot a_r))\f$ and discard row r.
+ *
+ * The algorithm uses hashing to efficiently identify rows with the same support (non-zero pattern)
+ * and then compares normalized coefficients to detect parallel rows.
+ *
+ * Achterberg, T.; Bixby, R. E.; Gu, Z.; Rothberg, E. & Weninger, D. Presolve Reductions in Mixed Integer Programming.
+ * INFORMS Journal on Computing, 2020, 32, 473-506
+ */
 class StochPresolverParallelRows : public StochPresolverBase {
 public:
    using row_hashtable = std::unordered_map<rowlib::rowData, int, rowlib::supportHash, rowlib::supportEqual>;
@@ -241,12 +408,26 @@ public:
 
    ~StochPresolverParallelRows() = default;
 
-   /** The presolve routine assumes that all columns are in their respective blocks. This methods first identifies parallel block
-    * columns to remove, then the parallel linking columns are detected.
+   /** @brief Main presolve routine that identifies and processes parallel rows.
+    *
+    * The presolve routine assumes that all rows are in their correct blocks (linking rows are pure
+    * linking rows, singleton columns are properly identified, etc.). This method:
+    * 1. Processes non-linking, non-root blocks (A_i, B_i, C_i, D_i matrices)
+    * 2. Processes root block rows (B_0, D_0 matrices)
+    *
+    * For each block, rows are hashed by their support (non-zero pattern) and normalized coefficients
+    * to efficiently identify parallel rows. When parallel rows are found, the appropriate reduction
+    * is applied based on the constraint types and right-hand side values.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected during presolve
+    * @param[out] unbounded Set to true if unboundedness is detected (currently not used)
     */
    void run(bool& infeasible, bool& unbounded) override;
 
 private:
+   const int SingletonStatusNone = -1;
+   const int SingletonStatusMultiple = -2;
+
    /** tolerance for comparing two double values in two different rows and for them being considered equal */
    const double limit_tol_compare_entries;
 
@@ -273,70 +454,186 @@ private:
    // data for the nearly parallel row case
    std::vector<int> rowContainsSingletonVariableA{};
    std::vector<int> rowContainsSingletonVariableC{};
-   std::vector<double> singletonCoeffsColParent{};
-   std::vector<double> singletonCoeffsColChild{};
+   std::vector<double> singletonCoeffsRowA{};
+   std::vector<double> singletonCoeffsRowC{};
 
    // number of rows of the A or B block
-   int mA{0};
+   int num_rows_eq{0};
    // number of rows of the C or D block
-   int mC{0};
-   // number of columns of the A block
-   int nA{0};
-   // number of columns of the C block
-   int nC{0};
+   int num_rows_ineq{0};
+   // number of linking columns
+   int num_linking_cols{0};
+   // number of columns in the block of the current node
+   int num_block_cols_eq{0};
+   int num_block_cols_ineq{0};
 
    void set_matrix_pointers(int node);
-   void setNormalizedPointersMatrices(int node);
-   void setNormalizedPointersMatrixBounds(int node);
-   void setNormalizedNormFactors(int node);
+   void set_normalized_pointers_matrices(int node);
+   void set_normalized_pointers_matrix_bounds(int node);
+   void set_normalized_norm_factors(int node);
    void set_singleton_flags(int node);
    void update_extended_pointers_for_current_node(int node);
 
    void cleanup();
 
-   void findSingletonVars();
-   void store_singleton_entry(
-         int colIdx, std::vector<int>& rowContainsSingletonVar, SparseStorageDynamic& matrixTrans, const int offset, bool parent);
-   double removeEntryInDynamicStorage(SparseStorageDynamic& storage, int row, int col) const;
+   void find_singleton_vars();
+   void store_singleton_entry(SystemType system_type, int colIdx, SparseStorageDynamic& matrixTrans, const int offset);
+   double remove_entry_in_dynamic_storage(SparseStorageDynamic& storage, int row, int col) const;
 
-   void normalizeBlocksRowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
+   void normalize_blocks_rowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
          DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const;
    void insert_rows_into_hashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
          const SparseStorageDynamic* Ablock, const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_orig,
          const int& offset, const bool parent);
-   size_t getBucketEnd(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
-   void compareRowsInBucket(
+   size_t get_bucket_end(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
+   void compare_rows_in_bucket(
          size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int node, bool& infeasible);
-   bool checkRowsAreParallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
+   bool check_rows_are_parallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
-   void tightenOriginalBoundsOfRow1(
+   /** @brief Tightens the bounds of row1 based on the bounds of row2 when both are parallel inequalities.
+    *
+    * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$ where both q and r are inequalities, this method tightens the bounds
+    * of row1 (q) based on the normalized bounds of row2 (r). The normalizing factor \f$s\f$ determines
+    * how the bounds are combined.
+    *
+    * @param row1 First inequality row (bounds will be tightened)
+    * @param row2 Second inequality row (used to tighten row1)
+    * @param row1_data Normalized row data for row1
+    * @param row2_data Normalized row data for row2
+    * @param[out] infeasible Set to true if infeasibility is detected
+    */
+   void tighten_original_bounds_of_row1(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
 
-   double get_singleton_coeff(const COL_INDEX& col) const;
+   double get_row_singleton_coeff(const rowlib::rowData& data) const;
 
    COL_INDEX get_row_singleton_col(const ROW_INDEX& row, const rowlib::rowData& data) const;
    bool row_contains_singleton_col(const rowlib::rowData& data) const;
 
-   void tightenBoundsForSingleVar(int singleColIdx, double newxlow, double newxupp);
+   void tighten_bounds_for_single_var(int singleColIdx, double newxlow, double newxupp);
 
-   bool twoParallelEqualityRows(
+   /** @brief Handles the case where two equality rows are parallel.
+    *
+    * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$:
+    * - If \f$b_q = s \cdot b_r\f$: One row is redundant and can be removed.
+    * - Otherwise: The problem is infeasible.
+    *
+    * @param row1 First equality row
+    * @param row2 Second equality row
+    * @param row1_data Normalized row data for row1
+    * @param row2_data Normalized row data for row2
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @return true if reduction was successful, false otherwise
+    */
+   bool two_parallel_equality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData row2_data, bool& infeasible) const;
-   bool parallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& roweq_data,
+
+   /** @brief Handles the case where one equality row and one inequality row are parallel.
+    *
+    * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$ where q is equality and r is inequality:
+    * - If \f$s > 0\f$: Discard inequality if \f$b_q \leq s \cdot b_r\f$, infeasible if \f$b_q > s \cdot b_r\f$
+    * - If \f$s < 0\f$: Discard inequality if \f$b_q \geq s \cdot b_r\f$, infeasible if \f$b_q < s \cdot b_r\f$
+    *
+    * @param row_eq Equality row
+    * @param row_ineq Inequality row
+    * @param roweq_data Normalized row data for equality row
+    * @param rowineq_data Normalized row data for inequality row
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @return true if reduction was successful, false otherwise
+    */
+   bool parallel_equality_and_inequality_row(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& roweq_data,
          const rowlib::rowData rowineq_data, bool& infeasible) const;
-   bool twoParallelInequalityRows(
+
+   /** @brief Handles the case where two inequality rows are parallel.
+    *
+    * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$:
+    * - If \f$s > 0\f$: Discard row r if \f$b_q \leq s \cdot b_r\f$
+    * - If \f$s < 0\f$:
+    *   * Discard row q if \f$b_q \geq s \cdot b_r\f$
+    *   * Merge into ranged row \f$s \cdot b_r \leq A_{q \cdot} x \leq b_q\f$ if \f$b_q > s \cdot b_r\f$
+    *   * Merge into equation \f$A_{q \cdot} x = b_q\f$ if \f$b_q = s \cdot b_r\f$
+    *   * Infeasible if \f$b_q < s \cdot b_r\f$
+    *
+    * @param row1 First inequality row
+    * @param row2 Second inequality row
+    * @param row1_data Normalized row data for row1
+    * @param row2_data Normalized row data for row2
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @return true if reduction was successful, false otherwise
+    */
+   bool two_parallel_inequality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
 
-   bool twoNearlyParallelEqualityRows(
+   /** @brief Handles the case where two equality rows are nearly parallel (differ by singleton variables).
+    *
+    * Nearly parallel rows become parallel after accounting for singleton variables. The singleton variables
+    * are temporarily removed when computing row support and coefficient hashes. If \f$a_r \neq 0\f$ (where
+    * \f$a_r\f$ is the coefficient of the singleton variable in row r), this method performs a substitution
+    * for the singleton in r with the singleton in q. The bounds on the singleton in q can be tightened
+    * based on the relationship between the rows. After the substitution, the rows are now parallel and
+    * can be handled as such, with one row being removed as redundant.
+    *
+    * @param row1 First equality row
+    * @param row2 Second equality row
+    * @param row1_data Normalized row data for row1 (contains singleton information)
+    * @param row2_data Normalized row data for row2 (contains singleton information)
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @return true if reduction was successful, false otherwise
+    */
+   bool two_nearly_parallel_equality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
-   bool nearlyParallelEqualityAndInequalityRow(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& row_data_eq,
+
+   /** @brief Handles the case where one equality row and one inequality row are nearly parallel.
+    *
+    * The equality row q contains a singleton variable, and there is a parallel inequality row r.
+    * The singleton variable is temporarily removed when computing row support and coefficient hashes
+    * to identify the parallel relationship. This method tightens the bounds on the singleton variable
+    * in row q based on the inequality constraint in row r. After the bound tightening, the inequality
+    * row r is redundant and can be removed.
+    *
+    * @param row_eq Equality row (contains singleton variable)
+    * @param row_ineq Inequality row
+    * @param row_data_eq Normalized row data for equality row (contains singleton information)
+    * @param row_data_ineq Normalized row data for inequality row
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @return true if reduction was successful, false otherwise
+    */
+   bool nearly_parallel_equality_and_inequality_row(const ROW_INDEX& row_eq, const ROW_INDEX& row_ineq, const rowlib::rowData& row_data_eq,
          const rowlib::rowData& row_data_ineq, bool& infeasible) const;
-   bool twoNearlyParallelInequalityRows(
+
+   /** @brief Handles the case where two inequality rows are nearly parallel (both contain singleton variables).
+    *
+    * Both rows q and r contain singleton variables, where the singleton in row q is \f$x_1\f$ and the singleton
+    * in row r is \f$x_2\f$. The singleton variables are temporarily removed when computing row support and
+    * coefficient hashes to identify the parallel relationship. This method performs variable aggregation to
+    * eliminate one singleton variable and then removes the redundant row.
+    *
+    * The reduction requires the following conditions to be satisfied:
+    * - \f$s > 0\f$ (the scaling factor between the rows)
+    * - \f$b_q = s \cdot b_r\f$ (the right-hand sides are proportional)
+    * - \f$a_q \cdot l_1 = s \cdot a_r \cdot l_2\f$ (lower bounds on singletons are proportional, where
+    *   \f$l_1\f$ is the lower bound on singleton \f$x_1\f$ in row q and \f$l_2\f$ is the lower bound on
+    *   singleton \f$x_2\f$ in row r)
+    * - \f$a_q \cdot u_1 = s \cdot a_r \cdot u_2\f$ (upper bounds on singletons are proportional, where
+    *   \f$u_1\f$ is the upper bound on singleton \f$x_1\f$ in row q and \f$u_2\f$ is the upper bound on
+    *   singleton \f$x_2\f$ in row r)
+    *
+    * If these conditions are met, it is possible to aggregate \f$x_2 = x_1 \cdot (a_q / (s \cdot a_r))\f$
+    * and discard row r.
+    *
+    * @param row1 First inequality row
+    * @param row2 Second inequality row
+    * @param row1_data Normalized row data for row1 (contains singleton information)
+    * @param row2_data Normalized row data for row2 (contains singleton information)
+    * @return true if reduction was successful, false otherwise
+    */
+   bool two_nearly_parallel_inequality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data) const;
 
-   void tightenLinkingVarsBounds();
+   void tighten_linking_vars_bounds();
 
-   void substituteVariableNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
+   void substitute_variable_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
          double scalar, double translation, double parallelity) const;
-   void tightenBoundsNearlyParallelRows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2, double xlow_new,
-         double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
+   void tighten_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
+         double xlow_new, double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
 };
