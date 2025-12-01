@@ -6,22 +6,6 @@
 #include "../../../Options/PIPSIPMppOptions.h"
 #include <algorithm>
 
-#ifdef STOCH_TESTING
-extern double g_scenNum;
-static int rhsCount=0;
-#endif
-
-#ifdef STOCH_TESTING
-int dumpAugMatrix(int n, int nnz, int nSys, //size, nnz and size of the (1,1) block
-        double* eltsA,
-        int* rowptr,
-        int* colidx,
-        const char* fname=nullptr);
-int dumpSysMatrix(SparseSymMatrix* Msys,
-                  const char* fname=nullptr);
-int dumpRhs(DenseVector<double>& v);
-#endif
-
 #ifdef TIMING_FLOPS
 extern "C" {
     void HPM_Init(void);
@@ -569,86 +553,3 @@ PardisoSchurSolver::~PardisoSchurSolver() {
    delete[] nvec;
    delete[] nvec2;
 }
-
-#ifdef STOCH_TESTING
-int dumpAugMatrix(int n, int nnz, int nSys,
-        double* elts, int* rowptr, int* colidx,
-        const char* fname)
-{
-  char filename[1024];
-  int myRank; MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
-  if(fname==nullptr)
-    sprintf(filename, "augMat-r%d-i%g-s%g.dat", myRank, g_iterNumber,  g_scenNum+1);
-  else
-    sprintf(filename, "%s-r%d-i%g-s%g.dat", fname, myRank, g_iterNumber,  g_scenNum+1);
-
-  cout << "saving to:" << filename << " ...";
-
-  ofstream fd(filename);
-  fd << scientific;
-  fd.precision(16);
-
-  fd << n << endl << nSys << endl << nnz << endl;
-  for(int it=0; it<n+1; it++) {fd << rowptr[it] << " ";}  fd << endl;
-  for(int it=0; it<nnz; it++) {fd << colidx[it] << " ";}  fd << endl;
-  for(int it=0; it<nnz; it++) {fd << elts[it]   << " ";}  fd << endl;
-
-  cout << filename << " done!" << endl;
-  return 0;
-}
-
-int dumpSysMatrix(SparseSymMatrix* Msys, const char* fname)
-{
-  char filename[1024];
-  if(fname==nullptr)
-    sprintf(filename, "Qdump-%g-s%g.dat", g_iterNumber,  g_scenNum+1);
-  else
-    sprintf(filename, "%s-%g-s%g.dat", fname, g_iterNumber,  g_scenNum+1);
-
-  cout << "saving to:" << filename << " ...";
-
-  int n  =Msys->size();
-  int nnz=Msys->numberOfNonZeros();
-
-  // we need to transpose to get the augmented system in the row-major upper triangular format of  PARDISO
-  int* rowptr  = new int[n+1];
-  int* colidx  = new int[nnz];
-  double* elts = new double[nnz];
-  Msys->getStorageRef().transpose(rowptr,colidx,elts);
-
-
-  ofstream fd(filename);
-  fd << scientific;
-  fd.precision(16);
-
-  fd << n << endl << nnz << endl;
-  for(int it=0; it<n+1; it++) {fd << rowptr[it]+1 << " ";}  fd << endl;
-  for(int it=0; it<nnz; it++) {fd << colidx[it]+1 << " ";}  fd << endl;
-  for(int it=0; it<nnz; it++) {fd << elts[it]   << " ";}  fd << endl;
-
-  delete[] rowptr; delete[] colidx; delete[] elts;
-
-  cout << " Done!" << endl;
-
-
-  return 0;
-}
-int dumpRhs(DenseVector<double>& v)
-{
-  rhsCount++;
-  char filename[1024];
-  sprintf(filename, "rhsDump-%g-%d.dat", g_iterNumber,   rhsCount);
-  cout << "saving to: " << filename << " ...";
-
-  ofstream fd(filename);
-  fd << scientific;
-  fd.precision(16);
-
-  fd << v.length() << endl;
-  for(int i=0; i<v.length(); i++) fd << v[i]   << " ";
-  fd << endl;
-
-  cout << "done!" << endl;
-  return 0;
-}
-#endif

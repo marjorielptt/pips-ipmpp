@@ -21,10 +21,6 @@
 
 extern int print_level;
 
-#ifdef STOCH_TESTING
-extern double g_iterNumber;
-#endif
-
 extern "C" {
 void
 wssmp_(const int* N, int* IA, int* JA, double* AVALS, double* DIAG, int* PERM, int* INVP, double* B, const int* LDB, const int* NRHS, double* AUX,

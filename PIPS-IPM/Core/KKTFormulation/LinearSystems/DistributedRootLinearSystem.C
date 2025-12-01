@@ -36,11 +36,6 @@
 /*********************************************************************/
 /************************** ROOT *************************************/
 /*********************************************************************/
-
-#ifdef STOCH_TESTING
-double g_scenNum;
-#endif
-
 void DistributedRootLinearSystem::reset_print() {
 #if defined(WITH_PARDISO) || defined(WITH_MKL_PARDISO)
    PardisoIndefSolver::reset_print();
@@ -1802,79 +1797,3 @@ void DistributedRootLinearSystem::submatrixAllReduceDiagUpper(DenseSymmetricMatr
    delete[] bufferSend;
    delete[] bufferRecv;
 }
-
-
-#ifdef STOCH_TESTING
-void sLinsysRoot::dumpMatrix(int scen, int proc, const char* nameToken, DenseSymmetricMatrix& M)
-{
-  int n = M.size();
-  char szNumber[30];
-  string strBuffer="";
-
-  //assert(false);
-
-  int iter = g_iterNumber;
-
-  if(iter!=1 && iter!=5 && iter!=15 && iter!=25 && iter!=35 && iter!=45) return;
-
-
-  char szFilename[256];
-  if(scen==-1)
-    sprintf(szFilename, "%s_%d__%d.mat", nameToken, n, iter);
-  else
-    sprintf(szFilename, "%s_%03d_%d__%d.mat", nameToken, scen+1, n, iter);
-  FILE* file = fopen(szFilename, "w");
-  assert(file);
-
-
-  for(int j=0; j<n; j++) {
-    for(int i=0; i<n; i++) {
-      sprintf(szNumber, "%22.16f ", M[i][j]);
-      strBuffer += szNumber;
-    }
-    strBuffer += "\n";
-
-    if(strBuffer.length()>1250000) {
-      fwrite(strBuffer.c_str(), 1, strBuffer.length(), file);
-      strBuffer = "";
-    }
-  }
-
-  if(strBuffer.length()>0) {
-    fwrite(strBuffer.c_str(), 1, strBuffer.length(), file);
-  }
-
-  fclose(file);
-}
-
-void sLinsysRoot::dumpRhs(int proc, const char* nameToken,  DenseVector<double>& rhs)
-{
-  int n = rhs.length();
-  char szNumber[30];
-  string strBuffer="";
-
-
-  int iter = g_iterNumber;
-  if(iter!=0 && iter!=2 && iter!=20 && iter!=25 && iter!=55) return;
-
-  char ipmPhase[4];
-  if(g_iterNumber-iter>0) strcpy(ipmPhase, "co");
-  else strcpy(ipmPhase, "pr");
-
-  char szFilename[256];
-  sprintf(szFilename, "%s_%s_%d__%d.mat", nameToken,ipmPhase, n, iter);
-
-
-  for(int i=0; i<n; i++) {
-    sprintf(szNumber, "%22.16f ", rhs[i]);
-    strBuffer += szNumber;
-  }
-
-  FILE* file = fopen(szFilename, "w");
-  assert(file);
-
-  fwrite(strBuffer.c_str(), 1, strBuffer.length(), file);
-  fclose(file);
-}
-
-#endif

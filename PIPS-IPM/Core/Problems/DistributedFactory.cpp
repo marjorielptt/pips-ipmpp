@@ -332,8 +332,6 @@ void DistributedFactory::iterate_ended() {
 #ifdef TIMING
       extern double g_iterNumber;
       printf("TIME %g SOFAR %g ITER %d\n", timer.end_time, total_time, (int)g_iterNumber);
-      //#elseif STOCH_TESTING
-      //printf("ITERATION WALLTIME: iter=%g  Total=%g\n", total_time, m_tmTotal);
 #endif
    }
 }

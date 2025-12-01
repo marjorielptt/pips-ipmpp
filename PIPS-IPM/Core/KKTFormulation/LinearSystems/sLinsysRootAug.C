@@ -19,9 +19,6 @@
 #include <iostream>
 #include <fstream>
 #endif
-#ifdef STOCH_TESTING
-extern double g_iterNumber;
-#endif
 
 bool sLinsysRootAug::should_print() {
    if (PIPS_MPIgetRank() != 0)
