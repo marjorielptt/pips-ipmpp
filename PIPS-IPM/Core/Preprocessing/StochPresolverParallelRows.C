@@ -782,7 +782,7 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    /* infeasibility check. This checks whether there is a violation between the lhs and rhs for the parallel inequality
     * rows. If s is negative, then we need to swap the rhs and  lhs, because one of the rows is negated when normalised.
     */
-   if (PIPSisLT(s, 0.0)) {
+   if (s < 0.0) {
       row2_check_rhs = PIPSisZero(row2_lhs_ind) ? INF_POS : row2_lhs * s;
       row2_check_lhs = PIPSisZero(row2_rhs_ind) ? INF_NEG : row2_rhs * s;
    }
@@ -801,7 +801,7 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    double new_lhs = INF_NEG;
    double new_rhs = INF_POS;
 
-   if (PIPSisLT(s, 0.0)) {
+   if (s < 0.0) {
       if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row1_lhs, row2_rhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_rhs != INF_POS)) {
          assert(row2_rhs != INF_POS);
          new_lhs = s * row2_rhs;
@@ -891,7 +891,7 @@ bool StochPresolverParallelRows::parallel_equality_and_inequality_row(const ROW_
    /* if s is negative, this means that the factors for the two rows are of different signs. As such, it is necessary to
     * swap the left and right hand sides of the inequality so that the comparisons are correct w.r.t to the factors.
     */
-   if (PIPSisLT(s, 0.0)) {
+   if (s < 0.0) {
       std::swap(ineq_lhs, ineq_rhs);
       std::swap(ineq_lhs_ind, ineq_rhs_ind);
    }
@@ -969,7 +969,7 @@ bool StochPresolverParallelRows::two_nearly_parallel_inequality_rows(
    const double s = factor1 / factor2;
 
    /* for the nearly parallel inequality row case it is a requirement that the factor is positive */
-   if (PIPSisLT(s, 0.0))
+   if (s < 0.0)
       return false;
 
    const COL_INDEX col1 = get_row_singleton_col(row1, row1_data);
