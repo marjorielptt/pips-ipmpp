@@ -93,13 +93,15 @@ struct rowData {
     *
     * @param id Unique identifier for the row
     * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param singletoncol Column index of singleton variable (-1 if no singleton)
+    * @param singletoncoeff Coefficient of the singleton variable
     * @param lengthB Number of non-zero entries in part B
     * @param colindicesB Column indices for part B entries (relative to offset_nA)
     * @param entriesB Coefficient values for part B entries (stored as-is, not normalized)
     */
-   rowData(int id, int offset_nA, const int lengthB, const int* const colindicesB,
+   rowData(int id, int offset_nA, int singletoncol, double singletoncoeff, const int lengthB, const int* const colindicesB,
          const double* const entriesB)
-       : id(id), supportid(id), offset_nA(offset_nA), factor(0.0), singletoncol(-1), singletoncoeff(0.0), lengthA(0),
+       : id(id), supportid(id), offset_nA(offset_nA), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff), lengthA(0),
          colindicesA(nullptr), entriesA(nullptr), lengthB(lengthB), colindicesB(colindicesB), entriesB(entriesB) {
       assert(get_length_b() > 0);
       if (colindicesB[0] + offset_nA == singletoncol)
@@ -512,19 +514,16 @@ private:
    // Helper methods for preprocess_parallel_linking_rows
    void process_linking_rows_for_system(const SparseStorageDynamic* mat, const DenseVector<int>* nnz_row_orig, const SystemType system_type,
          const int node, const int num_matrices, const std::vector<int>& rowContainsSingletonVar, const std::vector<double>& singletonCoeffsRow,
-         std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors, std::vector<int>& singleton_count,
-         std::vector<int>& singleton_index, std::vector<double>& singleton_coeff);
+         std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors, std::vector<int>& singleton_count);
    void get_linking_rows_data_and_node_offset(std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors, int& offset,
          const SparseStorageDynamic* bl_mat, const SparseStorageDynamic* dl_mat, const int node, const int num_matrices, const int n_linking_rows_eq,
-         std::vector<int>& singleton_count, std::vector<int>& singleton_index, std::vector<double>& singleton_coeff);
+         std::vector<int>& singleton_count);
    void collect_linking_rows_data_and_offset(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<MpiIntDouble>& factors,
-         std::vector<int>& offsets, std::vector<int>& singleton_count, std::vector<int>& singleton_index, std::vector<double>& singleton_coeff,
-         int num_matrices);
+         std::vector<int>& offsets, std::vector<int>& singleton_count, int num_matrices);
    void compute_local_row_hashes_node(
          std::vector<rowlib::rowData>& row_data, std::vector<uint64_t>& row_hashes, const int& offset, const int n_linking_rows_eq);
    void identify_identical_support_rows(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<int>& row_index,
-         std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count,
-         const std::vector<int>& singleton_index, const std::vector<double>& singleton_coeff, const int& num_matrices);
+         std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const int& num_matrices);
    void get_linking_row_buckets(
          const std::vector<int>& row_index, const std::vector<int>& support_id, std::vector<std::pair<size_t, size_t>>& buckets, int& total_pairs);
    void find_globally_parallel_linking_rows(std::vector<std::vector<rowlib::rowData>>& row_data, const std::vector<int>& row_index,
