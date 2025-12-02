@@ -433,6 +433,18 @@ void StochPresolverParallelRows::find_singleton_vars() {
          }
       }
    }
+   else {
+      int n_linking_vars = presolve_data.n_linking_vars();
+      for (int col = 0; col < n_linking_vars; col++) {
+         if (BlmatTrans && BlmatTrans->get_nnz() == 1 && BlmatTrans->getRowPtr(col).start + 1 == BlmatTrans->getRowPtr(col).end) {
+            store_singleton_entry(SystemType::EQUALITY_SYSTEM, col, *BlmatTrans, 0);
+         }
+         if (DlmatTrans && DlmatTrans->get_nnz() == 1 && DlmatTrans->getRowPtr(col).start + 1 == DlmatTrans->getRowPtr(col).end) {
+            store_singleton_entry(SystemType::INEQUALITY_SYSTEM, col, *DlmatTrans, 0);
+         }
+
+      }
+   }
 }
 
 /** Removes a singleton entry in column col in matrix and matrix_trans and adapts
