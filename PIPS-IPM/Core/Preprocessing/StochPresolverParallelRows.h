@@ -501,20 +501,12 @@ private:
    int num_block_cols_ineq{0};
 
    void set_matrix_pointers(int node);
-   void set_normalized_pointers_matrices(int node);
-   void set_normalized_pointers_matrix_bounds(int node);
-   void set_normalized_norm_factors(int node);
    void set_singleton_flags(int node);
    void update_extended_pointers_for_current_node(int node);
 
-   void cleanup();
-
    void find_singleton_vars();
    void store_singleton_entry(SystemType system_type, int colIdx, SparseStorageDynamic& matrixTrans, const int offset);
-   double remove_entry_in_dynamic_storage(SparseStorageDynamic& storage, int row, int col) const;
 
-   void normalize_blocks_rowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
-         DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const;
    void insert_rows_into_hashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
          const SparseStorageDynamic* Ablock, const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_orig,
          const int& offset, const bool parent);
@@ -543,8 +535,6 @@ private:
 
    COL_INDEX get_row_singleton_col(const ROW_INDEX& row, const rowlib::rowData& data) const;
    bool row_contains_singleton_col(const rowlib::rowData& data) const;
-
-   void tighten_bounds_for_single_var(int singleColIdx, double newxlow, double newxupp);
 
    /** @brief Handles the case where two equality rows are parallel.
     *
