@@ -547,6 +547,375 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
    }
 }
 
+/** Helper function to process linking rows for a given system type */
+void StochPresolverParallelRows::process_linking_rows_for_system(const SparseStorageDynamic* mat, const DenseVector<int>* nnz_row_orig,
+      const SystemType system_type, const int node, const int num_matrices, const std::vector<int>& rowContainsSingletonVar,
+      const std::vector<double>& singletonCoeffsRow, std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors,
+      std::vector<int>& singleton_count, std::vector<int>& singleton_index, std::vector<double>& singleton_coeff) {
+   const int n_rows = mat->n_rows();
+   const int n_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
+   for (int row = 0; row < n_rows; row++) {
+      /* row index for linking row arrays (singleton_count, singleton_index, singleton_coeff, factors) */
+      int row_idx = row + (system_type == SystemType::INEQUALITY_SYSTEM ? n_linking_rows_eq : 0);
+      /* skip empty rows */
+      if ((*nnz_row_orig)[row] == 0)
+         continue;
+
+      /* computing the length of the row in the matrices. */
+      const int64_t row_start = mat->getRowPtr(row).start;
+      const int64_t row_length = mat->getRowPtr(row).end - row_start;
+
+      /* check for singleton columns in this row using the pre-computed singleton information */
+      int singleton_col = rowContainsSingletonVar[row];
+      if (singleton_col >= 0) {
+         /* row contains a singleton column */
+         singleton_count[row_idx]++;
+         singleton_index[row_idx] = std::max(singleton_index[row_idx], singleton_col);
+         singleton_coeff[row_idx] += singletonCoeffsRow[row];
+      }
+      else if (singleton_col == SingletonStatusMultiple) {
+         /* row contains multiple singleton columns, we add 2 to the count, because 2 or more singletons means that the
+          * row is not nearly parallel and we can discard the row.
+          */
+         singleton_count[row_idx] += 2;
+         singleton_index[row_idx] = SingletonStatusMultiple;
+         singleton_coeff[row_idx] = 0.0;
+      }
+
+      /* getting the first coefficient for the block as the factor */
+      double factor = 0.0;
+      if (row_length > 0)
+         factor = mat->get_coef()[row_start];
+
+      /* updating the factors so that the smallest node number with a non-zero factor is kept for each row. This
+       * operation is the same as the custom operation performed for the MpiIntDouble type
+       */
+      if (!PIPSisZero(factor) && node < factors[row_idx].n) {
+         factors[row_idx].n = node;
+         factors[row_idx].d = factor;
+      }
+
+      /* storing the row data. The operations are performed in this order so that the hash values are computed with the appropriate support
+       * index offsets.
+       *
+       * NOTE: we set the factor to 1.0 so that any operations performed on row_data don't fail because of divide by
+       * zero errors. While these operations should not be performed, it is just a safety measure.
+       */
+      row_data.emplace_back(row + (system_type == SystemType::INEQUALITY_SYSTEM ? num_rows_eq : 0), 0,
+            row_length, mat->get_idx() + row_start, mat->get_coef() + row_start);
+   }
+}
+
+/** for a given node, stores the local linking row data, the first coefficient for the block for the normalisation
+ * factor and the number of columns in each block for the index offsets.
+ */
+void StochPresolverParallelRows::get_linking_rows_data_and_node_offset(std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors,
+      int& offset, const SparseStorageDynamic* bl_mat, const SparseStorageDynamic* dl_mat, const int node, const int num_matrices,
+      const int n_linking_rows_eq, std::vector<int>& singleton_count, std::vector<int>& singleton_index, std::vector<double>& singleton_coeff) {
+   const int n_linking_rows_ineq = presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
+
+   assert(bl_mat);
+   assert(dl_mat);
+   assert(bl_mat->n_rows() == n_linking_rows_eq);
+   assert(dl_mat->n_rows() == n_linking_rows_ineq);
+
+   /* process equality linking rows */
+   process_linking_rows_for_system(bl_mat, currNnzRow, SystemType::EQUALITY_SYSTEM, node, num_matrices, rowContainsSingletonVariableA,
+         singletonCoeffsRowA, row_data, factors, singleton_count, singleton_index, singleton_coeff);
+
+   /* process inequality linking rows */
+   process_linking_rows_for_system(dl_mat, currNnzRowC, SystemType::INEQUALITY_SYSTEM, node, num_matrices, rowContainsSingletonVariableC,
+         singletonCoeffsRowC, row_data, factors, singleton_count, singleton_index, singleton_coeff);
+
+   /* storing the number of columns in the matrices, which correspond to the column indices in the original matrix.
+    * The offsets for Bl and Dl blocks are the same for a given node.
+    */
+   assert(bl_mat->n_columns() == dl_mat->n_columns());
+   offset = bl_mat->n_columns();
+}
+
+/** stores the data, first coefficient and offset for each row per block. The Bl and Dl blocks are treated separately,
+ * since an offset of the full Bl blocks must be applied to the Dl indices.
+ */
+void StochPresolverParallelRows::collect_linking_rows_data_and_offset(std::vector<std::vector<rowlib::rowData>>& row_data,
+      std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, std::vector<int>& singleton_count, std::vector<int>& singleton_index,
+      std::vector<double>& singleton_coeff, int num_matrices) {
+   const int n_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
+
+   for (int node = 0; node < nChildren; ++node) {
+      if (!presolve_data.nodeIsDummy(node)) {
+         /* sets pointers to the matrices that are relevant for the presolve */
+         update_extended_pointers_for_current_node(node);
+
+         assert(Blmat);
+         assert(Dlmat);
+         assert(currNnzRow);
+         assert(currNnzRowC);
+
+         get_linking_rows_data_and_node_offset(row_data[node], factors, offsets[node], Blmat, Dlmat, node, num_matrices, n_linking_rows_eq,
+               singleton_count, singleton_index, singleton_coeff);
+      }
+   }
+
+   /* collecting the data from node -1 (root block). */
+   update_extended_pointers_for_current_node(-1);
+
+   assert(Blmat);
+   assert(Dlmat);
+   assert(currNnzRow);
+   assert(currNnzRowC);
+
+   get_linking_rows_data_and_node_offset(row_data[num_matrices - 1], factors, offsets[num_matrices - 1], Blmat, Dlmat, num_matrices - 1, num_matrices,
+         n_linking_rows_eq, singleton_count, singleton_index, singleton_coeff);
+
+   /* This max operation could happen before the node -1 collection, since all processes should collect the same
+    * information. However, it is put here so that the node -1 collection is included. */
+   PIPS_MPImaxArrayInPlace(offsets);
+
+   /* Reducing singleton information: sum for count and coefficient, max for index */
+   PIPS_MPIsumArrayInPlace(singleton_count);
+   PIPS_MPIsumArrayInPlace(singleton_coeff);
+   PIPS_MPImaxArrayInPlace(singleton_index);
+
+   /* initialising the custom MPI type. This will commit the type for MPI to use and create the custom operation */
+   MpiType<MpiIntDouble>::init();
+
+   PIPS_MPIcustomTypeOpInPlace(factors);
+
+   /* freeing the custom MPI type */
+   MpiType<MpiIntDouble>::free();
+
+#ifndef NDEBUG
+   for (size_t i = 0; i < offsets.size(); i++) {
+      assert(offsets[i] != -1);
+   }
+#endif
+}
+
+/** computes the row support hashes for the local node and stores them in vectors.
+ */
+void StochPresolverParallelRows::compute_local_row_hashes_node(
+      std::vector<rowlib::rowData>& row_data, std::vector<uint64_t>& row_hashes, const int& offset, const int n_linking_rows_eq) {
+   const int n_linking_rows_total =
+         presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM) + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
+
+   assert(row_hashes.size() == (size_t)n_linking_rows_total);
+
+   for (int row = 0; row < (int)row_data.size(); row++) {
+      int row_id = row_data[row].id;
+      /* convert row_id to linking row index for array access */
+      int row_idx = (row_id < num_rows_eq) ? row_id : row_id - num_rows_eq + n_linking_rows_eq;
+
+      /* updating the offset for the row - both equality and inequality rows use the same offset since Bln and Dln have the same number of columns */
+      row_data[row].offset_nA = offset;
+
+      row_hashes[row_idx] ^= static_cast<unsigned int>(row_data[row].hash_value());
+   }
+}
+
+/** collects the row support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes
+ * are then compared to identify the rows with the same support
+ */
+void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<int>& row_index,
+      std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const std::vector<int>& singleton_index,
+      const std::vector<double>& singleton_coeff, const int& num_matrices) {
+   const int n_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
+   const int n_linking_rows_total =
+         presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM) + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
+
+   /* we initialise the row_hashes with 0, since 0 XOR x = x */
+   std::vector<uint64_t> row_hashes(n_linking_rows_total, 0);
+
+   /* processing all nodes to compute the local row hashes. We still need to check if the node is dummy, because this
+    * process will only hold the data for the nodes assigned to it.
+    */
+   for (int node = 0; node < nChildren; ++node) {
+      if (!presolve_data.nodeIsDummy(node)) {
+         compute_local_row_hashes_node(row_data[node], row_hashes, offsets[node], n_linking_rows_eq);
+      }
+   }
+
+   /* performing the bitwise XOR reduction on the local row hashes. */
+   PIPS_MPIbitwiseXorArrayInPlace(row_hashes);
+
+   /* computing the local row hashes for node -1. This has to occur after the reduction, because the hash is computed
+    * on all nodes. When computing the XOR, the operation x XOR x = 0, which would not be a valid solution. Because the
+    * XOR reduction has already been performed, the local hashes from node -1 update the row_hashes with an XOR
+    * operation.
+    */
+   compute_local_row_hashes_node(row_data[num_matrices - 1], row_hashes, offsets[num_matrices - 1], n_linking_rows_eq);
+
+   /* at this point, we have a global hash vector on all nodes. We need to create vectors for the support_id, based on
+    * the global hashes. These vectors will be the same on all processes.
+    */
+   std::unordered_map<size_t, int> support_hash_table;
+   support_hash_table.reserve(n_linking_rows_total);
+
+   for (int row = 0; row < (int)row_hashes.size(); row++) {
+      /* skip rows with multiple singletons - they cannot be parallel */
+      if (singleton_count[row] > 1)
+         continue;
+
+      if (row_hashes[row] != 0) {
+         auto res = support_hash_table.emplace(row_hashes[row], row);
+         row_index.push_back(support_id.size());
+         support_id.push_back(row);
+
+         /* if a hash already exists, then we update the supportid for the row */
+         if (!res.second)
+            support_id.back() = res.first->second;
+      }
+   }
+}
+
+/** finds all start and end for the buckets of linking rows with the same support hashes. The total number of
+ * possible parallel row pairs is stored in total_pairs
+ */
+void StochPresolverParallelRows::get_linking_row_buckets(
+      const std::vector<int>& row_index, const std::vector<int>& support_id, std::vector<std::pair<size_t, size_t>>& buckets, int& total_pairs) {
+   size_t start = 0;
+   size_t end = 0;
+
+   while (start < row_index.size()) {
+      end = get_bucket_end(row_index, support_id, start);
+      size_t bucket_size = end - start;
+      assert(end <= row_index.size());
+
+      /* we are only interested in buckets with at least 2 elements */
+      if (bucket_size >= 2) {
+         buckets.emplace_back(start, end);
+         total_pairs += (bucket_size * (bucket_size - 1)) / 2;
+      }
+
+      start = end;
+   }
+}
+
+/** finds the pair of rows that are parallel in all blocks. A pair of linking rows is globally parallel if the
+ * rows are locally parallel in all blocks.
+ */
+void StochPresolverParallelRows::find_globally_parallel_linking_rows(std::vector<std::vector<rowlib::rowData>>& row_data,
+      const std::vector<int>& row_index, const std::vector<int>& support_id, const std::vector<MpiIntDouble>& factors,
+      const std::vector<std::pair<size_t, size_t>>& buckets, std::vector<unsigned int>& row_pair_parallel_flags) {
+   const int num_matrices = nChildren + 1;
+   const int n_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
+   for (int node = 0; node < num_matrices; ++node) {
+      if (node >= nChildren || !presolve_data.nodeIsDummy(node)) {
+         int pairs_idx = 0;
+
+         for (const auto& bucket : buckets) {
+            size_t start = bucket.first;
+            size_t end = bucket.second;
+            bool infeasible = false;
+
+            /* updating the factors for the rows - need to find the row data by id */
+            for (size_t i = start; i < end; i++) {
+               /* row_index[i] is an index into support_id, get the linking row index */
+               int linking_row_idx = support_id[row_index[i]];
+               /* convert linking row index to row_id for finding row data */
+               int row_id = (linking_row_idx < n_linking_rows_eq) ? linking_row_idx : linking_row_idx - n_linking_rows_eq + num_rows_eq;
+               for (size_t k = 0; k < row_data[node].size(); k++) {
+                  if (row_data[node][k].id == row_id) {
+                     row_data[node][k].factor = factors[linking_row_idx].d;
+                     break;
+                  }
+               }
+            }
+
+            /* Compare the rows in the bucket. If the check returns infeasible, this is ignored. This is
+             * because a local block could identify this, but it is not valid because the row is not actually
+             * parallel globally.
+             */
+            compare_rows_in_bucket(start, end, row_index, row_data[node], -1, infeasible, &row_pair_parallel_flags, &pairs_idx);
+         }
+      }
+   }
+}
+
+/** performs a presolve reduction on the pairs of rows that are marked as globally parallel. This will either be a
+ * parallel or nearly parallel row reduction. No further checking of whether the rows are parallel is performed.
+ */
+void StochPresolverParallelRows::perform_globally_parallel_linking_rows_reduction(const std::vector<std::vector<rowlib::rowData>>& row_data,
+      const std::vector<int>& row_index, const std::vector<std::pair<size_t, size_t>>& buckets,
+      const std::vector<unsigned int>& row_pair_parallel_flags, bool& infeasible, bool& unbounded) {
+   size_t pairs_idx = 0;
+   const int num_matrices = nChildren + 1;
+
+   for (const auto& bucket : buckets) {
+      for (size_t i = bucket.first; i < bucket.second; i++) {
+         const int rj = row_index[i];
+         /* determine system type based on row index. Use num_rows_eq as the offset. */
+         const SystemType system_type_j = (rj < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
+         const int row_idx_j = (rj < num_rows_eq) ? rj : rj - num_rows_eq;
+         const ROW_INDEX rowj(system_type_j, -1, row_idx_j, true);
+
+         /* if rowj has been removed in the meanwhile do not continue with it */
+         if (presolve_data.was_removed(rowj)) {
+            pairs_idx += (bucket.second - (i + 1));
+            continue;
+         }
+
+         for (size_t j = i + 1; j < bucket.second; j++) {
+            /* if at some point rowj was removed we have to get a new rowj */
+            if (presolve_data.was_removed(rowj)) {
+               pairs_idx += (bucket.second - j);
+               break;
+            }
+
+            const int rk = row_index[j];
+            /* determine system type based on row index. Use num_rows_eq as the offset. */
+            const SystemType system_type_k = (rk < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
+            const int row_idx_k = (rk < num_rows_eq) ? rk : rk - num_rows_eq;
+            const ROW_INDEX rowk(system_type_k, -1, row_idx_k, true);
+
+            if (!row_pair_parallel_flags[pairs_idx]) {
+               pairs_idx++;
+               continue;
+            }
+
+            /* if rowk has been removed in the meanwhile do not continue with it */
+            if (presolve_data.was_removed(rowk)) {
+               pairs_idx++;
+               continue;
+            }
+
+            /* find row data entries by id */
+            const rowlib::rowData* rowj_data_ptr = nullptr;
+            const rowlib::rowData* rowk_data_ptr = nullptr;
+            for (size_t k = 0; k < row_data[num_matrices - 1].size(); k++) {
+               if (row_data[num_matrices - 1][k].id == rj)
+                  rowj_data_ptr = &row_data[num_matrices - 1][k];
+               if (row_data[num_matrices - 1][k].id == rk)
+                  rowk_data_ptr = &row_data[num_matrices - 1][k];
+            }
+            if (rowj_data_ptr && rowk_data_ptr) {
+               const rowlib::rowData& rowj_data = *rowj_data_ptr;
+               const rowlib::rowData& rowk_data = *rowk_data_ptr;
+
+               if (rowj.is_equality() && rowk.is_equality()) {
+                  if (row_contains_singleton_col(rowj_data) || row_contains_singleton_col(rowk_data))
+                     two_nearly_parallel_equality_rows(rowj, rowk, rowj_data, rowk_data, infeasible);
+                  else
+                     two_parallel_equality_rows(rowj, rowk, rowj_data, rowk_data, infeasible);
+               }
+               else if (rowj.is_inequality() && rowk.is_inequality()) {
+                  if (row_contains_singleton_col(rowj_data) && row_contains_singleton_col(rowk_data))
+                     two_nearly_parallel_inequality_rows(rowj, rowk, rowj_data, rowk_data);
+                  else if (!row_contains_singleton_col(rowj_data) && !row_contains_singleton_col(rowk_data))
+                     two_parallel_inequality_rows(rowj, rowk, rowj_data, rowk_data, infeasible);
+               }
+            }
+
+            /* if the problem is identified as infeasible, then no further processing is necessary */
+            if (infeasible)
+               return;
+
+            pairs_idx++;
+         }
+      }
+   }
+}
+
 /* given a start index, determines the end index of the bucket.
  * The bucket requires the support id and coefficient hash values to be the same.
  */
@@ -1479,375 +1848,5 @@ void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_I
    if (is_infeasible) {
       infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "tighten_bounds_nearly_parallel_rows");
       infeasible = true;
-   }
-}
-
-/** Helper function to process linking rows for a given system type */
-void StochPresolverParallelRows::process_linking_rows_for_system(const SparseStorageDynamic* mat, const DenseVector<int>* nnz_row_orig,
-      const SystemType system_type, const int node, const int num_matrices, const std::vector<int>& rowContainsSingletonVar,
-      const std::vector<double>& singletonCoeffsRow, std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors,
-      std::vector<int>& singleton_count, std::vector<int>& singleton_index, std::vector<double>& singleton_coeff) {
-   const int n_rows = mat->n_rows();
-   const int n_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
-   for (int row = 0; row < n_rows; row++) {
-      /* row index for linking row arrays (singleton_count, singleton_index, singleton_coeff, factors) */
-      int row_idx = row + (system_type == SystemType::INEQUALITY_SYSTEM ? n_linking_rows_eq : 0);
-      /* skip empty rows */
-      if ((*nnz_row_orig)[row] == 0)
-         continue;
-
-      /* computing the length of the row in the matrices. */
-      const int64_t row_start = mat->getRowPtr(row).start;
-      const int64_t row_length = mat->getRowPtr(row).end - row_start;
-
-      /* check for singleton columns in this row using the pre-computed singleton information */
-      int singleton_col = rowContainsSingletonVar[row];
-      if (singleton_col >= 0) {
-         /* row contains a singleton column */
-         singleton_count[row_idx]++;
-         singleton_index[row_idx] = std::max(singleton_index[row_idx], singleton_col);
-         singleton_coeff[row_idx] += singletonCoeffsRow[row];
-      }
-      else if (singleton_col == SingletonStatusMultiple) {
-         /* row contains multiple singleton columns, we add 2 to the count, because 2 or more singletons means that the
-          * row is not nearly parallel and we can discard the row.
-          */
-         singleton_count[row_idx] += 2;
-         singleton_index[row_idx] = SingletonStatusMultiple;
-         singleton_coeff[row_idx] = 0.0;
-      }
-
-      /* getting the first coefficient for the block as the factor */
-      double factor = 0.0;
-      if (row_length > 0)
-         factor = mat->get_coef()[row_start];
-
-      /* updating the factors so that the smallest node number with a non-zero factor is kept for each row. This
-       * operation is the same as the custom operation performed for the MpiIntDouble type
-       */
-      if (!PIPSisZero(factor) && node < factors[row_idx].n) {
-         factors[row_idx].n = node;
-         factors[row_idx].d = factor;
-      }
-
-      /* storing the row data. The operations are performed in this order so that the hash values are computed with the appropriate support
-       * index offsets.
-       *
-       * NOTE: we set the factor to 1.0 so that any operations performed on row_data don't fail because of divide by
-       * zero errors. While these operations should not be performed, it is just a safety measure.
-       */
-      row_data.emplace_back(row + (system_type == SystemType::INEQUALITY_SYSTEM ? num_rows_eq : 0), 0,
-            singleton_index[row_idx] >= 0 ? singleton_index[row_idx] : SingletonStatusNone, singleton_coeff[row_idx], row_length,
-            mat->get_idx() + row_start, mat->get_coef() + row_start);
-   }
-}
-
-/** for a given node, stores the local linking row data, the first coefficient for the block for the normalisation
- * factor and the number of columns in each block for the index offsets.
- */
-void StochPresolverParallelRows::get_linking_rows_data_and_node_offset(std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors,
-      int& offset, const SparseStorageDynamic* bl_mat, const SparseStorageDynamic* dl_mat, const int node, const int num_matrices,
-      const int n_linking_rows_eq, std::vector<int>& singleton_count, std::vector<int>& singleton_index, std::vector<double>& singleton_coeff) {
-   const int n_linking_rows_ineq = presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
-
-   assert(bl_mat);
-   assert(dl_mat);
-   assert(bl_mat->n_rows() == n_linking_rows_eq);
-   assert(dl_mat->n_rows() == n_linking_rows_ineq);
-
-   /* process equality linking rows */
-   process_linking_rows_for_system(bl_mat, currNnzRow, SystemType::EQUALITY_SYSTEM, node, num_matrices, rowContainsSingletonVariableA,
-         singletonCoeffsRowA, row_data, factors, singleton_count, singleton_index, singleton_coeff);
-
-   /* process inequality linking rows */
-   process_linking_rows_for_system(dl_mat, currNnzRowC, SystemType::INEQUALITY_SYSTEM, node, num_matrices, rowContainsSingletonVariableC,
-         singletonCoeffsRowC, row_data, factors, singleton_count, singleton_index, singleton_coeff);
-
-   /* storing the number of columns in the matrices, which correspond to the column indices in the original matrix.
-    * The offsets for Bl and Dl blocks are the same for a given node.
-    */
-   assert(bl_mat->n_columns() == dl_mat->n_columns());
-   offset = bl_mat->n_columns();
-}
-
-/** stores the data, first coefficient and offset for each row per block. The Bl and Dl blocks are treated separately,
- * since an offset of the full Bl blocks must be applied to the Dl indices.
- */
-void StochPresolverParallelRows::collect_linking_rows_data_and_offset(std::vector<std::vector<rowlib::rowData>>& row_data,
-      std::vector<MpiIntDouble>& factors, std::vector<int>& offsets, std::vector<int>& singleton_count, std::vector<int>& singleton_index,
-      std::vector<double>& singleton_coeff, int num_matrices) {
-   const int n_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
-
-   for (int node = 0; node < nChildren; ++node) {
-      if (!presolve_data.nodeIsDummy(node)) {
-         /* sets pointers to the matrices that are relevant for the presolve */
-         update_extended_pointers_for_current_node(node);
-
-         assert(Blmat);
-         assert(Dlmat);
-         assert(currNnzRow);
-         assert(currNnzRowC);
-
-         get_linking_rows_data_and_node_offset(row_data[node], factors, offsets[node], Blmat, Dlmat, node, num_matrices, n_linking_rows_eq,
-               singleton_count, singleton_index, singleton_coeff);
-      }
-   }
-
-   /* collecting the data from node -1 (root block). */
-   update_extended_pointers_for_current_node(-1);
-
-   assert(Blmat);
-   assert(Dlmat);
-   assert(currNnzRow);
-   assert(currNnzRowC);
-
-   get_linking_rows_data_and_node_offset(row_data[num_matrices - 1], factors, offsets[num_matrices - 1], Blmat, Dlmat, num_matrices - 1, num_matrices,
-         n_linking_rows_eq, singleton_count, singleton_index, singleton_coeff);
-
-   /* This max operation could happen before the node -1 collection, since all processes should collect the same
-    * information. However, it is put here so that the node -1 collection is included. */
-   PIPS_MPImaxArrayInPlace(offsets);
-
-   /* Reducing singleton information: sum for count and coefficient, max for index */
-   PIPS_MPIsumArrayInPlace(singleton_count);
-   PIPS_MPIsumArrayInPlace(singleton_coeff);
-   PIPS_MPImaxArrayInPlace(singleton_index);
-
-   /* initialising the custom MPI type. This will commit the type for MPI to use and create the custom operation */
-   MpiType<MpiIntDouble>::init();
-
-   PIPS_MPIcustomTypeOpInPlace(factors);
-
-   /* freeing the custom MPI type */
-   MpiType<MpiIntDouble>::free();
-
-#ifndef NDEBUG
-   for (size_t i = 0; i < offsets.size(); i++) {
-      assert(offsets[i] != -1);
-   }
-#endif
-}
-
-/** computes the row support hashes for the local node and stores them in vectors.
- */
-void StochPresolverParallelRows::compute_local_row_hashes_node(
-      std::vector<rowlib::rowData>& row_data, std::vector<uint64_t>& row_hashes, const int& offset, const int n_linking_rows_eq) {
-   const int n_linking_rows_total =
-         presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM) + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
-
-   assert(row_hashes.size() == (size_t)n_linking_rows_total);
-
-   for (int row = 0; row < (int)row_data.size(); row++) {
-      int row_id = row_data[row].id;
-      /* convert row_id to linking row index for array access */
-      int row_idx = (row_id < num_rows_eq) ? row_id : row_id - num_rows_eq + n_linking_rows_eq;
-
-      /* updating the offset for the row - both equality and inequality rows use the same offset since Bln and Dln have the same number of columns */
-      row_data[row].offset_nA = offset;
-
-      row_hashes[row_idx] ^= static_cast<unsigned int>(row_data[row].hash_value());
-   }
-}
-
-/** collects the row support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes
- * are then compared to identify the rows with the same support
- */
-void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<int>& row_index,
-      std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const std::vector<int>& singleton_index,
-      const std::vector<double>& singleton_coeff, const int& num_matrices) {
-   const int n_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
-   const int n_linking_rows_total =
-         presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM) + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
-
-   /* we initialise the row_hashes with 0, since 0 XOR x = x */
-   std::vector<uint64_t> row_hashes(n_linking_rows_total, 0);
-
-   /* processing all nodes to compute the local row hashes. We still need to check if the node is dummy, because this
-    * process will only hold the data for the nodes assigned to it.
-    */
-   for (int node = 0; node < nChildren; ++node) {
-      if (!presolve_data.nodeIsDummy(node)) {
-         compute_local_row_hashes_node(row_data[node], row_hashes, offsets[node], n_linking_rows_eq);
-      }
-   }
-
-   /* performing the bitwise XOR reduction on the local row hashes. */
-   PIPS_MPIbitwiseXorArrayInPlace(row_hashes);
-
-   /* computing the local row hashes for node -1. This has to occur after the reduction, because the hash is computed
-    * on all nodes. When computing the XOR, the operation x XOR x = 0, which would not be a valid solution. Because the
-    * XOR reduction has already been performed, the local hashes from node -1 update the row_hashes with an XOR
-    * operation.
-    */
-   compute_local_row_hashes_node(row_data[num_matrices - 1], row_hashes, offsets[num_matrices - 1], n_linking_rows_eq);
-
-   /* at this point, we have a global hash vector on all nodes. We need to create vectors for the support_id, based on
-    * the global hashes. These vectors will be the same on all processes.
-    */
-   std::unordered_map<size_t, int> support_hash_table;
-   support_hash_table.reserve(n_linking_rows_total);
-
-   for (int row = 0; row < (int)row_hashes.size(); row++) {
-      /* skip rows with multiple singletons - they cannot be parallel */
-      if (singleton_count[row] > 1)
-         continue;
-
-      if (row_hashes[row] != 0) {
-         auto res = support_hash_table.emplace(row_hashes[row], row);
-         row_index.push_back(support_id.size());
-         support_id.push_back(row);
-
-         /* if a hash already exists, then we update the supportid for the row */
-         if (!res.second)
-            support_id.back() = res.first->second;
-      }
-   }
-}
-
-/** finds all start and end for the buckets of linking rows with the same support hashes. The total number of
- * possible parallel row pairs is stored in total_pairs
- */
-void StochPresolverParallelRows::get_linking_row_buckets(
-      const std::vector<int>& row_index, const std::vector<int>& support_id, std::vector<std::pair<size_t, size_t>>& buckets, int& total_pairs) {
-   size_t start = 0;
-   size_t end = 0;
-
-   while (start < row_index.size()) {
-      end = get_bucket_end(row_index, support_id, start);
-      size_t bucket_size = end - start;
-      assert(end <= row_index.size());
-
-      /* we are only interested in buckets with at least 2 elements */
-      if (bucket_size >= 2) {
-         buckets.emplace_back(start, end);
-         total_pairs += (bucket_size * (bucket_size - 1)) / 2;
-      }
-
-      start = end;
-   }
-}
-
-/** finds the pair of rows that are parallel in all blocks. A pair of linking rows is globally parallel if the
- * rows are locally parallel in all blocks.
- */
-void StochPresolverParallelRows::find_globally_parallel_linking_rows(std::vector<std::vector<rowlib::rowData>>& row_data,
-      const std::vector<int>& row_index, const std::vector<int>& support_id, const std::vector<MpiIntDouble>& factors,
-      const std::vector<std::pair<size_t, size_t>>& buckets, std::vector<unsigned int>& row_pair_parallel_flags) {
-   const int num_matrices = nChildren + 1;
-   const int n_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
-   for (int node = 0; node < num_matrices; ++node) {
-      if (node >= nChildren || !presolve_data.nodeIsDummy(node)) {
-         int pairs_idx = 0;
-
-         for (const auto& bucket : buckets) {
-            size_t start = bucket.first;
-            size_t end = bucket.second;
-            bool infeasible = false;
-
-            /* updating the factors for the rows - need to find the row data by id */
-            for (size_t i = start; i < end; i++) {
-               /* row_index[i] is an index into support_id, get the linking row index */
-               int linking_row_idx = support_id[row_index[i]];
-               /* convert linking row index to row_id for finding row data */
-               int row_id = (linking_row_idx < n_linking_rows_eq) ? linking_row_idx : linking_row_idx - n_linking_rows_eq + num_rows_eq;
-               for (size_t k = 0; k < row_data[node].size(); k++) {
-                  if (row_data[node][k].id == row_id) {
-                     row_data[node][k].factor = factors[linking_row_idx].d;
-                     break;
-                  }
-               }
-            }
-
-            /* Compare the rows in the bucket. If the check returns infeasible, this is ignored. This is
-             * because a local block could identify this, but it is not valid because the row is not actually
-             * parallel globally.
-             */
-            compare_rows_in_bucket(start, end, row_index, row_data[node], -1, infeasible, &row_pair_parallel_flags, &pairs_idx);
-         }
-      }
-   }
-}
-
-/** performs a presolve reduction on the pairs of rows that are marked as globally parallel. This will either be a
- * parallel or nearly parallel row reduction. No further checking of whether the rows are parallel is performed.
- */
-void StochPresolverParallelRows::perform_globally_parallel_linking_rows_reduction(const std::vector<std::vector<rowlib::rowData>>& row_data,
-      const std::vector<int>& row_index, const std::vector<std::pair<size_t, size_t>>& buckets,
-      const std::vector<unsigned int>& row_pair_parallel_flags, bool& infeasible, bool& unbounded) {
-   size_t pairs_idx = 0;
-   const int num_matrices = nChildren + 1;
-
-   for (const auto& bucket : buckets) {
-      for (size_t i = bucket.first; i < bucket.second; i++) {
-         const int rj = row_index[i];
-         /* determine system type based on row index. Use num_rows_eq as the offset. */
-         const SystemType system_type_j = (rj < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
-         const int row_idx_j = (rj < num_rows_eq) ? rj : rj - num_rows_eq;
-         const ROW_INDEX rowj(system_type_j, -1, row_idx_j, true);
-
-         /* if rowj has been removed in the meanwhile do not continue with it */
-         if (presolve_data.was_removed(rowj)) {
-            pairs_idx += (bucket.second - (i + 1));
-            continue;
-         }
-
-         for (size_t j = i + 1; j < bucket.second; j++) {
-            /* if at some point rowj was removed we have to get a new rowj */
-            if (presolve_data.was_removed(rowj)) {
-               pairs_idx += (bucket.second - j);
-               break;
-            }
-
-            const int rk = row_index[j];
-            /* determine system type based on row index. Use num_rows_eq as the offset. */
-            const SystemType system_type_k = (rk < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
-            const int row_idx_k = (rk < num_rows_eq) ? rk : rk - num_rows_eq;
-            const ROW_INDEX rowk(system_type_k, -1, row_idx_k, true);
-
-            if (!row_pair_parallel_flags[pairs_idx]) {
-               pairs_idx++;
-               continue;
-            }
-
-            /* if rowk has been removed in the meanwhile do not continue with it */
-            if (presolve_data.was_removed(rowk)) {
-               pairs_idx++;
-               continue;
-            }
-
-            /* find row data entries by id */
-            const rowlib::rowData* rowj_data_ptr = nullptr;
-            const rowlib::rowData* rowk_data_ptr = nullptr;
-            for (size_t k = 0; k < row_data[num_matrices - 1].size(); k++) {
-               if (row_data[num_matrices - 1][k].id == rj)
-                  rowj_data_ptr = &row_data[num_matrices - 1][k];
-               if (row_data[num_matrices - 1][k].id == rk)
-                  rowk_data_ptr = &row_data[num_matrices - 1][k];
-            }
-            if (rowj_data_ptr && rowk_data_ptr) {
-               const rowlib::rowData& rowj_data = *rowj_data_ptr;
-               const rowlib::rowData& rowk_data = *rowk_data_ptr;
-
-               if (rowj.is_equality() && rowk.is_equality()) {
-                  if (row_contains_singleton_col(rowj_data) || row_contains_singleton_col(rowk_data))
-                     two_nearly_parallel_equality_rows(rowj, rowk, rowj_data, rowk_data, infeasible);
-                  else
-                     two_parallel_equality_rows(rowj, rowk, rowj_data, rowk_data, infeasible);
-               }
-               else if (rowj.is_inequality() && rowk.is_inequality()) {
-                  if (row_contains_singleton_col(rowj_data) && row_contains_singleton_col(rowk_data))
-                     two_nearly_parallel_inequality_rows(rowj, rowk, rowj_data, rowk_data);
-                  else if (!row_contains_singleton_col(rowj_data) && !row_contains_singleton_col(rowk_data))
-                     two_parallel_inequality_rows(rowj, rowk, rowj_data, rowk_data, infeasible);
-               }
-            }
-
-            /* if the problem is identified as infeasible, then no further processing is necessary */
-            if (infeasible)
-               return;
-
-            pairs_idx++;
-         }
-      }
    }
 }
