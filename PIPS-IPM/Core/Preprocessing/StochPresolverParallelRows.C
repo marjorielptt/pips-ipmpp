@@ -612,17 +612,7 @@ void StochPresolverParallelRows::compare_rows_in_bucket(size_t start, size_t end
    bool removed = false;
    for (size_t i = start; i < end && !infeasible; i++) {
       const int coeffidxi = i - start;
-      const int r1_idx = row_index[i];
-      /* find the row data entry with matching id */
-      int r1 = -1;
-      for (size_t k = 0; k < row_data.size(); k++) {
-         if (row_data[k].id == r1_idx) {
-            r1 = k;
-            break;
-         }
-      }
-      if (r1 < 0)
-         continue;
+      const int r1 = row_index[i];
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
       /* Determine system type and row index. For linking rows, use num_rows_eq as the offset. */
@@ -663,19 +653,7 @@ void StochPresolverParallelRows::compare_rows_in_bucket(size_t start, size_t end
             break;
          }
 
-         const int r2_idx = row_index[j];
-         /* find the row data entry with matching id */
-         int r2 = -1;
-         for (size_t k = 0; k < row_data.size(); k++) {
-            if (row_data[k].id == r2_idx) {
-               r2 = k;
-               break;
-            }
-         }
-         if (r2 < 0) {
-            pairs_idx_ref++;
-            continue;
-         }
+         const int r2 = row_index[j];
          assert((size_t)r2 >= 0 && (size_t)r2 < row_data.size());
 
          /* computing the coefficient hash value if it hasn't been computed */
