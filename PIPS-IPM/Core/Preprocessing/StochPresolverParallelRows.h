@@ -519,33 +519,32 @@ private:
    int num_block_cols_eq{0};
    int num_block_cols_ineq{0};
 
-   /** @brief Converts row_id to linking row index for array access.
+   /** @brief Converts linking row ID to linking row index for array access.
     *
-    * This constexpr function converts a row ID (which may be from equality or inequality system)
+    * This constexpr function converts a linking row ID (which may be from equality or inequality linking rows)
     * to the corresponding linking row index used for array access in linking row arrays.
-    * This is equivalent to get_row_index with an additional offset for inequality rows.
+    * Equality linking rows are mapped to indices 0 to num_linking_rows_eq-1,
+    * and inequality linking rows are mapped to indices 0 to num_linking_rows_ineq-1.
     *
-    * @param row_id The row ID (equality rows: 0 to num_rows_eq-1, inequality rows: num_rows_eq to num_rows_eq+num_rows_ineq-1)
-    * @return The linking row index (equality linking rows: 0 to num_linking_rows_eq-1, inequality linking rows: num_linking_rows_eq to num_linking_rows_eq+num_linking_rows_ineq-1)
+    * @param row_id The linking row ID (equality linking rows: 0 to num_linking_rows_eq-1, inequality linking rows: num_linking_rows_eq to num_linking_rows_eq+num_linking_rows_ineq-1)
+    * @return The linking row index (equality linking rows: 0 to num_linking_rows_eq-1, inequality linking rows: 0 to num_linking_rows_ineq-1)
     */
    constexpr int get_linking_row_index(int row_id) const {
-      return get_row_index(row_id, num_linking_rows_eq);
+      return (row_id < num_linking_rows_eq) ? row_id : row_id - num_linking_rows_eq;
    }
 
-   /** @brief Converts row_id to row index within its system, optionally with an offset.
+   /** @brief Converts row_id to row index within its system.
     *
     * This constexpr function converts a row ID (which may be from equality or inequality system)
     * to the corresponding row index within that system (0-based within the system).
-    * When an offset is provided, it is added to inequality row indices, which is useful for
-    * computing linking row indices.
+    * Equality rows are mapped to indices 0 to num_rows_eq-1,
+    * and inequality rows are mapped to indices 0 to num_rows_ineq-1.
     *
     * @param row_id The row ID (equality rows: 0 to num_rows_eq-1, inequality rows: num_rows_eq to num_rows_eq+num_rows_ineq-1)
-    * @param offset Optional offset to add to inequality row indices (default: 0)
-    * @return The row index within the system (equality rows: 0 to num_rows_eq-1, inequality rows: 0 to num_rows_ineq-1),
-    *         or with offset applied (equality rows: 0 to num_rows_eq-1, inequality rows: offset to offset+num_rows_ineq-1)
+    * @return The row index within the system (equality rows: 0 to num_rows_eq-1, inequality rows: 0 to num_rows_ineq-1)
     */
-   constexpr int get_row_index(int row_id, int offset = 0) const {
-      return (row_id < num_rows_eq) ? row_id : row_id - num_rows_eq + offset;
+   constexpr int get_row_index(int row_id) const {
+      return (row_id < num_rows_eq) ? row_id : row_id - num_rows_eq;
    }
 
    /** @brief Determines the system type for a given row ID.

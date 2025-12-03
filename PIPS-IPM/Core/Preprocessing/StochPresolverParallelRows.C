@@ -726,8 +726,7 @@ void StochPresolverParallelRows::compute_local_row_hashes_node(
 
    for (int row = 0; row < (int)row_data.size(); row++) {
       int row_id = row_data[row].id;
-      /* convert row_id to linking row index for array access */
-      int row_idx = get_linking_row_index(row_id);
+      /* row_id is already the linking row index for array access */
 
       /* updating the offset for the row - both equality and inequality rows use the same offset since Bln and Dln have the same number of columns */
       row_data[row].offset_nA = offset;
@@ -735,17 +734,17 @@ void StochPresolverParallelRows::compute_local_row_hashes_node(
       /* updating the singleton column index with the offset and collecting singleton information */
       if (row_data[row].singletoncol >= 0) {
          row_data[row].singletoncol += offset;
-         singleton_index[row_idx] = std::max(singleton_index[row_idx], row_data[row].singletoncol);
-         singleton_coeff[row_idx] += row_data[row].singletoncoeff;
-         singleton_node[row_idx] = std::max(singleton_node[row_idx], row_data[row].singletonnode);
+         singleton_index[row_id] = std::max(singleton_index[row_id], row_data[row].singletoncol);
+         singleton_coeff[row_id] += row_data[row].singletoncoeff;
+         singleton_node[row_id] = std::max(singleton_node[row_id], row_data[row].singletonnode);
       }
       else if (row_data[row].singletoncol == SingletonStatusMultiple) {
-         singleton_index[row_idx] = SingletonStatusMultiple;
-         singleton_coeff[row_idx] = 0.0;
-         singleton_node[row_idx] = -1;
+         singleton_index[row_id] = SingletonStatusMultiple;
+         singleton_coeff[row_id] = 0.0;
+         singleton_node[row_id] = -1;
       }
 
-      row_hashes[row_idx] ^= static_cast<unsigned int>(row_data[row].hash_value());
+      row_hashes[row_id] ^= static_cast<unsigned int>(row_data[row].hash_value());
    }
 }
 
@@ -791,15 +790,15 @@ void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std
    /* Write reduced singleton information back to rowdata for node -1 and the singleton node */
    for (int row = 0; row < (int)row_data[num_matrices - 1].size(); row++) {
       int row_id = row_data[num_matrices - 1][row].id;
-      int row_idx = get_linking_row_index(row_id);
-      if (singleton_count[row_idx] == 1) {
-         row_data[num_matrices - 1][row].singletoncol = singleton_index[row_idx];
-         row_data[num_matrices - 1][row].singletoncoeff = singleton_coeff[row_idx];
-         row_data[num_matrices - 1][row].singletonnode = singleton_node[row_idx];
+      /* row_id is already the linking row index */
+      if (singleton_count[row_id] == 1) {
+         row_data[num_matrices - 1][row].singletoncol = singleton_index[row_id];
+         row_data[num_matrices - 1][row].singletoncoeff = singleton_coeff[row_id];
+         row_data[num_matrices - 1][row].singletonnode = singleton_node[row_id];
 
-         row_data[singleton_node[row_idx]][row].singletoncol = singleton_index[row_idx];
-         row_data[singleton_node[row_idx]][row].singletoncoeff = singleton_coeff[row_idx];
-         row_data[singleton_node[row_idx]][row].singletonnode = singleton_node[row_idx];
+         row_data[singleton_node[row_id]][row].singletoncol = singleton_index[row_id];
+         row_data[singleton_node[row_id]][row].singletoncoeff = singleton_coeff[row_id];
+         row_data[singleton_node[row_id]][row].singletonnode = singleton_node[row_id];
       }
    }
 
@@ -883,10 +882,9 @@ void StochPresolverParallelRows::find_globally_parallel_linking_rows(std::vector
             for (size_t i = start; i < end; i++) {
                /* row_index[i] is an index into support_id, get the linking row index */
                int linking_row_idx = support_id[row_index[i]];
-               /* convert linking row index to row_id for finding row data */
-               int row_id = (linking_row_idx < num_linking_rows_eq) ? linking_row_idx : linking_row_idx - num_linking_rows_eq + num_rows_eq;
+               /* linking_row_idx is already the id stored in row_data */
                for (size_t k = 0; k < row_data[node].size(); k++) {
-                  if (row_data[node][k].id == row_id) {
+                  if (row_data[node][k].id == linking_row_idx) {
                      row_data[node][k].factor = factors[linking_row_idx].d;
                      break;
                   }
@@ -914,8 +912,9 @@ void StochPresolverParallelRows::perform_globally_parallel_linking_rows_reductio
    for (const auto& bucket : buckets) {
       for (size_t i = bucket.first; i < bucket.second; i++) {
          const int rj = row_index[i];
-         /* determine system type based on row index. Use num_rows_eq as the offset. */
-         const ROW_INDEX rowj(get_row_system_type(rj), -1, get_row_index(rj), true);
+         const int rowj_id = row_data[rj].id;
+         /* rowj_id is already the linking row index. Determine system type based on linking row index. */
+         const ROW_INDEX rowj((rowj_id < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, -1, get_linking_row_index(rowj_id), true);
          const rowlib::rowData rowj_data = row_data[rj];
 
          /* if rowj has been removed in the meanwhile do not continue with it */
@@ -932,8 +931,9 @@ void StochPresolverParallelRows::perform_globally_parallel_linking_rows_reductio
             }
 
             const int rk = row_index[j];
-            /* determine system type based on row index. Use num_rows_eq as the offset. */
-            const ROW_INDEX rowk(get_row_system_type(rk), -1, get_row_index(rk), true);
+            const int rowk_id = row_data[rk].id;
+            /* rowk_id is already the linking row index. Determine system type based on linking row index. */
+            const ROW_INDEX rowk((rowk_id < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, -1, get_linking_row_index(rowj_id), true);
             const rowlib::rowData rowk_data = row_data[rk];
 
             if (!row_pair_parallel_flags[pairs_idx]) {
@@ -1050,8 +1050,8 @@ void StochPresolverParallelRows::compare_rows_in_bucket(size_t start, size_t end
       const int r1 = row_index[i];
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       const int row1_id = row_data[r1].id;
-      /* Determine system type and row index. For linking rows, use num_rows_eq as the offset. */
-      const ROW_INDEX row1(get_row_system_type(row1_id), node, get_row_index(row1_id), is_linking_row);
+      /* row1_id is already the linking row index. Determine system type based on linking row index. */
+      const ROW_INDEX row1((row1_id < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, row1_id, is_linking_row);
 
       /* if row1 has been removed in the meanwhile do not continue with it */
       if (presolve_data.was_removed(row1) || (check_only && removed)) {
@@ -1104,8 +1104,8 @@ void StochPresolverParallelRows::compare_rows_in_bucket(size_t start, size_t end
          }
 
          const int row2_id = row_data[r2].id;
-         /* Determine system type and row index. For linking rows, use num_rows_eq as the offset. */
-         const ROW_INDEX row2(get_row_system_type(row2_id), node, get_row_index(row2_id), is_linking_row);
+         /* row2_id is already the linking row index. Determine system type based on linking row index. */
+         const ROW_INDEX row2((row2_id < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, node, row2_id, is_linking_row);
          assert(row2_id != row1_id);
 
          /* if row2 has been removed in the meanwhile do not continue with it */
