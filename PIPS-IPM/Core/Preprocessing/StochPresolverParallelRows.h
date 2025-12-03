@@ -589,13 +589,13 @@ private:
    void find_globally_parallel_linking_rows(std::vector<std::vector<rowlib::rowData>>& row_data, const std::vector<int>& row_index,
          const std::vector<int>& support_id, const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets,
          std::vector<unsigned int>& row_pair_parallel_flags);
-   void perform_globally_parallel_linking_rows_reduction(const std::vector<rowlib::rowData>& row_data, const std::vector<int>& row_index,
+   void perform_globally_parallel_linking_rows_reduction(const std::vector<rowlib::rowData*>& row_data, const std::vector<int>& row_index,
          const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& row_pair_parallel_flags, bool& infeasible,
          bool& unbounded);
 
-   size_t get_bucket_end(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
+   size_t get_bucket_end(const std::vector<int>& row_index, const std::vector<rowlib::rowData*>& row_data, size_t start);
    size_t get_bucket_end(const std::vector<int>& row_index, const std::vector<int>& support_id, size_t start);
-   void compare_rows_in_bucket(size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int node,
+   void compare_rows_in_bucket(size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData*>& row_data, int node,
          bool& infeasible, std::vector<unsigned int>* row_pair_parallel_flags = nullptr, int* pairs_idx = nullptr);
    bool check_rows_are_parallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
