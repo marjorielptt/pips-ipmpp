@@ -36,10 +36,13 @@ namespace rowlib {
 struct rowData {
    const int id;
    int supportid;
-   int offset_nA;
+   const bool linking;
    double factor;
    int singletoncol;
    double singletoncoeff;
+   int singletonnode;
+   int offset_nA;
+   const int num_cols_B;
    const int lengthA;
    const int* const colindicesA;
    const double* const entriesA;
@@ -55,9 +58,12 @@ struct rowData {
     * and is used when computing coefficient hash values to normalize coefficients.
     *
     * @param id Unique identifier for the row
-    * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param linking Flag indicating whether this row data is for a linking row
     * @param singletoncol Column index of singleton variable (-1 if no singleton)
     * @param singletoncoeff Coefficient of the singleton variable
+    * @param singletonnode Node index where the singleton column belongs (-1 if no singleton)
+    * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param num_cols_B Number of columns in the B matrix
     * @param lengthA Number of non-zero entries in part A
     * @param colindicesA Column indices for part A entries
     * @param entriesA Coefficient values for part A entries (stored as-is, not normalized)
@@ -65,9 +71,9 @@ struct rowData {
     * @param colindicesB Column indices for part B entries (relative to offset_nA)
     * @param entriesB Coefficient values for part B entries (stored as-is, not normalized)
     */
-   rowData(int id, int offset_nA, int singletoncol, double singletoncoeff, int lengthA, const int* const colindicesA, const double* const entriesA,
+   rowData(int id, bool linking, int singletoncol, double singletoncoeff, int singletonnode, int offset_nA, int num_cols_B, int lengthA, const int* const colindicesA, const double* const entriesA,
          const int lengthB, const int* const colindicesB, const double* const entriesB)
-       : id(id), supportid(id), offset_nA(offset_nA), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff), lengthA(lengthA),
+       : id(id), supportid(id), linking(linking), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff), singletonnode(singletonnode), offset_nA(offset_nA), num_cols_B(num_cols_B), lengthA(lengthA),
          colindicesA(colindicesA), entriesA(entriesA), lengthB(lengthB), colindicesB(colindicesB), entriesB(entriesB) {
       if (get_length_a() > 0) {
          if (colindicesA[0] == singletoncol)
@@ -92,22 +98,30 @@ struct rowData {
     * It sets lengthA=0, colindicesA=nullptr, and entriesA=nullptr.
     *
     * @param id Unique identifier for the row
-    * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param linking Flag indicating whether this row data is for a linking row
     * @param singletoncol Column index of singleton variable (-1 if no singleton)
     * @param singletoncoeff Coefficient of the singleton variable
+    * @param singletonnode Node index where the singleton column belongs (-1 if no singleton)
+    * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param num_cols_B Number of columns in the B matrix
     * @param lengthB Number of non-zero entries in part B
     * @param colindicesB Column indices for part B entries (relative to offset_nA)
     * @param entriesB Coefficient values for part B entries (stored as-is, not normalized)
     */
-   rowData(int id, int offset_nA, int singletoncol, double singletoncoeff, const int lengthB, const int* const colindicesB,
+   rowData(int id, bool linking, int singletoncol, double singletoncoeff, int singletonnode, int offset_nA, int num_cols_B, const int lengthB, const int* const colindicesB,
          const double* const entriesB)
-       : id(id), supportid(id), offset_nA(offset_nA), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff), lengthA(0),
+       : id(id), supportid(id), linking(linking), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff), singletonnode(singletonnode), offset_nA(offset_nA), num_cols_B(num_cols_B), lengthA(0),
          colindicesA(nullptr), entriesA(nullptr), lengthB(lengthB), colindicesB(colindicesB), entriesB(entriesB) {
-      assert(get_length_b() > 0);
-      if (colindicesB[0] + offset_nA == singletoncol)
-         factor = entriesB[1];
-      else
-         factor = entriesB[0];
+      if (get_length_b() > 0)
+      {
+         if (colindicesB[0] + offset_nA == singletoncol)
+            factor = entriesB[1];
+         else
+            factor = entriesB[0];
+      }
+      else {
+         factor = 1.0;
+      }
       assert(!PIPSisZero(factor));
    }
 
@@ -140,7 +154,7 @@ struct rowData {
     * @brief Returns the length of part B, excluding the singleton variable if present.
     * @return Number of non-zero entries in part B (excluding singleton)
     */
-   const int get_length_b() const { return lengthB - (singletoncol >= offset_nA ? 1 : 0); }
+   const int get_length_b() const { return lengthB - (singletoncol >= offset_nA && singletoncol < offset_nA + num_cols_B ? 1 : 0); }
 
    /**
     * @brief Returns the total length of the row, excluding the singleton variable if present.
@@ -239,7 +253,7 @@ struct rowData {
          }
       }
 
-      if (singletoncol < offset_nA && other.singletoncol < other.offset_nA) {
+      if ((singletoncol < offset_nA || singletoncol >= offset_nA + num_cols_B) && (other.singletoncol < other.offset_nA || other.singletoncol >= other.offset_nA + other.num_cols_B)) {
          if (lengthB != other.lengthB)
             return false;
 
@@ -305,7 +319,7 @@ struct rowData {
          }
       }
 
-      if (singletoncol < offset_nA && other.singletoncol < other.offset_nA) {
+      if ((singletoncol < offset_nA || singletoncol >= offset_nA + num_cols_B) && (other.singletoncol < other.offset_nA || other.singletoncol >= other.offset_nA + other.num_cols_B)) {
          if (lengthB != other.lengthB)
             return false;
 
@@ -483,6 +497,7 @@ private:
    SparseStorageDynamic* DlmatTrans = nullptr;
 
    const DenseVector<int>* currNnzRowC{};
+   const DenseVector<int>* currNnzRowCLink{};
 
    // data for the nearly parallel row case
    std::vector<int> rowContainsSingletonVariableA{};
@@ -494,11 +509,56 @@ private:
    int num_rows_eq{0};
    // number of rows of the C or D block
    int num_rows_ineq{0};
+   // number of linking rows (equality system)
+   int num_linking_rows_eq{0};
+   // number of linking rows (inequality system)
+   int num_linking_rows_ineq{0};
    // number of linking columns
    int num_linking_cols{0};
    // number of columns in the block of the current node
    int num_block_cols_eq{0};
    int num_block_cols_ineq{0};
+
+   /** @brief Converts row_id to linking row index for array access.
+    *
+    * This constexpr function converts a row ID (which may be from equality or inequality system)
+    * to the corresponding linking row index used for array access in linking row arrays.
+    * This is equivalent to get_row_index with an additional offset for inequality rows.
+    *
+    * @param row_id The row ID (equality rows: 0 to num_rows_eq-1, inequality rows: num_rows_eq to num_rows_eq+num_rows_ineq-1)
+    * @return The linking row index (equality linking rows: 0 to num_linking_rows_eq-1, inequality linking rows: num_linking_rows_eq to num_linking_rows_eq+num_linking_rows_ineq-1)
+    */
+   constexpr int get_linking_row_index(int row_id) const {
+      return get_row_index(row_id, num_linking_rows_eq);
+   }
+
+   /** @brief Converts row_id to row index within its system, optionally with an offset.
+    *
+    * This constexpr function converts a row ID (which may be from equality or inequality system)
+    * to the corresponding row index within that system (0-based within the system).
+    * When an offset is provided, it is added to inequality row indices, which is useful for
+    * computing linking row indices.
+    *
+    * @param row_id The row ID (equality rows: 0 to num_rows_eq-1, inequality rows: num_rows_eq to num_rows_eq+num_rows_ineq-1)
+    * @param offset Optional offset to add to inequality row indices (default: 0)
+    * @return The row index within the system (equality rows: 0 to num_rows_eq-1, inequality rows: 0 to num_rows_ineq-1),
+    *         or with offset applied (equality rows: 0 to num_rows_eq-1, inequality rows: offset to offset+num_rows_ineq-1)
+    */
+   constexpr int get_row_index(int row_id, int offset = 0) const {
+      return (row_id < num_rows_eq) ? row_id : row_id - num_rows_eq + offset;
+   }
+
+   /** @brief Determines the system type for a given row ID.
+    *
+    * This constexpr function determines whether a row ID belongs to the equality or inequality system
+    * based on its value relative to num_rows_eq.
+    *
+    * @param row_id The row ID (equality rows: 0 to num_rows_eq-1, inequality rows: num_rows_eq to num_rows_eq+num_rows_ineq-1)
+    * @return SystemType::EQUALITY_SYSTEM if row_id < num_rows_eq, SystemType::INEQUALITY_SYSTEM otherwise
+    */
+   constexpr SystemType get_row_system_type(int row_id) const {
+      return (row_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
+   }
 
    void set_matrix_pointers(int node);
    void set_singleton_flags(int node);
@@ -509,19 +569,20 @@ private:
 
    void insert_rows_into_hashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
          const SparseStorageDynamic* Ablock, const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_orig,
-         const int& offset, const bool parent);
+         const int& offset, const int node);
 
    // Helper methods for preprocess_parallel_linking_rows
    void process_linking_rows_for_system(const SparseStorageDynamic* mat, const DenseVector<int>* nnz_row_orig, const SystemType system_type,
          const int node, const int num_matrices, const std::vector<int>& rowContainsSingletonVar, const std::vector<double>& singletonCoeffsRow,
          std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors, std::vector<int>& singleton_count);
    void get_linking_rows_data_and_node_offset(std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors, int& offset,
-         const SparseStorageDynamic* bl_mat, const SparseStorageDynamic* dl_mat, const int node, const int num_matrices, const int n_linking_rows_eq,
+         const SparseStorageDynamic* bl_mat, const SparseStorageDynamic* dl_mat, const int node, const int num_matrices,
          std::vector<int>& singleton_count);
    void collect_linking_rows_data_and_offset(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<MpiIntDouble>& factors,
          std::vector<int>& offsets, std::vector<int>& singleton_count, int num_matrices);
    void compute_local_row_hashes_node(
-         std::vector<rowlib::rowData>& row_data, std::vector<uint64_t>& row_hashes, const int& offset, const int n_linking_rows_eq);
+         std::vector<rowlib::rowData>& row_data, std::vector<uint64_t>& row_hashes, const int& offset,
+         std::vector<int>& singleton_index, std::vector<double>& singleton_coeff, std::vector<int>& singleton_node);
    void identify_identical_support_rows(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<int>& row_index,
          std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const int& num_matrices);
    void get_linking_row_buckets(
@@ -529,7 +590,7 @@ private:
    void find_globally_parallel_linking_rows(std::vector<std::vector<rowlib::rowData>>& row_data, const std::vector<int>& row_index,
          const std::vector<int>& support_id, const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets,
          std::vector<unsigned int>& row_pair_parallel_flags);
-   void perform_globally_parallel_linking_rows_reduction(const std::vector<std::vector<rowlib::rowData>>& row_data, const std::vector<int>& row_index,
+   void perform_globally_parallel_linking_rows_reduction(const std::vector<rowlib::rowData>& row_data, const std::vector<int>& row_index,
          const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& row_pair_parallel_flags, bool& infeasible,
          bool& unbounded);
 
@@ -556,7 +617,7 @@ private:
 
    double get_row_singleton_coeff(const rowlib::rowData& data) const;
 
-   COL_INDEX get_row_singleton_col(const ROW_INDEX& row, const rowlib::rowData& data) const;
+   COL_INDEX get_row_singleton_col(const rowlib::rowData& data) const;
    bool row_contains_singleton_col(const rowlib::rowData& data) const;
 
    /** @brief Handles the case where two equality rows are parallel.
