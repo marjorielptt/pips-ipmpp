@@ -1099,13 +1099,7 @@ void StochPresolverParallelRows::compare_rows_in_bucket(size_t start, size_t end
       assert((size_t)r1 >= 0 && (size_t)r1 < row_data.size());
       if (row_data[r1] == nullptr)
          continue;
-      const int row1_id = row_data[r1]->id;
-      /* For block rows, determine system type based on row_id. For linking rows, row1_id is already the linking row index. */
-      const ROW_INDEX row1((is_linking_row && row1_id < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : 
-                          (is_linking_row) ? SystemType::INEQUALITY_SYSTEM :
-                          (row1_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, 
-                          node, is_linking_row ? ((row1_id < num_linking_rows_eq) ? row1_id : row1_id - num_linking_rows_eq) : 
-                          ((row1_id < num_rows_eq) ? row1_id : row1_id - num_rows_eq), is_linking_row);
+      const ROW_INDEX row1(get_row_system_type(*row_data[r1]), node, get_row_index(*row_data[r1]), row_data[r1]->linking);
 
       /* if row1 has been removed in the meanwhile do not continue with it */
       if (presolve_data.was_removed(row1) || (check_only && removed)) {
@@ -1159,14 +1153,8 @@ void StochPresolverParallelRows::compare_rows_in_bucket(size_t start, size_t end
             continue;
          }
 
-         const int row2_id = row_data[r2]->id;
-         /* For block rows, determine system type based on row_id. For linking rows, row2_id is already the linking row index. */
-         const ROW_INDEX row2((is_linking_row && row2_id < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : 
-                             (is_linking_row) ? SystemType::INEQUALITY_SYSTEM :
-                             (row2_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, 
-                             node, is_linking_row ? ((row2_id < num_linking_rows_eq) ? row2_id : row2_id - num_linking_rows_eq) : 
-                             ((row2_id < num_rows_eq) ? row2_id : row2_id - num_rows_eq), is_linking_row);
-         assert(row2_id != row1_id);
+         const ROW_INDEX row2(get_row_system_type(*row_data[r2]), node, get_row_index(*row_data[r2]), row_data[r2]->linking);
+         assert(row_data[r2]->id != row_data[r1]->id);
 
          /* if row2 has been removed in the meanwhile do not continue with it */
          if (presolve_data.was_removed(row2) || (check_only && (removed || !(*row_pair_parallel_flags)[pairs_idx_ref]))) {

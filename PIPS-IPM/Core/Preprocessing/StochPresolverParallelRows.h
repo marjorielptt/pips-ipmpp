@@ -559,6 +559,42 @@ private:
       return (row_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
    }
 
+   /** @brief Determines the system type from rowData.
+    *
+    * This constexpr function extracts the system type from a rowData object.
+    * For linking rows, it uses num_linking_rows_eq to determine equality vs inequality.
+    * For block rows, it uses num_rows_eq to determine equality vs inequality.
+    *
+    * @param row_data The rowData object containing the row information
+    * @return SystemType::EQUALITY_SYSTEM or SystemType::INEQUALITY_SYSTEM based on row_data.id and row_data.linking
+    */
+   constexpr SystemType get_row_system_type(const rowlib::rowData& row_data) const {
+      if (row_data.linking) {
+         return (row_data.id < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
+      }
+      else {
+         return (row_data.id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
+      }
+   }
+
+   /** @brief Extracts the row index from rowData.
+    *
+    * This constexpr function extracts the row index (0-based within its system) from a rowData object.
+    * For linking rows, it converts the linking row ID to a linking row index.
+    * For block rows, it converts the block row ID to a block row index.
+    *
+    * @param row_data The rowData object containing the row information
+    * @return The row index (0-based within its system)
+    */
+   constexpr int get_row_index(const rowlib::rowData& row_data) const {
+      if (row_data.linking) {
+         return (row_data.id < num_linking_rows_eq) ? row_data.id : row_data.id - num_linking_rows_eq;
+      }
+      else {
+         return (row_data.id < num_rows_eq) ? row_data.id : row_data.id - num_rows_eq;
+      }
+   }
+
    void set_matrix_pointers(int node);
    void set_singleton_flags(int node);
    void update_extended_pointers_for_current_node(int node);
