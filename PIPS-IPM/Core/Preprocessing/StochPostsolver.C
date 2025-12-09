@@ -299,6 +299,7 @@ void StochPostsolver::notify_singleton_column(const ROW_INDEX& row, const COL_IN
  *    two equality rows - coeff_col2 != 0
  *    two inequality rows (lot's of prerequisites)
  *
+ * NOTE: when performing the row substitutions for linking rows, all processes must execute this at the same time.
  */
 void StochPostsolver::notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
    const COL_INDEX& col2, double scalar,
@@ -315,8 +316,6 @@ void StochPostsolver::notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1,
    assert_if_then(row1.is_inequality(), !col1.is_empty());
    assert(!PIPSisZero(coeff_col2));
    assert_if_then(row2.is_inequality(), !PIPSisZero(coeff_col1) && PIPSisLT(0.0, coeff_col1 * coeff_col2) && PIPSisZero(translation));
-   // todo : linking rows are not possible yet
-   assert(!row1.is_linking_row() && !row2.is_linking_row());
    assert_if_then(!col1.is_empty(), !was_removed(col1));
    assert_if_then(col1.is_empty(), PIPSisZero(coeff_col1));
    assert(!was_removed(col2));
@@ -2315,7 +2314,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
       /* bound duals */
       auto [gamma_col1, phi_col1] = get_varbound_duals(original_vars, col1);
       auto [gamma_col2, phi_col2] = get_varbound_duals(original_vars, col2);
-      assert(!PIPSisZero(obj_col1 + obj_col2 * scalar));
+      assert_if_then(!PIPSisZero(obj_col1), !PIPSisZero(obj_col1 + obj_col2 * scalar));
 
 #ifndef NDEBUG
       assert(PIPSisZero(gamma_col2));
@@ -2331,7 +2330,7 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
 #endif
 
       /* Get dual scaling factor for row1. */
-      const double factor_row1 = obj_col1 / (obj_col1 + obj_col2 * scalar);
+      const double factor_row1 = PIPSisZero(obj_col1) ? 0.0 : obj_col1 / (obj_col1 + obj_col2 * scalar);
 
       /* shift duals from row1 to row2 */
 

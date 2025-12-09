@@ -615,9 +615,11 @@ private:
          std::vector<int>& singleton_count);
    void collect_linking_rows_data_and_offset(std::vector<std::vector<rowlib::rowData*>>& row_data, std::vector<MpiIntDouble>& factors,
          std::vector<int>& offsets, std::vector<int>& singleton_count, int num_matrices);
-   void compute_local_row_hashes_node(
-         std::vector<rowlib::rowData*>& row_data, std::vector<uint64_t>& row_hashes, const int& offset,
+   void collect_singletons_node(
+         std::vector<rowlib::rowData*>& row_data, const int& offset,
          std::vector<int>& singleton_index, std::vector<double>& singleton_coeff, std::vector<int>& singleton_node);
+   void compute_local_row_hashes_node(
+         std::vector<rowlib::rowData*>& row_data, std::vector<uint64_t>& row_hashes, const int& offset);
    void identify_identical_support_rows(std::vector<std::vector<rowlib::rowData*>>& row_data, std::vector<int>& row_index,
          std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const int& num_matrices);
    void get_linking_row_buckets(

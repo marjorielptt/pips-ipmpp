@@ -1057,13 +1057,13 @@ void PresolveData::transfrom_ineqalities_to_equalities()
    }
 }
 
-/** tightening row1's lhs and rhs via row2; row1 = factor * row2 */
+/** tightening row1's lhs and rhs via row2; row1 = factor * row2. If this is called for linking rows, then it is
+ * necessary to ensure that all processes perform the bound tightening at the same time.
+ */
 void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_INDEX& row2, double lhs_new, double rhs_new, double factor) {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_node_valid(nChildren) && row2.is_node_valid(nChildren));
-   assert(!row1.is_linking_row());
-   assert(!row2.is_linking_row());
    assert(row1.node() == row2.node());
    assert(row1.is_inequality());
    assert(row2.is_inequality());
@@ -1369,14 +1369,15 @@ void PresolveData::multi_aggregate_in_objective(const ROW_INDEX& row, const COL_
    }
 }
 
-/** adds coeff * col to row */
+/** adds coeff * col to row
+ *
+ *  NOTE: when adding a coefficient to a linking row, all processes must perform this action at the same time.
+ */
 void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row) {
    // TODO: this method does not seem to modify activites/unbounded counters?
    assert(!PIPSisZero(coeff));
    assert(!row.is_empty());
    assert(!col.is_empty());
-
-   assert(!row.is_linking_row());
 
    BLOCK_INDEX block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
    const int node = row.is_linking_row() ? col.node() : row.node();
