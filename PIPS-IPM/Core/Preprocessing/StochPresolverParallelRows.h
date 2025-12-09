@@ -596,11 +596,12 @@ private:
       }
    }
 
-   void set_matrix_pointers(int node);
+   void set_matrix_pointers(int node, bool linking = false);
    void set_singleton_flags(int node);
    void update_extended_pointers_for_current_node(int node);
 
    void find_singleton_vars();
+   void find_singleton_vars_linking();
    void store_singleton_entry(SystemType system_type, int colIdx, SparseStorageDynamic& matrixTrans, const int offset);
 
    void insert_rows_into_hashtable(row_hashtable& rows, std::vector<rowlib::rowData*>& row_data, std::vector<int>& row_index,
@@ -622,7 +623,10 @@ private:
    void compute_local_row_hashes_node(
          std::vector<rowlib::rowData*>& row_data, std::vector<uint64_t>& row_hashes, const int& offset);
    void identify_identical_support_rows(std::vector<std::vector<rowlib::rowData*>>& row_data, std::vector<int>& row_index,
-         std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const int& num_matrices);
+         std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const int& num_matrices,
+         std::vector<int>& singleton_index, std::vector<double>& singleton_coeff, std::vector<int>& singleton_node);
+   void update_singleton_data_in_rowdata(std::vector<std::vector<rowlib::rowData*>>& row_data, const std::vector<int>& singleton_count,
+         const std::vector<int>& singleton_index, const std::vector<double>& singleton_coeff, const std::vector<int>& singleton_node, const int& num_matrices);
    void get_linking_row_buckets(
          const std::vector<int>& row_index, const std::vector<int>& support_id, std::vector<std::pair<size_t, size_t>>& buckets, int& total_pairs);
    void find_globally_parallel_linking_rows(std::vector<std::vector<rowlib::rowData*>>& row_data, const std::vector<int>& row_index,
