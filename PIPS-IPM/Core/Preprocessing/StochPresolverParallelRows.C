@@ -300,7 +300,7 @@ void StochPresolverParallelRows::preprocess_parallel_linking_rows(bool& infeasib
       PIPS_MPIlogicAndArrayInPlace(row_pair_parallel_flags);
 
    /* removing all of the rows identified as parallel and stored in the row_pair_parallel_flags array. */
-   perform_globally_parallel_linking_rows_reduction(row_data[num_matrices - 1], row_index, buckets, row_pair_parallel_flags, infeasible, unbounded);
+   perform_globally_parallel_linking_rows_reduction(row_data[num_matrices - 1], row_index, buckets, row_pair_parallel_flags, offsets, infeasible, unbounded);
 
    /* cleanup: free all rowData objects */
    for (int i = 0; i < num_matrices; i++) {
@@ -634,8 +634,12 @@ void StochPresolverParallelRows::process_linking_rows_for_system(const SparseSto
 
       /* getting the first coefficient for the block as the factor */
       double factor = 0.0;
-      if (row_length > 0)
-         factor = mat->get_coef()[row_start];
+      if (row_length > 0) {
+         if (mat->get_idx(row_start) != singleton_col)
+            factor = mat->get_coef()[row_start];
+         else if (row_length > 1)
+            factor = mat->get_coef()[row_start + 1];
+      }
 
       /* updating the factors so that the smallest node number with a non-zero factor is kept for each row. This
        * operation is the same as the custom operation performed for the MpiIntDouble type
@@ -654,7 +658,7 @@ void StochPresolverParallelRows::process_linking_rows_for_system(const SparseSto
        * linking and block columns. In the linking row case, the offset for the singleton column will be added once all blocks have been processed.
        */
       row_data[row_id] = new rowlib::rowData(row_id, true,
-            (singleton_col > num_linking_cols ? singleton_col - num_linking_cols : singleton_col), singleton_coeff, -2, 0, mat->n_columns(), row_length, mat->get_idx() + row_start, mat->get_coef() + row_start);
+            (singleton_col > num_linking_cols ? singleton_col - num_linking_cols : singleton_col), singleton_coeff, node == num_matrices - 1 ? -1 : node, 0, mat->n_columns(), row_length, mat->get_idx() + row_start, mat->get_coef() + row_start);
 
       std::cout << *row_data[row_id] << std::endl;
    }
@@ -967,7 +971,7 @@ void StochPresolverParallelRows::find_globally_parallel_linking_rows(std::vector
  */
 void StochPresolverParallelRows::perform_globally_parallel_linking_rows_reduction(const std::vector<rowlib::rowData*>& row_data,
       const std::vector<int>& row_index, const std::vector<std::pair<size_t, size_t>>& buckets,
-      const std::vector<unsigned int>& row_pair_parallel_flags, bool& infeasible, bool& unbounded) {
+      const std::vector<unsigned int>& row_pair_parallel_flags, const std::vector<int>& offsets, bool& infeasible, bool& unbounded) {
    size_t pairs_idx = 0;
 
    for (const auto& bucket : buckets) {
@@ -1012,6 +1016,11 @@ void StochPresolverParallelRows::perform_globally_parallel_linking_rows_reductio
                continue;
             }
 
+            /* removing the offset from the singleton column index. */
+            const int singletonj_offset = rowj_data.singletonnode == -1 ? offsets.back() : offsets[rowj_data.singletonnode];
+            const int singletonk_offset = rowk_data.singletonnode == -1 ? offsets.back() : offsets[rowk_data.singletonnode];
+            row_data[rj]->singletoncol -= singletonj_offset;
+            row_data[rk]->singletoncol -= singletonk_offset;
             if (rowj.is_equality() && rowk.is_equality()) {
                if (row_contains_singleton_col(rowj_data) || row_contains_singleton_col(rowk_data))
                   two_nearly_parallel_equality_rows(rowj, rowk, rowj_data, rowk_data, infeasible);
@@ -1024,6 +1033,9 @@ void StochPresolverParallelRows::perform_globally_parallel_linking_rows_reductio
                else if (!row_contains_singleton_col(rowj_data) && !row_contains_singleton_col(rowk_data))
                   two_parallel_inequality_rows(rowj, rowk, rowj_data, rowk_data, infeasible);
             }
+            /* adding on the offset so that other comparisons are still valid */
+            row_data[rj]->singletoncol += singletonj_offset;
+            row_data[rk]->singletoncol += singletonk_offset;
 
             /* if the problem is identified as infeasible, then no further processing is necessary */
             if (infeasible)
@@ -1565,10 +1577,7 @@ COL_INDEX StochPresolverParallelRows::get_row_singleton_col(const rowlib::rowDat
    COL_INDEX col = COL_INDEX::EMPTY_COL();
 
    if (col_index != SingletonStatusNone) {
-      if (col_index < num_linking_cols)
-         col = COL_INDEX(-1, col_index);
-      else
-         col = COL_INDEX(data.singletonnode, col_index > col_offset ? col_index - col_offset : col_index);
+      col = COL_INDEX(data.singletonnode, col_index > col_offset ? col_index - col_offset : col_index);
    }
 
    return col;
@@ -1716,11 +1725,9 @@ bool StochPresolverParallelRows::two_nearly_parallel_inequality_rows(
    if (!PIPSisZero(row1_rhs_ind) && !PIPSisEQ(row1_rhs, PIPSisZero(row2_rhs_ind) ? INF_POS : row2_rhs * s))
       return false;
 
-   const int col1_index = col1.index();
-   const int col2_index = col2.index();
    /* c_1 * c_2 >= 0 */
-   const double c1 = col1.is_linking_col() ? (*currgParent)[col1_index] : (*currgChild)[col1_index];
-   const double c2 = col2.is_linking_col() ? (*currgParent)[col2_index] : (*currgChild)[col2_index];
+   const double c1 = presolve_data.get_objective(col1);
+   const double c2 = presolve_data.get_objective(col2);
 
    if (PIPSisLT(c1 * c2, 0.0))
       return false;

@@ -126,8 +126,9 @@ struct rowData {
    }
 
    friend std::ostream& operator<<(std::ostream& out, const rowData& row) {
-      out << "ID: " << row.id << ",offset_nA: " << row.offset_nA;
+      out << "ID: " << row.id << ", offset_nA: " << row.offset_nA;
       out << ", factor: " << row.factor << ", singletoncol: " << row.singletoncol;
+      out << ", singletonnode: " << row.singletonnode;
       out << ", A_col[";
       for (int i = 0; i < row.lengthA; ++i) {
          if (i != 0)
@@ -628,7 +629,7 @@ private:
          const std::vector<int>& support_id, const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets,
          std::vector<unsigned int>& row_pair_parallel_flags);
    void perform_globally_parallel_linking_rows_reduction(const std::vector<rowlib::rowData*>& row_data, const std::vector<int>& row_index,
-         const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& row_pair_parallel_flags, bool& infeasible,
+         const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& row_pair_parallel_flags, const std::vector<int>& offsets, bool& infeasible,
          bool& unbounded);
 
    size_t get_bucket_end(const std::vector<int>& row_index, const std::vector<rowlib::rowData*>& row_data, size_t start);
