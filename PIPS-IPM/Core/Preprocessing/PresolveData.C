@@ -1058,12 +1058,14 @@ void PresolveData::transfrom_ineqalities_to_equalities()
 }
 
 /** tightening row1's lhs and rhs via row2; row1 = factor * row2. If this is called for linking rows, then it is
- * necessary to ensure that all processes perform the bound tightening at the same time.
+ * necessary to ensure that all processes perform the bound tightening at the same time. row1 and row2 must be both
+ * linking or both not linking.
  */
 void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_INDEX& row2, double lhs_new, double rhs_new, double factor) {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_node_valid(nChildren) && row2.is_node_valid(nChildren));
+   assert(row1.is_linking_row() == row2.is_linking_row());
    assert(row1.node() == row2.node());
    assert(row1.is_inequality());
    assert(row2.is_inequality());

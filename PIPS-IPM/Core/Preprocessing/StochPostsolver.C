@@ -300,6 +300,8 @@ void StochPostsolver::notify_singleton_column(const ROW_INDEX& row, const COL_IN
  *    two inequality rows (lot's of prerequisites)
  *
  * NOTE: when performing the row substitutions for linking rows, all processes must execute this at the same time.
+ *
+ * row1 and row2 must either be both linking or both not linking.
  */
 void StochPostsolver::notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
    const COL_INDEX& col2, double scalar,
@@ -316,6 +318,7 @@ void StochPostsolver::notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1,
    assert_if_then(row1.is_inequality(), !col1.is_empty());
    assert(!PIPSisZero(coeff_col2));
    assert_if_then(row2.is_inequality(), !PIPSisZero(coeff_col1) && PIPSisLT(0.0, coeff_col1 * coeff_col2) && PIPSisZero(translation));
+   assert(row1.is_linking_row() == row2.is_linking_row());
    assert_if_then(!col1.is_empty(), !was_removed(col1));
    assert_if_then(col1.is_empty(), PIPSisZero(coeff_col1));
    assert(!was_removed(col2));
