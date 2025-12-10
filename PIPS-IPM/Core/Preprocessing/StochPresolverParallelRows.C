@@ -39,14 +39,14 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
     * rows, since these are processed separately. Also, there are no linking rows that will be parallel to the
     * block rows. If they are, these should be moved in the permutation presolver.
     */
-   //preprocess_parallel_block_rows(infeasible, unbounded);
+   preprocess_parallel_block_rows(infeasible, unbounded);
 
-   //synchronizeAndCheckInfeasibility(infeasible);
-   //if (!infeasible) {
-      //preprocess_parent_block_parallel_rows(infeasible);
+   synchronizeAndCheckInfeasibility(infeasible);
+   if (!infeasible) {
+      preprocess_parent_block_parallel_rows(infeasible);
 
-      //synchronizeAndCheckInfeasibility(infeasible);
-   //}
+      synchronizeAndCheckInfeasibility(infeasible);
+   }
 
    /* investigating the linking rows matrices to identify parallel rows */
    preprocess_parallel_linking_rows(infeasible, unbounded);
