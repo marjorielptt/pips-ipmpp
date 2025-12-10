@@ -598,7 +598,7 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
 
          // colIndices and normalized entries are set as pointers to the original data.
          // create and insert the new element:
-         row_data.push_back(new rowlib::rowData(rowId, false, singleton_col, singleton_coeff, node, offset, b_mat->n_columns(), row_A_length, a_mat->get_idx() + row_A_start,
+         row_data.push_back(new rowlib::rowData(rowId, false, singleton_col, singleton_coeff, (singleton_col >= num_linking_cols ? node : -1), offset, b_mat->n_columns(), row_A_length, a_mat->get_idx() + row_A_start,
                a_mat->get_coef() + row_A_start, row_B_length, b_mat->get_idx() + row_B_start, b_mat->get_coef() + row_B_start));
       }
       else {
