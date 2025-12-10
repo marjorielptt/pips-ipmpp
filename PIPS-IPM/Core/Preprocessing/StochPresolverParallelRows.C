@@ -1469,7 +1469,8 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    const int row2_index = row2.index();
 #endif
 
-   assert(row1_index < Dmat->n_rows() && row2_index < Dmat->n_rows());
+   assert_if_then_else(row1_data.linking, row1_index < num_linking_rows_ineq, row1_index < num_rows_ineq);
+   assert_if_then_else(row2_data.linking, row2_index < num_linking_rows_ineq, row2_index < num_rows_ineq);
 
    const double factor1 = row1_data.factor;
    const double factor2 = row2_data.factor;
