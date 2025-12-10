@@ -463,12 +463,46 @@ public:
     * @param[out] infeasible Set to true if infeasibility is detected during presolve
     * @param[out] unbounded Set to true if unboundedness is detected (currently not used)
     */
+   /** @brief Main presolve routine that orchestrates parallel row detection.
+    *
+    * Processes linking rows to identify and eliminate parallel rows across all blocks.
+    * Block rows and parent block rows can be processed separately if needed.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected during presolve
+    * @param[out] unbounded Set to true if unboundedness is detected
+    */
    void run(bool& infeasible, bool& unbounded) override;
 
+   /** @brief Identifies and processes parallel rows within non-linking, non-root block rows.
+    *
+    * Processes rows in child node blocks (A_i, B_i, C_i, D_i matrices) to find parallel
+    * and nearly parallel rows within each block. Uses hashing to efficiently identify
+    * rows with identical support and normalized coefficients.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @param[out] unbounded Set to true if unboundedness is detected
+    */
    void preprocess_parallel_block_rows(bool& infeasibel, bool& unbounded);
 
+   /** @brief Identifies and processes parallel rows within root block rows.
+    *
+    * Processes rows in the root/parent block (B_0, D_0 matrices) to find parallel
+    * and nearly parallel rows. Uses hashing to efficiently identify rows with
+    * identical support and normalized coefficients.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected
+    */
    void preprocess_parent_block_parallel_rows(bool& infeasible);
 
+   /** @brief Identifies and processes globally parallel linking rows across all blocks.
+    *
+    * Processes linking rows (Bl_0, Bl_1, ..., Bl_n) using distributed hash computation
+    * and MPI reductions to identify rows that are parallel across all blocks globally.
+    * Handles singleton variables and performs appropriate reductions when parallel rows are found.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @param[out] unbounded Set to true if unboundedness is detected
+    */
    void preprocess_parallel_linking_rows(bool& infeasible, bool& unbounded);
 
 private:

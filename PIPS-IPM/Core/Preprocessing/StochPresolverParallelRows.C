@@ -19,19 +19,13 @@ StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_da
       limit_tol_compare_entries(pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES")) {
 }
 
-/** @brief Main presolve routine that identifies and processes parallel rows.
+/** @brief Main presolve routine that orchestrates parallel row detection.
  *
- * The presolve routine assumes that all rows are in their correct blocks (linking rows are pure
- * linking rows, singleton columns are properly identified, etc.). This method:
- * 1. Processes non-linking, non-root blocks (A_i, B_i, C_i, D_i matrices)
- * 2. Processes root block rows (B_0, D_0 matrices)
- *
- * For each block, rows are hashed by their support (non-zero pattern) and normalized coefficients
- * to efficiently identify parallel rows. When parallel rows are found, the appropriate reduction
- * is applied based on the constraint types and right-hand side values.
+ * Processes linking rows to identify and eliminate parallel rows across all blocks.
+ * Block rows and parent block rows can be processed separately if needed.
  *
  * @param[out] infeasible Set to true if infeasibility is detected during presolve
- * @param[out] unbounded Set to true if unboundedness is detected (currently not used)
+ * @param[out] unbounded Set to true if unboundedness is detected
  */
 void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
 
@@ -73,6 +67,15 @@ void StochPresolverParallelRows::synchronizeAndCheckInfeasibility(bool& infeasib
    PIPS_MPIgetLogicOrInPlace(infeasible, MPI_COMM_WORLD);
 }
 
+/** @brief Identifies and processes parallel rows within non-linking, non-root block rows.
+ *
+ * Processes rows in child node blocks (A_i, B_i, C_i, D_i matrices) to find parallel
+ * and nearly parallel rows within each block. Uses hashing to efficiently identify
+ * rows with identical support and normalized coefficients.
+ *
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @param[out] unbounded Set to true if unboundedness is detected
+ */
 void StochPresolverParallelRows::preprocess_parallel_block_rows(bool& infeasible, bool& unbounded) {
    /// TODO: consider moving this initialisation into the insertion method. Then we can set the size of the hash map.
    row_hashtable row_support_hashtable;
@@ -145,6 +148,14 @@ void StochPresolverParallelRows::preprocess_parallel_block_rows(bool& infeasible
    }
 }
 
+/** @brief Identifies and processes parallel rows within root block rows.
+ *
+ * Processes rows in the root/parent block (B_0, D_0 matrices) to find parallel
+ * and nearly parallel rows. Uses hashing to efficiently identify rows with
+ * identical support and normalized coefficients.
+ *
+ * @param[out] infeasible Set to true if infeasibility is detected
+ */
 void StochPresolverParallelRows::preprocess_parent_block_parallel_rows(bool& infeasible) {
    row_hashtable row_support_hashtable;
    std::vector<int> row_index;
@@ -202,24 +213,14 @@ void StochPresolverParallelRows::preprocess_parent_block_parallel_rows(bool& inf
    row_data.clear();
 }
 
-/** Investigates the linking rows to identify those that are parallel. This process has the following steps:
- *  1. for each block, store the row coefficients and column indices. This will just store the block level data. The
- *  scaling factors are initially set to 1.0 and the column offsets are collected separately. We require column offsets so
- *  that the column indices per block are correct when considering the full linking row
- *  2. A global support hash is computed by performing an XOR on the support hash for all block support hashes. An XOR
- *  reduction is performed to synchronise the global hash across all processes. The global support hash is used to
- *  identify rows that have the same support. These rows are then checked whether their coefficients are parallel.
- *  3. identify the globally parallel rows by checking whether the rows with the same support are parallel within
- *  each block. The check stores a flag to indicate if a row is parallel in a block. If it is not parallel in at
- *  least one block, then the row is marked as not parallel. A logical AND reduction is performed to synchronise the
- *  parallel row pairs across all processes.
- *  4. Given the pairs of rows identified as globally parallel, remove them from the problem.
+/** @brief Identifies and processes globally parallel linking rows across all blocks.
  *
- *  NOTE: the row data, factors and offsets are stored by node. The indices {0, ..., nChildren - 1} identify the blocks
- *  Bl_0, Bl_1, ... Bl_(nChildren - 1). The index nChildren corresponds to block Bl_0 (root block).
+ * Processes linking rows (Bl_0, Bl_1, ..., Bl_n) using distributed hash computation
+ * and MPI reductions to identify rows that are parallel across all blocks globally.
+ * Handles singleton variables and performs appropriate reductions when parallel rows are found.
  *
- *  NOTE: there are synchronisation points in this method, collect_linking_rows_data_and_offset and
- *  identify_identical_support_rows. This is for the factors, offsets and row_pair_parallel_flags.
+ * @param[out] infeasible Set to true if infeasibility is detected
+ * @param[out] unbounded Set to true if unboundedness is detected
  */
 void StochPresolverParallelRows::preprocess_parallel_linking_rows(bool& infeasible, bool& unbounded) {
    const int num_linking_rows_total = num_linking_rows_eq + num_linking_rows_ineq;
