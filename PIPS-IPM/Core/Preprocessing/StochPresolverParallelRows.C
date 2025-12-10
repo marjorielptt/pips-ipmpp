@@ -781,7 +781,7 @@ void StochPresolverParallelRows::collect_linking_rows_data_and_offset(std::vecto
 
 /** collects singleton information from rowData after offset is applied.
  */
-void StochPresolverParallelRows::collect_singletons_node(
+void StochPresolverParallelRows::update_singletons_offset(
       std::vector<rowlib::rowData*>& row_data, const int& offset) {
    for (int row = 0; row < (int)row_data.size(); row++) {
       if (row_data[row] == nullptr)
@@ -829,7 +829,7 @@ void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std
 
    /* updating the singleton data for node -1. When processing the linking rows, then the singletons must be in the Bl0
     * or Dl0 block*/
-   collect_singletons_node(row_data[num_matrices - 1], offsets[num_matrices - 1]);
+   update_singletons_offset(row_data[num_matrices - 1], offsets[num_matrices - 1]);
 
    /* we initialise the row_hashes with 0, since 0 XOR x = x */
    std::vector<uint64_t> row_hashes(num_linking_rows_total, 0);
