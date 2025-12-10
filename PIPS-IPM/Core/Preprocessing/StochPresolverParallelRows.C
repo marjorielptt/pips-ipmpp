@@ -786,8 +786,6 @@ void StochPresolverParallelRows::update_singletons_offset(
    for (int row = 0; row < (int)row_data.size(); row++) {
       if (row_data[row] == nullptr)
          continue;
-      int row_id = row_data[row]->id;
-      /* row_id is already the linking row index for array access */
 
       /* updating the offset for the row - both equality and inequality rows use the same offset since Bln and Dln have the same number of columns */
       row_data[row]->offset_nA = offset;
@@ -1098,7 +1096,6 @@ void StochPresolverParallelRows::compare_rows_in_bucket(size_t start, size_t end
       return;
 
    const bool check_only = (row_pair_parallel_flags != nullptr);
-   const bool is_linking_row = (row_pair_parallel_flags != nullptr);
 
    // Local pairs_idx if not provided
    int local_pairs_idx = 0;
