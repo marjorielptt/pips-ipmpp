@@ -162,16 +162,6 @@ void StochPresolverParallelRows::preprocess_parent_block_parallel_rows(bool& inf
    std::vector<rowlib::rowData*> row_data;
    size_t start = 0;
 
-   row_support_hashtable.clear();
-   row_index.clear();
-   // cleanup any existing row_data pointers
-   for (auto* ptr : row_data) {
-      if (ptr != nullptr) {
-         delete ptr;
-      }
-   }
-   row_data.clear();
-
    // for the A_0 and C_0 blocks:
    set_matrix_pointers(-1);
    assert(Bmat);
@@ -304,11 +294,10 @@ void StochPresolverParallelRows::preprocess_parallel_linking_rows(bool& infeasib
    perform_globally_parallel_linking_rows_reduction(row_data[num_matrices - 1], row_index, buckets, row_pair_parallel_flags, offsets, infeasible, unbounded);
 
    /* cleanup: free all rowData objects */
-   for (int i = 0; i < num_matrices; i++) {
-      for (int j = 0; j < num_linking_rows_total; j++) {
-         if (row_data[i][j] != nullptr) {
-            delete row_data[i][j];
-            row_data[i][j] = nullptr;
+   for (auto& matrix_data : row_data) {
+      for (auto* ptr : matrix_data) {
+         if (ptr != nullptr) {
+            delete ptr;
          }
       }
    }
@@ -598,7 +587,7 @@ void StochPresolverParallelRows::insert_rows_into_hashtable(row_hashtable& rows,
 
          // colIndices and normalized entries are set as pointers to the original data.
          // create and insert the new element:
-         row_data.push_back(new rowlib::rowData(rowId, false, singleton_col, singleton_coeff, (singleton_col >= num_linking_cols ? node : -1), offset, b_mat->n_columns(), row_A_length, a_mat->get_idx() + row_A_start,
+         row_data.push_back(new rowlib::rowData(rowId, false, singleton_col, singleton_coeff, (singleton_col < num_linking_cols ? -1 : node), offset, b_mat->n_columns(), row_A_length, a_mat->get_idx() + row_A_start,
                a_mat->get_coef() + row_A_start, row_B_length, b_mat->get_idx() + row_B_start, b_mat->get_coef() + row_B_start));
       }
       else {
@@ -627,8 +616,6 @@ void StochPresolverParallelRows::process_linking_rows_for_system(const SparseSto
       const std::vector<double>& singletonCoeffsRow, std::vector<rowlib::rowData*>& row_data, std::vector<MpiIntDouble>& factors,
       std::vector<int>& singleton_count) {
    const int n_rows = mat->n_rows();
-
-   std::cout << "node: " << node << " system: " << system_type << " " << n_rows << std::endl;
 
    for (int row = 0; row < n_rows; row++) {
       /* row index for linking row arrays (singleton_count, factors) - singleton info is stored in rowData */
@@ -677,15 +664,14 @@ void StochPresolverParallelRows::process_linking_rows_for_system(const SparseSto
       /* storing the row data with singleton information. The operations are performed in this order so that the hash values are computed with the appropriate support
        * index offsets.
        *
-       * NOTE: For linking rows, we use offset 0 since they are pure linking rows (no A matrix part).
+       * NOTE: For linking rows, the offset is initially set to 0. Once all rows and blocks have been collected, then
+       * offset is updated.
        *
        * When storing the singleton column index, we subtract off the num_linking_cols, since this used as an offset to differentiate between the
        * linking and block columns. In the linking row case, the offset for the singleton column will be added once all blocks have been processed.
        */
       row_data[row_id] = new rowlib::rowData(row_id, true,
             (singleton_col > num_linking_cols ? singleton_col - num_linking_cols : singleton_col), singleton_coeff, node == num_matrices - 1 ? -1 : node, 0, mat->n_columns(), row_length, mat->get_idx() + row_start, mat->get_coef() + row_start);
-
-      std::cout << *row_data[row_id] << std::endl;
    }
 }
 
@@ -809,8 +795,8 @@ void StochPresolverParallelRows::compute_local_row_hashes_node(
    for (int row = 0; row < (int)row_data.size(); row++) {
       if (row_data[row] == nullptr || singleton_count[row] > 1)
          continue;
+
       int row_id = row_data[row]->id;
-      /* row_id is already the linking row index for array access */
 
       /* updating the offset for the row - both equality and inequality rows use the same offset since Bln and Dln have the same number of columns */
       row_data[row]->offset_nA = offset;
@@ -929,7 +915,6 @@ void StochPresolverParallelRows::find_globally_parallel_linking_rows(std::vector
             for (size_t i = start; i < end; i++) {
                /* row_index[i] is an index into support_id, get the linking row index */
                const int row_idx = row_index[i];
-               /* row_idx is already the id stored in row_data */
                assert(row_data[node][row_idx] != nullptr);
                assert(row_idx >= 0 && row_idx < (int)row_data[node].size());
                row_data[node][row_idx]->factor = factors[row_idx].d;
@@ -1568,7 +1553,7 @@ COL_INDEX StochPresolverParallelRows::get_row_singleton_col(const rowlib::rowDat
    COL_INDEX col = COL_INDEX::EMPTY_COL();
 
    if (col_index != SingletonStatusNone) {
-      col = COL_INDEX(data.singletonnode, col_index > col_offset ? col_index - col_offset : col_index);
+      col = COL_INDEX(data.singletonnode, col_index < col_offset ? col_index : col_index - col_offset);
    }
 
    return col;
