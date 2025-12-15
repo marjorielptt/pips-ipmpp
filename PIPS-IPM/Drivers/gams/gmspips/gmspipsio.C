@@ -1050,6 +1050,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    int* rowmap;
    int* uelmap;
    int count;
+   int varcount;
 
 
 
@@ -1103,18 +1104,18 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
 
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "x", &symNr));
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &rc));
-   count = 0;
+   varcount = 0;
    while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
    {
       int blk;
       blk = (int) vals[GMS_VAL_SCALE] - offset;
-      varmap[count] = keyInt[0];
-      varstage[count] = blk;
+      varmap[varcount] = keyInt[0];
+      varstage[varcount] = blk;
       if (blk>intMaxBlock)
          intMaxBlock = blk;
-      count++;
+      varcount++;
    }
-   assert(count == gdxN - 1);
+   assert(varcount <= gdxN);
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
 
 
@@ -1196,7 +1197,11 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
    objVarUel = keyInt[0];
    assert(objVarUel);
-   varmap[gdxN - 1] = objVarUel;
+   /* if the varcount == gdxN, then the mapping for the objective variable has already been stored. Otherwise, we need
+    * to store the mapping.
+    */
+   if (varcount < gdxN)
+      varmap[varcount] = objVarUel;
 
    rc = gdxFindSymbol(fGDX, "iobj", &symNr);
    if (!rc) /* old jacobian without iobj */
@@ -1230,13 +1235,11 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
 
    /* creating a mapping between the uel id and the var/row index */
    uelmap = (int *) calloc(numUels, sizeof(int));
-   for (int i = 0; i < numUels; i++)
-   {
-      if (i < gdxM)
-         uelmap[rowmap[i] - 1] = i;
-      else
-         uelmap[varmap[i - gdxM] - 1] = i - gdxM;
-   }
+   assert(numUels >= gdxM + gdxN);
+   for (int i = 0; i < gdxM; i++)
+      uelmap[rowmap[i] - 1] = i;
+   for (int i = 0; i < gdxN; i++)
+      uelmap[varmap[i] - 1] = i;
 
    /* Create PIPS2GAMS mapping file */
    if ( actBlock <= 0 )
