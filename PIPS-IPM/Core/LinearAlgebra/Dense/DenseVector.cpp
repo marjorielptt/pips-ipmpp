@@ -931,7 +931,7 @@ void DenseVector<T>::append_to_back(unsigned int n_to_add, const T& value) {
    if (new_len > n_alloc) {
       /* Expand vector by 30%; add at least space for n_to_add at the back. We also allocate at least 1000 elements to keep this efficient. */
       const int n_alloc_new = std::max(std::max((int)(1.6 * n_alloc), n_alloc + (int)n_to_add), (int)1000);
-      assert(n_alloc_new > new_len);
+      assert(n_alloc_new >= new_len);
 
       new_v = new T[n_alloc_new];
       n_alloc = n_alloc_new;
