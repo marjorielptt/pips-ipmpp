@@ -951,15 +951,22 @@ void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
 // todo : usage and check of padding origrow - can already be done - even without any dual postsolve stuff
 // todo : sort reductions by nodes ? and then reverse ?
 PostsolveStatus
-StochPostsolver::postsolve(const Variables& reduced_solution, Variables& original_solution, TerminationStatus result_code) {
+StochPostsolver::postsolve(const Variables& reduced_solution, Variables& original_solution, double problem_norm, TerminationStatus result_code) {
    if (my_rank == 0)
       std::cout << "start postsolving...\n";
+
+   postsolve_tol = pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE");
 
    if (result_code != TerminationStatus::SUCCESSFUL_TERMINATION) {
       if (my_rank == 0)
          std::cout << "postsolving non-optimal solution - will not check tolerances\n";
 
       postsolve_tol = std::numeric_limits<double>::max();
+   }
+   else {
+      /** Barrier converges relatively. We have some asserts in postsolve for individual complemantarity etc; these need to be asserted relatively,
+       * too. */
+      postsolve_tol = std::max(postsolve_tol * problem_norm, postsolve_tol);
    }
 
    const auto& stoch_reduced_sol = dynamic_cast<const DistributedVariables&>(reduced_solution);
