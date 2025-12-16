@@ -1517,25 +1517,6 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    assert(PIPSisLE(0.0, dual_bound + diff_dual_bound));
    assert(PIPSisLEFeas(slack * (dual_bound + diff_dual_bound), std::fabs(old_complementarity)));
 
-   /* if the change will not introduce a big error into the reduced costs just apply it */
-   if (std::fabs(diff_dual_bound) < postsolve_tol * 1e-1) {
-      if (col.is_linking_col()) {
-         double& dual = is_upper_bound ? (*phi_changes)[col.index()] : (*gamma_changes)[col.index()];
-         if (std::fabs(old_bound) == INF_POS)
-            dual = 0.0;
-         else
-            dual += diff_dual_bound;
-      } else {
-         double& dual = is_upper_bound ? getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col)
-            : getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col);
-         if (std::fabs(old_bound) == INF_POS)
-            dual = 0.0;
-         else
-            dual += diff_dual_bound;
-      }
-      return true;
-   }
-
    /* at this point we want to adjust the dual_bound by diff_dual_bound introducing an error in the reduced costs which we need to compensate */
    const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
    const double coeff = row_storage.getRowCoefficientAtColumn(stored_row, col);
@@ -3275,7 +3256,7 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
 
       /* We have lhs <= row_activity + col_coef * x <= rhs.
        *
-       * If lock_free_direction == LOWER, then 
+       * If lock_free_direction == LOWER, then
        * either lhs == -INF and col_coef > 0 and we set
        *   x <= (rhs - row_activity) / col_coef
        * or rhs == INF and col_coef < 0 and we set
