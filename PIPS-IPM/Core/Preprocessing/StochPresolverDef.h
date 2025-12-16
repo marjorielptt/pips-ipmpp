@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <iostream>
+
 /* access to row data */
 #define presol_get_ineq_lhs(row) (getSimpleVecFromRowStochVec(*((presProb)->inequality_lower_bounds), (row)))
 #define presol_get_ineq_rhs(row) (getSimpleVecFromRowStochVec(*((presProb)->inequality_upper_bounds), (row)))

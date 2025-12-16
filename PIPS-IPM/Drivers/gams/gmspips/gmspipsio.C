@@ -866,6 +866,7 @@ void copyGDXSymbol(int         numBlocks,
                    const int   stage[],
                    const int   vstage[],
                    const int   estage[],
+                   const int   uelmap[],
                    const int   linkingBlock,
                    const int   readType,
                    const int   objVarUel,
@@ -942,10 +943,7 @@ void copyGDXSymbol(int         numBlocks,
       if ( 0 == readType || 3 == readType )
       {
          int blk;
-         if ( 0 == readType )
-            blk = stage[keyInt[0]-1];
-         else
-            blk = stage[keyInt[0]-1-nUelOffSet];
+         blk = stage[uelmap[keyInt[0] - 1]];
          if (blk==linkingBlock)
          {
             for (k=(actBlock < 0)? 0:actBlock; k<numBlocks; k++)
@@ -973,7 +971,7 @@ void copyGDXSymbol(int         numBlocks,
       }
       else if ( 2 == readType )
       {
-         int row = keyInt[0]-1, col = keyInt[1]-nUelOffSet-1;
+         int row = uelmap[keyInt[0]-1], col = uelmap[keyInt[1]-1];
          int jblk = vstage[col], iblk = estage[row];
          if (iblk<numBlocks)
          {
@@ -1048,6 +1046,12 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    int* isE = NULL;
    int intMaxBlock = 0;
    //INT64 size;
+   int* varmap;
+   int* rowmap;
+   int* uelmap;
+   int count;
+   int varcount;
+
 
 
    assert(numBlocks>0);
@@ -1072,16 +1076,23 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &gdxM));
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
    rowstage = (int *)calloc(gdxM,sizeof(int));
+   rowmap = (int *)calloc(gdxM, sizeof(int));
    if (actBlock <= 0)
 	   isE = (int *)calloc(gdxM,sizeof(int));
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "e", &symNr));
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &rc));
+
+   /* mapping the position of the row to the uel id */
+   count = 0;
    while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
    {
-      rowstage[keyInt[0]-1] = (int) vals[GMS_VAL_SCALE] - offset;
-	  if ((actBlock <= 0) && (vals[GMS_VAL_LOWER] == vals[GMS_VAL_UPPER]))
+      rowmap[count] = keyInt[0];
+      rowstage[count] = (int) vals[GMS_VAL_SCALE] - offset;
+	   if ((actBlock <= 0) && (vals[GMS_VAL_LOWER] == vals[GMS_VAL_UPPER]))
 		  isE[keyInt[0]-1] = 1;
+      count++;
    }
+   assert(count == gdxM);
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
 
    printf("Reading variable stages\n");fflush(stdout);
@@ -1089,18 +1100,24 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &gdxN));
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
    varstage = (int *) calloc(gdxN,sizeof(int));
+   varmap = (int *) calloc(gdxN,sizeof(int));
 
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "x", &symNr));
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &rc));
+   varcount = 0;
    while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
    {
       int blk;
       blk = (int) vals[GMS_VAL_SCALE] - offset;
-      varstage[keyInt[0]-1-gdxM] = blk;
+      varmap[varcount] = keyInt[0];
+      varstage[varcount] = blk;
       if (blk>intMaxBlock)
          intMaxBlock = blk;
+      varcount++;
    }
+   assert(varcount <= gdxN);
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
+
 
    if (intMaxBlock+offset != numBlocks)
    {
@@ -1180,6 +1197,11 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
    objVarUel = keyInt[0];
    assert(objVarUel);
+   /* if the varcount == gdxN, then the mapping for the objective variable has already been stored. Otherwise, we need
+    * to store the mapping.
+    */
+   if (varcount < gdxN)
+      varmap[varcount] = objVarUel;
 
    rc = gdxFindSymbol(fGDX, "iobj", &symNr);
    if (!rc) /* old jacobian without iobj */
@@ -1211,6 +1233,14 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    }
    assert(objRowUel);
 
+   /* creating a mapping between the uel id and the var/row index */
+   uelmap = (int *) calloc(numUels, sizeof(int));
+   assert(numUels >= gdxM + gdxN);
+   for (int i = 0; i < gdxM; i++)
+      uelmap[rowmap[i] - 1] = i;
+   for (int i = 0; i < gdxN; i++)
+      uelmap[varmap[i] - 1] = i;
+
    /* Create PIPS2GAMS mapping file */
    if ( actBlock <= 0 )
    {
@@ -1227,7 +1257,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       p2gblkmap = (int*) calloc(numBlocks+1,sizeof(int));
       /* Counts by block */
       for (j=0; j<gdxN; j++)
-         if (j!=objVarUel-gdxM-1)
+         if (varmap[j]!=objVarUel)
             p2gblkmap[varstage[j]]++;
       /* Calculate start into map array by block */
       start = 0;
@@ -1241,7 +1271,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       /* Fill map array */
       p2gmap = (int*) malloc(gdxN*sizeof(int));
       for (j=0; j<gdxN; j++)
-         if (j!=objVarUel-gdxM-1)
+         if (varmap[j]!=objVarUel)
             p2gmap[p2gblkmap[varstage[j]]++] = j;
       for (j=0; j<gdxN-1; j++)
          fprintf(fmap,"%d\n", p2gmap[j]);
@@ -1251,7 +1281,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       memset(p2gblkmap,0,(numBlocks+1)*sizeof(int));
       /* Counts by block */
       for (i=0; i<gdxM; i++)
-         if (i!=objRowUel-1)
+         if (rowmap[i]!=objRowUel)
             p2gblkmap[rowstage[i]]++;
       /* Calculate start into map array by block */
       start = 0;
@@ -1265,7 +1295,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       /* Fill map array */
       p2gmap = (int*) malloc(gdxM*sizeof(int));
       for (i=0; i<gdxM; i++)
-         if (i!=objRowUel-1)
+         if (rowmap[i]!=objRowUel)
             p2gmap[p2gblkmap[rowstage[i]]++] = i;
       for (i=0; i<gdxM-1; i++)
          fprintf(fmap,"%d %d\n", p2gmap[i], isE[p2gmap[i]]);
@@ -1278,29 +1308,29 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    /* Copy symbols */
 
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("size before %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"i",      gdxM,offset,rowstage,NULL,     NULL,    numBlocks,0,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"i",      gdxM,offset,rowstage,NULL,     NULL, uelmap,    numBlocks,0,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after i %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"j",      gdxM,offset,varstage,NULL,     NULL,    0        ,3,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"j",      gdxM,offset,varstage,NULL,     NULL, uelmap,    0        ,3,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after j %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"jobj",   gdxM,offset,NULL,    NULL,     NULL,    0        ,1,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"jobj",   gdxM,offset,NULL,    NULL,     NULL, uelmap,    0        ,1,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after jobj %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"jb",     gdxM,offset,varstage,NULL,     NULL,    0        ,3,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"jb",     gdxM,offset,varstage,NULL,     NULL, uelmap,    0        ,3,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after jb %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"ji",     gdxM,offset,varstage,NULL,     NULL,    0        ,3,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"ji",     gdxM,offset,varstage,NULL,     NULL, uelmap,    0        ,3,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after ji %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"iobj",   gdxM,offset,NULL,    NULL,     NULL,    0        ,1,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"iobj",   gdxM,offset,NULL,    NULL,     NULL, uelmap,    0        ,1,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after iobj %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"objcoef",gdxM,offset,NULL,    NULL,     NULL,    0        ,1,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"objcoef",gdxM,offset,NULL,    NULL,     NULL, uelmap,    0        ,1,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after objcoef %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"objconst",gdxM,offset,NULL,   NULL,     NULL,    0        ,1,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"objconst",gdxM,offset,NULL,   NULL,     NULL, uelmap,    0        ,1,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after objconst %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"e",      gdxM,offset,rowstage,NULL,     NULL,    numBlocks,0,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"e",      gdxM,offset,rowstage,NULL,     NULL, uelmap,    numBlocks,0,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after e %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"x",      gdxM,offset,varstage,NULL,     NULL,    0        ,3,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"x",      gdxM,offset,varstage,NULL,     NULL, uelmap,    0        ,3,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after x %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"A",      gdxM,offset,NULL,    varstage, rowstage,0        ,2,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"A",      gdxM,offset,NULL,    varstage, rowstage, uelmap,0        ,2,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after A %ld\n", size);
-   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"ANl",    gdxM,offset,NULL,    NULL,     NULL,    0        ,1,objVarUel,objRowUel);
+   copyGDXSymbol(numBlocks,actBlock,bGDX,fGDX,"ANl",    gdxM,offset,NULL,    NULL,     NULL, uelmap,    0        ,1,objVarUel,objRowUel);
    //size = 0; for (k=(actBlock < 0)? 0:actBlock;k<numBlocks; k++) size += gdxGetMemoryUsed(bGDX[k]); printf("after ANl %ld\n", size);
 
    if (actBlock <= 0)
@@ -1324,7 +1354,10 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    gdxClose(fGDX);
    gdxFree(&fGDX);
 
+   if (uelmap) free(uelmap);
+   if (varmap) free(varmap);
    if (varstage) free(varstage);
+   if (rowmap) free(rowmap);
    if (rowstage) free(rowstage);
 
    return 0;
