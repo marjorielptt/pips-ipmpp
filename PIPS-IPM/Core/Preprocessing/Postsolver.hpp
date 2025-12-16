@@ -27,7 +27,8 @@ public:
    virtual ~Postsolver() = default;
 
    /** postsolve reduced solution and set original solution accordingly */
-   virtual PostsolveStatus postsolve(const Variables& reduced_solution, Variables& original_solution, TerminationStatus result_code) = 0;
+   virtual PostsolveStatus postsolve(
+         const Variables& reduced_solution, Variables& original_solution, double problem_norm, TerminationStatus result_code) = 0;
 
 protected:
    const Problem& original_problem;
