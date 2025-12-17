@@ -10,6 +10,7 @@
 #include <limits>
 #include <vector>
 #include <algorithm>
+#include <fstream>
 
 #include "pipsdef.h"
 
@@ -53,32 +54,37 @@ std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver) {
 }
 
 namespace pipsipmpp_options {
-// MA27 and MA57 are always available as solver option, because their interfaces are always included
-// but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
-// (unless also Pardiso and Mumps are not available), so they are moved to the end in this case
-const std::vector<SolverType> solvers_available{
+  std::unordered_map<std::string, Option<double>> PIPSIPMppOptions::double_options;
+  std::unordered_map<std::string, Option<int>> PIPSIPMppOptions::int_options;
+  std::unordered_map<std::string, Option<bool>> PIPSIPMppOptions::bool_options;
+  std::unordered_map<std::string, Option<std::string>> PIPSIPMppOptions::string_options;
+
+  // MA27 and MA57 are always available as solver option, because their interfaces are always included
+   // but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
+   // (unless also Pardiso and Mumps are not available), so they are moved to the end in this case
+   const std::vector<SolverType> solvers_available{
 #ifdef WITH_MA57
-      SolverType::SOLVER_MA57,
+         SolverType::SOLVER_MA57,
 #endif
 #ifdef WITH_PARDISO
-      SolverType::SOLVER_PARDISO,
+         SolverType::SOLVER_PARDISO,
 #endif
 #ifdef WITH_MKL_PARDISO
-      SolverType::SOLVER_MKL_PARDISO,
+         SolverType::SOLVER_MKL_PARDISO,
 #endif
 #ifdef WITH_MA27
-      SolverType::SOLVER_MA27,
+         SolverType::SOLVER_MA27,
 #endif
 #ifdef WITH_MUMPS
-      SolverType::SOLVER_MUMPS,
+         SolverType::SOLVER_MUMPS,
 #endif
 #ifndef WITH_MA57
-      SolverType::SOLVER_MA57,
+         SolverType::SOLVER_MA57,
 #endif
 #ifndef WITH_MA27
-      SolverType::SOLVER_MA27,
+         SolverType::SOLVER_MA27,
 #endif
-      SolverType::SOLVER_NONE};
+         SolverType::SOLVER_NONE};
 
    bool is_solver_available(SolverType solver) {
       return std::find(solvers_available.begin(), solvers_available.end(), solver) != solvers_available.end();
@@ -175,6 +181,142 @@ const std::vector<SolverType> solvers_available{
       return solver_leaf;
    }
 
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const int& defaultval) {
+      int_options.try_emplace(identifier, identifier, description, defaultval);
+   }
+
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const double& defaultval) {
+      double_options.try_emplace(identifier, identifier, description, defaultval);
+   }
+
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const bool& defaultval) {
+      bool_options.try_emplace(identifier, identifier, description, defaultval);
+   }
+
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const std::string& defaultval) {
+      string_options.try_emplace(identifier, identifier, description, defaultval);
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_parameter_default(const std::string& identifier, const int& newdefaultval) {
+      const auto it = int_options.find(identifier);
+      if (it != int_options.end())
+         it->second.set_default(newdefaultval);
+      else
+         throw std::runtime_error("Option does not exist.");
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_parameter_default(const std::string& identifier, const double& newdefaultval) {
+      const auto it = double_options.find(identifier);
+      if (it != double_options.end())
+         it->second.set_default(newdefaultval);
+      else
+         throw std::runtime_error("Option does not exist.");
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_parameter_default(const std::string& identifier, const bool& newdefaultval) {
+      const auto it = bool_options.find(identifier);
+      if (it != bool_options.end())
+         it->second.set_default(newdefaultval);
+      else
+         throw std::runtime_error("Option does not exist.");
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_parameter_default(const std::string& identifier, const std::string& newdefaultval) {
+      const auto it = string_options.find(identifier);
+      if (it != string_options.end())
+         it->second.set_default(newdefaultval);
+      else
+         throw std::runtime_error("Option does not exist.");
+   }
+
+   int PIPSIPMppOptions::get_int_param(const std::string& identifier) {
+      const auto it = int_options.find(identifier);
+
+      if (it != int_options.end())
+         return it->second.get_value();
+      else {
+         // TODO throw exception ?
+         std::cout << "No element \"" << identifier << "\" of type int in options - using 0 instead\n";
+         return 0;
+      }
+   }
+
+   double PIPSIPMppOptions::get_double_param(const std::string& identifier) {
+      const auto it = double_options.find(identifier);
+
+      if (it != double_options.end())
+         return it->second.get_value();
+      else {
+         // TODO throw exception ?
+         std::cout << "No element \"" << identifier << "\" of type double in options - using 0 instead\n";
+         return 0.0;
+      }
+   }
+
+   bool PIPSIPMppOptions::get_bool_param(const std::string& identifier) {
+      const auto it = bool_options.find(identifier);
+
+      if (it != bool_options.end())
+         return it->second.get_value();
+      else {
+         // TODO throw exception ?
+         std::cout << "No element \"" << identifier << "\" of type bool in options - using false instead\n";
+         return false;
+      }
+   }
+
+   const std::string& PIPSIPMppOptions::get_string_param(const std::string& identifier) {
+      const auto it = string_options.find(identifier);
+
+      if (it != string_options.end())
+         return it->second.get_value();
+      else {
+         std::ostringstream oss;
+         oss << "No element \"" << identifier << "\" of type string in options.";
+         throw std::runtime_error(oss.str());
+      }
+   }
+
+   void PIPSIPMppOptions::set_int_param(const std::string& param, int value) {
+      const auto it = int_options.find(param);
+      if (it != int_options.end())
+         it->second.set_value(value);
+      else
+         throw std::runtime_error("set_int_param called with unknown parameter name"); // TODO improve
+   }
+
+   void PIPSIPMppOptions::set_bool_param(const std::string& param, bool value) {
+      const auto it = bool_options.find(param);
+      if (it != bool_options.end())
+         it->second.set_value(value);
+      else
+         throw std::runtime_error("set_bool_param called with unknown parameter name"); // TODO improve
+   }
+
+   void PIPSIPMppOptions::set_double_param(const std::string& param, double value) {
+      const auto it = double_options.find(param);
+      if (it != double_options.end())
+         it->second.set_value(value);
+      else
+         throw std::runtime_error("set_double_param called with unknown parameter name"); // TODO improve
+   }
+
+   void PIPSIPMppOptions::set_string_param(const std::string& param, const std::string& value) {
+      const auto it = string_options.find(param);
+      if (it != string_options.end())
+         it->second.set_value(value);
+      else
+         throw std::runtime_error("set_string_param called with unknown parameter name"); // TODO improve
+   }
+
    void PIPSIPMppOptions::setHierarchical() {
       set_bool_param("HIERARCHICAL", true);
 
@@ -193,14 +335,66 @@ const std::vector<SolverType> solvers_available{
    }
 
    PIPSIPMppOptions::PIPSIPMppOptions() {
-      /* initialize base class options first (QpGenOptions) */
-      Options::getInstance();
-
-      /* now override with own set of options */
+      /* add options */
       setDefaults();
    }
 
    void PIPSIPMppOptions::setDefaults() {
+      ///*** from Options::setDefaults()
+      /// SCALER
+      add_parameter("SCALER_OUTPUT", "whether scaler should print ratios after scaling", true);
+
+      /// INTERIOR-POINT ALGORITHM
+      add_parameter("IP_ACCURACY_REDUCED", "whether to use reduced termination tolerance (mu and residual) for interior point method", false);
+      add_parameter("IP_PRINT_TIMESTAMP", "whether to print timestamp when reporting interior point status", true);
+      add_parameter(
+            "IP_STEPLENGTH_CONSERVATIVE", "whether to use a more conservative steplength heuristic (smaller steplength_factor and gamma_f)", false);
+      add_parameter("IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS", "whether to print statistics on diagonal of linear system", false);
+      add_parameter("IPM_MAX_ITER", "iteration limit for interior point method", 300);
+      add_parameter("IPM_TIMELIMIT", "time limit in seconds for interior point method, or -1 for no limit", -1.0);
+
+      /// GONDZIO SOLVER
+      add_parameter("GONDZIO_MAX_CORRECTORS", "limit on number of computed Gondzio correctors", 3);
+
+      /// SOLVER CONTROLS
+
+      /// ERROR ABSORBTION / ITERATIVE REFINEMENT
+      // - 0:no error absorption (OOQP works just fine)
+      // - 1:iterative refinement (used when error absorption is
+      //     also done at a lower level, for example in the solve with
+      //     the dense Schur complement)
+      // - 2:BiCGStab with the factorization as preconditioner
+      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", 0);
+      add_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM",
+            "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", true);
+
+      // - 0: no error correction
+      // - 1: iter. refin.
+      // - 2: BiCGStab
+      add_parameter(
+            "INNER_SC_SOLVE", "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement", 0);
+
+      /// OUTER BIGCSTAB
+      add_parameter("OUTER_BICG_TOL", "BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled", 1e-10);
+      add_parameter("OUTER_BICG_EPSILON", "minimal convergence tolerance for BiCGStab", 1e-15);
+
+      add_parameter("OUTER_BICG_DYNAMIC_TOL", "whether to choose BiCGStab tolerance dynamically (according to iteration number)", true);
+      add_parameter("OUTER_BICG_PRINT_STATISTICS", "whether to print BiCGStab statistics (system and residual norms)", false);
+
+      add_parameter("OUTER_BICG_MAX_ITER", "limit on BiCGStab iterations", 75);
+      add_parameter("OUTER_BICG_MAX_NORMR_DIVERGENCES",
+            "number of consecutive BiCGStab iterations without improvement in residual norm; BiCGStab stops with DIVERGED status if this is reached",
+            4);
+      add_parameter("OUTER_BICG_MAX_STAGNATIONS",
+            "number of consecutive BiCGStab iterations with tiny step length (determined by OUTER_BICG_EPSILON); BiCGStab stops with STAGNATION "
+            "status if this is reached",
+            4);
+
+      add_parameter("XYZS_SOLVE_PRINT_RESISDUAL", "whether to print residuals in XYZS solve", false);
+
+      add_parameter("REGULARIZATION", "whether to apply regularization to the linear system", false);
+      ///*** end from Options::setDefaults()
+
       // GENERAL
       add_parameter("PRINT_TREESIZES_ON_READ", "whether to print matrix sizes when initializing problem", false);
       add_parameter("SILENT", "whether to suppress some output in DistributedTreeCallbacks", false);
@@ -398,6 +592,107 @@ const std::vector<SolverType> solvers_available{
 
       /// FILTER
       add_parameter("FILTER_VERBOSE", "whether to be verbose in Filter strategy", false);
+   }
+
+   bool PIPSIPMppOptions::identifier_exists(const std::string& identifier) {
+      return int_options.find(identifier) != int_options.end() || bool_options.find(identifier) != bool_options.end() ||
+             double_options.find(identifier) != double_options.end() || string_options.find(identifier) != string_options.end();
+   }
+
+   bool PIPSIPMppOptions::is_identifier_unique(const std::string& identifier) {
+      int n_found = 0;
+
+      if (int_options.find(identifier) != int_options.end())
+         n_found++;
+      if (bool_options.find(identifier) != bool_options.end())
+         n_found++;
+      if (double_options.find(identifier) != double_options.end())
+         n_found++;
+      if (string_options.find(identifier) != string_options.end())
+         n_found++;
+
+      return n_found <= 1;
+   }
+
+   void PIPSIPMppOptions::load_options_from_file(const std::string& filename) {
+      std::ifstream params;
+      params.open(filename.c_str(), std::ios::in);
+      const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
+
+      if (!params.good()) {
+         if (my_rank == 0) {
+            std::cout << "Failed to open provided options file \"" << filename << "\"\n";
+            std::cout << "Using default configuration\n";
+         }
+         return;
+      }
+
+      std::string line;
+      while (std::getline(params, line)) {
+         if (line.empty())
+            continue;
+
+         // skip comment lines
+         if (line.size() > 1 && line[0] == '#')
+            continue;
+         if (line.size() > 2 && line[0] == '/' && line[1] == '/')
+            continue;
+
+         std::istringstream iss(line);
+
+         std::string identifier;
+         std::string value;
+         std::string type;
+         if (!(iss >> identifier >> value >> type)) {
+            /* some error while reading that line occured */
+            if (my_rank == 0)
+               std::cout << "Error while reading line \"" << line << "\" from options file - skipping that line\n";
+            continue;
+         }
+
+         if (identifier.length() == 0 || identifier[0] == '#')
+            continue;
+
+         try {
+            if (!identifier_exists(identifier)) {
+               if (my_rank == 0)
+                  std::cout << "Warning - unknown identifier - skipping it: " << identifier << "\n";
+            }
+            else
+            {
+               if (my_rank == 0)
+                  std::cout << "Setting " << identifier << " = " << value << "\n";
+               if (type == "int" || type == "integer") {
+                  set_int_param(identifier, std::stoi(value));
+               }
+               else if (type == "double") {
+                  set_double_param(identifier, std::stod(value));
+               }
+               else if (type == "bool" || type == "boolean") {
+                  if (value == "true" || value == "TRUE" || value == "True")
+                     set_bool_param(identifier, true);
+                  else if (value == "false" || value == "FALSE" || value == "False")
+                     set_bool_param(identifier, false);
+                  else if (my_rank == 0)
+                     std::cout << "Unknown value \"" << value << "\" for bool parameter \"" << identifier
+                               << "\" in options file - skipping that line\n";
+               }
+               else if (type == "string") {
+                  set_string_param(identifier, value);
+               }
+               else {
+                  if (my_rank == 0)
+                     std::cout << "Unknown type \"" << type
+                               << "\" in options file (supported: bool/boolean, double, int/integer)- skipping that line\n";
+               }
+            }
+         }
+         catch (std::exception& e) {
+            if (my_rank == 0)
+               std::cout << "Error while reading line \"" << line << "\" from options file - could not parse value of " << identifier << " " << value
+                         << " - skipping that line\n";
+         }
+      }
    }
 
    void activate_hierarchial_approach() {

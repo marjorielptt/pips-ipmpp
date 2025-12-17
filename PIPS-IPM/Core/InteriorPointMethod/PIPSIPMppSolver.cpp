@@ -1,4 +1,3 @@
-#include <AbstractOptions.h>
 #include "PIPSIPMppSolver.hpp"
 #include "PIPSIPMppOptions.h"
 #include "Variables.h"

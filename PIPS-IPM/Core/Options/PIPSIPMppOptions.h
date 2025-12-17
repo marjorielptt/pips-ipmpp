@@ -8,9 +8,12 @@
 #ifndef PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_
 #define PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_
 
-#include "Options.h"
-
 #include <vector>
+#include <string>
+#include <unordered_map>
+#include <ostream>
+
+#include "Singleton.h"
 
 /**
  * The getInstanceMethod must be specified in this BaseClass.
@@ -50,7 +53,61 @@ namespace pipsipmpp_options {
    bool get_bool_parameter(const std::string& identifier);
    const std::string& get_string_parameter(const std::string& identifier);
 
-   class PIPSIPMppOptions : public options::Options {
+   template <typename T>
+   class Option {
+   protected:
+      std::string name;        ///< name of option
+      std::string description; ///< description of option
+      T defaultval;            ///< default value of option
+      T currentval;            ///< current value of option
+      bool valueset;           ///< has an option value be assigned
+
+   public:
+      Option(const std::string& name_, const std::string& description_, const T& defaultval_)
+          : name(name_), description(description_), defaultval(defaultval_), currentval(defaultval_), valueset(false) {}
+
+      Option() = delete;
+
+      const std::string& get_name() const { return name; }
+
+      const std::string& get_description() const { return description; }
+
+      const T& get_default() const { return defaultval; }
+
+      const T& get_value() const { return currentval; }
+
+      bool has_been_set() const { return valueset; }
+
+      void reset() {
+         currentval = defaultval;
+         valueset = false;
+      }
+
+      void set_value(const T& val) {
+         currentval = val;
+         valueset = false;
+      }
+
+      void set_default(const T& val) {
+         defaultval = val;
+         reset();
+      }
+   };
+
+   class PIPSIPMppOptions : public Singleton {
+
+   protected:
+      static std::unordered_map<std::string, Option<double>> double_options;
+      static std::unordered_map<std::string, Option<int>> int_options;
+      static std::unordered_map<std::string, Option<bool>> bool_options;
+      static std::unordered_map<std::string, Option<std::string>> string_options;
+
+      template <typename T>
+      static void add_parameter(const std::string& identifier, const std::string& description, const T& defaultval);
+
+      /// overwrite default value of parameter, resets current value to default
+      template <typename T>
+      static void set_parameter_default(const std::string& identifier, const T& newdefaultval);
 
    private:
       friend void set_int_parameter(const std::string& identifier, int value);
@@ -68,14 +125,31 @@ namespace pipsipmpp_options {
          static PIPSIPMppOptions opt;
          return opt;
       }
+      static int get_int_param(const std::string& identifier) ;
+      static double get_double_param(const std::string& identifier) ;
+      static bool get_bool_param(const std::string& identifier) ;
+      static const std::string& get_string_param(const std::string& identifier);
+
+      static void set_int_param(const std::string& param, int value);
+      static void set_bool_param(const std::string& param, bool value);
+      static void set_double_param(const std::string& param, double value);
+      static void set_string_param(const std::string& param, const std::string& value);
 
       static void setHierarchical();
-      void setDefaults() override;
+      void setDefaults();
       static void setPresolveDefaults();
+
+      static bool is_identifier_unique(const std::string& identifier);
+      static bool identifier_exists(const std::string& identifier);
+      static void load_options_from_file(const std::string& filename);
+
       PIPSIPMppOptions();
 
-      ~PIPSIPMppOptions() override = default;
+      ~PIPSIPMppOptions() = default;
    };
 }
+
+namespace options = pipsipmpp_options;
+namespace abstract_options = pipsipmpp_options;
 
 #endif /* PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_ */
