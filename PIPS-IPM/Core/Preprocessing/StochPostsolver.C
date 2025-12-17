@@ -2244,8 +2244,8 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
 
       assert(PIPSisZero(obj_col2 - coeff_col2 * dual_row2));
    }
-      /* postsolve two inequalities */
-   else {
+   /* postsolve two inequalities */
+   else if (!PIPSisZero(obj_col2)) {
 
       /* We need to disaggregate x1. In presolve we had (x1, x2 singleton)
        *   a1 x1 +  a'x <= b1
@@ -2282,6 +2282,8 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
        * we have
        *   cost(x1) - a1 (z1 + dz1) - (gamma1 + dgamma1) + (phi1 + dphi1) = 0
        *                   = d z1         = d gamma1           = d phi1
+       *
+       * This can be skipped if cost(x2) was zero as no duals need to be shifted in this case.
        */
 
       /* objective coefficients had the same sign */
