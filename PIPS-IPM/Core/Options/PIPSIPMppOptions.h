@@ -1,22 +1,19 @@
 /*
- * DistributedOptions.h
+ * PIPSIPMppOptions.h
+ *
+ * Defines options for PIPS-IPM++.
  *
  *  Created on: 03.04.2020
  *      Author: bzfkempk
  */
 
-#ifndef PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_
-#define PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_
+#ifndef PIPSIPMPPOPTIONS_H_
+#define PIPSIPMPPOPTIONS_H_
 
 #include <vector>
 #include <string>
 #include <unordered_map>
 #include <ostream>
-
-/**
- * The getInstanceMethod must be specified in this BaseClass.
- * Defines default options for StochPIPS.
- */
 
 enum SolverType {
    SOLVER_NONE = 0, SOLVER_MA27 = 1, SOLVER_MA57 = 2, SOLVER_PARDISO = 3, SOLVER_MKL_PARDISO = 4, SOLVER_MUMPS = 5
@@ -151,4 +148,4 @@ namespace pipsipmpp_options {
 namespace options = pipsipmpp_options;
 namespace abstract_options = pipsipmpp_options;
 
-#endif /* PIPS_IPM_CORE_QPSTOCH_STOCHOPTIONS_H_ */
+#endif /* PIPSIPMPPOPTIONS_H_ */
