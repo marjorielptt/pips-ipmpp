@@ -1226,7 +1226,7 @@ void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_I
    if (lb_new > lb1) {
       bool is_infeasible_lb;
       /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
-      presolve_data.update_bound(col1, lb_new, BoundChangeType::LOWER, false, _, is_infeasible_lb);
+      presolve_data.tighten_bound(col1, lb_new, BoundChangeType::LOWER, false, _, is_infeasible_lb);
       if (col1.is_linking_col() && row1.node() != -1)
          presolve_data.mark_linking_var_bounds_outdated();
       is_infeasible = is_infeasible || is_infeasible_lb;
@@ -1235,7 +1235,7 @@ void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_I
    if (ub_new < ub1) {
       bool is_infeasible_ub;
       /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
-      presolve_data.update_bound(col1, ub_new, BoundChangeType::UPPER, false, _, is_infeasible_ub);
+      presolve_data.tighten_bound(col1, ub_new, BoundChangeType::UPPER, false, _, is_infeasible_ub);
 
       if (col1.is_linking_col() && row1.node() != -1)
          presolve_data.mark_linking_var_bounds_outdated();

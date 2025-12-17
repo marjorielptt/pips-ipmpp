@@ -169,7 +169,7 @@ bool StochPresolverSingletonRows::remove_singleton_row(const ROW_INDEX& row, boo
    bool updated_ub = false;
 
    if (lb_implied > lb_old) {
-      presolve_data.update_bound(col, lb_implied, BoundChangeType::LOWER, false, updated_lb, infeasible);
+      presolve_data.tighten_bound(col, lb_implied, BoundChangeType::LOWER, false, updated_lb, infeasible);
       if (infeasible) {
          infeasible_message("Detected infeasible bound!", "StochPresolverSingletonRows.C", "remove_singleton_row");
          return false;
@@ -177,7 +177,7 @@ bool StochPresolverSingletonRows::remove_singleton_row(const ROW_INDEX& row, boo
    }
 
    if (ub_implied < ub_old) {
-      presolve_data.update_bound(col, ub_implied, BoundChangeType::UPPER, false, updated_ub, infeasible);
+      presolve_data.tighten_bound(col, ub_implied, BoundChangeType::UPPER, false, updated_ub, infeasible);
       if (infeasible) {
          infeasible_message("Detected infeasible bound!", "StochPresolverSingletonRows.C", "remove_singleton_row");
          return false;
