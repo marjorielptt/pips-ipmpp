@@ -13,8 +13,6 @@
 #include <unordered_map>
 #include <ostream>
 
-#include "Singleton.h"
-
 /**
  * The getInstanceMethod must be specified in this BaseClass.
  * Defines default options for StochPIPS.
@@ -94,7 +92,7 @@ namespace pipsipmpp_options {
       }
    };
 
-   class PIPSIPMppOptions : public Singleton {
+   class PIPSIPMppOptions {
 
    protected:
       static std::unordered_map<std::string, Option<double>> double_options;
@@ -144,8 +142,9 @@ namespace pipsipmpp_options {
       static void load_options_from_file(const std::string& filename);
 
       PIPSIPMppOptions();
-
       ~PIPSIPMppOptions() = default;
+      PIPSIPMppOptions(PIPSIPMppOptions const&) = delete;
+      void operator=(PIPSIPMppOptions const&) = delete;
    };
 }
 
