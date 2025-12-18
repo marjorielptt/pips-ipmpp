@@ -7,7 +7,8 @@ parameter g(j) obj coefficients / j1 0, j2 0, j3 0, j4 1, j5 1, j6 1, j7 1, j8 1
           cupp(i) c right hand side   / i1 100, i2 100, i3 200, i4 100, i5 100, i6 100, i7 100, i8 100, i9 100, i10 100, i11 200 /
 
 
-* in this example the parallel row presolver should detect two parallel equality rows - one in B0 and one in B2 and delete them from the system
+* two nearly parallel inequality rows, with a factor ratio s > 0. It is possible to aggregate j3 with j2, then row i11
+* can be discarded.
 Table A(i,j)
     j1    j2    j3     j4    j5    j6    j7    j8    j9
 i1   1                  3     2    -1

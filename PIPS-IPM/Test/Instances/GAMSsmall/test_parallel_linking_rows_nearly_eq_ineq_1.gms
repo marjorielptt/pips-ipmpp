@@ -6,12 +6,11 @@ parameter g(j) obj coefficients / j1 2, j2 2, j3 2, j4 2, j5 2, j6 2, j7 2, j8 2
           b(i) right hand side  / i1 3, i2 10, i3 5, i4 -12, i5 7, i6 4, i7 6 /
           cupp(k) right hand side  / k1 3, k2 22, k3 -2, k4 -1, k5 -0.5, k6 8, k7 10 /;
 
+* nearly parallel equality and inequality rows with factors of 1.0.
 Table A(i,j)
     j1   j2    j3     j4     j5    j6    j7    j8    j9   j10   j11
 i1   2    1
 i2   3    7
-*i3   2    3                              1
-*i4  -4   -2                             -2
 i3   2    1     1                         1
 i4  -4   -2           -2                 -2
 i5   6    1

@@ -9,7 +9,7 @@ parameter g(j) obj coefficients / j1 0, j2 1, j3 1, j4 1, j5 1, j6 1, j7 1, j8 1
           i11 100, i12 100, i13 100, i14 100 /
 
 
-* in this example the parallel row presolver should detect two parallel equality rows - one in B0 and one in B2 and delete them from the system
+* two parallel equality rows with factors 1 and -1. The factor ratio is -1.
 Table A(i,j)
     j1    j2    j3     j4    j5    j6    j7    j8    j9   j10   j11   j12   j13
 i1         3     2    -1
@@ -20,15 +20,15 @@ i5                            2    -2     4
 i6                           -1   0.5    -1
 i7                                              3     2    -1
 i8         1           1                        2    -2     4
-i9              1                             -1   0.5    -1
+i9               1                             -1   0.5    -1
 i10             10                            -10     5   -10
 i11                                                               3     2    -1
 i12        1    -1                                                2    -2     4
 i13              1     1                                         -1   0.5    -1
 i14                           1     1     1     1     1
 i15  1     1     1                  1                             1
-i16        2                 1    -1           1                       2
-i17       -2                -1     1          -1                      -2
+i16        2                  1    -1           1                       2
+i17       -2                 -1     1          -1                      -2
 ;
 *    0     1    -2    -2      1    -2    -2     1    -2    -2     1    -2    -2
 * expected values for x full determined by Ax=b
