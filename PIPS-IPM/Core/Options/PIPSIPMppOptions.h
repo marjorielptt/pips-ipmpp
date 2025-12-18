@@ -145,7 +145,4 @@ namespace pipsipmpp_options {
    };
 }
 
-namespace options = pipsipmpp_options;
-namespace abstract_options = pipsipmpp_options;
-
 #endif /* PIPSIPMPPOPTIONS_H_ */

@@ -29,7 +29,7 @@ PIPSIPMppSolver::PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, 
 
    start_time = MPI_Wtime();
 
-   if (abstract_options::get_bool_parameter("IP_ACCURACY_REDUCED")) {
+   if (pipsipmpp_options::get_bool_parameter("IP_ACCURACY_REDUCED")) {
       artol = 1.e-3;
       mutol = 1.e-5;
    }
