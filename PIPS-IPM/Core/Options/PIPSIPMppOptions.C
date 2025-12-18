@@ -340,11 +340,14 @@ namespace pipsipmpp_options {
    }
 
    void PIPSIPMppOptions::setDefaults() {
-      ///*** from Options::setDefaults()
-      /// SCALER
+      // GENERAL
+      add_parameter("PRINT_TREESIZES_ON_READ", "whether to print matrix sizes when initializing problem", false);
+      add_parameter("SILENT", "whether to suppress some output in DistributedTreeCallbacks", false);
+
+      // SCALER
       add_parameter("SCALER_OUTPUT", "whether scaler should print ratios after scaling", true);
 
-      /// INTERIOR-POINT ALGORITHM
+      // INTERIOR-POINT ALGORITHM
       add_parameter("IP_ACCURACY_REDUCED", "whether to use reduced termination tolerance (mu and residual) for interior point method", false);
       add_parameter("IP_PRINT_TIMESTAMP", "whether to print timestamp when reporting interior point status", true);
       add_parameter(
@@ -353,20 +356,15 @@ namespace pipsipmpp_options {
       add_parameter("IPM_MAX_ITER", "iteration limit for interior point method", 300);
       add_parameter("IPM_TIMELIMIT", "time limit in seconds for interior point method, or -1 for no limit", -1.0);
 
-      /// GONDZIO SOLVER
-      add_parameter("GONDZIO_MAX_CORRECTORS", "limit on number of computed Gondzio correctors", 3);
-
-      /// SOLVER CONTROLS
-
-      /// ERROR ABSORBTION / ITERATIVE REFINEMENT
+      // ERROR ABSORBTION / ITERATIVE REFINEMENT
       // - 0:no error absorption (OOQP works just fine)
       // - 1:iterative refinement (used when error absorption is
       //     also done at a lower level, for example in the solve with
       //     the dense Schur complement)
       // - 2:BiCGStab with the factorization as preconditioner
-      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", 0);
+      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", 2);
       add_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM",
-            "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", true);
+            "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", false);
 
       // - 0: no error correction
       // - 1: iter. refin.
@@ -391,13 +389,6 @@ namespace pipsipmpp_options {
             4);
 
       add_parameter("XYZS_SOLVE_PRINT_RESISDUAL", "whether to print residuals in XYZS solve", false);
-
-      add_parameter("REGULARIZATION", "whether to apply regularization to the linear system", false);
-      ///*** end from Options::setDefaults()
-
-      // GENERAL
-      add_parameter("PRINT_TREESIZES_ON_READ", "whether to print matrix sizes when initializing problem", false);
-      add_parameter("SILENT", "whether to suppress some output in DistributedTreeCallbacks", false);
 
       // LINEAR SOLVERS
       assert(solvers_available.size() > 1);
@@ -455,6 +446,7 @@ namespace pipsipmpp_options {
             "ALLREDUCE_SCHUR_COMPLEMENT", "whether the Schur-Complement should be allreduced to all processes instead of only a single one", false);
 
       // GONDZIO SOLVERS
+      add_parameter("GONDZIO_MAX_CORRECTORS", "limit on number of computed Gondzio correctors", 3);
       add_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", "whether adaptive linesearch should be applied in the GondzioStoch solvers", false);
       add_parameter("GONDZIO_STOCH_N_LINESEARCH", "number of linesearch points if GONDZIO adaptive linesearch is enabled", 10);
       add_parameter(
@@ -473,25 +465,8 @@ namespace pipsipmpp_options {
       add_parameter("GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS",
             "from which value of mu on should converged variables be pushed away from their bounds", 1e-3);
 
-      // ERROR ABSORBTION / ITERATIVE REFINEMENT
-      set_parameter_default("OUTER_SOLVE", 2);
-      set_parameter_default("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM", false);
-
-      set_parameter_default("INNER_SC_SOLVE", 0);
-
-      // OUTER BIGCSTAB
-      set_parameter_default("OUTER_BICG_TOL", 1e-10);
-      set_parameter_default("OUTER_BICG_EPSILON", 1e-15);
-
-      set_parameter_default("OUTER_BICG_PRINT_STATISTICS", false);
-
-      set_parameter_default("OUTER_BICG_MAX_ITER", 75);
-      set_parameter_default("OUTER_BICG_MAX_NORMR_DIVERGENCES", 4);
-      set_parameter_default("OUTER_BICG_MAX_STAGNATIONS", 4);
-
-      set_parameter_default("XYZS_SOLVE_PRINT_RESISDUAL", false);
-
       // REGULARIZATION FOR LINEAR SYSTEM
+      add_parameter("REGULARIZATION", "whether to apply regularization to the linear system", false);
       add_parameter("REGULARIZATION_VERBOSE", "whether to enable verbose output of regularization", false);
       add_parameter("REGULARIZATION_STRATEGY", "regularization strategy; 0: Ipopt, 1: FriedlanderOrban", 1);
 
@@ -505,6 +480,9 @@ namespace pipsipmpp_options {
       add_parameter("IPOPT_REGULARIZATION_MAX_PRIMAL", "maximal Ipopt regularization", 1e40);
 
       add_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", "whether to force sparse computations for Schur-Complement", false);
+
+      /// FILTER
+      add_parameter("FILTER_VERBOSE", "whether to be verbose in Filter strategy", false);
 
       // MISC
       add_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP", "should the original problem be written out in LP format? (requires one MPI process)", false);
@@ -589,9 +567,6 @@ namespace pipsipmpp_options {
       add_parameter("POSTSOLVE", "whether to apply postsolve", true);
       add_parameter("POSTSOLVE_TOLERANCE", "tolerance used for checking residuals after postsolve", feastol * 1e2);
       add_parameter("POSTSOLVE_PRINT_RESIDS", "whether to print the residuals before and after unscaling and before and after postsolve", true);
-
-      /// FILTER
-      add_parameter("FILTER_VERBOSE", "whether to be verbose in Filter strategy", false);
    }
 
    bool PIPSIPMppOptions::identifier_exists(const std::string& identifier) {
