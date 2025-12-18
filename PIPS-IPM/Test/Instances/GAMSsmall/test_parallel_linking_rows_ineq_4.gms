@@ -6,7 +6,7 @@ parameter g(j) obj coefficients / j1 0, j2 1, j3 1, j4 1, j5 1, j6 1, j7 1, j8 1
           bA(i) right hand side  / i1 1, i2 -2, i3 0, i4 0, i5 -2, i6 0, i7 1, i8 -3, i9 -2, i10 -20, i11 1, i12 1, i13
           -4, i14 -4, i15 -1 /
           cupp(i) c right hand side   / i1 100, i2 100, i3 100, i4 100, i5 100, i6 100, i7 100, i8 100, i9 100, i10 100,
-          i11 100, i12 100, i13 100, i14 100, i15 210 /
+          i11 100, i12 100, i13 100, i14 100, i15 -210 /
 
 
 * two parallel inequality rows with factors 1 and -2. The factor ratio s is -0.5. Since rhs(i14) < s*rhs(i15), then the
