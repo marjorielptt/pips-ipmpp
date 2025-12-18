@@ -48,6 +48,13 @@ namespace pipsipmpp_options {
    bool get_bool_parameter(const std::string& identifier);
    const std::string& get_string_parameter(const std::string& identifier);
 
+   typedef enum {
+      integer,
+      real,
+      boolean,
+      string
+   } Type;
+
    template <typename T>
    class Option {
    protected:
@@ -135,7 +142,7 @@ namespace pipsipmpp_options {
       static void setPresolveDefaults();
 
       static bool is_identifier_unique(const std::string& identifier);
-      static bool identifier_exists(const std::string& identifier);
+      static bool identifier_exists(const std::string& identifier, Type& type);
       static void load_options_from_file(const std::string& filename);
 
       PIPSIPMppOptions();

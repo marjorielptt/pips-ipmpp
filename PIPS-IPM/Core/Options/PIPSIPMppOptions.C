@@ -569,9 +569,24 @@ namespace pipsipmpp_options {
       add_parameter("POSTSOLVE_PRINT_RESIDS", "whether to print the residuals before and after unscaling and before and after postsolve", true);
    }
 
-   bool PIPSIPMppOptions::identifier_exists(const std::string& identifier) {
-      return int_options.find(identifier) != int_options.end() || bool_options.find(identifier) != bool_options.end() ||
-             double_options.find(identifier) != double_options.end() || string_options.find(identifier) != string_options.end();
+   bool PIPSIPMppOptions::identifier_exists(const std::string& identifier, Type& type) {
+      if( int_options.find(identifier) != int_options.end() ) {
+         type = integer;
+         return true;
+      }
+      if( bool_options.find(identifier) != bool_options.end() ) {
+         type = boolean;
+         return true;
+      }
+      if( double_options.find(identifier) != double_options.end() ) {
+         type = real;
+         return true;
+      }
+      if( string_options.find(identifier) != string_options.end() ) {
+         type = string;
+	 return true;
+      }
+      return false;
    }
 
    bool PIPSIPMppOptions::is_identifier_unique(const std::string& identifier) {
@@ -617,9 +632,8 @@ namespace pipsipmpp_options {
 
          std::string identifier;
          std::string value;
-         std::string type;
-         if (!(iss >> identifier >> value >> type)) {
-            /* some error while reading that line occured */
+         if (!(iss >> identifier >> value)) {
+            /* some error while reading that line occurred */
             if (my_rank == 0)
                std::cout << "Error while reading line \"" << line << "\" from options file - skipping that line\n";
             continue;
@@ -629,7 +643,8 @@ namespace pipsipmpp_options {
             continue;
 
          try {
-            if (!identifier_exists(identifier)) {
+            Type type;
+            if (!identifier_exists(identifier, type)) {
                if (my_rank == 0)
                   std::cout << "Warning - unknown identifier - skipping it: " << identifier << "\n";
             }
@@ -637,28 +652,27 @@ namespace pipsipmpp_options {
             {
                if (my_rank == 0)
                   std::cout << "Setting " << identifier << " = " << value << "\n";
-               if (type == "int" || type == "integer") {
-                  set_int_param(identifier, std::stoi(value));
-               }
-               else if (type == "double") {
-                  set_double_param(identifier, std::stod(value));
-               }
-               else if (type == "bool" || type == "boolean") {
-                  if (value == "true" || value == "TRUE" || value == "True")
-                     set_bool_param(identifier, true);
-                  else if (value == "false" || value == "FALSE" || value == "False")
-                     set_bool_param(identifier, false);
-                  else if (my_rank == 0)
-                     std::cout << "Unknown value \"" << value << "\" for bool parameter \"" << identifier
-                               << "\" in options file - skipping that line\n";
-               }
-               else if (type == "string") {
-                  set_string_param(identifier, value);
-               }
-               else {
-                  if (my_rank == 0)
-                     std::cout << "Unknown type \"" << type
-                               << "\" in options file (supported: bool/boolean, double, int/integer)- skipping that line\n";
+               switch (type) {
+                  case integer:
+                     set_int_param(identifier, std::stoi(value));
+                     break;
+                  case real:
+                     set_double_param(identifier, std::stod(value));
+                     break;
+                  case boolean:
+                     if (value == "true" || value == "TRUE" || value == "True")
+                        set_bool_param(identifier, true);
+                     else if (value == "false" || value == "FALSE" || value == "False")
+                        set_bool_param(identifier, false);
+                     else if (my_rank == 0)
+                        std::cout << "Unknown value \"" << value << "\" for bool parameter \"" << identifier << "\" in options file - skipping that line\n";
+                     break;
+                  case string:
+                     set_string_param(identifier, value);
+                     break;
+                  default:
+                     if (my_rank == 0)
+                        std::cout << "Unexpected option type\n";
                }
             }
          }
