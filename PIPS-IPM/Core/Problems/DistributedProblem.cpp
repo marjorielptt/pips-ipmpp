@@ -252,13 +252,17 @@ static void append_blocks_mixed_linking_row(const std::vector<int>& linkStartBlo
       }
    }
 
-   /* Update the blockStartrow if this was the last row of this block. We do this also row rows not owned by this process! */
+   /* Update the blockStartrow if this was the last row of this block. We do this also for rows not owned by this process! */
    if (block >= 0) {
       if (rowBlock + 1 == blockStartrow + linkStartBlockLengths_Left[block]) {
          blockStartrow = rowBlock + 1;
 
          if (block >= 1)
             blockStartcol += linkStartBlockLengths_Right[block - 1];
+
+         /* If the next block is empty (row-wise), already add the full offset to not lose it. The outer loop iterates the individual rows. */
+         if (block < blocksEnd - 1 && linkStartBlockLengths_Left[block + 1] == 0)
+            blockStartcol += linkStartBlockLengths_Right[block];
       }
       else {
          assert(block == linkStartBlockId_Left[rowBlock + 1]);
