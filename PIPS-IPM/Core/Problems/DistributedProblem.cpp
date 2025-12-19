@@ -202,12 +202,16 @@ appendMixedBlocks(const std::vector<int>& linkStartBlockId_Left, const std::vect
 
       rownnz += bordersize_cols;
 
-      // last row of current block?
+      /* Update the blockStartrow if this was the last row of this block. We do this also for rows not owned by this process! */
       if (rowIdx + 1 == rowBlockStartIdx + linkStartBlockLengths_Left[block]) {
          rowBlockStartIdx = rowIdx + 1;
 
          if (block >= 1)
             colIdxOffset += linkStartBlockLengths_Right[block - 1];
+
+         /* If the next block is empty, already add the full offset to not lose it. */
+         if (block + 1 != int(linkStartBlockLengths_Left.size()) && linkStartBlockLengths_Left[block + 1] == 0)
+            colIdxOffset += linkStartBlockLengths_Right[block];
       } else {
          assert(block == linkStartBlockId_Left[rowIdx + 1]);
       }
@@ -286,12 +290,17 @@ appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left, const std::
             jcolM[nnz++] = colStartIdxBorderSC + i;
       }
 
-      // last row of current block?
+   /* Update the blockStartrow if this was the last row of this block. We do this also for rows not owned by this process! */
       if (rowIdx + 1 == rowBlockStartIdx + linkStartBlockLengths_Left[block]) {
          rowBlockStartIdx = rowIdx + 1;
 
          if (block >= 1)
             colIdxOffset += linkStartBlockLengths_Right[block - 1];
+
+         /* If the next block is empty, already add the full offset to not lose it. */
+         if (block < blocksEnd - 1 && linkStartBlockLengths_Left[block + 1] == 0)
+            colIdxOffset += linkStartBlockLengths_Right[block];
+
       } else {
          assert(block == linkStartBlockId_Left[rowIdx + 1]);
       }
