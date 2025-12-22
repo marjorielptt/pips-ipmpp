@@ -632,8 +632,10 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    if (print_residuals) {
       data_norm = original_problem->datanorm();
 
-      if (my_rank == 0)
+      if (my_rank == 0) {
+         printf("\nProblem norm: %g; feasibility tol: %g\n", data_norm, 1e-4 * data_norm);
          std::cout << "\n" << "Residuals before postsolve:\n";
+      }
       residuals->evaluate(*presolved_problem, *variables, print_residuals);
       printComplementarityResiduals(*variables, data_norm);
 
@@ -655,7 +657,7 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    postsolved_variables = factory->make_variables(*original_problem);
 
    postsolvedResids = factory->make_residuals(*original_problem);
-   postsolver->postsolve(*unscaleUnpermNotHierVars, *postsolved_variables, result);
+   postsolver->postsolve(*unscaleUnpermNotHierVars, *postsolved_variables, data_norm, result);
 
    double obj_postsolved = original_problem->evaluate_objective(*postsolved_variables);
 
