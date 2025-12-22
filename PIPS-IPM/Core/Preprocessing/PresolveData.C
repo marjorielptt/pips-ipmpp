@@ -2778,6 +2778,9 @@ void PresolveData::update_bound(const COL_INDEX& col, double new_lower, double n
    assert(!col.is_empty());
    assert(!was_removed(col));
 
+   updated = false;
+   infeasible = false;
+
    if (PIPSisLT(new_upper, new_lower, feastol)) {
       infeasible = true;
       return;
