@@ -1083,10 +1083,9 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(
    assert(PIPSisLE(lower_new, upper_new, feastol));
 
    /* updating the lower bound */
-   presolve_data.update_bound(colk, lower_new, BoundChangeType::LOWER);
-
-   /* updating the upper bound */
-   presolve_data.update_bound(colk, upper_new, BoundChangeType::UPPER);
+   bool _, infeasible;
+   presolve_data.update_bound(colk, lower_new, upper_new, true, _, infeasible);
+   assert(!infeasible);
 
 #ifndef NDEBUG
    // TODO : assert that columns are actually parallel...

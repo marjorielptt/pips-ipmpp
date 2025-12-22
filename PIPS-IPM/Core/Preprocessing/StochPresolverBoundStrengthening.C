@@ -394,7 +394,7 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(
 
          bool updated = false;
          bool infeasible = false;
-         presolve_data.tighten_bound(col, xupp_new, BoundChangeType::UPPER, false, updated, infeasible);
+         presolve_data.update_bound(col, xupp_new, BoundChangeType::UPPER, false, updated, infeasible);
 
          if (infeasible) {
             infeasible_message("Detected infeasible new upper bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
@@ -420,7 +420,7 @@ bool StochPresolverBoundStrengthening::rowPropagatedBounds(
 
          bool updated = false;
          bool infeasible = false;
-         presolve_data.tighten_bound(col, xlow_new, BoundChangeType::LOWER, false, updated, infeasible);
+         presolve_data.update_bound(col, xlow_new, BoundChangeType::LOWER, false, updated, infeasible);
 
          if (infeasible) {
             infeasible_message("Detected infeasible new lower bound!", "StochPresolverBoundStrengthening.C", "rowPropagatedBounds");
