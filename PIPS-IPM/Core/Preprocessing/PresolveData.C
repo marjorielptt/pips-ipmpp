@@ -2705,16 +2705,19 @@ int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* va
    return mat->append_column(val, idx, nnz);
 }
 
-/** Tighten the bound of a column.
+/** Update the bound of a column.
  *
  * If a linking variable bound is updated, the caller needs to make sure that all processes apply this change at some point.
  * Calling 'mark_linking_var_bounds_outdated' and, after applying all changes, 'allreduceLinkingVarBounds' will min/max the linking variable bounds
  * over all processes. In postsolve, one still needs to make sure that bounds are lifted again and potentially the bound duals compensated.
  *
  * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
- * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
+ *
+ * @note If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
+ * @note A lower/upper bound cannot be changed to something larger/lower than the respective upper/lower bound; attempting this will result in
+ * fixing the column. If both bounds need to be changed, consider using the two bound function overload.
  */
-void PresolveData::tighten_bound(
+void PresolveData::update_bound(
       const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible) {
    assert(!col.is_empty());
 
@@ -2727,7 +2730,7 @@ void PresolveData::tighten_bound(
       return;
 
    if (track_col && tracked_col == col)
-      std::cout << "TRACKING_COLUMN: tightening " << col << " column " << type << " bound from " << old_bound << " to " << new_bound << "\n";
+      std::cout << "TRACKING_COLUMN: updating " << col << " column " << type << " bound from " << old_bound << " to " << new_bound << "\n";
 
    checkBoundInfeasible(col, new_bound, type, infeasible);
 
@@ -2767,50 +2770,51 @@ void PresolveData::tighten_bound(
    updateRowActivities(col, new_bound, old_bound, type);
 }
 
-/** Update the bound of a column.
+/** Change both, lower and upper bound of a column simultaneously.
  *
- * Can also increase the bounds of a column. Not feasibility check is executed (as the caller might want to update the lower and upper bound of a
- * column).
- *
- * If a linking variable bound is updated, the caller needs to make sure that all processes apply this change at some point.
- * Calling 'mark_linking_var_bounds_outdated' and, after applying all changes, 'allreduceLinkingVarBounds' will min/max the linking variable bounds
- * over all processes. In postsolve, one still needs to make sure that bounds are lifted again and potentially the bound duals compensated.
+ * Wrapper around update_bound.
  */
-void PresolveData::update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type) {
+void PresolveData::update_bound(const COL_INDEX& col, double new_lower, double new_upper, bool force_tightening, bool& updated, bool& infeasible) {
    assert(!col.is_empty());
-   const auto old_bound = (type == BoundChangeType::LOWER) ? presol_get_column_lb(col) : presol_get_column_ub(col);
+   assert(!was_removed(col));
 
-   /* Nothing to do. */
-   if (new_bound == old_bound)
+   updated = false;
+   infeasible = false;
+
+   if (PIPSisLT(new_upper, new_lower, feastol)) {
+      infeasible = true;
       return;
-
-   if (track_col && tracked_col == col)
-      printf("TRACKING_COLUMN: updating %s %s bound from %g to %g\n", to_string(col).c_str(), to_string(type).c_str(), old_bound, new_bound);
-
-   /* Update the presolve statistics. Count changes to linking column only on rank 0. */
-   if (!col.is_linking_col() || my_rank == 0) {
-      ++statistics_local.num_chg_bounds;
    }
 
-   /* Update the lower bound. */
-   if (type == BoundChangeType::LOWER) {
-      presol_get_column_lb(col) = new_bound;
+   if (new_upper < presol_get_column_lb(col)) {
 
-      if (new_bound != INF_NEG)
-         presol_has_column_lb(col) = 1.0;
-      else
-         presol_has_column_lb(col) = 0.0;
+      /* Should not be infeasbile as we have (w.r.t. feasibility tolerance) new_lower <= new_upper < lb <= ub.*/
+      bool updated_loc, infeasible_loc;
+
+      /* Update the lower bound first. If we updated the upper boudn first here, we would fix col to its current lb first and then update its bounds
+       * to [new_lower, lb] instead of [new_lower, new_upper], as update_bound does not allow changing a lower/upper boudn beyond the current
+       * upper/lower bound. */
+      update_bound(col, new_lower, BoundChangeType::LOWER, force_tightening, updated_loc, infeasible_loc);
+      updated = updated || updated_loc;
+      assert(!infeasible_loc);
+
+      update_bound(col, new_upper, BoundChangeType::UPPER, force_tightening, updated_loc, infeasible_loc);
+      updated = updated || updated_loc;
+      assert(!infeasible_loc);
    }
    else {
-      presol_get_column_ub(col) = new_bound;
+      /* We have lb <= new_upper, so changing col to [lb, new_upper] is safe. Afterwards we change the bounds to [new_lower, new_upper]; again this
+       * should not be infeasible. */
+      bool updated_loc, infeasible_loc;
 
-      if (new_bound != INF_POS)
-         presol_has_column_ub(col) = 1.0;
-      else
-         presol_has_column_ub(col) = 0.0;
+      update_bound(col, new_upper, BoundChangeType::UPPER, force_tightening, updated_loc, infeasible_loc);
+      updated = updated || updated_loc;
+      assert(!infeasible_loc);
+
+      update_bound(col, new_lower, BoundChangeType::LOWER, force_tightening, updated_loc, infeasible_loc);
+      updated = updated || updated_loc;
+      assert(!infeasible_loc);
    }
-
-   updateRowActivities(col, new_bound, old_bound, type);
 }
 
 /** Remove a row from the system.

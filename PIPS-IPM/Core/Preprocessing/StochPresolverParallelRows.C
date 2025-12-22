@@ -679,7 +679,7 @@ bool StochPresolverParallelRows::two_nearly_parallel_equality_rows(
    }
 
    /* tighten bounds of x1 */
-   tighten_bounds_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s, infeasible);
+   update_bounds_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s, infeasible);
 
    /* now variable substitution is possible */
    substitute_variable_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, t, d, s);
@@ -1102,7 +1102,7 @@ bool StochPresolverParallelRows::nearly_parallel_equality_and_inequality_row(con
    }
 
    if (col_lower < col_lower_new || col_upper_new < col_upper)
-      tighten_bounds_nearly_parallel_rows(row_eq, row_ineq, col, COL_INDEX(), col_lower_new, col_upper_new, INF_POS, INF_POS, s, infeasible);
+      update_bounds_nearly_parallel_rows(row_eq, row_ineq, col, COL_INDEX(), col_lower_new, col_upper_new, INF_POS, INF_POS, s, infeasible);
 
    presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
 
@@ -1166,7 +1166,7 @@ void StochPresolverParallelRows::substitute_variable_nearly_parallel_rows(const 
 }
 
 /* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
-void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
+void StochPresolverParallelRows::update_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
       const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor, bool& infeasible) const {
    // TODO track row and col..
 
@@ -1226,7 +1226,7 @@ void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_I
    if (lb_new > lb1) {
       bool is_infeasible_lb;
       /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
-      presolve_data.tighten_bound(col1, lb_new, BoundChangeType::LOWER, false, _, is_infeasible_lb);
+      presolve_data.update_bound(col1, lb_new, BoundChangeType::LOWER, false, _, is_infeasible_lb);
       if (col1.is_linking_col() && row1.node() != -1)
          presolve_data.mark_linking_var_bounds_outdated();
       is_infeasible = is_infeasible || is_infeasible_lb;
@@ -1235,7 +1235,7 @@ void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_I
    if (ub_new < ub1) {
       bool is_infeasible_ub;
       /* Changes to linking columns are only synchronized when detected at the root node. All other changes need to be buffered. */
-      presolve_data.tighten_bound(col1, ub_new, BoundChangeType::UPPER, false, _, is_infeasible_ub);
+      presolve_data.update_bound(col1, ub_new, BoundChangeType::UPPER, false, _, is_infeasible_ub);
 
       if (col1.is_linking_col() && row1.node() != -1)
          presolve_data.mark_linking_var_bounds_outdated();
@@ -1244,7 +1244,7 @@ void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_I
    }
 
    if (is_infeasible) {
-      infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "tighten_bounds_nearly_parallel_rows");
+      infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "update_bounds_nearly_parallel_rows");
       infeasible = true;
    }
 }

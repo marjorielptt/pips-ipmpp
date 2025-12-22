@@ -963,10 +963,10 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
 
       postsolve_tol = std::numeric_limits<double>::max();
    }
-   else {
+   else if( problem_norm > 1.0 ) {
       /** Barrier converges relatively. We have some asserts in postsolve for individual complemantarity etc; these need to be asserted relatively,
        * too. */
-      postsolve_tol = std::max(postsolve_tol * problem_norm, postsolve_tol);
+      postsolve_tol *= problem_norm;
    }
 
    const auto& stoch_reduced_sol = dynamic_cast<const DistributedVariables&>(reduced_solution);

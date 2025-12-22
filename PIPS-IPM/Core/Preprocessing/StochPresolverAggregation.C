@@ -145,7 +145,7 @@ void StochPresolverAggregation::try_aggregate_columns(
 
       PIPSdebugMessage("Updating lower bound of %s from %g to %g", to_string(col1_INDEX).c_str(), lb1, lb1_implied);
 
-      presolve_data.tighten_bound(col1_INDEX, lb1_implied, BoundChangeType::LOWER, false, updated, infeasible);
+      presolve_data.update_bound(col1_INDEX, lb1_implied, BoundChangeType::LOWER, false, updated, infeasible);
 
       if (infeasible) {
          PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,
@@ -168,7 +168,7 @@ void StochPresolverAggregation::try_aggregate_columns(
 
       PIPSdebugMessage("Updating upper bound of %s from %g to %g", to_string(col1_INDEX).c_str(), ub1_implied, ub1);
 
-      presolve_data.tighten_bound(col1_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, infeasible);
+      presolve_data.update_bound(col1_INDEX, ub1_implied, BoundChangeType::UPPER, false, updated, infeasible);
 
       if (infeasible) {
          PIPSdebugMessage("Aggregation %s [%g, %g] = %g * %s [%g, %g] + %g is infeasible!", to_string(col2_INDEX).c_str(), lb2, ub2, scalar,

@@ -380,20 +380,18 @@ public:
     * over all processes. In postsolve, one still needs to make sure that bounds are lifted again and potentially the bound duals compensated.
     *
     * Returns whether the bound has changed (new_bound != old_bound) and whether the new bound is infeasible.
-    * If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
+    *
+    * @note If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
+    * @note A lower/upper bound cannot be changed to something larger/lower than the respective upper/lower bound; attempting this will result in
+    * fixing the column. If both bounds need to be changed, consider using the two bound function overload.
     */
-   void tighten_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible);
+   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible);
 
-   /** Update the bound of a column.
+   /** Change both, lower and upper bound of a column simultaneously.
     *
-    * Can also increase the bounds of a column. Not feasibility check is executed (as the caller might want to update the lower and upper bound of a
-    * column).
-    *
-    * If a linking variable bound is updated, the caller needs to make sure that all processes apply this change at some point.
-    * Calling 'mark_linking_var_bounds_outdated' and, after applying all changes, 'allreduceLinkingVarBounds' will min/max the linking variable bounds
-    * over all processes. In postsolve, one still needs to make sure that bounds are lifted again and potentially the bound duals compensated.
+    * Wrapper around update_bound.
     */
-   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type);
+   void update_bound(const COL_INDEX& col, double new_lower, double new_upper, bool force_tightening, bool& updated, bool& infeasible);
 
    /** Remove a row from the system.
     *

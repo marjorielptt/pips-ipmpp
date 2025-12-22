@@ -490,7 +490,7 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
             presolve_data.postsolver->notify_dual_tightened_column(col, lb[column], dual_lower_bound[column], BoundChangeType::LOWER,
                   presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
 
-            presolve_data.tighten_bound(col, dual_lower_bound[column], BoundChangeType::LOWER, false, _, infeasible);
+            presolve_data.update_bound(col, dual_lower_bound[column], BoundChangeType::LOWER, false, _, infeasible);
          }
          assert(!infeasible);
 
@@ -530,7 +530,7 @@ void StochPresolverDualTightening::dual_tighten_columns(int node, const std::vec
             presolve_data.postsolver->notify_dual_tightened_column(col, ub[column], dual_upper_bound[column], BoundChangeType::UPPER,
                   presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), row);
 
-            presolve_data.tighten_bound(col, dual_upper_bound[column], BoundChangeType::UPPER, false, _, infeasible);
+            presolve_data.update_bound(col, dual_upper_bound[column], BoundChangeType::UPPER, false, _, infeasible);
          }
          assert(!infeasible);
       }
