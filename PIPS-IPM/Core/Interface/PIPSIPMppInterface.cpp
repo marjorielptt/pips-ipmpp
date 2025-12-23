@@ -125,6 +125,8 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
       {
          dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format("original.lp");
+         MPI_Finalize();
+         exit(0);
       }
    }
    else {
@@ -133,6 +135,8 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       /* If we have not presolve, the original problem == the presolved problem. */
       if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP")) {
          dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("original.lp");
+         MPI_Finalize();
+         exit(0);
       }
    }
 
