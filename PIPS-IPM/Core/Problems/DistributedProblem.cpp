@@ -15,8 +15,10 @@
 #include <numeric>
 #include <functional>
 
-static bool blockIsInRange(int block, int blocksStart, int blocksEnd) {
-   return ((block >= (blocksStart - 1) && block < blocksEnd) || block == -1);
+/** A block is in allocation range if block_start - 1 <= block < block_end or the block is the dense block (== -1). */
+static bool block_in_allocation_range(int block, int blocks_start, int blocks_end) {
+
+   return block == -1 || (blocks_start - 1 <= block && block < blocks_end);
 }
 
 static int nnzTriangular(int size) {
@@ -103,23 +105,25 @@ static int get_nnz_row_sparse_starting_from_col(int inz_start, int inz_end, int 
  * (x are dense blocks, o are dense blocks in the full system that are not part of the upper triangular half)
  *
  * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
+ *
+ * See also append_blocks_mixed_linking_row for a longer version of this comment.
  */
-static void append_blocks_linking_row(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths, int borderstart,
-      int bordersize, int rowSC, int rowBlock, int blocksStart, int blocksEnd, int& blockStartrow, int64_t& nnz, int* jcolM) {
-   assert(rowBlock >= blockStartrow && blockStartrow >= 0 && borderstart >= 0 && bordersize >= 0 && nnz >= 0);
+static void append_blocks_linking_row(const std::vector<int>& linkStartBlockId, const std::vector<int>& linkStartBlockLengths,
+   std::vector<int>& twoLinkBlockStart, int borderstart,
+      int bordersize, int rowSC, int rowBlock, int blocksStart, int blocksEnd, int64_t& nnz, int* jcolM) {
+   assert(borderstart >= 0 && bordersize >= 0 && nnz >= 0);
 
    const int block = linkStartBlockId[rowBlock];
    const int last_block = blocksEnd - 1;
 
-   /* The blocks residing on this process are [blocksStart,..,blocksEnd). blockIsInRange returns true for blocks in [blocksStart-1,..,blocksEnd-1] or
+   /* The blocks residing on this process are [blocksStart,..,blocksEnd). block_in_allocation_range returns true for blocks in [blocksStart-1,..,blocksEnd-1] or
     * if block == -1; block == -1 implies that this is a linking row associated with the global linking constraints and we add the bottom border.*/
-   if (blockIsInRange(block, blocksStart, blocksEnd)) {
+   if (block_in_allocation_range(block, blocksStart, blocksEnd)) {
       /* For block == -1, add the bottom right x block. Else, add the diagonal, and off-diagonal x in the current block row as well as the border
        * part. */
-      const int irow_block = rowBlock - blockStartrow;
-
       if (block == -1) {
-         const int diag_length = bordersize - irow_block;
+         const int diag_length = bordersize - (rowBlock - twoLinkBlockStart[linkStartBlockLengths.size()]);
+         assert(diag_length >= 0);
 
          /* Add the diagonal block; for block == -1, this is the bottom right block. */
          for (int jcol_diag = 0; jcol_diag < diag_length; ++jcol_diag) {
@@ -128,6 +132,8 @@ static void append_blocks_linking_row(const std::vector<int>& linkStartBlockId, 
          }
       }
       else {
+         const int irow_block = rowBlock - twoLinkBlockStart[block];
+         assert(irow_block >= 0);
          const int diag_length = linkStartBlockLengths[block] - irow_block;
          assert(diag_length >= 1);
 
@@ -151,121 +157,164 @@ static void append_blocks_linking_row(const std::vector<int>& linkStartBlockId, 
             jcolM[nnz++] = jcol_border;
       }
    }
-
-   /* Update the blockStartrow if this was the last row of this block. We do this also row rows not owned by this process! */
-   if (block >= 0 && rowBlock + 1 == blockStartrow + linkStartBlockLengths[block])
-      blockStartrow = rowBlock + 1;
 }
 
-/** Append a row in the local Schur complement part of this process
+/** Append the non-zero pattern of one row of the mixed local Schur complement part of this process:
+ *
+ * Pattern for blocks i,..,j-1 owned by process:
  *
  *    [ 0  0                             0 ] l1
  *    [ 0  .  .                          0 ] l2
  *    [    .  .  0                       0 ] .
- *    [       .  x  x                    0 ] .
+ *    [       0  x  x                    x ] .
  *    [          x  x  x                 x ] li    <- i
- *    [             x  x  x              x ] .
+ *    [             x  x  x              x ] .                (1)
  *    [                x  x  0           x ] lj    <- j
  *    [                   0  0  0        0 ] lj+1
  *    [                      0  0  .     0 ] .
  *    [                         .  .  .  0 ] .
  *    [                            .  .  0 ] .
- *    [ 0  0  0  0  x  x  x  0  0  0  0  x ] ln
+ *    [ 0  0  0  x  x  x  x  0  0  0  0  x ] ln
  *      r1 r2 ..   ri .. rj rj+1   ..    rn
  *                  ^     ^
  *                  i     j
- * (x are dense blocks, o are dense blocks in the full system that are not part of the upper triangular half)
+ * (x are dense blocks, o are dense blocks in the full system that are not part of the upper triangular half).
  *
- * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
+ * The linking matrix of block i contains the second part to the previous block's two-links and the start of the current block's two links plus the
+ * global linking constraint part.
+ *
+ *   F1     F2        Fn-1    Fn
+ *
+ *  [Fl1] [Fl1']    [   0  ] [   0  ]    1
+ *  [ 0 ] [Fl2 ] .. [   0  ] [   0  ]    2
+ *  [ 0 ] [  0 ]    [   0  ] [   0  ]    3
+ *    .      .         .         .       .
+ *  [ 0 ] [  0 ]    [Fln-2'] [   0  ]   n-2
+ *  [ 0 ] [  0 ] .. [ Fln-1] [Fln-1']   n-1
+ *  [Fg1] [ Fg2]    [ Fgn-1] [  Fgn ]    n
+ *
+ * (equivalent for the inequality linking constraints Gi). The i'th outer product is (note that for i = 1, F/Gli-1 are empty):
+ *
+ *
+ *            [ 0  ..  0  Gli-1'  Gli  0  ..  0  Ggi ]
+ *
+ * [   0   ]  [                                      ]
+ * [   .   ]  [                                      ]
+ * [   0   ]  [                                      ]
+ * [ Fli-1']  [             x       x             x  ]  <- i-1
+ * [  Fli  ]  [             x       x             x  ]  <-  i
+ * [   0   ]  [                                      ]
+ * [   .   ]  [                                      ]
+ * [   0   ]  [                                      ]
+ * [  Fgi  ]  [             x       x             x  ]
+ *                          ^       ^
+ *                         i-1      i
+ *
+ * Summing from i,..,j results in the pattern depicted in (1).
+ *
+ * @param linkStartBlockId_Eq: for each equality 2-link row the block \in [0,..,N-2] the link starts in, -1 for all other equality linking
+ * constraints.
+ * @param linkStartBlockId_Ineq: for each inequality 2-link row the block \in [0,..,N-2] the 2-link starts in, -1 for all other inequality linking
+ * constraints.
+ * @param linkStartBlockLengths_Eq: for each block (node), the number of equality two links starting in that node.
+ * @param linkStartBlockLengths_Ineq: for each block (node), the number of inequality two links starting in that node.
+ * @param twoLinkBlockStartIneq: for each column block, the relative index of its first column in the arrowhead matrix.
+ * @param col_offset_mixed_arrowhead_matrix: column offset of the whole arrow-head matrix
+ * @param bordersize_cols: size of the dense border; equal to number of non-2-link inequality linking constraints.
+ * @param row: the row to append the nonzero pattern for
+ * @param blocksStart: if using the distributed SC, the first block owned by this process, 0 else.
+ * @param blocksEnd: if using the distributed SC, one past the last block owned by this process, nChildren else.
+ * @param nnz: counter for total non-zeros
+ * @param jColM: index array to append the column indices for row
+ *
+ * @note For the distributed SC, row must be owned by this process.
  */
-static void append_blocks_mixed_linking_row(const std::vector<int>& linkStartBlockId_Left, const std::vector<int>& linkStartBlockId_Right,
-      const std::vector<int>& linkStartBlockLengths_Left, const std::vector<int>& linkStartBlockLengths_Right, int colStartIdxSC, int bordersize_cols,
-      int rowBlock, int blocksStart, int blocksEnd, int& blockStartcol, int& blockStartrow, int64_t& nnz, int* jcolM) {
-   assert(rowBlock >= blockStartrow && blockStartrow >= 0 && colStartIdxSC >= 0 && nnz >= 0);
-   assert(bordersize_cols >= 0 && blockStartcol >= 0);
-   assert(linkStartBlockLengths_Left.size() == linkStartBlockLengths_Right.size());
+static void append_blocks_mixed_linking_row(const std::vector<int>& linkStartBlockId_Eq, const std::vector<int>& linkStartBlockId_Ineq,
+      const std::vector<int>& linkStartBlockLengths_Eq, const std::vector<int>& linkStartBlockLengths_Ineq, const std::vector<int>& twoLinkBlockStartIneq, int col_offset_mixed_arrowhead_matrix,
+      int bordersize_cols, int row, int blocksStart, int blocksEnd, int64_t& nnz, int* jcolM) {
+   const int nCols = int(linkStartBlockId_Ineq.size());
 
-   const int block = linkStartBlockId_Left[rowBlock];
-   const bool blockInRange = blockIsInRange(block, blocksStart, blocksEnd);
-   const int nCols = int(linkStartBlockId_Right.size());
+   assert(0 <= col_offset_mixed_arrowhead_matrix);
+   assert(0 <= nnz);
+   assert(0 <= bordersize_cols && bordersize_cols <= nCols);
+   assert(linkStartBlockLengths_Eq.size() == linkStartBlockLengths_Ineq.size());
 
-   assert_if_then(blocksStart == 0 && blocksEnd == static_cast<int>(linkStartBlockId_Left.size()), blockInRange);
-   assert(nCols >= bordersize_cols);
+   /* Get the block associated with this row. */
+   const int block = linkStartBlockId_Eq[row];
+   /* Check whether we need to allocate its non-zero pattern. */
+   const bool row_is_allocated = block_in_allocation_range(block, blocksStart, blocksEnd);
+   /* For blockStart == 0 and blocksEnd = nChildren-1 we build the full Schur complement, so every row should be allocated. */
+   assert_if_then(blocksStart == 0 && blocksEnd == static_cast<int>(linkStartBlockId_Eq.size()), row_is_allocated);
 
-   // sparse row?
-   if (blockInRange) {
+   if (row_is_allocated) {
+      /* Add the non-zero pattern of the current row. */
+
       if (block == -1) {
-         // append dense row, but skip entries not in range
+         /* If this is a dense row, add the (partial) border. */
+
+         /* We skip entries not in allocation range, e.g., we only append blocks blocksStart-1,..,blocksEnd-1 plus the bottom right dense block. */
          for (int i = 0; i < nCols; ++i) {
-            const int blockRight = linkStartBlockId_Right[i];
-            const bool blockRightInRange = blockIsInRange(blockRight, blocksStart, blocksEnd);
-            assert_if_then(blocksStart == 0 && blocksEnd == static_cast<int>(linkStartBlockId_Left.size()), blockRightInRange);
+            /* Get the block of this column and whether or not it is allocated on this process. */
+            const int col_block = linkStartBlockId_Ineq[i];
+            const bool col_is_allocated = block_in_allocation_range(col_block, blocksStart, blocksEnd);
+            /* For blockStart == 0 and blocksEnd = nChildren-1 we build the full Schur complement, so every column should be allocated. */
+            assert_if_then(blocksStart == 0 && blocksEnd == static_cast<int>(linkStartBlockId_Eq.size()), col_is_allocated);
 
-            if (blockRightInRange)
-               jcolM[nnz++] = colStartIdxSC + i;
+            if (col_is_allocated)
+               jcolM[nnz++] = col_offset_mixed_arrowhead_matrix + i;
          }
       }
       else {
-         const int length_Right = linkStartBlockLengths_Right[block];
-         const int colStartIdxBorderSC = colStartIdxSC + nCols - bordersize_cols;
-         int colStartIdx = colStartIdxSC + blockStartcol;
+         /* Add the diagonal blocks and the right border block. For the first allocated block (blocksStart -1) we do not need to allocate the left
+          * off-diagonal block. */
+         const int col_start_idx_border = col_offset_mixed_arrowhead_matrix + nCols - bordersize_cols;
 
-         assert(length_Right >= 0);
+         /* 1) left off-diagonal block (not for first block of this arrowhead part). */
+         if (block > 0 && block != blocksStart - 1) {
+            const int previous_column_block_length = linkStartBlockLengths_Ineq[block - 1];
+            assert(0 <= previous_column_block_length);
 
-         // 1) left off-diagonal block (not for first block)
-         if (block >= 1 && block != blocksStart - 1) {
-            const int prevlength_Right = linkStartBlockLengths_Right[block - 1];
-            assert(prevlength_Right >= 0);
+            /* Offset of the previous block. */
+            const int col_offset_prev = col_offset_mixed_arrowhead_matrix + twoLinkBlockStartIneq[block - 1];
 
-            for (int i = 0; i < prevlength_Right; ++i)
-               jcolM[nnz++] = (colStartIdx + i);
+            for (int i = 0; i < previous_column_block_length; ++i)
+               jcolM[nnz++] = col_offset_prev + i;
+
+            assert(col_offset_prev + previous_column_block_length <= col_start_idx_border);
          }
 
-         if (block >= 1) {
-            const int prevlength_Right = linkStartBlockLengths_Right[block - 1];
-            assert(prevlength_Right >= 0);
+         /* 2) diagonal block */
+         const int column_block_length_diag = linkStartBlockLengths_Ineq[block];
+         assert(0 <= column_block_length_diag);
+         assert_if_then(0 < block, twoLinkBlockStartIneq[block] == twoLinkBlockStartIneq[block - 1] + linkStartBlockLengths_Ineq[block - 1]);
 
-            colStartIdx += prevlength_Right;
-         }
+         /* Offset of the diagonal block. */
+         const int col_offset_diag = col_offset_mixed_arrowhead_matrix + twoLinkBlockStartIneq[block];
 
-         // 2) diagonal block
-         for (int i = 0; i < length_Right; ++i)
-            jcolM[nnz++] = (colStartIdx + i);
+         for (int i = 0; i < column_block_length_diag; ++i)
+            jcolM[nnz++] = col_offset_diag + i;
 
-         colStartIdx += length_Right;
+         assert(col_offset_diag + column_block_length_diag <= col_start_idx_border);
 
-         // 3) right off-diagonal block (not for last block)
+         /* 3) right off-diagonal block (not for last block) */
          if (block != blocksEnd - 1) {
-            const int nextlength_Right = linkStartBlockLengths_Right[block + 1];
+            const int next_column_block_length = linkStartBlockLengths_Ineq[block + 1];
+            assert(0 <= next_column_block_length);
+            assert(twoLinkBlockStartIneq[block + 1] == twoLinkBlockStartIneq[block] + linkStartBlockLengths_Ineq[block]);
 
-            for (int i = 0; i < nextlength_Right; ++i)
-               jcolM[nnz++] = (colStartIdx + i);
+            /* Offset of the next block. */
+            const int col_offset_next = col_offset_mixed_arrowhead_matrix + twoLinkBlockStartIneq[block + 1];
 
-            colStartIdx += nextlength_Right;
+            for (int i = 0; i < next_column_block_length; ++i)
+               jcolM[nnz++] = (col_offset_next + i);
+
+            assert(col_offset_next + next_column_block_length <= col_start_idx_border);
          }
 
-         assert(colStartIdx <= colStartIdxBorderSC);
 
-         // 4) right border
+         /* 4) right border */
          for (int i = 0; i < bordersize_cols; ++i)
-            jcolM[nnz++] = colStartIdxBorderSC + i;
-      }
-   }
-
-   /* Update the blockStartrow if this was the last row of this block. We do this also for rows not owned by this process! */
-   if (block >= 0) {
-      if (rowBlock + 1 == blockStartrow + linkStartBlockLengths_Left[block]) {
-         blockStartrow = rowBlock + 1;
-
-         if (block >= 1)
-            blockStartcol += linkStartBlockLengths_Right[block - 1];
-
-         /* If the next block is empty (row-wise), already add the full offset to not lose it. The outer loop iterates the individual rows. */
-         if (block < blocksEnd - 1 && linkStartBlockLengths_Left[block + 1] == 0)
-            blockStartcol += linkStartBlockLengths_Right[block];
-      }
-      else {
-         assert(block == linkStartBlockId_Left[rowBlock + 1]);
+            jcolM[nnz++] = col_start_idx_border + i;
       }
    }
 }
@@ -659,6 +708,13 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
    const auto [local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq] =
          get_schur_complement_start_end_rows_of_local_two_links<false>(blocks_start, blocks_end, eliminate_c);
 
+   /* Build partial sum arrays containing for each block its relative ofsett in the linking diagonal blocks. */
+   std::vector<int> twoLinkBlockStartA(linkStartBlockLengthsA.size() + 1, 0);
+   std::vector<int> twoLinkBlockStartC(linkStartBlockLengthsC.size() + 1, 0);
+
+   std::partial_sum(linkStartBlockLengthsA.begin(), linkStartBlockLengthsA.end(), twoLinkBlockStartA.begin() + 1);
+   std::partial_sum(linkStartBlockLengthsC.begin(), linkStartBlockLengthsC.end(), twoLinkBlockStartC.begin() + 1);
+
    assert(0 <= n_true_link_vars);
    assert(0 <= bordersizeEq && n2linksRowsEq <= myl);
    assert(0 <= bordersizeIneq && n2linksRowsIneq <= mzl);
@@ -808,25 +864,20 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
    }
 
    /* Append the equality linking part and the mixed part. */
-   int blockStartrow = 0;
+   for (int irow = row_offset_eq_border, ieq = 0; irow < row_offset_ineq_border; ++irow, ++ieq) {
+      append_blocks_linking_row(linkStartBlockIdA, linkStartBlockLengthsA, twoLinkBlockStartA, borderstartEq, bordersizeEq, irow, ieq, blocks_start,
+            blocks_end, nnzcount, jcolM_SC);
 
-   /* Append the equality linking part and the mixed part. */
-   for (int irow = row_offset_eq_border, ieq = 0, colIdxOffset = 0, blockStartrowMix = 0; irow < row_offset_ineq_border; ++irow, ++ieq) {
-      append_blocks_linking_row(linkStartBlockIdA, linkStartBlockLengthsA, borderstartEq, bordersizeEq, irow, ieq, blocks_start, blocks_end,
-            blockStartrow, nnzcount, jcolM_SC);
+      append_blocks_mixed_linking_row(linkStartBlockIdA, linkStartBlockIdC, linkStartBlockLengthsA, linkStartBlockLengthsC, twoLinkBlockStartC,
+            row_offset_ineq_border, bordersizeIneq, ieq, blocks_start, blocks_end, nnzcount, jcolM_SC);
 
-      append_blocks_mixed_linking_row(linkStartBlockIdA, linkStartBlockIdC, linkStartBlockLengthsA, linkStartBlockLengthsC, row_offset_ineq_border,
-            bordersizeIneq, ieq, blocks_start, blocks_end, colIdxOffset, blockStartrowMix, nnzcount, jcolM_SC);
-
-      assert(blockStartrowMix == blockStartrow);
       krowM_SC[irow + 1] = nnzcount;
    }
 
    /* Append the inequality linking part. */
-   blockStartrow = 0;
    for (int irow = row_offset_ineq_border, iineq = 0; irow < row_offset_ineq_border + mzl; ++irow, ++iineq) {
-      append_blocks_linking_row(linkStartBlockIdC, linkStartBlockLengthsC, borderstartIneq, bordersizeIneq, irow, iineq, blocks_start, blocks_end,
-            blockStartrow, nnzcount, jcolM_SC);
+      append_blocks_linking_row(linkStartBlockIdC, linkStartBlockLengthsC, twoLinkBlockStartC, borderstartIneq, bordersizeIneq, irow, iineq,
+            blocks_start, blocks_end, nnzcount, jcolM_SC);
 
       krowM_SC[irow + 1] = nnzcount;
    }
@@ -3435,9 +3486,9 @@ static void appendDiagBlocksDist(const std::vector<int>& linkStartBlockId, const
    const int block = linkStartBlockId[rowBlock];
    const int last_block = blocksEnd - 1;
 
-   /* The blocks residing on this process are [blocksStart,..,blocksEnd). blockIsInRange returns true for blocks in [blocksStart-1,..,blocksEnd-1] or
+   /* The blocks residing on this process are [blocksStart,..,blocksEnd). block_in_allocation_range returns true for blocks in [blocksStart-1,..,blocksEnd-1] or
     * if block == -1; block == -1 implies that this is a linking row associated with the global linking constraints and we add the bottom border.*/
-   if (blockIsInRange(block, blocksStart, blocksEnd)) {
+   if (block_in_allocation_range(block, blocksStart, blocksEnd)) {
       /* For block == -1, add the bottom right x block. Else, add the diagonal, and off-diagonal x in the current block row as well as the border
        * part. */
       const int irow_block = rowBlock - blockStartrow;
@@ -3570,7 +3621,7 @@ static void appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left,
    assert(linkStartBlockLengths_Left.size() == linkStartBlockLengths_Right.size());
 
    const int block = linkStartBlockId_Left[rowIdx];
-   const bool blockInRange = blockIsInRange(block, blocksStart, blocksEnd);
+   const bool blockInRange = block_in_allocation_range(block, blocksStart, blocksEnd);
    const int nCols = int(linkStartBlockId_Right.size());
 
    assert(nCols >= bordersize_cols);
@@ -3638,7 +3689,7 @@ static void appendMixedBlocksDist(const std::vector<int>& linkStartBlockId_Left,
       // append dense row, but skip entries not in range
       for (int i = 0; i < nCols; ++i) {
          const int blockRight = linkStartBlockId_Right[i];
-         const bool blockRightInRange = blockIsInRange(blockRight, blocksStart, blocksEnd);
+         const bool blockRightInRange = block_in_allocation_range(blockRight, blocksStart, blocksEnd);
 
          if (blockRightInRange)
             jcolM[nnz++] = colStartIdxSC + i;
