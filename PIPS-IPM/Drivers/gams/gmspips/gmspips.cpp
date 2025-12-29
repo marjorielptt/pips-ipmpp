@@ -87,15 +87,14 @@ int main(int argc, char** argv) {
       std::cout << "Different steplengths in primal and dual direction are used.\n";
    }
 
-   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD, scaler_type,
-         presolve ? PresolverType::PRESOLVE : PresolverType::NONE);
+   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL,
+         MPI_COMM_WORLD, scaler_type, presolve ? PresolverType::PRESOLVE : PresolverType::NONE);
 
    const TerminationStatus status = pipsIpm.run();
-   const double objective = pipsIpm.getObjective();
 
    const double t1 = MPI_Wtime();
 
-   if (my_rank == 0){
+   if (my_rank == 0) {
       std::cout << "\n";
       std::cout << "PIPS-IPM++ completed\n";
       std::cout << "====================\n";
@@ -122,10 +121,15 @@ int main(int argc, char** argv) {
       case TerminationStatus::DID_NOT_RUN:
          std::cout << "Solution algorithm was not run.\n";
          break;
+      case TerminationStatus::STOPPED_AFTER_PRESOLVE:
+         std::cout << "Stopped after presolve.\n";
+         break;
       default:
          std::cout << "Termination status is unknown.\n";
       }
       std::cout << "\n";
+
+      const double objective = status == TerminationStatus::SUCCESSFUL_TERMINATION ? pipsIpm.getObjective() : std::numeric_limits<double>::infinity();
 
       std::cout << "---Objective value: " << objective << "\n";
       std::cout << "solving took " << t1 - t0 << " seconds\n";
