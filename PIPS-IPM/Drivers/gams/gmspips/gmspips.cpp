@@ -128,9 +128,11 @@ int main(int argc, char** argv) {
          std::cout << "Termination status is unknown.\n";
       }
       std::cout << "\n";
+   }
 
-      const double objective = status == TerminationStatus::SUCCESSFUL_TERMINATION ? pipsIpm.getObjective() : std::numeric_limits<double>::infinity();
+   const double objective = status == TerminationStatus::SUCCESSFUL_TERMINATION ? pipsIpm.getObjective() : std::numeric_limits<double>::infinity();
 
+   if (my_rank == 0) {
       std::cout << "---Objective value: " << objective << "\n";
       std::cout << "solving took " << t1 - t0 << " seconds\n";
    }
