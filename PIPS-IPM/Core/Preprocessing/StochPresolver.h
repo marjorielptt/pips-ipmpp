@@ -34,6 +34,8 @@ private:
    const int my_rank{-1};
    /** limit for max rounds to apply all presolvers */
    const int limit_max_rounds{-1};
+   /** required row/column reductions as a fraction of rows/columns to start another presolving round */
+   const double new_round_frac_required{0.0};
    /** should free variables' bounds be reset after presolve (given the row implying these bounds was not removed */
    const bool reset_free_variables_after_presolve{false};
    /** should the problem be written to std::cout before and after presolve */
@@ -74,6 +76,10 @@ private:
    /** Print the statistics of all presolvers into a table. */
    void print_final_statistics(
          const StochPresolverBase& presol_cleanup, const StochPresolverBase& presol_perm, const StochPresolverBase& presol_lindep) const;
+
+   /** Returns whether a new presolving round should be started and increases n_rounds by 1. */
+   bool if_new_round(int& n_rounds, PresolveStatus status, const PresolveStatistics& presolve_statistics_last_round,
+         const PresolveStatistics& presolve_statistics);
 
    /* updates the presolve status based on the local status from a presolve rule */
    void update_presolve_status(PresolveStatus loc_status);

@@ -347,9 +347,12 @@ namespace pipsipmpp_options {
       // TODO : many of these need adjustments/ have to be thought about
       double_options["PRESOLVE_INFINITY"] = std::numeric_limits<double>::infinity();
 
+      /** required row/column reductions as a fraction of rows/columns to start another presolving round */
+      double_options["PRESOLVE_REQUIRED_FRAC_FOR_NEW_ROUND"] = 0.0005;
+
       /// STOCH PRESOLVER
       /** limit for max rounds to apply all presolvers */
-      int_options["PRESOLVE_MAX_ROUNDS"] = 2;
+      int_options["PRESOLVE_MAX_ROUNDS"] = 50;
       /** should pips do presolve only */
       bool_options["STOP_AFTER_PRESOLVE"] = false;
       /** should the problem be written to std::cout before and after presolve */
