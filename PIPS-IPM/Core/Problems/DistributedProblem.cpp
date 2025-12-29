@@ -690,8 +690,14 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
    krowM_SC[0] = 0;
 
 #ifndef NDEBUG
-   const auto [bm, bn] = getLocalB().getTranspose().n_rows_columns();
-   assert(bm == nx0 && bn == my0);
+   if (!is_hierarchy_inner_leaf) {
+      const auto [bm, bn] = getLocalB().getTranspose().n_rows_columns();
+      assert(bm == nx0 && bn == my0);
+   }
+   else {
+      assert(nx0 == 0);
+      assert(my0 == 0);
+   }
 #endif
 
    const int n_true_link_vars = nx0 - n0LinkVars;
@@ -909,7 +915,8 @@ Permutation DistributedProblem::get0VarsLastOthersFirstPermutation(std::vector<i
       assert(count <= back_count);
       assert(link_vars_n_blocks[i] >= -1);
 
-      if (link_vars_n_blocks[i] > 0) {
+      /* We have put link_vars_n_blocks[i] == -1 for 0links that appear in two-link rows. */
+      if (link_vars_n_blocks[i] > 0 || link_vars_n_blocks[i] == -1) {
          ++n_globals;
          permvec[count++] = i;
       } else {
@@ -1711,10 +1718,13 @@ void DistributedProblem::removeN0LinkVarsIn2Links() {
                if (linkStartBlockIdA[row_for_col] >= 0) {
                   n_blocks_per_link_var[i] = -1;
                   --n0LinkVars;
-                  continue;
+                  break;
                }
             }
          }
+
+         if (n_blocks_per_link_var[i] == -1)
+            continue;
 
          /// Dlmat
          {
@@ -1729,12 +1739,21 @@ void DistributedProblem::removeN0LinkVarsIn2Links() {
                if (linkStartBlockIdC[row_for_col] >= 0) {
                   n_blocks_per_link_var[i] = -1;
                   --n0LinkVars;
-                  continue;
+                  break;
                }
             }
          }
       }
    }
+
+#ifndef NDEBUG
+      int n0LinkVars_cpy = 0;
+      for (int i : n_blocks_per_link_var) {
+         if (i == 0)
+            n0LinkVars_cpy++;
+      }
+      assert(n0LinkVars_cpy == n0LinkVars);
+#endif
 }
 
 /* Initializes n_blocks_per_link_var. Counts for each linking variable the amount of blocks it appears in and stores this in n_blocks_per_link_var[i].
@@ -1786,14 +1805,6 @@ void DistributedProblem::detect_two_link_structure () {
     * rows might get permuted 'into' the problem. */
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
       removeN0LinkVarsIn2Links();
-#ifndef NDEBUG
-      int n0LinkVars_cpy = 0;
-      for (int i : n_blocks_per_link_var) {
-         if (i == 0)
-            n0LinkVars_cpy++;
-      }
-      assert(n0LinkVars_cpy == n0LinkVars);
-#endif
    }
 
 #ifndef NDEBUG
@@ -3254,9 +3265,13 @@ int DistributedProblem::getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, b
    const int mzlLocal = mzl - getSCdiagBlocksNRows(linkStartBlockLengthsC) + getSCdiagBlocksNRows(linkStartBlockLengthsC, blocksStart, blocksEnd);
 
 #ifndef NDEBUG
-   {
-      const auto [mB, nB] = getLocalB().n_rows_columns();
-      assert(mB == my && nB == n0);
+   if (!is_hierarchy_inner_leaf) {
+      const auto [bm, bn] = getLocalB().getTranspose().n_rows_columns();
+      assert(bm == n0 && bn == my);
+   }
+   else {
+      assert(n0 == 0);
+      assert(my == 0);
    }
 #endif
 
