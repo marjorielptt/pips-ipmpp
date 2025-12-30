@@ -22,6 +22,7 @@ SCsparsifier::SCsparsifier(MPI_Comm mpiComm_) {
    diagDomBoundLeaf = diagDomBoundsLeaf[0];
    mpiComm = mpiComm_;
    diagDomBoundsPosition = 0;
+   // looks wrong, but PRECONDITION_DISTRIBUTED is meant here and not PRECONDITION_SPARSE
    usePrecondSparse =
          pipsipmpp_options::get_bool_parameter("PRECONDITION_DISTRIBUTED") && !pipsipmpp_options::get_bool_parameter("PRECONDITION_DISTRIBUTED_FAKE");
 

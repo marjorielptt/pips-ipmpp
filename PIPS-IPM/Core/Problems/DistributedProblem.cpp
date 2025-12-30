@@ -244,7 +244,7 @@ static void append_blocks_mixed_linking_row(const std::vector<int>& linkStartBlo
    /* Check whether we need to allocate its non-zero pattern. */
    const bool row_is_allocated = block_in_allocation_range(block, blocksStart, blocksEnd);
    /* For blockStart == 0 and blocksEnd = nChildren-1 we build the full Schur complement, so every row should be allocated. */
-   assert_if_then(blocksStart == 0 && blocksEnd == static_cast<int>(linkStartBlockId_Eq.size()), row_is_allocated);
+   assert_if_then(blocksStart == 0 && blocksEnd == static_cast<int>(linkStartBlockLengths_Eq.size()), row_is_allocated);
 
    if (row_is_allocated) {
       /* Add the non-zero pattern of the current row. */
@@ -258,7 +258,7 @@ static void append_blocks_mixed_linking_row(const std::vector<int>& linkStartBlo
             const int col_block = linkStartBlockId_Ineq[i];
             const bool col_is_allocated = block_in_allocation_range(col_block, blocksStart, blocksEnd);
             /* For blockStart == 0 and blocksEnd = nChildren-1 we build the full Schur complement, so every column should be allocated. */
-            assert_if_then(blocksStart == 0 && blocksEnd == static_cast<int>(linkStartBlockId_Eq.size()), col_is_allocated);
+            assert_if_then(blocksStart == 0 && blocksEnd == static_cast<int>(linkStartBlockLengths_Eq.size()), col_is_allocated);
 
             if (col_is_allocated)
                jcolM[nnz++] = col_offset_mixed_arrowhead_matrix + i;

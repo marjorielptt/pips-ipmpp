@@ -23,15 +23,18 @@ extern double g_iterNumber;
 static std::vector<int> bicgIters;
 
 LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& problem, bool create_iter_ref_vecs) : factory(factory_),
-      apply_regularization(options::get_bool_parameter("REGULARIZATION")), outerSolve(options::get_int_parameter("OUTER_SOLVE")),
-      innerSCSolve(options::get_int_parameter("INNER_SC_SOLVE")),
-      outer_solve_refine_original_system{options::get_bool_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM")},
-      outer_bicg_print_statistics(options::get_bool_parameter("OUTER_BICG_PRINT_STATISTICS")),
-      print_linear_system_diagonal_statistics{options::get_bool_parameter("IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS")},
-      outer_bicg_eps(options::get_double_parameter("OUTER_BICG_EPSILON")), outer_bicg_max_iter(options::get_int_parameter("OUTER_BICG_MAX_ITER")),
-      outer_bicg_max_normr_divergences(options::get_int_parameter("OUTER_BICG_MAX_NORMR_DIVERGENCES")),
-      outer_bicg_max_stagnations(options::get_int_parameter("OUTER_BICG_MAX_STAGNATIONS")),
-      xyzs_solve_print_residuals(options::get_bool_parameter("XYZS_SOLVE_PRINT_RESISDUAL")), problem(problem) {
+      apply_regularization(pipsipmpp_options::get_bool_parameter("REGULARIZATION")),
+      outerSolve(pipsipmpp_options::get_int_parameter("OUTER_SOLVE")),
+      innerSCSolve(pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE")),
+      outer_solve_refine_original_system{pipsipmpp_options::get_bool_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM")},
+      outer_bicg_print_statistics(pipsipmpp_options::get_bool_parameter("OUTER_BICG_PRINT_STATISTICS")),
+      print_linear_system_diagonal_statistics{pipsipmpp_options::get_bool_parameter("IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS")},
+      outer_bicg_eps(pipsipmpp_options::get_double_parameter("OUTER_BICG_EPSILON")),
+      outer_bicg_max_iter(pipsipmpp_options::get_int_parameter("OUTER_BICG_MAX_ITER")),
+      outer_bicg_max_normr_divergences(pipsipmpp_options::get_int_parameter("OUTER_BICG_MAX_NORMR_DIVERGENCES")),
+      outer_bicg_max_stagnations(pipsipmpp_options::get_int_parameter("OUTER_BICG_MAX_STAGNATIONS")),
+      xyzs_solve_print_residuals(pipsipmpp_options::get_bool_parameter("XYZS_SOLVE_PRINT_RESISDUAL")),
+      problem(problem) {
 
    ixlow = problem.primal_lower_bound_indicators;
    ixupp = problem.primal_upper_bound_indicators;
@@ -553,7 +556,7 @@ void LinearSystem::solveCompressedBiCGStab(const std::function<void(double, Vect
    Vector<double>& r0 = *res2, & dx = *sol2, & best_x = *sol3, & v = *res3, & t = *res4, & p = *res5;
    Vector<double>& x = *sol, & r = *res, & b = *rhs;
 
-   const double tol = options::get_double_parameter("OUTER_BICG_TOL");
+   const double tol = pipsipmpp_options::get_double_parameter("OUTER_BICG_TOL");
    const double right_hand_side_two_norm = b.two_norm();
    const double convergence_tolerance_scaled_by_rhs_norm = std::max(right_hand_side_two_norm * tol, outer_bicg_eps);
 
