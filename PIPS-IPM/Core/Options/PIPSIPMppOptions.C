@@ -393,7 +393,7 @@ namespace pipsipmpp_options {
             "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", false);
 
       add_parameter("INNER_SC_SOLVE",
-            "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement", 0,
+            "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be left at 0 (#51)", 0,
             {{0, "no error correction"}, {1, "iterative refinement"}, {2, "BiCGStab"}});
 
       /// OUTER BIGCSTAB
