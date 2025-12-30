@@ -832,7 +832,8 @@ void sLinsysRootAug::solveBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, in
    assert(locnx + locmy + locmz + locmyl + locmzl == rhs_mat_transp.n_columns());
 
    if (innerSCSolve == 0)
-      solver->solve(n_rhs, rhs_mat_transp.elements(), nullptr);
+      /* The right hand side matrix lies in storage row wise! */
+      solver->solve(n_rhs, rhs_mat_transp.elements() + rhs_mat_transp.n_columns() * rhs_start, nullptr);
    else
       assert(false && "bicg and iterref not available for blocked solution");
 }
