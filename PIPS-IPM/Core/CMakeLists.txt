@@ -7,8 +7,6 @@ add_library(pips-ipmpp STATIC
 
         Interface/PIPSIPMppInterface.cpp
 
-        Options/AbstractOptions.C
-        Options/Options.C
         Options/PIPSIPMppOptions.C
 
         Problems/DistributedFactory.cpp

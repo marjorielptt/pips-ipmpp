@@ -42,9 +42,18 @@ int main(int argc, char** argv) {
    bool printsol = false;
    bool hierarchical = false;
 
+   if ((argc >= 2) && strcmp(argv[1], "printopt") == 0) {
+      if (my_rank == 0)
+         pipsipmpp_options::print_options_docu(std::cout);
+
+      MPI_Finalize();
+      exit(0);
+   }
+
    if ((argc < 2) || (argc > 8)) {
       std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [scale] [stepLp] [presolve] [printsol] [hierarchical_approach]\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
+      std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
 
       MPI_Finalize();
       exit(1);
@@ -82,7 +91,7 @@ int main(int argc, char** argv) {
    if (my_rank == 0 && pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE") == 2)
       std::cout << "Using inner BICGSTAB\n";
 
-   pipsipmpp_options::set_bool_parameter("GONDZIO_ADAPTIVE_LINESEARCH", !primal_dual_step_length);
+   pipsipmpp_options::set_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", !primal_dual_step_length);
    if (primal_dual_step_length && my_rank == 0) {
       std::cout << "Different steplengths in primal and dual direction are used.\n";
    }
