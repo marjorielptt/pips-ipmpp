@@ -104,7 +104,7 @@ namespace pipsipmpp_options {
       void set_value(const T& val) {
          check_value_valid(val);
          currentval = val;
-         valueset = false;
+         valueset = true;
       }
 
       void set_default(const T& val) {
