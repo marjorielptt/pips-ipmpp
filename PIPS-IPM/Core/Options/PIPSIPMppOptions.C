@@ -99,6 +99,16 @@ namespace pipsipmpp_options {
       std::cout << "\n";
    }
 
+   std::vector<std::pair<int, std::string>> get_available_solvers() {
+      std::vector<std::pair<int, std::string>> solvers;
+      for (const SolverType& s : solvers_available) {
+         std::stringstream ss;
+         ss << s;
+         solvers.push_back({(int)s, ss.str()});
+      }
+      return solvers;
+   }
+
    SolverType get_solver_root() {
       const int solver_int = get_int_parameter("LINEAR_ROOT_SOLVER");
       if (solver_int < 1 || solver_int > 5) {
@@ -369,40 +379,37 @@ namespace pipsipmpp_options {
       add_parameter(
             "IP_STEPLENGTH_CONSERVATIVE", "whether to use a more conservative steplength heuristic (smaller steplength_factor and gamma_f)", false);
       add_parameter("IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS", "whether to print statistics on diagonal of linear system", false);
-      add_parameter("IPM_MAX_ITER", "iteration limit for interior point method", 300);
-      add_parameter("IPM_TIMELIMIT", "time limit in seconds for interior point method, or -1 for no limit", -1.0);
+      add_parameter("IPM_MAX_ITER", "iteration limit for interior point method", 300, 0);
+      add_parameter("IPM_TIMELIMIT", "time limit in seconds for interior point method, or -1 for no limit", -1.0, -1.0);
 
       // ERROR ABSORBTION / ITERATIVE REFINEMENT
-      // - 0:no error absorption (OOQP works just fine)
-      // - 1:iterative refinement (used when error absorption is
-      //     also done at a lower level, for example in the solve with
-      //     the dense Schur complement)
-      // - 2:BiCGStab with the factorization as preconditioner
-      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", 2);
+      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", 2,
+            {{0, "no error absorption (OOQP works just fine)"},
+                  {1, "iterative refinement (used when error absorption is also done at a lower level, for example in the solve with the dense Schur "
+                      "complement)"},
+                  {2, "BiCGStab with the factorization as preconditioner"}});
       add_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM",
             "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", false);
 
-      // - 0: no error correction
-      // - 1: iter. refin.
-      // - 2: BiCGStab
-      add_parameter(
-            "INNER_SC_SOLVE", "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement", 0);
+      add_parameter("INNER_SC_SOLVE",
+            "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement", 0,
+            {{0, "no error correction"}, {1, "iterative refinement"}, {2, "BiCGStab"}});
 
       /// OUTER BIGCSTAB
-      add_parameter("OUTER_BICG_TOL", "BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled", 1e-10);
-      add_parameter("OUTER_BICG_EPSILON", "minimal convergence tolerance for BiCGStab", 1e-15);
+      add_parameter("OUTER_BICG_TOL", "BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled", 1e-10, 0.0);
+      add_parameter("OUTER_BICG_EPSILON", "minimal convergence tolerance for BiCGStab", 1e-15, 0.0);
 
       add_parameter("OUTER_BICG_DYNAMIC_TOL", "whether to choose BiCGStab tolerance dynamically (according to iteration number)", true);
       add_parameter("OUTER_BICG_PRINT_STATISTICS", "whether to print BiCGStab statistics (system and residual norms)", false);
 
-      add_parameter("OUTER_BICG_MAX_ITER", "limit on BiCGStab iterations", 75);
+      add_parameter("OUTER_BICG_MAX_ITER", "limit on BiCGStab iterations", 75, 0);
       add_parameter("OUTER_BICG_MAX_NORMR_DIVERGENCES",
             "number of consecutive BiCGStab iterations without improvement in residual norm; BiCGStab stops with DIVERGED status if this is reached",
-            4);
+            4, 0);
       add_parameter("OUTER_BICG_MAX_STAGNATIONS",
             "number of consecutive BiCGStab iterations with tiny step length (determined by OUTER_BICG_EPSILON); BiCGStab stops with STAGNATION "
             "status if this is reached",
-            4);
+            4, 0);
 
       add_parameter("XYZS_SOLVE_PRINT_RESISDUAL", "whether to print residuals in XYZS solve", false);
 
@@ -411,30 +418,34 @@ namespace pipsipmpp_options {
 
       const SolverType default_solver = solvers_available[0];
 
-      add_parameter("LINEAR_LEAF_SOLVER", "solver for linear systems in leafs", (int)default_solver);
-      add_parameter("LINEAR_ROOT_SOLVER", "solver for linear system in root", (int)default_solver);
-      add_parameter("LINEAR_SUB_ROOT_SOLVER", "solver for linear system in sub-root", (int)default_solver);
+      add_parameter("LINEAR_LEAF_SOLVER", "solver for linear systems in leafs", (int)default_solver, get_available_solvers());
+      add_parameter("LINEAR_ROOT_SOLVER", "solver for linear system in root", (int)default_solver, get_available_solvers());
+      add_parameter("LINEAR_SUB_ROOT_SOLVER", "solver for linear system in sub-root", (int)default_solver, get_available_solvers());
 
-      add_parameter("LINEAR_DENSE_SOLVER", "solver for dense linear systems", (int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF);
+      add_parameter("LINEAR_DENSE_SOLVER", "solver for dense linear systems", (int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF,
+            {{(int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF, "SOLVER_DENSE_SYM_INDEF"},
+                  {(int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT, "SOLVER_DENSE_SYM_INDEF_SADDLE_POINT"},
+                  {(int)SolverTypeDense::SOLVER_DENSE_SYM_PSD, "SOLVER_DENSE_SYM_PSD"}});
 
       add_parameter("PARDISO_FOR_GLOBAL_SC", "whether to use PARDISO to exploit the linking structure of the global Schur-Complement", true);
       add_parameter("PARDISO_SPARSE_RHS_LEAF", "whether to pass RHS in sparse form to PARDISO for leaf solves", false);
-      add_parameter("PARDISO_SYMB_INTERVAL", "trigger PARDISO symbolic analysis any so many iterations; -1 for automatic choice (currently 8)", -1);
+      add_parameter(
+            "PARDISO_SYMB_INTERVAL", "trigger PARDISO symbolic analysis any so many iterations; -1 for automatic choice (currently 8)", -1, -1);
       add_parameter("PARDISO_PIVOT_PERTURBATION",
-            "exponent x for pivot perturbation 10^{-x} * |A|_inf (PARDISO iparm[9]); -1 for automatic choice (currently 8)", -1);
+            "exponent x for pivot perturbation 10^{-x} * |A|_inf (PARDISO iparm[9]); -1 for automatic choice (currently 8)", -1, -1);
       add_parameter("PARDISO_PIVOT_PERTURBATION_ROOT",
-            "exponent x for pivot perturbation 10^{-x} * |A|_inf for root system (PARDISO iparm[9]); -1 for automatic choice (currently 8)", -1);
-      add_parameter("PARDISO_NITERATIVE_REFINS", "number of iterative refinements (PARDISO iparm[7]); -1 for automatic choice (currently 8)", -1);
+            "exponent x for pivot perturbation 10^{-x} * |A|_inf for root system (PARDISO iparm[9]); -1 for automatic choice (currently 8)", -1, -1);
+      add_parameter("PARDISO_NITERATIVE_REFINS", "number of iterative refinements (PARDISO iparm[7]); -1 for automatic choice (currently 8)", -1, -1);
       add_parameter("PARDISO_NITERATIVE_REFINS_ROOT",
-            "number of iterative refinements for root system (PARDISO iparm[7]); -1 for automatic choice (currently 8)", -1);
+            "number of iterative refinements for root system (PARDISO iparm[7]); -1 for automatic choice (currently 8)", -1, -1);
 
-      add_parameter("LINEARSOLVER_ROOT_VERBOSE", "log verbosity level for linear solver for root system", 0);
-      add_parameter("LINEARSOLVER_LEAF_VERBOSE", "log verbosity level for linear solver for leaf system", 0);
+      add_parameter("LINEARSOLVER_ROOT_VERBOSE", "log verbosity level for linear solver for root system", 0, 0);
+      add_parameter("LINEARSOLVER_LEAF_VERBOSE", "log verbosity level for linear solver for leaf system", 0, 0);
 
       // Schur Complement Computation
       // PRECONDITIONERS
       add_parameter("SC_COMPUTE_BLOCKWISE", "whether to use block-wise Schur-Complement computation", false);
-      add_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX", "maximal blocksize in blockwise Schur-Complement", 20);
+      add_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX", "maximal blocksize in blockwise Schur-Complement", 20, 0);
       add_parameter("PRECONDITION_DISTRIBUTED", "whether to use distributed Preconditioner", false);
       add_parameter("PRECONDITION_SPARSE", "whether to use sparse Preconditioner", false);
 
@@ -445,55 +456,56 @@ namespace pipsipmpp_options {
       add_parameter("HIERARCHICAL_PRINT_HIER_DATA", "whether to print hierarchical approach problem data", false);
       add_parameter("HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER", "whether to move matrix A0 to the dense layer in the hierarchical approach", false);
       add_parameter("HIERARCHICAL_FORCE_N_SUBROOTS",
-            "force a number of subroots for the hierarchical approach instead of the automatic detection; do not use", -1);
+            "force a number of subroots for the hierarchical approach instead of the automatic detection; do not use", -1, -1);
 
       // this will render SC_BLOCKSIZE_HIERARCHICAL obsolete but might consume big amounts of memory and
       // might fail if columns * length columns is too big (storage allocation might fail)
       add_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE",
             "whether all columns should be computed at once when computing the hierarchical Schur-Complements", true);
 
-      add_parameter("SC_BLOCKSIZE_HIERARCHICAL", "columns to solve for at once when computing the hierarchical Schur-Complements", 20);
+      add_parameter("SC_BLOCKSIZE_HIERARCHICAL", "columns to solve for at once when computing the hierarchical Schur-Complements", 20, 0);
 
       add_parameter("HIERARCHICAL_APPROACH_N_LAYERS",
-            "number of layers in hierarchical approach; 1: only dense border, 2: dense border + 1 additional layer, ...", 2);
+            "number of layers in hierarchical approach; 1: only dense border, 2: dense border + 1 additional layer, ...", 2, 1);
 
       // SCHUR COMPLEMENT
       add_parameter(
             "ALLREDUCE_SCHUR_COMPLEMENT", "whether the Schur-Complement should be allreduced to all processes instead of only a single one", false);
 
       // GONDZIO SOLVERS
-      add_parameter("GONDZIO_MAX_CORRECTORS", "limit on number of computed Gondzio correctors", 3);
+      add_parameter("GONDZIO_MAX_CORRECTORS", "limit on number of computed Gondzio correctors", 3, 0);
       add_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", "whether adaptive linesearch should be applied in the GondzioStoch solvers", false);
-      add_parameter("GONDZIO_STOCH_N_LINESEARCH", "number of linesearch points if GONDZIO adaptive linesearch is enabled", 10);
+      add_parameter("GONDZIO_STOCH_N_LINESEARCH", "number of linesearch points if GONDZIO adaptive linesearch is enabled", 10, 0);
       add_parameter(
             "GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS", "whether to apply additional corrector steps for small complementarity pairs", true);
       add_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX",
-            "maximal number of additional corrector steps to apply (in addition to the still existing gondzio corrector limit)", 1);
-      add_parameter("GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS", "first iteration at which to look for small corrector steps", 10);
-      add_parameter("GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS", "maximal alpha for the IPM to try and apply small corrector steps", 0.95);
+            "maximal number of additional corrector steps to apply (in addition to the still existing gondzio corrector limit)", 1, 0);
+      add_parameter("GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS", "first iteration at which to look for small corrector steps", 10, 0);
+      add_parameter("GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS", "maximal alpha for the IPM to try and apply small corrector steps", 0.95, 0.0);
       add_parameter("GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE",
             "whether to schedule the amount of Gondzio correctors dynamically; invalidates the max correctors setting", false);
 
       add_parameter("GONDZIO_STOCH_PUSH_CONVERGED_VARS_FROM_BOUND",
             "whether to push relatively early converged variables away from their bounds artificially", false);
       add_parameter(
-            "GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS", "frequency by which converged variables should be pushed away from their bounds", 4);
+            "GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS", "frequency by which converged variables should be pushed away from their bounds", 4, 0);
       add_parameter("GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS",
-            "from which value of mu on should converged variables be pushed away from their bounds", 1e-3);
+            "from which value of mu on should converged variables be pushed away from their bounds", 1e-3, 0.0);
 
       // REGULARIZATION FOR LINEAR SYSTEM
       add_parameter("REGULARIZATION", "whether to apply regularization to the linear system", false);
       add_parameter("REGULARIZATION_VERBOSE", "whether to enable verbose output of regularization", false);
-      add_parameter("REGULARIZATION_STRATEGY", "regularization strategy; 0: Ipopt, 1: FriedlanderOrban", 1);
+      add_parameter("REGULARIZATION_STRATEGY", "regularization strategy", 1, {{0, "Ipopt"}, {1, "FriedlanderOrban"}});
 
-      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL", "initial FriedlanderOrban regularization for primal part", 1.0);
-      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y", "initial FriedlanderOrban regularization for dual equalities part", 1.0);
-      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Z", "initial FriedlanderOrban regularization for dual inequalities part", 1.0);
-      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_PRIMAL_MIN", "minimal FriedlanderOrban regularization for primal part", 1e-10);
-      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_DUAL_MIN", "minimal FriedlanderOrban regularization for dual part", 1e-10);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL", "initial FriedlanderOrban regularization for primal part", 1.0, 0.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y", "initial FriedlanderOrban regularization for dual equalities part", 1.0, 0.0);
+      add_parameter(
+            "FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Z", "initial FriedlanderOrban regularization for dual inequalities part", 1.0, 0.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_PRIMAL_MIN", "minimal FriedlanderOrban regularization for primal part", 1e-10, 0.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_DUAL_MIN", "minimal FriedlanderOrban regularization for dual part", 1e-10, 0.0);
 
-      add_parameter("IPOPT_REGULARIZATION_MIN_PRIMAL", "minimal Ipopt regularization", 1e-20);
-      add_parameter("IPOPT_REGULARIZATION_MAX_PRIMAL", "maximal Ipopt regularization", 1e40);
+      add_parameter("IPOPT_REGULARIZATION_MIN_PRIMAL", "minimal Ipopt regularization", 1e-20, 0.0);
+      add_parameter("IPOPT_REGULARIZATION_MAX_PRIMAL", "maximal Ipopt regularization", 1e40, 1.0);
 
       add_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", "whether to force sparse computations for Schur-Complement", false);
 
@@ -515,14 +527,14 @@ namespace pipsipmpp_options {
       add_parameter("PRESOLVE_INFINITY", "value for infinity in presolvers", std::numeric_limits<double>::infinity());
 
       // STOCH PRESOLVER
-      add_parameter("PRESOLVE_MAX_ROUNDS", "maximal number of rounds to apply all presolvers", 2);
+      add_parameter("PRESOLVE_MAX_ROUNDS", "maximal number of rounds to apply all presolvers", 2, 0);
       add_parameter("PRESOLVE_PRINT_PROBLEM", "whether to write the problem to stdout before and after presolve", false);
       add_parameter("PRESOLVE_RESET_FREE_VARIABLES",
             "whether to reset free variables' bounds after presolve (given the row implying these bounds was not removed)", false);
       add_parameter(
             "PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES", "whether to transform inequalities into equalities at the end of presolve", false);
 
-      add_parameter("PRESOLVE_VERBOSITY", "verbosity of log output of presolve", 1);
+      add_parameter("PRESOLVE_VERBOSITY", "verbosity of log output of presolve", 1, 0);
 
       /* turn respective presolvers on/off */
       add_parameter("PRESOLVE_BOUND_STRENGTHENING", "whether to enable the bound strengthening presolver", true);
@@ -537,32 +549,35 @@ namespace pipsipmpp_options {
       add_parameter("PRESOLVE_AGGREGATION", "whether to enable the aggregation presolver", true);
 
       // BOUND STRENGTHENING
-      add_parameter("PRESOLVE_BOUND_STR_MAX_ITER", "maximal number of bound strengthening rounds per presolve round", 2);
-      add_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY", "minimal entry to divide by in order to derive a bound", 1e-7);
+      add_parameter("PRESOLVE_BOUND_STR_MAX_ITER", "maximal number of bound strengthening rounds per presolve round", 2, 0);
+      add_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY", "minimal entry to divide by in order to derive a bound", 1e-7, 0.0);
       add_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY", "maximal partial activity to be divided to derive a bound",
-            std::numeric_limits<double>::max());
+            std::numeric_limits<double>::max(), 0.0);
       add_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS",
-            "maximum absolute value of newly found bound in block matrix to be accepted by bounds strengthening presolver", 1e12);
+            "maximum absolute value of newly found bound in block matrix to be accepted by bounds strengthening presolver", 1e12, 1.0);
       add_parameter("PRESOLVE_MAX_BOUND_ACCEPTED",
-            "maximal absolute value of newly found bound to be propagated on the row by bounds strengthening presolver", 1e10);
+            "maximal absolute value of newly found bound to be propagated on the row by bounds strengthening presolver", 1e10, 1.0);
 
       // COLUMN FIXATION
-      add_parameter("PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT", "maximal impact column fixing can have on the problem (currently ub-lb)", 1e-12);
+      add_parameter(
+            "PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT", "maximal impact column fixing can have on the problem (currently ub-lb)", 1e-12, 0.0);
 
       // MODEL CLEANUP
-      add_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY", "maximal absolute value of a matrix entry that is removed from the problem", 1e-10);
+      add_parameter(
+            "PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY", "maximal absolute value of a matrix entry that is removed from the problem", 1e-10, 0.0);
       add_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT",
-            "maximal absolute value of a matrix entry that is removed from the problem due to having low impact", 1e-3);
+            "maximal absolute value of a matrix entry that is removed from the problem due to having low impact", 1e-3, 0.0);
       add_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST",
             "maximal fraction between absolute value of matrix entry, multiplied by corresponding variables domain width and number of nonzeros in "
             "row, and feastol to remove the matrix entry due to having a low impact",
-            1e-2);
+            1e-2, 0.0);
 
       // PARALLEL COLUMNS
-      add_parameter("PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES", "tolerance for considering entries in two different columns to be equal", 1e-8);
+      add_parameter(
+            "PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES", "tolerance for considering entries in two different columns to be equal", 1e-8, 0.0);
 
       // PARALLEL ROWS
-      add_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES", "tolerance for considering entries in two different rows to be equal", 1e-8);
+      add_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES", "tolerance for considering entries in two different rows to be equal", 1e-8, 0.0);
 
       // track row/col through presolve
       add_parameter("PRESOLVE_TRACK_ROW", "whether to track a row through presolve", false);
@@ -570,18 +585,18 @@ namespace pipsipmpp_options {
       /* the row */
       add_parameter("PRESOLVE_TRACK_ROW_INDEX", "the index of the row to track", -1);
       add_parameter("PRESOLVE_TRACK_ROW_NODE", "the node of the row to track", -1);
-      add_parameter("PRESOLVE_TRACK_ROW_SYSTEM", "the system of the row: 0 for equalities, 1 for inequalities", 0);
+      add_parameter("PRESOLVE_TRACK_ROW_SYSTEM", "the system of the row", 0, {{0, "equalities"}, {1, "inequalities"}});
       add_parameter("PRESOLVE_TRACK_ROW_LINKING", "whether the row to track is in the linking part", false);
       /* the column */
       add_parameter("PRESOLVE_TRACK_COL_INDEX", "the index of the column to track", -1);
       add_parameter("PRESOLVE_TRACK_COL_NODE", "the node of the column to track", -1);
 
-      add_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS", "maximum removal rounds in the singleton column presolver", 2);
-      add_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS", "maximum removal rounds in the singleton row presolver", 2);
+      add_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS", "maximum removal rounds in the singleton column presolver", 2, 0);
+      add_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS", "maximum removal rounds in the singleton row presolver", 2, 0);
 
       // POSTSOLVE
       add_parameter("POSTSOLVE", "whether to apply postsolve", true);
-      add_parameter("POSTSOLVE_TOLERANCE", "tolerance used for checking residuals after postsolve", feastol * 1e2);
+      add_parameter("POSTSOLVE_TOLERANCE", "tolerance used for checking residuals after postsolve", feastol * 1e2, 0.0);
       add_parameter("POSTSOLVE_PRINT_RESIDS", "whether to print the residuals before and after unscaling and before and after postsolve", true);
    }
 
