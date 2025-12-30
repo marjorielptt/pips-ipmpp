@@ -173,8 +173,8 @@ There is no detailed description of all adjustable parameters for the options fi
 | PARDISO_FOR_GLOBAL_SC | true | | boolean | whether to use PARDISO to exploit the linking structure of the global Schur-Complement |
 | PARDISO_NITERATIVE_REFINS | -1 | &ge; -1 | int | number of iterative refinements (PARDISO iparm[7]); -1 for automatic choice (currently 8) |
 | PARDISO_NITERATIVE_REFINS_ROOT | -1 | &ge; -1 | int | number of iterative refinements for root system (PARDISO iparm[7]); -1 for automatic choice (currently 8) |
-| PARDISO_PIVOT_PERTURBATION | -1 | &ge; -1 | int | exponent x for pivot perturbation 10^{-x} * |A|_inf (PARDISO iparm[9]); -1 for automatic choice (currently 8) |
-| PARDISO_PIVOT_PERTURBATION_ROOT | -1 | &ge; -1 | int | exponent x for pivot perturbation 10^{-x} * |A|_inf for root system (PARDISO iparm[9]); -1 for automatic choice (currently 8) |
+| PARDISO_PIVOT_PERTURBATION | -1 | &ge; -1 | int | exponent x for pivot perturbation 10^{-x} * &#124;A&#124;_inf (PARDISO iparm[9]); -1 for automatic choice (currently 8) |
+| PARDISO_PIVOT_PERTURBATION_ROOT | -1 | &ge; -1 | int | exponent x for pivot perturbation 10^{-x} * &#124;A&#124;_inf for root system (PARDISO iparm[9]); -1 for automatic choice (currently 8) |
 | PARDISO_SPARSE_RHS_LEAF | false | | boolean | whether to pass RHS in sparse form to PARDISO for leaf solves |
 | PARDISO_SYMB_INTERVAL | -1 | &ge; -1 | int | trigger PARDISO symbolic analysis any so many iterations; -1 for automatic choice (currently 8) |
 | POSTSOLVE | true | | boolean | whether to apply postsolve |

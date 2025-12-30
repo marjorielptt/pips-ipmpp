@@ -773,13 +773,15 @@ namespace pipsipmpp_options {
 
       for (const auto& on : optnames) {
          out << "| " << on.first << " | ";
+         std::stringstream descr;
          switch (on.second) {
          case boolean: {
             auto oit = bool_options.find(on.first);
             assert(oit != bool_options.end());
             const Option<bool>& o(oit->second);
             out << (o.get_default() ? "true" : "false");
-            out << " | | boolean | " << o.get_description();
+            out << " | | boolean | ";
+            descr << o.get_description();
             break;
          }
 
@@ -821,10 +823,10 @@ namespace pipsipmpp_options {
             // print type
             out << " | int | ";
 
-            // print description
-            out << o.get_description();
+            // create description
+            descr << o.get_description();
             for (const auto& p : possible)
-               out << "; " << p.first << ": " << p.second;
+               descr << "; " << p.first << ": " << p.second;
 
             break;
          }
@@ -867,10 +869,10 @@ namespace pipsipmpp_options {
             // print type
             out << " | real | ";
 
-            // print description
-            out << o.get_description();
+            // create description
+            descr << o.get_description();
             for (const auto& p : possible)
-               out << "; " << p.first << ": " << p.second;
+               descr << "; " << p.first << ": " << p.second;
 
             break;
          }
@@ -901,14 +903,21 @@ namespace pipsipmpp_options {
             // print type
             out << " | string | ";
 
-            // print description
-            out << o.get_description();
+            // create description
+            descr << o.get_description();
             for (const auto& p : possible)
-               out << "; " << p.first << ": " << p.second;
+               descr << "; " << p.first << ": " << p.second;
 
             break;
          }
          }
+         // print description, but replace | by &#124;
+         for (auto c : descr.str())
+            if (c == '|')
+               out << "&#124;";
+            else
+               out << c;
+
          out << " |" << std::endl;
       }
    }
