@@ -975,56 +975,6 @@ void SparseStorage::multMatSymUpper(double beta, SparseStorage& y, double alpha,
    }
 }
 
-void SparseStorage::symmetrize(int& info) {
-   int i, k, ku;
-
-   int nnz = krowM[m];
-   int* irowM = new int[2 * nnz];
-
-   info = 0;
-
-   ku = nnz;
-   for (i = 0; i < m; i++) {
-      // For all rows
-      for (k = krowM[i]; k < krowM[i + 1]; k++) {
-         // Loop over elements of row i
-         irowM[k] = i;
-         if (i != jcolM[k]) {
-            // Not a diagonal element
-            if (ku >= len) {
-               info++;
-            }
-            else {
-               // Add the element transpose to the scrambled matrix
-               irowM[ku] = jcolM[k];
-               jcolM[ku] = i;
-               M[ku] = M[k];
-               ku++;
-            }
-         } // End not a diagonal element
-      } // End loop over elements of column j
-   } // End for all columns
-   if (info != 0) {
-      delete[] irowM;
-      return;
-   }
-
-   nnz = ku;
-
-   doubleLexSort(irowM, nnz, jcolM, M);
-   i = 0;
-   krowM[0] = 0;
-   for (k = 0; k < nnz; k++) {
-      for (; i < irowM[k]; i++) {
-         krowM[i + 1] = k;
-      }
-   }
-   for (i++; i <= m; i++) {
-      krowM[i] = nnz;
-   }
-   delete[] irowM;
-}
-
 double SparseStorage::inf_norm() const {
    double norm = 0.0;
    const int nnz = numberOfNonZeros();
@@ -1309,44 +1259,6 @@ void SparseStorage::compute_values_ATDA(
 
 template void SparseStorage::compute_values_ATDA<true>(const double*, const int*, const int*, const double*, int*, int*, double*) const;
 template void SparseStorage::compute_values_ATDA<false>(const double*, const int*, const int*, const double*, int*, int*, double*) const;
-
-
-void SparseStorage::reduceToLower() {
-   assert(m == n); //available only for square matrices
-   int newNnz = 0; // the new number of nonzeros
-   //get the nnz of the reduced matrix
-   for (int i = 0; i < n; i++) {
-      int jend = krowM[i + 1];
-      for (int j = krowM[i]; j < jend; j++)
-         if (jcolM[j] <= i)
-            newNnz++;
-   }
-
-   auto* newjcolM = new int[newNnz];
-   auto* newdM = new double[newNnz];
-   int it = 0;
-
-   for (int i = 0; i < n; i++) {
-      int jend = krowM[i + 1];
-      int jstart = krowM[i];
-      krowM[i] = it;
-      for (int j = jstart; j < jend; j++) {
-         if (jcolM[j] <= i) {
-            newjcolM[it] = jcolM[j];
-            newdM[it] = M[j];
-            it++;
-         }
-      }
-   }
-   assert(it == newNnz);
-   krowM[n] = it;
-
-   delete[] jcolM;
-   delete[] M;
-   jcolM = newjcolM;
-   M = newdM;
-   //for(int k=krowC
-}
 
 void SparseStorage::dump(const std::string& filename) const {
    std::ofstream fd(filename.c_str());

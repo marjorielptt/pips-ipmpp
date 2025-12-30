@@ -107,7 +107,6 @@ public:
    virtual void write_to_streamDense(std::ostream& out) const;
    virtual void write_to_streamDenseRow(std::ostream& out, int rowidx) const;
 
-   virtual void symmetrize(int& info);
    [[nodiscard]] double inf_norm() const override;
    [[nodiscard]] double abminnormNonZero(double tol) const override;
 
@@ -129,8 +128,6 @@ public:
 
    /** Builds the transpose: Mt = this^T */
    void transpose(int* krowMt, int* jcolMt, double* dMt) const;
-
-   void reduceToLower();
 
    void multMatSymUpper(double beta, SparseStorage& y, double alpha, const double x[], int yrow, int ycolstart) const;
 

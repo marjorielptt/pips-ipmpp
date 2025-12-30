@@ -115,13 +115,6 @@ public:
    void write_to_streamDenseRow(std::ostream& out, int rowidx) const override;
    void writeDashedLineToStream(std::ostream& out) const override;
 
-   /** Make the elements in this matrix symmetric. The elements of interest
-    *  must be in the lower triangle, and the upper triangle must be empty.
-    *  @param info zero if the operation succeeded. Otherwise, insufficient
-    *  space was allocated to symmetrize the matrix.
-    */
-   void symmetrize(int& info);
-
    void atPutDiagonal(int idiag, const Vector<double>& v) override;
    void atAddDiagonal(int idiag, const Vector<double>& v) override;
    void fromGetDiagonal(int idiag, Vector<double>& v) const override;

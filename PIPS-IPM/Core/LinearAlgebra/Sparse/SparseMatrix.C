@@ -173,11 +173,6 @@ bool SparseMatrix::isEmpty() const {
       return mStorage->n == 0 && mStorage->m == 0 && mStorage->len == 0;
 }
 
-void SparseMatrix::symmetrize(int& info) {
-   mStorage->symmetrize(info);
-   assert(m_Mt == nullptr);
-}
-
 std::pair<long long, long long> SparseMatrix::n_rows_columns() const {
    if (mStorageDynamic) {
       return mStorageDynamic->n_rows_columns();
