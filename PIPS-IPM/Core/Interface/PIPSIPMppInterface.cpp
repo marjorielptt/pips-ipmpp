@@ -23,6 +23,8 @@ PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPoint
     : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(presolver_type), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
+   if (my_rank == 0)
+      pipsipmpp_options::print_modified_options(std::cout);
 
    MPI_Barrier(comm);
 

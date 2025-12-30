@@ -49,6 +49,8 @@ namespace pipsipmpp_options {
    bool get_bool_parameter(const std::string& identifier);
    const std::string& get_string_parameter(const std::string& identifier);
 
+   void print_modified_options(std::ostream& out);
+
    typedef enum {
       integer,
       real,
@@ -147,6 +149,7 @@ namespace pipsipmpp_options {
       friend double get_double_parameter(const std::string& identifier);
       friend bool get_bool_parameter(const std::string& identifier);
       friend const std::string& get_string_parameter(const std::string& identifier);
+      friend void print_modified_options(std::ostream& out);
 
       static PIPSIPMppOptions& getInstance() {
          static PIPSIPMppOptions opt;
@@ -169,6 +172,7 @@ namespace pipsipmpp_options {
       static bool is_identifier_unique(const std::string& identifier);
       static bool identifier_exists(const std::string& identifier, Type& type);
       static void load_options_from_file(const std::string& filename);
+      static void print_modified_options(std::ostream& out);
 
       PIPSIPMppOptions();
       ~PIPSIPMppOptions() = default;

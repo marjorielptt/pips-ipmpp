@@ -681,8 +681,8 @@ namespace pipsipmpp_options {
             }
             else
             {
-               if (my_rank == 0)
-                  std::cout << "Setting " << identifier << " = " << value << "\n";
+               // if (my_rank == 0)
+               //    std::cout << "Setting " << identifier << " = " << value << "\n";
                switch (type) {
                   case integer:
                      set_int_param(identifier, std::stoi(value));
@@ -710,9 +710,40 @@ namespace pipsipmpp_options {
          catch (std::exception& e) {
             if (my_rank == 0)
                std::cout << "Error while reading line \"" << line << "\" from options file - could not parse value of " << identifier << " " << value
+                         << " (" << e.what() << ")"
                          << " - skipping that line\n";
          }
       }
+   }
+
+   void PIPSIPMppOptions::print_modified_options(std::ostream& out) {
+      bool have_modified_param = false;
+      auto print_optval_ifmod = [&](const auto& opt) {
+         if (!opt.has_been_set())
+            return;
+         if (!have_modified_param) {
+            out << "Parameters set: " << std::endl;
+            have_modified_param = true;
+         }
+         out << "  " << opt.get_name() << " = " << opt.get_value();
+         if (opt.get_value() == opt.get_default())
+            out << " [set to default]";
+         out << std::endl;
+      };
+      for (auto opt : int_options) {
+         print_optval_ifmod(opt.second);
+      }
+      for (auto opt : bool_options) {
+         print_optval_ifmod(opt.second);
+      }
+      for (auto opt : double_options) {
+         print_optval_ifmod(opt.second);
+      }
+      for (auto opt : string_options) {
+         print_optval_ifmod(opt.second);
+      }
+      if (!have_modified_param)
+         out << "No parameters set." << std::endl;
    }
 
    void activate_hierarchial_approach() {
@@ -753,6 +784,10 @@ namespace pipsipmpp_options {
 
    const std::string& get_string_parameter(const std::string& identifier) {
       return PIPSIPMppOptions::getInstance().get_string_param(identifier);
+   }
+
+   void print_modified_options(std::ostream& out) {
+      PIPSIPMppOptions::getInstance().print_modified_options(out);
    }
 
    template <typename T>
