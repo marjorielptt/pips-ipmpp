@@ -31,8 +31,9 @@ class PIPSIPMppSolver;
 
 class PIPSIPMppInterface {
 public:
-   PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm = MPI_COMM_WORLD, ScalerType scaler_type = ScalerType::NONE,
-         PresolverType presolver_type = PresolverType::NONE, const std::string& settings = "PIPSIPMpp.opt");
+   PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm = MPI_COMM_WORLD,
+         ScalerType scaler_type = ScalerType::NONE, PresolverType presolver_type = PresolverType::NONE,
+         const std::string& settings = "PIPSIPMpp.opt");
 
    ~PIPSIPMppInterface();
 

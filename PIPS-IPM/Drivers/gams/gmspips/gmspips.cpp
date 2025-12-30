@@ -96,8 +96,8 @@ int main(int argc, char** argv) {
       std::cout << "Different steplengths in primal and dual direction are used.\n";
    }
 
-   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD, scaler_type,
-         presolve ? PresolverType::PRESOLVE : PresolverType::NONE);
+   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL,
+         MPI_COMM_WORLD, scaler_type, presolve ? PresolverType::PRESOLVE : PresolverType::NONE);
 
    const TerminationStatus status = pipsIpm.run();
    const double objective = pipsIpm.getObjective();

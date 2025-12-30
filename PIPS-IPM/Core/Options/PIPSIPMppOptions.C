@@ -448,7 +448,7 @@ namespace pipsipmpp_options {
       add_parameter("SC_COMPUTE_BLOCKWISE", "whether to use block-wise Schur-Complement computation", false);
       add_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX", "maximal blocksize in blockwise Schur-Complement", 20, 0);
       add_parameter("PRECONDITION_DISTRIBUTED", "whether to use distributed Preconditioner", false);
-      add_parameter("PRECONDITION_SPARSE", "whether to use sparse Preconditioner", false);
+      add_parameter("PARDISO_PRECONDITION_SPARSE", "whether to use sparse Preconditioner in Pardiso indefinite solver", false);
 
       // HIERARCHICAL APPROACH
       add_parameter("HIERARCHICAL", "whether to use the hierarchical approach", false);

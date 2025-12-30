@@ -46,9 +46,8 @@ public:
    void solveInstanceAndCheckResult(double expected_objective, TerminationStatus expected_status, const std::string& path, size_t n_blocks,
          PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type);
 
-   [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string>
-   solveInstance(const std::string& path_instance, size_t n_blocks, PresolverType presolver, ScalerType scaler,
-      InteriorPointMethodType primal_dual_type) const;
+   [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string> solveInstance(const std::string& path_instance, size_t n_blocks,
+         PresolverType presolver, ScalerType scaler, InteriorPointMethodType primal_dual_type) const;
 };
 
 std::vector<Instance> getInstances() {
@@ -57,9 +56,8 @@ std::vector<Instance> getInstances() {
    return readInstancesFromFile(file_name);
 }
 
-std::tuple<TerminationStatus, double, int, std::string>
-ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, PresolverType presolver,
-   ScalerType scaler, InteriorPointMethodType primal_dual_type) const {
+std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInstance(
+      const std::string& path_instance, size_t n_blocks, PresolverType presolver, ScalerType scaler, InteriorPointMethodType primal_dual_type) const {
 
    if (!verbose) {
       testing::internal::CaptureStdout();

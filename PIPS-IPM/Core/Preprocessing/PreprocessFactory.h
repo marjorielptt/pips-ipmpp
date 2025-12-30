@@ -22,19 +22,18 @@ class ProblemFactory;
 
 class PreprocessFactory {
 public:
-
    static std::unique_ptr<Scaler> make_scaler(const ProblemFactory& problem_factory, const Problem& problem, ScalerType type) {
       switch (type) {
-         case ScalerType::EQUILIBRIUM:
-            return std::make_unique<EquilibriumScaler>(problem_factory, problem, false);
-         case ScalerType::GEOMETRIC_MEAN:
-            return std::make_unique<GeometricMeanScaler>(problem_factory, problem, false, false);
-         case ScalerType::GEOMETRIC_MEAN_EQUILIBRIUM:
-            return std::make_unique<GeometricMeanScaler>(problem_factory, problem, true, false);
-         case ScalerType::CURTIS_REID:
-            return std::make_unique<CurtisReidScaler>(problem_factory, problem, false);
-         default:
-            return nullptr;
+      case ScalerType::EQUILIBRIUM:
+         return std::make_unique<EquilibriumScaler>(problem_factory, problem, false);
+      case ScalerType::GEOMETRIC_MEAN:
+         return std::make_unique<GeometricMeanScaler>(problem_factory, problem, false, false);
+      case ScalerType::GEOMETRIC_MEAN_EQUILIBRIUM:
+         return std::make_unique<GeometricMeanScaler>(problem_factory, problem, true, false);
+      case ScalerType::CURTIS_REID:
+         return std::make_unique<CurtisReidScaler>(problem_factory, problem, false);
+      default:
+         return nullptr;
       }
    };
 
