@@ -349,7 +349,7 @@ namespace pipsipmpp_options {
 
       set_bool_param("SC_COMPUTE_BLOCKWISE", true);
       set_bool_param("ALLREDUCE_SCHUR_COMPLEMENT", true);
-      set_bool_param("PRECONDITION_DISTRIBUTED", false);
+      set_bool_param("PRECONDITION_SPARSIFY", false);
 
       set_int_param("GONDZIO_MAX_CORRECTORS", 5);
       set_int_param("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
@@ -447,7 +447,7 @@ namespace pipsipmpp_options {
       // PRECONDITIONERS
       add_parameter("SC_COMPUTE_BLOCKWISE", "whether to use block-wise Schur-Complement computation", false);
       add_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX", "maximal blocksize in blockwise Schur-Complement", 20, 0);
-      add_parameter("PRECONDITION_DISTRIBUTED", "whether to use distributed Preconditioner", false);
+      add_parameter("PRECONDITION_SPARSIFY", "whether to use distributed sparsification Preconditioner", false);
       add_parameter("PARDISO_PRECONDITION_SPARSE", "whether to use sparse Preconditioner in Pardiso indefinite solver", false);
 
       // HIERARCHICAL APPROACH

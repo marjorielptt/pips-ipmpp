@@ -98,7 +98,7 @@ void DistributedRootLinearSystem::init() {
    createChildren();
 
    precondSC = SCsparsifier(mpiComm);
-   usePrecondDist = pipsipmpp_options::get_bool_parameter("PRECONDITION_DISTRIBUTED");
+   usePrecondDist = pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSIFY");
 
    // use sparse KKT if (enough) 2 links are present
    hasSparseKkt = data->exploitingLinkStructure();

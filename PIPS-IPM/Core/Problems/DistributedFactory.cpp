@@ -135,8 +135,8 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
    }
    else {
       if (PIPS_MPIgetRank() == 0 && !printed)
-         std::cout << "Using " << leaf_solver << " for blockwise Schur Complement computation. Deactivating distributed preconditioner.\n";
-      pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED", false);
+         std::cout << "Using " << leaf_solver << " for blockwise Schur Complement computation. Deactivating distributed sparsification preconditioner.\n";
+      pipsipmpp_options::set_bool_parameter("PRECONDITION_SPARSIFY", false);
       printed = true;
 
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
