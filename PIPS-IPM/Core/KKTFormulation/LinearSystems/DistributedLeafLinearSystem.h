@@ -19,6 +19,7 @@
  */
 class DistributedLeafLinearSystem : public DistributedLinearSystem {
 public:
+   /** Reset printing behavior. */
    static void reset_print() { printed_leaf = false; }
 
    DistributedLeafLinearSystem(const DistributedFactory& factory, DistributedProblem* prob_, std::shared_ptr<Vector<double>> dd_,
