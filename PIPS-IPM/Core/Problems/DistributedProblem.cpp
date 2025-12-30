@@ -898,7 +898,7 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
 /** Get a permutation vector for the linking variables that permutes all zero link variables to the back of the linking variable block. All other
  * linking variables are classified as global linking variables and will be moved into the dense layer of the hierarchical approach. Permutes
  * link_vars_n_blocks on exit. */
-Permutation DistributedProblem::get0VarsLastOthersFirstPermutation(std::vector<int>& link_vars_n_blocks, int& n_globals) {
+Permutation DistributedProblem::get0VarsLastGlobalsFirstPermutation(std::vector<int>& link_vars_n_blocks, int& n_globals) {
    const size_t n_link_vars = link_vars_n_blocks.size();
    n_globals = 0;
 
@@ -915,13 +915,21 @@ Permutation DistributedProblem::get0VarsLastOthersFirstPermutation(std::vector<i
       assert(count <= back_count);
       assert(link_vars_n_blocks[i] >= -1);
 
-      /* We have put link_vars_n_blocks[i] == -1 for 0links that appear in two-link rows. */
-      if (link_vars_n_blocks[i] > 0 || link_vars_n_blocks[i] == -1) {
+      /* We put global linking variables first, then linking variables that appear in 2 links and then 0link variables. */
+      if (link_vars_n_blocks[i] > 0) {
          ++n_globals;
          permvec[count++] = i;
-      } else {
-         assert(link_vars_n_blocks[i] == 0);
+      }
+      else if (link_vars_n_blocks[i] == 0) {
          permvec[back_count--] = i;
+      }
+   }
+
+   /* Put linking variables that appear in 2 links after the globals. */
+   for (size_t i = 0; i < n_link_vars; ++i) {
+      if (link_vars_n_blocks[i] == -1) {
+         assert(count <= back_count);
+         permvec[count++] = i;
       }
    }
 
@@ -1903,7 +1911,7 @@ void DistributedProblem::activateLinkStructureExploitation() {
    }
 
    assert(linkVarsPermutation.empty());
-   linkVarsPermutation = get0VarsLastOthersFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
+   linkVarsPermutation = get0VarsLastGlobalsFirstPermutation(n_blocks_per_link_var, n_global_linking_vars);
 
    permuteLinkingVars(linkVarsPermutation);
 }

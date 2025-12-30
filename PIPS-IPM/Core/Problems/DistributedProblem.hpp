@@ -232,7 +232,7 @@ private:
    /** Get a permutation vector for the linking variables that permutes all zero link variables to the back of the linking variable block. All other
     * linking variables are classified as global linking variables and will be moved into the dense layer of the hierarchical approach. Permutes
     * link_vars_n_blocks on exit. */
-   static Permutation get0VarsLastOthersFirstPermutation(std::vector<int>& linkVarsNnzCount, int& n_globals);
+   static Permutation get0VarsLastGlobalsFirstPermutation(std::vector<int>& linkVarsNnzCount, int& n_globals);
 
    /** Get a permutation vector ordering all consecutive two block linking rows first, and all other linking constraints last. The two links are
     * ordered in ascending blockwise order starting with all two links linking block Bl_1 and Bl_2, and ending with all two-links linking Bl_n-1 and
