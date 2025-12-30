@@ -14,6 +14,7 @@
 #include <string>
 #include <unordered_map>
 #include <ostream>
+#include <limits>
 
 enum SolverType {
    SOLVER_NONE = 0, SOLVER_MA27 = 1, SOLVER_MA57 = 2, SOLVER_PARDISO = 3, SOLVER_MKL_PARDISO = 4, SOLVER_MUMPS = 5
@@ -57,16 +58,31 @@ namespace pipsipmpp_options {
 
    template <typename T>
    class Option {
+   private:
+      void init_minmax();                         ///< set minval and maxval to -/+inf or similar, if T is not a string
+      void check_value_valid(const T& val) const; ///< check whether val is valid for option, throws runtime_exception if not
    protected:
       std::string name;        ///< name of option
       std::string description; ///< description of option
       T defaultval;            ///< default value of option
       T currentval;            ///< current value of option
       bool valueset;           ///< has an option value be assigned
+      T minval;                ///< minimal value of option, if not string-valued
+      T maxval;                ///< maximal value of option, if not string-valued
+      std::vector<std::pair<T, std::string>> possiblevals; ///< possible values for an enumerated option, with description
 
    public:
-      Option(const std::string& name_, const std::string& description_, const T& defaultval_)
-          : name(name_), description(description_), defaultval(defaultval_), currentval(defaultval_), valueset(false) {}
+      Option(const std::string& name_, const std::string& description_, const T& defaultval_,
+            const std::vector<std::pair<T, std::string>>& possiblevals_ = std::vector<std::pair<T, std::string>>())
+          : name(name_), description(description_), defaultval(defaultval_), currentval(defaultval_), valueset(false), possiblevals(possiblevals_) {
+         init_minmax();
+      }
+
+      Option(const std::string& name_, const std::string& description_, const T& defaultval_, const T& minval_, const T& maxval_)
+          : name(name_), description(description_), defaultval(defaultval_), currentval(defaultval_), valueset(false), minval(minval_),
+            maxval(maxval_) {
+         check_value_valid(defaultval);
+      }
 
       Option() = delete;
 
@@ -86,11 +102,13 @@ namespace pipsipmpp_options {
       }
 
       void set_value(const T& val) {
+         check_value_valid(val);
          currentval = val;
          valueset = false;
       }
 
       void set_default(const T& val) {
+         check_value_valid(val);
          defaultval = val;
          reset();
       }
@@ -104,8 +122,15 @@ namespace pipsipmpp_options {
       static std::unordered_map<std::string, Option<bool>> bool_options;
       static std::unordered_map<std::string, Option<std::string>> string_options;
 
+      /// add parameter, possibly with list of possible values
       template <typename T>
-      static void add_parameter(const std::string& identifier, const std::string& description, const T& defaultval);
+      static void add_parameter(const std::string& identifier, const std::string& description, const T& defaultval,
+            const std::vector<std::pair<T, std::string>>& possiblevals = std::vector<std::pair<T, std::string>>());
+
+      /// add parameter, possibly with bounds on possible values; not available for string and bool
+      template <typename T>
+      static void add_parameter(const std::string& identifier, const std::string& description, const T& defaultval, const T& minval,
+            const T& maxval = std::numeric_limits<T>::has_infinity ? std::numeric_limits<T>::infinity() : std::numeric_limits<T>::max());
 
       /// overwrite default value of parameter, resets current value to default
       template <typename T>

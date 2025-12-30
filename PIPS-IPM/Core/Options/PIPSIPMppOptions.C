@@ -182,22 +182,38 @@ namespace pipsipmpp_options {
    }
 
    template <>
-   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const int& defaultval) {
-      int_options.try_emplace(identifier, identifier, description, defaultval);
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const int& defaultval,
+         const std::vector<std::pair<int, std::string>>& possiblevals) {
+      int_options.try_emplace(identifier, identifier, description, defaultval, possiblevals);
    }
 
    template <>
-   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const double& defaultval) {
-      double_options.try_emplace(identifier, identifier, description, defaultval);
+   void PIPSIPMppOptions::add_parameter(
+         const std::string& identifier, const std::string& description, const int& defaultval, const int& minval, const int& maxval) {
+      int_options.try_emplace(identifier, identifier, description, defaultval, minval, maxval);
    }
 
    template <>
-   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const bool& defaultval) {
-      bool_options.try_emplace(identifier, identifier, description, defaultval);
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const double& defaultval,
+         const std::vector<std::pair<double, std::string>>& possiblevals) {
+      double_options.try_emplace(identifier, identifier, description, defaultval, possiblevals);
    }
 
    template <>
-   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const std::string& defaultval) {
+   void PIPSIPMppOptions::add_parameter(
+         const std::string& identifier, const std::string& description, const double& defaultval, const double& minval, const double& maxval) {
+      double_options.try_emplace(identifier, identifier, description, defaultval, minval, maxval);
+   }
+
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const bool& defaultval,
+         const std::vector<std::pair<bool, std::string>>& possiblevals) {
+      bool_options.try_emplace(identifier, identifier, description, defaultval, possiblevals);
+   }
+
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const std::string& defaultval,
+         const std::vector<std::pair<std::string, std::string>>& possiblevals) {
       string_options.try_emplace(identifier, identifier, description, defaultval);
    }
 
@@ -722,5 +738,46 @@ namespace pipsipmpp_options {
 
    const std::string& get_string_parameter(const std::string& identifier) {
       return PIPSIPMppOptions::getInstance().get_string_param(identifier);
+   }
+
+   template <typename T>
+   void Option<T>::init_minmax() {
+      if (std::numeric_limits<T>::has_infinity) {
+         minval = -std::numeric_limits<T>::infinity();
+         maxval = std::numeric_limits<T>::infinity();
+      }
+      else {
+         minval = std::numeric_limits<T>::min();
+         maxval = std::numeric_limits<T>::max();
+      }
+   }
+
+   template <>
+   void Option<std::string>::init_minmax() {
+   }
+
+   template <typename T>
+   void Option<T>::check_value_valid(const T& val) const {
+      if (val < minval)
+         throw std::runtime_error("Value " + std::to_string(val) + " below minimal value " + std::to_string(minval) + " for option " + name);
+      if (val > maxval)
+         throw std::runtime_error("Value " + std::to_string(val) + " above maximal value " + std::to_string(maxval) + " for option " + name);
+
+      if (possiblevals.empty())
+         return;
+      for (const std::pair<T, std::string>& pval : possiblevals)
+         if (pval.first == val)
+            return;
+      throw std::runtime_error("Value " + std::to_string(val) + " not valid for option " + name);
+   }
+
+   template <>
+   void Option<std::string>::check_value_valid(const std::string& val) const {
+      if (possiblevals.empty())
+         return;
+      for (const std::pair<std::string, std::string>& pval : possiblevals)
+         if (pval.first == val)
+            return;
+      throw std::runtime_error("Value " + val + " not valid for option " + name);
    }
 }
