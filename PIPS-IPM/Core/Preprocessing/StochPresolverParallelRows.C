@@ -801,25 +801,32 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    double new_lhs = INF_NEG;
    double new_rhs = INF_POS;
 
+   assert_iff(PIPSisZero(row2_lhs_ind), INF_NEG == row2_lhs);
+   assert_iff(PIPSisZero(row2_rhs_ind), row2_rhs == INF_POS);
+
    if (s < 0.0) {
-      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row1_lhs, row2_rhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_rhs != INF_POS)) {
-         assert(row2_rhs != INF_POS);
+      /* s * row2 = row1; s < 0.0: max(s * rhs2, lhs1) <= row1 <= min(s * lhs2, rhs1) */
+
+      /* Check whether row1's lhs must be updated: rhs2 != INF_POS and lhs1 < s * rhs2. */
+      if (row2_rhs != INF_POS && (PIPSisZero(row1_lhs_ind) || PIPSisLT(row1_lhs, s * row2_rhs))) {
          new_lhs = s * row2_rhs;
       }
 
-      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row2_lhs * s, row1_rhs)) || (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_NEG)) {
-         assert(row2_lhs != INF_NEG);
+      /* Check whether row1's rhs must be updated: lhs2 != INF_NEG and s * lhs2 < rhs1 */
+      if (row2_lhs != INF_NEG && (PIPSisZero(row1_rhs_ind) || PIPSisLT(s * row2_lhs, row1_rhs))) {
          new_rhs = s * row2_lhs;
       }
    }
    else {
-      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row1_lhs, row2_lhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_lhs != INF_NEG)) {
-         assert(row2_lhs != INF_NEG);
+      /* s * row2 = row1; s > 0.0: max(s * lhs2, lhs1) <= row1 <= min(s * rhs2, rhs1) */
+
+      /* Check whether row1's lhs must be updated: lhs2 != INF_NEG and lhs1 < s * lhs2. */
+      if (row2_lhs != INF_NEG && (PIPSisZero(row1_lhs_ind) || PIPSisLT(row1_lhs, s * row2_lhs))) {
          new_lhs = s * row2_lhs;
       }
 
-      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row2_rhs * s, row1_rhs)) || (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_POS)) {
-         assert(row2_rhs != INF_POS);
+      /* Check whether row1's rhs must be updated: rhs2 != INF_POS and s * rhs2 < rhs1 */
+      if (row2_rhs != INF_POS && (PIPSisZero(row1_rhs_ind) || PIPSisLT(s * row2_rhs, row1_rhs))) {
          new_rhs = s * row2_rhs;
       }
    }
