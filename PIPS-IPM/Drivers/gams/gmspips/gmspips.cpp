@@ -42,9 +42,18 @@ int main(int argc, char** argv) {
    bool printsol = false;
    bool hierarchical = false;
 
+   if ((argc >= 2) && strcmp(argv[1], "printopt") == 0) {
+      if (my_rank == 0)
+         pipsipmpp_options::print_options_docu(std::cout);
+
+      MPI_Finalize();
+      exit(0);
+   }
+
    if ((argc < 2) || (argc > 8)) {
       std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [scale] [stepLp] [presolve] [printsol] [hierarchical_approach]\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
+      std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
 
       MPI_Finalize();
       exit(1);
