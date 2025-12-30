@@ -35,7 +35,7 @@
 StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Postsolver* postsolver = nullptr)
     : Presolver(prob, postsolver), my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)),
       limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
-      new_round_frac_required(pipsipmpp_options::get_double_parameter("PRESOLVE_REQUIRED_FRAC_FOR_NEW_ROUND")),
+      new_round_frac_required(pipsipmpp_options::get_double_parameter("PRESOLVE_ABORTFRAC")),
       reset_free_variables_after_presolve(pipsipmpp_options::get_bool_parameter("PRESOLVE_RESET_FREE_VARIABLES")),
       print_problem(pipsipmpp_options::get_bool_parameter("PRESOLVE_PRINT_PROBLEM")),
       transform_inequalities_to_equalities{pipsipmpp_options::get_bool_parameter("PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES")},

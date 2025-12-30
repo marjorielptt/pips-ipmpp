@@ -3,7 +3,6 @@
 #include "Variables.h"
 #include "Residuals.h"
 #include "AbstractLinearSystem.h"
-#include "AbstractOptions.h"
 #include "DistributedFactory.hpp"
 #include <cmath>
 
