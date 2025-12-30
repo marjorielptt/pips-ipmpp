@@ -50,6 +50,7 @@ namespace pipsipmpp_options {
    const std::string& get_string_parameter(const std::string& identifier);
 
    void print_modified_options(std::ostream& out);
+   void print_options_docu(std::ostream& out);
 
    typedef enum {
       integer,
@@ -91,6 +92,10 @@ namespace pipsipmpp_options {
       const std::string& get_name() const { return name; }
 
       const std::string& get_description() const { return description; }
+
+      std::vector<std::pair<T, std::string>> get_possible_values() const { return possiblevals; }
+
+      std::pair<T, T> get_allowed_range() const { return {minval, maxval}; }
 
       const T& get_default() const { return defaultval; }
 
@@ -150,6 +155,7 @@ namespace pipsipmpp_options {
       friend bool get_bool_parameter(const std::string& identifier);
       friend const std::string& get_string_parameter(const std::string& identifier);
       friend void print_modified_options(std::ostream& out);
+      friend void print_options_docu(std::ostream& out);
 
       static PIPSIPMppOptions& getInstance() {
          static PIPSIPMppOptions opt;
@@ -173,6 +179,7 @@ namespace pipsipmpp_options {
       static bool identifier_exists(const std::string& identifier, Type& type);
       static void load_options_from_file(const std::string& filename);
       static void print_modified_options(std::ostream& out);
+      static void print_options_docu(std::ostream& out);
 
       PIPSIPMppOptions();
       ~PIPSIPMppOptions() = default;

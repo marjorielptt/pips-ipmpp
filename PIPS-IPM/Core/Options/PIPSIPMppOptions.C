@@ -11,6 +11,7 @@
 #include <vector>
 #include <algorithm>
 #include <fstream>
+#include <map>
 
 #include "pipsdef.h"
 
@@ -746,6 +747,172 @@ namespace pipsipmpp_options {
          out << "No parameters set." << std::endl;
    }
 
+#define HTML_INFINITY "&#8734;"
+   void PIPSIPMppOptions::print_options_docu(std::ostream& out) {
+      // sort options by name, remember type
+      std::map<std::string, Type> optnames;
+      for (const auto& o : bool_options) {
+         assert(!optnames.count(o.first));
+         optnames[o.first] = boolean;
+      }
+      for (const auto& o : int_options) {
+         assert(!optnames.count(o.first));
+         optnames[o.first] = integer;
+      }
+      for (const auto& o : double_options) {
+         assert(!optnames.count(o.first));
+         optnames[o.first] = real;
+      }
+      for (const auto& o : string_options) {
+         assert(!optnames.count(o.first));
+         optnames[o.first] = string;
+      }
+
+      out << "| Name | Default | Range | Type | Description |" << std::endl;
+      out << "| :--- | ------: | ----: | ---- | :---------- |" << std::endl;
+
+      for (const auto& on : optnames) {
+         out << "| " << on.first << " | ";
+         switch (on.second) {
+         case boolean: {
+            auto oit = bool_options.find(on.first);
+            assert(oit != bool_options.end());
+            const Option<bool>& o(oit->second);
+            out << (o.get_default() ? "true" : "false");
+            out << " | | boolean | " << o.get_description();
+            break;
+         }
+
+         case integer: {
+            auto oit = int_options.find(on.first);
+            assert(oit != int_options.end());
+            const Option<int>& o(oit->second);
+            std::vector<std::pair<int, std::string>> possible(o.get_possible_values());
+            std::pair<int, int> range(o.get_allowed_range());
+
+            // print default
+            int def = o.get_default();
+            if (def == std::numeric_limits<int>::max())
+               out << HTML_INFINITY;
+            else if (def == std::numeric_limits<int>::min())
+               out << "-" HTML_INFINITY;
+            else
+               out << def;
+            out << " | ";
+
+            // print allowed values or range
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  out << (first ? "" : ", ") << p.first;
+                  first = false;
+               }
+            }
+            else if (range.first > std::numeric_limits<int>::min() && range.second == std::numeric_limits<int>::max()) {
+               out << "&ge; " << range.first;
+            }
+            else if (range.first == std::numeric_limits<int>::min() && range.second < std::numeric_limits<int>::max()) {
+               out << "&le; " << range.second;
+            }
+            else if (range.first > std::numeric_limits<int>::min() || range.second < std::numeric_limits<int>::max()) {
+               out << '[' << range.first << ", " << range.second << ']';
+            }
+
+            // print type
+            out << " | int | ";
+
+            // print description
+            out << o.get_description();
+            for (const auto& p : possible)
+               out << "; " << p.first << ": " << p.second;
+
+            break;
+         }
+
+         case real: {
+            auto oit = double_options.find(on.first);
+            assert(oit != double_options.end());
+            const Option<double>& o(oit->second);
+            std::vector<std::pair<double, std::string>> possible(o.get_possible_values());
+            std::pair<double, double> range(o.get_allowed_range());
+
+            // print default
+            double def = o.get_default();
+            if (def == std::numeric_limits<double>::infinity())
+               out << HTML_INFINITY;
+            else if (def == -std::numeric_limits<double>::infinity())
+               out << "-" HTML_INFINITY;
+            else
+               out << def;
+            out << " | ";
+
+            // print allowed values or range
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  out << (first ? "" : ", ") << p.first;
+                  first = false;
+               }
+            }
+            else if (range.first > -std::numeric_limits<double>::infinity() && range.second == std::numeric_limits<double>::infinity()) {
+               out << "&ge; " << range.first;
+            }
+            else if (range.first == -std::numeric_limits<double>::infinity() && range.second < std::numeric_limits<double>::infinity()) {
+               out << "&le; " << range.second;
+            }
+            else if (range.first > -std::numeric_limits<double>::infinity() || range.second < std::numeric_limits<double>::infinity()) {
+               out << '[' << range.first << ", " << range.second << ']';
+            }
+
+            // print type
+            out << " | real | ";
+
+            // print description
+            out << o.get_description();
+            for (const auto& p : possible)
+               out << "; " << p.first << ": " << p.second;
+
+            break;
+         }
+
+         case string: {
+            auto oit = string_options.find(on.first);
+            assert(oit != string_options.end());
+            const Option<std::string>& o(oit->second);
+            std::vector<std::pair<std::string, std::string>> possible(o.get_possible_values());
+
+            // print default
+            std::string def = o.get_default();
+            if (def.empty())
+               out << "\"\"";
+            else
+               out << def;
+            out << ' ';
+
+            // print allowed values or range
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  out << (first ? "| " : ", ") << p.first;
+                  first = false;
+               }
+            }
+
+            // print type
+            out << " | string | ";
+
+            // print description
+            out << o.get_description();
+            for (const auto& p : possible)
+               out << "; " << p.first << ": " << p.second;
+
+            break;
+         }
+         }
+         out << " |" << std::endl;
+      }
+   }
+
    void activate_hierarchial_approach() {
       PIPSIPMppOptions::getInstance().setHierarchical();
    }
@@ -788,6 +955,10 @@ namespace pipsipmpp_options {
 
    void print_modified_options(std::ostream& out) {
       PIPSIPMppOptions::getInstance().print_modified_options(out);
+   }
+
+   void print_options_docu(std::ostream& out) {
+      PIPSIPMppOptions::getInstance().print_options_docu(out);
    }
 
    template <typename T>
