@@ -18,6 +18,7 @@ extern "C" void pardiso_get_schur(void*, int*, int*, int*, double*, int*, int*);
 
 extern double g_iterNumber;
 
+/** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
 bool PardisoProjectSchurSolver::should_print() {
    if (PIPS_MPIgetRank() != 0)
       return false;

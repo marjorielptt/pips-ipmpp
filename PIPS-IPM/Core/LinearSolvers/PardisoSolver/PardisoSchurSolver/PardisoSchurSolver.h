@@ -25,6 +25,7 @@ class PardisoSchurSolver : public DoubleLinearSolver {
 
 
 public:
+   /** Reset printing behavior. */
    static void reset_print() { printed_pardiso_schur = false; };
 
    virtual void firstCall(); //first factorization call

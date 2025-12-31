@@ -7,6 +7,7 @@
 
 #include "sLinsysRootAugHierInner.h"
 
+/** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
 bool sLinsysRootAugHierInner::should_print() {
    if (PIPS_MPIgetRank() != 0)
       return false;

@@ -8,6 +8,7 @@
 #include "PardisoIndefSolver.h"
 #include "../../../Options/PIPSIPMppOptions.h"
 
+/** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
 bool PardisoIndefSolver::should_print() {
    if (PIPS_MPIgetRank() != 0)
       return false;

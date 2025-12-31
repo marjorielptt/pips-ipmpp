@@ -139,14 +139,18 @@ protected:
    /** Initializes n_blocks_per_link_var. Counts for each linking variable the amount of blocks it appears in and stores this in
     * n_blocks_per_link_var[i]. */
    void detect_zero_link_structure();
+
+   /** Detect the two link row structure of the problem. Initializes linkStartBlockIdA/C, n_blocks_per_link_row_A/C, and  linkStartBlockLengthsA/C. */
    void detect_two_link_structure();
 
+   /** Removes all variables that appear in two links from the zero linking variables. Nedde for the hierarchical approach only.
+    * In the hierarchical approach, two-link vectors can be permuted 'into' the problem destroying the 0link structure in the outer sparse Schur
+    * complement.
+    */
    void removeN0LinkVarsIn2Links();
 
-   static Permutation
-   getChildLinkConsFirstOwnLinkConsLastPermutation(const std::vector<unsigned int>& map_block_subtree,
-      const std::vector<int>& linkStartBlockId,
-      int n_links_after_split);
+   static Permutation getChildLinkConsFirstOwnLinkConsLastPermutation(
+         const std::vector<unsigned int>& map_block_subtree, const std::vector<int>& linkStartBlockId, int n_links_after_split);
 
    void addChildrenForSplit();
 
@@ -190,10 +194,10 @@ public:
    void cleanUpPresolvedData(
          const DistributedVector<int>& rowNnzVecA, const DistributedVector<int>& rowNnzVecC, const DistributedVector<int>& colNnzVec);
 
-   /* Return isSCrowLocal: for each Schur complement row, whether this row is associated with local two links */
+   /** Return isSCrowLocal: for each Schur complement row, whether this row is associated with local two links */
    const std::vector<bool>& getSCrowMarkerLocal() const;
 
-   /* Return isScRowMyLocal: for each Schur complement row, whether this row is a two link row starting at this process. */
+   /** Return isScRowMyLocal: for each Schur complement row, whether this row is a two link row starting at this process. */
    const std::vector<bool>& getSCrowMarkerMyLocal() const;
 
    // number of sparse 2-link equality rows
@@ -310,9 +314,11 @@ private:
    int get_nonzeros_in_mixed_linking_part(int n_rows, int n_cols, const std::vector<int>& linkStartBlockLength_Left,
          const std::vector<int>& linkStartBlockLength_Right, int blocks_start, int blocks_end) const;
 
-   // number of sparse 2-link rows
+   /** Returns the sum of linkStartBlockLengths. */
    static int n2linksRows(const std::vector<int>& linkStartBlockLengths);
 
+   /** Return vector linkStartBlockLengths.
+    * For each block 0,..,nBlocks-1, linkStartBlockLengths[iBlock] contains the number of 2links in linkStartBlockId that start in iBlock. */
    static std::vector<int> get2LinkLengthsVec(const std::vector<int>& linkStartBlocks, const size_t nBlocks);
 
 public:
@@ -324,12 +330,24 @@ public:
    void write_lp_format(const std::string& out_file_name) const;
 
 private:
+   /** Initializes isSCrowLocal and isSCrowMyLocal.
+    *
+    * The vector isSCrowLocal contains for each Schur complement row/column (the Schur complement is symmetric), whether the row is associated with a
+    * two-link row.
+    *
+    * The vector isSCrowMyLocal contains, for each two-link row, whether the respecitve two-link is local/associated to/with this process, e.g.,
+    * whether it starts in [blocksStart, blocksEnd). This is only relevant for the distributed Schur complement. If we don't compute a distributed
+    * Schur complement, blocksStart = 0 and blocksEnd = nBlocks and isSCrowLocal == isSCrowMyLocal.
+    */
    void initDistMarker(int blocksStart, int blocksEnd, bool eliminate_c) const;
 
+   /** Permute all arrays associated with two link detection according to perm_A and perm_C */
    void permuteLinkStructureDetection(const Permutation& perm_A, const Permutation& perm_C);
 
+   /** Permute the linking variable part of the whole problem. */
    void permuteLinkingVars(const Permutation& perm);
 
+   /** Permute the linking variable part of the whole problem. */
    void permuteLinkingCons(const Permutation& permA, const Permutation& permC);
 
    /** Write the objective vector to ostream out. */
@@ -347,9 +365,10 @@ private:
    /* only for leafs: indicate whether A_mat belongs to the child (true) or is part of the border (false) */
    bool has_RAC{true};
 
-
-   /* Before running PIPS, we print the amount of n-links in the problem. This is done up to n = nLinkStats. */
+   /** Before running PIPS, we print the amount of n-links in the problem. This is done up to n = nLinkStats. */
    constexpr static int nLinkStats{6};
+   /** Required ratio of two-links + 0link variables to total linking rows and variables in order to enable sparse Schur complement computations. This
+    * can be overridden by SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS. */
    constexpr static double minStructuredLinksRatio{0.5};
 
    bool useLinkStructure{false};
@@ -389,101 +408,6 @@ private:
    mutable std::vector<bool> isSCrowLocal;
    /* For each Schur complement row, whether this row is a two link row starting at this process. */
    mutable std::vector<bool> isSCrowMyLocal;
-
-   /// Stuff that will get deleted:
-
-   // returns number of block rows
-   static int getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths);
-
-   // returns number of non-zero block rows within specified range
-   static int getSCdiagBlocksNRows(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd);
-
-   // returns number of owned block rows within specified range
-   static int getSCdiagBlocksNRowsMy(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd);
-
-   // max nnz in Schur complement diagonal block signified by given vector
-   static int getSCdiagBlocksMaxNnz(size_t nRows, const std::vector<int>& linkStartBlockLengths);
-
-   // distributed version
-   static int getSCdiagBlocksMaxNnzDist(size_t nRows, const std::vector<int>& linkStartBlockLengths, int blocksStart,
-      int blocksEnd);
-
-   // max nnz in Schur complement mixed block signified by given vectors
-   static int getSCmixedBlocksMaxNnz(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
-      const std::vector<int>& linkStartBlockLength_Right);
-
-   // distributed version
-   static int getSCmixedBlocksMaxNnzDist(size_t nRows, size_t nCols, const std::vector<int>& linkStartBlockLength_Left,
-      const std::vector<int>& linkStartBlockLength_Right, int blocksStart, int blocksEnd);
-
-   // returns upper bound on number of non-zeroes in Schur complement
-   int getSchurCompMaxNnz(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
-
-   // distributed version
-   int getSchurCompMaxNnzDist(int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
-
-   // start and end positions for local 2-links in Schur complement that are non-zero if only
-   // blocks greater equal blocksStart and smaller blocksEnd are considered
-   void getSCrangeMarkers(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq, int& local2linksStartIneq,
-         int& local2linksEndIneq) const;
-
-   // start and end positions for local 2-links in Schur complement that are owned by
-   // blocks greater equal blocksStart and smaller blocksEnd are considered
-   void getSCrangeMarkersMy(int blocksStart, int blocksEnd, bool eliminate_c, int& local2linksStartEq, int& local2linksEndEq,
-         int& local2linksStartIneq, int& local2linksEndIneq) const;
-
-   /** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the distributed Schur complement. Either, we create the
-    * augmented Schur complement with C0 eliminated
-    *
-    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
-    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
-    *   [ 0            0              0    0    0   ]
-    *   [ 0            0              0    x    x   ]
-    *   [ 0            0              0    0    x   ]
-    *
-    * or we create the non-augmented version
-    *
-    *   [ x   0   A0T  C0T   x    x   ]
-    *   [ 0  Q00  A00T C00T F00T G00T ]
-    *   [ 0   0    0    0    0    0   ]
-    *   [ 0   0    0   Om0   0    0   ]
-    *   [ 0   0    0    0    x    x   ]
-    *   [ 0   0    0    0    0    x   ]
-    *
-    * for eliminate_c == false.
-    *
-    * @note if eliminate_c == false, CTDC is ignored.
-    *
-    * TODO: currently, only eliminate_c == true is supported.
-    */
-   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_SC_distributed(
-         int blocksStart, int blocksEnd, bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
-
-   /** Method for sparse Schur complement creation. Creates the upper symbolic pattern of the Schur complement. Either, we create the
-    * augmented Schur complement with C0 eliminated
-    *
-    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
-    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
-    *   [ 0            0              0    0    0   ]
-    *   [ 0            0              0    x    x   ]
-    *   [ 0            0              0    0    x   ]
-    * or we create the non-augmented version
-    *
-    *   [ x   0   A0T  C0T   x    x   ]
-    *   [ 0  Q00  A00T C00T F00T G00T ]
-    *   [ 0   0    0    0    0    0   ]
-    *   [ 0   0    0   Om0   0    0   ]
-    *   [ 0   0    0    0    x    x   ]
-    *   [ 0   0    0    0    0    x   ]
-    *
-    * for eliminate_c == false.
-    *
-    * @note if eliminate_c == false, CTDC is ignored.
-    *
-    * TODO: currently, only eliminate_c == true is supported.
-    */
-   std::unique_ptr<SparseSymmetricMatrix> create_sparse_upper_SC(bool eliminate_c, const SparseSymmetricMatrix* CTDC) const;
-
 };
 
 #endif

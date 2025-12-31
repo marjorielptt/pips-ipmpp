@@ -12,6 +12,8 @@
 
 class PardisoProjectSchurSolver : public PardisoSchurSolver {
 public:
+
+   /** Reset printing behavior. */
    static void reset_print() {
       printed_pardiso_project_schur = false;
       PardisoSchurSolver::reset_print();

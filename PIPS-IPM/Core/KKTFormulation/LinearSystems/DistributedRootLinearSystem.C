@@ -36,6 +36,8 @@
 /*********************************************************************/
 /************************** ROOT *************************************/
 /*********************************************************************/
+
+/** Reset printing behavior. */
 void DistributedRootLinearSystem::reset_print() {
 #if defined(WITH_PARDISO) || defined(WITH_MKL_PARDISO)
    PardisoIndefSolver::reset_print();

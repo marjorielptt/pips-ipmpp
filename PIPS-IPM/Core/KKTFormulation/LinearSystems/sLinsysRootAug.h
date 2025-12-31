@@ -31,6 +31,7 @@ class DistributedProblem;
 class sLinsysRootAug : public DistributedRootLinearSystem {
 
 public:
+   /** Reset printing behavior. */
    static void reset_print() { printed_slinsys_root = false; }
 
    sLinsysRootAug(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root = false);

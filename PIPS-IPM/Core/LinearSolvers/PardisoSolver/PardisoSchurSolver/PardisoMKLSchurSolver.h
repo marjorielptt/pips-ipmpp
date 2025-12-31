@@ -12,6 +12,8 @@
 
 class PardisoMKLSchurSolver : public PardisoSchurSolver {
 public:
+
+   /** Reset printing behavior. */
    static void reset_print() {
       printed_mkl_schur = false;
       PardisoSchurSolver::reset_print();

@@ -17,6 +17,7 @@
 /* root pardiso solver */
 class PardisoIndefSolver : public DoubleLinearSolver {
 public:
+   /** Reset printing behavior. */
    static void reset_print() { printed_pardiso_indef = false; }
 
 protected:
