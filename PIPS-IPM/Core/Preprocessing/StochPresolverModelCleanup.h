@@ -31,6 +31,9 @@ private:
    /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
    const double limit_matrix_entry_impact_feasdist;
 
+   /** We run tiny entires removal only once during presolve as it is potentially expensive to iterate every non-zero of the problem. Ideally, we do not introduce tiny entries ourselves during presolve. */
+   bool ran_tiny_entries{false};
+
    /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is
     * found to be redundant, it is removed. */
    void remove_redundant_rows(SystemType system_type, bool& infeasible);

@@ -68,11 +68,14 @@ void StochPresolverModelCleanup::run(bool& infeasible, bool& unbounded) {
    }
 
    /* remove entries from A and C matrices and updates transposed systems */
-   if (!infeasible) {
+   if (!ran_tiny_entries && !infeasible) {
       removeTinyEntriesFromSystem(SystemType::EQUALITY_SYSTEM);
       removeTinyEntriesFromSystem(SystemType::INEQUALITY_SYSTEM);
 
       presolve_data.allreduceAndApplyNnzChanges();
+
+      /* Turn off this presolving step. */
+      ran_tiny_entries = true;
    }
 
    fixEmptyColumns(infeasible);
