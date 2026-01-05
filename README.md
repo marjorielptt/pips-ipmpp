@@ -131,7 +131,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL | 1 | &ge; 0 | real | initial FriedlanderOrban regularization for primal part |
 | FRIEDLANDER_ORBAN_REGULARIZATION_PRIMAL_MIN | 1e-10 | &ge; 0 | real | minimal FriedlanderOrban regularization for primal part |
 | GONDZIO_MAX_CORRECTORS | 3 | &ge; 0 | int | limit on number of computed Gondzio correctors |
-| GONDZIO_STOCH_ADAPTIVE_LINESEARCH | false | | boolean | whether adaptive linesearch should be applied in the GondzioStoch solvers |
+| GONDZIO_STOCH_ADAPTIVE_LINESEARCH | true | | boolean | whether adaptive linesearch should be applied in the GondzioStoch solvers |
 | GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX | 1 | &ge; 0 | int | maximal number of additional corrector steps to apply (in addition to the still existing gondzio corrector limit) |
 | GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS | true | | boolean | whether to apply additional corrector steps for small complementarity pairs |
 | GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS | 10 | &ge; 0 | int | first iteration at which to look for small corrector steps |
@@ -148,13 +148,14 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER | false | | boolean | whether to move matrix A0 to the dense layer in the hierarchical approach |
 | HIERARCHICAL_PRINT_HIER_DATA | false | | boolean | whether to print hierarchical approach problem data |
 | HIERARCHICAL_TESTING | false | | boolean | whether to activate some debugging of the hierarchical approach |
-| INNER_SC_SOLVE | 0 | 0, 1, 2 | int | controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; 0: no error correction; 1: iterative refinement; 2: BiCGStab |
+| INNER_SC_SOLVE | 0 | 0, 1, 2 | int | controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be left at 0 (#51); 0: no error correction; 1: iterative refinement; 2: BiCGStab |
 | IPM_MAX_ITER | 300 | &ge; 0 | int | iteration limit for interior point method |
 | IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS | false | | boolean | whether to print statistics on diagonal of linear system |
 | IPM_TIMELIMIT | -1 | &ge; -1 | real | time limit in seconds for interior point method, or -1 for no limit |
 | IPOPT_REGULARIZATION_MAX_PRIMAL | 1e+40 | &ge; 1 | real | maximal Ipopt regularization |
 | IPOPT_REGULARIZATION_MIN_PRIMAL | 1e-20 | &ge; 0 | real | minimal Ipopt regularization |
 | IP_ACCURACY_REDUCED | false | | boolean | whether to use reduced termination tolerance (mu and residual) for interior point method |
+| IP_METHOD | primal  | string | interior point method to use |
 | IP_PRINT_TIMESTAMP | true | | boolean | whether to print timestamp when reporting interior point status |
 | IP_STEPLENGTH_CONSERVATIVE | false | | boolean | whether to use a more conservative steplength heuristic (smaller steplength_factor and gamma_f) |
 | LINEARSOLVER_LEAF_VERBOSE | 0 | &ge; 0 | int | log verbosity level for linear solver for leaf system |
@@ -177,13 +178,14 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | PARDISO_NITERATIVE_REFINS_ROOT | -1 | &ge; -1 | int | number of iterative refinements for root system (PARDISO iparm[7]); -1 for automatic choice (currently 8) |
 | PARDISO_PIVOT_PERTURBATION | -1 | &ge; -1 | int | exponent x for pivot perturbation 10^{-x} * &#124;A&#124;_inf (PARDISO iparm[9]); -1 for automatic choice (currently 8) |
 | PARDISO_PIVOT_PERTURBATION_ROOT | -1 | &ge; -1 | int | exponent x for pivot perturbation 10^{-x} * &#124;A&#124;_inf for root system (PARDISO iparm[9]); -1 for automatic choice (currently 8) |
+| PARDISO_PRECONDITION_SPARSE | false | | boolean | whether to use sparse Preconditioner in Pardiso indefinite solver |
 | PARDISO_SPARSE_RHS_LEAF | false | | boolean | whether to pass RHS in sparse form to PARDISO for leaf solves |
 | PARDISO_SYMB_INTERVAL | -1 | &ge; -1 | int | trigger PARDISO symbolic analysis any so many iterations; -1 for automatic choice (currently 8) |
 | POSTSOLVE | true | | boolean | whether to apply postsolve |
 | POSTSOLVE_PRINT_RESIDS | true | | boolean | whether to print the residuals before and after unscaling and before and after postsolve |
 | POSTSOLVE_TOLERANCE | 0.0001 | &ge; 0 | real | tolerance used for checking residuals after postsolve |
-| PRECONDITION_DISTRIBUTED | false | | boolean | whether to use distributed Preconditioner |
-| PRECONDITION_SPARSE | false | | boolean | whether to use sparse Preconditioner |
+| PRECONDITION_SPARSIFY | false | | boolean | whether to use distributed sparsification Preconditioner |
+| PRESOLVE | true | | boolean | whether to apply presolve |
 | PRESOLVE_AGGREGATION | true | | boolean | whether to enable the aggregation presolver |
 | PRESOLVE_BOUND_STRENGTHENING | true | | boolean | whether to enable the bound strengthening presolver |
 | PRESOLVE_BOUND_STR_MAX_ITER | 2 | &ge; 0 | int | maximal number of bound strengthening rounds per presolve round |
@@ -225,6 +227,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | REGULARIZATION | false | | boolean | whether to apply regularization to the linear system |
 | REGULARIZATION_STRATEGY | 1 | 0, 1 | int | regularization strategy; 0: Ipopt; 1: FriedlanderOrban |
 | REGULARIZATION_VERBOSE | false | | boolean | whether to enable verbose output of regularization |
+| SCALER | none  | string | type of scaler to use |
 | SCALER_OUTPUT | true | | boolean | whether scaler should print ratios after scaling |
 | SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS | false | | boolean | whether to force sparse computations for Schur-Complement |
 | SC_BLOCKSIZE_HIERARCHICAL | 20 | &ge; 0 | int | columns to solve for at once when computing the hierarchical Schur-Complements |
@@ -232,8 +235,8 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | SC_COMPUTE_BLOCKWISE | false | | boolean | whether to use block-wise Schur-Complement computation |
 | SC_HIERARCHICAL_COMPUTE_BLOCKWISE | true | | boolean | whether all columns should be computed at once when computing the hierarchical Schur-Complements |
 | SILENT | false | | boolean | whether to suppress some output in DistributedTreeCallbacks |
-| WRITE_ORIGINAL_PROBLEM_TO_LP | false | | boolean | should the original problem be written out in LP format? (requires one MPI process) |
-| WRITE_PRESOLVED_PROBLEM_TO_LP | false | | boolean | should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled) |
+| WRITE_ORIGINAL_PROBLEM_TO_LP | ""  | string | should the original problem be written out in LP format? (requires one MPI process) |
+| WRITE_PRESOLVED_PROBLEM_TO_LP | ""  | string | should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled) |
 | XYZS_SOLVE_PRINT_RESISDUAL | false | | boolean | whether to print residuals in XYZS solve |
 
 ### Profiling and timing for HPC 
