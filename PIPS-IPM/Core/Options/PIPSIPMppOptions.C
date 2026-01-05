@@ -355,6 +355,10 @@ namespace pipsipmpp_options {
             set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
          }
       }
+
+      // GONDZIO_STOCH_ADAPTIVE_LINESEARCH should be disabled if primal-dual interior point method is used
+      if (pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal-dual")
+         set_param_if_unset("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", false);
    }
 
    PIPSIPMppOptions::PIPSIPMppOptions() {
@@ -477,7 +481,7 @@ namespace pipsipmpp_options {
 
       // GONDZIO SOLVERS
       add_parameter("GONDZIO_MAX_CORRECTORS", "limit on number of computed Gondzio correctors", 3, 0);
-      add_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", "whether adaptive linesearch should be applied in the GondzioStoch solvers", false);
+      add_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", "whether adaptive linesearch should be applied in the GondzioStoch solvers", true);
       add_parameter("GONDZIO_STOCH_N_LINESEARCH", "number of linesearch points if GONDZIO adaptive linesearch is enabled", 10, 0);
       add_parameter(
             "GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS", "whether to apply additional corrector steps for small complementarity pairs", true);

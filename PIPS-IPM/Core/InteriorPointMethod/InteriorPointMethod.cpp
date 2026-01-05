@@ -42,13 +42,7 @@ InteriorPointMethod::InteriorPointMethod(DistributedFactory& factory, Problem& p
       mutol = 1e-5;
    }
 
-   // if parameter is not set, then enable GONDZIO_STOCH_ADAPTIVE_LINESEARCH iff IP_METHOD is primal
-   bool gondzio_stoch_adaptive_linesearch;
-   if (pipsipmpp_options::get_option<bool>("GONDZIO_STOCH_ADAPTIVE_LINESEARCH").has_been_set())
-      gondzio_stoch_adaptive_linesearch = pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH");
-   else
-      gondzio_stoch_adaptive_linesearch = pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal";
-   if (gondzio_stoch_adaptive_linesearch) {
+   if (pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH")) {
       const int size = PIPS_MPIgetSize();
 
       if (size > 1)
