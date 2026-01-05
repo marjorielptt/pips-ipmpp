@@ -39,26 +39,6 @@ namespace pipsipmpp_options {
    void adjust_solver_settings();
 
    void set_options(const std::string& opt_file);
-   void set_int_parameter(const std::string& identifier, int value);
-   void set_double_parameter(const std::string& identifier, double value);
-   void set_bool_parameter(const std::string& identifier, bool value);
-   void set_string_parameter(const std::string& identifier, const std::string& value);
-   inline void set_parameter(const std::string& identifier, const int& value)
-   {
-      set_int_parameter(identifier, value);
-   }
-   inline void set_parameter(const std::string& identifier, const double& value)
-   {
-      set_double_parameter(identifier, value);
-   }
-   inline void set_parameter(const std::string& identifier, const bool& value)
-   {
-      set_bool_parameter(identifier, value);
-   }
-   inline void set_parameter(const std::string& identifier, const std::string& value)
-   {
-      set_string_parameter(identifier, value);
-   }
 
    int get_int_parameter(const std::string& identifier);
    double get_double_parameter(const std::string& identifier);
@@ -160,10 +140,8 @@ namespace pipsipmpp_options {
       static void set_parameter_default(const std::string& identifier, const T& newdefaultval);
 
    private:
-      friend void set_int_parameter(const std::string& identifier, int value);
-      friend void set_double_parameter(const std::string& identifier, double value);
-      friend void set_bool_parameter(const std::string& identifier, bool value);
-      friend void set_string_parameter(const std::string& identifier, const std::string& value);
+      template <typename T>
+      friend void set_parameter(const std::string& identifier, const T& value);
       friend void set_options(const std::string& opt_file);
       friend void activate_hierarchial_approach();
       friend int get_int_parameter(const std::string& identifier);
@@ -177,15 +155,10 @@ namespace pipsipmpp_options {
          static PIPSIPMppOptions opt;
          return opt;
       }
-      static int get_int_param(const std::string& identifier) ;
-      static double get_double_param(const std::string& identifier) ;
-      static bool get_bool_param(const std::string& identifier) ;
-      static const std::string& get_string_param(const std::string& identifier);
-
-      static void set_int_param(const std::string& param, int value);
-      static void set_bool_param(const std::string& param, bool value);
-      static void set_double_param(const std::string& param, double value);
-      static void set_string_param(const std::string& param, const std::string& value);
+      template <typename T>
+      static const Option<T>& get_param(const std::string& identifier);
+      template <typename T>
+      static void set_param(const std::string& identifier, const T& value);
 
       static void setHierarchical();
       void setDefaults();
@@ -202,6 +175,26 @@ namespace pipsipmpp_options {
       PIPSIPMppOptions(PIPSIPMppOptions const&) = delete;
       void operator=(PIPSIPMppOptions const&) = delete;
    };
+
+   template <typename T>
+   inline void set_parameter(const std::string& identifier, const T& value) {
+      PIPSIPMppOptions::getInstance().set_param(identifier, value);
+   }
+   inline void set_parameter(const std::string& identifier, const char* value) {
+      set_parameter(identifier, std::string(value));
+   }
+   inline void set_int_parameter(const std::string& identifier, int value) {
+      set_parameter(identifier, value);
+   }
+   inline void set_double_parameter(const std::string& identifier, double value) {
+      set_parameter(identifier, value);
+   }
+   inline void set_bool_parameter(const std::string& identifier, bool value) {
+      set_parameter(identifier, value);
+   }
+   inline void set_string_parameter(const std::string& identifier, const std::string& value) {
+      set_parameter(identifier, value);
+   }
 }
 
 #endif /* PIPSIPMPPOPTIONS_H_ */

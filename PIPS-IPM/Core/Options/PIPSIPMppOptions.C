@@ -264,43 +264,48 @@ namespace pipsipmpp_options {
          throw std::runtime_error("Option does not exist.");
    }
 
-   int PIPSIPMppOptions::get_int_param(const std::string& identifier) {
+   template <>
+   const Option<int>& PIPSIPMppOptions::get_param(const std::string& identifier) {
       const auto it = int_options.find(identifier);
 
       if (it != int_options.end())
-         return it->second.get_value();
+         return it->second;
 
       throw std::runtime_error("Option " + identifier + " of type int does not exist.");
    }
 
-   double PIPSIPMppOptions::get_double_param(const std::string& identifier) {
+   template <>
+   const Option<double>& PIPSIPMppOptions::get_param(const std::string& identifier) {
       const auto it = double_options.find(identifier);
 
       if (it != double_options.end())
-         return it->second.get_value();
+         return it->second;
 
       throw std::runtime_error("Option " + identifier + " of type double does not exist.");
    }
 
-   bool PIPSIPMppOptions::get_bool_param(const std::string& identifier) {
+   template <>
+   const Option<bool>& PIPSIPMppOptions::get_param(const std::string& identifier) {
       const auto it = bool_options.find(identifier);
 
       if (it != bool_options.end())
-         return it->second.get_value();
+         return it->second;
 
       throw std::runtime_error("Option " + identifier + " of type bool does not exist.");
    }
 
-   const std::string& PIPSIPMppOptions::get_string_param(const std::string& identifier) {
+   template <>
+   const Option<std::string>& PIPSIPMppOptions::get_param(const std::string& identifier) {
       const auto it = string_options.find(identifier);
 
       if (it != string_options.end())
-         return it->second.get_value();
+         return it->second;
 
       throw std::runtime_error("Option " + identifier + " of type string does not exist.");
    }
 
-   void PIPSIPMppOptions::set_int_param(const std::string& param, int value) {
+   template <>
+   void PIPSIPMppOptions::set_param(const std::string& param, const int& value) {
       const auto it = int_options.find(param);
       if (it != int_options.end())
          it->second.set_value(value);
@@ -308,7 +313,8 @@ namespace pipsipmpp_options {
          throw std::runtime_error("set_int_param called with unknown parameter name " + param);
    }
 
-   void PIPSIPMppOptions::set_bool_param(const std::string& param, bool value) {
+   template <>
+   void PIPSIPMppOptions::set_param(const std::string& param, const bool& value) {
       const auto it = bool_options.find(param);
       if (it != bool_options.end())
          it->second.set_value(value);
@@ -316,7 +322,8 @@ namespace pipsipmpp_options {
          throw std::runtime_error("set_bool_param called with unknown parameter name " + param);
    }
 
-   void PIPSIPMppOptions::set_double_param(const std::string& param, double value) {
+   template <>
+   void PIPSIPMppOptions::set_param(const std::string& param, const double& value) {
       const auto it = double_options.find(param);
       if (it != double_options.end())
          it->second.set_value(value);
@@ -324,7 +331,8 @@ namespace pipsipmpp_options {
          throw std::runtime_error("set_double_param called with unknown parameter name " + param);
    }
 
-   void PIPSIPMppOptions::set_string_param(const std::string& param, const std::string& value) {
+   template <>
+   void PIPSIPMppOptions::set_param(const std::string& param, const std::string& value) {
       const auto it = string_options.find(param);
       if (it != string_options.end())
          it->second.set_value(value);
@@ -333,19 +341,19 @@ namespace pipsipmpp_options {
    }
 
    void PIPSIPMppOptions::setHierarchical() {
-      set_bool_param("HIERARCHICAL", true);
+      set_param("HIERARCHICAL", true);
 
-      set_bool_param("SC_COMPUTE_BLOCKWISE", true);
-      set_bool_param("ALLREDUCE_SCHUR_COMPLEMENT", true);
-      set_bool_param("PRECONDITION_SPARSIFY", false);
+      set_param("SC_COMPUTE_BLOCKWISE", true);
+      set_param("ALLREDUCE_SCHUR_COMPLEMENT", true);
+      set_param("PRECONDITION_SPARSIFY", false);
 
-      set_int_param("GONDZIO_MAX_CORRECTORS", 5);
-      set_int_param("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
+      set_param("GONDZIO_MAX_CORRECTORS", 5);
+      set_param("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
 
       if (is_solver_available(SolverType::SOLVER_MA57)) {
-         set_int_param("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
-         set_int_param("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
-         set_int_param("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+         set_param("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
+         set_param("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+         set_param("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
       }
    }
 
@@ -679,21 +687,21 @@ namespace pipsipmpp_options {
                //    std::cout << "Setting " << identifier << " = " << value << "\n";
                switch (type) {
                   case integer:
-                     set_int_param(identifier, std::stoi(value));
+                     set_param(identifier, std::stoi(value));
                      break;
                   case real:
-                     set_double_param(identifier, std::stod(value));
+                     set_param(identifier, std::stod(value));
                      break;
                   case boolean:
                      if (value == "true" || value == "TRUE" || value == "True")
-                        set_bool_param(identifier, true);
+                        set_param(identifier, true);
                      else if (value == "false" || value == "FALSE" || value == "False")
-                        set_bool_param(identifier, false);
+                        set_param(identifier, false);
                      else if (my_rank == 0)
                         std::cout << "Unknown value \"" << value << "\" for bool parameter \"" << identifier << "\" in options file - skipping that line\n";
                      break;
                   case string:
-                     set_string_param(identifier, value);
+                     set_param(identifier, value);
                      break;
                   default:
                      if (my_rank == 0)
@@ -923,36 +931,20 @@ namespace pipsipmpp_options {
       return PIPSIPMppOptions::getInstance().load_options_from_file(opt_file);
    }
 
-   void set_int_parameter(const std::string& identifier, int value) {
-      PIPSIPMppOptions::getInstance().set_int_param(identifier, value);
-   }
-
-   void set_double_parameter(const std::string& identifier, double value) {
-      PIPSIPMppOptions::getInstance().set_double_param(identifier, value);
-   }
-
-   void set_bool_parameter(const std::string& identifier, bool value) {
-      PIPSIPMppOptions::getInstance().set_bool_param(identifier, value);
-   }
-
-   void set_string_parameter(const std::string& identifier, const std::string& value) {
-      PIPSIPMppOptions::getInstance().set_string_param(identifier, value);
-   }
-
    int get_int_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_int_param(identifier);
+      return PIPSIPMppOptions::getInstance().get_param<int>(identifier).get_value();
    }
 
    bool get_bool_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_bool_param(identifier);
+      return PIPSIPMppOptions::getInstance().get_param<bool>(identifier).get_value();
    }
 
    double get_double_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_double_param(identifier);
+      return PIPSIPMppOptions::getInstance().get_param<double>(identifier).get_value();
    }
 
    const std::string& get_string_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_string_param(identifier);
+      return PIPSIPMppOptions::getInstance().get_param<std::string>(identifier).get_value();
    }
 
    void print_modified_options(std::ostream& out) {
