@@ -115,6 +115,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    TerminationStatus status = TerminationStatus::SUCCESSFUL_TERMINATION;
    const bool presolve = pipsipmpp_options::get_bool_parameter("PRESOLVE");
    const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
+   const std::string writeorig = pipsipmpp_options::get_string_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP");
 
    MPI_Barrier(comm);
    const double t0_reading = MPI_Wtime();
@@ -125,17 +126,15 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if (presolve) {
       original_problem = factory->make_problem();
 
-      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
-      {
-         dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format("original.lp");
-      }
+      if (!writeorig.empty())
+         dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format(writeorig);
    }
    else {
       presolved_problem = factory->make_problem();
 
       /* If we have not presolve, the original problem == the presolved problem. */
-      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP")) {
-         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("original.lp");
+      if (!writeorig.empty()) {
+         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format(writeorig);
       }
    }
 
@@ -170,8 +169,10 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       if (my_rank == 0)
          std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
 
-      if (status == TerminationStatus::SUCCESSFUL_TERMINATION && pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP")) {
-         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("presolved.lp");
+      if (status == TerminationStatus::SUCCESSFUL_TERMINATION) {
+         std::string writepresolved = pipsipmpp_options::get_string_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP");
+         if (!writepresolved.empty())
+            dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format(writepresolved);
       }
    }
 

@@ -499,9 +499,10 @@ namespace pipsipmpp_options {
       add_parameter("FILTER_VERBOSE", "whether to be verbose in Filter strategy", false);
 
       // MISC
-      add_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP", "should the original problem be written out in LP format? (requires one MPI process)", false);
+      add_parameter(
+            "WRITE_ORIGINAL_PROBLEM_TO_LP", "should the original problem be written out in LP format? (requires one MPI process)", std::string());
       add_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP",
-            "should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled)", false);
+            "should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled)", std::string());
 
       //
       // all presolve/postsolve constants and settings
