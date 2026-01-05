@@ -94,9 +94,7 @@ if [ "${presolve,,}" = "false" ]; then
 fi
 
 if [ "${scale,,}" = "true" ]; then
-  scale="scale"
-else
-  scale=""
+  echo "SCALER equilibrium" >> PIPSIPMpp.opt
 fi
 
 if [ "${debug,,}" = "true" ]; then
@@ -111,4 +109,4 @@ if [ "${memcheck,,}" = "true" ]; then
 else
   memcheck=""
 fi
-mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file $scale $stepLp 2>&1 | tee pips.out
+mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file $stepLp 2>&1 | tee pips.out

@@ -44,10 +44,11 @@ public:
    ScenarioTests() { }
 
    void solveInstanceAndCheckResult(double expected_objective, TerminationStatus expected_status, const std::string& path, size_t n_blocks,
-         PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type);
+         PresolverType presolver_type, const std::string& scaler_type, InteriorPointMethodType primal_dual_type);
 
-   [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string> solveInstance(const std::string& path_instance, size_t n_blocks,
-         PresolverType presolver, ScalerType scaler, InteriorPointMethodType primal_dual_type) const;
+   [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string>
+   solveInstance(const std::string& path_instance, size_t n_blocks, PresolverType presolver, const std::string& scaler_type,
+      InteriorPointMethodType primal_dual_type) const;
 };
 
 std::vector<Instance> getInstances() {
@@ -56,8 +57,9 @@ std::vector<Instance> getInstances() {
    return readInstancesFromFile(file_name);
 }
 
-std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInstance(
-      const std::string& path_instance, size_t n_blocks, PresolverType presolver, ScalerType scaler, InteriorPointMethodType primal_dual_type) const {
+std::tuple<TerminationStatus, double, int, std::string>
+ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks, PresolverType presolver,
+   const std::string& scaler_type, InteriorPointMethodType primal_dual_type) const {
 
    if (!verbose) {
       testing::internal::CaptureStdout();
@@ -68,11 +70,12 @@ std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInst
 
    pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
    pipsipmpp_options::set_bool_parameter("PRESOLVE", presolver != PresolverType::NONE);
+   pipsipmpp_options::set_parameter("SCALER", scaler_type);
 
    double objective = std::numeric_limits<double>::infinity();
    int n_iterations = -1;
 
-   PIPSIPMppInterface pipsIpm(tree.get(), primal_dual_type, MPI_COMM_WORLD, scaler);
+   PIPSIPMppInterface pipsIpm(tree.get(), primal_dual_type, MPI_COMM_WORLD);
 
    TerminationStatus result = TerminationStatus::DID_NOT_RUN;
    try {
@@ -94,7 +97,7 @@ std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInst
 };
 
 void ScenarioTests::solveInstanceAndCheckResult(double expected_objective, TerminationStatus expected_status, const std::string& path,
-      size_t n_blocks, PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type) {
+      size_t n_blocks, PresolverType presolver_type, const std::string& scaler_type, InteriorPointMethodType primal_dual_type) {
 
    ASSERT_GE(world_size, 1);
 
@@ -115,7 +118,7 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeo) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, "geometricmean",
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -125,7 +128,7 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeoPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, "geometricmean",
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -135,7 +138,7 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStep) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, "none",
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -145,7 +148,7 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, "none",
          InteriorPointMethodType::PRIMAL_DUAL);
 };
 
@@ -156,7 +159,7 @@ TEST_P(ScenarioTests, TestGamssmallNoSettings) {
    const int status(GetParam().status);
 
    solveInstanceAndCheckResult(
-         result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
+         result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, "none", InteriorPointMethodType::PRIMAL);
 };
 
 TEST_P(ScenarioTests, TestGamssmallPresolve) {
@@ -165,7 +168,7 @@ TEST_P(ScenarioTests, TestGamssmallPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, "none",
          InteriorPointMethodType::PRIMAL);
 };
 
@@ -175,7 +178,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, "geometricmean",
          InteriorPointMethodType::PRIMAL);
 };
 

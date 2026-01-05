@@ -9,15 +9,23 @@
 #include <cstring>
 #include <iostream>
 
-static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& printsol, bool& hierarchical, const char* paramname) {
-   if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0)
-      scaler_type = ScalerType::EQUILIBRIUM;
-   else if (strcmp(paramname, "scaleGeo") == 0)
-      scaler_type = ScalerType::GEOMETRIC_MEAN;
-   else if (strcmp(paramname, "scaleGeoEqui") == 0)
-      scaler_type = ScalerType::GEOMETRIC_MEAN_EQUILIBRIUM;
-   else if (strcmp(paramname, "scaleCurtisReid") == 0)
-      scaler_type = ScalerType::CURTIS_REID;
+static void setParams(bool& stepDiffLp, bool& printsol, bool& hierarchical, const char* paramname) {
+   if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0) {
+      std::cout << "Commandline arguments 'scale' and 'scaleEqui' deprecated. Use 'SCALER equilibrium' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("SCALER", "equilibrium");
+   }
+   else if (strcmp(paramname, "scaleGeo") == 0) {
+      std::cout << "Commandline argument 'scaleGeo' deprecated. Use 'SCALER geometricmean' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("SCALER", "geometricmean");
+   }
+   else if (strcmp(paramname, "scaleGeoEqui") == 0) {
+      std::cout << "Commandline argument 'scaleGeoEqui' deprecated. Use 'SCALER geometricequ' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("SCALER", "geometricequ");
+   }
+   else if (strcmp(paramname, "scaleCurtisReid") == 0) {
+      std::cout << "Commandline argument 'scaleCurtisReid' deprecated. Use 'SCALER curtisreid' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("SCALER", "curtisreid");
+   }
    else if (strcmp(paramname, "stepLp") == 0)
       stepDiffLp = true;
    else if (strcmp(paramname, "presolve") == 0)
@@ -36,7 +44,6 @@ int main(int argc, char** argv) {
    MPI_Barrier(MPI_COMM_WORLD);
    const double t0 = MPI_Wtime();
 
-   ScalerType scaler_type = ScalerType::NONE;
    bool primal_dual_step_length = false;
    bool printsol = false;
    bool hierarchical = false;
@@ -62,7 +69,7 @@ int main(int argc, char** argv) {
    const std::string file_name{argv[2]};
 
    for (int i = 3; i < argc; ++i) {
-      setParams(scaler_type, primal_dual_step_length, printsol, hierarchical, argv[i]);
+      setParams(primal_dual_step_length, printsol, hierarchical, argv[i]);
    }
 
    if (my_rank == 0) {
@@ -95,8 +102,7 @@ int main(int argc, char** argv) {
       std::cout << "Different steplengths in primal and dual direction are used.\n";
    }
 
-   PIPSIPMppInterface pipsIpm(
-         root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD, scaler_type);
+   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD);
 
    const TerminationStatus status = pipsIpm.run();
    const double objective = pipsIpm.getObjective();

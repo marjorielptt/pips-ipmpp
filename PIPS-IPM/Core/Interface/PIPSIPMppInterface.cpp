@@ -18,9 +18,9 @@
 #include <limits>
 #include <memory>
 
-PIPSIPMppInterface::PIPSIPMppInterface(
-      DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType scaler_type, const std::string& settings)
-    : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(PresolverType::NONE), my_rank(PIPS_MPIgetRank(comm)) {
+PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm,
+      const std::string& settings)
+    : comm(comm), ipm_type(mehrotra_heuristic), presolver_type(PresolverType::NONE), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
    if (my_rank == 0)
@@ -213,7 +213,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if( my_rank == 0 ) printf("resids created\n");
 #endif
 
-   scaler = preprocess_factory->make_scaler(*factory, *presolved_problem, scaler_type);
+   scaler = preprocess_factory->make_scaler(*factory, *presolved_problem, pipsipmpp_options::get_string_parameter("SCALER"));
 
 #ifdef TIMING
    if( my_rank == 0 ) printf("scaler created\n");

@@ -32,7 +32,7 @@ class PIPSIPMppSolver;
 class PIPSIPMppInterface {
 public:
    PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm = MPI_COMM_WORLD,
-         ScalerType scaler_type = ScalerType::NONE, const std::string& settings = "PIPSIPMpp.opt");
+         const std::string& settings = "PIPSIPMpp.opt");
 
    ~PIPSIPMppInterface();
 
@@ -124,7 +124,6 @@ protected:
 
    MPI_Comm comm = MPI_COMM_NULL;
    InteriorPointMethodType ipm_type;
-   ScalerType scaler_type;
    PresolverType presolver_type;
 
    const int my_rank = -1;

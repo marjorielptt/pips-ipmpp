@@ -427,7 +427,8 @@ int main(int argc, char** argv) {
    /* use BiCGStab for outer solve */
    pipsipmpp_options::set_int_parameter("INNER_SC_SOLVE", 0);
    pipsipmpp_options::set_parameter("PRESOLVE", false);
-   PIPSIPMppInterface pipsIpm(root, InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD, ScalerType::GEOMETRIC_MEAN);
+   pipsipmpp_options::set_parameter("SCALER", "geometricmean");
+   PIPSIPMppInterface pipsIpm(root, InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD);
 
    if (rank == 0)
       std::cout << "PIPSIPMppInterface created\n";

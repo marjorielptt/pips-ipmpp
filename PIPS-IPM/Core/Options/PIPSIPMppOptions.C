@@ -360,6 +360,9 @@ namespace pipsipmpp_options {
       add_parameter("SILENT", "whether to suppress some output in DistributedTreeCallbacks", false);
 
       // SCALER
+      add_parameter("SCALER", "type of scaler to use", std::string("none"),
+            {{"none", "No scaling"}, {"equilibrium", "Equilibrium scaling"}, {"geometricmean", "Geometric Mean scaling"},
+                  {"geometricequ", "Geometric Mean and Equlibrium scaling"}, {"curtisreid", "Curtis Reid scaling"}});
       add_parameter("SCALER_OUTPUT", "whether scaler should print ratios after scaling", true);
 
       // INTERIOR-POINT ALGORITHM
