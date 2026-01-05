@@ -44,7 +44,7 @@ void StochPresolverAggregation::run(bool& infeasible, bool& unbounded) {
 void StochPresolverAggregation::apply_aggregation_block(const BLOCK_INDEX& block, bool& infeasible) {
    const auto& mat = presolve_data.getSparseGenMatrix(block)->getStorageDynamic();
    const auto& nnzs = presolve_data.get_nnz(block);
-   const auto& rhss = presolve_data.get_rhs(block);
+   const auto& rhss = presolve_data.get_right_hand_sides(block);
    const auto* row_ptrs = mat.getRowPtrs();
 
    infeasible = false;

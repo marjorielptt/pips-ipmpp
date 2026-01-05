@@ -562,8 +562,8 @@ void StochPresolverDualTightening::remove_redundant_expression_with_col(const CO
 
    /* The column together with all its rows can be removed safely. Notify the postsolver and remove the column and rows. */
    presolve_data.postsolver->notify_redundant_expression(col, lb, ub, lock_free_direction, column_rows,
-         presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), presolve_data.get_lhs(SystemType::INEQUALITY_SYSTEM),
-         presolve_data.get_rhs(SystemType::INEQUALITY_SYSTEM));
+         presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM), presolve_data.get_left_hand_sides(SystemType::INEQUALITY_SYSTEM),
+         presolve_data.get_right_hand_sides(SystemType::INEQUALITY_SYSTEM));
 
    /* Now, remove the rows and column. */
    for (const auto& row : column_rows) {

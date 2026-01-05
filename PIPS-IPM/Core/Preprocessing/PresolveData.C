@@ -52,6 +52,8 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
       actmin_ineq_part{dynamic_cast<DistributedVector<double>*>(actmax_ineq_part->clone())},
       actmax_ineq_ubndd{dynamic_cast<DistributedVector<int>*>(nnzs_row_C->clone())},
       actmin_ineq_ubndd{dynamic_cast<DistributedVector<int>*>(nnzs_row_C->clone())},
+      eq_marked_for_propagation{dynamic_cast<DistributedVector<int>*>(nnzs_row_A->clone())},
+      ineq_marked_for_propagation{dynamic_cast<DistributedVector<int>*>(nnzs_row_C->clone())},
       INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")), INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
       nChildren(nnzs_col->children.size()), track_row(pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW")),
       track_col(pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_COL")),
@@ -243,22 +245,6 @@ const DenseVector<int>& PresolveData::get_nnz(const BLOCK_INDEX& block) {
       return getSimpleVecFromRowStochVec(*nnzs_row_C, block);
 }
 
-/** Returns the lhs vector associated with a given block. */
-const DenseVector<double>& PresolveData::get_lhs(const BLOCK_INDEX& block) {
-   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
-      return getSimpleVecFromRowStochVec(*presProb->equality_rhs, block);
-   else
-      return getSimpleVecFromRowStochVec(*presProb->inequality_lower_bounds, block);
-}
-
-/** Returns the rhs vector associated with a given block. */
-const DenseVector<double>& PresolveData::get_rhs(const BLOCK_INDEX& block) {
-   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
-      return getSimpleVecFromRowStochVec(*presProb->equality_rhs, block);
-   else
-      return getSimpleVecFromRowStochVec(*presProb->inequality_upper_bounds, block);
-}
-
 int PresolveData::get_nnz(const ROW_INDEX& row, bool with_buffered_changes) const {
    if (with_buffered_changes)
       return presol_get_row_nnz(row) + presol_get_row_nnz_changes(row);
@@ -314,6 +300,9 @@ void PresolveData::recompute_activities(SystemType system, bool linking_only) {
    auto& actmax_unbounded = (system == SystemType::EQUALITY_SYSTEM) ? *actmax_eq_ubndd : *actmax_ineq_ubndd;
 
    recompute_activities(system, linking_only, actmin_part, actmax_part, actmin_unbounded, actmax_unbounded);
+
+   eq_marked_for_propagation->setToZero();
+   ineq_marked_for_propagation->setToZero();
 }
 
 /** Computes all partial activities and unbounded counters of given system. */
@@ -450,6 +439,17 @@ void PresolveData::compute_row_activity(const ROW_INDEX& row) {
    auto& unbounded_max_row = presol_get_row_maxact_unbounded(row);
    unbounded_min_row = unbounded_min;
    unbounded_max_row = unbounded_max;
+
+   auto& row_propagation_status = presol_get_row_propagates(row);
+
+   /* Potentially mark both activities for propagation after a recomputation. */
+   if (presol_has_row_lhs(row)) {
+      propagation_set_actmin(row_propagation_status);
+   }
+
+   if (presol_has_row_rhs(row)) {
+      propagation_set_actmax(row_propagation_status);
+   }
 }
 
 /** For a given block, add the partial row activities and unbounded variabels to act*_part and act*_unbounded. */
@@ -532,9 +532,9 @@ void PresolveData::allreduceLinkingVarBounds() {
          const COL_INDEX col_idx(-1, col);
 
          if (xupp_new != xupp_old)
-            updateRowActivities(col_idx, xupp_new, xupp_old, BoundChangeType::UPPER);
+            updateRowActivities(col_idx, xupp_new, xupp_old, BoundChangeType::UPPER, nullptr);
          if (xlow_new != xlow_old)
-            updateRowActivities(col_idx, xlow_new, xlow_old, BoundChangeType::LOWER);
+            updateRowActivities(col_idx, xlow_new, xlow_old, BoundChangeType::LOWER, nullptr);
       }
    }
    outdated_linking_var_bounds = false;
@@ -559,6 +559,17 @@ void PresolveData::allreduceAndApplyLinkingRowActivities() {
       PIPS_MPIsumArrayInPlace(actmin_eq_ubndd_chgs->elements(), actmin_eq_ubndd_chgs->length());
       PIPS_MPIsumArrayInPlace(actmax_ineq_ubndd_chgs->elements(), actmax_ineq_ubndd_chgs->length());
       PIPS_MPIsumArrayInPlace(actmin_ineq_ubndd_chgs->elements(), actmin_ineq_ubndd_chgs->length());
+
+      /* Logic or the propagation flags. */
+      if (hasLinking(SystemType::EQUALITY_SYSTEM)) {
+         PIPS_MPIlogicOrArrayInPlace(
+               dynamic_cast<DenseVector<int>*>(eq_marked_for_propagation->last.get())->elements(), eq_marked_for_propagation->last->length());
+      }
+
+      if (hasLinking(SystemType::INEQUALITY_SYSTEM)) {
+         PIPS_MPIlogicOrArrayInPlace(
+               dynamic_cast<DenseVector<int>*>(ineq_marked_for_propagation->last.get())->elements(), ineq_marked_for_propagation->last->length());
+      }
    }
 
    if (hasLinking(SystemType::EQUALITY_SYSTEM)) {
@@ -723,7 +734,8 @@ bool PresolveData::presolve_dataInSync() const {
 // small also rhs lhs will be adjusted - this has to be reversed later - there will also be a problem with the reduced costs in than particular row ?
 // todo : postsolve if bounds adjusted because of deleted matrix entry simply reverse the adjustment - no changes in multipliers
 //- row stays active / inactive ? not true..
-void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index) {
+/* call whenever a single entry has been deleted from the matrix; deletion is assumed to be of low impact */
+void PresolveData::delete_tiny_entry_at_index(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index) {
    assert(!row.is_empty());
    assert(!col.is_empty());
    assert(row.is_node_valid(nChildren));
@@ -754,7 +766,7 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
    if (row.is_linking_row() || col.is_linking_col())
       outdated_nnzs = true;
 
-   /* adjust rhs and lhs */
+   /* adjust rhs and lhs; no need to mark for propagation as the impact should be small */
    adjustMatrixRhsLhsBy(row, -val * xlow, at_root);
 
    /* adjust activity */
@@ -1095,6 +1107,7 @@ void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_
          ++statistics_local.num_rows_rhs_changed;
       }
 
+      propagation_set_actmin(presol_get_row_propagates(row1));
       presol_get_ineq_lhs(row1) = lhs_new;
       presol_get_ineq_lhs_ind(row1) = 1.0;
    }
@@ -1104,6 +1117,7 @@ void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_
          ++statistics_local.num_rows_rhs_changed;
       }
 
+      propagation_set_actmax(presol_get_row_propagates(row1));
       presol_get_ineq_rhs(row1) = rhs_new;
       presol_get_ineq_rhs_ind(row1) = 1.0;
    }
@@ -1114,7 +1128,8 @@ void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_
    }
 }
 
-/** this methods does not call any postsolve procedures but simply changes the bounds (lhs, rhs) by value */
+/** this methods does not call any postsolve procedures but simply changes the bounds (lhs, rhs) by value;
+ * it does not mark affected rows for propagation */
 void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root) {
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
@@ -1452,6 +1467,7 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
       actmin_eq_part->append_to_back(node, false, 1, 0.0);
       actmax_eq_ubndd->append_to_back(node, false, 1, 0.0);
       actmin_eq_ubndd->append_to_back(node, false, 1, 0.0);
+      eq_marked_for_propagation->append_to_back(node, false, 1, PROPAGATES_BOTH);
    }
    else {
       dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds).append_to_back(node, false, 1, lhs);
@@ -1466,6 +1482,7 @@ ROW_INDEX PresolveData::append_row(SystemType system, int node, const double* va
       actmin_ineq_part->append_to_back(node, false, 1, 0.0);
       actmax_ineq_ubndd->append_to_back(node, false, 1, 0.0);
       actmin_ineq_ubndd->append_to_back(node, false, 1, 0.0);
+      ineq_marked_for_propagation->append_to_back(node, false, 1, PROPAGATES_BOTH);
    }
 
    const ROW_INDEX new_row(system, node, new_row_idx, false);
@@ -1528,6 +1545,8 @@ ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW
       actmin_eq_part->append_to_back(source_node, linking, 1, 0.0);
       actmax_eq_ubndd->append_to_back(source_node, linking, 1, 0.0);
       actmin_eq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+      /* Set in compute_row_activity. */
+      eq_marked_for_propagation->append_to_back(source_node, linking, 1, PROPAGATES_NONE);
 
       if (linking) {
          actmin_eq_chgs->append_to_back(1, 0.0);
@@ -1553,6 +1572,8 @@ ROW_INDEX PresolveData::append_row_to_system(SystemType target_system, const ROW
       actmin_ineq_part->append_to_back(source_node, linking, 1, 0.0);
       actmax_ineq_ubndd->append_to_back(source_node, linking, 1, 0.0);
       actmin_ineq_ubndd->append_to_back(source_node, linking, 1, 0.0);
+      /* Set in compute_row_activity. */
+      ineq_marked_for_propagation->append_to_back(source_node, linking, 1, PROPAGATES_NONE);
 
       if (linking) {
          actmin_ineq_chgs->append_to_back(1, 0.0);
@@ -1984,9 +2005,12 @@ void PresolveData::adjust_row_activity_from_coef_change(const ROW_INDEX& row, co
 /** Goes through given column and adjusts row activities according to the given bound change.
  *
  * If col is a process local (non-linking) column, then activity and unbounded changes in linking rows get buffered and outdated_activities is set to
- * true. The updated activites and unbounded counters can synchronized by calling 'allreduceAndApplyLinkingRowActivities'. */
+ * true. The updated activites and unbounded counters can synchronized by calling 'allreduceAndApplyLinkingRowActivities'.
+ *
+ * @note If propagation queue != nullptr, append all rows that are marked for propagation by this bound change to the queue.
+ */
 void PresolveData::updateRowActivities(
-      const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type) {
+      const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type, std::queue<ROW_INDEX>* propagation_queue) {
    assert(!col.is_empty());
 
    /* if the bound hasn't changed, then nothing needs to be updated; second check is for INF = INF */
@@ -2003,50 +2027,53 @@ void PresolveData::updateRowActivities(
    if (col.is_linking_col()) {
       /* B0 and D0 block */
       updateRowActivitiesBlock(
-            BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), col, new_bound, old_bound, type);
+            BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), col, new_bound, old_bound, type, propagation_queue);
       updateRowActivitiesBlock(
-            BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), col, new_bound, old_bound, type);
+            BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), col, new_bound, old_bound, type, propagation_queue);
 
       /* Bl0 and Dl0 */
       updateRowActivitiesBlock(
-            BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, new_bound, old_bound, type);
+            BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, new_bound, old_bound, type, propagation_queue);
       updateRowActivitiesBlock(
-            BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, new_bound, old_bound, type);
+            BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), col, new_bound, old_bound, type, propagation_queue);
 
       for (int child = 0; child < nChildren; ++child) {
          /* Ai and Ci */
          updateRowActivitiesBlock(
-               BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, child), col, new_bound, old_bound, type);
+               BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, child), col, new_bound, old_bound, type, propagation_queue);
          updateRowActivitiesBlock(
-               BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, child), col, new_bound, old_bound, type);
+               BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, child), col, new_bound, old_bound, type, propagation_queue);
       }
    }
    else {
       /* Bmat, Blmat */
       /* Bmat */
       updateRowActivitiesBlock(
-            BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, new_bound, old_bound, type);
+            BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, new_bound, old_bound, type, propagation_queue);
 
       /* Blmat */
       updateRowActivitiesBlock(
-            BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, new_bound, old_bound, type);
+            BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, new_bound, old_bound, type, propagation_queue);
 
       /* Dmat Dlmat */
 
       /* Dmat */
       updateRowActivitiesBlock(
-            BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, new_bound, old_bound, type);
+            BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), col, new_bound, old_bound, type, propagation_queue);
 
       /* Dlmat */
       updateRowActivitiesBlock(
-            BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, new_bound, old_bound, type);
+            BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), col, new_bound, old_bound, type, propagation_queue);
    }
 }
 
-/** Goes through given column in block and adjusts row activities according to the given bound change. If block is part of the linking rows and column
- * not a linking variable, outdated_activities potential changes get buffered and outdated_activities is set to true. */
-void PresolveData::updateRowActivitiesBlock(
-      const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type) {
+/** Goes through given column in block and adjusts row activities according to the given bound change. If block is part of the linking rows and
+ * column not a linking variable, outdated_activities potential changes get buffered and outdated_activities is set to true.
+ *
+ * @note If propagation queue != nullptr, append all rows that are marked for propagation by this bound change to the queue.
+ */
+void PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
+      std::queue<ROW_INDEX>* propagation_queue) {
    assert(!col.is_empty());
    /* Dummies do not adjust anything, */
    if (nodeIsDummy(block.node()))
@@ -2056,6 +2083,9 @@ void PresolveData::updateRowActivitiesBlock(
    const bool is_local_linking_block = block.block_type() == BlockType::BL_MAT && !col.is_linking_col();
    const bool is_equality = block.system_type() == SystemType::EQUALITY_SYSTEM;
 
+   DenseVector<int>& marked_for_propagation = is_equality ? getSimpleVecFromRowStochVec(*eq_marked_for_propagation, block)
+                                                          : getSimpleVecFromRowStochVec(*ineq_marked_for_propagation, block);
+
    /* If this is a change to a linking row caused by a local column, always buffer the changes. If the linking row change is caused by a linking
     column, only buffer the changes if buffer_linking_col_changes is true. */
    if (is_local_linking_block) {
@@ -2064,7 +2094,8 @@ void PresolveData::updateRowActivitiesBlock(
       DenseVector<double>& actmax = is_equality ? *actmax_eq_chgs : *actmax_ineq_chgs;
       DenseVector<double>& actmin = is_equality ? *actmin_eq_chgs : *actmin_ineq_chgs;
 
-      bool updated = updateRowActivitiesBlock(block, col, new_bound, old_bound, type, actmin, actmax, actmin_unbounded, actmax_unbounded);
+      bool updated = updateRowActivitiesBlock(
+            block, col, new_bound, old_bound, type, actmin, actmax, actmin_unbounded, actmax_unbounded, marked_for_propagation, propagation_queue);
       if (updated)
          outdated_activities = true;
    }
@@ -2078,13 +2109,19 @@ void PresolveData::updateRowActivitiesBlock(
       DenseVector<double>& actmin =
             is_equality ? getSimpleVecFromRowStochVec(*actmin_eq_part, block) : getSimpleVecFromRowStochVec(*actmin_ineq_part, block);
 
-      updateRowActivitiesBlock(block, col, new_bound, old_bound, type, actmin, actmax, actmin_unbounded, actmax_unbounded);
+      updateRowActivitiesBlock(
+            block, col, new_bound, old_bound, type, actmin, actmax, actmin_unbounded, actmax_unbounded, marked_for_propagation, propagation_queue);
    }
 }
 
-/** Goes through given column in block and adds the changes to the row activities to the given arrays. Returns whether anything has been updated. */
+/** Goes through given column in block and adds the changes to the row activities to the given arrays. Returns whether anything has been updated.
+ * Marks affected rows for propagation.
+ *
+ * @note If propagation queue != nullptr, append all rows that are marked for propagation by this bound change to the queue.
+ */
 bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
-      DenseVector<double>& actmin, DenseVector<double>& actmax, DenseVector<int>& actmin_unbounded, DenseVector<int>& actmax_unbounded) {
+      DenseVector<double>& actmin, DenseVector<double>& actmax, DenseVector<int>& actmin_unbounded, DenseVector<int>& actmax_unbounded,
+      DenseVector<int>& marked_for_propagation, std::queue<ROW_INDEX>* propagation_queue) {
    bool updated = false;
 
    /* Dummies do not adjust anything, */
@@ -2119,6 +2156,17 @@ bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
             act_unbounded_row += 1;
          else
             act_row += new_bound * coef;
+
+         /* Only push the row if it has not yet been marked for propagation. */
+         if (propagation_queue && propagates_none(marked_for_propagation[row])) {
+            propagation_queue->push(block.row_from_block(row));
+         }
+
+         /* Mark the changed activity for propagation. */
+         if (type == BoundChangeType::LOWER)
+            propagation_set_actmin(marked_for_propagation[row]);
+         else
+            propagation_set_actmax(marked_for_propagation[row]);
       }
       else {
          /* Either actmin or actmax contains coef * old_bound which needs to be replaced by coef * new_bound. */
@@ -2135,6 +2183,17 @@ bool PresolveData::updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_
             act_unbounded_row += 1;
          else
             act_row += new_bound * coef;
+
+         /* Only push the row if it has not yet been marked for propagation. */
+         if (propagation_queue && propagates_none(marked_for_propagation[row])) {
+            propagation_queue->push(block.row_from_block(row));
+         }
+
+         /* Mark the changed activity for propagation. */
+         if (type == BoundChangeType::LOWER)
+            propagation_set_actmin(marked_for_propagation[row]);
+         else
+            propagation_set_actmax(marked_for_propagation[row]);
       }
    }
 
@@ -2267,6 +2326,24 @@ std::pair<int, int> PresolveData::get_bound_indicators(const ROW_INDEX& row) con
       return std::make_pair(presol_get_ineq_lhs_ind(row), presol_get_ineq_rhs_ind(row));
 }
 
+/** return the propagation status vector for a given block */
+const DenseVector<int>& PresolveData::get_row_propagation_status(const BLOCK_INDEX& block) const {
+   if (block.system_type() == SystemType::EQUALITY_SYSTEM)
+      return getSimpleVecFromRowStochVec(*eq_marked_for_propagation, block);
+   else
+      return getSimpleVecFromRowStochVec(*ineq_marked_for_propagation, block);
+}
+
+/** return the propagation status for a given row */
+int PresolveData::get_row_propagation_status(const ROW_INDEX& row) const {
+   return presol_get_row_propagates(row);
+}
+
+/** reset the propagation status for a given row */
+void PresolveData::reset_row_propagation_status(const ROW_INDEX& row) {
+   propagation_reset(presol_get_row_propagates(row));
+}
+
 /** Returns the lhs vector for the given row block. */
 const DenseVector<double>& PresolveData::get_left_hand_sides(const BLOCK_INDEX& block) const {
    if (block.system_type() == SystemType::EQUALITY_SYSTEM)
@@ -2351,7 +2428,6 @@ void PresolveData::fix_column(
    assert(!col.is_empty());
    assert(was_removed(col));
    assert(INF_NEG < value && value < INF_POS);
-
    infeasible = false;
 
    if (track_col && tracked_col == col)
@@ -2363,6 +2439,10 @@ void PresolveData::fix_column(
    if (infeasible)
       return;
 
+   /* Mark affected rows for propagation only if value differs from the column's bounds. If it does not, then there should be no potential for
+    * tighter propagation as the righ/left hand sides are adjusted as well. */
+   const bool affected_rows_propagate =
+         update_row_data && (!PIPSisEQ(presol_get_column_lb(col), value) || !PIPSisEQ(presol_get_column_ub(col), value));
    postsolver->notifyColModified(col);
 
    /* Count the column fixation in the presolve statistics. Linking columns need to be fixed by all processes at some point. We count the actual
@@ -2373,27 +2453,37 @@ void PresolveData::fix_column(
 
    if (col.is_linking_col()) {
       /* B0 and D0 */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data, singleton_queue);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data, singleton_queue);
+      fix_column_in_block(
+            col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data, affected_rows_propagate, singleton_queue);
+      fix_column_in_block(
+            col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, -1), value, update_row_data, affected_rows_propagate, singleton_queue);
 
       /* Bl0 and Dl0 */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data, singleton_queue);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data, singleton_queue);
+      fix_column_in_block(
+            col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data, affected_rows_propagate, singleton_queue);
+      fix_column_in_block(
+            col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, -1), value, update_row_data, affected_rows_propagate, singleton_queue);
 
       for (int i = 0; i < nChildren; ++i) {
          /* Ai and Ci */
-         fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data, singleton_queue);
-         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data, singleton_queue);
+         fix_column_in_block(
+               col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data, affected_rows_propagate, singleton_queue);
+         fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::A_MAT, i), value, update_row_data, affected_rows_propagate,
+               singleton_queue);
       }
    }
    else {
       /* Bi and Di block */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data, singleton_queue);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data, singleton_queue);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data,
+            affected_rows_propagate, singleton_queue);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::B_MAT, col.node()), value, update_row_data,
+            affected_rows_propagate, singleton_queue);
 
       /* Bli and Dli */
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data, singleton_queue);
-      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data, singleton_queue);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::EQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data,
+            affected_rows_propagate, singleton_queue);
+      fix_column_in_block(col, BLOCK_INDEX(SystemType::INEQUALITY_SYSTEM, BlockType::BL_MAT, col.node()), value, update_row_data,
+            affected_rows_propagate, singleton_queue);
    }
 
    /* Adjust objective */
@@ -2424,9 +2514,14 @@ void PresolveData::fix_column(
  *
  * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
  * is actually being permuted. In that case, we call both, fix_column_in_block and append_col_to_block for two blocks of the same block-row with
- * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros. */
-void PresolveData::fix_column_in_block(
-      const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data, std::queue<ROW_INDEX>* singleton_queue) {
+ * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros.
+ *
+ * If affected_rows_propagate == true, affected rows are marked for propagation (!update_row_data => !affected_rows_propagate).
+ */
+void PresolveData::fix_column_in_block(const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data,
+      bool affected_rows_propagate, std::queue<ROW_INDEX>* singleton_queue) {
+   assert_if_then(!update_row_data, !affected_rows_propagate);
+
    /* Skip dummies. */
    if (nodeIsDummy(block.node()))
       return;
@@ -2455,6 +2550,16 @@ void PresolveData::fix_column_in_block(
 
          reduceNnzCounterRowBy(row, 1, do_not_buffer_changes);
          adjustMatrixRhsLhsBy(row, -coef * value, do_not_buffer_changes);
+
+         if (affected_rows_propagate) {
+            auto& row_propagation_status = presol_get_row_propagates(row);
+            if (presol_has_row_lhs(row)) {
+               propagation_set_actmin(row_propagation_status);
+            }
+            if (presol_has_row_rhs(row)) {
+               propagation_set_actmax(row_propagation_status);
+            }
+         }
 
          /* Ignore buffered changes for the singleton_queue as these are unreliable and not synchronized. */
          if (singleton_queue != nullptr && do_not_buffer_changes && get_nnz(row) == 1) {
@@ -2716,9 +2821,10 @@ int PresolveData::append_col_to_block(const BLOCK_INDEX& block, const double* va
  * @note If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
  * @note A lower/upper bound cannot be changed to something larger/lower than the respective upper/lower bound; attempting this will result in
  * fixing the column. If both bounds need to be changed, consider using the two bound function overload.
+ * @note If propagation queue != nullptr, append all rows that are marked for propagation by this bound change to the queue.
  */
-void PresolveData::update_bound(
-      const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible) {
+void PresolveData::update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible,
+      std::queue<ROW_INDEX>* propagation_queue) {
    assert(!col.is_empty());
 
    updated = false;
@@ -2767,7 +2873,7 @@ void PresolveData::update_bound(
          presol_has_column_ub(col) = 0.0;
    }
 
-   updateRowActivities(col, new_bound, old_bound, type);
+   updateRowActivities(col, new_bound, old_bound, type, propagation_queue);
 }
 
 /** Change both, lower and upper bound of a column simultaneously.
@@ -3072,6 +3178,16 @@ void PresolveData::change_row_rhs(const ROW_INDEX& row, double lhs_new, double r
       presol_get_ineq_rhs(row) = rhs_new;
       presol_has_ineq_lhs(row) = (INF_NEG < lhs_new);
       presol_has_ineq_rhs(row) = (rhs_new < INF_POS);
+   }
+
+   /* Mark the row for propagation. */
+   auto& propagation_status = presol_get_row_propagates(row);
+   if (rhs_new < INF_POS) {
+      propagation_set_actmax(propagation_status);
+   }
+
+   if (lhs_new > INF_NEG) {
+      propagation_set_actmin(propagation_status);
    }
 }
 

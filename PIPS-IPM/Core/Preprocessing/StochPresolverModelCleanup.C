@@ -731,7 +731,7 @@ void StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int
          if (mat_abs < limit_min_mat_entry) {
             const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
             const COL_INDEX col_INDEX(node_col, col);
-            presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
+            presolve_data.delete_tiny_entry_at_index(row_INDEX, col_INDEX, col_index);
 
             /* since the current entry got deleted we have to step back one entry */
             --col_index;
@@ -752,7 +752,7 @@ void StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int
             if (mat_abs < limit_max_matrix_entry_impact && mat_abs * (bux - blx) * nnz < limit_matrix_entry_impact_feasdist * feastol) {
                const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
                const COL_INDEX col_INDEX(node_col, col);
-               presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
+               presolve_data.delete_tiny_entry_at_index(row_INDEX, col_INDEX, col_index);
 
                /* since the current entry got deleted we have to step back one entry */
                --col_index;
@@ -766,7 +766,7 @@ void StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int
                total_sum_modifications_row += mat_abs * (bux - blx);
                const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
                const COL_INDEX col_INDEX(node_col, col);
-               presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
+               presolve_data.delete_tiny_entry_at_index(row_INDEX, col_INDEX, col_index);
 
                /* since the current entry got deleted we have to step back one entry */
                --col_index;

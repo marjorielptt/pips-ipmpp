@@ -38,6 +38,10 @@
 #define presol_get_linkrow_maxact_changes(row) ((row).is_equality() ? (*actmax_eq_chgs)[(row).index()] : (*actmax_ineq_chgs)[(row).index()]);
 #define presol_get_linkrow_minact_changes(row) ((row).is_equality() ? (*actmin_eq_chgs)[(row).index()] : (*actmin_ineq_chgs)[(row).index()]);
 
+#define presol_get_row_propagates(row)                                                                                                               \
+   ((row).is_equality() ? getSimpleVecFromRowStochVec(*eq_marked_for_propagation, row)                                                               \
+                        : getSimpleVecFromRowStochVec(*ineq_marked_for_propagation, row))
+
 /* the non-zeros of a row might be outdated; changes in linking rows are cached in nnzs_row_A_chgs and need to be reduced */
 #define presol_get_row_nnz(row) ((row).is_equality() ? presol_get_eq_nnz(row) : presol_get_ineq_nnz(row))
 #define presol_get_linkrow_nnz_changes(row) (((row).is_equality() ? (*(nnzs_row_A_chgs))[(row).index()] : (*(nnzs_row_C_chgs))[(row).index()]))

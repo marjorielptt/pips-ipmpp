@@ -11,6 +11,8 @@
 #include "StochPresolverBase.h"
 #include "StochPresolverDef.h"
 
+#include <queue>
+
 class StochPresolverBoundStrengthening : public StochPresolverBase {
 public:
    StochPresolverBoundStrengthening(PresolveData& presolve_data, const DistributedProblem& origProb);
@@ -49,16 +51,45 @@ private:
 
    bool linking_row_propagation_needed;
 
+   /* Queue of rows that are marked for propagation. */
+   std::queue<ROW_INDEX> rows_for_global_propagation;
+   std::queue<ROW_INDEX> rows_for_local_propagation;
+
+   /* For linking rows (which appear in local and global queues), whether the row has been put into the other queue. */
+   std::vector<int> in_other_queue;
+   /* Marker used for marking whether a row is in the other queue (gets incremented when we switch both queues). */
+   int in_other_queue_marker{};
+
+   void mark_row_in_other_queue(int irow) {
+      assert(0 <= irow && irow < static_cast<int>(in_other_queue.size()));
+      in_other_queue[irow] = in_other_queue_marker;
+   }
+
+   bool is_row_in_other_queue(int irow) const {
+      assert(0 <= irow && irow < static_cast<int>(in_other_queue.size()));
+      return in_other_queue[irow] == in_other_queue_marker;
+   }
+
+   void swap_queues() { ++in_other_queue_marker; }
+
    /** Adjust linking variable and linking constraint arrays after the amount of linking variables/constraints changed. */
    void resize_arrays();
    void resetArrays();
    void communicateLinkingVarBounds(bool& infeasible);
 
-   bool strengthenBoundsInNode(SystemType system_type, int node, bool& infeasible);
-   bool strengthenBoundsInBlock(SystemType system_type, BlockType block_type, int node, bool& infeasible);
-   bool strengthenBoundsInBlock(const BLOCK_INDEX& block, bool& infeasible);
+   /** Collect all rows currently marked for propagation. */
+   void collect_rows_marked_for_propagation();
 
-   bool rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double ubx, double lbx, bool& infeasible);
+   /** Propagate the given row in the given block matrix. */
+   void propagate_row_in_block(int row, int propagation_status, const BLOCK_INDEX& block, bool& infeasible, std::queue<ROW_INDEX>& queue);
+
+   /** Propagate the given row's global part, so only its B/D0 and Bl/Dl0 matrices. */
+   void propagate_global_row(const ROW_INDEX& row, bool& infeasible);
+
+   /** Propagate the given row's local part, so either the full [A/Ci B/Di] or its local linking parts B/Dli. */
+   void propagate_row_local(const ROW_INDEX& row, bool& infeasible);
+
+   void rowPropagatedBounds(const ROW_INDEX& row, const COL_INDEX& col, double ubx, double lbx, bool& infeasible, std::queue<ROW_INDEX>& queue);
    void syncLinkingRowsStore();
 };
 

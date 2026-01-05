@@ -705,7 +705,7 @@ double StochPresolverLinearDependencies::combine_rhs(int node, const std::vector
    double rhs_combined = 0.0;
 
    BLOCK_INDEX bi_block(SystemType::EQUALITY_SYSTEM, BlockType::B_MAT, node);
-   const auto& rhs = presolve_data.get_rhs(bi_block);
+   const auto& rhs = presolve_data.get_right_hand_sides(bi_block);
 
    /* Iterate the sparse linear combination and compute the final dense row. */
    for (int inz = 0; inz < nnz; ++inz) {

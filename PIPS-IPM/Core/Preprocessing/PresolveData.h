@@ -9,6 +9,7 @@
 #define PIPS_IPM_CORE_QPPREPROCESS_PRESOLVEDATA_H_
 
 #include "BoundChangeType.h"
+#include "PropagationType.h"
 #include "DistributedMatrixIndex.hpp"
 #include "DistributedProblem.hpp"
 #include "PresolveStatistics.h"
@@ -62,6 +63,15 @@ private:
     * activities and unbounded counters of linking rows can be stored in the act*_*_chgs and act*_*_ubndd_chgs arrays.
     * Calling allreduceAndApplyLinkingRowActivities allreduces and applies these arrays, synchronizing linking row activity and unbounded counters
     * between the MPI processes.
+    *
+    * TODO: ideally, we can have a DistributedVector<activity> with something like
+    * struct activity {
+    *   minact;
+    *   maxact;
+    *   minact_nnz;
+    *   maxact_nnz;
+    * }
+    * for more efficient access.
     */
    std::unique_ptr<DistributedVector<double>> actmax_eq_part{};
    std::unique_ptr<DistributedVector<double>> actmin_eq_part{};
@@ -74,6 +84,10 @@ private:
 
    std::unique_ptr<DistributedVector<int>> actmax_ineq_ubndd{};
    std::unique_ptr<DistributedVector<int>> actmin_ineq_ubndd{};
+
+   /* Whether a row is marked for propagation. */
+   std::unique_ptr<DistributedVector<int>> eq_marked_for_propagation{};
+   std::unique_ptr<DistributedVector<int>> ineq_marked_for_propagation{};
 
    /* Arrays for buffering nonzero and activity changes to linking rows. */
    std::unique_ptr<DenseVector<double>> actmax_eq_chgs{};
@@ -154,6 +168,15 @@ public:
     * buffered changes. */
    [[nodiscard]] std::tuple<double, double, int, int> getRowActivities(const ROW_INDEX& row, bool with_buffered_changes = true) const;
 
+   /** return the propagation status vector for a given block */
+   [[nodiscard]] const DenseVector<int>& get_row_propagation_status(const BLOCK_INDEX& block) const;
+
+   /** return the propagation status for a given row */
+   [[nodiscard]] int get_row_propagation_status(const ROW_INDEX& row) const;
+
+   /** reset the propagation status for a given row */
+   void reset_row_propagation_status(const ROW_INDEX& row);
+
    /** returns the objective coefficient for the given column; includes local changes */
    [[nodiscard]] double get_objective(const COL_INDEX& col) const;
 
@@ -179,6 +202,18 @@ public:
    /** Returns the rhs vector for the given row block. */
    [[nodiscard]] const DenseVector<double>& get_right_hand_sides(const BLOCK_INDEX& block) const;
 
+   /** Returns the system's lhs vector. Returns rhs for equalities. */
+   [[nodiscard]] const DistributedVector<double>& get_left_hand_sides(SystemType system_type) const {
+      return (system_type == SystemType::EQUALITY_SYSTEM) ? dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs)
+                                                          : dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds);
+   }
+
+   /** Returns the system's rhs vector. */
+   [[nodiscard]] const DistributedVector<double>& get_right_hand_sides(SystemType system_type) const {
+      return (system_type == SystemType::EQUALITY_SYSTEM) ? dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs)
+                                                          : dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds);
+   }
+
    /** Returns the lower bounds vector for the given column block. */
    [[nodiscard]] const DenseVector<double>& get_lower_bounds(const BLOCK_INDEX& block) const;
 
@@ -194,6 +229,15 @@ public:
    /** Returns the non-zero vector for the given row block. */
    [[nodiscard]] const DenseVector<int>& get_nnz_row(const BLOCK_INDEX& block) const;
 
+   /** Returns the non-zeros for a given row. */
+   [[nodiscard]] int get_nnz(const ROW_INDEX& row, bool with_buffered_changes = true) const;
+
+   /** Returns the non-zeros for a given column. */
+   [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
+
+   /** Returns the row non-zeros associated with a given block. */
+   [[nodiscard]] const DenseVector<int>& get_nnz(const BLOCK_INDEX& block);
+
    [[nodiscard]] double getRowCoeff(const ROW_INDEX& row, const COL_INDEX& col) const;
 
    /** Returns the row non-zero vector for either equalities or inequalities. */
@@ -204,30 +248,6 @@ public:
    // todo maybe this is a problem - these counters might not be up to date
    [[nodiscard]] DistributedVector<int>& get_nnzRowC() const { return *nnzs_row_C; };
    [[nodiscard]] DistributedVector<int>& get_nnzCol() const { return *nnzs_col; };
-
-   /** Returns the row non-zeros associated with a given block. */
-   [[nodiscard]] const DenseVector<int>& get_nnz(const BLOCK_INDEX& block);
-
-   /** Returns the system's lhs vector. Returns rhs for equalities. */
-   [[nodiscard]] const DistributedVector<double>& get_lhs(SystemType system_type) const {
-      return (system_type == SystemType::EQUALITY_SYSTEM) ? dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs)
-                                                          : dynamic_cast<DistributedVector<double>&>(*presProb->inequality_lower_bounds);
-   }
-
-   /** Returns the system's rhs vector. */
-   [[nodiscard]] const DistributedVector<double>& get_rhs(SystemType system_type) const {
-      return (system_type == SystemType::EQUALITY_SYSTEM) ? dynamic_cast<DistributedVector<double>&>(*presProb->equality_rhs)
-                                                          : dynamic_cast<DistributedVector<double>&>(*presProb->inequality_upper_bounds);
-   }
-
-   /** Returns the lhs vector associated with a given block. */
-   [[nodiscard]] const DenseVector<double>& get_lhs(const BLOCK_INDEX& block);
-
-   /** Returns the rhs vector associated with a given block. */
-   [[nodiscard]] const DenseVector<double>& get_rhs(const BLOCK_INDEX& block);
-
-   [[nodiscard]] int get_nnz(const ROW_INDEX& row, bool with_buffered_changes = true) const;
-   [[nodiscard]] int get_nnz(const COL_INDEX& col) const;
 
    /** Return the SparseMatrix defined by the given block index. */
    [[nodiscard]] const SparseMatrix* getSparseGenMatrix(const BLOCK_INDEX& block) const;
@@ -294,8 +314,8 @@ public:
 
    void transfrom_ineqalities_to_equalities();
 
-   /* call whenever a single entry has been deleted from the matrix */
-   void deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index);
+   /* call whenever a single entry has been deleted from the matrix; deletion is assumed to be of low impact */
+   void delete_tiny_entry_at_index(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index);
 
    /* methods for verifying state of presolve_data or querying the problem */
    [[nodiscard]] bool verifyNnzcounters() const;
@@ -384,8 +404,10 @@ public:
     * @note If force_tightening is set, bound changes are applied even if they are tiny, e.g., fabs(new_bound - old_bound) << eps.
     * @note A lower/upper bound cannot be changed to something larger/lower than the respective upper/lower bound; attempting this will result in
     * fixing the column. If both bounds need to be changed, consider using the two bound function overload.
+    * @note If propagation queue != nullptr, append all rows that are marked for propagation by this bound change to the queue.
     */
-   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible);
+   void update_bound(const COL_INDEX& col, double new_bound, BoundChangeType type, bool force_tightening, bool& updated, bool& infeasible,
+         std::queue<ROW_INDEX>* propagation_queue = nullptr);
 
    /** Change both, lower and upper bound of a column simultaneously.
     *
@@ -482,9 +504,12 @@ private:
     *
     * Setting update_row_data to false will fix the column, but not change row activities, row nonzeros or row lhs/rhs. This is helpful if the column
     * is actually being permuted. In that case, we call both, fix_column_in_block and append_col_to_block for two blocks of the same block-row with
-    * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros. */
+    * update_row_data == false to not unnecessarily trigger an update of row activites/non-zeros.
+    *
+    * If affected_rows_propagate == true, affected rows are marked for propagation (!update_row_data => !affected_rows_propagate).
+    */
    void fix_column_in_block(
-         const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data, std::queue<ROW_INDEX>* singleton_queue);
+         const COL_INDEX& col, const BLOCK_INDEX& block, double value, bool update_row_data, bool affected_rows_propagate, std::queue<ROW_INDEX>* singleton_queue);
 
    void varboundImpliedFreeFullCheck(bool& upper_implied, bool& lower_implied, const COL_INDEX& col, const ROW_INDEX& row) const;
 
@@ -499,6 +524,8 @@ private:
 
    long resetOriginallyFreeVarsBounds(const DenseVector<double>& ixlow_orig, const DenseVector<double>& ixupp_orig, int node);
 
+   /** this methods does not call any postsolve procedures but simply changes the bounds (lhs, rhs) by value;
+    * it does not mark affected rows for propagation */
    void adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root);
 
    /// methods for modifying the problem
@@ -513,17 +540,28 @@ private:
    /** Goes through given column and adjusts row activities according to the given bound change.
     *
     * If col is a process local (non-linking) column, then activity and unbounded changes in linking rows get buffered and outdated_activities is set
-    * to true. The updated activites and unbounded counters can synchronized by calling 'allreduceAndApplyLinkingRowActivities'. */
-   void updateRowActivities(const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type);
+    * to true. The updated activites and unbounded counters can synchronized by calling 'allreduceAndApplyLinkingRowActivities'.
+    *
+    * @note If propagation queue != nullptr, append all rows that are marked for propagation by this bound change to the queue.
+    */
+   void updateRowActivities(const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type, std::queue<ROW_INDEX>* propagation_queue);
 
    /** Goes through given column in block and adjusts row activities according to the given bound change. If block is part of the linking rows and
-    * column not a linking variable, outdated_activities potential changes get buffered and outdated_activities is set to true. */
-   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type);
+    * column not a linking variable, outdated_activities potential changes get buffered and outdated_activities is set to true.
+    *
+    * @note If propagation queue != nullptr, append all rows that are marked for propagation by this bound change to the queue.
+    */
+   void updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
+         std::queue<ROW_INDEX>* propagation_queue);
 
    /** Goes through given column in block and adds the changes to the row activities to the given arrays. Returns whether anything has been updated.
+    * Marks affected rows for propagation.
+    *
+    * @note If propagation queue != nullptr, append all rows that are marked for propagation by this bound change to the queue.
     */
    bool updateRowActivitiesBlock(const BLOCK_INDEX& block, const COL_INDEX& col, double new_bound, double old_bound, BoundChangeType type,
-         DenseVector<double>& actmin, DenseVector<double>& actmax, DenseVector<int>& actmin_unbounded, DenseVector<int>& actmax_unbounded);
+         DenseVector<double>& actmin, DenseVector<double>& actmax, DenseVector<int>& actmin_unbounded, DenseVector<int>& actmax_unbounded,
+         DenseVector<int>& marked_for_propagation, std::queue<ROW_INDEX>* propagation_queue);
 
    /** Computes all partial row activities and unbounded counters. If linking_only, only recomputes linking rows. Sets activity/unbounded changes
     * arrays to zero. After calling this, all linking row activities/unbounded counters in sync. */
