@@ -53,6 +53,13 @@ TerminationStatus PIPSIPMppInterface::run() {
       return result;
    }
 
+   if (pipsipmpp_options::get_bool_parameter("STOP_AFTER_PRESOLVE")) {
+      if (my_rank == 0)
+         std::cout << "Terminating after presolve.\n";
+      result = TerminationStatus::STOPPED_AFTER_PRESOLVE;
+      return result;
+   }
+
    /* Solved in presolve. */
    if (PIPS_MPIgetLogicAnd(presolved_problem->is_empty())) {
       /* The presolved problem should be completely empty. Model cleanup is called at the end of presolve, so if the problem has no rows/columns, it

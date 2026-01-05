@@ -35,6 +35,7 @@
 StochPresolver::StochPresolver(DistributedTree& tree_, const Problem& prob, Postsolver* postsolver = nullptr)
     : Presolver(prob, postsolver), my_rank(PIPS_MPIgetRank(MPI_COMM_WORLD)),
       limit_max_rounds(pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS")),
+      new_round_frac_required(pipsipmpp_options::get_double_parameter("PRESOLVE_ABORTFRAC")),
       reset_free_variables_after_presolve(pipsipmpp_options::get_bool_parameter("PRESOLVE_RESET_FREE_VARIABLES")),
       print_problem(pipsipmpp_options::get_bool_parameter("PRESOLVE_PRINT_PROBLEM")),
       transform_inequalities_to_equalities{pipsipmpp_options::get_bool_parameter("PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES")},
@@ -182,11 +183,55 @@ void StochPresolver::resetFreeVariables() {
    presolve_data.resetOriginallyFreeVarsBounds(sorigprob);
 }
 
+/** Returns whether a new presolving round should be started and increases n_rounds by 1. */
+bool StochPresolver::if_new_round(
+      int& n_rounds, PresolveStatus status, const PresolveStatistics& presolve_statistics_last_round, const PresolveStatistics& presolve_statistics) {
+   assert(n_rounds >= 0);
+   /* Problem is infeasible/unbounded, stop presolve. */
+   if (status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED)
+      return false;
+
+   /* We have exceeded our allocated presolving rounds. */
+   if (n_rounds >= limit_max_rounds)
+      return false;
+
+   ++n_rounds;
+
+   /* Skip reductions check for the first round. */
+   if (n_rounds == 1)
+      return true;
+
+   /* Evalute number of changed rows/columns. */
+   long long diff_cols_added = presolve_statistics.num_cols_added - presolve_statistics_last_round.num_cols_added;
+   long long diff_cols_fixed = presolve_statistics.num_cols_fixed - presolve_statistics_last_round.num_cols_fixed;
+   long long diff_chg_bounds = presolve_statistics.num_chg_bounds - presolve_statistics_last_round.num_chg_bounds;
+   long long diff_rows_added = presolve_statistics.num_rows_added - presolve_statistics_last_round.num_rows_added;
+   long long diff_rows_removed = presolve_statistics.num_rows_removed - presolve_statistics_last_round.num_rows_removed;
+   long long diff_rows_rhs_changed = presolve_statistics.num_rows_rhs_changed - presolve_statistics_last_round.num_rows_rhs_changed;
+
+   assert(diff_cols_added >= 0);
+   assert(diff_cols_fixed >= 0);
+   assert(diff_chg_bounds >= 0);
+   assert(diff_rows_added >= 0);
+   assert(diff_rows_removed >= 0);
+   assert(diff_rows_rhs_changed >= 0);
+
+   const long long n_col_changes = diff_cols_added + diff_cols_fixed + diff_chg_bounds;
+   if (n_col_changes > original_problem.nx * new_round_frac_required)
+      return true;
+
+   const long long n_row_changes = diff_rows_added + diff_rows_removed + diff_rows_rhs_changed;
+   if (n_row_changes > (original_problem.my + original_problem.mz) * new_round_frac_required)
+      return true;
+
+   return false;
+}
+
 void StochPresolver::run_presolve_loop() {
    status = PresolveStatus::DIDNOTFIND;
    PresolveStatus loc_status;
    LocalTimer timer;
-   int n_rounds;
+   int n_rounds = 0;
 
    /* initialize model clean up (necessary presolver) */
    StochPresolverModelCleanup presolverCleanup(presolve_data, original_problem);
@@ -207,10 +252,11 @@ void StochPresolver::run_presolve_loop() {
    print_statistics_header();
    std::cout.copyfmt(coutstate);
 
-   // some while iterating over the list over and over until either every presolver says I'm done or some iterlimit is reached?
    status = presolverCleanup.apply_presolver();
+   PresolveStatistics presolve_statistics_last_round;
 
-   for (n_rounds = 0; n_rounds < limit_max_rounds && !(status == PresolveStatus::INFEASIBLE || status == PresolveStatus::UNBOUNDED); ++n_rounds) {
+   while(if_new_round(n_rounds, status, presolve_statistics_last_round, presolve_data.get_statistics())) {
+      presolve_statistics_last_round = presolve_data.get_statistics();
       print_round_statistics(n_rounds, timer.elapsed());
 
       for (auto& presolver : presolvers) {

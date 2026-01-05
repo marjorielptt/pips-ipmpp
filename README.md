@@ -39,13 +39,13 @@ Either way, the cmake output shows the finally chosen lapack/blas routines.
    git checkout linking-zib-pardiso-hierarchical
    ```
     It is vital that you check out the corresponding branch first since some of the installation scripts further down might have been modified in between branches. If you have run a script before checking out linking-zib-pardiso-hierarchical and get errors from cmake later on, please delete the content of said folders and rerun the correct scripts. In addition it might help to delete the file CMakeCache.txt in you build folder (further down).
-   
+
 
 3. Go to the following folders and run the script wgetXXX.sh: **ThirdPartyLibs/METIS**.\
-    For an example, use the command ```sh wgetMETIS.sh``` in the folder ThirdPartyLibs/METIS.  
+    For an example, use the command ```sh wgetMETIS.sh``` in the folder ThirdPartyLibs/METIS.
 
-**NOTE:** At least one of the solvers MA27, MA57 or PARDISO must be available in order to proceed! So you must got through at least step 4 or 5!  
-Even though this step is theoretically optional, we **highly recommend** using PARDISO for proper performance of PIPS-IPM++. Currently MA27 and MA57 are not well integrated and tested (creating the folder will become deprecated in the future). 
+**NOTE:** At least one of the solvers MA27, MA57 or PARDISO must be available in order to proceed! So you must got through at least step 4 or 5!
+Even though this step is theoretically optional, we **highly recommend** using PARDISO for proper performance of PIPS-IPM++. Currently MA27 and MA57 are not well integrated and tested (creating the folder will become deprecated in the future).
 
 4. **OPTIONAL:** Obtain a **PARDISO** (best >= 7.2) license and download PARDISO from [here](http://www.pardiso-project.org/).
 
@@ -80,7 +80,7 @@ Even though this step is theoretically optional, we **highly recommend** using P
 The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult the [best practice guide](https://gitlab.com/beam-me/bpg) Chapter 4.3 in order to learn on how to annotate models in GAMS and how to split them into multiple files so that PIPS-IPM++ can handle them.
 
 1.  We assume that you already have a split model in SOMEFOLDER named model0.gdx, model1.gdx, ..., modelN.gdx where N is the number of blocks in your problem.
-    A typical call to PIPS-IPM++ running on **n processes** to solve the model looks like: 
+    A typical call to PIPS-IPM++ running on **n processes** to solve the model looks like:
     ```
     mpirun -np n PIPSMAINPATH/build/gmspips N+1 SOMEFOLDER/model GAMSFOLDER scaleGeo stepLp presolve
     ```
@@ -92,7 +92,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
  * the argument **GAMSFOLDER** is dropped.
  * currently, the files have to be named Block0.txt, Block1.txt, ..., BlockN.txt
  * instead of **N+1** the value **N** (so the actual amount of blocks must be specified)
-   
+
     A typical call to **pipsipmPyomo** thus has the form:
     ```
     mpirun -np n PIPSMAINPATH/build/gmspips N SOMEFOLDER/Block scaleGeo stepLp presolve
@@ -103,9 +103,9 @@ There is no detailed description of all adjustable parameters for the options fi
     PARAMETERNAME VALUE TYPE
     ```
     where ```PARAMETERNAME``` is the name of the parameter to set, ```VALUE``` the value to set it to and ```TYPE``` one of ```bool```, ```int``` or ```double``` (depending on whether we are setting a bool, int or double parameter).
- 
+
     The interested user can find numerous parameters and short descriptions in the source files **PIPSIPMppOptions.C** and **Options.C**, but expert knowledge of PIPS-IPM++ is currently required here and if in doubt, one should contact the developers (until a concise guide is available).
- 
+
 
 3. The three optional command line arguments turn on certain features.\
    The argument **presolve** activates the PIPS-IPM++ presolving, **scaleGeo** activates the PIPS-IPM++ geometric scaling and **stepLp** activates the use of primal and dual step lengths in the interior-point method. We recommend to activate all of them.
@@ -182,6 +182,7 @@ There is no detailed description of all adjustable parameters for the options fi
 | POSTSOLVE_TOLERANCE | 0.0001 | &ge; 0 | real | tolerance used for checking residuals after postsolve |
 | PRECONDITION_DISTRIBUTED | false | | boolean | whether to use distributed Preconditioner |
 | PRECONDITION_SPARSE | false | | boolean | whether to use sparse Preconditioner |
+| PRESOLVE_ABORTFRAC | 0.0005 | [0, 1] | real | required row/column reductions as a fraction of rows/columns to start another presolving round |
 | PRESOLVE_AGGREGATION | true | | boolean | whether to enable the aggregation presolver |
 | PRESOLVE_BOUND_STRENGTHENING | true | | boolean | whether to enable the bound strengthening presolver |
 | PRESOLVE_BOUND_STR_MAX_ITER | 2 | &ge; 0 | int | maximal number of bound strengthening rounds per presolve round |
@@ -194,7 +195,7 @@ There is no detailed description of all adjustable parameters for the options fi
 | PRESOLVE_INFINITY | &#8734; |  | real | value for infinity in presolvers |
 | PRESOLVE_LINEAR_DEPENDENCIES | true | | boolean | whether to enable the linear dependencies presolver |
 | PRESOLVE_MAX_BOUND_ACCEPTED | 1e+10 | &ge; 1 | real | maximal absolute value of newly found bound to be propagated on the row by bounds strengthening presolver |
-| PRESOLVE_MAX_ROUNDS | 2 | &ge; 0 | int | maximal number of rounds to apply all presolvers |
+| PRESOLVE_MAX_ROUNDS | 50 | &ge; 0 | int | maximal number of rounds to apply all presolvers |
 | PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST | 0.01 | &ge; 0 | real | maximal fraction between absolute value of matrix entry, multiplied by corresponding variables domain width and number of nonzeros in row, and feastol to remove the matrix entry due to having a low impact |
 | PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT | 0.001 | &ge; 0 | real | maximal absolute value of a matrix entry that is removed from the problem due to having low impact |
 | PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY | 1e-10 | &ge; 0 | real | maximal absolute value of a matrix entry that is removed from the problem |
@@ -230,14 +231,15 @@ There is no detailed description of all adjustable parameters for the options fi
 | SC_COMPUTE_BLOCKWISE | false | | boolean | whether to use block-wise Schur-Complement computation |
 | SC_HIERARCHICAL_COMPUTE_BLOCKWISE | true | | boolean | whether all columns should be computed at once when computing the hierarchical Schur-Complements |
 | SILENT | false | | boolean | whether to suppress some output in DistributedTreeCallbacks |
+| STOP_AFTER_PRESOLVE | false | | boolean | whether to abort PIPS after presolve |
 | WRITE_ORIGINAL_PROBLEM_TO_LP | false | | boolean | should the original problem be written out in LP format? (requires one MPI process) |
 | WRITE_PRESOLVED_PROBLEM_TO_LP | false | | boolean | should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled) |
 | XYZS_SOLVE_PRINT_RESISDUAL | false | | boolean | whether to print residuals in XYZS solve |
 
-### Profiling and timing for HPC 
+### Profiling and timing for HPC
 PIPS-IPM++ + PARDISO offers best-in-class HPC performance. PIPS-IPM++ has built-in parallel performance profiling (mostly in the form of detailed timing and extended convergence reporting). To enable this feature, build PIPS with the -DWITH_TIMING option. For example, a typical build command would be:
 ```{r, engine='bash', withtiming}
-cmake -DCMAKE_TOOLCHAIN_FILE=../Toolchain.cmake -DWITH_TIMING=ON .. 
+cmake -DCMAKE_TOOLCHAIN_FILE=../Toolchain.cmake -DWITH_TIMING=ON ..
 ```
 This is an expert option and requires in-depth knowledge of the PIPS-IPM++ algorithm. It is in refactoring currently.
 
@@ -283,7 +285,7 @@ Developed by:
   * Charlie Vanaret - Technische Universität Berlin
 
 Contributions from:
-  * Svenja Uslu 
+  * Svenja Uslu
 
 We thank for their work on interfaces/testing/bug reoprting and general support
   * Thomas Breuer (FZ Juelich)
@@ -320,7 +322,7 @@ PIPS-IPM++ has been developed under the financial support of:
 - Research Campus MODAL (BMBF grant numbers 05M14ZAM, 05M20ZBM)
 - PEREGRINE (BMWK project, ID: 03EI1082A-B)
 
-PIPS has been developed under the financial support of: 
+PIPS has been developed under the financial support of:
 - Department of Energy, Office of Advanced Scientific Computing Research
-- Department of Energy, Early Career Program 
+- Department of Energy, Early Career Program
 - Department of Energy, Office of Electricity Delivery and Energy Reliability
