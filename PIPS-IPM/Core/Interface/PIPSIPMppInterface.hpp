@@ -122,7 +122,6 @@ protected:
    std::unique_ptr<PIPSIPMppSolver> solver;
 
    MPI_Comm comm = MPI_COMM_NULL;
-   PresolverType presolver_type;
 
    const int my_rank = -1;
    TerminationStatus result{TerminationStatus::DID_NOT_RUN};

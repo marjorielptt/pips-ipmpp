@@ -36,14 +36,9 @@ public:
       throw std::runtime_error("Unknown scaler type " + scaler_type);
    };
 
-   static std::unique_ptr<Presolver> make_presolver(DistributedTree& tree, const Problem* data, PresolverType type, Postsolver* postsolver = nullptr) {
+   static std::unique_ptr<Presolver> make_presolver(DistributedTree& tree, const Problem* data, Postsolver* postsolver = nullptr) {
       assert(data);
-      switch (type) {
-         case PresolverType::PRESOLVE:
-            return std::make_unique<StochPresolver>(tree, *data, postsolver);
-         default:
-            return nullptr;
-      }
+      return std::make_unique<StochPresolver>(tree, *data, postsolver);
    };
 
    // todo : not sure about the factory design here

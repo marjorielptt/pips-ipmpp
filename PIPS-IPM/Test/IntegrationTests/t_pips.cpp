@@ -44,10 +44,10 @@ public:
    ScenarioTests() { }
 
    void solveInstanceAndCheckResult(double expected_objective, TerminationStatus expected_status, const std::string& path, size_t n_blocks,
-         PresolverType presolver_type, const std::string& scaler_type, const std::string& primal_dual_type);
+         bool presolve, const std::string& scaler_type, const std::string& primal_dual_type);
 
-   [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string> solveInstance(const std::string& path_instance, size_t n_blocks,
-         PresolverType presolver, const std::string& scaler_type, const std::string& primal_dual_type) const;
+   [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string> solveInstance(
+         const std::string& path_instance, size_t n_blocks, bool presolve, const std::string& scaler_type, const std::string& primal_dual_type) const;
 };
 
 std::vector<Instance> getInstances() {
@@ -56,8 +56,8 @@ std::vector<Instance> getInstances() {
    return readInstancesFromFile(file_name);
 }
 
-std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInstance(const std::string& path_instance, size_t n_blocks,
-      PresolverType presolver, const std::string& scaler_type, const std::string& primal_dual_type) const {
+std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInstance(
+      const std::string& path_instance, size_t n_blocks, bool presolve, const std::string& scaler_type, const std::string& primal_dual_type) const {
 
    if (!verbose) {
       testing::internal::CaptureStdout();
@@ -67,7 +67,7 @@ std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInst
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
 
    pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
-   pipsipmpp_options::set_bool_parameter("PRESOLVE", presolver != PresolverType::NONE);
+   pipsipmpp_options::set_bool_parameter("PRESOLVE", presolve);
    pipsipmpp_options::set_parameter("SCALER", scaler_type);
    pipsipmpp_options::set_parameter("IP_METHOD", primal_dual_type);
 
@@ -96,14 +96,14 @@ std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInst
 };
 
 void ScenarioTests::solveInstanceAndCheckResult(double expected_objective, TerminationStatus expected_status, const std::string& path,
-      size_t n_blocks, PresolverType presolver_type, const std::string& scaler_type, const std::string& primal_dual_type) {
+      size_t n_blocks, bool presolve, const std::string& scaler_type, const std::string& primal_dual_type) {
 
    ASSERT_GE(world_size, 1);
 
    if (static_cast<size_t>(world_size) >= n_blocks)
       GTEST_SKIP();
 
-   const auto[result, objective_solve, n_iterations, output_solve] = solveInstance(path, n_blocks, presolver_type, scaler_type, primal_dual_type);
+   const auto [result, objective_solve, n_iterations, output_solve] = solveInstance(path, n_blocks, presolve, scaler_type, primal_dual_type);
 
    EXPECT_EQ(result, expected_status);
    if (expected_status == TerminationStatus::SUCCESSFUL_TERMINATION) {
@@ -117,8 +117,7 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeo) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(
-         result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, "geometricmean", "primal-dual");
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "geometricmean", "primal-dual");
 };
 
 TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeoPresolve) {
@@ -127,8 +126,7 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepScaleGeoPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(
-         result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, "geometricmean", "primal-dual");
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal-dual");
 };
 
 TEST_P(ScenarioTests, TestGamssmallPrimalDualStep) {
@@ -137,7 +135,7 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStep) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, "none", "primal-dual");
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "none", "primal-dual");
 };
 
 TEST_P(ScenarioTests, TestGamssmallPrimalDualStepPresolve) {
@@ -146,7 +144,7 @@ TEST_P(ScenarioTests, TestGamssmallPrimalDualStepPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, "none", "primal-dual");
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "none", "primal-dual");
 };
 
 TEST_P(ScenarioTests, TestGamssmallNoSettings) {
@@ -155,7 +153,7 @@ TEST_P(ScenarioTests, TestGamssmallNoSettings) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, "none", "primal");
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "none", "primal");
 };
 
 TEST_P(ScenarioTests, TestGamssmallPresolve) {
@@ -164,7 +162,7 @@ TEST_P(ScenarioTests, TestGamssmallPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, "none", "primal");
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "none", "primal");
 };
 
 TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
@@ -173,7 +171,7 @@ TEST_P(ScenarioTests, TestGamssmallScaleGeoPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, "geometricmean", "primal");
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 auto CustomTestName = [](const ::testing::TestParamInfo<Instance>& info) {

@@ -19,13 +19,11 @@
 #include <memory>
 
 PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm, const std::string& settings)
-    : comm(comm), presolver_type(PresolverType::NONE), my_rank(PIPS_MPIgetRank(comm)) {
+    : comm(comm), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
    if (my_rank == 0)
       pipsipmpp_options::print_modified_options(std::cout);
-
-   presolver_type = pipsipmpp_options::get_bool_parameter("PRESOLVE") ? PresolverType::PRESOLVE : PresolverType::NONE;
 
    MPI_Barrier(comm);
 
@@ -114,6 +112,7 @@ TerminationStatus PIPSIPMppInterface::run() {
 
 TerminationStatus PIPSIPMppInterface::presolve() {
    TerminationStatus status = TerminationStatus::SUCCESSFUL_TERMINATION;
+   const bool presolve = pipsipmpp_options::get_bool_parameter("PRESOLVE");
    const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
 
    MPI_Barrier(comm);
@@ -122,7 +121,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if (my_rank == 0)
       std::cout << "starting reading ...\n";
 
-   if (presolver_type != PresolverType::NONE) {
+   if (presolve) {
       original_problem = factory->make_problem();
 
       if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
@@ -148,14 +147,15 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       std::cout << "starting presolve ...\n";
 
    // presolving activated?
-   if (presolver_type != PresolverType::NONE) {
+   if (presolve) {
       MPI_Barrier(comm);
       const double t0_presolve = MPI_Wtime();
 
       if (postsolve)
          postsolver = preprocess_factory->make_postsolver(original_problem.get());
 
-      presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), presolver_type, postsolver.get());
+      if (presolve)
+         presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), postsolver.get());
 
       // calling the presolver
       status = presolver->presolve();
