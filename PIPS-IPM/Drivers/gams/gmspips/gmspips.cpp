@@ -38,6 +38,11 @@ static void setParams(bool& printsol, const char* paramname) {
       std::cout << "Commandline argument 'hierarchical' deprecated. Use 'HIERARCHICAL true' in options file instead." << std::endl;
       pipsipmpp_options::set_bool_parameter("HIERARCHICAL", true);
    }
+   else {
+      std::cerr << "Error: Unknown commandline argument " << paramname << std::endl;
+      MPI_Finalize();
+      exit(1);
+   }
 }
 
 int main(int argc, char** argv) {
