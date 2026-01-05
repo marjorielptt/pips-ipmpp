@@ -43,6 +43,22 @@ namespace pipsipmpp_options {
    void set_double_parameter(const std::string& identifier, double value);
    void set_bool_parameter(const std::string& identifier, bool value);
    void set_string_parameter(const std::string& identifier, const std::string& value);
+   inline void set_parameter(const std::string& identifier, const int& value)
+   {
+      set_int_parameter(identifier, value);
+   }
+   inline void set_parameter(const std::string& identifier, const double& value)
+   {
+      set_double_parameter(identifier, value);
+   }
+   inline void set_parameter(const std::string& identifier, const bool& value)
+   {
+      set_bool_parameter(identifier, value);
+   }
+   inline void set_parameter(const std::string& identifier, const std::string& value)
+   {
+      set_string_parameter(identifier, value);
+   }
 
    int get_int_parameter(const std::string& identifier);
    double get_double_parameter(const std::string& identifier);
