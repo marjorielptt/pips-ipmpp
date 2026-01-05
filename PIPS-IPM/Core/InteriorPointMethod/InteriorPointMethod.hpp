@@ -9,7 +9,6 @@
 #include "Statistics.hpp"
 #include "TerminationStatus.hpp"
 #include "Observer.h"
-#include "InteriorPointMethodType.hpp"
 
 class Problem;
 

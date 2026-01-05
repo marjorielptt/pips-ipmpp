@@ -12,7 +12,6 @@
 #include "GeometricMeanScaler.h"
 #include "CurtisReidScaler.h"
 #include "StochPresolver.h"
-#include "PreprocessType.h"
 #include "StochPostsolver.h"
 #include "StochPresolver.h"
 #include "StochPresolverBase.h"

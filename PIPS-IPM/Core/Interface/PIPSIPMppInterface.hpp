@@ -10,9 +10,7 @@
 #include <memory>
 
 #include "../InteriorPointMethod/TerminationStatus.hpp"
-#include "../InteriorPointMethod/InteriorPointMethodType.hpp"
 #include "../Utilities/pipsdef.h"
-#include "../Preprocessing/PreprocessType.h"
 
 template<typename T>
 class Vector;

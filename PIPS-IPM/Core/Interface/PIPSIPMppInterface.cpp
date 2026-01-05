@@ -3,7 +3,6 @@
 //
 
 #include "PIPSIPMppInterface.hpp"
-#include "PreprocessType.h"
 #include "DistributedFactory.hpp"
 #include "DistributedProblem.hpp"
 #include "DistributedResiduals.hpp"

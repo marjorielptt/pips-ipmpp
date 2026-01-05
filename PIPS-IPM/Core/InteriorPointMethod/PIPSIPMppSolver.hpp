@@ -2,7 +2,6 @@
 #define PIPSIPMPPSOLVER_H
 
 #include "Solver.hpp"
-#include "InteriorPointMethodType.hpp"
 #include "FilterLineSearch.hpp"
 
 class Problem;
