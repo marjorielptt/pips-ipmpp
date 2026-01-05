@@ -269,11 +269,8 @@ namespace pipsipmpp_options {
 
       if (it != int_options.end())
          return it->second.get_value();
-      else {
-         // TODO throw exception ?
-         std::cout << "No element \"" << identifier << "\" of type int in options - using 0 instead\n";
-         return 0;
-      }
+
+      throw std::runtime_error("Option " + identifier + " of type int does not exist.");
    }
 
    double PIPSIPMppOptions::get_double_param(const std::string& identifier) {
@@ -281,11 +278,8 @@ namespace pipsipmpp_options {
 
       if (it != double_options.end())
          return it->second.get_value();
-      else {
-         // TODO throw exception ?
-         std::cout << "No element \"" << identifier << "\" of type double in options - using 0 instead\n";
-         return 0.0;
-      }
+
+      throw std::runtime_error("Option " + identifier + " of type double does not exist.");
    }
 
    bool PIPSIPMppOptions::get_bool_param(const std::string& identifier) {
@@ -293,11 +287,8 @@ namespace pipsipmpp_options {
 
       if (it != bool_options.end())
          return it->second.get_value();
-      else {
-         // TODO throw exception ?
-         std::cout << "No element \"" << identifier << "\" of type bool in options - using false instead\n";
-         return false;
-      }
+
+      throw std::runtime_error("Option " + identifier + " of type bool does not exist.");
    }
 
    const std::string& PIPSIPMppOptions::get_string_param(const std::string& identifier) {
@@ -305,11 +296,8 @@ namespace pipsipmpp_options {
 
       if (it != string_options.end())
          return it->second.get_value();
-      else {
-         std::ostringstream oss;
-         oss << "No element \"" << identifier << "\" of type string in options.";
-         throw std::runtime_error(oss.str());
-      }
+
+      throw std::runtime_error("Option " + identifier + " of type string does not exist.");
    }
 
    void PIPSIPMppOptions::set_int_param(const std::string& param, int value) {
