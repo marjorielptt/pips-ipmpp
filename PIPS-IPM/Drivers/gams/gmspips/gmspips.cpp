@@ -9,7 +9,7 @@
 #include <cstring>
 #include <iostream>
 
-static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve, bool& printsol, bool& hierarchical, const char* paramname) {
+static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& printsol, bool& hierarchical, const char* paramname) {
    if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0)
       scaler_type = ScalerType::EQUILIBRIUM;
    else if (strcmp(paramname, "scaleGeo") == 0)
@@ -21,7 +21,7 @@ static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve,
    else if (strcmp(paramname, "stepLp") == 0)
       stepDiffLp = true;
    else if (strcmp(paramname, "presolve") == 0)
-      presolve = true;
+      std::cout << "Commandline argument 'presolve' ignored. Presolve enabled by default." << std::endl;
    else if (strcmp(paramname, "printsol") == 0)
       printsol = true;
    else if (strcmp(paramname, "hierarchical") == 0)
@@ -38,7 +38,6 @@ int main(int argc, char** argv) {
 
    ScalerType scaler_type = ScalerType::NONE;
    bool primal_dual_step_length = false;
-   bool presolve = false;
    bool printsol = false;
    bool hierarchical = false;
 
@@ -51,7 +50,7 @@ int main(int argc, char** argv) {
    }
 
    if ((argc < 2) || (argc > 8)) {
-      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [scale] [stepLp] [presolve] [printsol] [hierarchical_approach]\n";
+      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [scale] [stepLp] [printsol] [hierarchical_approach]\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
       std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
 
@@ -63,7 +62,7 @@ int main(int argc, char** argv) {
    const std::string file_name{argv[2]};
 
    for (int i = 3; i < argc; ++i) {
-      setParams(scaler_type, primal_dual_step_length, presolve, printsol, hierarchical, argv[i]);
+      setParams(scaler_type, primal_dual_step_length, printsol, hierarchical, argv[i]);
    }
 
    if (my_rank == 0) {
@@ -96,8 +95,8 @@ int main(int argc, char** argv) {
       std::cout << "Different steplengths in primal and dual direction are used.\n";
    }
 
-   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL,
-         MPI_COMM_WORLD, scaler_type, presolve ? PresolverType::PRESOLVE : PresolverType::NONE);
+   PIPSIPMppInterface pipsIpm(
+         root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD, scaler_type);
 
    const TerminationStatus status = pipsIpm.run();
    const double objective = pipsIpm.getObjective();

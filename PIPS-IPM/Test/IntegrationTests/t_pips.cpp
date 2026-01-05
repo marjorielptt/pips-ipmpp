@@ -67,11 +67,12 @@ std::tuple<TerminationStatus, double, int, std::string> ScenarioTests::solveInst
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
 
    pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_bool_parameter("PRESOLVE", presolver != PresolverType::NONE);
 
    double objective = std::numeric_limits<double>::infinity();
    int n_iterations = -1;
 
-   PIPSIPMppInterface pipsIpm(tree.get(), primal_dual_type, MPI_COMM_WORLD, scaler, presolver);
+   PIPSIPMppInterface pipsIpm(tree.get(), primal_dual_type, MPI_COMM_WORLD, scaler);
 
    TerminationStatus result = TerminationStatus::DID_NOT_RUN;
    try {

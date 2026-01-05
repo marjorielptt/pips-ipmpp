@@ -18,13 +18,15 @@
 #include <limits>
 #include <memory>
 
-PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType scaler_type,
-      PresolverType presolver_type, const std::string& settings)
-    : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(presolver_type), my_rank(PIPS_MPIgetRank(comm)) {
+PIPSIPMppInterface::PIPSIPMppInterface(
+      DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType scaler_type, const std::string& settings)
+    : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(PresolverType::NONE), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
    if (my_rank == 0)
       pipsipmpp_options::print_modified_options(std::cout);
+
+   presolver_type = pipsipmpp_options::get_bool_parameter("PRESOLVE") ? PresolverType::PRESOLVE : PresolverType::NONE;
 
    MPI_Barrier(comm);
 

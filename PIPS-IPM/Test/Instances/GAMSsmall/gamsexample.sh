@@ -7,7 +7,7 @@ nblocks="3"
 np="1"
 scale=""
 stepLp=""
-presolve=""
+presolve="false"
 memcheck="false"
 pipsdir=build
 
@@ -89,10 +89,8 @@ else
   stepLp=""
 fi
 
-if [ "${presolve,,}" = "true" ]; then
-  presolve="presolve"
-else
-  presolve=""
+if [ "${presolve,,}" = "false" ]; then
+  echo "PRESOLVE false" >> PIPSIPMpp.opt
 fi
 
 if [ "${scale,,}" = "true" ]; then
@@ -113,4 +111,4 @@ if [ "${memcheck,,}" = "true" ]; then
 else
   memcheck=""
 fi
-mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out
+mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file $scale $stepLp 2>&1 | tee pips.out

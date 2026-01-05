@@ -513,6 +513,8 @@ namespace pipsipmpp_options {
       /* all presolve/postsolve constants and settings */
       // TODO : many of these need adjustments/ have to be thought about
 
+      add_parameter("PRESOLVE", "whether to apply presolve", true);
+
       add_parameter("PRESOLVE_INFINITY", "value for infinity in presolvers", std::numeric_limits<double>::infinity());
 
       // STOCH PRESOLVER
