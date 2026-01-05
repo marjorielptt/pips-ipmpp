@@ -305,7 +305,7 @@ namespace pipsipmpp_options {
       if (it != int_options.end())
          it->second.set_value(value);
       else
-         throw std::runtime_error("set_int_param called with unknown parameter name"); // TODO improve
+         throw std::runtime_error("set_int_param called with unknown parameter name " + param);
    }
 
    void PIPSIPMppOptions::set_bool_param(const std::string& param, bool value) {
@@ -313,7 +313,7 @@ namespace pipsipmpp_options {
       if (it != bool_options.end())
          it->second.set_value(value);
       else
-         throw std::runtime_error("set_bool_param called with unknown parameter name"); // TODO improve
+         throw std::runtime_error("set_bool_param called with unknown parameter name " + param);
    }
 
    void PIPSIPMppOptions::set_double_param(const std::string& param, double value) {
@@ -321,7 +321,7 @@ namespace pipsipmpp_options {
       if (it != double_options.end())
          it->second.set_value(value);
       else
-         throw std::runtime_error("set_double_param called with unknown parameter name"); // TODO improve
+         throw std::runtime_error("set_double_param called with unknown parameter name " + param);
    }
 
    void PIPSIPMppOptions::set_string_param(const std::string& param, const std::string& value) {
@@ -329,7 +329,7 @@ namespace pipsipmpp_options {
       if (it != string_options.end())
          it->second.set_value(value);
       else
-         throw std::runtime_error("set_string_param called with unknown parameter name"); // TODO improve
+         throw std::runtime_error("set_string_param called with unknown parameter name " + param);
    }
 
    void PIPSIPMppOptions::setHierarchical() {
