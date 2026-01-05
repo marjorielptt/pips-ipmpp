@@ -145,6 +145,14 @@ namespace pipsipmpp_options {
       friend void print_modified_options(std::ostream& out);
       friend void print_options_docu(std::ostream& out);
 
+      PIPSIPMppOptions();
+      ~PIPSIPMppOptions() = default;
+      PIPSIPMppOptions(PIPSIPMppOptions const&) = delete;
+      void operator=(PIPSIPMppOptions const&) = delete;
+
+      void add_parameters();
+      static void adjust_options();
+
       static PIPSIPMppOptions& getInstance() {
          static PIPSIPMppOptions opt;
          return opt;
@@ -160,20 +168,11 @@ namespace pipsipmpp_options {
             option.set_value(value);
       }
 
-      static void adjust_options();
-      void setDefaults();
-      static void setPresolveDefaults();
-
       static bool is_identifier_unique(const std::string& identifier);
       static bool identifier_exists(const std::string& identifier, Type& type);
       static void load_options_from_file(const std::string& filename);
       static void print_modified_options(std::ostream& out);
       static void print_options_docu(std::ostream& out);
-
-      PIPSIPMppOptions();
-      ~PIPSIPMppOptions() = default;
-      PIPSIPMppOptions(PIPSIPMppOptions const&) = delete;
-      void operator=(PIPSIPMppOptions const&) = delete;
    };
 
    template <typename T>

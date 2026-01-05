@@ -340,33 +340,12 @@ namespace pipsipmpp_options {
          throw std::runtime_error("set_string_param called with unknown parameter name " + param);
    }
 
-   void PIPSIPMppOptions::adjust_options() {
-      if (get_param<bool>("HIERARCHICAL").get_value()) {
-         set_param_if_unset("SC_COMPUTE_BLOCKWISE", true);
-         set_param_if_unset("ALLREDUCE_SCHUR_COMPLEMENT", true);
-         set_param_if_unset("PRECONDITION_SPARSIFY", false);
-
-         set_param_if_unset("GONDZIO_MAX_CORRECTORS", 5);
-         set_param_if_unset("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
-
-         if (is_solver_available(SolverType::SOLVER_MA57)) {
-            set_param_if_unset("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
-            set_param_if_unset("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
-            set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
-         }
-      }
-
-      // GONDZIO_STOCH_ADAPTIVE_LINESEARCH should be disabled if primal-dual interior point method is used
-      if (pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal-dual")
-         set_param_if_unset("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", false);
-   }
-
    PIPSIPMppOptions::PIPSIPMppOptions() {
       /* add options */
-      setDefaults();
+      add_parameters();
    }
 
-   void PIPSIPMppOptions::setDefaults() {
+   void PIPSIPMppOptions::add_parameters() {
       // GENERAL
       add_parameter("PRINT_TREESIZES_ON_READ", "whether to print matrix sizes when initializing problem", false);
       add_parameter("SILENT", "whether to suppress some output in DistributedTreeCallbacks", false);
@@ -524,11 +503,9 @@ namespace pipsipmpp_options {
       add_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP",
             "should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled)", false);
 
-      setPresolveDefaults();
-   }
-
-   void PIPSIPMppOptions::setPresolveDefaults() {
-      /* all presolve/postsolve constants and settings */
+      //
+      // all presolve/postsolve constants and settings
+      //
       // TODO : many of these need adjustments/ have to be thought about
 
       add_parameter("PRESOLVE", "whether to apply presolve", true);
@@ -607,6 +584,27 @@ namespace pipsipmpp_options {
       add_parameter("POSTSOLVE", "whether to apply postsolve", true);
       add_parameter("POSTSOLVE_TOLERANCE", "tolerance used for checking residuals after postsolve", feastol * 1e2, 0.0);
       add_parameter("POSTSOLVE_PRINT_RESIDS", "whether to print the residuals before and after unscaling and before and after postsolve", true);
+   }
+
+   void PIPSIPMppOptions::adjust_options() {
+      if (get_param<bool>("HIERARCHICAL").get_value()) {
+         set_param_if_unset("SC_COMPUTE_BLOCKWISE", true);
+         set_param_if_unset("ALLREDUCE_SCHUR_COMPLEMENT", true);
+         set_param_if_unset("PRECONDITION_SPARSIFY", false);
+
+         set_param_if_unset("GONDZIO_MAX_CORRECTORS", 5);
+         set_param_if_unset("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
+
+         if (is_solver_available(SolverType::SOLVER_MA57)) {
+            set_param_if_unset("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
+            set_param_if_unset("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+            set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+         }
+      }
+
+      // GONDZIO_STOCH_ADAPTIVE_LINESEARCH should be disabled if primal-dual interior point method is used
+      if (pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal-dual")
+         set_param_if_unset("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", false);
    }
 
    bool PIPSIPMppOptions::identifier_exists(const std::string& identifier, Type& type) {
