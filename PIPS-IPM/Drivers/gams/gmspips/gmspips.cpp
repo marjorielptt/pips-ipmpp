@@ -9,7 +9,7 @@
 #include <cstring>
 #include <iostream>
 
-static void setParams(bool& printsol, bool& hierarchical, const char* paramname) {
+static void setParams(bool& printsol, const char* paramname) {
    if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0) {
       std::cout << "Commandline arguments 'scale' and 'scaleEqui' deprecated. Use 'SCALER equilibrium' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("SCALER", "equilibrium");
@@ -34,8 +34,10 @@ static void setParams(bool& printsol, bool& hierarchical, const char* paramname)
       std::cout << "Commandline argument 'presolve' ignored. Presolve enabled by default." << std::endl;
    else if (strcmp(paramname, "printsol") == 0)
       printsol = true;
-   else if (strcmp(paramname, "hierarchical") == 0)
-      hierarchical = true;
+   else if (strcmp(paramname, "hierarchical") == 0) {
+      std::cout << "Commandline argument 'hierarchical' deprecated. Use 'HIERARCHICAL true' in options file instead." << std::endl;
+      pipsipmpp_options::set_bool_parameter("HIERARCHICAL", true);
+   }
 }
 
 int main(int argc, char** argv) {
@@ -47,7 +49,6 @@ int main(int argc, char** argv) {
    const double t0 = MPI_Wtime();
 
    bool printsol = false;
-   bool hierarchical = false;
 
    if ((argc >= 2) && strcmp(argv[1], "printopt") == 0) {
       if (my_rank == 0)
@@ -58,7 +59,7 @@ int main(int argc, char** argv) {
    }
 
    if ((argc < 2) || (argc > 8)) {
-      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] [hierarchical_approach]\n";
+      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol]\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
       std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
 
@@ -70,7 +71,7 @@ int main(int argc, char** argv) {
    const std::string file_name{argv[2]};
 
    for (int i = 3; i < argc; ++i) {
-      setParams(printsol, hierarchical, argv[i]);
+      setParams(printsol, argv[i]);
    }
 
    if (my_rank == 0) {
@@ -84,12 +85,6 @@ int main(int argc, char** argv) {
    MPI_Barrier(MPI_COMM_WORLD);
    if (my_rank == 0)
       std::cout << "Using a total of " << PIPS_MPIgetSize() << " MPI processes.\n";
-
-   if (hierarchical) {
-      if (my_rank == 0)
-         std::cout << "Using Hierarchical approach\n";
-      pipsipmpp_options::activate_hierarchial_approach();
-   }
 
    pipsipmpp_options::set_int_parameter("OUTER_SOLVE", 2);
    if (my_rank == 0)

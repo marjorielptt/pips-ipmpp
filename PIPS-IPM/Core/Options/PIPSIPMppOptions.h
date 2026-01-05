@@ -35,10 +35,11 @@ namespace pipsipmpp_options {
    SolverType get_solver_leaf();
    SolverTypeDense get_solver_dense();
 
-   void activate_hierarchial_approach();
-   void adjust_solver_settings();
-
    void set_options(const std::string& opt_file);
+
+   /// updates some options settings according to other settings that may been set by user
+   /// should be called after options file has been read
+   void adjust_options();
 
    void print_modified_options(std::ostream& out);
    void print_options_docu(std::ostream& out);
@@ -140,7 +141,7 @@ namespace pipsipmpp_options {
       template <typename T>
       friend const Option<T>& get_option(const std::string& identifier);
       friend void set_options(const std::string& opt_file);
-      friend void activate_hierarchial_approach();
+      friend void adjust_options();
       friend void print_modified_options(std::ostream& out);
       friend void print_options_docu(std::ostream& out);
 
@@ -149,11 +150,17 @@ namespace pipsipmpp_options {
          return opt;
       }
       template <typename T>
-      static const Option<T>& get_param(const std::string& identifier);
+      static Option<T>& get_param(const std::string& identifier);
       template <typename T>
       static void set_param(const std::string& identifier, const T& value);
+      template <typename T>
+      static void set_param_if_unset(const std::string& identifier, const T& value) {
+         Option<T>& option = get_param<T>(identifier);
+         if (!option.has_been_set() && option.get_value() != value)
+            option.set_value(value);
+      }
 
-      static void setHierarchical();
+      static void adjust_options();
       void setDefaults();
       static void setPresolveDefaults();
 

@@ -21,6 +21,8 @@ PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm
     : comm(comm), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
+   pipsipmpp_options::adjust_options();
+
    if (my_rank == 0)
       pipsipmpp_options::print_modified_options(std::cout);
 

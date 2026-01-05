@@ -265,8 +265,8 @@ namespace pipsipmpp_options {
    }
 
    template <>
-   const Option<int>& PIPSIPMppOptions::get_param(const std::string& identifier) {
-      const auto it = int_options.find(identifier);
+   Option<int>& PIPSIPMppOptions::get_param(const std::string& identifier) {
+      auto it = int_options.find(identifier);
 
       if (it != int_options.end())
          return it->second;
@@ -275,8 +275,8 @@ namespace pipsipmpp_options {
    }
 
    template <>
-   const Option<double>& PIPSIPMppOptions::get_param(const std::string& identifier) {
-      const auto it = double_options.find(identifier);
+   Option<double>& PIPSIPMppOptions::get_param(const std::string& identifier) {
+      auto it = double_options.find(identifier);
 
       if (it != double_options.end())
          return it->second;
@@ -285,8 +285,8 @@ namespace pipsipmpp_options {
    }
 
    template <>
-   const Option<bool>& PIPSIPMppOptions::get_param(const std::string& identifier) {
-      const auto it = bool_options.find(identifier);
+   Option<bool>& PIPSIPMppOptions::get_param(const std::string& identifier) {
+      auto it = bool_options.find(identifier);
 
       if (it != bool_options.end())
          return it->second;
@@ -295,8 +295,8 @@ namespace pipsipmpp_options {
    }
 
    template <>
-   const Option<std::string>& PIPSIPMppOptions::get_param(const std::string& identifier) {
-      const auto it = string_options.find(identifier);
+   Option<std::string>& PIPSIPMppOptions::get_param(const std::string& identifier) {
+      auto it = string_options.find(identifier);
 
       if (it != string_options.end())
          return it->second;
@@ -340,20 +340,20 @@ namespace pipsipmpp_options {
          throw std::runtime_error("set_string_param called with unknown parameter name " + param);
    }
 
-   void PIPSIPMppOptions::setHierarchical() {
-      set_param("HIERARCHICAL", true);
+   void PIPSIPMppOptions::adjust_options() {
+      if (get_param<bool>("HIERARCHICAL").get_value()) {
+         set_param_if_unset("SC_COMPUTE_BLOCKWISE", true);
+         set_param_if_unset("ALLREDUCE_SCHUR_COMPLEMENT", true);
+         set_param_if_unset("PRECONDITION_SPARSIFY", false);
 
-      set_param("SC_COMPUTE_BLOCKWISE", true);
-      set_param("ALLREDUCE_SCHUR_COMPLEMENT", true);
-      set_param("PRECONDITION_SPARSIFY", false);
+         set_param_if_unset("GONDZIO_MAX_CORRECTORS", 5);
+         set_param_if_unset("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
 
-      set_param("GONDZIO_MAX_CORRECTORS", 5);
-      set_param("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
-
-      if (is_solver_available(SolverType::SOLVER_MA57)) {
-         set_param("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
-         set_param("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
-         set_param("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+         if (is_solver_available(SolverType::SOLVER_MA57)) {
+            set_param_if_unset("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
+            set_param_if_unset("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+            set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+         }
       }
    }
 
@@ -926,8 +926,8 @@ namespace pipsipmpp_options {
       }
    }
 
-   void activate_hierarchial_approach() {
-      PIPSIPMppOptions::getInstance().setHierarchical();
+   void adjust_options() {
+      PIPSIPMppOptions::getInstance().adjust_options();
    }
 
    void set_options(const std::string& opt_file) {
