@@ -191,14 +191,6 @@ inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
    return myrank;
 }
 
-inline void PIPS_MPIgetRank(int& rank, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   if (mpiComm == MPI_COMM_NULL)
-      rank = 0;
-   else {
-      MPI_CALL(MPI_Comm_rank(mpiComm, &rank));
-   }
-}
-
 inline MPI_Comm PIPS_MPIcreateGroupFromRanks(const int* chosen_ranks, unsigned int n_chosen_ranks, MPI_Comm mpi_comm_all = MPI_COMM_WORLD) {
    MPI_Group all_group;
    MPI_CALL(MPI_Comm_group(MPI_COMM_WORLD, &all_group));
