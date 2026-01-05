@@ -84,9 +84,7 @@ echo "executing gmschk"
 $DIR/../../../../${pipsdir}/gmschk -T -X $nblocks $gams_file.gdx
 
 if [ "${stepLp,,}" = "true" ]; then
-  stepLp="stepLp"
-else
-  stepLp=""
+  echo "IP_METHOD primal-dual" >> PIPSIPMpp.opt
 fi
 
 if [ "${presolve,,}" = "false" ]; then
@@ -109,4 +107,4 @@ if [ "${memcheck,,}" = "true" ]; then
 else
   memcheck=""
 fi
-mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file $stepLp 2>&1 | tee pips.out
+mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file 2>&1 | tee pips.out

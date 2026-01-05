@@ -82,10 +82,9 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 1.  We assume that you already have a split model in SOMEFOLDER named model0.gdx, model1.gdx, ..., modelN.gdx where N is the number of blocks in your problem.
     A typical call to PIPS-IPM++ running on **n processes** to solve the model looks like: 
     ```
-    mpirun -np n PIPSMAINPATH/build/gmspips N+1 SOMEFOLDER/model stepLp
+    mpirun -np n PIPSMAINPATH/build/gmspips N+1 SOMEFOLDER/model
     ```
     Note that the actual MPI command **mpirun** might differ depending on your system and MPI installation (it could be **srun** etc.). You can also run PIPS sequentially (leaving out the ```mpirun -np n``` part) but that would somehow defeat its purpose.
-    The last argument is optional but should be provided for best performance.\
     \
     When running **pipsipmPyomo** nothing really changes, except:
 
@@ -103,15 +102,16 @@ There is no detailed description of all adjustable parameters for the options fi
     ```
     where ```PARAMETERNAME``` is the name of the parameter to set, ```VALUE``` the value to set it to and ```TYPE``` one of ```bool```, ```int``` or ```double``` (depending on whether we are setting a bool, int or double parameter).
  
-    The interested user can find numerous parameters and short descriptions in the source files **PIPSIPMppOptions.C** and **Options.C**, but expert knowledge of PIPS-IPM++ is currently required here and if in doubt, one should contact the developers (until a concise guide is available).
- 
+    The interested user can find numerous parameters and short descriptions below, but expert knowledge of PIPS-IPM++ is currently required here and if in doubt, one should contact the developers (until a concise guide is available).
 
-3. The optional command line arguments turn on certain features.\
-   The argument **stepLp** activates the use of primal and dual step lengths in the interior-point method. We recommend to activate it.
-   In addition, we recommend enabling geometric mean scaling by setting `SCALER geometricmean` in a `PIPSIPMpp.opt` options file.
+    We recommend setting the following options:
+    ```
+    SCALER geometricmean
+    IP_METHOD primal-dual
+    ```
+    These enable geometric mean scaling and the use of primal and dual step lengths in the interior-point method.
 
-
-4. The **number of threads** used by each MPI process in PIPS-IPM++ can be controlled by setting the environment variable ```OMP_NUM_THREADS```. PIPS-IPM++ will complain if this variable is not set. Best performance (from our point of view) can currently be achieved by setting:
+3. The **number of threads** used by each MPI process in PIPS-IPM++ can be controlled by setting the environment variable ```OMP_NUM_THREADS```. PIPS-IPM++ will complain if this variable is not set. Best performance (from our point of view) can currently be achieved by setting:
     ```
     export OMP_NUM_THREADS=2
     ```

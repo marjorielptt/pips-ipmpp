@@ -428,7 +428,7 @@ int main(int argc, char** argv) {
    pipsipmpp_options::set_int_parameter("INNER_SC_SOLVE", 0);
    pipsipmpp_options::set_parameter("PRESOLVE", false);
    pipsipmpp_options::set_parameter("SCALER", "geometricmean");
-   PIPSIPMppInterface pipsIpm(root, InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD);
+   PIPSIPMppInterface pipsIpm(root, MPI_COMM_WORLD);
 
    if (rank == 0)
       std::cout << "PIPSIPMppInterface created\n";

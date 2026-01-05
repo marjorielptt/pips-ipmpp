@@ -18,9 +18,8 @@
 #include <limits>
 #include <memory>
 
-PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm,
-      const std::string& settings)
-    : comm(comm), ipm_type(mehrotra_heuristic), presolver_type(PresolverType::NONE), my_rank(PIPS_MPIgetRank(comm)) {
+PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm, const std::string& settings)
+    : comm(comm), presolver_type(PresolverType::NONE), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
    if (my_rank == 0)
@@ -236,7 +235,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       presolved_problem->print_ranges();
    }
 
-   solver = std::make_unique<PIPSIPMppSolver>(*factory, *presolved_problem, ipm_type, scaler.get());
+   solver = std::make_unique<PIPSIPMppSolver>(*factory, *presolved_problem, scaler.get());
 #ifdef TIMING
    if( my_rank == 0 ) printf("solver created\n");
 #endif

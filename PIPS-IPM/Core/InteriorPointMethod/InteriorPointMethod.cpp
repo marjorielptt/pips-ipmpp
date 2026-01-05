@@ -42,7 +42,13 @@ InteriorPointMethod::InteriorPointMethod(DistributedFactory& factory, Problem& p
       mutol = 1e-5;
    }
 
-   if (pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH")) {
+   // if parameter is not set, then enable GONDZIO_STOCH_ADAPTIVE_LINESEARCH iff IP_METHOD is primal
+   bool gondzio_stoch_adaptive_linesearch;
+   if (pipsipmpp_options::get_option<bool>("GONDZIO_STOCH_ADAPTIVE_LINESEARCH").has_been_set())
+      gondzio_stoch_adaptive_linesearch = pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH");
+   else
+      gondzio_stoch_adaptive_linesearch = pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal";
+   if (gondzio_stoch_adaptive_linesearch) {
       const int size = PIPS_MPIgetSize();
 
       if (size > 1)
@@ -840,12 +846,16 @@ std::pair<double, double> PrimalDualInteriorPointMethod::get_step_lengths() cons
    return std::make_pair(this->primal_step_length, this->dual_step_length);
 }
 
-std::unique_ptr<InteriorPointMethod>
-MehrotraFactory::create(DistributedFactory& factory, Problem& problem, double dnorm, InteriorPointMethodType interior_point_method_type, const Scaler* scaler) {
-   if (interior_point_method_type == InteriorPointMethodType::PRIMAL) {
+std::unique_ptr<InteriorPointMethod> MehrotraFactory::create(
+      DistributedFactory& factory, Problem& problem, double dnorm, const std::string& interior_point_method_type, const Scaler* scaler) {
+   if (interior_point_method_type == "primal")
       return std::make_unique<PrimalInteriorPointMethod>(factory, problem, dnorm, scaler);
-   }
-   else {
+   if (interior_point_method_type == "primal-dual") {
+      int myrank;
+      MPI_Comm_rank(MPI_COMM_WORLD, &myrank);
+      if (myrank == 0)
+         std::cout << "Different steplengths in primal and dual direction are used.\n";
       return std::make_unique<PrimalDualInteriorPointMethod>(factory, problem, dnorm, scaler);
    }
+   throw std::runtime_error("Unsupported value interior_point_method_type=" + interior_point_method_type);
 }

@@ -15,7 +15,7 @@ class Scaler;
 
 class PIPSIPMppSolver : public Solver {
 public:
-   PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, InteriorPointMethodType interior_point_method_type, const Scaler* scaler = nullptr);
+   PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, const Scaler* scaler = nullptr);
    ~PIPSIPMppSolver() override = default;
 
    TerminationStatus solve(Problem& problem, Variables& iterate, Residuals& residuals) override;

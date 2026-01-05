@@ -374,6 +374,8 @@ namespace pipsipmpp_options {
       add_parameter("SCALER_OUTPUT", "whether scaler should print ratios after scaling", true);
 
       // INTERIOR-POINT ALGORITHM
+      add_parameter(
+            "IP_METHOD", "interior point method to use", std::string("primal"), {{"primal", "primal method"}, {"primal-dual", "primal-dual method"}});
       add_parameter("IP_ACCURACY_REDUCED", "whether to use reduced termination tolerance (mu and residual) for interior point method", false);
       add_parameter("IP_PRINT_TIMESTAMP", "whether to print timestamp when reporting interior point status", true);
       add_parameter(
@@ -392,8 +394,9 @@ namespace pipsipmpp_options {
             "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", false);
 
       add_parameter("INNER_SC_SOLVE",
-            "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be left at 0 (#51)", 0,
-            {{0, "no error correction"}, {1, "iterative refinement"}, {2, "BiCGStab"}});
+            "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be "
+            "left at 0 (#51)",
+            0, {{0, "no error correction"}, {1, "iterative refinement"}, {2, "BiCGStab"}});
 
       /// OUTER BIGCSTAB
       add_parameter("OUTER_BICG_TOL", "BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled", 1e-10, 0.0);

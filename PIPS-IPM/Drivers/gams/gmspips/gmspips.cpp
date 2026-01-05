@@ -9,7 +9,7 @@
 #include <cstring>
 #include <iostream>
 
-static void setParams(bool& stepDiffLp, bool& printsol, bool& hierarchical, const char* paramname) {
+static void setParams(bool& printsol, bool& hierarchical, const char* paramname) {
    if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0) {
       std::cout << "Commandline arguments 'scale' and 'scaleEqui' deprecated. Use 'SCALER equilibrium' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("SCALER", "equilibrium");
@@ -26,8 +26,10 @@ static void setParams(bool& stepDiffLp, bool& printsol, bool& hierarchical, cons
       std::cout << "Commandline argument 'scaleCurtisReid' deprecated. Use 'SCALER curtisreid' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("SCALER", "curtisreid");
    }
-   else if (strcmp(paramname, "stepLp") == 0)
-      stepDiffLp = true;
+   else if (strcmp(paramname, "stepLp") == 0) {
+      std::cout << "Commandline argument 'stepLP' deprecated. Use 'IP_METHOD primal-dual' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("IP_METHOD", "primal-dual");
+   }
    else if (strcmp(paramname, "presolve") == 0)
       std::cout << "Commandline argument 'presolve' ignored. Presolve enabled by default." << std::endl;
    else if (strcmp(paramname, "printsol") == 0)
@@ -44,7 +46,6 @@ int main(int argc, char** argv) {
    MPI_Barrier(MPI_COMM_WORLD);
    const double t0 = MPI_Wtime();
 
-   bool primal_dual_step_length = false;
    bool printsol = false;
    bool hierarchical = false;
 
@@ -57,7 +58,7 @@ int main(int argc, char** argv) {
    }
 
    if ((argc < 2) || (argc > 8)) {
-      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [scale] [stepLp] [printsol] [hierarchical_approach]\n";
+      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] [hierarchical_approach]\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
       std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
 
@@ -69,7 +70,7 @@ int main(int argc, char** argv) {
    const std::string file_name{argv[2]};
 
    for (int i = 3; i < argc; ++i) {
-      setParams(primal_dual_step_length, printsol, hierarchical, argv[i]);
+      setParams(printsol, hierarchical, argv[i]);
    }
 
    if (my_rank == 0) {
@@ -97,12 +98,7 @@ int main(int argc, char** argv) {
    if (my_rank == 0 && pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE") == 2)
       std::cout << "Using inner BICGSTAB\n";
 
-   pipsipmpp_options::set_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", !primal_dual_step_length);
-   if (primal_dual_step_length && my_rank == 0) {
-      std::cout << "Different steplengths in primal and dual direction are used.\n";
-   }
-
-   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD);
+   PIPSIPMppInterface pipsIpm(root.get(), MPI_COMM_WORLD);
 
    const TerminationStatus status = pipsIpm.run();
    const double objective = pipsIpm.getObjective();
