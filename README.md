@@ -82,14 +82,13 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 1.  We assume that you already have a split model in SOMEFOLDER named model0.gdx, model1.gdx, ..., modelN.gdx where N is the number of blocks in your problem.
     A typical call to PIPS-IPM++ running on **n processes** to solve the model looks like: 
     ```
-    mpirun -np n PIPSMAINPATH/build/gmspips N+1 SOMEFOLDER/model GAMSFOLDER stepLp
+    mpirun -np n PIPSMAINPATH/build/gmspips N+1 SOMEFOLDER/model stepLp
     ```
     Note that the actual MPI command **mpirun** might differ depending on your system and MPI installation (it could be **srun** etc.). You can also run PIPS sequentially (leaving out the ```mpirun -np n``` part) but that would somehow defeat its purpose.
-    Here GAMSFOLDER is the path to your GAMS installations, where the ```gams``` executable lies. The last three arguments are optional but should be provided for best performance.\
+    The last argument is optional but should be provided for best performance.\
     \
     When running **pipsipmPyomo** nothing really changes, except:
 
- * the argument **GAMSFOLDER** is dropped.
  * currently, the files have to be named Block0.txt, Block1.txt, ..., BlockN.txt
  * instead of **N+1** the value **N** (so the actual amount of blocks must be specified)
    
