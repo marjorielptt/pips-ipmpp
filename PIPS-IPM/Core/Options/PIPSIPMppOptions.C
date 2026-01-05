@@ -650,7 +650,7 @@ namespace pipsipmpp_options {
 
       if (!params.good()) {
          if (my_rank == 0) {
-            std::cout << "Failed to open provided options file \"" << filename << "\"\n";
+            std::cout << "Failed to open options file \"" << filename << "\"\n";
             std::cout << "Using default configuration\n";
          }
          return;
@@ -658,6 +658,9 @@ namespace pipsipmpp_options {
 
       std::string line;
       while (std::getline(params, line)) {
+         // remove whitespace at begin of line
+         line.erase(line.begin(), std::find_if(line.begin(), line.end(), [](unsigned char ch) { return !std::isspace(ch); }));
+
          if (line.empty())
             continue;
 
@@ -667,60 +670,44 @@ namespace pipsipmpp_options {
          if (line.size() > 2 && line[0] == '/' && line[1] == '/')
             continue;
 
-         std::istringstream iss(line);
+         load_option_from_line(line);
+      }
+   }
 
-         std::string identifier;
-         std::string value;
-         if (!(iss >> identifier >> value)) {
-            /* some error while reading that line occurred */
-            if (my_rank == 0)
-               std::cout << "Error while reading line \"" << line << "\" from options file - skipping that line\n";
-            continue;
-         }
+   void PIPSIPMppOptions::load_option_from_line(const std::string& line) {
+      std::string identifier;
+      std::string value;
+      Type type;
 
-         if (identifier.length() == 0 || identifier[0] == '#')
-            continue;
+      std::istringstream iss(line);
+      if (!(iss >> identifier >> value)) {
+         /* some error while reading that line occurred */
+         throw std::runtime_error("Could not read identifier and value from line \"" + line + "\"");
+      }
 
-         try {
-            Type type;
-            if (!identifier_exists(identifier, type)) {
-               if (my_rank == 0)
-                  std::cout << "Warning - unknown identifier - skipping it: " << identifier << "\n";
-            }
-            else
-            {
-               // if (my_rank == 0)
-               //    std::cout << "Setting " << identifier << " = " << value << "\n";
-               switch (type) {
-                  case integer:
-                     set_param(identifier, std::stoi(value));
-                     break;
-                  case real:
-                     set_param(identifier, std::stod(value));
-                     break;
-                  case boolean:
-                     if (value == "true" || value == "TRUE" || value == "True")
-                        set_param(identifier, true);
-                     else if (value == "false" || value == "FALSE" || value == "False")
-                        set_param(identifier, false);
-                     else if (my_rank == 0)
-                        std::cout << "Unknown value \"" << value << "\" for bool parameter \"" << identifier << "\" in options file - skipping that line\n";
-                     break;
-                  case string:
-                     set_param(identifier, value);
-                     break;
-                  default:
-                     if (my_rank == 0)
-                        std::cout << "Unexpected option type\n";
-               }
-            }
-         }
-         catch (std::exception& e) {
-            if (my_rank == 0)
-               std::cout << "Error while reading line \"" << line << "\" from options file - could not parse value of " << identifier << " " << value
-                         << " (" << e.what() << ")"
-                         << " - skipping that line\n";
-         }
+      if (!identifier_exists(identifier, type))
+         throw std::runtime_error("Unknown identifier " + identifier);
+
+      switch (type) {
+      case integer:
+         set_param(identifier, std::stoi(value));
+         break;
+      case real:
+         set_param(identifier, std::stod(value));
+         break;
+      case boolean:
+         if (value == "true" || value == "TRUE" || value == "True")
+            set_param(identifier, true);
+         else if (value == "false" || value == "FALSE" || value == "False")
+            set_param(identifier, false);
+         else
+            throw std::runtime_error("Cannot interpret value " + value + " for parameter " + identifier + " as boolean");
+         break;
+      case string:
+         set_param(identifier, value);
+         break;
+      default:
+         throw std::runtime_error("Unexpected option type");
       }
    }
 
@@ -935,6 +922,10 @@ namespace pipsipmpp_options {
 
    void set_options(const std::string& opt_file) {
       return PIPSIPMppOptions::getInstance().load_options_from_file(opt_file);
+   }
+
+   void set_option(const std::string& opt_setting) {
+      return PIPSIPMppOptions::getInstance().load_option_from_line(opt_setting);
    }
 
    void print_modified_options(std::ostream& out) {

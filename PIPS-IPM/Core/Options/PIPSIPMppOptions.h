@@ -36,6 +36,7 @@ namespace pipsipmpp_options {
    SolverTypeDense get_solver_dense();
 
    void set_options(const std::string& opt_file);
+   void set_option(const std::string& opt_setting);
 
    /// updates some options settings according to other settings that may been set by user
    /// should be called after options file has been read
@@ -141,6 +142,7 @@ namespace pipsipmpp_options {
       template <typename T>
       friend const Option<T>& get_option(const std::string& identifier);
       friend void set_options(const std::string& opt_file);
+      friend void set_option(const std::string& opt_setting);
       friend void adjust_options();
       friend void print_modified_options(std::ostream& out);
       friend void print_options_docu(std::ostream& out);
@@ -171,6 +173,7 @@ namespace pipsipmpp_options {
       static bool is_identifier_unique(const std::string& identifier);
       static bool identifier_exists(const std::string& identifier, Type& type);
       static void load_options_from_file(const std::string& filename);
+      static void load_option_from_line(const std::string& line);
       static void print_modified_options(std::ostream& out);
       static void print_options_docu(std::ostream& out);
    };

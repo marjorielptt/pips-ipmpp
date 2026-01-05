@@ -95,12 +95,12 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
     ```
     mpirun -np n PIPSMAINPATH/build/gmspips N SOMEFOLDER/Block stepLp
     ```
-2. The **PIPSIPMpp.opt** file is PIPS-IPM++ option file.\
-There is no detailed description of all adjustable parameters for the options file yet. Upon starting, PIPS-IPM++ will look for a file called PIPSIPMpp.opt in the current working directory (the directory where it is run from) and read in its options. Each line has the following structure:
+2. The **PIPSIPMpp.opt** file is PIPS-IPM++ option file.
+    Upon starting, PIPS-IPM++ will look for a file called PIPSIPMpp.opt in the current working directory (the directory where it is run from) and read in its options. Each line has the following structure:
     ```
-    PARAMETERNAME VALUE TYPE
+    PARAMETERNAME VALUE
     ```
-    where ```PARAMETERNAME``` is the name of the parameter to set, ```VALUE``` the value to set it to and ```TYPE``` one of ```bool```, ```int``` or ```double``` (depending on whether we are setting a bool, int or double parameter).
+    where ```PARAMETERNAME``` is the name of the parameter to set and ```VALUE``` the value to set it to.
  
     The interested user can find numerous parameters and short descriptions below, but expert knowledge of PIPS-IPM++ is currently required here and if in doubt, one should contact the developers (until a concise guide is available).
 
@@ -110,6 +110,8 @@ There is no detailed description of all adjustable parameters for the options fi
     IP_METHOD primal-dual
     ```
     These enable geometric mean scaling and the use of primal and dual step lengths in the interior-point method.
+
+    Parameters can also be set on the command line by using argument `--PARAMETERNAME=VALUE`.
 
 3. The **number of threads** used by each MPI process in PIPS-IPM++ can be controlled by setting the environment variable ```OMP_NUM_THREADS```. PIPS-IPM++ will complain if this variable is not set. Best performance (from our point of view) can currently be achieved by setting:
     ```

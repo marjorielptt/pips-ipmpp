@@ -10,6 +10,7 @@
 #include <iostream>
 
 static void setParams(bool& printsol, const char* paramname) {
+   const char* eqpos;
    if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0) {
       std::cout << "Commandline arguments 'scale' and 'scaleEqui' deprecated. Use 'SCALER equilibrium' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("SCALER", "equilibrium");
@@ -38,6 +39,12 @@ static void setParams(bool& printsol, const char* paramname) {
       std::cout << "Commandline argument 'hierarchical' deprecated. Use 'HIERARCHICAL true' in options file instead." << std::endl;
       pipsipmpp_options::set_bool_parameter("HIERARCHICAL", true);
    }
+   else if (strncmp(paramname, "--", 2) == 0 && (eqpos = strchr(paramname + 2, '=')) != NULL) { // try to parse anything --X=Y as option setting
+      char* paramcopy = strdup(paramname + 2);
+      paramcopy[eqpos - paramname - 2] = ' ';
+      pipsipmpp_options::set_option(paramcopy);
+      free(paramcopy);
+   }
    else {
       std::cerr << "Error: Unknown commandline argument " << paramname << std::endl;
       MPI_Finalize();
@@ -64,7 +71,7 @@ int main(int argc, char** argv) {
    }
 
    if ((argc < 2) || (argc > 8)) {
-      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol]\n";
+      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] { --PARAMNAME=PARAMVALUE }\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
       std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
 
