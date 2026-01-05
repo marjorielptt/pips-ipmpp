@@ -8,13 +8,7 @@
 #ifndef PIPS_IPM_CORE_UTILITIES_PIPSDEF_H_
 #define PIPS_IPM_CORE_UTILITIES_PIPSDEF_H_
 
-// save diagnostic state
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsuggest-override"
-#include "mpi.h"
-// turn the warnings back on
-#pragma GCC diagnostic pop
-
+#include "mpi_debug.h"
 #include "omp.h"
 
 #include <algorithm>
@@ -51,15 +45,6 @@ std::string to_string(const T& value) {
    std::ostringstream oss;
    oss << value;
    return oss.str();
-}
-
-/** Given a type that has '<<' implemented, return the std::string that is being printed to a stream (useful for printing objects via printf). */
-inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   if (mpiComm == MPI_COMM_NULL)
-      return 0;
-   int myrank;
-   MPI_Comm_rank(mpiComm, &myrank);
-   return myrank;
 }
 
 #define assert_if_then_else(antecedent, consequent1, consequent2) assert((!(antecedent) || (consequent1)) && ((antecedent) || (consequent2)))
@@ -196,17 +181,35 @@ inline int PIPSgetnOMPthreads() {
    return omp_get_max_threads();
 }
 
+/** Basic MPI wrappers with error checking. */
+
+inline int PIPS_MPIgetRank(MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   if (mpiComm == MPI_COMM_NULL)
+      return 0;
+   int myrank;
+   MPI_CALL(MPI_Comm_rank(mpiComm, &myrank));
+   return myrank;
+}
+
+inline void PIPS_MPIgetRank(int& rank, MPI_Comm mpiComm = MPI_COMM_WORLD) {
+   if (mpiComm == MPI_COMM_NULL)
+      rank = 0;
+   else {
+      MPI_CALL(MPI_Comm_rank(mpiComm, &rank));
+   }
+}
+
 inline MPI_Comm PIPS_MPIcreateGroupFromRanks(const int* chosen_ranks, unsigned int n_chosen_ranks, MPI_Comm mpi_comm_all = MPI_COMM_WORLD) {
    MPI_Group all_group;
-   MPI_Comm_group(MPI_COMM_WORLD, &all_group);
+   MPI_CALL(MPI_Comm_group(MPI_COMM_WORLD, &all_group));
 
    MPI_Group sub_group;
-   MPI_Group_incl(all_group, n_chosen_ranks, chosen_ranks, &sub_group);
+   MPI_CALL(MPI_Group_incl(all_group, n_chosen_ranks, chosen_ranks, &sub_group));
 
    MPI_Comm sub_comm;
-   MPI_Comm_create(mpi_comm_all, sub_group, &sub_comm);
+   MPI_CALL(MPI_Comm_create(mpi_comm_all, sub_group, &sub_comm));
 
-   MPI_Group_free(&sub_group);
+   MPI_CALL(MPI_Group_free(&sub_group));
    return sub_comm;
 }
 
@@ -217,13 +220,8 @@ inline MPI_Comm PIPS_MPIcreateGroupFromRanks(const std::vector<int> chosen_ranks
 inline bool PIPS_MPIiAmSpecial(int iAmDistrib, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    bool iAmSpecial = true;
 
-   if (iAmDistrib) {
-      int rank;
-
-      MPI_Comm_rank(mpiComm, &rank);
-      if (rank > 0)
-         iAmSpecial = false;
-   }
+   if (iAmDistrib && PIPS_MPIgetRank(mpiComm) > 0)
+      iAmSpecial = false;
 
    return iAmSpecial;
 }
@@ -236,7 +234,7 @@ inline int PIPS_MPIgetSize(MPI_Comm comm = MPI_COMM_WORLD) {
    if (comm == MPI_COMM_NULL)
       return -1;
    int mysize;
-   MPI_Comm_size(comm, &mysize);
+   MPI_CALL(MPI_Comm_size(comm, &mysize));
    return mysize;
 }
 
@@ -244,17 +242,45 @@ inline bool PIPS_MPIgetDistributed(MPI_Comm comm = MPI_COMM_WORLD) {
    return PIPS_MPIgetSize(comm) > 1;
 }
 
+inline void PIPS_MPIallreduceInPlace(void* buffer, int count, MPI_Datatype datatype, MPI_Op op, MPI_Comm comm = MPI_COMM_WORLD) {
+   MPI_CALL(MPI_Allreduce(MPI_IN_PLACE, buffer, count, datatype, op, comm));
+}
+
+inline void PIPS_MPIallreduce(const void* sendbuf, void* recvbuf, int count, MPI_Datatype datatype, MPI_Op op, MPI_Comm comm = MPI_COMM_WORLD) {
+   MPI_CALL(MPI_Allreduce(sendbuf, recvbuf, count, datatype, op, comm));
+}
+
+inline void PIPS_MPIallgatherv(const void* sendbuf, int sendcount, MPI_Datatype sendtype, void* recvbuf, const int* recvcounts, const int* displs,
+      MPI_Datatype recvtype, MPI_Comm comm = MPI_COMM_WORLD) {
+   MPI_CALL(MPI_Allgatherv(sendbuf, sendcount, sendtype, recvbuf, recvcounts, displs, recvtype, comm));
+}
+
+inline void PIPS_MPIallgather(const void* sendbuf, int sendcount, MPI_Datatype sendtype, void* recvbuf, int recvcount, MPI_Datatype recvtype,
+      MPI_Comm comm = MPI_COMM_WORLD) {
+   MPI_CALL(MPI_Allgather(sendbuf, sendcount, sendtype, recvbuf, recvcount, recvtype, comm));
+}
+
+inline void PIPS_MPIgather(const void* sendbuf, int sendcount, MPI_Datatype sendtype, void* recvbuf, int recvcount, MPI_Datatype recvtype, int root,
+      MPI_Comm comm = MPI_COMM_WORLD) {
+   MPI_CALL(MPI_Gather(sendbuf, sendcount, sendtype, recvbuf, recvcount, recvtype, root, comm));
+}
+
+inline void PIPS_MPIgatherv(const void* sendbuf, int sendcount, MPI_Datatype sendtype, void* recvbuf, const int* recvcounts, const int* displs,
+      MPI_Datatype recvtype, int root, MPI_Comm comm = MPI_COMM_WORLD) {
+   MPI_CALL(MPI_Gatherv(sendbuf, sendcount, sendtype, recvbuf, recvcounts, displs, recvtype, root, comm));
+}
+
 void inline PIPS_MPIabortInfeasible(std::string message, std::string file, std::string function, MPI_Comm comm = MPI_COMM_WORLD) {
    std::cerr << "Infesibility detected in " << file << " function " << function << "!\n";
    std::cerr << "Message: " << message << "\n";
    std::cerr << "Aborting now.\n";
-   MPI_Abort(comm, 1);
+   MPI_CALL(MPI_Abort(comm, 1));
 }
 
 void inline _PIPS_MPIabortIf(bool cond, const std::string& message, const char* file, int line) {
    if (cond) {
       std::cerr << "Called MPI_Abort in " << file << " at " << line << " saying " << message << "\n";
-      MPI_Abort(MPI_COMM_WORLD, 1);
+      MPI_CALL(MPI_Abort(MPI_COMM_WORLD, 1));
    }
 }
 #define PIPS_MPIabortIf(cond, message) _PIPS_MPIabortIf(cond, message, __FILE__, __LINE__)
@@ -384,7 +410,7 @@ inline std::vector<std::pair<T, int>> PIPS_MPIminlocArray(const T* localmin, int
       pairs[i].second = my_rank;
    }
 
-   MPI_Allreduce(MPI_IN_PLACE, &pairs[0], length, get_mpi_locdatatype(localmin), MPI_MINLOC, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &pairs[0], length, get_mpi_locdatatype(localmin), MPI_MINLOC, mpiComm);
 
    return pairs;
 }
@@ -402,7 +428,7 @@ inline std::vector<std::pair<T, int>> PIPS_MPIminlocArray(const std::vector<T>& 
       pairs[i].second = my_rank;
    }
 
-   MPI_Allreduce(MPI_IN_PLACE, &pairs[0], localmin.size(), get_mpi_locdatatype(localmin[0]), MPI_MINLOC, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &pairs[0], localmin.size(), get_mpi_locdatatype(localmin[0]), MPI_MINLOC, mpiComm);
 
    return pairs;
 }
@@ -420,7 +446,7 @@ inline std::vector<std::pair<T, int>> PIPS_MPImaxlocArray(const T* localmax, int
       pairs[i].second = my_rank;
    }
 
-   MPI_Allreduce(MPI_IN_PLACE, &pairs[0], length, get_mpi_locdatatype(localmax), MPI_MAXLOC, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &pairs[0], length, get_mpi_locdatatype(localmax), MPI_MAXLOC, mpiComm);
 
    return pairs;
 }
@@ -438,7 +464,7 @@ inline std::vector<std::pair<T, int>> PIPS_MPImaxlocArray(const std::vector<T>& 
       pairs[i].second = my_rank;
    }
 
-   MPI_Allreduce(MPI_IN_PLACE, &pairs[0], localmax.size(), get_mpi_locdatatype(localmax[0]), MPI_MAXLOC, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &pairs[0], localmax.size(), get_mpi_locdatatype(localmax[0]), MPI_MAXLOC, mpiComm);
 
    return pairs;
 }
@@ -446,7 +472,7 @@ inline std::vector<std::pair<T, int>> PIPS_MPImaxlocArray(const std::vector<T>& 
 template <typename T>
 inline T PIPS_MPIgetMin(const T& localmin, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    T globalmin = 0.0;
-   MPI_Allreduce(&localmin, &globalmin, 1, get_mpi_datatype(localmin), MPI_MIN, mpiComm);
+   PIPS_MPIallreduce(&localmin, &globalmin, 1, get_mpi_datatype(localmin), MPI_MIN, mpiComm);
 
    return globalmin;
 }
@@ -454,19 +480,19 @@ inline T PIPS_MPIgetMin(const T& localmin, MPI_Comm mpiComm = MPI_COMM_WORLD) {
 template <typename T>
 inline T PIPS_MPIgetMax(const T& localmax, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    T globalmax = 0.0;
-   MPI_Allreduce(&localmax, &globalmax, 1, get_mpi_datatype(localmax), MPI_MAX, mpiComm);
+   PIPS_MPIallreduce(&localmax, &globalmax, 1, get_mpi_datatype(localmax), MPI_MAX, mpiComm);
 
    return globalmax;
 }
 
 template <typename T>
 void PIPS_MPIgetMaxInPlace(T& max, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   MPI_Allreduce(MPI_IN_PLACE, &max, 1, get_mpi_datatype(max), MPI_MAX, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &max, 1, get_mpi_datatype(max), MPI_MAX, mpiComm);
 }
 
 template <typename T>
 void PIPS_MPIgetMinInPlace(T& min, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   MPI_Allreduce(MPI_IN_PLACE, &min, 1, get_mpi_datatype(min), MPI_MIN, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &min, 1, get_mpi_datatype(min), MPI_MIN, mpiComm);
 }
 
 template <typename T>
@@ -475,7 +501,7 @@ inline void PIPS_MPImaxArrayInPlace(T* localmax, int length, MPI_Comm mpiComm = 
    if (length == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, localmax, length, get_mpi_datatype(localmax), MPI_MAX, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, localmax, length, get_mpi_datatype(localmax), MPI_MAX, mpiComm);
 }
 
 template <typename T>
@@ -483,7 +509,7 @@ inline void PIPS_MPImaxArrayInPlace(std::vector<T>& elements, MPI_Comm mpiComm =
    if (elements.size() == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_MAX, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_MAX, mpiComm);
 }
 
 template <typename T>
@@ -492,7 +518,7 @@ inline void PIPS_MPIminArrayInPlace(T* elements, int length, MPI_Comm mpiComm = 
    if (length == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_MIN, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_MIN, mpiComm);
 }
 
 template <typename T>
@@ -500,39 +526,39 @@ inline void PIPS_MPIminArrayInPlace(std::vector<T>& elements, MPI_Comm mpiComm =
    if (elements.size() == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_MIN, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_MIN, mpiComm);
 }
 
 template <typename T>
 inline T PIPS_MPIgetSum(const T& localsummand, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    T sum;
-   MPI_Allreduce(&localsummand, &sum, 1, get_mpi_datatype(localsummand), MPI_SUM, mpiComm);
+   PIPS_MPIallreduce(&localsummand, &sum, 1, get_mpi_datatype(localsummand), MPI_SUM, mpiComm);
 
    return sum;
 }
 
 template <typename T>
 inline void PIPS_MPIgetLogicOrInPlace(T& localval, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   MPI_Allreduce(MPI_IN_PLACE, &localval, 1, get_mpi_datatype(localval), MPI_LOR, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &localval, 1, get_mpi_datatype(localval), MPI_LOR, mpiComm);
 }
 
 template <typename T>
 inline T PIPS_MPIgetLogicOr(const T& localval, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    T lor;
-   MPI_Allreduce(&localval, &lor, 1, get_mpi_datatype(localval), MPI_LOR, mpiComm);
+   PIPS_MPIallreduce(&localval, &lor, 1, get_mpi_datatype(localval), MPI_LOR, mpiComm);
 
    return lor;
 }
 
 template <typename T>
 inline void PIPS_MPIgetLogicAndInPlace(T& localval, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   MPI_Allreduce(MPI_IN_PLACE, &localval, 1, get_mpi_datatype(localval), MPI_LAND, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &localval, 1, get_mpi_datatype(localval), MPI_LAND, mpiComm);
 }
 
 template <typename T>
 inline T PIPS_MPIgetLogicAnd(const T& localval, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    T land;
-   MPI_Allreduce(&localval, &land, 1, get_mpi_datatype(localval), MPI_LAND, mpiComm);
+   PIPS_MPIallreduce(&localval, &land, 1, get_mpi_datatype(localval), MPI_LAND, mpiComm);
 
    return land;
 }
@@ -543,7 +569,7 @@ inline void PIPS_MPIlogicOrArrayInPlace(T* elements, int length, MPI_Comm mpiCom
    if (length == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_LOR, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_LOR, mpiComm);
 }
 
 template <typename T>
@@ -551,7 +577,7 @@ inline void PIPS_MPIlogicOrArrayInPlace(std::vector<T>& elements, MPI_Comm mpiCo
    if (elements.size() == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_LOR, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_LOR, mpiComm);
 }
 
 template <typename T>
@@ -560,7 +586,7 @@ inline void PIPS_MPIlogicAndArrayInPlace(T* elements, int length, MPI_Comm mpiCo
    if (length == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_LAND, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_LAND, mpiComm);
 }
 
 template <typename T>
@@ -568,7 +594,7 @@ inline void PIPS_MPIlogicAndArrayInPlace(std::vector<T>& elements, MPI_Comm mpiC
    if (elements.size() == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_LAND, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_LAND, mpiComm);
 }
 
 template <typename T>
@@ -577,7 +603,7 @@ inline void PIPS_MPIbitwiseXorArrayInPlace(T* elements, int length, MPI_Comm mpi
    if (length == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_BXOR, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_BXOR, mpiComm);
 }
 
 template <typename T>
@@ -585,7 +611,7 @@ inline void PIPS_MPIbitwiseXorArrayInPlace(std::vector<T>& elements, MPI_Comm mp
    if (elements.size() == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_BXOR, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_BXOR, mpiComm);
 }
 
 template <typename T>
@@ -605,7 +631,7 @@ inline bool PIPS_MPIisValueEqual(const bool& val, MPI_Comm mpiComm) {
 
 template <typename T>
 inline void PIPS_MPIgetSumInPlace(T& sum, MPI_Comm mpiComm = MPI_COMM_WORLD) {
-   MPI_Allreduce(MPI_IN_PLACE, &sum, 1, get_mpi_datatype(sum), MPI_SUM, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &sum, 1, get_mpi_datatype(sum), MPI_SUM, mpiComm);
 }
 
 template <typename T>
@@ -615,7 +641,7 @@ inline void PIPS_MPIsumArrayInPlace(T* elements, int length, MPI_Comm mpiComm = 
    if (length == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_SUM, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, elements, length, get_mpi_datatype(elements), MPI_SUM, mpiComm);
 }
 
 template <typename T>
@@ -623,7 +649,7 @@ inline void PIPS_MPIsumArrayInPlace(std::vector<T>& elements, MPI_Comm mpiComm =
    if (elements.size() == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_SUM, mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, &elements[0], elements.size(), get_mpi_datatype(&elements[0]), MPI_SUM, mpiComm);
 }
 
 template <typename T>
@@ -633,7 +659,7 @@ inline void PIPS_MPIsumArray(const T* source, T* dest, int length, MPI_Comm mpiC
    if (length == 0)
       return;
 
-   MPI_Allreduce(source, dest, length, get_mpi_datatype(source), MPI_SUM, mpiComm);
+   PIPS_MPIallreduce(source, dest, length, get_mpi_datatype(source), MPI_SUM, mpiComm);
 }
 
 template <typename T>
@@ -641,7 +667,7 @@ inline void PIPS_MPImaxArray(const T* source, T* dest, int length, MPI_Comm mpiC
    assert(length >= 0);
    if (length == 0)
       return;
-   MPI_Allreduce(source, dest, length, get_mpi_datatype(source), MPI_MAX, mpiComm);
+   PIPS_MPIallreduce(source, dest, length, get_mpi_datatype(source), MPI_MAX, mpiComm);
 }
 
 template <typename T>
@@ -650,7 +676,7 @@ inline void PIPS_MPImaxArray(const std::vector<T>& source, std::vector<T>& dest,
    if (source.size() == 0)
       return;
 
-   MPI_Allreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MAX, mpiComm);
+   PIPS_MPIallreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MAX, mpiComm);
 }
 
 template <typename T>
@@ -659,7 +685,7 @@ inline void PIPS_MPIminArray(const std::vector<T>& source, std::vector<T>& dest,
    if (source.size() == 0)
       return;
 
-   MPI_Allreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MIN, mpiComm = MPI_COMM_WORLD);
+   PIPS_MPIallreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MIN, mpiComm = MPI_COMM_WORLD);
 }
 
 /** All-gather the distributed vectors vec_local and return the gathered result (ordered by rank) as well as start and end position of
@@ -677,7 +703,7 @@ inline std::vector<T> PIPS_MPIallgather(
       std::vector<int> receive_offsets(size);
       int n_vec_local = int(vec_local.size());
 
-      MPI_Allgather(&n_vec_local, 1, MPI_INT, receive_sizes.data(), 1, MPI_INT, mpiComm);
+      PIPS_MPIallgather(&n_vec_local, 1, MPI_INT, receive_sizes.data(), 1, MPI_INT, mpiComm);
 
       /* Compute offsets into the result array. */
       receive_offsets[0] = 0;
@@ -701,7 +727,7 @@ inline std::vector<T> PIPS_MPIallgather(
 
       vec_gathered.resize(n_vec_gathered);
 
-      MPI_Allgatherv(vec_local.data(), n_vec_local, get_mpi_datatype(vec_local.data()), vec_gathered.data(), receive_sizes.data(),
+      PIPS_MPIallgatherv(vec_local.data(), n_vec_local, get_mpi_datatype(vec_local.data()), vec_gathered.data(), receive_sizes.data(),
             receive_offsets.data(), get_mpi_datatype(vec_gathered.data()), mpiComm);
    }
    else {
@@ -737,7 +763,7 @@ inline void PIPS_MPIallgather(const T* vec_local, int n_vec_local, T*& vec_gathe
       std::vector<int> receive_sizes(size);
       std::vector<int> receive_offsets(size);
 
-      MPI_Allgather(&n_vec_local, 1, MPI_INT, receive_sizes.data(), 1, MPI_INT, mpiComm);
+      PIPS_MPIallgather(&n_vec_local, 1, MPI_INT, receive_sizes.data(), 1, MPI_INT, mpiComm);
 
       receive_offsets[0] = 0;
       for (int i = 1; i < size; ++i)
@@ -760,7 +786,7 @@ inline void PIPS_MPIallgather(const T* vec_local, int n_vec_local, T*& vec_gathe
 
       vec_gathered = new T[n_vec_gathered];
 
-      MPI_Allgatherv(vec_local, n_vec_local, get_mpi_datatype(vec_local), vec_gathered, receive_sizes.data(), receive_offsets.data(),
+      PIPS_MPIallgatherv(vec_local, n_vec_local, get_mpi_datatype(vec_local), vec_gathered, receive_sizes.data(), receive_offsets.data(),
             get_mpi_datatype(vec_gathered), mpiComm);
    }
    else {
@@ -797,7 +823,7 @@ template <typename T>
 inline void PIPS_MPIgatherv(
       const T* sendbuf, int sendcnt, T* recvbuf, int* recvcnts, const int* recvoffsets, int root, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(sendcnt >= 0);
-   MPI_Gatherv(
+   PIPS_MPIgatherv(
          sendbuf, sendcnt, get_mpi_datatype(sendbuf), recvbuf, recvcnts, recvoffsets, get_mpi_datatype(recvbuf), root, mpiComm = MPI_COMM_WORLD);
 }
 
@@ -805,7 +831,7 @@ template <typename T>
 inline void PIPS_MPIallgather(const T* sendbuf, int sendcnt, T* recvbuf, int recvcnt, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(sendcnt >= 0);
    assert(recvcnt >= 0);
-   MPI_Allgather(sendbuf, sendcnt, get_mpi_datatype(recvbuf), recvbuf, recvcnt, get_mpi_datatype(recvbuf), mpiComm);
+   PIPS_MPIallgather(sendbuf, sendcnt, get_mpi_datatype(recvbuf), recvbuf, recvcnt, get_mpi_datatype(recvbuf), mpiComm);
 }
 
 template <typename T>
@@ -814,7 +840,7 @@ inline void PIPS_MPIcustomTypeOpInPlace(T* elements, int length, MPI_Comm mpiCom
    if (length == 0)
       return;
 
-   MPI_Allreduce(MPI_IN_PLACE, elements, length, MpiType<T>::get_type(), MpiType<T>::get_custom_op(), mpiComm);
+   PIPS_MPIallreduce(MPI_IN_PLACE, elements, length, MpiType<T>::get_type(), MpiType<T>::get_custom_op(), mpiComm);
 }
 
 template <typename T>
