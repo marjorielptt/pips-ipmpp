@@ -204,19 +204,19 @@ bool StochPresolver::if_new_round(
    /* Evalute number of changed rows/columns. */
    long long diff_cols_added = presolve_statistics.num_cols_added - presolve_statistics_last_round.num_cols_added;
    long long diff_cols_fixed = presolve_statistics.num_cols_fixed - presolve_statistics_last_round.num_cols_fixed;
-   long long diff_chg_bounds = presolve_statistics.num_chg_bounds - presolve_statistics_last_round.num_chg_bounds;
+   /* We don't count bound changes for new round determination as these are a) bounds being extremely tight is not as important for IPMs and b) bound
+    * tightening is expensive. */
    long long diff_rows_added = presolve_statistics.num_rows_added - presolve_statistics_last_round.num_rows_added;
    long long diff_rows_removed = presolve_statistics.num_rows_removed - presolve_statistics_last_round.num_rows_removed;
    long long diff_rows_rhs_changed = presolve_statistics.num_rows_rhs_changed - presolve_statistics_last_round.num_rows_rhs_changed;
 
    assert(diff_cols_added >= 0);
    assert(diff_cols_fixed >= 0);
-   assert(diff_chg_bounds >= 0);
    assert(diff_rows_added >= 0);
    assert(diff_rows_removed >= 0);
    assert(diff_rows_rhs_changed >= 0);
 
-   const long long n_col_changes = diff_cols_added + diff_cols_fixed + diff_chg_bounds;
+   const long long n_col_changes = diff_cols_added + diff_cols_fixed;
    if (n_col_changes > original_problem.nx * new_round_frac_required)
       return true;
 
@@ -255,7 +255,7 @@ void StochPresolver::run_presolve_loop() {
    status = presolverCleanup.apply_presolver();
    PresolveStatistics presolve_statistics_last_round;
 
-   while(if_new_round(n_rounds, status, presolve_statistics_last_round, presolve_data.get_statistics())) {
+   while (if_new_round(n_rounds, status, presolve_statistics_last_round, presolve_data.get_statistics())) {
       presolve_statistics_last_round = presolve_data.get_statistics();
       print_round_statistics(n_rounds, timer.elapsed());
 
