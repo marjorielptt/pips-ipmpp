@@ -40,11 +40,6 @@ namespace pipsipmpp_options {
 
    void set_options(const std::string& opt_file);
 
-   int get_int_parameter(const std::string& identifier);
-   double get_double_parameter(const std::string& identifier);
-   bool get_bool_parameter(const std::string& identifier);
-   const std::string& get_string_parameter(const std::string& identifier);
-
    void print_modified_options(std::ostream& out);
    void print_options_docu(std::ostream& out);
 
@@ -142,12 +137,10 @@ namespace pipsipmpp_options {
    private:
       template <typename T>
       friend void set_parameter(const std::string& identifier, const T& value);
+      template <typename T>
+      friend const Option<T>& get_option(const std::string& identifier);
       friend void set_options(const std::string& opt_file);
       friend void activate_hierarchial_approach();
-      friend int get_int_parameter(const std::string& identifier);
-      friend double get_double_parameter(const std::string& identifier);
-      friend bool get_bool_parameter(const std::string& identifier);
-      friend const std::string& get_string_parameter(const std::string& identifier);
       friend void print_modified_options(std::ostream& out);
       friend void print_options_docu(std::ostream& out);
 
@@ -194,6 +187,27 @@ namespace pipsipmpp_options {
    }
    inline void set_string_parameter(const std::string& identifier, const std::string& value) {
       set_parameter(identifier, value);
+   }
+
+   template <typename T>
+   inline const Option<T>& get_option(const std::string& identifier) {
+      return PIPSIPMppOptions::getInstance().get_param<T>(identifier);
+   }
+   template <typename T>
+   inline const T& get_parameter(const std::string& identifier) {
+      return get_option<T>(identifier).get_value();
+   }
+   inline int get_int_parameter(const std::string& identifier) {
+      return get_option<int>(identifier).get_value();
+   }
+   inline double get_double_parameter(const std::string& identifier) {
+      return get_option<double>(identifier).get_value();
+   }
+   inline bool get_bool_parameter(const std::string& identifier) {
+      return get_option<bool>(identifier).get_value();
+   }
+   inline const std::string& get_string_parameter(const std::string& identifier) {
+      return get_option<std::string>(identifier).get_value();
    }
 }
 

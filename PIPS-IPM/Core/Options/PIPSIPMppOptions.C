@@ -931,22 +931,6 @@ namespace pipsipmpp_options {
       return PIPSIPMppOptions::getInstance().load_options_from_file(opt_file);
    }
 
-   int get_int_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_param<int>(identifier).get_value();
-   }
-
-   bool get_bool_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_param<bool>(identifier).get_value();
-   }
-
-   double get_double_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_param<double>(identifier).get_value();
-   }
-
-   const std::string& get_string_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_param<std::string>(identifier).get_value();
-   }
-
    void print_modified_options(std::ostream& out) {
       PIPSIPMppOptions::getInstance().print_modified_options(out);
    }
