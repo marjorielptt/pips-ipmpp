@@ -1453,7 +1453,8 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
       row2_check_lhs = PIPSisZero(row2_lhs_ind) ? INF_NEG : row2_lhs * s;
    }
 
-   if ((!PIPSisZero(row1_lhs_ind) && PIPSisLT(row2_check_rhs, row1_lhs)) || (!PIPSisZero(row1_rhs_ind) && PIPSisLT(row1_rhs, row2_check_lhs))) {
+   if ((!PIPSisZero(row1_lhs_ind) && PIPSisLT(row2_check_rhs, row1_lhs, limit_tol_compare_entries)) ||
+         (!PIPSisZero(row1_rhs_ind) && PIPSisLT(row1_rhs, row2_check_lhs, limit_tol_compare_entries))) {
       infeasible_message("Found incompatible row rhs/lhs", "StochPresolverParallelRows.C", "tighten_original_bounds_of_row1");
       infeasible = true;
       return;
@@ -1463,29 +1464,33 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    double new_rhs = INF_POS;
 
    if (s < 0.0) {
-      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row1_lhs, row2_rhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_rhs != INF_POS)) {
+      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row1_lhs, row2_rhs * s, limit_tol_compare_entries)) ||
+            (PIPSisZero(row1_lhs_ind) && row2_rhs != INF_POS)) {
          assert(row2_rhs != INF_POS);
          new_lhs = s * row2_rhs;
       }
 
-      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row2_lhs * s, row1_rhs)) || (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_NEG)) {
+      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row2_lhs * s, row1_rhs, limit_tol_compare_entries)) ||
+            (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_NEG)) {
          assert(row2_lhs != INF_NEG);
          new_rhs = s * row2_lhs;
       }
    }
    else {
-      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row1_lhs, row2_lhs * s)) || (PIPSisZero(row1_lhs_ind) && row2_lhs != INF_NEG)) {
+      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row1_lhs, row2_lhs * s, limit_tol_compare_entries)) ||
+            (PIPSisZero(row1_lhs_ind) && row2_lhs != INF_NEG)) {
          assert(row2_lhs != INF_NEG);
          new_lhs = s * row2_lhs;
       }
 
-      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row2_rhs * s, row1_rhs)) || (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_POS)) {
+      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row2_rhs * s, row1_rhs, limit_tol_compare_entries)) ||
+            (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_POS)) {
          assert(row2_rhs != INF_POS);
          new_rhs = s * row2_rhs;
       }
    }
 
-   assert(PIPSisLE(new_lhs, new_rhs));
+   assert(PIPSisLE(new_lhs, new_rhs, limit_tol_compare_entries));
    assert(!PIPSisZero(factor1 / factor2));
 
    /* if we have new info for the first row update its bounds */
@@ -1557,12 +1562,12 @@ bool StochPresolverParallelRows::parallel_equality_and_inequality_row(const ROW_
    /* check for infeasibility. If there is a conflict between the equality bound and the inequality bound, this would
     * indicate that the problem is infeasible. It is necessary to multiple the inequality bounds by s to normalise them with the equality bounds.
     */
-   if (!PIPSisZero(ineq_lhs_ind) && PIPSisLT(eq_rhs, ineq_lhs * s)) {
+   if (!PIPSisZero(ineq_lhs_ind) && PIPSisLT(eq_rhs, ineq_lhs * s, limit_tol_compare_entries)) {
       infeasible_message("Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C",
             "parallel_equality_and_inequality_row");
       infeasible = true;
    }
-   if (!PIPSisZero(ineq_rhs_ind) && PIPSisLT(ineq_rhs * s, eq_rhs)) {
+   if (!PIPSisZero(ineq_rhs_ind) && PIPSisLT(ineq_rhs * s, eq_rhs, limit_tol_compare_entries)) {
       infeasible_message("Found parallel inequality and equality rows where rhs/lhs do not match", "StochPresolverParallelRows.C",
             "parallel_equality_and_inequality_row");
       infeasible = true;
@@ -1854,7 +1859,7 @@ void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_I
    const auto [lb2, ub2] = !col2.is_empty() ? presolve_data.get_bounds(col2) : std::make_pair(INF_NEG, INF_POS);
 
    /* one of the bounds has to be a tightening one */
-   assert(PIPSisLE(lb1, lb_new) || PIPSisLE(ub_new, ub1));
+   assert(PIPSisLE(lb1, lb_new, limit_tol_compare_entries) || PIPSisLE(ub_new, ub1, limit_tol_compare_entries));
 
    const double coef1 = !col1.is_empty() ? presolve_data.getRowCoeff(row1, col1) : 0.0;
    const double coef2 = !col2.is_empty() ? presolve_data.getRowCoeff(row2, col2) : 0.0;
