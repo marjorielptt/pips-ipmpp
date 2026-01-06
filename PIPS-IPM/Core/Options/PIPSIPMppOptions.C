@@ -766,6 +766,8 @@ namespace pipsipmpp_options {
             if (!possible.empty()) {
                bool first = true;
                for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
                   out << (first ? "" : ", ") << p.first;
                   first = false;
                }
@@ -785,8 +787,11 @@ namespace pipsipmpp_options {
 
             // create description
             descr << o.get_description();
-            for (const auto& p : possible)
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
                descr << "; " << p.first << ": " << p.second;
+            }
 
             break;
          }
@@ -812,6 +817,8 @@ namespace pipsipmpp_options {
             if (!possible.empty()) {
                bool first = true;
                for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
                   out << (first ? "" : ", ") << p.first;
                   first = false;
                }
@@ -831,8 +838,11 @@ namespace pipsipmpp_options {
 
             // create description
             descr << o.get_description();
-            for (const auto& p : possible)
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
                descr << "; " << p.first << ": " << p.second;
+            }
 
             break;
          }
@@ -855,6 +865,8 @@ namespace pipsipmpp_options {
             if (!possible.empty()) {
                bool first = true;
                for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
                   out << (first ? "| " : ", ") << p.first;
                   first = false;
                }
@@ -865,8 +877,11 @@ namespace pipsipmpp_options {
 
             // create description
             descr << o.get_description();
-            for (const auto& p : possible)
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
                descr << "; " << p.first << ": " << p.second;
+            }
 
             break;
          }
