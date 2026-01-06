@@ -22,9 +22,19 @@ extern double g_iterNumber;
 
 static std::vector<int> bicgIters;
 
+static LinearSystem::OuterSolveType get_outersolve_type(std::string name) {
+   if (name == "none")
+      return LinearSystem::OuterSolveType::NONE;
+   if (name == "iterref")
+      return LinearSystem::OuterSolveType::ITERATIVE_REFINEMENT;
+   if (name == "bicgstab")
+      return LinearSystem::OuterSolveType::BICGSTAB;
+   throw std::runtime_error("Unknown OuterSolve type " + name);
+}
+
 LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& problem, bool create_iter_ref_vecs) : factory(factory_),
       apply_regularization(pipsipmpp_options::get_bool_parameter("REGULARIZATION")),
-      outerSolve(pipsipmpp_options::get_int_parameter("OUTER_SOLVE")),
+      outerSolve(get_outersolve_type(pipsipmpp_options::get_string_parameter("OUTER_SOLVE"))),
       innerSCSolve(pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE")),
       outer_solve_refine_original_system{pipsipmpp_options::get_bool_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM")},
       outer_bicg_print_statistics(pipsipmpp_options::get_bool_parameter("OUTER_BICG_PRINT_STATISTICS")),
@@ -47,7 +57,7 @@ LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& proble
    mcupp = problem.number_inequality_upper_bounds;
 
    if (create_iter_ref_vecs) {
-      if (outerSolve || xyzs_solve_print_residuals) {
+      if (outerSolve != OuterSolveType::NONE || xyzs_solve_print_residuals) {
          //for iterative refinement or BICGStab
          sol = factory.make_right_hand_side();
          sol2 = factory.make_right_hand_side();
@@ -56,7 +66,7 @@ LinearSystem::LinearSystem(const ProblemFactory& factory_, const Problem& proble
          resy = factory.make_equalities_dual_vector();
          resz = factory.make_inequalities_dual_vector();
 
-         if (outerSolve == 2) {
+         if (outerSolve == OuterSolveType::BICGSTAB) {
             //BiCGStab; additional vectors needed
             sol3 = factory.make_right_hand_side();
             res2 = factory.make_right_hand_side();
@@ -466,7 +476,7 @@ void LinearSystem::solveXYZS(Vector<double>& stepx, Vector<double>& stepy, Vecto
    assert(rhs);
    LinearSystem::joinRHS(*rhs, stepx, stepy, stepz);
 
-   if (outerSolve == 1) {
+   if (outerSolve == OuterSolveType::ITERATIVE_REFINEMENT) {
       ///////////////////////////////////////////////////////////////
       // Iterative refinement
       ///////////////////////////////////////////////////////////////
@@ -485,14 +495,14 @@ void LinearSystem::solveXYZS(Vector<double>& stepx, Vector<double>& stepy, Vecto
          solveCompressedIterRefin(computeResiduals);
       }
    }
-   else if (outerSolve == 0) {
+   else if (outerSolve == OuterSolveType::NONE) {
       ///////////////////////////////////////////////////////////////
       // Default solve - Schur complement based decomposition
       ///////////////////////////////////////////////////////////////
       solveCompressed(*rhs);
    }
    else {
-      assert(outerSolve == 2);
+      assert(outerSolve == OuterSolveType::BICGSTAB);
       ///////////////////////////////////////////////////////////////
       // BiCGStab
       ///////////////////////////////////////////////////////////////

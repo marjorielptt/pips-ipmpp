@@ -368,11 +368,12 @@ namespace pipsipmpp_options {
       add_parameter("IPM_TIMELIMIT", "time limit in seconds for interior point method, or -1 for no limit", -1.0, -1.0);
 
       // ERROR ABSORBTION / ITERATIVE REFINEMENT
-      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", 2,
-            {{0, "no error absorption (OOQP works just fine)"},
-                  {1, "iterative refinement (used when error absorption is also done at a lower level, for example in the solve with the dense Schur "
-                      "complement)"},
-                  {2, "BiCGStab with the factorization as preconditioner"}});
+      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", std::string("bicgstab"),
+            {{"none", "no error absorption (OOQP works just fine)"}, {"0", "deprecated synonym for none"},
+                  {"iterref", "iterative refinement (used when error absorption is also done at a lower level, for example in the solve with the "
+                              "dense Schur complement)"},
+                  {"1", "deprecated synonym for iterref"}, {"bicgstab", "BiCGStab with the factorization as preconditioner"},
+                  {"2", "deprecated synonym for bicgstab"}});
       add_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM",
             "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", false);
 
@@ -606,6 +607,16 @@ namespace pipsipmpp_options {
       // GONDZIO_STOCH_ADAPTIVE_LINESEARCH should be disabled if primal-dual interior point method is used
       if (pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal-dual")
          set_param_if_unset("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", false);
+
+      Option<std::string>& outer_solve = get_param<std::string>("OUTER_SOLVE");
+      if (outer_solve.get_value().length() == 1) {
+         if (outer_solve.get_value() == "0")
+            outer_solve.set_value("none");
+         else if (outer_solve.get_value() == "1")
+            outer_solve.set_value("iterref");
+         else if (outer_solve.get_value() == "2")
+            outer_solve.set_value("bicgstab");
+      }
    }
 
    void PIPSIPMppOptions::reset() {
