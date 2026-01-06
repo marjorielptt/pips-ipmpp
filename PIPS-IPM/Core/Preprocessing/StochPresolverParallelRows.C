@@ -1385,7 +1385,8 @@ bool StochPresolverParallelRows::two_parallel_inequality_rows(
 #endif
 
    /* tighten bounds in original and normalized system */
-   tighten_original_bounds_of_row1(row1, row2, row1_data, row2_data, infeasible);
+   bool equality = false;
+   tighten_original_bounds_of_row1(row1, row2, row1_data, row2_data, equality, infeasible);
 
    /* infeasibility could be detected when tightening bounds. If so, then we abort the row removal. */
    if (infeasible)
@@ -1398,6 +1399,16 @@ bool StochPresolverParallelRows::two_parallel_inequality_rows(
 
    /* delete row2 in the original system */
    presolve_data.removeRedundantParallelRow(row2, row1);
+
+   if (equality) {
+      const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
+      double new_bound = (row1_lhs + row1_rhs)/2;
+
+      auto new_row = presolve_data.append_row_to_system(SystemType::EQUALITY_SYSTEM, row1, new_bound, new_bound, 1.0);
+
+      presolve_data.postsolver->notify_row_transformed_to_equality(row1, new_row, new_bound);
+      presolve_data.remove_row(row1);
+   }
 
    return true;
 }
@@ -1415,7 +1426,7 @@ bool StochPresolverParallelRows::two_parallel_inequality_rows(
  * @param[out] infeasible Set to true if infeasibility is detected
  */
 void StochPresolverParallelRows::tighten_original_bounds_of_row1(
-      const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const {
+      const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& equality, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_inequality());
@@ -1429,6 +1440,8 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
 
    assert_if_then_else(row1_data.linking, row1_index < num_linking_rows_ineq, row1_index < num_rows_ineq);
    assert_if_then_else(row2_data.linking, row2_index < num_linking_rows_ineq, row2_index < num_rows_ineq);
+
+   equality = false;
 
    const double factor1 = row1_data.factor;
    const double factor2 = row2_data.factor;
@@ -1498,24 +1511,27 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
 
    /* if we have new info for the first row update its bounds */
    if (new_lhs != INF_NEG || new_rhs != INF_POS) {
-      /* if the new bounds are equal, the after the bounds are tightened, the row is moved to the equality system.
-       * First, the bounds need to be made actually equal
+      /* the updated lhs and rhs are max and min, respectively, of the (lhs, new_lhs) and (rhs, new_rhs). The updated
+       * bounds are computed to determine if the inequality will become an equality constraint. If the row can be
+       * converted to an equality, then this will be performed after the bounds are tightened
        */
-      bool equality = false;
-      if (PIPSisEQ(new_lhs, new_rhs, limit_tol_compare_entries)) {
-         double new_bound = (new_lhs + new_rhs)/2;
-         new_lhs = new_rhs = new_bound;
+      auto update_lhs = std::max(row1_lhs, new_lhs);
+      auto update_rhs = std::min(row1_rhs, new_rhs);
+
+      /* ensuring that the lhs and rhs are consistent for the bound tightening */
+      if (!PIPSisLE(update_lhs, update_rhs)) {
+         if (new_lhs != INF_NEG)
+            new_lhs = update_rhs;
+         if (new_rhs != INF_POS)
+            new_rhs = update_lhs;
+      }
+
+      if (PIPSisEQ(update_lhs, update_rhs, limit_tol_compare_entries)) {
          equality = true;
       }
 
       presolve_data.tightenRowBoundsParallelRow(row1, row2, new_lhs, new_rhs, factor1 / factor2);
 
-      if (equality) {
-         auto new_row = presolve_data.append_row_to_system(SystemType::EQUALITY_SYSTEM, row1, new_rhs, new_rhs, 1.0);
-
-         presolve_data.postsolver->notify_row_transformed_to_equality(row1, new_row, new_rhs);
-         presolve_data.remove_row(row1);
-      }
    }
 }
 
