@@ -74,7 +74,7 @@ void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const 
       std::cout << name << ": linear solver: " << sparse_solver_type << "\n";
    } else {
       std::cout << name << ": dense Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << kkt->size() * kkt->size() << "\n";
-      std::cout << name << ": linear solver: " << pipsipmpp_options::get_solver_dense() << "\n";
+      std::cout << name << ": linear solver: " << pipsipmpp_options::get_string_parameter("LINEAR_DENSE_SOLVER") << "\n";
    }
 
 
@@ -148,15 +148,15 @@ void DistributedRootLinearSystem::createSparseSolver(bool sub_root) {
 }
 
 void DistributedRootLinearSystem::createDenseSolver() {
-   const SolverTypeDense solver_type = pipsipmpp_options::get_solver_dense();
+   const std::string solver_type = pipsipmpp_options::get_string_parameter("LINEAR_DENSE_SOLVER");
    const auto& kktmat = dynamic_cast<const DenseSymmetricMatrix&>(*kkt);
 
-   if (solver_type == SolverTypeDense::SOLVER_DENSE_SYM_INDEF)
+   if (solver_type == "indefinite")
       solver = std::make_unique<DeSymIndefSolver>(kktmat);
-   else if (solver_type == SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT)
+   else if (solver_type == "saddle")
       solver = std::make_unique<DeSymIndefSolver2>(kktmat, locnx);
    else {
-      assert(solver_type == SolverTypeDense::SOLVER_DENSE_SYM_PSD);
+      assert(solver_type == "psd");
       solver = std::make_unique<DeSymPSDSolver>(kktmat);
    }
 }

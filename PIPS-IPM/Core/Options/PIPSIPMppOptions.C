@@ -42,21 +42,6 @@ std::ostream& operator<<(std::ostream& os, const SolverType solver) {
    return os;
 }
 
-std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver) {
-   switch (solver) {
-      case SolverTypeDense::SOLVER_DENSE_SYM_INDEF:
-         os << "SOLVER_DENSE_SYM_INDEF";
-         break;
-      case SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT:
-         os << "SOLVER_DENSE_SYM_INDEF_SADDLE_POINT";
-         break;
-      case SolverTypeDense::SOLVER_DENSE_SYM_PSD:
-         os << "SOLVER_DENSE_SYM_PSD";
-         break;
-   }
-   return os;
-}
-
 namespace pipsipmpp_options {
   std::unordered_map<std::string, Option<double>> PIPSIPMppOptions::double_options;
   std::unordered_map<std::string, Option<int>> PIPSIPMppOptions::int_options;
@@ -107,19 +92,6 @@ namespace pipsipmpp_options {
          solvers.push_back({std::to_string(si), "deprecated synonym for " + solver_option_name[si]});
       }
       return solvers;
-   }
-
-   SolverTypeDense get_solver_dense() {
-      const int solver_int = get_int_parameter("LINEAR_DENSE_SOLVER");
-      if (solver_int < 0 || solver_int > 2) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_DENSE_SOLVER: " << solver_int << "\n";
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverTypeDense solver_dense = static_cast<SolverTypeDense>(solver_int);
-      return solver_dense;
    }
 
    template <>
@@ -339,10 +311,10 @@ namespace pipsipmpp_options {
       add_parameter("LINEAR_ROOT_SOLVER", "solver for linear system in root", default_solver, possible_solvers);
       add_parameter("LINEAR_SUB_ROOT_SOLVER", "solver for linear system in sub-root", default_solver, possible_solvers);
 
-      add_parameter("LINEAR_DENSE_SOLVER", "solver for dense linear systems", (int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF,
-            {{(int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF, "SOLVER_DENSE_SYM_INDEF"},
-                  {(int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT, "SOLVER_DENSE_SYM_INDEF_SADDLE_POINT"},
-                  {(int)SolverTypeDense::SOLVER_DENSE_SYM_PSD, "SOLVER_DENSE_SYM_PSD"}});
+      add_parameter("LINEAR_DENSE_SOLVER", "solver for dense linear systems", std::string("indefinite"),
+            {{"indefinite", "solver for symmetric indefinite systems"}, {"0", "deprecated synonym for indefinite"},
+                  {"saddle", "specialized LDL^T solver for saddle point systems"}, {"1", "deprecated synonym for saddle"},
+                  {"psd", "solver for symmetric positive-definite systems"}, {"2", "deprecated synonym for psd"}});
 
       add_parameter("PARDISO_FOR_GLOBAL_SC", "whether to use PARDISO to exploit the linking structure of the global Schur-Complement", true);
       add_parameter("PARDISO_SPARSE_RHS_LEAF", "whether to pass RHS in sparse form to PARDISO for leaf solves", false);
@@ -561,6 +533,16 @@ namespace pipsipmpp_options {
       convert_solver_value(get_param<std::string>("LINEAR_LEAF_SOLVER"));
       convert_solver_value(get_param<std::string>("LINEAR_ROOT_SOLVER"));
       convert_solver_value(get_param<std::string>("LINEAR_SUB_ROOT_SOLVER"));
+
+      Option<std::string>& densesolver = get_param<std::string>("LINEAR_DENSE_SOLVER");
+      if (densesolver.get_value().length() == 1) {
+         if (densesolver.get_value() == "0")
+            densesolver.set_value("indefinite");
+         else if (densesolver.get_value() == "1")
+            densesolver.set_value("saddle");
+         else if (densesolver.get_value() == "2")
+            densesolver.set_value("psd");
+      }
    }
 
    void PIPSIPMppOptions::reset() {
