@@ -405,9 +405,9 @@ namespace pipsipmpp_options {
 
       // MISC
       add_parameter(
-            "WRITE_ORIGINAL_PROBLEM_TO_LP", "should the original problem be written out in LP format? (requires one MPI process)", std::string());
+            "WRITE_ORIGINAL_PROBLEM_TO_LP", "name of file to which to write original problem in LP format (requires one MPI process)", std::string());
       add_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP",
-            "should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled)", std::string());
+            "name of file to which to write presolved problem in LP format (requires one MPI process and presolve enabled)", std::string());
 
       //
       // all presolve/postsolve constants and settings
