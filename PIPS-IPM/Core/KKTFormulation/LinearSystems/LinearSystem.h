@@ -47,8 +47,8 @@ public:
       DID_NOT_RUN = -2, NOT_CONVERGED_MAX_ITERATIONS = -1, CONVERGED = 0, SKIPPED = 1, STAGNATION = 3, BREAKDOWN = 4, DIVERGED = 5
    };
 
-   enum class OuterSolveType : int { NONE = 0, ITERATIVE_REFINEMENT = 1, BICGSTAB = 2 };
-   enum class InnerSolveType : int { NONE = 0, ITERATIVE_REFINEMENT = 1, BICGSTAB = 2 };
+   /// error correction types (aka refinement schemes)
+   enum class CorrectionType : int { NONE = 0, ITERATIVE_REFINEMENT = 1, BICGSTAB = 2 };
 
    friend std::ostream& operator<<(std::ostream& os, IterativeSolverSolutionStatus status) {
       switch (status) {
@@ -142,8 +142,8 @@ protected:
    std::unique_ptr<Vector<double>> res5{};
 
    /// error absorption in linear system outer level
-   const OuterSolveType outerSolve;
-   const InnerSolveType innerSCSolve;
+   const CorrectionType outerSolve;
+   const CorrectionType innerSCSolve;
 
    /// do iterative refinement/BiCGStab with the original or regularized system
    const bool outer_solve_refine_original_system{false};

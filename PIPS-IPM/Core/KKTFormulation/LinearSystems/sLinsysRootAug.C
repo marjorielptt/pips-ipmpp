@@ -435,16 +435,16 @@ void sLinsysRootAug::solveReducedLinkCons(DenseVector<double>& b_vec) {
    // we do not need the last locmz elements of r since they were buffer only
    DenseVector<double> rhs_short(rhs_reduced, locnx + locmy + locmyl + locmzl, true);
 
-   if (innerSCSolve == InnerSolveType::NONE) {
+   if (innerSCSolve == CorrectionType::NONE) {
       // Option 1. - solve with the factors
       solver->solveSynchronized(rhs_short);
    }
-   else if (innerSCSolve == InnerSolveType::ITERATIVE_REFINEMENT) {
+   else if (innerSCSolve == CorrectionType::ITERATIVE_REFINEMENT) {
       // Option 2 - solve with the factors and perform iter. ref.
       solveWithIterRef(rhs_short);
    }
    else {
-      assert(innerSCSolve == InnerSolveType::BICGSTAB);
+      assert(innerSCSolve == CorrectionType::BICGSTAB);
       // Option 3 - use the factors as preconditioner and apply BiCGStab
       solveWithBiCGStab(rhs_short);
    }
@@ -530,7 +530,7 @@ void sLinsysRootAug::solveReducedLinkConsBlocked(DenseMatrix& rhs_mat_transp, in
    ///////////////////////////////////////////////////////////////////////
    // reduced_rhss_blocked now contains all reduced rhs -> solve for it
    ///////////////////////////////////////////////////////////////////////
-   if (innerSCSolve == InnerSolveType::NONE)
+   if (innerSCSolve == CorrectionType::NONE)
       solver->solve(n_rhs, reduced_rhss_blocked.data(), nullptr);
    else
       assert(false && "bicg and iterref not available for blocked solution");
