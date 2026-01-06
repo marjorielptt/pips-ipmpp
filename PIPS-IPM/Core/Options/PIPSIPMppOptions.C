@@ -696,6 +696,9 @@ namespace pipsipmpp_options {
          throw std::runtime_error("Could not read identifier and value from line \"" + line + "\"");
       }
 
+      for (auto& c : identifier)
+         c = toupper(c);
+
       if (!identifier_exists(identifier, type))
          throw std::runtime_error("Unknown identifier " + identifier);
 
@@ -707,14 +710,18 @@ namespace pipsipmpp_options {
          set_param(identifier, std::stod(value));
          break;
       case boolean:
-         if (value == "true" || value == "TRUE" || value == "True")
+         for (auto& c : value)
+            c = tolower(c);
+         if (value == "true")
             set_param(identifier, true);
-         else if (value == "false" || value == "FALSE" || value == "False")
+         else if (value == "false")
             set_param(identifier, false);
          else
             throw std::runtime_error("Cannot interpret value " + value + " for parameter " + identifier + " as boolean");
          break;
       case string:
+         for (auto& c : value)
+            c = tolower(c);
          set_param(identifier, value);
          break;
       default:
