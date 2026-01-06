@@ -8,10 +8,9 @@
 
 extern int print_level;
 
-FilterLineSearch::FilterLineSearch(DistributedFactory& factory, Problem& problem, double dnorm, InteriorPointMethodType interior_point_method_type,
-      const Scaler* scaler) :
-      filter_strategy(FilterStrategy()),
-      interior_point_method(MehrotraFactory::create(factory, problem, dnorm, interior_point_method_type, scaler)),
+FilterLineSearch::FilterLineSearch(DistributedFactory& factory, Problem& problem, double dnorm, const Scaler* scaler)
+    : filter_strategy(FilterStrategy()),
+      interior_point_method(MehrotraFactory::create(factory, problem, dnorm, pipsipmpp_options::get_string_parameter("IP_METHOD"), scaler)),
       verbose{PIPS_MPIgetRank() == 0 && pipsipmpp_options::get_bool_parameter("FILTER_VERBOSE")} {
 }
 

@@ -3,7 +3,6 @@
 //
 
 #include "PIPSIPMppInterface.hpp"
-#include "PreprocessType.h"
 #include "DistributedFactory.hpp"
 #include "DistributedProblem.hpp"
 #include "DistributedResiduals.hpp"
@@ -18,11 +17,12 @@
 #include <limits>
 #include <memory>
 
-PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType scaler_type,
-      PresolverType presolver_type, const std::string& settings)
-    : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(presolver_type), my_rank(PIPS_MPIgetRank(comm)) {
+PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm, const std::string& settings)
+    : comm(comm), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
    pipsipmpp_options::set_options(settings);
+   pipsipmpp_options::adjust_options();
+
    if (my_rank == 0)
       pipsipmpp_options::print_modified_options(std::cout);
 
@@ -113,7 +113,9 @@ TerminationStatus PIPSIPMppInterface::run() {
 
 TerminationStatus PIPSIPMppInterface::presolve() {
    TerminationStatus status = TerminationStatus::SUCCESSFUL_TERMINATION;
+   const bool presolve = pipsipmpp_options::get_bool_parameter("PRESOLVE");
    const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
+   const std::string writeorig = pipsipmpp_options::get_string_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP");
 
    MPI_Barrier(comm);
    const double t0_reading = MPI_Wtime();
@@ -121,20 +123,18 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if (my_rank == 0)
       std::cout << "starting reading ...\n";
 
-   if (presolver_type != PresolverType::NONE) {
+   if (presolve) {
       original_problem = factory->make_problem();
 
-      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
-      {
-         dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format("original.lp");
-      }
+      if (!writeorig.empty())
+         dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format(writeorig);
    }
    else {
       presolved_problem = factory->make_problem();
 
       /* If we have not presolve, the original problem == the presolved problem. */
-      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP")) {
-         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("original.lp");
+      if (!writeorig.empty()) {
+         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format(writeorig);
       }
    }
 
@@ -147,14 +147,15 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       std::cout << "starting presolve ...\n";
 
    // presolving activated?
-   if (presolver_type != PresolverType::NONE) {
+   if (presolve) {
       MPI_Barrier(comm);
       const double t0_presolve = MPI_Wtime();
 
       if (postsolve)
          postsolver = preprocess_factory->make_postsolver(original_problem.get());
 
-      presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), presolver_type, postsolver.get());
+      if (presolve)
+         presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), postsolver.get());
 
       // calling the presolver
       status = presolver->presolve();
@@ -168,8 +169,10 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       if (my_rank == 0)
          std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
 
-      if (status == TerminationStatus::SUCCESSFUL_TERMINATION && pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP")) {
-         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("presolved.lp");
+      if (status == TerminationStatus::SUCCESSFUL_TERMINATION) {
+         std::string writepresolved = pipsipmpp_options::get_string_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP");
+         if (!writepresolved.empty())
+            dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format(writepresolved);
       }
    }
 
@@ -211,7 +214,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if( my_rank == 0 ) printf("resids created\n");
 #endif
 
-   scaler = preprocess_factory->make_scaler(*factory, *presolved_problem, scaler_type);
+   scaler = preprocess_factory->make_scaler(*factory, *presolved_problem, pipsipmpp_options::get_string_parameter("SCALER"));
 
 #ifdef TIMING
    if( my_rank == 0 ) printf("scaler created\n");
@@ -234,7 +237,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       presolved_problem->print_ranges();
    }
 
-   solver = std::make_unique<PIPSIPMppSolver>(*factory, *presolved_problem, ipm_type, scaler.get());
+   solver = std::make_unique<PIPSIPMppSolver>(*factory, *presolved_problem, scaler.get());
 #ifdef TIMING
    if( my_rank == 0 ) printf("solver created\n");
 #endif

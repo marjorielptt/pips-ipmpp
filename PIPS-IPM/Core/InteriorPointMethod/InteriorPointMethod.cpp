@@ -840,12 +840,16 @@ std::pair<double, double> PrimalDualInteriorPointMethod::get_step_lengths() cons
    return std::make_pair(this->primal_step_length, this->dual_step_length);
 }
 
-std::unique_ptr<InteriorPointMethod>
-MehrotraFactory::create(DistributedFactory& factory, Problem& problem, double dnorm, InteriorPointMethodType interior_point_method_type, const Scaler* scaler) {
-   if (interior_point_method_type == InteriorPointMethodType::PRIMAL) {
+std::unique_ptr<InteriorPointMethod> MehrotraFactory::create(
+      DistributedFactory& factory, Problem& problem, double dnorm, const std::string& interior_point_method_type, const Scaler* scaler) {
+   if (interior_point_method_type == "primal")
       return std::make_unique<PrimalInteriorPointMethod>(factory, problem, dnorm, scaler);
-   }
-   else {
+   if (interior_point_method_type == "primal-dual") {
+      int myrank;
+      MPI_Comm_rank(MPI_COMM_WORLD, &myrank);
+      if (myrank == 0)
+         std::cout << "Different steplengths in primal and dual direction are used.\n";
       return std::make_unique<PrimalDualInteriorPointMethod>(factory, problem, dnorm, scaler);
    }
+   throw std::runtime_error("Unsupported value interior_point_method_type=" + interior_point_method_type);
 }

@@ -35,19 +35,15 @@ namespace pipsipmpp_options {
    SolverType get_solver_leaf();
    SolverTypeDense get_solver_dense();
 
-   void activate_hierarchial_approach();
-   void adjust_solver_settings();
-
    void set_options(const std::string& opt_file);
-   void set_int_parameter(const std::string& identifier, int value);
-   void set_double_parameter(const std::string& identifier, double value);
-   void set_bool_parameter(const std::string& identifier, bool value);
-   void set_string_parameter(const std::string& identifier, const std::string& value);
+   void set_option(const std::string& opt_setting);
 
-   int get_int_parameter(const std::string& identifier);
-   double get_double_parameter(const std::string& identifier);
-   bool get_bool_parameter(const std::string& identifier);
-   const std::string& get_string_parameter(const std::string& identifier);
+   /// updates some options settings according to other settings that may been set by user
+   /// should be called after options file has been read
+   void adjust_options();
+
+   /// reset all options to their default value
+   void reset();
 
    void print_modified_options(std::ostream& out);
    void print_options_docu(std::ostream& out);
@@ -144,48 +140,89 @@ namespace pipsipmpp_options {
       static void set_parameter_default(const std::string& identifier, const T& newdefaultval);
 
    private:
-      friend void set_int_parameter(const std::string& identifier, int value);
-      friend void set_double_parameter(const std::string& identifier, double value);
-      friend void set_bool_parameter(const std::string& identifier, bool value);
-      friend void set_string_parameter(const std::string& identifier, const std::string& value);
+      template <typename T>
+      friend void set_parameter(const std::string& identifier, const T& value);
+      template <typename T>
+      friend const Option<T>& get_option(const std::string& identifier);
       friend void set_options(const std::string& opt_file);
-      friend void activate_hierarchial_approach();
-      friend int get_int_parameter(const std::string& identifier);
-      friend double get_double_parameter(const std::string& identifier);
-      friend bool get_bool_parameter(const std::string& identifier);
-      friend const std::string& get_string_parameter(const std::string& identifier);
+      friend void set_option(const std::string& opt_setting);
+      friend void adjust_options();
+      friend void reset();
       friend void print_modified_options(std::ostream& out);
       friend void print_options_docu(std::ostream& out);
-
-      static PIPSIPMppOptions& getInstance() {
-         static PIPSIPMppOptions opt;
-         return opt;
-      }
-      static int get_int_param(const std::string& identifier) ;
-      static double get_double_param(const std::string& identifier) ;
-      static bool get_bool_param(const std::string& identifier) ;
-      static const std::string& get_string_param(const std::string& identifier);
-
-      static void set_int_param(const std::string& param, int value);
-      static void set_bool_param(const std::string& param, bool value);
-      static void set_double_param(const std::string& param, double value);
-      static void set_string_param(const std::string& param, const std::string& value);
-
-      static void setHierarchical();
-      void setDefaults();
-      static void setPresolveDefaults();
-
-      static bool is_identifier_unique(const std::string& identifier);
-      static bool identifier_exists(const std::string& identifier, Type& type);
-      static void load_options_from_file(const std::string& filename);
-      static void print_modified_options(std::ostream& out);
-      static void print_options_docu(std::ostream& out);
 
       PIPSIPMppOptions();
       ~PIPSIPMppOptions() = default;
       PIPSIPMppOptions(PIPSIPMppOptions const&) = delete;
       void operator=(PIPSIPMppOptions const&) = delete;
+
+      void add_parameters();
+      static void adjust_options();
+      static void reset();
+
+      static PIPSIPMppOptions& getInstance() {
+         static PIPSIPMppOptions opt;
+         return opt;
+      }
+      template <typename T>
+      static Option<T>& get_param(const std::string& identifier);
+      template <typename T>
+      static void set_param(const std::string& identifier, const T& value);
+      template <typename T>
+      static void set_param_if_unset(const std::string& identifier, const T& value) {
+         Option<T>& option = get_param<T>(identifier);
+         if (!option.has_been_set() && option.get_value() != value)
+            option.set_value(value);
+      }
+
+      static bool is_identifier_unique(const std::string& identifier);
+      static bool identifier_exists(const std::string& identifier, Type& type);
+      static void load_options_from_file(const std::string& filename);
+      static void load_option_from_line(const std::string& line);
+      static void print_modified_options(std::ostream& out);
+      static void print_options_docu(std::ostream& out);
    };
+
+   template <typename T>
+   inline void set_parameter(const std::string& identifier, const T& value) {
+      PIPSIPMppOptions::getInstance().set_param(identifier, value);
+   }
+   inline void set_parameter(const std::string& identifier, const char* value) {
+      set_parameter(identifier, std::string(value));
+   }
+   inline void set_int_parameter(const std::string& identifier, int value) {
+      set_parameter(identifier, value);
+   }
+   inline void set_double_parameter(const std::string& identifier, double value) {
+      set_parameter(identifier, value);
+   }
+   inline void set_bool_parameter(const std::string& identifier, bool value) {
+      set_parameter(identifier, value);
+   }
+   inline void set_string_parameter(const std::string& identifier, const std::string& value) {
+      set_parameter(identifier, value);
+   }
+
+   template <typename T>
+   inline const Option<T>& get_option(const std::string& identifier) {
+      return PIPSIPMppOptions::getInstance().get_param<T>(identifier);
+   }
+   template <typename T>
+   inline const T& get_parameter(const std::string& identifier) {
+      return get_option<T>(identifier).get_value();
+   }
+   inline int get_int_parameter(const std::string& identifier) {
+      return get_option<int>(identifier).get_value();
+   }
+   inline double get_double_parameter(const std::string& identifier) {
+      return get_option<double>(identifier).get_value();
+   }
+   inline bool get_bool_parameter(const std::string& identifier) {
+      return get_option<bool>(identifier).get_value();
+   }
+   inline const std::string& get_string_parameter(const std::string& identifier) {
+      return get_option<std::string>(identifier).get_value();
+   }
 }
 
 #endif /* PIPSIPMPPOPTIONS_H_ */
