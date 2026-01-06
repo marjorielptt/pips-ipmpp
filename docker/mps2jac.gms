@@ -55,13 +55,10 @@ Sets ig(i)     "greater-than-or equal rows"
 
 $LoadM x=xc objcoef=objsense c objconst=cobj b A=ac ig il stagei
 
-x.scale('objvar') = 1;
-
 e.fx(i) = b(i);
 e.lo(il) = -inf;
 e.up(ig) = +inf;
 e.scale(i) = stagei(i);
-e.scale('objequ') = 4;
 
 A('objequ',j) = c(j);
 A('objequ','objvar') = -1;
