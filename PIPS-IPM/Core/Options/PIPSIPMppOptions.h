@@ -30,9 +30,6 @@ std::ostream& operator<<(std::ostream& os, SolverTypeDense solver);
 
 namespace pipsipmpp_options {
    bool is_solver_available(SolverType solver);
-   SolverType get_solver_root();
-   SolverType get_solver_sub_root();
-   SolverType get_solver_leaf();
    SolverTypeDense get_solver_dense();
 
    void set_options(const std::string& opt_file);
@@ -223,6 +220,7 @@ namespace pipsipmpp_options {
    inline const std::string& get_string_parameter(const std::string& identifier) {
       return get_option<std::string>(identifier).get_value();
    }
+   SolverType get_solvertype_parameter(const std::string& identifier);
 }
 
 #endif /* PIPSIPMPPOPTIONS_H_ */

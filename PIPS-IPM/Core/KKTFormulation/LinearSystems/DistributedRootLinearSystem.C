@@ -86,7 +86,8 @@ void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const 
 
 void DistributedRootLinearSystem::init() {
    /* The outermost root system should detect this discrepancy and correctly adjust the SC_COMPUTE_BLOCKWISE setting for the root and leaf systems. */
-   auto leaf_solver = pipsipmpp_options::get_solver_leaf();
+   SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
+
    if (!computeBlockwiseSC && leaf_solver != SolverType::SOLVER_MKL_PARDISO && leaf_solver != SolverType::SOLVER_PARDISO &&
          leaf_solver != SOLVER_MUMPS) {
       if (PIPS_MPIgetRank() == 0)
@@ -123,7 +124,7 @@ void DistributedRootLinearSystem::createSolverAndSchurComplement(bool sub_root) 
 
 
 void DistributedRootLinearSystem::createSparseSolver(bool sub_root) {
-   sparse_solver_type = sub_root ? pipsipmpp_options::get_solver_sub_root() : pipsipmpp_options::get_solver_root();
+   sparse_solver_type = pipsipmpp_options::get_solvertype_parameter(sub_root ? "LINEAR_SUB_ROOT_SOLVER" : "LINEAR_ROOT_SOLVER");
    auto& kkt_sp = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
 
    if (sparse_solver_type == SolverType::SOLVER_MUMPS) {

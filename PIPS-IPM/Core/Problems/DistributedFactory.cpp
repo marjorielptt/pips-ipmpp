@@ -59,7 +59,7 @@ DistributedFactory::DistributedFactory(DistributedInputTree* inputTree, MPI_Comm
 std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const AbstractMatrix* kkt_) const {
    const auto& kkt = dynamic_cast<const SparseSymmetricMatrix&>(*kkt_);
 
-   const SolverType leaf_solver = pipsipmpp_options::get_solver_leaf();
+   const SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
 
    if (!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE")) {
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
@@ -106,7 +106,7 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
       std::shared_ptr<Vector<double>> dual_inequality_regularization, std::shared_ptr<Vector<double>> rhs) const {
    assert(problem);
    assert(primal_diagonal);
-   const SolverType leaf_solver = pipsipmpp_options::get_solver_leaf();
+   const SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
    static bool printed = false;
 
    assert_if_then(!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE"),

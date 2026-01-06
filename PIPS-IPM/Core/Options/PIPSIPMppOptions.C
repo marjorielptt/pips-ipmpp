@@ -109,22 +109,6 @@ namespace pipsipmpp_options {
       return solvers;
    }
 
-   /// convert solver option name to SolverType
-   static SolverType get_solver_type(const std::string& name) {
-      for (size_t idx = 0; idx < solver_option_name.size(); ++idx)
-         if (solver_option_name[idx] == name)
-            return (SolverType)idx;
-      throw std::runtime_error("Unknown solver name " + name);
-   }
-
-   SolverType get_solver_root() {
-      return get_solver_type(get_string_parameter("LINEAR_ROOT_SOLVER"));
-   }
-
-   SolverType get_solver_sub_root() {
-      return get_solver_type(get_string_parameter("LINEAR_SUB_ROOT_SOLVER"));
-   }
-
    SolverTypeDense get_solver_dense() {
       const int solver_int = get_int_parameter("LINEAR_DENSE_SOLVER");
       if (solver_int < 0 || solver_int > 2) {
@@ -136,10 +120,6 @@ namespace pipsipmpp_options {
 
       SolverTypeDense solver_dense = static_cast<SolverTypeDense>(solver_int);
       return solver_dense;
-   }
-
-   SolverType get_solver_leaf() {
-      return get_solver_type(get_string_parameter("LINEAR_LEAF_SOLVER"));
    }
 
    template <>
@@ -931,6 +911,14 @@ namespace pipsipmpp_options {
 
    void print_options_docu(std::ostream& out) {
       PIPSIPMppOptions::getInstance().print_options_docu(out);
+   }
+
+   SolverType get_solvertype_parameter(const std::string& identifier) {
+      const std::string name = get_string_parameter(identifier);
+      for (size_t idx = 0; idx < solver_option_name.size(); ++idx)
+         if (solver_option_name[idx] == name)
+            return (SolverType)idx;
+      throw std::runtime_error("Unknown solver name " + name);
    }
 
    template <typename T>
