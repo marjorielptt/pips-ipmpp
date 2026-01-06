@@ -9,7 +9,7 @@ Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm [-hm] <comma
    -h          display this help and exit
    -m <nprocs> use MPI with "nprocs" number of processors when executing PIPS-IPM++
    -l LIBPATH  the path to libraries for HSL linear solvers. The library must have the name "libcoinhsl.so".
-   <command>   either "gmschk" or "gmspips".
+   <command>   either "gmschk", "gmspips" or "mpsgmspips".
    [args]      the arguments to be provided to "gmschk" or "gmspips".
 
    Example <command> and [args]
@@ -21,6 +21,13 @@ Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm [-hm] <comma
    Calling "gmspips" to solve the instance "annot_6block.gdx", following the separation of the instance.
 
       gmspips 7 annot_6block stepLp presolve
+
+   It is possible to supply an MPS file with block annotations provided in a DEC file. The way to solve an
+   instance given by an MPS file is as follows:
+
+       mpsgmspips instance.mps instance.dec [args]
+
+   where [args] are the arguments that will be provided to gmspips to solve the instance using PIPS-IPM++.
 
    Using HSL linear solvers
    ------------------------
@@ -79,12 +86,44 @@ COMMAND=$1
 shift # moving past the command. The remaining are the arguments for the command
 COMMANDARGS=$@
 
-if [[ "$COMMAND" != "gmspips" ]] && [[ "$COMMAND" != "gmschk" ]] && [[ "$COMMAND" != "ctest" ]]; then
+if [[ "$COMMAND" != "gmspips" ]] && [[ "$COMMAND" != "gmschk" ]] && [[ "$COMMAND" != "ctest" ]] && [[ "$COMMAND" != "mpsgmspips" ]]; then
    echo "$COMMAND is not a valid command."
    exit 1
 fi
 
-INSTANCEROOT=$(basename $INSTANCE .gdx)
+CLEANUP=0
+if [[ "$COMMAND" == "mpsgmspips" ]]; then
+   # extracting the MPS and DEC files, then removing them from the COMMANDARGS.
+   MPSFILE=$1
+   shift
+   DECFILE=$1
+   shift
+   COMMANDARGS=$@
+
+   echo "Checking the COMMANDARGS $MPSFILE $DECFILE $COMMANDARGS"
+
+   # calling the script to convert the MPS file to an GDX file, which is then solved using PIPS. This will export the
+   # environment variables NBLOCKS (the number of blocks) and INSTANCE (the GDX file name)
+   echo
+   echo "Converting the MPS and DEC file into a GDX file to be read by PIPS-IPM++"
+   . /mps2gms2pips.sh $MPSFILE $DECFILE
+   if [[ $? -ne 0 ]]; then
+      echo "Error when processing MPS and DEC file. Exiting"
+      exit $?
+   fi
+
+   # executing GMSCHK to break the GDX file into blocks
+   GMSCHKCMD="$GMSCHK -T $NBLOCKS $INSTANCE"
+   echo
+   echo "Executing $GMSCHKCMD to split the instance into blocks"
+   $GMSCHK -T $NBLOCKS $INSTANCE
+   echo
+
+   COMMAND=gmspips
+   COMMANDARGS="$NBLOCKS $INSTANCE $COMMANDARGS"
+
+   CLEANUP=1
+fi
 
 # executing the gmschk to separate the gdx file into multiple blocks
 if [[ "$COMMAND" == "gmschk" ]]; then
@@ -110,3 +149,8 @@ fi
 # executing the user supplied command
 echo "executing: $EXECCMD $COMMANDARGS"
 $EXECCMD $COMMANDARGS
+
+# if the command is mpsgmspips, then a clean up of the intermediate files is performed
+if [[ $CLEANUP -eq 1 ]]; then
+   rm mps2jac_with_dec*
+fi

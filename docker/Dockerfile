@@ -3,6 +3,8 @@ ARG BASE_IMAGE=debian:stable
 FROM $BASE_IMAGE
 
 COPY run-pips.sh ./
+COPY mps2jac.gms ./
+COPY mps2gms2pips.sh ./
 
 # installing the dependencies for building PIPS-IPM++
 RUN apt-get update && \
