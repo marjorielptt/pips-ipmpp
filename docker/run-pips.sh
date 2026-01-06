@@ -102,6 +102,7 @@ if [[ "$COMMAND" == "mpsgmspips" ]]; then
    . /mps2gms2pips.sh $MPSFILE $DECFILE
    if [[ $? -ne 0 ]]; then
       echo "Error when processing MPS and DEC file. Exiting"
+      exit $?
    fi
 
    # executing GMSCHK to break the GDX file into blocks
