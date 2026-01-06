@@ -477,7 +477,8 @@ namespace pipsipmpp_options {
       /* the row */
       add_parameter("PRESOLVE_TRACK_ROW_INDEX", "the index of the row to track", -1);
       add_parameter("PRESOLVE_TRACK_ROW_NODE", "the node of the row to track", -1);
-      add_parameter("PRESOLVE_TRACK_ROW_SYSTEM", "the system of the row", 0, {{0, "equalities"}, {1, "inequalities"}});
+      add_parameter("PRESOLVE_TRACK_ROW_SYSTEM", "the system of the row", std::string("equalities"),
+            {{"equalities", "equality system"}, {"inequalities", "inequality system"}});
       add_parameter("PRESOLVE_TRACK_ROW_LINKING", "whether the row to track is in the linking part", false);
       /* the column */
       add_parameter("PRESOLVE_TRACK_COL_INDEX", "the index of the column to track", -1);
