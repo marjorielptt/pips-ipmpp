@@ -20,20 +20,10 @@ enum SolverType {
    SOLVER_NONE = 0, SOLVER_MA27 = 1, SOLVER_MA57 = 2, SOLVER_PARDISO = 3, SOLVER_MKL_PARDISO = 4, SOLVER_MUMPS = 5
 };
 
-enum SolverTypeDense {
-   SOLVER_DENSE_SYM_INDEF = 0, SOLVER_DENSE_SYM_INDEF_SADDLE_POINT = 1, SOLVER_DENSE_SYM_PSD = 2
-};
-
 std::ostream& operator<<(std::ostream& os, SolverType solver);
-std::ostream& operator<<(std::ostream& os, SolverTypeDense solver);
-
 
 namespace pipsipmpp_options {
    bool is_solver_available(SolverType solver);
-   SolverType get_solver_root();
-   SolverType get_solver_sub_root();
-   SolverType get_solver_leaf();
-   SolverTypeDense get_solver_dense();
 
    void set_options(const std::string& opt_file);
    void set_option(const std::string& opt_setting);
@@ -223,6 +213,7 @@ namespace pipsipmpp_options {
    inline const std::string& get_string_parameter(const std::string& identifier) {
       return get_option<std::string>(identifier).get_value();
    }
+   SolverType get_solvertype_parameter(const std::string& identifier);
 }
 
 #endif /* PIPSIPMPPOPTIONS_H_ */

@@ -425,7 +425,6 @@ int main(int argc, char** argv) {
       std::cout << "Using a total of " << size << " MPI processes.\n";
 
    /* use BiCGStab for outer solve */
-   pipsipmpp_options::set_int_parameter("INNER_SC_SOLVE", 0);
    pipsipmpp_options::set_parameter("PRESOLVE", false);
    pipsipmpp_options::set_parameter("SCALER", "geometricmean");
    PIPSIPMppInterface pipsIpm(root, MPI_COMM_WORLD);

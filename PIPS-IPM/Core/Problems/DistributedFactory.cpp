@@ -59,7 +59,7 @@ DistributedFactory::DistributedFactory(DistributedInputTree* inputTree, MPI_Comm
 std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const AbstractMatrix* kkt_) const {
    const auto& kkt = dynamic_cast<const SparseSymmetricMatrix&>(*kkt_);
 
-   const SolverType leaf_solver = pipsipmpp_options::get_solver_leaf();
+   const SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
 
    if (!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE")) {
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
@@ -106,7 +106,7 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
       std::shared_ptr<Vector<double>> dual_inequality_regularization, std::shared_ptr<Vector<double>> rhs) const {
    assert(problem);
    assert(primal_diagonal);
-   const SolverType leaf_solver = pipsipmpp_options::get_solver_leaf();
+   const SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
    static bool printed = false;
 
    assert_if_then(!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE"),
@@ -261,14 +261,12 @@ std::unique_ptr<Vector<int>> DistributedFactory::make_inequalities_dual_integral
 }
 
 std::unique_ptr<RegularizationStrategy> DistributedFactory::make_regularization_strategy(unsigned int positive_eigenvalues, unsigned int negative_eigenvalues) const {
-   if (pipsipmpp_options::get_int_parameter("REGULARIZATION_STRATEGY") == 0) {
+   const std::string strategy = pipsipmpp_options::get_string_parameter("REGULARIZATION_STRATEGY");
+   if (strategy == "ipopt")
       return std::make_unique<IpoptRegularization>(positive_eigenvalues, negative_eigenvalues);
-   } else if (pipsipmpp_options::get_int_parameter("REGULARIZATION_STRATEGY") == 1) {
-      return std::make_unique<FriedlanderOrbanRegularization>(positive_eigenvalues, negative_eigenvalues);
-   } else {
-      assert(false && "Regularization defined in option REGULARIZATION_STRATEGY strategy does not exist");
-      return nullptr;
-   }
+
+   assert(strategy == "friedlander");
+   return std::make_unique<FriedlanderOrbanRegularization>(positive_eigenvalues, negative_eigenvalues);
 }
 
 std::unique_ptr<Vector<double>> DistributedFactory::make_primal_vector() const {

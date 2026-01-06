@@ -15,6 +15,9 @@
 
 #include "pipsdef.h"
 
+static const std::vector<std::string> solver_option_name{"none", "ma27", "ma57", "panua", "pardiso", "mumps"};
+static const std::vector<std::string> solver_option_desc{"none", "HSL MA27", "HSL MA57", "Panua Pardiso", "Intel MKL Pardiso", "MUMPS"};
+
 std::ostream& operator<<(std::ostream& os, const SolverType solver) {
    switch (solver) {
       case SolverType::SOLVER_NONE:
@@ -39,21 +42,6 @@ std::ostream& operator<<(std::ostream& os, const SolverType solver) {
    return os;
 }
 
-std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver) {
-   switch (solver) {
-      case SolverTypeDense::SOLVER_DENSE_SYM_INDEF:
-         os << "SOLVER_DENSE_SYM_INDEF";
-         break;
-      case SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT:
-         os << "SOLVER_DENSE_SYM_INDEF_SADDLE_POINT";
-         break;
-      case SolverTypeDense::SOLVER_DENSE_SYM_PSD:
-         os << "SOLVER_DENSE_SYM_PSD";
-         break;
-   }
-   return os;
-}
-
 namespace pipsipmpp_options {
   std::unordered_map<std::string, Option<double>> PIPSIPMppOptions::double_options;
   std::unordered_map<std::string, Option<int>> PIPSIPMppOptions::int_options;
@@ -63,7 +51,7 @@ namespace pipsipmpp_options {
   // MA27 and MA57 are always available as solver option, because their interfaces are always included
    // but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
    // (unless also Pardiso and Mumps are not available), so they are moved to the end in this case
-   const std::vector<SolverType> solvers_available{
+   static const std::vector<SolverType> solvers_available{
 #ifdef WITH_MA57
          SolverType::SOLVER_MA57,
 #endif
@@ -91,105 +79,19 @@ namespace pipsipmpp_options {
       return std::find(solvers_available.begin(), solvers_available.end(), solver) != solvers_available.end();
    }
 
-   void printAvailableSolvers() {
-      std::cout << "Available solvers are ";
-      for (SolverType s : solvers_available) {
-         if (s != SolverType::SOLVER_NONE)
-            std::cout << s << " = " << static_cast<int>(s) << "\t";
-      }
-      std::cout << "\n";
-   }
-
-   std::vector<std::pair<int, std::string>> get_available_solvers() {
-      std::vector<std::pair<int, std::string>> solvers;
+   /// give the possible values (and description) for solver options
+   static std::vector<std::pair<std::string, std::string>> get_solver_possibles() {
+      std::vector<std::pair<std::string, std::string>> solvers;
+      solvers.reserve(2 * (solvers_available.size() - 1));
       for (const SolverType& s : solvers_available) {
-         std::stringstream ss;
-         ss << s;
-         solvers.push_back({(int)s, ss.str()});
+         if (s == SolverType::SOLVER_NONE)
+            continue;
+         size_t si = (size_t)s;
+         assert(si < solver_option_name.size());
+         solvers.push_back({solver_option_name[si], solver_option_desc[si]});
+         solvers.push_back({std::to_string(si), "deprecated synonym for " + solver_option_name[si]});
       }
       return solvers;
-   }
-
-   SolverType get_solver_root() {
-      const int solver_int = get_int_parameter("LINEAR_ROOT_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_ROOT_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_root = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_root)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: specified root solver \"" << solver_root << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_root;
-   }
-
-   SolverType get_solver_sub_root() {
-      const int solver_int = get_int_parameter("LINEAR_SUB_ROOT_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_SUB_ROOT_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_sub_root = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_sub_root)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: specified sub-root solver \"" << solver_sub_root << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_sub_root;
-   }
-
-   SolverTypeDense get_solver_dense() {
-      const int solver_int = get_int_parameter("LINEAR_DENSE_SOLVER");
-      if (solver_int < 0 || solver_int > 2) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_DENSE_SOLVER: " << solver_int << "\n";
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverTypeDense solver_dense = static_cast<SolverTypeDense>(solver_int);
-      return solver_dense;
-   }
-
-   SolverType get_solver_leaf() {
-      const int solver_int = get_int_parameter("LINEAR_LEAF_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_LEAF_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_leaf = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_leaf)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: specified leaf solver \"" << solver_leaf << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_leaf;
    }
 
    template <>
@@ -368,18 +270,19 @@ namespace pipsipmpp_options {
       add_parameter("IPM_TIMELIMIT", "time limit in seconds for interior point method, or -1 for no limit", -1.0, -1.0);
 
       // ERROR ABSORBTION / ITERATIVE REFINEMENT
-      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", 2,
-            {{0, "no error absorption (OOQP works just fine)"},
-                  {1, "iterative refinement (used when error absorption is also done at a lower level, for example in the solve with the dense Schur "
-                      "complement)"},
-                  {2, "BiCGStab with the factorization as preconditioner"}});
+      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", std::string("bicgstab"),
+            {{"none", "no error absorption (OOQP works just fine)"}, {"0", "deprecated synonym for none"},
+                  {"iterref", "iterative refinement (used when error absorption is also done at a lower level, for example in the solve with the "
+                              "dense Schur complement)"},
+                  {"1", "deprecated synonym for iterref"}, {"bicgstab", "BiCGStab with the factorization as preconditioner"},
+                  {"2", "deprecated synonym for bicgstab"}});
       add_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM",
             "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", false);
 
       add_parameter("INNER_SC_SOLVE",
             "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be "
-            "left at 0 (#51)",
-            0, {{0, "no error correction"}, {1, "iterative refinement"}, {2, "BiCGStab"}});
+            "left at none (#51)",
+            std::string("none"), {{"none", "no error correction"}, {"iterref", "iterative refinement"}, {"bicgstab", "BiCGStab"}});
 
       /// OUTER BIGCSTAB
       add_parameter("OUTER_BICG_TOL", "BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled", 1e-10, 0.0);
@@ -401,17 +304,17 @@ namespace pipsipmpp_options {
 
       // LINEAR SOLVERS
       assert(solvers_available.size() > 1);
+      const std::string default_solver = solver_option_name[solvers_available[0]];
+      auto possible_solvers = get_solver_possibles();
 
-      const SolverType default_solver = solvers_available[0];
+      add_parameter("LINEAR_LEAF_SOLVER", "solver for linear systems in leafs", default_solver, possible_solvers);
+      add_parameter("LINEAR_ROOT_SOLVER", "solver for linear system in root", default_solver, possible_solvers);
+      add_parameter("LINEAR_SUB_ROOT_SOLVER", "solver for linear system in sub-root", default_solver, possible_solvers);
 
-      add_parameter("LINEAR_LEAF_SOLVER", "solver for linear systems in leafs", (int)default_solver, get_available_solvers());
-      add_parameter("LINEAR_ROOT_SOLVER", "solver for linear system in root", (int)default_solver, get_available_solvers());
-      add_parameter("LINEAR_SUB_ROOT_SOLVER", "solver for linear system in sub-root", (int)default_solver, get_available_solvers());
-
-      add_parameter("LINEAR_DENSE_SOLVER", "solver for dense linear systems", (int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF,
-            {{(int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF, "SOLVER_DENSE_SYM_INDEF"},
-                  {(int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT, "SOLVER_DENSE_SYM_INDEF_SADDLE_POINT"},
-                  {(int)SolverTypeDense::SOLVER_DENSE_SYM_PSD, "SOLVER_DENSE_SYM_PSD"}});
+      add_parameter("LINEAR_DENSE_SOLVER", "solver for dense linear systems", std::string("indefinite"),
+            {{"indefinite", "solver for symmetric indefinite systems"}, {"0", "deprecated synonym for indefinite"},
+                  {"saddle", "specialized LDL^T solver for saddle point systems"}, {"1", "deprecated synonym for saddle"},
+                  {"psd", "solver for symmetric positive-definite systems"}, {"2", "deprecated synonym for psd"}});
 
       add_parameter("PARDISO_FOR_GLOBAL_SC", "whether to use PARDISO to exploit the linking structure of the global Schur-Complement", true);
       add_parameter("PARDISO_SPARSE_RHS_LEAF", "whether to pass RHS in sparse form to PARDISO for leaf solves", false);
@@ -481,7 +384,9 @@ namespace pipsipmpp_options {
       // REGULARIZATION FOR LINEAR SYSTEM
       add_parameter("REGULARIZATION", "whether to apply regularization to the linear system", false);
       add_parameter("REGULARIZATION_VERBOSE", "whether to enable verbose output of regularization", false);
-      add_parameter("REGULARIZATION_STRATEGY", "regularization strategy", 1, {{0, "Ipopt"}, {1, "FriedlanderOrban"}});
+      add_parameter("REGULARIZATION_STRATEGY", "regularization strategy", std::string("friedlander"),
+            {{"ipopt", "Ipopt's strategy"}, {"0", "deprecated synonym for ipopt"}, {"friedlander", "strategy of Friedlander and Orban"},
+                  {"1", "deprecated synonym for friedlander"}});
 
       add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL", "initial FriedlanderOrban regularization for primal part", 1.0, 0.0);
       add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y", "initial FriedlanderOrban regularization for dual equalities part", 1.0, 0.0);
@@ -500,9 +405,9 @@ namespace pipsipmpp_options {
 
       // MISC
       add_parameter(
-            "WRITE_ORIGINAL_PROBLEM_TO_LP", "should the original problem be written out in LP format? (requires one MPI process)", std::string());
+            "WRITE_ORIGINAL_PROBLEM_TO_LP", "name of file to which to write original problem in LP format (requires one MPI process)", std::string());
       add_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP",
-            "should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled)", std::string());
+            "name of file to which to write presolved problem in LP format (requires one MPI process and presolve enabled)", std::string());
 
       //
       // all presolve/postsolve constants and settings
@@ -572,7 +477,8 @@ namespace pipsipmpp_options {
       /* the row */
       add_parameter("PRESOLVE_TRACK_ROW_INDEX", "the index of the row to track", -1);
       add_parameter("PRESOLVE_TRACK_ROW_NODE", "the node of the row to track", -1);
-      add_parameter("PRESOLVE_TRACK_ROW_SYSTEM", "the system of the row", 0, {{0, "equalities"}, {1, "inequalities"}});
+      add_parameter("PRESOLVE_TRACK_ROW_SYSTEM", "the system of the row", std::string("equalities"),
+            {{"equalities", "equality system"}, {"inequalities", "inequality system"}});
       add_parameter("PRESOLVE_TRACK_ROW_LINKING", "whether the row to track is in the linking part", false);
       /* the column */
       add_parameter("PRESOLVE_TRACK_COL_INDEX", "the index of the column to track", -1);
@@ -597,15 +503,57 @@ namespace pipsipmpp_options {
          set_param_if_unset("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
 
          if (is_solver_available(SolverType::SOLVER_MA57)) {
-            set_param_if_unset("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
-            set_param_if_unset("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
-            set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+            set_param_if_unset("LINEAR_LEAF_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
+            set_param_if_unset("LINEAR_ROOT_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
+            set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
          }
       }
 
       // GONDZIO_STOCH_ADAPTIVE_LINESEARCH should be disabled if primal-dual interior point method is used
       if (pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal-dual")
          set_param_if_unset("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", false);
+
+      // convert deprecated option values
+      Option<std::string>& outer_solve = get_param<std::string>("OUTER_SOLVE");
+      if (outer_solve.get_value().length() == 1) {
+         if (outer_solve.get_value() == "0")
+            outer_solve.set_value("none");
+         else if (outer_solve.get_value() == "1")
+            outer_solve.set_value("iterref");
+         else if (outer_solve.get_value() == "2")
+            outer_solve.set_value("bicgstab");
+      }
+
+      auto convert_solver_value = [](Option<std::string>& solveropt) {
+         if (solveropt.get_value().length() == 1) {
+            int si = std::stoi(solveropt.get_value());
+            if (si >= 0 && si < (int)solver_option_name.size())
+               solveropt.set_value(solver_option_name[si]);
+            else
+               throw std::runtime_error("Solver index " + std::to_string(si) + " out of range");
+         }
+      };
+      convert_solver_value(get_param<std::string>("LINEAR_LEAF_SOLVER"));
+      convert_solver_value(get_param<std::string>("LINEAR_ROOT_SOLVER"));
+      convert_solver_value(get_param<std::string>("LINEAR_SUB_ROOT_SOLVER"));
+
+      Option<std::string>& densesolver = get_param<std::string>("LINEAR_DENSE_SOLVER");
+      if (densesolver.get_value().length() == 1) {
+         if (densesolver.get_value() == "0")
+            densesolver.set_value("indefinite");
+         else if (densesolver.get_value() == "1")
+            densesolver.set_value("saddle");
+         else if (densesolver.get_value() == "2")
+            densesolver.set_value("psd");
+      }
+
+      Option<std::string>& regstrategy = get_param<std::string>("REGULARIZATION_STRATEGY");
+      if (regstrategy.get_value().length() == 1) {
+         if (regstrategy.get_value() == "0")
+            regstrategy.set_value("ipopt");
+         else if (regstrategy.get_value() == "1")
+            regstrategy.set_value("friedlander");
+      }
    }
 
    void PIPSIPMppOptions::reset() {
@@ -818,6 +766,8 @@ namespace pipsipmpp_options {
             if (!possible.empty()) {
                bool first = true;
                for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
                   out << (first ? "" : ", ") << p.first;
                   first = false;
                }
@@ -837,8 +787,11 @@ namespace pipsipmpp_options {
 
             // create description
             descr << o.get_description();
-            for (const auto& p : possible)
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
                descr << "; " << p.first << ": " << p.second;
+            }
 
             break;
          }
@@ -864,6 +817,8 @@ namespace pipsipmpp_options {
             if (!possible.empty()) {
                bool first = true;
                for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
                   out << (first ? "" : ", ") << p.first;
                   first = false;
                }
@@ -883,8 +838,11 @@ namespace pipsipmpp_options {
 
             // create description
             descr << o.get_description();
-            for (const auto& p : possible)
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
                descr << "; " << p.first << ": " << p.second;
+            }
 
             break;
          }
@@ -907,6 +865,8 @@ namespace pipsipmpp_options {
             if (!possible.empty()) {
                bool first = true;
                for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
                   out << (first ? "| " : ", ") << p.first;
                   first = false;
                }
@@ -917,8 +877,11 @@ namespace pipsipmpp_options {
 
             // create description
             descr << o.get_description();
-            for (const auto& p : possible)
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
                descr << "; " << p.first << ": " << p.second;
+            }
 
             break;
          }
@@ -958,6 +921,14 @@ namespace pipsipmpp_options {
       PIPSIPMppOptions::getInstance().print_options_docu(out);
    }
 
+   SolverType get_solvertype_parameter(const std::string& identifier) {
+      const std::string name = get_string_parameter(identifier);
+      for (size_t idx = 0; idx < solver_option_name.size(); ++idx)
+         if (solver_option_name[idx] == name)
+            return (SolverType)idx;
+      throw std::runtime_error("Unknown solver name " + name);
+   }
+
    template <typename T>
    void Option<T>::init_minmax() {
       if (std::numeric_limits<T>::has_infinity) {
@@ -986,7 +957,12 @@ namespace pipsipmpp_options {
       for (const std::pair<T, std::string>& pval : possiblevals)
          if (pval.first == val)
             return;
-      throw std::runtime_error("Value " + std::to_string(val) + " not valid for option " + name);
+
+      std::stringstream ss;
+      ss << "Value " << val << " not valid for option " << name << "; possible values are";
+      for (const std::pair<T, std::string>& pval : possiblevals)
+         ss << ' ' << pval.first;
+      throw std::runtime_error(ss.str());
    }
 
    template <>
@@ -996,6 +972,11 @@ namespace pipsipmpp_options {
       for (const std::pair<std::string, std::string>& pval : possiblevals)
          if (pval.first == val)
             return;
-      throw std::runtime_error("Value " + val + " not valid for option " + name);
+
+      std::stringstream ss;
+      ss << "Value " << val << " not valid for option " << name << "; possible values are";
+      for (const std::pair<std::string, std::string>& pval : possiblevals)
+         ss << ' ' << pval.first;
+      throw std::runtime_error(ss.str());
    }
 }
