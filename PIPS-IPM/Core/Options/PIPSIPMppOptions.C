@@ -608,6 +608,17 @@ namespace pipsipmpp_options {
          set_param_if_unset("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", false);
    }
 
+   void PIPSIPMppOptions::reset() {
+      for (auto& opt : int_options)
+         opt.second.reset();
+      for (auto& opt : bool_options)
+         opt.second.reset();
+      for (auto& opt : double_options)
+         opt.second.reset();
+      for (auto& opt : string_options)
+         opt.second.reset();
+   }
+
    bool PIPSIPMppOptions::identifier_exists(const std::string& identifier, Type& type) {
       if( int_options.find(identifier) != int_options.end() ) {
          type = integer;
@@ -918,6 +929,10 @@ namespace pipsipmpp_options {
 
    void adjust_options() {
       PIPSIPMppOptions::getInstance().adjust_options();
+   }
+
+   void reset() {
+      PIPSIPMppOptions::getInstance().reset();
    }
 
    void set_options(const std::string& opt_file) {

@@ -42,6 +42,9 @@ namespace pipsipmpp_options {
    /// should be called after options file has been read
    void adjust_options();
 
+   /// reset all options to their default value
+   void reset();
+
    void print_modified_options(std::ostream& out);
    void print_options_docu(std::ostream& out);
 
@@ -144,6 +147,7 @@ namespace pipsipmpp_options {
       friend void set_options(const std::string& opt_file);
       friend void set_option(const std::string& opt_setting);
       friend void adjust_options();
+      friend void reset();
       friend void print_modified_options(std::ostream& out);
       friend void print_options_docu(std::ostream& out);
 
@@ -154,6 +158,7 @@ namespace pipsipmpp_options {
 
       void add_parameters();
       static void adjust_options();
+      static void reset();
 
       static PIPSIPMppOptions& getInstance() {
          static PIPSIPMppOptions opt;
