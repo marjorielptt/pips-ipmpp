@@ -79,12 +79,43 @@ COMMAND=$1
 shift # moving past the command. The remaining are the arguments for the command
 COMMANDARGS=$@
 
-if [[ "$COMMAND" != "gmspips" ]] && [[ "$COMMAND" != "gmschk" ]] && [[ "$COMMAND" != "ctest" ]]; then
+if [[ "$COMMAND" != "gmspips" ]] && [[ "$COMMAND" != "gmschk" ]] && [[ "$COMMAND" != "ctest" ]] && [[ "$COMMAND" != "mpsgmspips" ]]; then
    echo "$COMMAND is not a valid command."
    exit 1
 fi
 
-INSTANCEROOT=$(basename $INSTANCE .gdx)
+CLEANUP=0
+if [[ "$COMMAND" == "mpsgmspips" ]]; then
+   # extracting the MPS and DEC files, then removing them from the COMMANDARGS.
+   MPSFILE=$1
+   shift
+   DECFILE=$1
+   shift
+   COMMANDARGS=$@
+
+   echo "Checking the COMMANDARGS $MPSFILE $DECFILE $COMMANDARGS"
+
+   # calling the script to convert the MPS file to an GDX file, which is then solved using PIPS. This will export the
+   # environment variables NBLOCKS (the number of blocks) and INSTANCE (the GDX file name)
+   echo
+   echo "Converting the MPS and DEC file into a GDX file to be read by PIPS-IPM++"
+   . /mps2gms2pips.sh $MPSFILE $DECFILE
+   if [[ $? -ne 0 ]]; then
+      echo "Error when processing MPS and DEC file. Exiting"
+   fi
+
+   # executing GMSCHK to break the GDX file into blocks
+   GMSCHKCMD="$GMSCHK -T $NBLOCKS $INSTANCE"
+   echo
+   echo "Executing $GMSCHKCMD to split the instance into blocks"
+   $GMSCHK -T $NBLOCKS $INSTANCE
+   echo
+
+   COMMAND=gmspips
+   COMMANDARGS="$NBLOCKS $INSTANCE $COMMANDARGS"
+
+   CLEANUP=1
+fi
 
 # executing the gmschk to separate the gdx file into multiple blocks
 if [[ "$COMMAND" == "gmschk" ]]; then
@@ -110,3 +141,8 @@ fi
 # executing the user supplied command
 echo "executing: $EXECCMD $COMMANDARGS"
 $EXECCMD $COMMANDARGS
+
+# if the command is mpsgmspips, then a clean up of the intermediate files is performed
+if [[ $CLEANUP -eq 1 ]]; then
+   rm mps2jac_with_dec*
+fi
