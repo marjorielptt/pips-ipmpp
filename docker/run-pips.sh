@@ -9,7 +9,7 @@ Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm [-hm] <comma
    -h          display this help and exit
    -m <nprocs> use MPI with "nprocs" number of processors when executing PIPS-IPM++
    -l LIBPATH  the path to libraries for HSL linear solvers. The library must have the name "libcoinhsl.so".
-   <command>   either "gmschk" or "gmspips".
+   <command>   either "gmschk", "gmspips" or "mpsgmspips".
    [args]      the arguments to be provided to "gmschk" or "gmspips".
 
    Example <command> and [args]
@@ -21,6 +21,13 @@ Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm [-hm] <comma
    Calling "gmspips" to solve the instance "annot_6block.gdx", following the separation of the instance.
 
       gmspips 7 annot_6block stepLp presolve
+
+   It is possible to supply an MPS file with block annotations provided in a DEC file. The way to solve an
+   instance given by an MPS file is as follows:
+
+       mpsgmspips instance.mps instance.dec [args]
+
+   where [args] are the arguments that will be provided to gmspips to solve the instance using PIPS-IPM++.
 
    Using HSL linear solvers
    ------------------------

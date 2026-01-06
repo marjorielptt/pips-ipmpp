@@ -40,7 +40,7 @@ if [[ $? -ne 0 ]]; then
    rm mps2jac_with_dec* 2> /dev/null
 fi
 
-# identifying the number of blocks in the problem. We first need to identify the section of the DEC file with NBLLOCKS.
+# identifying the number of blocks in the problem. We first need to identify the section of the DEC file with NBLOCKS.
 # When the section heading if encountered, then the number of blocks is the next read line.
 found=0
 NBLOCKS=0
