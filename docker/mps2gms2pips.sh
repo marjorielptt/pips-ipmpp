@@ -20,22 +20,21 @@ if [[ ${DECFILE#*.} != "dec" ]] && [[ ${DECFILE#*.} != "dec.gz" ]]; then
 fi
 
 # executing MPS2GMS to produce a GDX file that with the stage information given be the DEC file.
-$MPS2GMS $MPSFILE DEC=$DECFILE GDX=mps2gms_with_dec.gdx
+$MPS2GMS $MPSFILE DEC=$DECFILE GDX=mps2gms_with_dec.gdx GMS= PY=
 
 # if there was an error with the MPS2GMS, then we exit
 if [[ $? -ne 0 ]]; then
-   rm mps2gms_with_dec.* 2> /dev/null
+   rm mps2gms_with_dec.gdx 2> /dev/null
    exit 1
 fi
 
 # executing the MPS2JAC script to produce a GDX file that has the Jacobian information. The input file is hard-coded as
 # mps2gms_with_dec.gdx and the output file is hard-coded as mps2jac_with_dec.gdx
-$GAMS $MPS2JAC
+$GAMS $MPS2JAC o=/dev/null
 
 # cleaning up the MPS2GMS and MPS2JAC files
-rm mps2gms_with_dec.*
-rm mps2jac.lst 2> /dev/null
-rm isEmpty.gms 2> /dev/null
+rm mps2gms_with_dec.gdx
+rm isEmpty.gms
 
 if [[ $? -ne 0 ]]; then
    rm mps2jac_with_dec* 2> /dev/null
