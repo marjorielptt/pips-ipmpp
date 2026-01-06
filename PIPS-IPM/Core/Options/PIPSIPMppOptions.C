@@ -379,8 +379,8 @@ namespace pipsipmpp_options {
 
       add_parameter("INNER_SC_SOLVE",
             "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be "
-            "left at 0 (#51)",
-            0, {{0, "no error correction"}, {1, "iterative refinement"}, {2, "BiCGStab"}});
+            "left at none (#51)",
+            std::string("none"), {{"none", "no error correction"}, {"iterref", "iterative refinement"}, {"bicgstab", "BiCGStab"}});
 
       /// OUTER BIGCSTAB
       add_parameter("OUTER_BICG_TOL", "BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled", 1e-10, 0.0);
@@ -608,6 +608,7 @@ namespace pipsipmpp_options {
       if (pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal-dual")
          set_param_if_unset("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", false);
 
+      // convert deprecated option values
       Option<std::string>& outer_solve = get_param<std::string>("OUTER_SOLVE");
       if (outer_solve.get_value().length() == 1) {
          if (outer_solve.get_value() == "0")
