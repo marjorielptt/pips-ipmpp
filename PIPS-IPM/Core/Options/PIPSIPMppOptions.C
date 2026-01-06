@@ -712,9 +712,9 @@ namespace pipsipmpp_options {
       case boolean:
          for (auto& c : value)
             c = tolower(c);
-         if (value == "true")
+         if (value == "true" || value == "t" || value == "yes" || value == "y" || value == "1")
             set_param(identifier, true);
-         else if (value == "false")
+         else if (value == "false" || value == "f" || value == "no" || value == "n" || value == "0")
             set_param(identifier, false);
          else
             throw std::runtime_error("Cannot interpret value " + value + " for parameter " + identifier + " as boolean");
