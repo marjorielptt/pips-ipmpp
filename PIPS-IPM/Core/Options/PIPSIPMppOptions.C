@@ -15,6 +15,9 @@
 
 #include "pipsdef.h"
 
+static const std::vector<std::string> solver_option_name{"none", "ma27", "ma57", "panua", "pardiso", "mumps"};
+static const std::vector<std::string> solver_option_desc{"none", "HSL MA27", "HSL MA57", "Panua Pardiso", "Intel MKL Pardiso", "MUMPS"};
+
 std::ostream& operator<<(std::ostream& os, const SolverType solver) {
    switch (solver) {
       case SolverType::SOLVER_NONE:
@@ -91,69 +94,35 @@ namespace pipsipmpp_options {
       return std::find(solvers_available.begin(), solvers_available.end(), solver) != solvers_available.end();
    }
 
-   void printAvailableSolvers() {
-      std::cout << "Available solvers are ";
-      for (SolverType s : solvers_available) {
-         if (s != SolverType::SOLVER_NONE)
-            std::cout << s << " = " << static_cast<int>(s) << "\t";
-      }
-      std::cout << "\n";
-   }
-
-   std::vector<std::pair<int, std::string>> get_available_solvers() {
-      std::vector<std::pair<int, std::string>> solvers;
+   /// give the possible values (and description) for solver options
+   static std::vector<std::pair<std::string, std::string>> get_solver_possibles() {
+      std::vector<std::pair<std::string, std::string>> solvers;
+      solvers.reserve(2 * (solvers_available.size() - 1));
       for (const SolverType& s : solvers_available) {
-         std::stringstream ss;
-         ss << s;
-         solvers.push_back({(int)s, ss.str()});
+         if (s == SolverType::SOLVER_NONE)
+            continue;
+         size_t si = (size_t)s;
+         assert(si < solver_option_name.size());
+         solvers.push_back({solver_option_name[si], solver_option_desc[si]});
+         solvers.push_back({std::to_string(si), "deprecated synonym for " + solver_option_name[si]});
       }
       return solvers;
    }
 
+   /// convert solver option name to SolverType
+   static SolverType get_solver_type(const std::string& name) {
+      for (size_t idx = 0; idx < solver_option_name.size(); ++idx)
+         if (solver_option_name[idx] == name)
+            return (SolverType)idx;
+      throw std::runtime_error("Unknown solver name " + name);
+   }
+
    SolverType get_solver_root() {
-      const int solver_int = get_int_parameter("LINEAR_ROOT_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_ROOT_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_root = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_root)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: specified root solver \"" << solver_root << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_root;
+      return get_solver_type(get_string_parameter("LINEAR_ROOT_SOLVER"));
    }
 
    SolverType get_solver_sub_root() {
-      const int solver_int = get_int_parameter("LINEAR_SUB_ROOT_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_SUB_ROOT_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_sub_root = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_sub_root)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: specified sub-root solver \"" << solver_sub_root << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_sub_root;
+      return get_solver_type(get_string_parameter("LINEAR_SUB_ROOT_SOLVER"));
    }
 
    SolverTypeDense get_solver_dense() {
@@ -170,26 +139,7 @@ namespace pipsipmpp_options {
    }
 
    SolverType get_solver_leaf() {
-      const int solver_int = get_int_parameter("LINEAR_LEAF_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_LEAF_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_leaf = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_leaf)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: specified leaf solver \"" << solver_leaf << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_leaf;
+      return get_solver_type(get_string_parameter("LINEAR_LEAF_SOLVER"));
    }
 
    template <>
@@ -402,12 +352,12 @@ namespace pipsipmpp_options {
 
       // LINEAR SOLVERS
       assert(solvers_available.size() > 1);
+      const std::string default_solver = solver_option_name[solvers_available[0]];
+      auto possible_solvers = get_solver_possibles();
 
-      const SolverType default_solver = solvers_available[0];
-
-      add_parameter("LINEAR_LEAF_SOLVER", "solver for linear systems in leafs", (int)default_solver, get_available_solvers());
-      add_parameter("LINEAR_ROOT_SOLVER", "solver for linear system in root", (int)default_solver, get_available_solvers());
-      add_parameter("LINEAR_SUB_ROOT_SOLVER", "solver for linear system in sub-root", (int)default_solver, get_available_solvers());
+      add_parameter("LINEAR_LEAF_SOLVER", "solver for linear systems in leafs", default_solver, possible_solvers);
+      add_parameter("LINEAR_ROOT_SOLVER", "solver for linear system in root", default_solver, possible_solvers);
+      add_parameter("LINEAR_SUB_ROOT_SOLVER", "solver for linear system in sub-root", default_solver, possible_solvers);
 
       add_parameter("LINEAR_DENSE_SOLVER", "solver for dense linear systems", (int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF,
             {{(int)SolverTypeDense::SOLVER_DENSE_SYM_INDEF, "SOLVER_DENSE_SYM_INDEF"},
@@ -598,9 +548,9 @@ namespace pipsipmpp_options {
          set_param_if_unset("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
 
          if (is_solver_available(SolverType::SOLVER_MA57)) {
-            set_param_if_unset("LINEAR_LEAF_SOLVER", (int)SolverType::SOLVER_MA57);
-            set_param_if_unset("LINEAR_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
-            set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", (int)SolverType::SOLVER_MA57);
+            set_param_if_unset("LINEAR_LEAF_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
+            set_param_if_unset("LINEAR_ROOT_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
+            set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
          }
       }
 
@@ -618,6 +568,19 @@ namespace pipsipmpp_options {
          else if (outer_solve.get_value() == "2")
             outer_solve.set_value("bicgstab");
       }
+
+      auto convert_solver_value = [](Option<std::string>& solveropt) {
+         if (solveropt.get_value().length() == 1) {
+            int si = std::stoi(solveropt.get_value());
+            if (si >= 0 && si < (int)solver_option_name.size())
+               solveropt.set_value(solver_option_name[si]);
+            else
+               throw std::runtime_error("Solver index " + std::to_string(si) + " out of range");
+         }
+      };
+      convert_solver_value(get_param<std::string>("LINEAR_LEAF_SOLVER"));
+      convert_solver_value(get_param<std::string>("LINEAR_ROOT_SOLVER"));
+      convert_solver_value(get_param<std::string>("LINEAR_SUB_ROOT_SOLVER"));
    }
 
    void PIPSIPMppOptions::reset() {
@@ -998,7 +961,12 @@ namespace pipsipmpp_options {
       for (const std::pair<T, std::string>& pval : possiblevals)
          if (pval.first == val)
             return;
-      throw std::runtime_error("Value " + std::to_string(val) + " not valid for option " + name);
+
+      std::stringstream ss;
+      ss << "Value " << val << " not valid for option " << name << "; possible values are";
+      for (const std::pair<T, std::string>& pval : possiblevals)
+         ss << ' ' << pval.first;
+      throw std::runtime_error(ss.str());
    }
 
    template <>
@@ -1008,6 +976,11 @@ namespace pipsipmpp_options {
       for (const std::pair<std::string, std::string>& pval : possiblevals)
          if (pval.first == val)
             return;
-      throw std::runtime_error("Value " + val + " not valid for option " + name);
+
+      std::stringstream ss;
+      ss << "Value " << val << " not valid for option " << name << "; possible values are";
+      for (const std::pair<std::string, std::string>& pval : possiblevals)
+         ss << ' ' << pval.first;
+      throw std::runtime_error(ss.str());
    }
 }
