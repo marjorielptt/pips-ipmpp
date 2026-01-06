@@ -148,7 +148,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER | false | | boolean | whether to move matrix A0 to the dense layer in the hierarchical approach |
 | HIERARCHICAL_PRINT_HIER_DATA | false | | boolean | whether to print hierarchical approach problem data |
 | HIERARCHICAL_TESTING | false | | boolean | whether to activate some debugging of the hierarchical approach |
-| INNER_SC_SOLVE | 0 | 0, 1, 2 | int | controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be left at 0 (#51); 0: no error correction; 1: iterative refinement; 2: BiCGStab |
+| INNER_SC_SOLVE | none | none, iterref, bicgstab | string | controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be left at none (#51); none: no error correction; iterref: iterative refinement; bicgstab: BiCGStab |
 | IPM_MAX_ITER | 300 | &ge; 0 | int | iteration limit for interior point method |
 | IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS | false | | boolean | whether to print statistics on diagonal of linear system |
 | IPM_TIMELIMIT | -1 | &ge; -1 | real | time limit in seconds for interior point method, or -1 for no limit |
@@ -160,10 +160,10 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | IP_STEPLENGTH_CONSERVATIVE | false | | boolean | whether to use a more conservative steplength heuristic (smaller steplength_factor and gamma_f) |
 | LINEARSOLVER_LEAF_VERBOSE | 0 | &ge; 0 | int | log verbosity level for linear solver for leaf system |
 | LINEARSOLVER_ROOT_VERBOSE | 0 | &ge; 0 | int | log verbosity level for linear solver for root system |
-| LINEAR_DENSE_SOLVER | 0 | 0, 1, 2 | int | solver for dense linear systems; 0: SOLVER_DENSE_SYM_INDEF; 1: SOLVER_DENSE_SYM_INDEF_SADDLE_POINT; 2: SOLVER_DENSE_SYM_PSD |
-| LINEAR_LEAF_SOLVER | 2 | 2, 1, 0 | int | solver for linear systems in leafs; 2: SOLVER_MA57; 1: SOLVER_MA27; 0: SOLVER_NONE |
-| LINEAR_ROOT_SOLVER | 2 | 2, 1, 0 | int | solver for linear system in root; 2: SOLVER_MA57; 1: SOLVER_MA27; 0: SOLVER_NONE |
-| LINEAR_SUB_ROOT_SOLVER | 2 | 2, 1, 0 | int | solver for linear system in sub-root; 2: SOLVER_MA57; 1: SOLVER_MA27; 0: SOLVER_NONE |
+| LINEAR_DENSE_SOLVER | indefinite | indefinite, saddle, psd | string | solver for dense linear systems; indefinite: solver for symmetric indefinite systems; saddle: specialized LDL^T solver for saddle point systems; psd: solver for symmetric positive-definite systems |
+| LINEAR_LEAF_SOLVER | ma57 | ma57, ma27 | string | solver for linear systems in leafs; ma57: HSL MA57; ma27: HSL MA27 |
+| LINEAR_ROOT_SOLVER | ma57 | ma57, ma27 | string | solver for linear system in root; ma57: HSL MA57; ma27: HSL MA27 |
+| LINEAR_SUB_ROOT_SOLVER | ma57 | ma57, ma27 | string | solver for linear system in sub-root; ma57: HSL MA57; ma27: HSL MA27 |
 | OUTER_BICG_DYNAMIC_TOL | true | | boolean | whether to choose BiCGStab tolerance dynamically (according to iteration number) |
 | OUTER_BICG_EPSILON | 1e-15 | &ge; 0 | real | minimal convergence tolerance for BiCGStab |
 | OUTER_BICG_MAX_ITER | 75 | &ge; 0 | int | limit on BiCGStab iterations |
@@ -171,7 +171,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | OUTER_BICG_MAX_STAGNATIONS | 4 | &ge; 0 | int | number of consecutive BiCGStab iterations with tiny step length (determined by OUTER_BICG_EPSILON); BiCGStab stops with STAGNATION status if this is reached |
 | OUTER_BICG_PRINT_STATISTICS | false | | boolean | whether to print BiCGStab statistics (system and residual norms) |
 | OUTER_BICG_TOL | 1e-10 | &ge; 0 | real | BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled |
-| OUTER_SOLVE | 2 | 0, 1, 2 | int | controls the type of error absorption at the outer level of the linear system; 0: no error absorption (OOQP works just fine); 1: iterative refinement (used when error absorption is also done at a lower level, for example in the solve with the dense Schur complement); 2: BiCGStab with the factorization as preconditioner |
+| OUTER_SOLVE | bicgstab | none, iterref, bicgstab | string | controls the type of error absorption at the outer level of the linear system; none: no error absorption (OOQP works just fine); iterref: iterative refinement (used when error absorption is also done at a lower level, for example in the solve with the dense Schur complement); bicgstab: BiCGStab with the factorization as preconditioner |
 | OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM | false | | boolean | whether to compute residuals for the original instead of the regularized system for refinement at the outer level |
 | PARDISO_FOR_GLOBAL_SC | true | | boolean | whether to use PARDISO to exploit the linking structure of the global Schur-Complement |
 | PARDISO_NITERATIVE_REFINS | -1 | &ge; -1 | int | number of iterative refinements (PARDISO iparm[7]); -1 for automatic choice (currently 8) |
@@ -220,12 +220,12 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | PRESOLVE_TRACK_ROW_INDEX | -1 |  | int | the index of the row to track |
 | PRESOLVE_TRACK_ROW_LINKING | false | | boolean | whether the row to track is in the linking part |
 | PRESOLVE_TRACK_ROW_NODE | -1 |  | int | the node of the row to track |
-| PRESOLVE_TRACK_ROW_SYSTEM | 0 | 0, 1 | int | the system of the row; 0: equalities; 1: inequalities |
+| PRESOLVE_TRACK_ROW_SYSTEM | equalities | equalities, inequalities | string | the system of the row; equalities: equalities; inequalities: inequalities |
 | PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES | false | | boolean | whether to transform inequalities into equalities at the end of presolve |
 | PRESOLVE_VERBOSITY | 1 | &ge; 0 | int | verbosity of log output of presolve |
 | PRINT_TREESIZES_ON_READ | false | | boolean | whether to print matrix sizes when initializing problem |
 | REGULARIZATION | false | | boolean | whether to apply regularization to the linear system |
-| REGULARIZATION_STRATEGY | 1 | 0, 1 | int | regularization strategy; 0: Ipopt; 1: FriedlanderOrban |
+| REGULARIZATION_STRATEGY | friedlander | ipopt, friedlander | string | regularization strategy; ipopt: Ipopt's strategy; friedlander: strategy of Friedlander and Orban |
 | REGULARIZATION_VERBOSE | false | | boolean | whether to enable verbose output of regularization |
 | SCALER | none | none, equilibrium, geometricmean, geometricequ, curtisreid | string | type of scaler to use; none: No scaling; equilibrium: Equilibrium scaling; geometricmean: Geometric Mean scaling; geometricequ: Geometric Mean and Equlibrium scaling; curtisreid: Curtis Reid scaling |
 | SCALER_OUTPUT | true | | boolean | whether scaler should print ratios after scaling |
@@ -235,8 +235,8 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | SC_COMPUTE_BLOCKWISE | false | | boolean | whether to use block-wise Schur-Complement computation |
 | SC_HIERARCHICAL_COMPUTE_BLOCKWISE | true | | boolean | whether all columns should be computed at once when computing the hierarchical Schur-Complements |
 | SILENT | false | | boolean | whether to suppress some output in DistributedTreeCallbacks |
-| WRITE_ORIGINAL_PROBLEM_TO_LP | ""  | string | should the original problem be written out in LP format? (requires one MPI process) |
-| WRITE_PRESOLVED_PROBLEM_TO_LP | ""  | string | should the presolved problem be written out in LP format? (requires one MPI process and presolve enabled) |
+| WRITE_ORIGINAL_PROBLEM_TO_LP | ""  | string | name of file to which to write original problem in LP format (requires one MPI process) |
+| WRITE_PRESOLVED_PROBLEM_TO_LP | ""  | string | name of file to which to write presolved problem in LP format (requires one MPI process and presolve enabled) |
 | XYZS_SOLVE_PRINT_RESISDUAL | false | | boolean | whether to print residuals in XYZS solve |
 
 ### Profiling and timing for HPC 
