@@ -384,7 +384,9 @@ namespace pipsipmpp_options {
       // REGULARIZATION FOR LINEAR SYSTEM
       add_parameter("REGULARIZATION", "whether to apply regularization to the linear system", false);
       add_parameter("REGULARIZATION_VERBOSE", "whether to enable verbose output of regularization", false);
-      add_parameter("REGULARIZATION_STRATEGY", "regularization strategy", 1, {{0, "Ipopt"}, {1, "FriedlanderOrban"}});
+      add_parameter("REGULARIZATION_STRATEGY", "regularization strategy", std::string("friedlander"),
+            {{"ipopt", "Ipopt's strategy"}, {"0", "deprecated synonym for ipopt"}, {"friedlander", "strategy of Friedlander and Orban"},
+                  {"1", "deprecated synonym for friedlander"}});
 
       add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL", "initial FriedlanderOrban regularization for primal part", 1.0, 0.0);
       add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y", "initial FriedlanderOrban regularization for dual equalities part", 1.0, 0.0);
@@ -542,6 +544,14 @@ namespace pipsipmpp_options {
             densesolver.set_value("saddle");
          else if (densesolver.get_value() == "2")
             densesolver.set_value("psd");
+      }
+
+      Option<std::string>& regstrategy = get_param<std::string>("REGULARIZATION_STRATEGY");
+      if (regstrategy.get_value().length() == 1) {
+         if (regstrategy.get_value() == "0")
+            regstrategy.set_value("ipopt");
+         else if (regstrategy.get_value() == "1")
+            regstrategy.set_value("friedlander");
       }
    }
 

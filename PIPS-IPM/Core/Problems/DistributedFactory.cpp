@@ -261,14 +261,12 @@ std::unique_ptr<Vector<int>> DistributedFactory::make_inequalities_dual_integral
 }
 
 std::unique_ptr<RegularizationStrategy> DistributedFactory::make_regularization_strategy(unsigned int positive_eigenvalues, unsigned int negative_eigenvalues) const {
-   if (pipsipmpp_options::get_int_parameter("REGULARIZATION_STRATEGY") == 0) {
+   const std::string strategy = pipsipmpp_options::get_string_parameter("REGULARIZATION_STRATEGY");
+   if (strategy == "ipopt")
       return std::make_unique<IpoptRegularization>(positive_eigenvalues, negative_eigenvalues);
-   } else if (pipsipmpp_options::get_int_parameter("REGULARIZATION_STRATEGY") == 1) {
-      return std::make_unique<FriedlanderOrbanRegularization>(positive_eigenvalues, negative_eigenvalues);
-   } else {
-      assert(false && "Regularization defined in option REGULARIZATION_STRATEGY strategy does not exist");
-      return nullptr;
-   }
+
+   assert(strategy == "friedlander");
+   return std::make_unique<FriedlanderOrbanRegularization>(positive_eigenvalues, negative_eigenvalues);
 }
 
 std::unique_ptr<Vector<double>> DistributedFactory::make_primal_vector() const {
