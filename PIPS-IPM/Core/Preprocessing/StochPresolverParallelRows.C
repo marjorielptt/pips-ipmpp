@@ -1497,8 +1497,26 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    assert(!PIPSisZero(factor1 / factor2));
 
    /* if we have new info for the first row update its bounds */
-   if (new_lhs != INF_NEG || new_rhs != INF_POS)
+   if (new_lhs != INF_NEG || new_rhs != INF_POS) {
+      /* if the new bounds are equal, the after the bounds are tightened, the row is moved to the equality system.
+       * First, the bounds need to be made actually equal
+       */
+      bool equality = false;
+      if (PIPSisEQ(new_lhs, new_rhs, limit_tol_compare_entries)) {
+         double new_bound = (new_lhs + new_rhs)/2;
+         new_lhs = new_rhs = new_bound;
+         equality = true;
+      }
+
       presolve_data.tightenRowBoundsParallelRow(row1, row2, new_lhs, new_rhs, factor1 / factor2);
+
+      if (equality) {
+         auto new_row = presolve_data.append_row_to_system(SystemType::EQUALITY_SYSTEM, row1, new_rhs, new_rhs, 1.0);
+
+         presolve_data.postsolver->notify_row_transformed_to_equality(row1, new_row, new_rhs);
+         presolve_data.remove_row(row1);
+      }
+   }
 }
 
 /** Returns the matrix coefficient of the singleton variable with index singleColIdx.
