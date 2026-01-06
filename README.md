@@ -155,7 +155,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | IPOPT_REGULARIZATION_MAX_PRIMAL | 1e+40 | &ge; 1 | real | maximal Ipopt regularization |
 | IPOPT_REGULARIZATION_MIN_PRIMAL | 1e-20 | &ge; 0 | real | minimal Ipopt regularization |
 | IP_ACCURACY_REDUCED | false | | boolean | whether to use reduced termination tolerance (mu and residual) for interior point method |
-| IP_METHOD | primal  | string | interior point method to use |
+| IP_METHOD | primal | primal, primal-dual | string | interior point method to use; primal: primal method; primal-dual: primal-dual method |
 | IP_PRINT_TIMESTAMP | true | | boolean | whether to print timestamp when reporting interior point status |
 | IP_STEPLENGTH_CONSERVATIVE | false | | boolean | whether to use a more conservative steplength heuristic (smaller steplength_factor and gamma_f) |
 | LINEARSOLVER_LEAF_VERBOSE | 0 | &ge; 0 | int | log verbosity level for linear solver for leaf system |
@@ -227,7 +227,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | REGULARIZATION | false | | boolean | whether to apply regularization to the linear system |
 | REGULARIZATION_STRATEGY | 1 | 0, 1 | int | regularization strategy; 0: Ipopt; 1: FriedlanderOrban |
 | REGULARIZATION_VERBOSE | false | | boolean | whether to enable verbose output of regularization |
-| SCALER | none  | string | type of scaler to use |
+| SCALER | none | none, equilibrium, geometricmean, geometricequ, curtisreid | string | type of scaler to use; none: No scaling; equilibrium: Equilibrium scaling; geometricmean: Geometric Mean scaling; geometricequ: Geometric Mean and Equlibrium scaling; curtisreid: Curtis Reid scaling |
 | SCALER_OUTPUT | true | | boolean | whether scaler should print ratios after scaling |
 | SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS | false | | boolean | whether to force sparse computations for Schur-Complement |
 | SC_BLOCKSIZE_HIERARCHICAL | 20 | &ge; 0 | int | columns to solve for at once when computing the hierarchical Schur-Complements |

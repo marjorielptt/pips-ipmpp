@@ -225,7 +225,7 @@ namespace pipsipmpp_options {
    template <>
    void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const std::string& defaultval,
          const std::vector<std::pair<std::string, std::string>>& possiblevals) {
-      string_options.try_emplace(identifier, identifier, description, defaultval);
+      string_options.try_emplace(identifier, identifier, description, defaultval, possiblevals);
    }
 
    template <>
