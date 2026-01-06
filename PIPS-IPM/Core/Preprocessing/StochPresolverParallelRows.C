@@ -591,9 +591,12 @@ void StochPresolverParallelRows::process_linking_rows_for_system(const SparseSto
    for (int row = 0; row < n_rows; row++) {
       /* row index for linking row arrays (singleton_count, factors) - singleton info is stored in rowData */
       int row_id = row + (system_type == SystemType::INEQUALITY_SYSTEM ? num_linking_rows_eq : 0);
-      /* skip empty rows */
+      /* empty rows get added to the array, but with no data */
       if ((*nnz_row_orig)[row] == 0)
+      {
+         row_data.emplace_back(row_id, true, SingletonStatusNone, 0.0, SingletonStatusNone, 0, mat->n_columns(), 0, nullptr, nullptr);
          continue;
+      }
 
       /* computing the length of the row in the matrices. */
       const int64_t row_start = mat->getRowPtr(row).start;
