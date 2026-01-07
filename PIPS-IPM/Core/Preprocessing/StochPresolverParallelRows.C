@@ -1232,7 +1232,7 @@ bool StochPresolverParallelRows::two_parallel_equality_rows(
    const auto [rhs2, dummy2] = presolve_data.get_bounds(row2);
    const double s = row1_data.factor / row2_data.factor;
 
-   if (!PIPSisEQ(rhs1, rhs2 * s)) {
+   if (!PIPSisEQ(rhs1, rhs2 * s, limit_tol_compare_entries)) {
       infeasible_message(
             "Found parallel equality rows with non-compatible right hand sides", "StochPresolverParallelRows.C", "two_parallel_equality_rows");
       infeasible = true;
@@ -1486,12 +1486,12 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
       /* s * row2 = row1; s < 0.0: max(s * rhs2, lhs1) <= row1 <= min(s * lhs2, rhs1) */
 
       /* Check whether row1's lhs must be updated: rhs2 != INF_POS and lhs1 < s * rhs2. */
-      if (row2_rhs != INF_POS && (PIPSisZero(row1_lhs_ind) || PIPSisLT(row1_lhs, s * row2_rhs))) {
+      if (row2_rhs != INF_POS && (PIPSisZero(row1_lhs_ind) || PIPSisLT(row1_lhs, s * row2_rhs, limit_tol_compare_entries))) {
          new_lhs = s * row2_rhs;
       }
 
       /* Check whether row1's rhs must be updated: lhs2 != INF_NEG and s * lhs2 < rhs1 */
-      if (row2_lhs != INF_NEG && (PIPSisZero(row1_rhs_ind) || PIPSisLT(s * row2_lhs, row1_rhs))) {
+      if (row2_lhs != INF_NEG && (PIPSisZero(row1_rhs_ind) || PIPSisLT(s * row2_lhs, row1_rhs, limit_tol_compare_entries))) {
          new_rhs = s * row2_lhs;
       }
    }
@@ -1499,12 +1499,12 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
       /* s * row2 = row1; s > 0.0: max(s * lhs2, lhs1) <= row1 <= min(s * rhs2, rhs1) */
 
       /* Check whether row1's lhs must be updated: lhs2 != INF_NEG and lhs1 < s * lhs2. */
-      if (row2_lhs != INF_NEG && (PIPSisZero(row1_lhs_ind) || PIPSisLT(row1_lhs, s * row2_lhs))) {
+      if (row2_lhs != INF_NEG && (PIPSisZero(row1_lhs_ind) || PIPSisLT(row1_lhs, s * row2_lhs, limit_tol_compare_entries))) {
          new_lhs = s * row2_lhs;
       }
 
       /* Check whether row1's rhs must be updated: rhs2 != INF_POS and s * rhs2 < rhs1 */
-      if (row2_rhs != INF_POS && (PIPSisZero(row1_rhs_ind) || PIPSisLT(s * row2_rhs, row1_rhs))) {
+      if (row2_rhs != INF_POS && (PIPSisZero(row1_rhs_ind) || PIPSisLT(s * row2_rhs, row1_rhs, limit_tol_compare_entries))) {
          new_rhs = s * row2_rhs;
       }
    }
