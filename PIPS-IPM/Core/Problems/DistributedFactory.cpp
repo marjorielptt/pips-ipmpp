@@ -65,9 +65,10 @@ void DistributedFactory::process_configuration(std::ostream* out) const {
    bool sc_blockwise = pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE");
    SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
 
-   if (!sc_blockwise && leaf_solver != SolverType::SOLVER_MKL_PARDISO && leaf_solver != SolverType::SOLVER_PARDISO && leaf_solver != SOLVER_MUMPS) {
+   if (!sc_blockwise && leaf_solver != SolverType::SOLVER_MKL_PARDISO && leaf_solver != SolverType::SOLVER_PARDISO &&
+         leaf_solver != SolverType::SOLVER_MUMPS) {
       if (out)
-         *out << "Neither (MKL_)PARDISO nor MUMPS as leaf solvers enables blockwise Schur complement computation. Setting SC_COMPUTE_BLOCKWISE=true."
+         *out << "Without (MKL_)PARDISO or MUMPS as leaf solvers, blockwise Schur complement needs to be enabled. Setting SC_COMPUTE_BLOCKWISE=true."
               << std::endl;
       pipsipmpp_options::set_bool_parameter("SC_COMPUTE_BLOCKWISE", true);
       sc_blockwise = true;
