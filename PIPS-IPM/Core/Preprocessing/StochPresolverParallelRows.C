@@ -228,6 +228,11 @@ void StochPresolverParallelRows::preprocess_parallel_linking_rows(bool& infeasib
     */
    std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
 
+   /* setting the offset for node -1 to 0 (this is the final element of the offsets vector). Setting the offset to 0
+    * means that the singleton index doesn't need to be updated prior to computing the hash value.
+    */
+   offsets.back() = 0;
+
    /* identifies the rows with identical support by computing global hashes for the linking rows. First, the local hashes are computed. Then an
     * XOR reduction is performed on the local hashes to compute a global hash. The global hashes are inserted into a hash table for identify the
     * rows with identical support.
@@ -739,20 +744,6 @@ void StochPresolverParallelRows::collect_linking_rows_data_and_offset(std::vecto
 #endif
 }
 
-/** collects singleton information from rowData after offset is applied.
- */
-void StochPresolverParallelRows::update_singletons_offset(std::vector<rowlib::rowData>& row_data, const int& offset) {
-   for (int row = 0; row < (int)row_data.size(); row++) {
-      /* updating the offset for the row - both equality and inequality rows use the same offset since Bln and Dln have the same number of columns */
-      row_data[row].offset_nA = offset;
-
-      /* updating the singleton column index with the offset and collecting singleton information */
-      if (row_data[row].singletoncol >= 0) {
-         row_data[row].singletoncol += offset;
-      }
-   }
-}
-
 /** computes the row support hashes for the local node and stores them in vectors.
  */
 void StochPresolverParallelRows::compute_local_row_hashes_node(
@@ -780,10 +771,6 @@ void StochPresolverParallelRows::compute_local_row_hashes_node(
 void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<int>& row_index,
       std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const int& num_matrices) {
    const int num_linking_rows_total = num_linking_rows_eq + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
-
-   /* updating the singleton data for node -1. When processing the linking rows, then the singletons must be in the Bl0
-    * or Dl0 block*/
-   update_singletons_offset(row_data[num_matrices - 1], offsets[num_matrices - 1]);
 
    /* we initialise the row_hashes with 0, since 0 XOR x = x */
    std::vector<uint64_t> row_hashes(num_linking_rows_total, 0);
