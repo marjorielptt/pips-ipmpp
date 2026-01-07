@@ -80,6 +80,17 @@ void DistributedFactory::process_configuration(std::ostream* out) const {
       pipsipmpp_options::set_bool_parameter("PRECONDITION_SPARSIFY", false);
    }
 
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE") && !pipsipmpp_options::get_bool_parameter("POSTSOLVE")) {
+      if (out)
+         *out << "Presolving requires postsolving. Setting POSTSOLVE=true." << std::endl;
+      pipsipmpp_options::set_bool_parameter("POSTSOLVE", true);
+   }
+   else if (pipsipmpp_options::get_bool_parameter("POSTSOLVE") && !pipsipmpp_options::get_bool_parameter("PRESOLVE")) {
+      if (out)
+         *out << "Postsolving requires presolving. Setting POSTSOLVE=false." << std::endl;
+      pipsipmpp_options::set_bool_parameter("POSTSOLVE", false);
+   }
+
    if (!out)
       return;
 
@@ -118,8 +129,7 @@ void DistributedFactory::process_configuration(std::ostream* out) const {
    *out << "  Leaf: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_ROOT_SOLVER") << std::endl;
    *out << "  Dense: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_DENSE_SOLVER") << std::endl;
 
-   *out << "Postsolve: " << (pipsipmpp_options::get_bool_parameter("PRESOLVE") && pipsipmpp_options::get_bool_parameter("POSTSOLVE") ? "yes" : "no")
-        << std::endl;
+   *out << "Postsolve: " << (pipsipmpp_options::get_bool_parameter("POSTSOLVE") ? "yes" : "no") << std::endl;
 }
 
 std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const AbstractMatrix* kkt_) const {
