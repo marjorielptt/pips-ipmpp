@@ -1065,6 +1065,7 @@ void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_node_valid(nChildren) && row2.is_node_valid(nChildren));
+   assert(row1.is_linking_row() && row2.is_linking_row(), PIPS_MPIisValueEqual(row1.index()) && PIPS_MPIisValueEqual(row2.index()));
    assert(row1.is_linking_row() == row2.is_linking_row());
    assert(row1.node() == row2.node());
    assert(row1.is_inequality());
@@ -1380,6 +1381,7 @@ void PresolveData::addCoeffColToRow(double coeff, const COL_INDEX& col, const RO
    assert(!PIPSisZero(coeff));
    assert(!row.is_empty());
    assert(!col.is_empty());
+   assert_if_then(row.is_linking_row(), PIPS_MPIisValueEqual(row.index()));
 
    BLOCK_INDEX block = BLOCK_INDEX::get_block_index_from_row_col(row, col);
    const int node = row.is_linking_row() ? col.node() : row.node();

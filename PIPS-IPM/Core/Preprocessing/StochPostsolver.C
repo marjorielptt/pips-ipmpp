@@ -311,6 +311,8 @@ void StochPostsolver::notifyNearlyParallelRowSubstitution(const ROW_INDEX& row1,
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.node() == row2.node());
+   assert(row1.is_linking_row() == row2.is_linking_row());
+   assert_if_then(row1.is_linking_row() &&  row2.is_linking_row(), PIPS_MPIisValueEqual(row1.index()) && PIPS_MPIisValueEqual(row2.index()));
 
    /* both rows must be in the same system */
    assert_iff(row1.is_equality(), row2.is_equality());
