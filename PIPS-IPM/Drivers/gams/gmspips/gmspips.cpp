@@ -109,36 +109,36 @@ int main(int argc, char** argv) {
       std::cout << "\n";
       std::cout << "PIPS-IPM++ completed\n";
       std::cout << "====================\n";
-      std::cout << "Status: " << status << "\n";
+      std::cout << "Status: " << status << " (";
       switch (status) {
       case TerminationStatus::SUCCESSFUL_TERMINATION:
-         std::cout << "Instance solved to optimality successfully.\n";
+         std::cout << "Instance solved to optimality successfully";
          break;
       case TerminationStatus::INFEASIBLE:
-         std::cout << "Instance found to be infeasible.\n";
+         std::cout << "Instance found to be infeasible";
          break;
       case TerminationStatus::UNBOUNDED:
-         std::cout << "Instance found to be unbounded.\n";
+         std::cout << "Instance found to be unbounded";
          break;
       case TerminationStatus::MAX_ITS_EXCEEDED:
-         std::cout << "Iteration limit was exceeded.\n";
+         std::cout << "Iteration limit was exceeded";
          break;
       case TerminationStatus::TIMELIMIT:
-         std::cout << "Time limit was exceeded.\n";
+         std::cout << "Time limit was exceeded";
          break;
       case TerminationStatus::NOT_FINISHED:
-         std::cout << "Solution algorithm was not finished successfully.\n";
+         std::cout << "Solution algorithm was not finished successfully";
          break;
       case TerminationStatus::DID_NOT_RUN:
-         std::cout << "Solution algorithm was not run.\n";
+         std::cout << "Solution algorithm was not run";
          break;
       default:
-         std::cout << "Termination status is unknown.\n";
+         std::cout << "Termination status is unknown";
       }
-      std::cout << "\n";
+      std::cout << ")\n";
 
-      std::cout << "---Objective value: " << objective << "\n";
-      std::cout << "solving took " << t1 - t0 << " seconds\n";
+      std::cout << "Objective value: " << objective << "\n";
+      std::cout << "Solving time: " << t1 - t0 << "\n";
    }
 
    if (printsol) {
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
    const double tn = MPI_Wtime();
 
    if (my_rank == 0)
-      std::cout << "---total time (in sec.): " << tn - t0 << "\n";
+      std::cout << "Total time: " << tn - t0 << "\n";
 
    MPI_Finalize();
 

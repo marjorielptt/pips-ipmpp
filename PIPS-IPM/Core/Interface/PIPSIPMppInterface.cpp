@@ -21,11 +21,16 @@
 PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm, const std::string& settings)
     : comm(comm), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
-   pipsipmpp_options::set_options(settings);
-   pipsipmpp_options::adjust_options();
 
    if (my_rank == 0)
+      std::cout << std::endl;
+
+   pipsipmpp_options::set_options(settings);
+   pipsipmpp_options::adjust_options();
+   if (my_rank == 0) {
       pipsipmpp_options::print_modified_options(std::cout);
+      std::cout << std::endl;
+   }
 
    factory->process_configuration(my_rank == 0 ? &std::cout : nullptr);
 
@@ -65,7 +70,7 @@ TerminationStatus PIPSIPMppInterface::run() {
    }
 
    if (my_rank == 0)
-      std::cout << "solving ...\n";
+      std::cout << std::endl << "solving ...\n";
 
    if (my_rank == 0) {
       const auto& qp_presolved_problem = dynamic_cast<DistributedProblem&>(*presolved_problem);
@@ -116,7 +121,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    const double t0_reading = MPI_Wtime();
 
    if (my_rank == 0)
-      std::cout << "starting reading ...\n";
+      std::cout << std::endl << "starting reading ...\n";
 
    // read original problem
    original_problem = factory->make_problem();
@@ -124,7 +129,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    MPI_Barrier(comm);
    const double t1_reading = MPI_Wtime();
    if (my_rank == 0)
-      std::cout << "---reading time (in sec.): " << t1_reading - t0_reading << "\n";
+      std::cout << "Reading time: " << t1_reading - t0_reading << std::endl;
 
    // write original problem to file
    const std::string writeorig = pipsipmpp_options::get_string_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP");
@@ -137,7 +142,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    // presolving activated?
    if (presolver) {
       if (my_rank == 0)
-         std::cout << "starting presolve ...\n";
+         std::cout << std::endl << "starting presolve ..." << std::endl;
 
       MPI_Barrier(comm);
       const double t0_presolve = MPI_Wtime();
@@ -152,7 +157,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       MPI_Barrier(comm);
       const double t_presolve = MPI_Wtime();
       if (my_rank == 0)
-         std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
+         std::cout << "presolve time: " << t_presolve - t0_presolve << std::endl;
 
       // if presolve doesn't terminate successfully, then we return the termination status
       // this typically occurs if presolve detects infeasibility or unboundedness
@@ -208,14 +213,14 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       const double t0_scaling = MPI_Wtime();
 
       if (my_rank == 0)
-         std::cout << "starting scaling ...\n";
+         std::cout << std::endl << "starting scaling ...\n";
 
       scaler->scale();
 
       MPI_Barrier(comm);
       const double t_scaling = MPI_Wtime();
       if (my_rank == 0) {
-         std::cout << "---scaling time (in sec.): " << t_scaling - t0_scaling << "\n";
+         std::cout << "scaling time: " << t_scaling - t0_scaling << std::endl;
       }
       presolved_problem->print_ranges();
    }
@@ -611,10 +616,8 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    if (postsolved_variables || postsolvedResids)
       return;
 
-   if (!postsolver) {
-      assert("no postsolver available" && 0);
-      return;
-   }
+   if (my_rank == 0)
+      std::cout << std::endl << "starting postsolve..." << std::endl;
 
    double data_norm;
 
@@ -622,7 +625,7 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
       data_norm = original_problem->datanorm();
 
       if (my_rank == 0) {
-         printf("\nProblem norm: %g; feasibility tol: %g\n", data_norm, 1e-4 * data_norm);
+         printf("problem norm: %g; feasibility tol: %g\n", data_norm, 1e-4 * data_norm);
          std::cout << "\n" << "Residuals before postsolve:\n";
       }
       residuals->evaluate(*presolved_problem, *variables, print_residuals);
@@ -653,17 +656,16 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    MPI_Barrier(comm);
    const double t_postsolve = MPI_Wtime();
 
-   if (my_rank == 0) {
-      std::cout << "---postsolve time (in sec.): " << t_postsolve - t0_postsolve << "\n";
-      std::cout << "Objective value after postsolve: " << obj_postsolved << "\n";
-   }
-
-   /* compute residuals for postprocessed solution and check for feasibility */
    if (print_residuals) {
       if (my_rank == 0)
          std::cout << "\n" << "Residuals after postsolve:\n";
+      // compute residuals for postprocessed solution and check for feasibility
       postsolvedResids->evaluate(*original_problem, *postsolved_variables, print_residuals);
-
       printComplementarityResiduals(*postsolved_variables, data_norm);
+   }
+
+   if (my_rank == 0) {
+      std::cout << "objective value after postsolve: " << obj_postsolved << "\n";
+      std::cout << "postsolve time: " << t_postsolve - t0_postsolve << "\n";
    }
 }
