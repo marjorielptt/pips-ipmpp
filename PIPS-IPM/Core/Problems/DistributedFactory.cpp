@@ -80,11 +80,13 @@ void DistributedFactory::process_configuration(std::ostream* out) const {
       pipsipmpp_options::set_bool_parameter("PRECONDITION_SPARSIFY", false);
    }
 
+   // presolvers require that postsolver exists
    if (pipsipmpp_options::get_bool_parameter("PRESOLVE") && !pipsipmpp_options::get_bool_parameter("POSTSOLVE")) {
       if (out)
          *out << "Presolving requires postsolving. Setting POSTSOLVE=true." << std::endl;
       pipsipmpp_options::set_bool_parameter("POSTSOLVE", true);
    }
+   // postsolver is only created if presolver is created
    else if (pipsipmpp_options::get_bool_parameter("POSTSOLVE") && !pipsipmpp_options::get_bool_parameter("PRESOLVE")) {
       if (out)
          *out << "Postsolving requires presolving. Setting POSTSOLVE=false." << std::endl;
@@ -94,13 +96,96 @@ void DistributedFactory::process_configuration(std::ostream* out) const {
    if (!out)
       return;
 
-   *out << "Presolve: " << (pipsipmpp_options::get_bool_parameter("PRESOLVE") ? "yes" : "no") << std::endl;
+   *out << "Solver configuration:" << std::endl;
 
-   *out << "Scaler: " << pipsipmpp_options::get_string_parameter_value_description("SCALER") << std::endl;
+   *out << "  Presolve: ";
+   if (pipsipmpp_options::get_bool_parameter("PRESOLVE")) {
+      *out << "max " << pipsipmpp_options::get_int_parameter("PRESOLVE_MAX_ROUNDS") << " rounds";
+      *out << ", postsolve tol " << pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE");
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES"))
+         *out << ", adding explicit slacks";
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_RESET_FREE_VARIABLES"))
+         *out << ", reseting free var bounds";
+      *out << std::endl;
 
-   *out << "Interior Point: " << pipsipmpp_options::get_string_parameter_value_description("IP_METHOD") << std::endl;
+      bool track = false;
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_COL")) {
+         *out << "    Tracking: column " << pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_COL_INDEX") << " in node "
+              << pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_COL_NODE");
+         track = true;
+      }
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW")) {
+         if (track)
+            *out << ", ";
+         else
+            *out << "    Tracking:     ";
+         *out << (pipsipmpp_options::get_string_parameter("PRESOLVE_TRACK_ROW_SYSTEM") == "equalities" ? "equality row " : "inequality row");
+         *out << pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_INDEX") << " in ";
+         if (pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW_LINKING"))
+            *out << "linking part of ";
+         *out << "node " << pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_NODE");
+         track = true;
+      }
+      if (track)
+         *out << std::endl;
 
-   *out << "Regularization: "
+      *out << "    Cleanup:       entry max " << pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY") << ", "
+           << pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT") << " if impact below "
+           << pipsipmpp_options::get_double_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST") << std::endl;
+
+      *out << "    Permutation:   " << (pipsipmpp_options::get_bool_parameter("PRESOLVE_PERMUTATION") ? "yes" : "no") << std::endl;
+
+      *out << "    Linear Depend: " << (pipsipmpp_options::get_bool_parameter("PRESOLVE_LINEAR_DEPENDENCIES") ? "yes" : "no") << std::endl;
+
+      *out << "    Singleton Row: ";
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_SINGLETON_ROWS"))
+         *out << "max " << pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS") << " rounds per presolve round" << std::endl;
+      else
+         *out << "no" << std::endl;
+
+      *out << "    Parallel Rows: ";
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PARALLEL_ROWS"))
+         *out << "with tol " << pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES") << std::endl;
+      else
+         *out << "no" << std::endl;
+
+      *out << "    Singleton Col: ";
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_SINGLETON_COLUMNS"))
+         *out << "max " << pipsipmpp_options::get_int_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS") << " rounds per presolve round" << std::endl;
+      else
+         *out << "no" << std::endl;
+
+      *out << "    Parallel Cols: ";
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_PARALLEL_COLUMNS"))
+         *out << "with tol " << pipsipmpp_options::get_double_parameter("PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES") << std::endl;
+      else
+         *out << "no" << std::endl;
+
+      *out << "    Bound Tighten: ";
+      if (pipsipmpp_options::get_bool_parameter("PRESOLVE_BOUND_STRENGTHENING"))
+         *out << "max " << pipsipmpp_options::get_int_parameter("PRESOLVE_BOUND_STR_MAX_ITER") << " rounds per presolve round" << std::endl;
+      else
+         *out << "no" << std::endl;
+
+      *out << "    Dual Tighten:  " << (pipsipmpp_options::get_bool_parameter("PRESOLVE_DUAL_TIGHTENING") ? "yes" : "no") << std::endl;
+
+      *out << "    Aggregation:   " << (pipsipmpp_options::get_bool_parameter("PRESOLVE_AGGREGATION") ? "yes" : "no") << std::endl;
+
+      *out << "    Column Fixing: " << (pipsipmpp_options::get_bool_parameter("PRESOLVE_COLUMN_FIXATION") ? "yes" : "no") << std::endl;
+   }
+   else
+      *out << "no" << std::endl;
+
+   *out << "  Scaling: " << pipsipmpp_options::get_string_parameter_value_description("SCALER") << std::endl;
+
+   double timelimit = pipsipmpp_options::get_double_parameter("IPM_TIMELIMIT");
+   *out << "  Interior Point: " << pipsipmpp_options::get_string_parameter_value_description("IP_METHOD");
+   *out << ", max " << pipsipmpp_options::get_int_parameter("IPM_MAX_ITER") << " iter";
+   if (timelimit >= 0.0)
+      *out << ", max " << timelimit << "s";
+   *out << std::endl;
+
+   *out << "  Regularization: "
         << (pipsipmpp_options::get_bool_parameter("REGULARIZATION")
                        ? pipsipmpp_options::get_string_parameter_value_description("REGULARIZATION_STRATEGY")
                        : "no")
@@ -108,28 +193,121 @@ void DistributedFactory::process_configuration(std::ostream* out) const {
 
    bool hierarchical = pipsipmpp_options::get_bool_parameter("HIERARCHICAL");
 
-   *out << "Schur Complement:" << std::endl;
-   *out << "  Hierarchical: " << (hierarchical ? " yes" : "no") << std::endl;
-   *out << "  Blockwise: ";
-   if (hierarchical && pipsipmpp_options::get_bool_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE"))
-      *out << "yes (blocksize " << pipsipmpp_options::get_int_parameter("SC_BLOCKSIZE_HIERARCHICAL") << " times # OMP threads)" << std::endl;
-   else if (!hierarchical && sc_blockwise)
-      *out << "yes (blocksize " << pipsipmpp_options::get_int_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX") << ')' << std::endl;
+   *out << "  Schur Complement:";
+#ifdef WITH_PARDISO
+   if (pipsipmpp_options::get_bool_parameter("PARDISO_FOR_GLOBAL_SC"))
+      *out << " Pardiso for global SC";
+#endif
+   *out << std::endl;
+   *out << "    Hierarchical: ";
+   if (hierarchical) {
+      *out << pipsipmpp_options::get_int_parameter("HIERARCHICAL_APPROACH_N_LAYERS") << " layers";
+      if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER"))
+         *out << ", A0 moved to dense layer";
+      if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL_APPLY_SPLIT"))
+         *out << ", splits applied";
+      *out << std::endl;
+   }
    else
       *out << "no" << std::endl;
+   *out << "    Blockwise:    ";
+   if (hierarchical && pipsipmpp_options::get_bool_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE"))
+      *out << "blocksize " << pipsipmpp_options::get_int_parameter("SC_BLOCKSIZE_HIERARCHICAL") << " times # OMP threads" << std::endl;
+   else if (!hierarchical && sc_blockwise)
+      *out << "blocksize " << pipsipmpp_options::get_int_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX") << std::endl;
+   else
+      *out << "no" << std::endl;
+   *out << "    Sparsifier:   " << (pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSIFY") ? "yes" : "no") << std::endl;
+   *out << "    Force sparse: " << (pipsipmpp_options::get_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS") ? "yes" : "no") << std::endl;
+   *out << "    All-reduced:  " << (pipsipmpp_options::get_bool_parameter("ALLREDUCE_SCHUR_COMPLEMENT") ? "yes" : "no") << std::endl;
 
-   *out << "  Sparsifier: " << (pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSIFY") ? "yes" : "no") << std::endl;
+   std::string outer_solve = pipsipmpp_options::get_string_parameter("OUTER_SOLVE");
+   *out << "  Outer Solve: ";
+   if (outer_solve == "none")
+      *out << "no error absorption";
+   else if (outer_solve == "iterref")
+      *out << "iterative refinement";
+   else {
+      *out << "BiCGStab (";
+      if (pipsipmpp_options::get_bool_parameter("OUTER_BICG_DYNAMIC_TOL"))
+         *out << "dynamic tol";
+      else
+         *out << "tol " << pipsipmpp_options::get_double_parameter("OUTER_BICG_TOL");
+      *out << ", max " << pipsipmpp_options::get_int_parameter("OUTER_BICG_MAX_ITER") << " iter";
+      *out << ", max " << pipsipmpp_options::get_int_parameter("OUTER_BICG_MAX_STAGNATIONS") << " tiny iter";
+      *out << ", max " << pipsipmpp_options::get_int_parameter("OUTER_BICG_MAX_NORMR_DIVERGENCES") << " non-impr iter";
+      *out << ')';
+   }
+   if (pipsipmpp_options::get_bool_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM"))
+      *out << " on original system" << std::endl;
+   else
+      *out << " on regularized system" << std::endl;
 
-   *out << "Error correction outer: " << pipsipmpp_options::get_string_parameter_value_description("OUTER_SOLVE") << std::endl;
-   *out << "                 inner: " << pipsipmpp_options::get_string_parameter_value_description("INNER_SC_SOLVE") << std::endl;
+   *out << "  Inner Solve: " << pipsipmpp_options::get_string_parameter_value_description("INNER_SC_SOLVE") << std::endl;
 
-   *out << "Linear Solvers:" << std::endl;
-   *out << "  Root: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_LEAF_SOLVER") << std::endl;
-   *out << "  Sub-Root: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_SUB_ROOT_SOLVER") << std::endl;
-   *out << "  Leaf: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_ROOT_SOLVER") << std::endl;
-   *out << "  Dense: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_DENSE_SOLVER") << std::endl;
+   *out << "  Linear Solvers:" << std::endl;
+   *out << "    Root:     " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_LEAF_SOLVER") << std::endl;
+   *out << "    Sub-Root: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_SUB_ROOT_SOLVER") << std::endl;
+   *out << "    Leaf:     " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_ROOT_SOLVER") << std::endl;
+   *out << "    Dense:    " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_DENSE_SOLVER") << std::endl;
 
-   *out << "Postsolve: " << (pipsipmpp_options::get_bool_parameter("POSTSOLVE") ? "yes" : "no") << std::endl;
+#if defined(WITH_PARDISO) || defined(WITH_MKL_PARDISO)
+   *out << "  Pardiso:" << std::endl;
+   *out << "    #Iterative refine: ";
+   int niterref = pipsipmpp_options::get_int_parameter("PARDISO_NITERATIVE_REFINS");
+   if (niterref == -1)
+      *out << "auto";
+   else
+      *out << niterref;
+   niterref = pipsipmpp_options::get_int_parameter("PARDISO_NITERATIVE_REFINS_ROOT");
+   if (niterref == -1)
+      *out << ", auto for root" << std::endl;
+   else
+      *out << niterref << " for root" << std::endl;
+   *out << "    Pivot perturb:     ";
+   int pivpertb = pipsipmpp_options::get_int_parameter("PARDISO_PIVOT_PERTURBATION");
+   if (pivpertb == -1)
+      *out << "auto";
+   else
+      *out << "10^" << -pivpertb;
+   pivpertb = pipsipmpp_options::get_int_parameter("PARDISO_PIVOT_PERTURBATION_ROOT");
+   if (pivpertb == -1)
+      *out << ", auto";
+   else
+      *out << ", 10^" << -pivpertb;
+   *out << " for root" << std::endl;
+   *out << "    Sparse Precond:    " << (pipsipmpp_options::get_bool_parameter("PARDISO_PRECONDITION_SPARSE") ? "yes" : "no") << std::endl;
+   *out << "    Sparse RHS (leaf): " << (pipsipmpp_options::get_bool_parameter("PARDISO_SPARSE_RHS_LEAF") ? "yes" : "no") << std::endl;
+   *out << "    Symbolic Analysis: ";
+   int symbinterval = pipsipmpp_options::get_int_parameter("PARDISO_SYMB_INTERVAL");
+   if (symbinterval == -1)
+      *out << "auto" << std::endl;
+   else
+      *out << "any " << symbinterval << " iter" << std::endl;
+#endif
+
+   *out << "  Gondzio Linesearch: ";
+   if (pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH"))
+      *out << "adaptive with " << pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_N_LINESEARCH") << " points" << std::endl;
+   else
+      *out << "static" << std::endl;
+   *out << "    Correctors: ";
+   if (pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE"))
+      *out << "dynamic";
+   else
+      *out << "max " << pipsipmpp_options::get_int_parameter("GONDZIO_MAX_CORRECTORS") << " steps";
+   if (pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS"))
+      *out << " + " << pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX") << " for small compl pairs after "
+           << pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS") << " iter (max alpha "
+           << pipsipmpp_options::get_double_parameter("GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS") << ")";
+   *out << std::endl;
+   *out << "    Push from bound: ";
+   if (pipsipmpp_options::get_bool_parameter("GONDZIO_STOCH_PUSH_CONVERGED_VARS_FROM_BOUND"))
+      *out << "from mu=" << pipsipmpp_options::get_double_parameter("GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS") << " with freq "
+           << pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS");
+   else
+      *out << "no";
+   *out << std::endl;
 }
 
 std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const AbstractMatrix* kkt_) const {
