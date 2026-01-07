@@ -16,6 +16,11 @@
 #include "DistributedLeafLinearSystem.h"
 #include "PIPSIPMppOptions.h"
 #include "mpi.h"
+#include "EquilibriumScaler.h"
+#include "GeometricMeanScaler.h"
+#include "CurtisReidScaler.h"
+#include "StochPresolver.h"
+#include "StochPostsolver.h"
 #include "sLinsysRootAug.h"
 #include "sLinsysRootAugHierInner.h"
 #include "sLinsysRootBordered.h"
@@ -239,6 +244,33 @@ std::unique_ptr<Residuals> DistributedFactory::make_residuals(const Problem& pro
       std::move(rt), std::move(rlambda), std::move(ru), std::move(rpi), std::move(rv), std::move(rgamma), std::move(rw),
       std::move(rphi), problem.primal_lower_bound_indicators, problem.primal_upper_bound_indicators, problem.inequality_lower_bound_indicators, problem.inequality_upper_bound_indicators);
 }
+
+std::unique_ptr<Scaler> DistributedFactory::make_scaler(const Problem& problem) const {
+   const std::string scaler_type = pipsipmpp_options::get_string_parameter("SCALER");
+   if (scaler_type == "none")
+      return nullptr;
+   if (scaler_type == "equilibrium")
+      return std::make_unique<EquilibriumScaler>(*this, problem, false);
+   if (scaler_type == "geometricmean")
+      return std::make_unique<GeometricMeanScaler>(*this, problem, false, false);
+   if (scaler_type == "geometricequ")
+      return std::make_unique<GeometricMeanScaler>(*this, problem, true, false);
+   if (scaler_type == "curtisreid")
+      return std::make_unique<CurtisReidScaler>(*this, problem, false);
+   throw std::runtime_error("Unknown scaler type " + scaler_type);
+};
+
+std::unique_ptr<Presolver> DistributedFactory::make_prepostsolver(const Problem& original_problem, std::unique_ptr<Postsolver>& postsolver) const {
+   postsolver = nullptr;
+
+   if (!pipsipmpp_options::get_bool_parameter("PRESOLVE"))
+      return nullptr;
+
+   if (pipsipmpp_options::get_bool_parameter("POSTSOLVE"))
+      postsolver = std::make_unique<StochPostsolver>(dynamic_cast<const DistributedProblem&>(original_problem));
+
+   return std::make_unique<StochPresolver>(*tree, original_problem, postsolver.get());
+};
 
 std::unique_ptr<AbstractLinearSystem> DistributedFactory::make_linear_system(Problem& problem_in) const {
    auto* problem = dynamic_cast<DistributedProblem*>(&problem_in);

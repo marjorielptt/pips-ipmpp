@@ -46,6 +46,12 @@ class Problem;
 
 class Residuals;
 
+class Scaler;
+
+class Presolver;
+
+class Postsolver;
+
 class AbstractLinearSystem;
 
 class RegularizationStrategy;
@@ -61,6 +67,10 @@ public:
    [[nodiscard]] std::unique_ptr<Residuals> make_residuals(const Problem& problem) const override;
 
    [[nodiscard]] std::unique_ptr<Variables> make_variables(const Problem& problem) const override;
+
+   [[nodiscard]] std::unique_ptr<Scaler> make_scaler(const Problem& problem) const;
+
+   [[nodiscard]] std::unique_ptr<Presolver> make_prepostsolver(const Problem& original_problem, std::unique_ptr<Postsolver>& postsolver) const;
 
    [[nodiscard]] std::unique_ptr<AbstractLinearSystem> make_linear_system(Problem& problem) const override;
 

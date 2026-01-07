@@ -17,7 +17,6 @@ class Vector;
 
 class DistributedInputTree;
 class DistributedFactory;
-class PreprocessFactory;
 class Residuals;
 class Variables;
 class DistributedProblem;
@@ -101,7 +100,6 @@ private:
 
 protected:
    std::unique_ptr<DistributedFactory> factory;
-   std::unique_ptr<PreprocessFactory> preprocess_factory;
 
    std::unique_ptr<Problem> presolved_problem; // possibly presolved problem
    std::unique_ptr<Problem> dataUnpermNotHier; // data after presolve before permutation, scaling and hierarchical data

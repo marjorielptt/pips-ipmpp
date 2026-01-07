@@ -7,7 +7,8 @@
 #include "DistributedProblem.hpp"
 #include "DistributedResiduals.hpp"
 #include "DistributedVariables.h"
-#include "PreprocessFactory.h"
+#include "StochPresolver.h"
+#include "StochPostsolver.h"
 #include "Scaler.hpp"
 #include "PIPSIPMppOptions.h"
 #include "PIPSIPMppSolver.hpp"
@@ -31,13 +32,6 @@ PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm
 #ifdef TIMING
    if( my_rank == 0 ) printf("factory created\n");
 #endif
-
-   preprocess_factory = std::make_unique<PreprocessFactory>();
-#ifdef TIMING
-   if( my_rank == 0 ) printf("prefactory created\n");
-#endif
-
-   MPI_Barrier(comm);
 }
 
 PIPSIPMppInterface::~PIPSIPMppInterface() = default;
@@ -113,9 +107,6 @@ TerminationStatus PIPSIPMppInterface::run() {
 
 TerminationStatus PIPSIPMppInterface::presolve() {
    TerminationStatus status = TerminationStatus::SUCCESSFUL_TERMINATION;
-   const bool presolve = pipsipmpp_options::get_bool_parameter("PRESOLVE");
-   const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
-   const std::string writeorig = pipsipmpp_options::get_string_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP");
 
    MPI_Barrier(comm);
    const double t0_reading = MPI_Wtime();
@@ -123,39 +114,29 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if (my_rank == 0)
       std::cout << "starting reading ...\n";
 
-   if (presolve) {
-      original_problem = factory->make_problem();
-
-      if (!writeorig.empty())
-         dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format(writeorig);
-   }
-   else {
-      presolved_problem = factory->make_problem();
-
-      /* If we have not presolve, the original problem == the presolved problem. */
-      if (!writeorig.empty()) {
-         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format(writeorig);
-      }
-   }
+   // read original problem
+   original_problem = factory->make_problem();
 
    MPI_Barrier(comm);
    const double t1_reading = MPI_Wtime();
    if (my_rank == 0)
       std::cout << "---reading time (in sec.): " << t1_reading - t0_reading << "\n";
 
-   if (my_rank == 0)
-      std::cout << "starting presolve ...\n";
+   // write original problem to file
+   const std::string writeorig = pipsipmpp_options::get_string_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP");
+   if (!writeorig.empty())
+      dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format(writeorig);
+
+   // create pre- and postsolvers
+   presolver = factory->make_prepostsolver(*original_problem, postsolver);
 
    // presolving activated?
-   if (presolve) {
+   if (presolver) {
+      if (my_rank == 0)
+         std::cout << "starting presolve ...\n";
+
       MPI_Barrier(comm);
       const double t0_presolve = MPI_Wtime();
-
-      if (postsolve)
-         postsolver = preprocess_factory->make_postsolver(original_problem.get());
-
-      if (presolve)
-         presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), postsolver.get());
 
       // calling the presolver
       status = presolver->presolve();
@@ -169,22 +150,24 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       if (my_rank == 0)
          std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
 
-      if (status == TerminationStatus::SUCCESSFUL_TERMINATION) {
-         std::string writepresolved = pipsipmpp_options::get_string_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP");
-         if (!writepresolved.empty())
-            dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format(writepresolved);
-      }
+      // if presolve doesn't terminate successfully, then we return the termination status
+      // this typically occurs if presolve detects infeasibility or unboundedness
+      if (status != TerminationStatus::SUCCESSFUL_TERMINATION)
+         return status;
+
+      // write presolved problem to file
+      std::string writepresolved = pipsipmpp_options::get_string_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP");
+      if (!writepresolved.empty())
+         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format(writepresolved);
    }
-
-   /* if presolve doesn't terminate successfully, then we return the termination status.
-    * This typically occurs if presolve detects infeasibility.
-    */
-   if (status != TerminationStatus::SUCCESSFUL_TERMINATION)
-      return status;
-
+   else {
+      // if no presolve, then the presolved problem is the original problem
+      presolved_problem.swap(original_problem);
+   }
    assert(presolved_problem);
+
 #ifdef TIMING
-   if( my_rank == 0 ) printf("data created\n");
+   if( my_rank == 0 ) printf("data created and presolved\n");
 #endif
 
    dataUnpermNotHier = presolved_problem->clone_full();
@@ -214,8 +197,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if( my_rank == 0 ) printf("resids created\n");
 #endif
 
-   scaler = preprocess_factory->make_scaler(*factory, *presolved_problem, pipsipmpp_options::get_string_parameter("SCALER"));
-
+   scaler = factory->make_scaler(*presolved_problem);
 #ifdef TIMING
    if( my_rank == 0 ) printf("scaler created\n");
 #endif
