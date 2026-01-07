@@ -283,15 +283,6 @@ public:
    /** Given a source_row a'x, append lhs <= alpha * a'x <= rhs it to the target system. For equalities, requires lhs == rhs. */
    ROW_INDEX append_row_to_system(SystemType target_system, const ROW_INDEX& source_row, double lhs, double rhs, double alpha = 1.0);
 
-   // TODO: move me to parallelRowPresolver
-   void startParallelRowPresolve();
-
-   // TODO: move me to parallelRowPresolver
-   void removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row);
-
-   // TODO: move me to parallelRowPresolver
-   void tightenRowBoundsParallelRow(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor);
-
    void transfrom_ineqalities_to_equalities();
 
    /* call whenever a single entry has been deleted from the matrix */
@@ -455,7 +446,10 @@ public:
    // TODO: make this private; currenlty used in StochPresolverParallelRows.C
    void mark_linking_var_bounds_outdated();
 
-   // TODO: make this private; currenlty used in StochPresolverParallelRows.C
+   /** adds coeff * col to row
+    *
+    *  NOTE: when adding a coefficient to a linking row, all processes must perform this action at the same time.
+    */
    void addCoeffColToRow(double coeff, const COL_INDEX& col, const ROW_INDEX& row);
 
    void markRowAsImplyingColumnBound(const COL_INDEX& col, const ROW_INDEX& row, bool upper_bound);

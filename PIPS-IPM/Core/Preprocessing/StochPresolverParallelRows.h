@@ -815,4 +815,46 @@ private:
          double scalar, double translation, double parallelity) const;
    void update_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
          double xlow_new, double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
+
+   void startParallelRowPresolve();
+
+   /** @brief Removes a redundant row that is parallel to another row.
+    *
+    * This function removes a row that has been identified as redundant because it is parallel
+    * (or nearly parallel) to another row in the system. The row is removed from the presolve
+    * data structure, and the postsolver is notified so that the reduction can be reversed
+    * during postsolve if needed.
+    *
+    * The function assumes that rm_row and par_row are parallel rows, where rm_row is redundant
+    * and can be safely removed while par_row is kept. Presolve statistics are automatically
+    * updated when the row is removed.
+    *
+    * @param rm_row The redundant row to be removed (must be parallel to par_row)
+    * @param par_row The parallel row that is kept in the system
+    */
+   void remove_redundant_parallel_row(const ROW_INDEX& rm_row, const ROW_INDEX& par_row) const;
+
+   /** @brief Tightens the bounds of row1 based on the parallel relationship with row2.
+    *
+    * Given two parallel inequality rows where row1 = factor * row2, this function tightens
+    * the left-hand side (lhs) and right-hand side (rhs) bounds of row1 based on the bounds
+    * of row2 and the scaling factor. The new bounds (lhs_new, rhs_new) are computed from
+    * the parallel row relationship and applied to row1.
+    *
+    * The function handles both linking rows and block rows. For linking rows, it is critical
+    * that all MPI processes perform the bound tightening simultaneously to maintain consistency
+    * across the distributed system. Both rows must be either linking rows or block rows (not mixed).
+    *
+    * The bound tightening is performed by taking the intersection of the original bounds of row1
+    * and the new bounds computed from row2. If the new bounds result in lhs == rhs (within tolerance),
+    * the row effectively becomes an equality constraint, though this conversion is handled separately
+    * by the caller.
+    *
+    * @param row_tightened The row whose bounds will be tightened (must be an inequality row)
+    * @param row_tightening The parallel row used to compute new bounds for row_tightened (must be an inequality row)
+    * @param clow_new The new left-hand side bound for row_tightened (may be INF_NEG if no tightening)
+    * @param cupp_new The new right-hand side bound for row_tightened (may be INF_POS if no tightening)
+    * @param factor The scaling factor such that row_tightened = factor * row_tightening
+    */
+   void tighten_row_bounds(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor) const;
 };

@@ -29,7 +29,7 @@ StochPresolverParallelRows::StochPresolverParallelRows(PresolveData& presolve_da
  */
 void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
 
-   presolve_data.startParallelRowPresolve();
+   startParallelRowPresolve();
 
    /* setting the number of linking rows because these are used throughout */
    num_linking_rows_eq = presolve_data.n_linking_rows(SystemType::EQUALITY_SYSTEM);
@@ -52,6 +52,10 @@ void StochPresolverParallelRows::run(bool& infeasible, bool& unbounded) {
    preprocess_parallel_linking_rows(infeasible, unbounded);
 
    synchronizeAndCheckInfeasibility(infeasible);
+}
+
+void StochPresolverParallelRows::startParallelRowPresolve() {
+   presolve_data.postsolver->putLinkingVarsSyncEvent();
 }
 
 void StochPresolverParallelRows::synchronizeAndCheckInfeasibility(bool& infeasible) {
@@ -1240,7 +1244,7 @@ bool StochPresolverParallelRows::two_parallel_equality_rows(
    }
 
    /* one of the rows can be discarded */
-   presolve_data.removeRedundantParallelRow(row2, row1);
+   remove_redundant_parallel_row(row2, row1);
    return true;
 }
 
@@ -1349,7 +1353,7 @@ bool StochPresolverParallelRows::two_nearly_parallel_equality_rows(
    substitute_variable_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, t, d, s);
 
    /* now row2 is redundant and can be discarded */
-   presolve_data.removeRedundantParallelRow(row_singleton, row_other);
+   remove_redundant_parallel_row(row_singleton, row_other);
 
    return true;
 }
@@ -1398,7 +1402,7 @@ bool StochPresolverParallelRows::two_parallel_inequality_rows(
 #endif
 
    /* delete row2 in the original system */
-   presolve_data.removeRedundantParallelRow(row2, row1);
+   remove_redundant_parallel_row(row2, row1);
 
    if (equality) {
       const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
@@ -1533,8 +1537,7 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
          equality = true;
       }
 
-      presolve_data.tightenRowBoundsParallelRow(row1, row2, new_lhs, new_rhs, factor1 / factor2);
-
+      tighten_row_bounds(row1, row2, new_lhs, new_rhs, factor1 / factor2);
    }
 }
 
@@ -1617,7 +1620,7 @@ bool StochPresolverParallelRows::parallel_equality_and_inequality_row(const ROW_
       return false;
 
    /* remove the inequality row from the system */
-   presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
+   remove_redundant_parallel_row(row_ineq, row_eq);
 
    return true;
 }
@@ -1734,7 +1737,7 @@ bool StochPresolverParallelRows::two_nearly_parallel_inequality_rows(
    substitute_variable_nearly_parallel_rows(row1, row2, col1, col2, t, 0.0, s);
 
    /* row2 is now redundant */
-   presolve_data.removeRedundantParallelRow(row2, row1);
+   remove_redundant_parallel_row(row2, row1);
 
    return true;
 }
@@ -1805,7 +1808,7 @@ bool StochPresolverParallelRows::nearly_parallel_equality_and_inequality_row(con
    if (col_lower < col_lower_new || col_upper_new < col_upper)
       update_bounds_nearly_parallel_rows(row_eq, row_ineq, col, COL_INDEX(), col_lower_new, col_upper_new, INF_POS, INF_POS, s, infeasible);
 
-   presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
+   remove_redundant_parallel_row(row_ineq, row_eq);
 
    return true;
 }
@@ -1947,5 +1950,111 @@ void StochPresolverParallelRows::update_bounds_nearly_parallel_rows(const ROW_IN
    if (is_infeasible) {
       infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "update_bounds_nearly_parallel_rows");
       infeasible = true;
+   }
+}
+
+/** @brief Removes a redundant row that is parallel to another row.
+ *
+ * This function removes a row that has been identified as redundant because it is parallel
+ * (or nearly parallel) to another row in the system. The row is removed from the presolve
+ * data structure, and the postsolver is notified so that the reduction can be reversed
+ * during postsolve if needed.
+ *
+ * The function assumes that rm_row and par_row are parallel rows, where rm_row is redundant
+ * and can be safely removed while par_row is kept. Presolve statistics are automatically
+ * updated when the row is removed.
+ *
+ * @param rm_row The redundant row to be removed (must be parallel to par_row)
+ * @param par_row The parallel row that is kept in the system
+ */
+void StochPresolverParallelRows::remove_redundant_parallel_row(const ROW_INDEX& rm_row, const ROW_INDEX& par_row) const {
+   assert(!rm_row.is_empty());
+   assert(!par_row.is_empty());
+   assert(!presolve_data.was_removed(rm_row));
+   assert(!presolve_data.was_removed(par_row));
+
+   /* Presolve statistics are updated in remove_row. */
+
+   if (presolve_data.postsolver) {
+      const auto [lhs_row1, rhs_row1] = presolve_data.get_bounds(rm_row);
+      const auto [lhs_ind_row1, rhs_ind_row1] = presolve_data.get_bound_indicators(rm_row);
+
+#ifndef NDEBUG
+      // TODO : assert that rows are actually parallel...
+#endif
+      presolve_data.postsolver->notifyRedundantRow(
+            rm_row, lhs_ind_row1, rhs_ind_row1, lhs_row1, rhs_row1, presolve_data.getSystemMatrix(rm_row.system_type()));
+      assert(presolve_data.was_removed(rm_row));
+   }
+
+   if (presolve_data.isTrackedRow(rm_row)) {
+      std::cout << "TRACKING_ROW: removal of tracked row as parallel and redundant row to " << par_row << "\n";
+      presolve_data.writeRowLocalToStreamDense(std::cout, rm_row);
+      presolve_data.writeRowLocalToStreamDense(std::cout, par_row);
+   }
+
+   presolve_data.remove_row(rm_row);
+}
+
+/** @brief Tightens the bounds of row1 based on the parallel relationship with row2.
+ *
+ * Given two parallel inequality rows where row1 = factor * row2, this function tightens
+ * the left-hand side (lhs) and right-hand side (rhs) bounds of row1 based on the bounds
+ * of row2 and the scaling factor. The new bounds (lhs_new, rhs_new) are computed from
+ * the parallel row relationship and applied to row1.
+ *
+ * The function handles both linking rows and block rows. For linking rows, it is critical
+ * that all MPI processes perform the bound tightening simultaneously to maintain consistency
+ * across the distributed system. Both rows must be either linking rows or block rows (not mixed).
+ *
+ * The bound tightening is performed by taking the intersection of the original bounds of row1
+ * and the new bounds computed from row2. If the new bounds result in lhs == rhs (within tolerance),
+ * the row effectively becomes an equality constraint, though this conversion is handled separately
+ * by the caller.
+ *
+ * @param row1 The row whose bounds will be tightened (must be an inequality row)
+ * @param row2 The parallel row used to compute new bounds for row1 (must be an inequality row)
+ * @param lhs_new The new left-hand side bound for row1 (may be INF_NEG if no tightening)
+ * @param rhs_new The new right-hand side bound for row1 (may be INF_POS if no tightening)
+ * @param factor The scaling factor such that row1 = factor * row2
+ */
+void StochPresolverParallelRows::tighten_row_bounds(
+      const ROW_INDEX& row1, const ROW_INDEX& row2, double lhs_new, double rhs_new, double factor) const {
+   assert(!row1.is_empty());
+   assert(!row2.is_empty());
+   assert(row1.is_node_valid(nChildren) && row2.is_node_valid(nChildren));
+   assert_if_then(row1.is_linking_row() && row2.is_linking_row(), PIPS_MPIisValueEqual(row1.index()) && PIPS_MPIisValueEqual(row2.index()));
+   assert(row1.is_linking_row() == row2.is_linking_row());
+   assert(row1.node() == row2.node());
+   assert(row1.is_inequality());
+   assert(row2.is_inequality());
+   assert(INF_NEG < lhs_new || rhs_new < INF_POS);
+   assert(!presolve_data.was_removed(row1));
+   assert(!presolve_data.was_removed(row2));
+   assert(PIPSisLE(lhs_new, rhs_new));
+
+   if (presolve_data.isTrackedRow(row1)) {
+      std::cout << "TRACKING_ROW: before RHS LHS adjustment\n";
+      presolve_data.writeRowLocalToStreamDense(std::cout, row1);
+   }
+
+   const auto [lhs, rhs] = presolve_data.get_bounds(row1);
+
+   assert(PIPSisLE(std::max(lhs, lhs_new), std::min(rhs, rhs_new)));
+
+   assert_if_then(lhs_new != INF_NEG, PIPSisLT(lhs, lhs_new));
+   assert_if_then(rhs_new != INF_POS, PIPSisLT(rhs_new, rhs));
+
+   if (presolve_data.postsolver)
+      presolve_data.postsolver->notifyParallelRowsBoundsTightened(row1, row2, lhs, rhs, lhs_new, rhs_new, factor);
+
+   const auto update_lhs = lhs_new != INF_NEG ? lhs_new : lhs;
+   const auto update_rhs = rhs_new != INF_POS ? rhs_new : rhs;
+
+   presolve_data.change_row_rhs(row1, update_lhs, update_rhs);
+
+   if (presolve_data.isTrackedRow(row1)) {
+      std::cout << "TRACKING_ROW: after RHS LHS adjustment\n";
+      presolve_data.writeRowLocalToStreamDense(std::cout, row1);
    }
 }

@@ -1057,66 +1057,6 @@ void PresolveData::transfrom_ineqalities_to_equalities()
    }
 }
 
-/** tightening row1's lhs and rhs via row2; row1 = factor * row2. If this is called for linking rows, then it is
- * necessary to ensure that all processes perform the bound tightening at the same time. row1 and row2 must be both
- * linking or both not linking.
- */
-void PresolveData::tightenRowBoundsParallelRow(const ROW_INDEX& row1, const ROW_INDEX& row2, double lhs_new, double rhs_new, double factor) {
-   assert(!row1.is_empty());
-   assert(!row2.is_empty());
-   assert(row1.is_node_valid(nChildren) && row2.is_node_valid(nChildren));
-   assert(row1.is_linking_row() && row2.is_linking_row(), PIPS_MPIisValueEqual(row1.index()) && PIPS_MPIisValueEqual(row2.index()));
-   assert(row1.is_linking_row() == row2.is_linking_row());
-   assert(row1.node() == row2.node());
-   assert(row1.is_inequality());
-   assert(row2.is_inequality());
-   assert(INF_NEG < lhs_new || rhs_new < INF_POS);
-   assert(!was_removed(row1));
-   assert(!was_removed(row2));
-   assert(PIPSisLE(lhs_new, rhs_new));
-
-   if (track_row && tracked_row == row1) {
-      std::cout << "TRACKING_ROW: before RHS LHS adjustment\n";
-      writeRowLocalToStreamDense(std::cout, row1);
-   }
-
-   const auto [lhs, rhs] = get_bounds(row1);
-
-   assert(PIPSisLE(std::max(lhs, lhs_new), std::min(rhs, rhs_new)));
-
-   assert_if_then(lhs_new != INF_NEG, PIPSisLT(lhs, lhs_new));
-   assert_if_then(rhs_new != INF_POS, PIPSisLT(rhs_new, rhs));
-
-   if (postsolver)
-      postsolver->notifyParallelRowsBoundsTightened(row1, row2, lhs, rhs, lhs_new, rhs_new, factor);
-
-   /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
-   const bool track_statistics = (row1.node() != -1 || my_rank == 0);
-
-   if (lhs_new != INF_NEG) {
-      if (track_statistics) {
-         ++statistics_local.num_rows_rhs_changed;
-      }
-
-      presol_get_ineq_lhs(row1) = lhs_new;
-      presol_get_ineq_lhs_ind(row1) = 1.0;
-   }
-
-   if (rhs_new != INF_POS) {
-      if (track_statistics) {
-         ++statistics_local.num_rows_rhs_changed;
-      }
-
-      presol_get_ineq_rhs(row1) = rhs_new;
-      presol_get_ineq_rhs_ind(row1) = 1.0;
-   }
-
-   if (track_row && tracked_row == row1) {
-      std::cout << "TRACKING_ROW: after RHS LHS adjustment\n";
-      writeRowLocalToStreamDense(std::cout, row1);
-   }
-}
-
 /** this methods does not call any postsolve procedures but simply changes the bounds (lhs, rhs) by value */
 void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool at_root) {
    assert(!row.is_empty());
@@ -1231,39 +1171,6 @@ void PresolveData::changeNnzCounterColumn(const COL_INDEX& col, int amount, bool
       nnzs += amount;
       assert(0 <= nnzs);
    }
-}
-
-void PresolveData::startParallelRowPresolve() {
-   postsolver->putLinkingVarsSyncEvent();
-}
-
-void PresolveData::removeRedundantParallelRow(const ROW_INDEX& rm_row, const ROW_INDEX& par_row) {
-   assert(!rm_row.is_empty());
-   assert(!par_row.is_empty());
-   assert(!was_removed(rm_row));
-   assert(!was_removed(par_row));
-
-   /* Presolve statistics are updated in remove_row. */
-
-   if (postsolver) {
-      const auto [lhs_row1, rhs_row1] = get_bounds(rm_row);
-      const auto [lhs_ind_row1, rhs_ind_row1] = get_bound_indicators(rm_row);
-
-#ifndef NDEBUG
-      // TODO : assert that rows are actually parallel...
-#endif
-      postsolver->notifyRedundantRow(rm_row, lhs_ind_row1, rhs_ind_row1, lhs_row1, rhs_row1, getSystemMatrix(rm_row.system_type()));
-      assert(was_removed(rm_row));
-   }
-
-   if (track_row && tracked_row == rm_row)
-   {
-      std::cout << "TRACKING_ROW: removal of tracked row as parallel and redundant row to " << par_row << "\n";
-      writeRowLocalToStreamDense(std::cout, rm_row);
-      writeRowLocalToStreamDense(std::cout, par_row);
-   }
-
-   remove_row(rm_row);
 }
 
 /* Column col is getting substituted with row; must be called simultaneously for linking rows.
