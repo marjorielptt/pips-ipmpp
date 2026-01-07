@@ -59,7 +59,8 @@ TerminationStatus PIPSIPMppInterface::run() {
 
       ran_solver = true;
       result = TerminationStatus::SUCCESSFUL_TERMINATION;
-      postsolveComputedSolution();
+      if (postsolver && !postsolved_variables)
+         postsolveComputedSolution();
       return result;
    }
 
@@ -101,7 +102,8 @@ TerminationStatus PIPSIPMppInterface::run() {
    ran_solver = true;
 
 #if !defined(NDEBUG) && defined(PRESOLVE_POSTSOLVE_ONLY)
-   postsolveComputedSolution();
+   if (postsolver && !postsolved_variables)
+      postsolveComputedSolution();
 #endif
 
    return result;
@@ -592,6 +594,7 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
 
    assert(original_problem);
    assert(presolved_problem);
+   assert(postsolver);
 
 #if !defined(NDEBUG) && defined(PRESOLVE_POSTSOLVE_ONLY) // todo : resids for C also need recomputation.. - s variable
    /* todo: randomize all vectors x since it has not actually been set to anything */
