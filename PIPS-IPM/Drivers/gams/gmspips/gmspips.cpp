@@ -98,12 +98,6 @@ int main(int argc, char** argv) {
    if (my_rank == 0)
       std::cout << "Using a total of " << PIPS_MPIgetSize() << " MPI processes.\n";
 
-   if (my_rank == 0 && pipsipmpp_options::get_string_parameter("OUTER_SOLVE") == "bicgstab")
-      std::cout << "Using outer BICGSTAB\n";
-
-   if (my_rank == 0 && pipsipmpp_options::get_string_parameter("INNER_SC_SOLVE") == "bicgstab")
-      std::cout << "Using inner BICGSTAB\n";
-
    PIPSIPMppInterface pipsIpm(root.get(), MPI_COMM_WORLD);
 
    const TerminationStatus status = pipsIpm.run();

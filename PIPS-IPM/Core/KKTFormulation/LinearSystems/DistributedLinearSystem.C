@@ -20,12 +20,8 @@ DistributedLinearSystem::DistributedLinearSystem(const DistributedFactory& facto
    blocksize_hierarchical(pipsipmpp_options::get_int_parameter("SC_BLOCKSIZE_HIERARCHICAL")),
    sc_compute_blockwise_hierarchical{pipsipmpp_options::get_bool_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE")},
    distributed_tree{factory_.tree.get()}, resource_monitor{&factory_.tree->resMon} {
-   if (sc_compute_blockwise_hierarchical && PIPS_MPIgetRank() == 0)
-      std::cout << "Computing hierarchical Schur complements blockwise with buffersize " << blocksize_hierarchical
-                << " (times # of available OMP threads)\n";
 
-   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      assert(is_hierarchy_root);
+   assert(is_hierarchy_root || !pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
 
    problem->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
 

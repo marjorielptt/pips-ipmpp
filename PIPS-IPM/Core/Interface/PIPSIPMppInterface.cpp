@@ -27,6 +27,8 @@ PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm
    if (my_rank == 0)
       pipsipmpp_options::print_modified_options(std::cout);
 
+   factory->process_configuration(my_rank == 0 ? &std::cout : nullptr);
+
    MPI_Barrier(comm);
 
 #ifdef TIMING
@@ -178,9 +180,6 @@ TerminationStatus PIPSIPMppInterface::presolve() {
 
    // TODO : save "old" data somewhere?
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
-      if (my_rank == 0)
-         std::cout << "Using hierarchical approach!\n";
-
       presolved_problem.reset(dynamic_cast<DistributedProblem*>(factory->switchToHierarchicalData(dynamic_cast<DistributedProblem*>(presolved_problem.release()))));
 
       if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL_PRINT_HIER_DATA"))

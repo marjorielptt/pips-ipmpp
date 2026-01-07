@@ -43,8 +43,8 @@ double g_scenNum;
 
 DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_,
    bool is_hierarchy_root) : DistributedLinearSystem(factory_, prob_, is_hierarchy_root) {
-   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      assert(is_hierarchy_root);
+   assert(is_hierarchy_root || !pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
+
    init();
    createSolverAndSchurComplement(false);
 
@@ -70,11 +70,9 @@ DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactor
 
 void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const std::string&& name) const {
    if (hasSparseKkt) {
-      std::cout << name << ": sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << data->getSchurCompMaxNnz() << "\n";
-      std::cout << name << ": linear solver: " << sparse_solver_type << "\n";
+      std::cout << name << ": sparse Schur complement (dim " << kkt->size() << "): max non-zeros: " << data->getSchurCompMaxNnz() << "\n";
    } else {
-      std::cout << name << ": dense Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << kkt->size() * kkt->size() << "\n";
-      std::cout << name << ": linear solver: " << pipsipmpp_options::get_string_parameter("LINEAR_DENSE_SOLVER") << "\n";
+      std::cout << name << ": dense Schur complement (dim " << kkt->size() << "): max non-zeros: " << kkt->size() * kkt->size() << "\n";
    }
 
 
@@ -85,16 +83,12 @@ void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const 
 }
 
 void DistributedRootLinearSystem::init() {
-   /* The outermost root system should detect this discrepancy and correctly adjust the SC_COMPUTE_BLOCKWISE setting for the root and leaf systems. */
+   // DistributedFactory::process_configuration should have enabled computeBlockwiseSC when using HSL solvers
+#ifndef NDEBUG
    SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
-
-   if (!computeBlockwiseSC && leaf_solver != SolverType::SOLVER_MKL_PARDISO && leaf_solver != SolverType::SOLVER_PARDISO &&
-         leaf_solver != SOLVER_MUMPS) {
-      if (PIPS_MPIgetRank() == 0)
-         printf("WARNING: Neither (MKL_)PARDISO nor MUMPS specified as leaf solvers. Switching to blockwise schur complement computation.\n");
-      pipsipmpp_options::set_bool_parameter("SC_COMPUTE_BLOCKWISE", true);
-      computeBlockwiseSC = true;
-   }
+   assert(leaf_solver == SolverType::SOLVER_MKL_PARDISO || leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MUMPS ||
+          computeBlockwiseSC);
+#endif
 
    createChildren();
 
@@ -104,8 +98,7 @@ void DistributedRootLinearSystem::init() {
    // use sparse KKT if (enough) 2 links are present
    hasSparseKkt = data->exploitingLinkStructure();
    allreduce_kkt = pipsipmpp_options::get_bool_parameter("ALLREDUCE_SCHUR_COMPLEMENT");
-   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      assert(allreduce_kkt);
+   assert(allreduce_kkt || !pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
 
    usePrecondDist = usePrecondDist && hasSparseKkt && iAmDistrib;
    MatrixEntryTriplet_mpi = MPI_DATATYPE_NULL;

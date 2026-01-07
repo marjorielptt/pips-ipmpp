@@ -61,6 +61,65 @@ DistributedFactory::DistributedFactory(DistributedInputTree* inputTree, MPI_Comm
    hslloader.reset(new LibraryLoader(PIPS_SHAREDLIBPRE "coinhsl" PIPS_SHAREDLIBEXT));
 }
 
+void DistributedFactory::process_configuration(std::ostream* out) const {
+   bool sc_blockwise = pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE");
+   SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
+
+   if (!sc_blockwise && leaf_solver != SolverType::SOLVER_MKL_PARDISO && leaf_solver != SolverType::SOLVER_PARDISO && leaf_solver != SOLVER_MUMPS) {
+      if (out)
+         *out << "Neither (MKL_)PARDISO nor MUMPS as leaf solvers enables blockwise Schur complement computation. Setting SC_COMPUTE_BLOCKWISE=true."
+              << std::endl;
+      pipsipmpp_options::set_bool_parameter("SC_COMPUTE_BLOCKWISE", true);
+      sc_blockwise = true;
+   }
+
+   // blockwise SC disables distributed sparsification preconditioner
+   if (sc_blockwise && pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSIFY")) {
+      if (out)
+         *out << "Blockwise Schur complement disables sparsify preconditioner. Setting PRECONDITION_SPARSIFY=false." << std::endl;
+      pipsipmpp_options::set_bool_parameter("PRECONDITION_SPARSIFY", false);
+   }
+
+   if (!out)
+      return;
+
+   *out << "Presolve: " << (pipsipmpp_options::get_bool_parameter("PRESOLVE") ? "yes" : "no") << std::endl;
+
+   *out << "Scaler: " << pipsipmpp_options::get_string_parameter("SCALER") << std::endl;
+
+   *out << "Interior Point: " << pipsipmpp_options::get_string_parameter("IP_METHOD") << std::endl;
+
+   *out << "Regularization: "
+        << (pipsipmpp_options::get_bool_parameter("REGULARIZATION") ? pipsipmpp_options::get_string_parameter("REGULARIZATION_STRATEGY") : "no")
+        << std::endl;
+
+   bool hierarchical = pipsipmpp_options::get_bool_parameter("HIERARCHICAL");
+
+   *out << "Schur Complement:" << std::endl;
+   *out << "  Hierarchical: " << (hierarchical ? " yes" : "no") << std::endl;
+   *out << "  Blockwise: ";
+   if (hierarchical && pipsipmpp_options::get_bool_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE"))
+      *out << "yes (blocksize " << pipsipmpp_options::get_int_parameter("SC_BLOCKSIZE_HIERARCHICAL") << " times # OMP threads)" << std::endl;
+   else if (!hierarchical && sc_blockwise)
+      *out << "yes (blocksize " << pipsipmpp_options::get_int_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX") << ')' << std::endl;
+   else
+      *out << "no" << std::endl;
+
+   *out << "  Sparsifier: " << (pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSIFY") ? "yes" : "no") << std::endl;
+
+   *out << "Error correction outer: " << pipsipmpp_options::get_string_parameter("OUTER_SOLVE") << std::endl;
+   *out << "                 inner: " << pipsipmpp_options::get_string_parameter("INNER_SC_SOLVE") << std::endl;
+
+   *out << "Linear Solvers:" << std::endl;
+   *out << "  Root: " << pipsipmpp_options::get_string_parameter("LINEAR_LEAF_SOLVER") << std::endl;
+   *out << "  Sub-Root: " << pipsipmpp_options::get_string_parameter("LINEAR_SUB_ROOT_SOLVER") << std::endl;
+   *out << "  Leaf: " << pipsipmpp_options::get_string_parameter("LINEAR_ROOT_SOLVER") << std::endl;
+   *out << "  Dense: " << pipsipmpp_options::get_string_parameter("LINEAR_DENSE_SOLVER") << std::endl;
+
+   *out << "Postsolve: " << (pipsipmpp_options::get_bool_parameter("PRESOLVE") && pipsipmpp_options::get_bool_parameter("POSTSOLVE") ? "yes" : "no")
+        << std::endl;
+}
+
 std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const AbstractMatrix* kkt_) const {
    const auto& kkt = dynamic_cast<const SparseSymmetricMatrix&>(*kkt_);
 
@@ -112,16 +171,11 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
    assert(problem);
    assert(primal_diagonal);
    const SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
-   static bool printed = false;
 
    assert_if_then(!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE"),
          leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MUMPS || leaf_solver == SolverType::SOLVER_MKL_PARDISO);
 
    if (!pipsipmpp_options::get_bool_parameter("SC_COMPUTE_BLOCKWISE")) {
-      if (PIPS_MPIgetRank() == 0 && !printed)
-         std::cout << "Using " << leaf_solver << " for leaf schur complement computation - sFactory\n";
-      printed = true;
-
       assert(leaf_solver == SolverType::SOLVER_MUMPS || leaf_solver == SolverType::SOLVER_MKL_PARDISO || leaf_solver == SolverType::SOLVER_PARDISO);
 
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
@@ -131,7 +185,6 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
 #endif
       }
       else {
-         assert(leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MKL_PARDISO);
 #if defined(WITH_PARDISO) or defined(WITH_MKL_PARDISO)
          return std::make_unique<sLinsysLeafSchurSlv>(*this, problem, std::move(primal_diagonal), std::move(dq), std::move(nomegaInv),
                std::move(primal_regularization), std::move(dual_equality_regularization), std::move(dual_inequality_regularization), std::move(rhs));
@@ -139,10 +192,8 @@ std::unique_ptr<DistributedLeafLinearSystem> DistributedFactory::make_linear_sys
       }
    }
    else {
-      if (PIPS_MPIgetRank() == 0 && !printed)
-         std::cout << "Using " << leaf_solver << " for blockwise Schur Complement computation. Deactivating distributed sparsification preconditioner.\n";
-      pipsipmpp_options::set_bool_parameter("PRECONDITION_SPARSIFY", false);
-      printed = true;
+      // blockwise SC should have disabled distributed sparsification preconditioner in process_configuration()
+      assert(!pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSIFY"));
 
       if (leaf_solver == SolverType::SOLVER_MUMPS) {
 #ifdef WITH_MUMPS

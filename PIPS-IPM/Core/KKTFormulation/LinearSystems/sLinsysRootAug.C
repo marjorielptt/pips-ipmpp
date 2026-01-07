@@ -211,9 +211,11 @@ void sLinsysRootAug::finalizeKKTdist() {
 }
 
 void sLinsysRootAug::assembleLocalKKT() {
+#ifndef NDEBUG
    const bool is_layer_only_twolinks = data->isHierarchySparseTopLayerOnlyTwolinks();
    if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
       assert(!is_layer_only_twolinks);
+#endif
 
    for (size_t c = 0; c < children.size(); ++c) {
       if (children[c]->mpiComm == MPI_COMM_NULL)

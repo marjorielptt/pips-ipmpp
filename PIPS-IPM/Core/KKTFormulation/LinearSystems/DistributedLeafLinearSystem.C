@@ -32,7 +32,6 @@ DistributedLeafLinearSystem::DistributedLeafLinearSystem(const DistributedFactor
       data->getLocalNnz(nnzQ, nnzB, nnzD);
 
       std::cout << "DistributedLeafLinearSystem: sparse Schur complement (dim " <<  kkt->size() << "): max non-zeros: " << nnzQ + nnzB * 2 + nnzD * 2 << "\n";
-      std::cout << "DistributedLeafLinearSystem: linear solver: " << sparse_solver_type << "\n";
       if (apply_regularization) {
          std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " "
             << locmzl << std::endl;

@@ -62,6 +62,8 @@ class DistributedFactory : public ProblemFactory {
 public:
    explicit DistributedFactory(DistributedInputTree* tree, MPI_Comm comm = MPI_COMM_WORLD);
 
+   void process_configuration(std::ostream* out) const;
+
    [[nodiscard]] std::unique_ptr<Problem> make_problem() const override;
 
    [[nodiscard]] std::unique_ptr<Residuals> make_residuals(const Problem& problem) const override;
