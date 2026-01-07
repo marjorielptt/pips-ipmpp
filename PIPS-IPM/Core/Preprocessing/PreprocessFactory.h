@@ -12,7 +12,6 @@
 #include "GeometricMeanScaler.h"
 #include "CurtisReidScaler.h"
 #include "StochPresolver.h"
-#include "PreprocessType.h"
 #include "StochPostsolver.h"
 #include "StochPresolver.h"
 #include "StochPresolverBase.h"
@@ -22,30 +21,23 @@ class ProblemFactory;
 
 class PreprocessFactory {
 public:
-
-   static std::unique_ptr<Scaler> make_scaler(const ProblemFactory& problem_factory, const Problem& problem, ScalerType type) {
-      switch (type) {
-         case ScalerType::EQUILIBRIUM:
-            return std::make_unique<EquilibriumScaler>(problem_factory, problem, false);
-         case ScalerType::GEOMETRIC_MEAN:
-            return std::make_unique<GeometricMeanScaler>(problem_factory, problem, false, false);
-         case ScalerType::GEOMETRIC_MEAN_EQUILIBRIUM:
-            return std::make_unique<GeometricMeanScaler>(problem_factory, problem, true, false);
-         case ScalerType::CURTIS_REID:
-            return std::make_unique<CurtisReidScaler>(problem_factory, problem, false);
-         default:
-            return nullptr;
-      }
+   static std::unique_ptr<Scaler> make_scaler(const ProblemFactory& problem_factory, const Problem& problem, const std::string& scaler_type) {
+      if (scaler_type == "none")
+         return nullptr;
+      if (scaler_type == "equilibrium")
+         return std::make_unique<EquilibriumScaler>(problem_factory, problem, false);
+      if (scaler_type == "geometricmean")
+         return std::make_unique<GeometricMeanScaler>(problem_factory, problem, false, false);
+      if (scaler_type == "geometricequ")
+         return std::make_unique<GeometricMeanScaler>(problem_factory, problem, true, false);
+      if (scaler_type == "curtisreid")
+         return std::make_unique<CurtisReidScaler>(problem_factory, problem, false);
+      throw std::runtime_error("Unknown scaler type " + scaler_type);
    };
 
-   static std::unique_ptr<Presolver> make_presolver(DistributedTree& tree, const Problem* data, PresolverType type, Postsolver* postsolver = nullptr) {
+   static std::unique_ptr<Presolver> make_presolver(DistributedTree& tree, const Problem* data, Postsolver* postsolver = nullptr) {
       assert(data);
-      switch (type) {
-         case PresolverType::PRESOLVE:
-            return std::make_unique<StochPresolver>(tree, *data, postsolver);
-         default:
-            return nullptr;
-      }
+      return std::make_unique<StochPresolver>(tree, *data, postsolver);
    };
 
    // todo : not sure about the factory design here

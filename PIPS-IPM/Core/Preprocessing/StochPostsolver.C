@@ -953,15 +953,22 @@ void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
 // todo : usage and check of padding origrow - can already be done - even without any dual postsolve stuff
 // todo : sort reductions by nodes ? and then reverse ?
 PostsolveStatus
-StochPostsolver::postsolve(const Variables& reduced_solution, Variables& original_solution, TerminationStatus result_code) {
+StochPostsolver::postsolve(const Variables& reduced_solution, Variables& original_solution, double problem_norm, TerminationStatus result_code) {
    if (my_rank == 0)
       std::cout << "start postsolving...\n";
+
+   postsolve_tol = pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE");
 
    if (result_code != TerminationStatus::SUCCESSFUL_TERMINATION) {
       if (my_rank == 0)
          std::cout << "postsolving non-optimal solution - will not check tolerances\n";
 
       postsolve_tol = std::numeric_limits<double>::max();
+   }
+   else if( problem_norm > 1.0 ) {
+      /** Barrier converges relatively. We have some asserts in postsolve for individual complemantarity etc; these need to be asserted relatively,
+       * too. */
+      postsolve_tol *= problem_norm;
    }
 
    const auto& stoch_reduced_sol = dynamic_cast<const DistributedVariables&>(reduced_solution);
@@ -1511,25 +1518,6 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    const double diff_dual_bound = PIPSisZero(slack) ? -dual_bound : std::fabs(old_complementarity) / slack - dual_bound;
    assert(PIPSisLE(0.0, dual_bound + diff_dual_bound));
    assert(PIPSisLEFeas(slack * (dual_bound + diff_dual_bound), std::fabs(old_complementarity)));
-
-   /* if the change will not introduce a big error into the reduced costs just apply it */
-   if (std::fabs(diff_dual_bound) < postsolve_tol * 1e-1) {
-      if (col.is_linking_col()) {
-         double& dual = is_upper_bound ? (*phi_changes)[col.index()] : (*gamma_changes)[col.index()];
-         if (std::fabs(old_bound) == INF_POS)
-            dual = 0.0;
-         else
-            dual += diff_dual_bound;
-      } else {
-         double& dual = is_upper_bound ? getSimpleVecFromColStochVec(*original_vars.primal_upper_bound_gap_dual, col)
-            : getSimpleVecFromColStochVec(*original_vars.primal_lower_bound_gap_dual, col);
-         if (std::fabs(old_bound) == INF_POS)
-            dual = 0.0;
-         else
-            dual += diff_dual_bound;
-      }
-      return true;
-   }
 
    /* at this point we want to adjust the dual_bound by diff_dual_bound introducing an error in the reduced costs which we need to compensate */
    const ROW_INDEX stored_row(SystemType::EQUALITY_SYSTEM, row.node(), index_stored_row, row.is_linking_row());
@@ -2258,8 +2246,8 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
 
       assert(PIPSisZero(obj_col2 - coeff_col2 * dual_row2));
    }
-      /* postsolve two inequalities */
-   else {
+   /* postsolve two inequalities */
+   else if (!PIPSisZero(obj_col2)) {
 
       /* We need to disaggregate x1. In presolve we had (x1, x2 singleton)
        *   a1 x1 +  a'x <= b1
@@ -2296,6 +2284,8 @@ bool StochPostsolver::postsolveNearlyParallelRowSubstitution(DistributedVariable
        * we have
        *   cost(x1) - a1 (z1 + dz1) - (gamma1 + dgamma1) + (phi1 + dphi1) = 0
        *                   = d z1         = d gamma1           = d phi1
+       *
+       * This can be skipped if cost(x2) was zero as no duals need to be shifted in this case.
        */
 
       /* objective coefficients had the same sign */
@@ -3270,7 +3260,7 @@ bool StochPostsolver::postsolve_redundant_expression(DistributedVariables& origi
 
       /* We have lhs <= row_activity + col_coef * x <= rhs.
        *
-       * If lock_free_direction == LOWER, then 
+       * If lock_free_direction == LOWER, then
        * either lhs == -INF and col_coef > 0 and we set
        *   x <= (rhs - row_activity) / col_coef
        * or rhs == INF and col_coef < 0 and we set

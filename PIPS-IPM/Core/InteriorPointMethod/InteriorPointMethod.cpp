@@ -30,7 +30,7 @@ InteriorPointMethod::InteriorPointMethod(DistributedFactory& factory, Problem& p
       max_additional_correctors(pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX")),
       first_iter_small_correctors(pipsipmpp_options::get_int_parameter("GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS")),
       max_alpha_small_correctors(pipsipmpp_options::get_double_parameter("GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS")), number_small_correctors(0),
-      maximum_correctors(options::get_int_parameter("GONDZIO_MAX_CORRECTORS")), number_gondzio_corrections(0), step_factor0(0.3), step_factor1(1.5),
+      maximum_correctors(pipsipmpp_options::get_int_parameter("GONDZIO_MAX_CORRECTORS")), number_gondzio_corrections(0), step_factor0(0.3), step_factor1(1.5),
       acceptance_tolerance(0.01), beta_min(0.1), beta_max(10), dynamic_bicg_tol(pipsipmpp_options::get_bool_parameter("OUTER_BICG_DYNAMIC_TOL")),
       tsig(3.), pure_centering_step(false), numerical_troubles(false), precond_decreased(true) {
    assert(max_additional_correctors >= 0);
@@ -38,7 +38,7 @@ InteriorPointMethod::InteriorPointMethod(DistributedFactory& factory, Problem& p
    assert(0 < max_alpha_small_correctors && max_alpha_small_correctors < 1);
    assert(n_linesearch_points > 0);
 
-   if (abstract_options::get_bool_parameter("IP_ACCURACY_REDUCED")) {
+   if (pipsipmpp_options::get_bool_parameter("IP_ACCURACY_REDUCED")) {
       mutol = 1e-5;
    }
 
@@ -49,7 +49,7 @@ InteriorPointMethod::InteriorPointMethod(DistributedFactory& factory, Problem& p
          this->n_linesearch_points = std::min(unsigned(size) + this->n_linesearch_points, max_linesearch_points);
    }
 
-   if (abstract_options::get_bool_parameter("IP_STEPLENGTH_CONSERVATIVE")) {
+   if (pipsipmpp_options::get_bool_parameter("IP_STEPLENGTH_CONSERVATIVE")) {
       steplength_factor = 0.99;
       gamma_f = 0.95;
    }
@@ -840,12 +840,16 @@ std::pair<double, double> PrimalDualInteriorPointMethod::get_step_lengths() cons
    return std::make_pair(this->primal_step_length, this->dual_step_length);
 }
 
-std::unique_ptr<InteriorPointMethod>
-MehrotraFactory::create(DistributedFactory& factory, Problem& problem, double dnorm, InteriorPointMethodType interior_point_method_type, const Scaler* scaler) {
-   if (interior_point_method_type == InteriorPointMethodType::PRIMAL) {
+std::unique_ptr<InteriorPointMethod> MehrotraFactory::create(
+      DistributedFactory& factory, Problem& problem, double dnorm, const std::string& interior_point_method_type, const Scaler* scaler) {
+   if (interior_point_method_type == "primal")
       return std::make_unique<PrimalInteriorPointMethod>(factory, problem, dnorm, scaler);
-   }
-   else {
+   if (interior_point_method_type == "primal-dual") {
+      int myrank;
+      MPI_Comm_rank(MPI_COMM_WORLD, &myrank);
+      if (myrank == 0)
+         std::cout << "Different steplengths in primal and dual direction are used.\n";
       return std::make_unique<PrimalDualInteriorPointMethod>(factory, problem, dnorm, scaler);
    }
+   throw std::runtime_error("Unsupported value interior_point_method_type=" + interior_point_method_type);
 }

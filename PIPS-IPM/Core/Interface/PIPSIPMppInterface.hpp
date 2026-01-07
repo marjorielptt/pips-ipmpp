@@ -10,9 +10,7 @@
 #include <memory>
 
 #include "../InteriorPointMethod/TerminationStatus.hpp"
-#include "../InteriorPointMethod/InteriorPointMethodType.hpp"
 #include "../Utilities/pipsdef.h"
-#include "../Preprocessing/PreprocessType.h"
 
 template<typename T>
 class Vector;
@@ -31,8 +29,7 @@ class PIPSIPMppSolver;
 
 class PIPSIPMppInterface {
 public:
-   PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm = MPI_COMM_WORLD, ScalerType scaler_type = ScalerType::NONE,
-         PresolverType presolver_type = PresolverType::NONE, const std::string& settings = "PIPSIPMpp.opt");
+   PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm = MPI_COMM_WORLD, const std::string& settings = "PIPSIPMpp.opt");
 
    ~PIPSIPMppInterface();
 
@@ -123,9 +120,6 @@ protected:
    std::unique_ptr<PIPSIPMppSolver> solver;
 
    MPI_Comm comm = MPI_COMM_NULL;
-   InteriorPointMethodType ipm_type;
-   ScalerType scaler_type;
-   PresolverType presolver_type;
 
    const int my_rank = -1;
    TerminationStatus result{TerminationStatus::DID_NOT_RUN};

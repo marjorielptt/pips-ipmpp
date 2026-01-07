@@ -1343,7 +1343,7 @@ bool StochPresolverParallelRows::two_nearly_parallel_equality_rows(
    }
 
    /* tighten bounds of x1 */
-   tighten_bounds_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s, infeasible);
+   update_bounds_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, xlow_new, xupp_new, t, d, s, infeasible);
 
    /* now variable substitution is possible */
    substitute_variable_nearly_parallel_rows(row_other, row_singleton, col_other, col_singleton, t, d, s);
@@ -1479,29 +1479,32 @@ void StochPresolverParallelRows::tighten_original_bounds_of_row1(
    double new_lhs = INF_NEG;
    double new_rhs = INF_POS;
 
+   assert_iff(PIPSisZero(row2_lhs_ind), INF_NEG == row2_lhs);
+   assert_iff(PIPSisZero(row2_rhs_ind), row2_rhs == INF_POS);
+
    if (s < 0.0) {
-      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row1_lhs, row2_rhs * s, limit_tol_compare_entries)) ||
-            (PIPSisZero(row1_lhs_ind) && row2_rhs != INF_POS)) {
-         assert(row2_rhs != INF_POS);
+      /* s * row2 = row1; s < 0.0: max(s * rhs2, lhs1) <= row1 <= min(s * lhs2, rhs1) */
+
+      /* Check whether row1's lhs must be updated: rhs2 != INF_POS and lhs1 < s * rhs2. */
+      if (row2_rhs != INF_POS && (PIPSisZero(row1_lhs_ind) || PIPSisLT(row1_lhs, s * row2_rhs))) {
          new_lhs = s * row2_rhs;
       }
 
-      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row2_lhs * s, row1_rhs, limit_tol_compare_entries)) ||
-            (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_NEG)) {
-         assert(row2_lhs != INF_NEG);
+      /* Check whether row1's rhs must be updated: lhs2 != INF_NEG and s * lhs2 < rhs1 */
+      if (row2_lhs != INF_NEG && (PIPSisZero(row1_rhs_ind) || PIPSisLT(s * row2_lhs, row1_rhs))) {
          new_rhs = s * row2_lhs;
       }
    }
    else {
-      if ((!PIPSisZero(row2_lhs_ind) && PIPSisLT(row1_lhs, row2_lhs * s, limit_tol_compare_entries)) ||
-            (PIPSisZero(row1_lhs_ind) && row2_lhs != INF_NEG)) {
-         assert(row2_lhs != INF_NEG);
+      /* s * row2 = row1; s > 0.0: max(s * lhs2, lhs1) <= row1 <= min(s * rhs2, rhs1) */
+
+      /* Check whether row1's lhs must be updated: lhs2 != INF_NEG and lhs1 < s * lhs2. */
+      if (row2_lhs != INF_NEG && (PIPSisZero(row1_lhs_ind) || PIPSisLT(row1_lhs, s * row2_lhs))) {
          new_lhs = s * row2_lhs;
       }
 
-      if ((!PIPSisZero(row2_rhs_ind) && PIPSisLT(row2_rhs * s, row1_rhs, limit_tol_compare_entries)) ||
-            (PIPSisZero(row1_rhs_ind) && row2_rhs != INF_POS)) {
-         assert(row2_rhs != INF_POS);
+      /* Check whether row1's rhs must be updated: rhs2 != INF_POS and s * rhs2 < rhs1 */
+      if (row2_rhs != INF_POS && (PIPSisZero(row1_rhs_ind) || PIPSisLT(s * row2_rhs, row1_rhs))) {
          new_rhs = s * row2_rhs;
       }
    }
@@ -1800,7 +1803,7 @@ bool StochPresolverParallelRows::nearly_parallel_equality_and_inequality_row(con
    }
 
    if (col_lower < col_lower_new || col_upper_new < col_upper)
-      tighten_bounds_nearly_parallel_rows(row_eq, row_ineq, col, COL_INDEX(), col_lower_new, col_upper_new, INF_POS, INF_POS, s, infeasible);
+      update_bounds_nearly_parallel_rows(row_eq, row_ineq, col, COL_INDEX(), col_lower_new, col_upper_new, INF_POS, INF_POS, s, infeasible);
 
    presolve_data.removeRedundantParallelRow(row_ineq, row_eq);
 
@@ -1864,7 +1867,7 @@ void StochPresolverParallelRows::substitute_variable_nearly_parallel_rows(const 
 }
 
 /* tighten bounds of singleton column col1 in row implied via singleton column col2 in row2 */
-void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
+void StochPresolverParallelRows::update_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1,
       const COL_INDEX& col2, double lb_new, double ub_new, double scalar, double translation, double parallel_factor, bool& infeasible) const {
    // TODO track row and col.. we can only perform the reduction if both rows are linking or neither are linking
 
@@ -1942,7 +1945,7 @@ void StochPresolverParallelRows::tighten_bounds_nearly_parallel_rows(const ROW_I
    }
 
    if (is_infeasible) {
-      infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "tighten_bounds_nearly_parallel_rows");
+      infeasible_message("Detected infeasible bound!", "StochPresolverParallelRows.C", "update_bounds_nearly_parallel_rows");
       infeasible = true;
    }
 }

@@ -10,8 +10,13 @@
 #include <limits>
 #include <vector>
 #include <algorithm>
+#include <fstream>
+#include <map>
 
 #include "pipsdef.h"
+
+static const std::vector<std::string> solver_option_name{"none", "ma27", "ma57", "panua", "pardiso", "mumps"};
+static const std::vector<std::string> solver_option_desc{"none", "HSL MA27", "HSL MA57", "Panua Pardiso", "Intel MKL Pardiso", "MUMPS"};
 
 std::ostream& operator<<(std::ostream& os, const SolverType solver) {
    switch (solver) {
@@ -37,26 +42,16 @@ std::ostream& operator<<(std::ostream& os, const SolverType solver) {
    return os;
 }
 
-std::ostream& operator<<(std::ostream& os, const SolverTypeDense solver) {
-   switch (solver) {
-      case SolverTypeDense::SOLVER_DENSE_SYM_INDEF:
-         os << "SOLVER_DENSE_SYM_INDEF";
-         break;
-      case SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT:
-         os << "SOLVER_DENSE_SYM_INDEF_SADDLE_POINT";
-         break;
-      case SolverTypeDense::SOLVER_DENSE_SYM_PSD:
-         os << "SOLVER_DENSE_SYM_PSD";
-         break;
-   }
-   return os;
-}
-
 namespace pipsipmpp_options {
-   // MA27 and MA57 are always available as solver option, because their interfaces are always included
+  std::unordered_map<std::string, Option<double>> PIPSIPMppOptions::double_options;
+  std::unordered_map<std::string, Option<int>> PIPSIPMppOptions::int_options;
+  std::unordered_map<std::string, Option<bool>> PIPSIPMppOptions::bool_options;
+  std::unordered_map<std::string, Option<std::string>> PIPSIPMppOptions::string_options;
+
+  // MA27 and MA57 are always available as solver option, because their interfaces are always included
    // but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
    // (unless also Pardiso and Mumps are not available), so they are moved to the end in this case
-   const std::vector<SolverType> solvers_available{
+   static const std::vector<SolverType> solvers_available{
 #ifdef WITH_MA57
          SolverType::SOLVER_MA57,
 #endif
@@ -84,392 +79,904 @@ namespace pipsipmpp_options {
       return std::find(solvers_available.begin(), solvers_available.end(), solver) != solvers_available.end();
    }
 
-   void printAvailableSolvers() {
-      std::cout << "Available solvers are ";
-      for (SolverType s : solvers_available) {
-         if (s != SolverType::SOLVER_NONE)
-            std::cout << s << " = " << static_cast<int>(s) << "\t";
+   /// give the possible values (and description) for solver options
+   static std::vector<std::pair<std::string, std::string>> get_solver_possibles() {
+      std::vector<std::pair<std::string, std::string>> solvers;
+      solvers.reserve(2 * (solvers_available.size() - 1));
+      for (const SolverType& s : solvers_available) {
+         if (s == SolverType::SOLVER_NONE)
+            continue;
+         size_t si = (size_t)s;
+         assert(si < solver_option_name.size());
+         solvers.push_back({solver_option_name[si], solver_option_desc[si]});
+         solvers.push_back({std::to_string(si), "deprecated synonym for " + solver_option_name[si]});
       }
-      std::cout << "\n";
+      return solvers;
    }
 
-   SolverType get_solver_root() {
-      const int solver_int = get_int_parameter("LINEAR_ROOT_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_ROOT_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_root = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_root)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: sprecified root solver \"" << solver_root << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_root;
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const int& defaultval,
+         const std::vector<std::pair<int, std::string>>& possiblevals) {
+      int_options.try_emplace(identifier, identifier, description, defaultval, possiblevals);
    }
 
-   SolverType get_solver_sub_root() {
-      const int solver_int = get_int_parameter("LINEAR_SUB_ROOT_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_SUB_ROOT_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_sub_root = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_sub_root)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: sprecified sub-root solver \"" << solver_sub_root << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_sub_root;
+   template <>
+   void PIPSIPMppOptions::add_parameter(
+         const std::string& identifier, const std::string& description, const int& defaultval, const int& minval, const int& maxval) {
+      int_options.try_emplace(identifier, identifier, description, defaultval, minval, maxval);
    }
 
-   SolverTypeDense get_solver_dense() {
-      const int solver_int = get_int_parameter("LINEAR_DENSE_SOLVER");
-      if (solver_int < 0 || solver_int > 2) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_DENSE_SOLVER: " << solver_int << "\n";
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverTypeDense solver_dense = static_cast<SolverTypeDense>(solver_int);
-      return solver_dense;
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const double& defaultval,
+         const std::vector<std::pair<double, std::string>>& possiblevals) {
+      double_options.try_emplace(identifier, identifier, description, defaultval, possiblevals);
    }
 
-   SolverType get_solver_leaf() {
-      const int solver_int = get_int_parameter("LINEAR_LEAF_SOLVER");
-      if (solver_int < 1 || solver_int > 5) {
-         if (PIPS_MPIgetRank() == 0)
-            std::cout << "Error: unknown solver type LINEAR_LEAF_SOLVER: " << solver_int << "\n";
-         printAvailableSolvers();
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      SolverType solver_leaf = static_cast<SolverType>(solver_int);
-      if (!is_solver_available(solver_leaf)) {
-         if (PIPS_MPIgetRank() == 0) {
-            std::cout << "Error: sprecified leaf solver \"" << solver_leaf << "\" is not available\n";
-            printAvailableSolvers();
-         }
-         MPI_Barrier(MPI_COMM_WORLD);
-         MPI_Abort(MPI_COMM_WORLD, -1);
-      }
-
-      return solver_leaf;
+   template <>
+   void PIPSIPMppOptions::add_parameter(
+         const std::string& identifier, const std::string& description, const double& defaultval, const double& minval, const double& maxval) {
+      double_options.try_emplace(identifier, identifier, description, defaultval, minval, maxval);
    }
 
-   void PIPSIPMppOptions::setHierarchical() {
-      bool_options["HIERARCHICAL"] = true;
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const bool& defaultval,
+         const std::vector<std::pair<bool, std::string>>& possiblevals) {
+      bool_options.try_emplace(identifier, identifier, description, defaultval, possiblevals);
+   }
 
-      bool_options["SC_COMPUTE_BLOCKWISE"] = true;
-      bool_options["ALLREDUCE_SCHUR_COMPLEMENT"] = true;
-      bool_options["PRECONDITION_DISTRIBUTED"] = false;
+   template <>
+   void PIPSIPMppOptions::add_parameter(const std::string& identifier, const std::string& description, const std::string& defaultval,
+         const std::vector<std::pair<std::string, std::string>>& possiblevals) {
+      string_options.try_emplace(identifier, identifier, description, defaultval, possiblevals);
+   }
 
-      int_options["GONDZIO_MAX_CORRECTORS"] = 5;
-      int_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX"] = 3;
+   template <>
+   void PIPSIPMppOptions::set_parameter_default(const std::string& identifier, const int& newdefaultval) {
+      const auto it = int_options.find(identifier);
+      if (it != int_options.end())
+         it->second.set_default(newdefaultval);
+      else
+         throw std::runtime_error("Option does not exist.");
+   }
 
-      if (is_solver_available(SolverType::SOLVER_MA57)) {
-         int_options["LINEAR_LEAF_SOLVER"] = SolverType::SOLVER_MA57;
-         int_options["LINEAR_ROOT_SOLVER"] = SolverType::SOLVER_MA57;
-         int_options["LINEAR_SUB_ROOT_SOLVER"] = SolverType::SOLVER_MA57;
-      }
+   template <>
+   void PIPSIPMppOptions::set_parameter_default(const std::string& identifier, const double& newdefaultval) {
+      const auto it = double_options.find(identifier);
+      if (it != double_options.end())
+         it->second.set_default(newdefaultval);
+      else
+         throw std::runtime_error("Option does not exist.");
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_parameter_default(const std::string& identifier, const bool& newdefaultval) {
+      const auto it = bool_options.find(identifier);
+      if (it != bool_options.end())
+         it->second.set_default(newdefaultval);
+      else
+         throw std::runtime_error("Option does not exist.");
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_parameter_default(const std::string& identifier, const std::string& newdefaultval) {
+      const auto it = string_options.find(identifier);
+      if (it != string_options.end())
+         it->second.set_default(newdefaultval);
+      else
+         throw std::runtime_error("Option does not exist.");
+   }
+
+   template <>
+   Option<int>& PIPSIPMppOptions::get_param(const std::string& identifier) {
+      auto it = int_options.find(identifier);
+
+      if (it != int_options.end())
+         return it->second;
+
+      throw std::runtime_error("Option " + identifier + " of type int does not exist.");
+   }
+
+   template <>
+   Option<double>& PIPSIPMppOptions::get_param(const std::string& identifier) {
+      auto it = double_options.find(identifier);
+
+      if (it != double_options.end())
+         return it->second;
+
+      throw std::runtime_error("Option " + identifier + " of type double does not exist.");
+   }
+
+   template <>
+   Option<bool>& PIPSIPMppOptions::get_param(const std::string& identifier) {
+      auto it = bool_options.find(identifier);
+
+      if (it != bool_options.end())
+         return it->second;
+
+      throw std::runtime_error("Option " + identifier + " of type bool does not exist.");
+   }
+
+   template <>
+   Option<std::string>& PIPSIPMppOptions::get_param(const std::string& identifier) {
+      auto it = string_options.find(identifier);
+
+      if (it != string_options.end())
+         return it->second;
+
+      throw std::runtime_error("Option " + identifier + " of type string does not exist.");
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_param(const std::string& param, const int& value) {
+      const auto it = int_options.find(param);
+      if (it != int_options.end())
+         it->second.set_value(value);
+      else
+         throw std::runtime_error("set_int_param called with unknown parameter name " + param);
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_param(const std::string& param, const bool& value) {
+      const auto it = bool_options.find(param);
+      if (it != bool_options.end())
+         it->second.set_value(value);
+      else
+         throw std::runtime_error("set_bool_param called with unknown parameter name " + param);
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_param(const std::string& param, const double& value) {
+      const auto it = double_options.find(param);
+      if (it != double_options.end())
+         it->second.set_value(value);
+      else
+         throw std::runtime_error("set_double_param called with unknown parameter name " + param);
+   }
+
+   template <>
+   void PIPSIPMppOptions::set_param(const std::string& param, const std::string& value) {
+      const auto it = string_options.find(param);
+      if (it != string_options.end())
+         it->second.set_value(value);
+      else
+         throw std::runtime_error("set_string_param called with unknown parameter name " + param);
    }
 
    PIPSIPMppOptions::PIPSIPMppOptions() {
-      /* initialize base class options first (QpGenOptions) */
-      Options::getInstance();
-
-      /* now override with own set of options */
-      setDefaults();
+      /* add options */
+      add_parameters();
    }
 
-   void PIPSIPMppOptions::setDefaults() {
-      /// GENERAL
-      bool_options["PRINT_TREESIZES_ON_READ"] = false;
-      /* surpresses some of the output */
-      bool_options["SILENT"] = false;
+   void PIPSIPMppOptions::add_parameters() {
+      // GENERAL
+      add_parameter("PRINT_TREESIZES_ON_READ", "whether to print matrix sizes when initializing problem", false);
+      add_parameter("SILENT", "whether to suppress some output in DistributedTreeCallbacks", false);
 
-      /// SCALER
-      bool_options["SCALER_OUTPUT"] = true;
+      // SCALER
+      add_parameter("SCALER", "type of scaler to use", std::string("none"),
+            {{"none", "No scaling"}, {"equilibrium", "Equilibrium scaling"}, {"geometricmean", "Geometric Mean scaling"},
+                  {"geometricequ", "Geometric Mean and Equlibrium scaling"}, {"curtisreid", "Curtis Reid scaling"}});
+      add_parameter("SCALER_OUTPUT", "whether scaler should print ratios after scaling", true);
 
-      /// LINEAR SOLVERS
-      assert(solvers_available.size() > 1);
+      // INTERIOR-POINT ALGORITHM
+      add_parameter(
+            "IP_METHOD", "interior point method to use", std::string("primal"), {{"primal", "primal method"}, {"primal-dual", "primal-dual method"}});
+      add_parameter("IP_ACCURACY_REDUCED", "whether to use reduced termination tolerance (mu and residual) for interior point method", false);
+      add_parameter("IP_PRINT_TIMESTAMP", "whether to print timestamp when reporting interior point status", true);
+      add_parameter(
+            "IP_STEPLENGTH_CONSERVATIVE", "whether to use a more conservative steplength heuristic (smaller steplength_factor and gamma_f)", false);
+      add_parameter("IPM_PRINT_LINEAR_SYSTEM_DIAGONAL_STATISTICS", "whether to print statistics on diagonal of linear system", false);
+      add_parameter("IPM_MAX_ITER", "iteration limit for interior point method", 300, 0);
+      add_parameter("IPM_TIMELIMIT", "time limit in seconds for interior point method, or -1 for no limit", -1.0, -1.0);
 
-      const SolverType default_solver = solvers_available[0];
+      // ERROR ABSORBTION / ITERATIVE REFINEMENT
+      add_parameter("OUTER_SOLVE", "controls the type of error absorption at the outer level of the linear system", std::string("bicgstab"),
+            {{"none", "no error absorption (OOQP works just fine)"}, {"0", "deprecated synonym for none"},
+                  {"iterref", "iterative refinement (used when error absorption is also done at a lower level, for example in the solve with the "
+                              "dense Schur complement)"},
+                  {"1", "deprecated synonym for iterref"}, {"bicgstab", "BiCGStab with the factorization as preconditioner"},
+                  {"2", "deprecated synonym for bicgstab"}});
+      add_parameter("OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM",
+            "whether to compute residuals for the original instead of the regularized system for refinement at the outer level", false);
 
-      int_options["LINEAR_LEAF_SOLVER"] = default_solver;
-      int_options["LINEAR_ROOT_SOLVER"] = default_solver;
-      int_options["LINEAR_SUB_ROOT_SOLVER"] = default_solver;
-
-      int_options["LINEAR_DENSE_SOLVER"] = SolverTypeDense::SOLVER_DENSE_SYM_INDEF;
-
-      bool_options["PARDISO_FOR_GLOBAL_SC"] = true;
-      bool_options["PARDISO_SPARSE_RHS_LEAF"] = false;
-      /** -1 is choose default */
-      int_options["PARDISO_SYMB_INTERVAL"] = -1;
-      int_options["PARDISO_PIVOT_PERTURBATION"] = -1;
-      int_options["PARDISO_NITERATIVE_REFINS"] = -1;
-      int_options["PARDISO_PIVOT_PERTURBATION_ROOT"] = -1;
-      int_options["PARDISO_NITERATIVE_REFINS_ROOT"] = -1;
-
-      int_options["LINEARSOLVER_ROOT_VERBOSE"] = 0;
-      int_options["LINEARSOLVER_LEAF_VERBOSE"] = 0;
-
-      /// Schur Complement Computation
-      /// PRECONDITIONERS
-      bool_options["SC_COMPUTE_BLOCKWISE"] = false;
-      bool_options["PRECONDITION_DISTRIBUTED"] = false;
-      bool_options["PRECONDITION_SPARSE"] = false;
-
-      int_options["SC_BLOCKWISE_BLOCKSIZE_MAX"] = 20;
-
-      /// HIERARCHICAL APPROACH
-      bool_options["HIERARCHICAL"] = false;
-      bool_options["HIERARCHICAL_APPLY_SPLIT"] = true;
-      bool_options["HIERARCHICAL_TESTING"] = false;
-      bool_options["HIERARCHICAL_PRINT_HIER_DATA"] = false;
-      bool_options["HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER"] = false;
-      int_options["HIERARCHICAL_FORCE_N_SUBROOTS"] = -1;
-
-      /** should all columns be computed at once when computing the hierarchical schur complements ?
-       * this will render SC_BLOCKSIZE_HIERARCHICAL obsolete but might consume big amounts of memory and
-       * might fail if columns * length columns is too big (stroage allocation might fail)
-       */
-      bool_options["SC_HIERARCHICAL_COMPUTE_BLOCKWISE"] = true;
-
-      /** columns to solve for at once when computing the hierarchical schur complements*/
-      int_options["SC_BLOCKSIZE_HIERARCHICAL"] = 20;
-
-      /** 1 -> only dense border, 2 -> dense border + 1 additional layer ... */
-      int_options["HIERARCHICAL_APPROACH_N_LAYERS"] = 2;
-
-      /// SCHUR COMPLEMENT
-      /** should the schur complement be allreduced to all processes or to a single one */
-      bool_options["ALLREDUCE_SCHUR_COMPLEMENT"] = false;
-      /// GONDZIO SOLVERS
-      /** should adaptive linesearch be applied in the GondzioStoch solvers */
-      bool_options["GONDZIO_STOCH_ADAPTIVE_LINESEARCH"] = false;
-      /** if GONDZIO adaptive linesearch is true determines number of linesearch points */
-      int_options["GONDZIO_STOCH_N_LINESEARCH"] = 10;
-      /** should additional corrector steps for small complementarity pairs be applied */
-      bool_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS"] = true;
-      /** how many additional steps should be applied at most (in addition to the still existing gondzio corrector limit) */
-      int_options["GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX"] = 1;
-      /** first iteration at which to look for small corrector steps */
-      int_options["GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS"] = 10;
-      /** alpha must be lower equal to this value for the IPM to try and apply small corrector steps */
-      double_options["GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS"] = 0.95;
-      /** should the amount of gondzio correctors be scheduled dynamically - invalidates the max correctors setting */
-      bool_options["GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE"] = false;
-
-      /** should relatively early converged variables be pushed away artificially from their bounds */
-      bool_options["GONDZIO_STOCH_PUSH_CONVERGED_VARS_FROM_BOUND"] = false;
-      /** at which frequency should converged variables be pushed away from their bounds */
-      int_options["GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS"] = 4;
-      /** starting with which mu should the pushing be done */
-      double_options["GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS"] = 1e-3;
-
-      /// SOLVER CONTROLS
-
-      /// ERROR ABSORBTION / ITERATIVE REFINEMENT
-      // controls the type of error absorbtion at the outer level of the linear system
-      // - 0:no error absortion (OOQP works just fine)
-      // - 1:iterative refinement (used when error absortion is
-      // also done at a lower level, for example in the solve with
-      // the dense Schur complement
-      // - 2:BiCGStab with the factorization as preconditioner
-      int_options["OUTER_SOLVE"] = 2;
-      bool_options["OUTER_SOLVE_REFINE_ORIGINAL_SYSTEM"] = false;
-
-      // controls the type of error absortion/correction at the inner level when solving
-      //with the dense Schur complement
-      // - 0: no error correction
-      // - 1: iter. refin.
-      // - 2: BiCGStab
-      int_options["INNER_SC_SOLVE"] = 0;
+      add_parameter("INNER_SC_SOLVE",
+            "controls the type of error absorption/correction at the inner level when solving with the dense Schur complement; currently must be "
+            "left at none (#51)",
+            std::string("none"), {{"none", "no error correction"}, {"iterref", "iterative refinement"}, {"bicgstab", "BiCGStab"}});
 
       /// OUTER BIGCSTAB
-      double_options["OUTER_BICG_TOL"] = 1e-10;
-      double_options["OUTER_BICG_EPSILON"] = 1e-15;
+      add_parameter("OUTER_BICG_TOL", "BiCGStab tolerance if OUTER_BICG_DYNAMIC_TOL is disabled", 1e-10, 0.0);
+      add_parameter("OUTER_BICG_EPSILON", "minimal convergence tolerance for BiCGStab", 1e-15, 0.0);
 
-      bool_options["OUTER_BICG_PRINT_STATISTICS"] = false;
+      add_parameter("OUTER_BICG_DYNAMIC_TOL", "whether to choose BiCGStab tolerance dynamically (according to iteration number)", true);
+      add_parameter("OUTER_BICG_PRINT_STATISTICS", "whether to print BiCGStab statistics (system and residual norms)", false);
 
-      int_options["OUTER_BICG_MAX_ITER"] = 75;
-      int_options["OUTER_BICG_MAX_NORMR_DIVERGENCES"] = 4;
-      int_options["OUTER_BICG_MAX_STAGNATIONS"] = 4;
+      add_parameter("OUTER_BICG_MAX_ITER", "limit on BiCGStab iterations", 75, 0);
+      add_parameter("OUTER_BICG_MAX_NORMR_DIVERGENCES",
+            "number of consecutive BiCGStab iterations without improvement in residual norm; BiCGStab stops with DIVERGED status if this is reached",
+            4, 0);
+      add_parameter("OUTER_BICG_MAX_STAGNATIONS",
+            "number of consecutive BiCGStab iterations with tiny step length (determined by OUTER_BICG_EPSILON); BiCGStab stops with STAGNATION "
+            "status if this is reached",
+            4, 0);
 
-      bool_options["XYZS_SOLVE_PRINT_RESISDUAL"] = false;
+      add_parameter("XYZS_SOLVE_PRINT_RESISDUAL", "whether to print residuals in XYZS solve", false);
 
-      /// REGULARIZATION FOR LINEAR SYSTEM
-      bool_options["REGULARIZATION"] = false;
-      bool_options["REGULARIZATION_VERBOSE"] = false;
-      int_options["REGULARIZATION_STRATEGY"] = 1; // 0 -> Ipopt, 1 -> FriedlanderOrban
+      // LINEAR SOLVERS
+      assert(solvers_available.size() > 1);
+      const std::string default_solver = solver_option_name[solvers_available[0]];
+      auto possible_solvers = get_solver_possibles();
 
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL"] = 1;
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y"] = 1;
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Z"] = 1;
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_PRIMAL_MIN"] = 1e-10;
-      double_options["FRIEDLANDER_ORBAN_REGULARIZATION_DUAL_MIN"] = 1e-10;
+      add_parameter("LINEAR_LEAF_SOLVER", "solver for linear systems in leafs", default_solver, possible_solvers);
+      add_parameter("LINEAR_ROOT_SOLVER", "solver for linear system in root", default_solver, possible_solvers);
+      add_parameter("LINEAR_SUB_ROOT_SOLVER", "solver for linear system in sub-root", default_solver, possible_solvers);
 
-      double_options["IPOPT_REGULARIZATION_MIN_PRIMAL"] = 1e-20;
-      double_options["IPOPT_REGULARIZATION_MAX_PRIMAL"] = 1e40;
+      add_parameter("LINEAR_DENSE_SOLVER", "solver for dense linear systems", std::string("indefinite"),
+            {{"indefinite", "solver for symmetric indefinite systems"}, {"0", "deprecated synonym for indefinite"},
+                  {"saddle", "specialized LDL^T solver for saddle point systems"}, {"1", "deprecated synonym for saddle"},
+                  {"psd", "solver for symmetric positive-definite systems"}, {"2", "deprecated synonym for psd"}});
 
-      bool_options["SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS"] = false;
+      add_parameter("PARDISO_FOR_GLOBAL_SC", "whether to use PARDISO to exploit the linking structure of the global Schur-Complement", true);
+      add_parameter("PARDISO_SPARSE_RHS_LEAF", "whether to pass RHS in sparse form to PARDISO for leaf solves", false);
+      add_parameter(
+            "PARDISO_SYMB_INTERVAL", "trigger PARDISO symbolic analysis any so many iterations; -1 for automatic choice (currently 8)", -1, -1);
+      add_parameter("PARDISO_PIVOT_PERTURBATION",
+            "exponent x for pivot perturbation 10^{-x} * |A|_inf (PARDISO iparm[9]); -1 for automatic choice (currently 8)", -1, -1);
+      add_parameter("PARDISO_PIVOT_PERTURBATION_ROOT",
+            "exponent x for pivot perturbation 10^{-x} * |A|_inf for root system (PARDISO iparm[9]); -1 for automatic choice (currently 8)", -1, -1);
+      add_parameter("PARDISO_NITERATIVE_REFINS", "number of iterative refinements (PARDISO iparm[7]); -1 for automatic choice (currently 8)", -1, -1);
+      add_parameter("PARDISO_NITERATIVE_REFINS_ROOT",
+            "number of iterative refinements for root system (PARDISO iparm[7]); -1 for automatic choice (currently 8)", -1, -1);
 
-      /// MISC
-      /** should the original problem be written out in LP format (requires one MPI process) */
-      bool_options["WRITE_ORIGINAL_PROBLEM_TO_LP"] = false;
-      /** should the presolved problem be written out in LP format (requires one MPI process and presolve enabled) */
-      bool_options["WRITE_PRESOLVED_PROBLEM_TO_LP"] = false;
+      add_parameter("LINEARSOLVER_ROOT_VERBOSE", "log verbosity level for linear solver for root system", 0, 0);
+      add_parameter("LINEARSOLVER_LEAF_VERBOSE", "log verbosity level for linear solver for leaf system", 0, 0);
 
-      setPresolveDefaults();
-   }
+      // Schur Complement Computation
+      // PRECONDITIONERS
+      add_parameter("SC_COMPUTE_BLOCKWISE", "whether to use block-wise Schur-Complement computation", false);
+      add_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX", "maximal blocksize in blockwise Schur-Complement", 20, 0);
+      add_parameter("PRECONDITION_SPARSIFY", "whether to use distributed sparsification Preconditioner", false);
+      add_parameter("PARDISO_PRECONDITION_SPARSE", "whether to use sparse Preconditioner in Pardiso indefinite solver", false);
 
-   void PIPSIPMppOptions::setPresolveDefaults() {
-      /** all presolve/postsolve constants and settings */
-      // TODO : many of these need adjustments/ have to be thought about
-      double_options["PRESOLVE_INFINITY"] = std::numeric_limits<double>::infinity();
+      // HIERARCHICAL APPROACH
+      add_parameter("HIERARCHICAL", "whether to use the hierarchical approach", false);
+      add_parameter("HIERARCHICAL_APPLY_SPLIT", "whether to apply splits in the hierarchical approach", true);
+      add_parameter("HIERARCHICAL_TESTING", "whether to activate some debugging of the hierarchical approach", false);
+      add_parameter("HIERARCHICAL_PRINT_HIER_DATA", "whether to print hierarchical approach problem data", false);
+      add_parameter("HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER", "whether to move matrix A0 to the dense layer in the hierarchical approach", false);
+      add_parameter("HIERARCHICAL_FORCE_N_SUBROOTS",
+            "force a number of subroots for the hierarchical approach instead of the automatic detection; do not use", -1, -1);
 
-      /// STOCH PRESOLVER
-      /** limit for max rounds to apply all presolvers */
-      int_options["PRESOLVE_MAX_ROUNDS"] = 2;
-      /** should the problem be written to std::cout before and after presolve */
-      bool_options["PRESOLVE_PRINT_PROBLEM"] = false;
-      /** should free variables' bounds be reset after presolve (given the row implying these bounds was not removed */
-      bool_options["PRESOLVE_RESET_FREE_VARIABLES"] = false;
-      /** should inequalities be transformed into euqalities at the end of presolve */
-      bool_options["PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES"] = false;
+      // this will render SC_BLOCKSIZE_HIERARCHICAL obsolete but might consume big amounts of memory and
+      // might fail if columns * length columns is too big (storage allocation might fail)
+      add_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE",
+            "whether all columns should be computed at once when computing the hierarchical Schur-Complements", true);
 
-      /** verbosity */
-      int_options["PRESOLVE_VERBOSITY"] = 1;
+      add_parameter("SC_BLOCKSIZE_HIERARCHICAL", "columns to solve for at once when computing the hierarchical Schur-Complements", 20, 0);
 
-      /** turn respective presolvers on/off */
-      bool_options["PRESOLVE_BOUND_STRENGTHENING"] = true;
-      bool_options["PRESOLVE_PARALLEL_ROWS"] = true;
-      bool_options["PRESOLVE_PARALLEL_COLUMNS"] = true;
-      bool_options["PRESOLVE_COLUMN_FIXATION"] = true;
-      bool_options["PRESOLVE_SINGLETON_ROWS"] = true;
-      bool_options["PRESOLVE_SINGLETON_COLUMNS"] = true;
-      bool_options["PRESOLVE_PERMUTATION"] = true;
-      bool_options["PRESOLVE_DUAL_TIGHTENING"] = true;
-      bool_options["PRESOLVE_LINEAR_DEPENDENCIES"] = true;
-      bool_options["PRESOLVE_AGGREGATION"] = true;
+      add_parameter("HIERARCHICAL_APPROACH_N_LAYERS",
+            "number of layers in hierarchical approach; 1: only dense border, 2: dense border + 1 additional layer, ...", 2, 1);
 
-      /// BOUND STRENGTHENING
-      /** limit for rounds of bound strengthening per call of presolver */
-      int_options["PRESOLVE_BOUND_STR_MAX_ITER"] = 2;
-      /** min entry to devide by in order to derive a bound */
-      double_options["PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY"] = 1e-7;
-      /** max activity to be divided */
-      double_options["PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY"] = std::numeric_limits<double>::max();
-      /** max bounds proposed from bounds strengthening presolver */
-      double_options["PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS"] = 1e12;
+      // SCHUR COMPLEMENT
+      add_parameter(
+            "ALLREDUCE_SCHUR_COMPLEMENT", "whether the Schur-Complement should be allreduced to all processes instead of only a single one", false);
 
-      /// COLUMN FIXATION
-      /** limit on the possible impact a column can have on the problem */
-      double_options["PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT"] = 1.0e-12; // for variable fixing
+      // GONDZIO SOLVERS
+      add_parameter("GONDZIO_MAX_CORRECTORS", "limit on number of computed Gondzio correctors", 3, 0);
+      add_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", "whether adaptive linesearch should be applied in the GondzioStoch solvers", true);
+      add_parameter("GONDZIO_STOCH_N_LINESEARCH", "number of linesearch points if GONDZIO adaptive linesearch is enabled", 10, 0);
+      add_parameter(
+            "GONDZIO_STOCH_ADDITIONAL_CORRECTORS_SMALL_VARS", "whether to apply additional corrector steps for small complementarity pairs", true);
+      add_parameter("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX",
+            "maximal number of additional corrector steps to apply (in addition to the still existing gondzio corrector limit)", 1, 0);
+      add_parameter("GONDZIO_STOCH_FIRST_ITER_SMALL_CORRECTORS", "first iteration at which to look for small corrector steps", 10, 0);
+      add_parameter("GONDZIO_STOCH_MAX_ALPHA_SMALL_CORRECTORS", "maximal alpha for the IPM to try and apply small corrector steps", 0.95, 0.0);
+      add_parameter("GONDZIO_STOCH_USE_DYNAMIC_CORRECTOR_SCHEDULE",
+            "whether to schedule the amount of Gondzio correctors dynamically; invalidates the max correctors setting", false);
 
-      /// MODEL CLEANUP
-      /** limit for the size of a matrix entry below which it will be removed from the problem */
-      double_options["PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY"] = 1.0e-10;//1.0e-10; // for model cleanup // was 1.0e-10
-      /** max for the matrix entry when the impact of entry times (bux-blx) is considered */
-      double_options["PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT"] = 1.0e-3; // was 1.0e-3
-      /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
-      double_options["PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST"] = 1.0e-2;  // for model cleanup // was 1.0e-2
+      add_parameter("GONDZIO_STOCH_PUSH_CONVERGED_VARS_FROM_BOUND",
+            "whether to push relatively early converged variables away from their bounds artificially", false);
+      add_parameter(
+            "GONDZIO_STOCH_FREQUENCY_PUSH_CONVERGED_VARS", "frequency by which converged variables should be pushed away from their bounds", 4, 0);
+      add_parameter("GONDZIO_STOCH_MU_LIMIT_PUSH_CONVERGED_VARS",
+            "from which value of mu on should converged variables be pushed away from their bounds", 1e-3, 0.0);
 
-      /// PARALLEL COLUMNS
-      double_options["PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES"] = 1.0e-8;
+      // REGULARIZATION FOR LINEAR SYSTEM
+      add_parameter("REGULARIZATION", "whether to apply regularization to the linear system", false);
+      add_parameter("REGULARIZATION_VERBOSE", "whether to enable verbose output of regularization", false);
+      add_parameter("REGULARIZATION_STRATEGY", "regularization strategy", std::string("friedlander"),
+            {{"ipopt", "Ipopt's strategy"}, {"0", "deprecated synonym for ipopt"}, {"friedlander", "strategy of Friedlander and Orban"},
+                  {"1", "deprecated synonym for friedlander"}});
 
-      /// PARALLEL ROWS
-      /** tolerance for comparing two double values in two different rows and for them being considered equal */
-      double_options["PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES"] = 1.0e-8;
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_PRIMAL", "initial FriedlanderOrban regularization for primal part", 1.0, 0.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Y", "initial FriedlanderOrban regularization for dual equalities part", 1.0, 0.0);
+      add_parameter(
+            "FRIEDLANDER_ORBAN_REGULARIZATION_INITIAL_DUAL_Z", "initial FriedlanderOrban regularization for dual inequalities part", 1.0, 0.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_PRIMAL_MIN", "minimal FriedlanderOrban regularization for primal part", 1e-10, 0.0);
+      add_parameter("FRIEDLANDER_ORBAN_REGULARIZATION_DUAL_MIN", "minimal FriedlanderOrban regularization for dual part", 1e-10, 0.0);
 
-      /// PRESOLVE DATA
-      /** absolute maximum for newly found bounds accepted by presolve */
-      double_options["PRESOLVE_MAX_BOUND_ACCEPTED"] = 1e10;
+      add_parameter("IPOPT_REGULARIZATION_MIN_PRIMAL", "minimal Ipopt regularization", 1e-20, 0.0);
+      add_parameter("IPOPT_REGULARIZATION_MAX_PRIMAL", "maximal Ipopt regularization", 1e40, 1.0);
 
-      /** track row/column through presolve */
-      bool_options["PRESOLVE_TRACK_ROW"] = false;
-      bool_options["PRESOLVE_TRACK_COL"] = false;
-      /** the row */
-      int_options["PRESOLVE_TRACK_ROW_INDEX"] = -1;
-      int_options["PRESOLVE_TRACK_ROW_NODE"] = -1;
-      int_options["PRESOLVE_TRACK_ROW_SYSTEM"] = 0; // 0 -> EQ, 1 -> INEQ
-      bool_options["PRESOLVE_TRACK_ROW_LINKING"] = false;
-      /** the column */
-      int_options["PRESOLVE_TRACK_COL_INDEX"] = -1;
-      int_options["PRESOLVE_TRACK_COL_NODE"] = -1;
-
-      /// POSTSOLVE
-      /** should postsolve be applied */
-      bool_options["POSTSOLVE"] = true;
-
-      /// SINGLETON COLUMNS
-      /** maximum removal rounds in the singleton column presolver */
-      int_options["PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS"] = 2;
-
-      /// SINGLETON ROWS
-      /** maximum removal rounds in the singleton row presolver */
-      int_options["PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS"] = 2;
-
-      /** tolerance used for checking residuals after postsolve */
-      double_options["POSTSOLVE_TOLERANCE"] = feastol * 1e2;
-
-      /** should the residuals before unscaling, after unscaling before postsolve, after postsolve be printed */
-      bool_options["POSTSOLVE_PRINT_RESIDS"] = true;
+      add_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", "whether to force sparse computations for Schur-Complement", false);
 
       /// FILTER
-      bool_options["FILTER_VERBOSE"] = false;
+      add_parameter("FILTER_VERBOSE", "whether to be verbose in Filter strategy", false);
+
+      // MISC
+      add_parameter(
+            "WRITE_ORIGINAL_PROBLEM_TO_LP", "name of file to which to write original problem in LP format (requires one MPI process)", std::string());
+      add_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP",
+            "name of file to which to write presolved problem in LP format (requires one MPI process and presolve enabled)", std::string());
+
+      //
+      // all presolve/postsolve constants and settings
+      //
+      // TODO : many of these need adjustments/ have to be thought about
+
+      add_parameter("PRESOLVE", "whether to apply presolve", true);
+
+      add_parameter("PRESOLVE_INFINITY", "value for infinity in presolvers", std::numeric_limits<double>::infinity());
+
+      // STOCH PRESOLVER
+      add_parameter("PRESOLVE_MAX_ROUNDS", "maximal number of rounds to apply all presolvers", 2, 0);
+      add_parameter("PRESOLVE_PRINT_PROBLEM", "whether to write the problem to stdout before and after presolve", false);
+      add_parameter("PRESOLVE_RESET_FREE_VARIABLES",
+            "whether to reset free variables' bounds after presolve (given the row implying these bounds was not removed)", false);
+      add_parameter(
+            "PRESOLVE_TRANSFROM_INEQUALITIES_INTO_EQUALITIES", "whether to transform inequalities into equalities at the end of presolve", false);
+
+      add_parameter("PRESOLVE_VERBOSITY", "verbosity of log output of presolve", 1, 0);
+
+      /* turn respective presolvers on/off */
+      add_parameter("PRESOLVE_BOUND_STRENGTHENING", "whether to enable the bound strengthening presolver", true);
+      add_parameter("PRESOLVE_PARALLEL_ROWS", "whether to enable the parallel rows presolver", true);
+      add_parameter("PRESOLVE_PARALLEL_COLUMNS", "whether to enable the parallel columns presolver", true);
+      add_parameter("PRESOLVE_COLUMN_FIXATION", "whether to enable the column fixation presolver", true);
+      add_parameter("PRESOLVE_SINGLETON_ROWS", "whether to enable the singleton rows presolver", true);
+      add_parameter("PRESOLVE_SINGLETON_COLUMNS", "whether to enable the singleton columns presolver", true);
+      add_parameter("PRESOLVE_PERMUTATION", "whether to enable the permutation presolver", true);
+      add_parameter("PRESOLVE_DUAL_TIGHTENING", "whether to enable the dual bound tightening presolver", true);
+      add_parameter("PRESOLVE_LINEAR_DEPENDENCIES", "whether to enable the linear dependencies presolver", true);
+      add_parameter("PRESOLVE_AGGREGATION", "whether to enable the aggregation presolver", true);
+
+      // BOUND STRENGTHENING
+      add_parameter("PRESOLVE_BOUND_STR_MAX_ITER", "maximal number of bound strengthening rounds per presolve round", 2, 0);
+      add_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_ENTRY", "minimal entry to divide by in order to derive a bound", 1e-7, 0.0);
+      add_parameter("PRESOLVE_BOUND_STR_MAX_PARTIAL_ACTIVITY", "maximal partial activity to be divided to derive a bound",
+            std::numeric_limits<double>::max(), 0.0);
+      add_parameter("PRESOLVE_BOUND_STR_NUMERIC_LIMIT_BOUNDS",
+            "maximum absolute value of newly found bound in block matrix to be accepted by bounds strengthening presolver", 1e12, 1.0);
+      add_parameter("PRESOLVE_MAX_BOUND_ACCEPTED",
+            "maximal absolute value of newly found bound to be propagated on the row by bounds strengthening presolver", 1e10, 1.0);
+
+      // COLUMN FIXATION
+      add_parameter(
+            "PRESOLVE_COLUMN_FIXATION_MAX_FIXING_IMPACT", "maximal impact column fixing can have on the problem (currently ub-lb)", 1e-12, 0.0);
+
+      // MODEL CLEANUP
+      add_parameter(
+            "PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY", "maximal absolute value of a matrix entry that is removed from the problem", 1e-10, 0.0);
+      add_parameter("PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT",
+            "maximal absolute value of a matrix entry that is removed from the problem due to having low impact", 1e-3, 0.0);
+      add_parameter("PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST",
+            "maximal fraction between absolute value of matrix entry, multiplied by corresponding variables domain width and number of nonzeros in "
+            "row, and feastol to remove the matrix entry due to having a low impact",
+            1e-2, 0.0);
+
+      // PARALLEL COLUMNS
+      add_parameter(
+            "PRESOLVE_PARALLEL_COLUMNS_TOL_COMPARE_ENTRIES", "tolerance for considering entries in two different columns to be equal", 1e-8, 0.0);
+
+      // PARALLEL ROWS
+      add_parameter("PRESOLVE_PARALLEL_ROWS_TOL_COMPARE_ENTRIES", "tolerance for considering entries in two different rows to be equal", 1e-8, 0.0);
+
+      // track row/col through presolve
+      add_parameter("PRESOLVE_TRACK_ROW", "whether to track a row through presolve", false);
+      add_parameter("PRESOLVE_TRACK_COL", "whether to track a column through presolve", false);
+      /* the row */
+      add_parameter("PRESOLVE_TRACK_ROW_INDEX", "the index of the row to track", -1);
+      add_parameter("PRESOLVE_TRACK_ROW_NODE", "the node of the row to track", -1);
+      add_parameter("PRESOLVE_TRACK_ROW_SYSTEM", "the system of the row", std::string("equalities"),
+            {{"equalities", "equality system"}, {"inequalities", "inequality system"}});
+      add_parameter("PRESOLVE_TRACK_ROW_LINKING", "whether the row to track is in the linking part", false);
+      /* the column */
+      add_parameter("PRESOLVE_TRACK_COL_INDEX", "the index of the column to track", -1);
+      add_parameter("PRESOLVE_TRACK_COL_NODE", "the node of the column to track", -1);
+
+      add_parameter("PRESOLVE_SINGLETON_COLUMNS_MAX_ROUNDS", "maximum removal rounds in the singleton column presolver", 2, 0);
+      add_parameter("PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS", "maximum removal rounds in the singleton row presolver", 2, 0);
+
+      // POSTSOLVE
+      add_parameter("POSTSOLVE", "whether to apply postsolve", true);
+      add_parameter("POSTSOLVE_TOLERANCE", "tolerance used for checking residuals after postsolve", feastol * 1e2, 0.0);
+      add_parameter("POSTSOLVE_PRINT_RESIDS", "whether to print the residuals before and after unscaling and before and after postsolve", true);
    }
 
+   void PIPSIPMppOptions::adjust_options() {
+      if (get_param<bool>("HIERARCHICAL").get_value()) {
+         set_param_if_unset("SC_COMPUTE_BLOCKWISE", true);
+         set_param_if_unset("ALLREDUCE_SCHUR_COMPLEMENT", true);
+         set_param_if_unset("PRECONDITION_SPARSIFY", false);
 
-   void activate_hierarchial_approach() {
-      PIPSIPMppOptions::getInstance().setHierarchical();
+         set_param_if_unset("GONDZIO_MAX_CORRECTORS", 5);
+         set_param_if_unset("GONDZIO_STOCH_ADDITIONAL_CORRECTORS_MAX", 3);
+
+         if (is_solver_available(SolverType::SOLVER_MA57)) {
+            set_param_if_unset("LINEAR_LEAF_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
+            set_param_if_unset("LINEAR_ROOT_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
+            set_param_if_unset("LINEAR_SUB_ROOT_SOLVER", solver_option_name[SolverType::SOLVER_MA57]);
+         }
+      }
+
+      // GONDZIO_STOCH_ADAPTIVE_LINESEARCH should be disabled if primal-dual interior point method is used
+      if (pipsipmpp_options::get_string_parameter("IP_METHOD") == "primal-dual")
+         set_param_if_unset("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", false);
+
+      // convert deprecated option values
+      Option<std::string>& outer_solve = get_param<std::string>("OUTER_SOLVE");
+      if (outer_solve.get_value().length() == 1) {
+         if (outer_solve.get_value() == "0")
+            outer_solve.set_value("none");
+         else if (outer_solve.get_value() == "1")
+            outer_solve.set_value("iterref");
+         else if (outer_solve.get_value() == "2")
+            outer_solve.set_value("bicgstab");
+      }
+
+      auto convert_solver_value = [](Option<std::string>& solveropt) {
+         if (solveropt.get_value().length() == 1) {
+            int si = std::stoi(solveropt.get_value());
+            if (si >= 0 && si < (int)solver_option_name.size())
+               solveropt.set_value(solver_option_name[si]);
+            else
+               throw std::runtime_error("Solver index " + std::to_string(si) + " out of range");
+         }
+      };
+      convert_solver_value(get_param<std::string>("LINEAR_LEAF_SOLVER"));
+      convert_solver_value(get_param<std::string>("LINEAR_ROOT_SOLVER"));
+      convert_solver_value(get_param<std::string>("LINEAR_SUB_ROOT_SOLVER"));
+
+      Option<std::string>& densesolver = get_param<std::string>("LINEAR_DENSE_SOLVER");
+      if (densesolver.get_value().length() == 1) {
+         if (densesolver.get_value() == "0")
+            densesolver.set_value("indefinite");
+         else if (densesolver.get_value() == "1")
+            densesolver.set_value("saddle");
+         else if (densesolver.get_value() == "2")
+            densesolver.set_value("psd");
+      }
+
+      Option<std::string>& regstrategy = get_param<std::string>("REGULARIZATION_STRATEGY");
+      if (regstrategy.get_value().length() == 1) {
+         if (regstrategy.get_value() == "0")
+            regstrategy.set_value("ipopt");
+         else if (regstrategy.get_value() == "1")
+            regstrategy.set_value("friedlander");
+      }
+   }
+
+   void PIPSIPMppOptions::reset() {
+      for (auto& opt : int_options)
+         opt.second.reset();
+      for (auto& opt : bool_options)
+         opt.second.reset();
+      for (auto& opt : double_options)
+         opt.second.reset();
+      for (auto& opt : string_options)
+         opt.second.reset();
+   }
+
+   bool PIPSIPMppOptions::identifier_exists(const std::string& identifier, Type& type) {
+      if( int_options.find(identifier) != int_options.end() ) {
+         type = integer;
+         return true;
+      }
+      if( bool_options.find(identifier) != bool_options.end() ) {
+         type = boolean;
+         return true;
+      }
+      if( double_options.find(identifier) != double_options.end() ) {
+         type = real;
+         return true;
+      }
+      if( string_options.find(identifier) != string_options.end() ) {
+         type = string;
+	 return true;
+      }
+      return false;
+   }
+
+   bool PIPSIPMppOptions::is_identifier_unique(const std::string& identifier) {
+      int n_found = 0;
+
+      if (int_options.find(identifier) != int_options.end())
+         n_found++;
+      if (bool_options.find(identifier) != bool_options.end())
+         n_found++;
+      if (double_options.find(identifier) != double_options.end())
+         n_found++;
+      if (string_options.find(identifier) != string_options.end())
+         n_found++;
+
+      return n_found <= 1;
+   }
+
+   void PIPSIPMppOptions::load_options_from_file(const std::string& filename) {
+      std::ifstream params;
+      params.open(filename.c_str(), std::ios::in);
+      const int my_rank = PIPS_MPIgetRank(MPI_COMM_WORLD);
+
+      if (!params.good()) {
+         if (my_rank == 0) {
+            std::cout << "Failed to open options file \"" << filename << "\"\n";
+            std::cout << "Using default configuration\n";
+         }
+         return;
+      }
+
+      std::string line;
+      while (std::getline(params, line)) {
+         // remove whitespace at begin of line
+         line.erase(line.begin(), std::find_if(line.begin(), line.end(), [](unsigned char ch) { return !std::isspace(ch); }));
+
+         if (line.empty())
+            continue;
+
+         // skip comment lines
+         if (line.size() > 1 && line[0] == '#')
+            continue;
+         if (line.size() > 2 && line[0] == '/' && line[1] == '/')
+            continue;
+
+         load_option_from_line(line);
+      }
+   }
+
+   void PIPSIPMppOptions::load_option_from_line(const std::string& line) {
+      std::string identifier;
+      std::string value;
+      Type type;
+
+      std::istringstream iss(line);
+      if (!(iss >> identifier >> value)) {
+         /* some error while reading that line occurred */
+         throw std::runtime_error("Could not read identifier and value from line \"" + line + "\"");
+      }
+
+      for (auto& c : identifier)
+         c = toupper(c);
+
+      if (!identifier_exists(identifier, type))
+         throw std::runtime_error("Unknown identifier " + identifier);
+
+      switch (type) {
+      case integer:
+         set_param(identifier, std::stoi(value));
+         break;
+      case real:
+         set_param(identifier, std::stod(value));
+         break;
+      case boolean:
+         for (auto& c : value)
+            c = tolower(c);
+         if (value == "true" || value == "t" || value == "yes" || value == "y" || value == "1")
+            set_param(identifier, true);
+         else if (value == "false" || value == "f" || value == "no" || value == "n" || value == "0")
+            set_param(identifier, false);
+         else
+            throw std::runtime_error("Cannot interpret value " + value + " for parameter " + identifier + " as boolean");
+         break;
+      case string:
+         for (auto& c : value)
+            c = tolower(c);
+         set_param(identifier, value);
+         break;
+      default:
+         throw std::runtime_error("Unexpected option type");
+      }
+   }
+
+   void PIPSIPMppOptions::print_modified_options(std::ostream& out) {
+      bool have_modified_param = false;
+      auto print_optval_ifmod = [&](const auto& opt) {
+         if (!opt.has_been_set())
+            return;
+         if (!have_modified_param) {
+            out << "Parameters set: " << std::endl;
+            have_modified_param = true;
+         }
+         out << "  " << opt.get_name() << " = " << opt.get_value();
+         if (opt.get_value() == opt.get_default())
+            out << " [set to default]";
+         out << std::endl;
+      };
+      for (auto opt : int_options) {
+         print_optval_ifmod(opt.second);
+      }
+      for (auto opt : bool_options) {
+         print_optval_ifmod(opt.second);
+      }
+      for (auto opt : double_options) {
+         print_optval_ifmod(opt.second);
+      }
+      for (auto opt : string_options) {
+         print_optval_ifmod(opt.second);
+      }
+      if (!have_modified_param)
+         out << "No parameters set." << std::endl;
+   }
+
+#define HTML_INFINITY "&#8734;"
+   void PIPSIPMppOptions::print_options_docu(std::ostream& out) {
+      // sort options by name, remember type
+      std::map<std::string, Type> optnames;
+      for (const auto& o : bool_options) {
+         assert(!optnames.count(o.first));
+         optnames[o.first] = boolean;
+      }
+      for (const auto& o : int_options) {
+         assert(!optnames.count(o.first));
+         optnames[o.first] = integer;
+      }
+      for (const auto& o : double_options) {
+         assert(!optnames.count(o.first));
+         optnames[o.first] = real;
+      }
+      for (const auto& o : string_options) {
+         assert(!optnames.count(o.first));
+         optnames[o.first] = string;
+      }
+
+      out << "| Name | Default | Range | Type | Description |" << std::endl;
+      out << "| :--- | ------: | ----: | ---- | :---------- |" << std::endl;
+
+      for (const auto& on : optnames) {
+         out << "| " << on.first << " | ";
+         std::stringstream descr;
+         switch (on.second) {
+         case boolean: {
+            auto oit = bool_options.find(on.first);
+            assert(oit != bool_options.end());
+            const Option<bool>& o(oit->second);
+            out << (o.get_default() ? "true" : "false");
+            out << " | | boolean | ";
+            descr << o.get_description();
+            break;
+         }
+
+         case integer: {
+            auto oit = int_options.find(on.first);
+            assert(oit != int_options.end());
+            const Option<int>& o(oit->second);
+            std::vector<std::pair<int, std::string>> possible(o.get_possible_values());
+            std::pair<int, int> range(o.get_allowed_range());
+
+            // print default
+            int def = o.get_default();
+            if (def == std::numeric_limits<int>::max())
+               out << HTML_INFINITY;
+            else if (def == std::numeric_limits<int>::min())
+               out << "-" HTML_INFINITY;
+            else
+               out << def;
+            out << " | ";
+
+            // print allowed values or range
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
+                  out << (first ? "" : ", ") << p.first;
+                  first = false;
+               }
+            }
+            else if (range.first > std::numeric_limits<int>::min() && range.second == std::numeric_limits<int>::max()) {
+               out << "&ge; " << range.first;
+            }
+            else if (range.first == std::numeric_limits<int>::min() && range.second < std::numeric_limits<int>::max()) {
+               out << "&le; " << range.second;
+            }
+            else if (range.first > std::numeric_limits<int>::min() || range.second < std::numeric_limits<int>::max()) {
+               out << '[' << range.first << ", " << range.second << ']';
+            }
+
+            // print type
+            out << " | int | ";
+
+            // create description
+            descr << o.get_description();
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
+               descr << "; " << p.first << ": " << p.second;
+            }
+
+            break;
+         }
+
+         case real: {
+            auto oit = double_options.find(on.first);
+            assert(oit != double_options.end());
+            const Option<double>& o(oit->second);
+            std::vector<std::pair<double, std::string>> possible(o.get_possible_values());
+            std::pair<double, double> range(o.get_allowed_range());
+
+            // print default
+            double def = o.get_default();
+            if (def == std::numeric_limits<double>::infinity())
+               out << HTML_INFINITY;
+            else if (def == -std::numeric_limits<double>::infinity())
+               out << "-" HTML_INFINITY;
+            else
+               out << def;
+            out << " | ";
+
+            // print allowed values or range
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
+                  out << (first ? "" : ", ") << p.first;
+                  first = false;
+               }
+            }
+            else if (range.first > -std::numeric_limits<double>::infinity() && range.second == std::numeric_limits<double>::infinity()) {
+               out << "&ge; " << range.first;
+            }
+            else if (range.first == -std::numeric_limits<double>::infinity() && range.second < std::numeric_limits<double>::infinity()) {
+               out << "&le; " << range.second;
+            }
+            else if (range.first > -std::numeric_limits<double>::infinity() || range.second < std::numeric_limits<double>::infinity()) {
+               out << '[' << range.first << ", " << range.second << ']';
+            }
+
+            // print type
+            out << " | real | ";
+
+            // create description
+            descr << o.get_description();
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
+               descr << "; " << p.first << ": " << p.second;
+            }
+
+            break;
+         }
+
+         case string: {
+            auto oit = string_options.find(on.first);
+            assert(oit != string_options.end());
+            const Option<std::string>& o(oit->second);
+            std::vector<std::pair<std::string, std::string>> possible(o.get_possible_values());
+
+            // print default
+            std::string def = o.get_default();
+            if (def.empty())
+               out << "\"\"";
+            else
+               out << def;
+            out << ' ';
+
+            // print allowed values or range
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
+                  out << (first ? "| " : ", ") << p.first;
+                  first = false;
+               }
+            }
+
+            // print type
+            out << " | string | ";
+
+            // create description
+            descr << o.get_description();
+            for (const auto& p : possible) {
+               if (p.second.rfind("deprecated", 0) == 0)
+                  continue;
+               descr << "; " << p.first << ": " << p.second;
+            }
+
+            break;
+         }
+         }
+         // print description, but replace | by &#124;
+         for (auto c : descr.str())
+            if (c == '|')
+               out << "&#124;";
+            else
+               out << c;
+
+         out << " |" << std::endl;
+      }
+   }
+
+   void adjust_options() {
+      PIPSIPMppOptions::getInstance().adjust_options();
+   }
+
+   void reset() {
+      PIPSIPMppOptions::getInstance().reset();
    }
 
    void set_options(const std::string& opt_file) {
       return PIPSIPMppOptions::getInstance().load_options_from_file(opt_file);
    }
 
-   void set_int_parameter(const std::string& identifier, int value) {
-      PIPSIPMppOptions::getInstance().set_int_param(identifier, value);
+   void set_option(const std::string& opt_setting) {
+      return PIPSIPMppOptions::getInstance().load_option_from_line(opt_setting);
    }
 
-   void set_double_parameter(const std::string& identifier, double value) {
-      PIPSIPMppOptions::getInstance().set_double_param(identifier, value);
+   void print_modified_options(std::ostream& out) {
+      PIPSIPMppOptions::getInstance().print_modified_options(out);
    }
 
-   void set_bool_parameter(const std::string& identifier, bool value) {
-      PIPSIPMppOptions::getInstance().set_bool_param(identifier, value);
+   void print_options_docu(std::ostream& out) {
+      PIPSIPMppOptions::getInstance().print_options_docu(out);
    }
 
-   int get_int_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_int_param(identifier);
+   SolverType get_solvertype_parameter(const std::string& identifier) {
+      const std::string name = get_string_parameter(identifier);
+      for (size_t idx = 0; idx < solver_option_name.size(); ++idx)
+         if (solver_option_name[idx] == name)
+            return (SolverType)idx;
+      throw std::runtime_error("Unknown solver name " + name);
    }
 
-   bool get_bool_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_bool_param(identifier);
+   template <typename T>
+   void Option<T>::init_minmax() {
+      if (std::numeric_limits<T>::has_infinity) {
+         minval = -std::numeric_limits<T>::infinity();
+         maxval = std::numeric_limits<T>::infinity();
+      }
+      else {
+         minval = std::numeric_limits<T>::min();
+         maxval = std::numeric_limits<T>::max();
+      }
    }
 
-   double get_double_parameter(const std::string& identifier) {
-      return PIPSIPMppOptions::getInstance().get_double_param(identifier);
+   template <>
+   void Option<std::string>::init_minmax() {
    }
 
+   template <typename T>
+   void Option<T>::check_value_valid(const T& val) const {
+      if (val < minval)
+         throw std::runtime_error("Value " + std::to_string(val) + " below minimal value " + std::to_string(minval) + " for option " + name);
+      if (val > maxval)
+         throw std::runtime_error("Value " + std::to_string(val) + " above maximal value " + std::to_string(maxval) + " for option " + name);
+
+      if (possiblevals.empty())
+         return;
+      for (const std::pair<T, std::string>& pval : possiblevals)
+         if (pval.first == val)
+            return;
+
+      std::stringstream ss;
+      ss << "Value " << val << " not valid for option " << name << "; possible values are";
+      for (const std::pair<T, std::string>& pval : possiblevals)
+         ss << ' ' << pval.first;
+      throw std::runtime_error(ss.str());
+   }
+
+   template <>
+   void Option<std::string>::check_value_valid(const std::string& val) const {
+      if (possiblevals.empty())
+         return;
+      for (const std::pair<std::string, std::string>& pval : possiblevals)
+         if (pval.first == val)
+            return;
+
+      std::stringstream ss;
+      ss << "Value " << val << " not valid for option " << name << "; possible values are";
+      for (const std::pair<std::string, std::string>& pval : possiblevals)
+         ss << ' ' << pval.first;
+      throw std::runtime_error(ss.str());
+   }
 }

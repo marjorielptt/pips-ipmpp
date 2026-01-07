@@ -692,6 +692,7 @@ private:
    COL_INDEX get_row_singleton_col(const rowlib::rowData& data) const;
    bool row_contains_singleton_col(const rowlib::rowData& data) const;
 
+   void update_bounds_for_single_var(int singleColIdx, double newxlow, double newxupp);
    /** @brief Handles the case where two equality rows are parallel.
     *
     * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$:
@@ -812,6 +813,6 @@ private:
 
    void substitute_variable_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
          double scalar, double translation, double parallelity) const;
-   void tighten_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
+   void update_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
          double xlow_new, double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
 };

@@ -1,4 +1,3 @@
-#include <AbstractOptions.h>
 #include "PIPSIPMppSolver.hpp"
 #include "PIPSIPMppOptions.h"
 #include "Variables.h"
@@ -10,12 +9,11 @@
 int gLackOfAccuracy = 0;
 extern int print_level;
 
-PIPSIPMppSolver::PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, InteriorPointMethodType interior_point_method_type, const Scaler* scaler)
-: Solver(factory, problem), scaler(scaler), max_iterations(pipsipmpp_options::get_int_parameter("IPM_MAX_ITER")),
-      timelimit(pipsipmpp_options::get_double_parameter("IPM_TIMELIMIT")), dnorm(problem.datanorm()), dnorm_orig(scaler ? scaler->getDnormOrig() : dnorm),
-      filter_line_search(factory, problem, dnorm, interior_point_method_type, scaler),
-      print_timestamp(pipsipmpp_options::get_bool_parameter("IP_PRINT_TIMESTAMP"))
-{
+PIPSIPMppSolver::PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, const Scaler* scaler)
+    : Solver(factory, problem), scaler(scaler), max_iterations(pipsipmpp_options::get_int_parameter("IPM_MAX_ITER")),
+      timelimit(pipsipmpp_options::get_double_parameter("IPM_TIMELIMIT")), dnorm(problem.datanorm()),
+      dnorm_orig(scaler ? scaler->getDnormOrig() : dnorm), filter_line_search(factory, problem, dnorm, scaler),
+      print_timestamp(pipsipmpp_options::get_bool_parameter("IP_PRINT_TIMESTAMP")) {
    if (max_iterations < 0)
    {
       std::cout << "IPM_MAX_ITER was set to illegal value (< 0): " << max_iterations << "; resetting to default (300).\n";
@@ -30,7 +28,7 @@ PIPSIPMppSolver::PIPSIPMppSolver(DistributedFactory& factory, Problem& problem, 
 
    start_time = MPI_Wtime();
 
-   if (abstract_options::get_bool_parameter("IP_ACCURACY_REDUCED")) {
+   if (pipsipmpp_options::get_bool_parameter("IP_ACCURACY_REDUCED")) {
       artol = 1.e-3;
       mutol = 1.e-5;
    }
