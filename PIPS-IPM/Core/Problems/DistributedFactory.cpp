@@ -85,12 +85,14 @@ void DistributedFactory::process_configuration(std::ostream* out) const {
 
    *out << "Presolve: " << (pipsipmpp_options::get_bool_parameter("PRESOLVE") ? "yes" : "no") << std::endl;
 
-   *out << "Scaler: " << pipsipmpp_options::get_string_parameter("SCALER") << std::endl;
+   *out << "Scaler: " << pipsipmpp_options::get_string_parameter_value_description("SCALER") << std::endl;
 
-   *out << "Interior Point: " << pipsipmpp_options::get_string_parameter("IP_METHOD") << std::endl;
+   *out << "Interior Point: " << pipsipmpp_options::get_string_parameter_value_description("IP_METHOD") << std::endl;
 
    *out << "Regularization: "
-        << (pipsipmpp_options::get_bool_parameter("REGULARIZATION") ? pipsipmpp_options::get_string_parameter("REGULARIZATION_STRATEGY") : "no")
+        << (pipsipmpp_options::get_bool_parameter("REGULARIZATION")
+                       ? pipsipmpp_options::get_string_parameter_value_description("REGULARIZATION_STRATEGY")
+                       : "no")
         << std::endl;
 
    bool hierarchical = pipsipmpp_options::get_bool_parameter("HIERARCHICAL");
@@ -107,14 +109,14 @@ void DistributedFactory::process_configuration(std::ostream* out) const {
 
    *out << "  Sparsifier: " << (pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSIFY") ? "yes" : "no") << std::endl;
 
-   *out << "Error correction outer: " << pipsipmpp_options::get_string_parameter("OUTER_SOLVE") << std::endl;
-   *out << "                 inner: " << pipsipmpp_options::get_string_parameter("INNER_SC_SOLVE") << std::endl;
+   *out << "Error correction outer: " << pipsipmpp_options::get_string_parameter_value_description("OUTER_SOLVE") << std::endl;
+   *out << "                 inner: " << pipsipmpp_options::get_string_parameter_value_description("INNER_SC_SOLVE") << std::endl;
 
    *out << "Linear Solvers:" << std::endl;
-   *out << "  Root: " << pipsipmpp_options::get_string_parameter("LINEAR_LEAF_SOLVER") << std::endl;
-   *out << "  Sub-Root: " << pipsipmpp_options::get_string_parameter("LINEAR_SUB_ROOT_SOLVER") << std::endl;
-   *out << "  Leaf: " << pipsipmpp_options::get_string_parameter("LINEAR_ROOT_SOLVER") << std::endl;
-   *out << "  Dense: " << pipsipmpp_options::get_string_parameter("LINEAR_DENSE_SOLVER") << std::endl;
+   *out << "  Root: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_LEAF_SOLVER") << std::endl;
+   *out << "  Sub-Root: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_SUB_ROOT_SOLVER") << std::endl;
+   *out << "  Leaf: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_ROOT_SOLVER") << std::endl;
+   *out << "  Dense: " << pipsipmpp_options::get_string_parameter_value_description("LINEAR_DENSE_SOLVER") << std::endl;
 
    *out << "Postsolve: " << (pipsipmpp_options::get_bool_parameter("PRESOLVE") && pipsipmpp_options::get_bool_parameter("POSTSOLVE") ? "yes" : "no")
         << std::endl;
