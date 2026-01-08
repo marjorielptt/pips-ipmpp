@@ -1396,6 +1396,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    int* rowstage = NULL;
    int* vemap = NULL;
    int zjv=0;
+   bool keepObjVar = false;
 
    assert(blk);
    assert(numBlocks>0);
@@ -1515,6 +1516,51 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    objVarUel = keyInt[0];
    assert(objVarUel);
 
+   DEBUG("First pass over the matrix to identify objective function");
+   /* First pass over the matrix to identify objective function */
+   cVal = (double *)malloc(gdxN*sizeof(double));
+   cIdxUel = (int *)malloc(gdxN*sizeof(int));
+
+   GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "A", &symNr));
+   GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &gdxNNZ));
+   printf("gdxM %d gdxN %d objVarUel %d objRowUel %d\n", gdxM, gdxN, objVarUel, objRowUel);
+
+   while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
+   {
+      if ( 1==dimFirst && 0==objRowUel ) /* New row */
+         cCnt = 0;
+      if (objVarUel == keyInt[1])
+      {
+         if ( objRowUel )
+         {
+            printf("Objective variable used in more than one row: e%d e%d\n", objRowUel, keyInt[0]);
+            keepObjVar = true;
+            break;
+         }
+         objRowUel = keyInt[0];
+         objCoef = vals[GMS_VAL_LEVEL];
+      }
+      else if ((0==objRowUel || keyInt[0] == objRowUel) && !zjv )
+      {
+         cVal[cCnt] = vals[GMS_VAL_LEVEL];
+         cIdxUel[cCnt] = keyInt[1];
+         cCnt++;
+      }
+   }
+   /* No objective coefficients */
+   if (0==objRowUel)
+      cCnt = 0;
+
+   /* if there is a single objective variable, then we need to adjust the objective coefficient accordingly */
+   if (keepObjVar) {
+      objRowUel = 0;
+      cIdxUel[0] = objVarUel;
+      cVal[0] = 1.0;
+      cCnt = 1;
+      objCoef = -1.0;
+   }
+   printf("objRowUel %d num coeffs %d coeff %g\n", objRowUel, cCnt, objCoef);
+
    memset(blk,0,sizeof(GMSPIPSBlockData_t)); /* Initialize everything to 0/NULL */
 
    blk->numBlocks = numBlocks;
@@ -1537,7 +1583,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    {
       int blockNr = (int) vals[GMS_VAL_SCALE] - offset;
       int n = vemap[keyInt[0]-1]-1;
-      if ( objVarUel==keyInt[0] ) /* skip objective variable */
+      if ( !keepObjVar && objVarUel==keyInt[0] ) /* skip objective variable, but storing the block for later */
          continue;
       if ( 0 == blockNr )
       {
@@ -1602,7 +1648,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
          while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
          {
             int blockNr = (int) vals[GMS_VAL_SCALE] - offset;
-            if ( objVarUel==keyInt[0] ) /* skip objective variable */
+            if ( !keepObjVar && objVarUel==keyInt[0] ) /* skip objective variable */
                continue;
             if ( actBlock == blockNr )
             {
@@ -1670,38 +1716,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
       }
 
 
-      DEBUG("First pass over the matrix to identify objective function");
-      /* First pass over the matrix to identify objective function */
-      cVal = (double *)malloc(gdxN*sizeof(double));
-      cIdxUel = (int *)malloc(gdxN*sizeof(int));
    }
-   GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "A", &symNr));
-   GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &gdxNNZ));
-   while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
-   {
-      if ( 1==dimFirst && 0==objRowUel ) /* New row */
-         cCnt = 0;
-      if (objVarUel == keyInt[1])
-      {
-         if ( objRowUel )
-         {
-            printf("Objective variable used in more than one row: e%d e%d\n", objRowUel, keyInt[0]);
-            return 1;
-         }
-         objRowUel = keyInt[0];
-         objCoef = vals[GMS_VAL_LEVEL];
-      }
-      else if ((0==objRowUel || keyInt[0] == objRowUel) && !zjv )
-      {
-         cVal[cCnt] = vals[GMS_VAL_LEVEL];
-         cIdxUel[cCnt] = keyInt[1];
-         cCnt++;
-      }
-   }
-   /* No objective coefficients */
-   if (0==objRowUel)
-      cCnt = 0;
-
    blk->objconstant = objDirection * objConstant;
 
    assert(cCnt==0 || objCoef>1e-9 || objCoef<-1e-9);
@@ -2020,15 +2035,15 @@ if (blk->rm##mat)                                                               
       FILLMAT(D,C);
    }
 
-   free(cVal);
-   free(cIdxUel);
-
    skipMatrix:
    gdxClose(fGDX);
    gdxFree(&fGDX);
-   free(varPerm);
    free(equTypeNr);
+   free(varPerm);
+   free(cIdxUel);
+   free(cVal);
    free(vemap);
+
 
    if (debugMode)
    {
