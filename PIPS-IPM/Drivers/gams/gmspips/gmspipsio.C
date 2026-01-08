@@ -1231,8 +1231,9 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
       if (rc)
          objRowUel = keyInt[0];
+
+      assert(rc == 0 || objRowUel);
    }
-   //assert(objRowUel);
 
    /* creating a mapping between the uel id and the var/row index */
    uelmap = (int *) calloc(numUels, sizeof(int));
@@ -1524,7 +1525,6 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
 
    GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "A", &symNr));
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &gdxNNZ));
-   printf("gdxM %d gdxN %d objVarUel %d objRowUel %d\n", gdxM, gdxN, objVarUel, objRowUel);
 
    while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
    {
@@ -1535,6 +1535,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
          if ( objRowUel )
          {
             printf("Objective variable used in more than one row: e%d e%d\n", objRowUel, keyInt[0]);
+            printf("Objective function will be comprise only the objective variable.");
             keepObjVar = true;
             break;
          }
@@ -1560,7 +1561,6 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
       cCnt = 1;
       objCoef = -1.0;
    }
-   printf("objRowUel %d num coeffs %d coeff %g\n", objRowUel, cCnt, objCoef);
 
    memset(blk,0,sizeof(GMSPIPSBlockData_t)); /* Initialize everything to 0/NULL */
 
@@ -2044,7 +2044,6 @@ if (blk->rm##mat)                                                               
    free(cIdxUel);
    free(cVal);
    free(vemap);
-
 
    if (debugMode)
    {
