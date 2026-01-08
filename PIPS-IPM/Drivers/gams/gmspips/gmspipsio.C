@@ -1227,11 +1227,12 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    else
    {
       GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &recNr));
-      gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst);
+      rc = gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst);
       GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
-      objRowUel = keyInt[0];
+      if (rc)
+         objRowUel = keyInt[0];
    }
-   assert(objRowUel);
+   //assert(objRowUel);
 
    /* creating a mapping between the uel id and the var/row index */
    uelmap = (int *) calloc(numUels, sizeof(int));
@@ -1291,7 +1292,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
          p2gblkmap[k] = start;
          start += cnt;
       }
-      assert(start==gdxM-1);
+      assert(start==gdxM-(objRowUel ? 1 : 0));
       /* Fill map array */
       p2gmap = (int*) malloc(gdxM*sizeof(int));
       for (i=0; i<gdxM; i++)
