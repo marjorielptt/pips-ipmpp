@@ -21,7 +21,7 @@ DistributedLinearSystem::DistributedLinearSystem(const DistributedFactory& facto
    sc_compute_blockwise_hierarchical{pipsipmpp_options::get_bool_parameter("SC_HIERARCHICAL_COMPUTE_BLOCKWISE")},
    distributed_tree{factory_.tree.get()}, resource_monitor{&factory_.tree->resMon} {
 
-   assert(is_hierarchy_root || !pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
+   assert_if_then(pipsipmpp_options::get_bool_parameter("HIERARCHICAL"), is_hierarchy_root);
 
    problem->getLocalSizes(locnx, locmy, locmz, locmyl, locmzl);
 

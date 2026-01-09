@@ -43,7 +43,7 @@ double g_scenNum;
 
 DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_,
    bool is_hierarchy_root) : DistributedLinearSystem(factory_, prob_, is_hierarchy_root) {
-   assert(is_hierarchy_root || !pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
+   assert_if_then(pipsipmpp_options::get_bool_parameter("HIERARCHICAL"), is_hierarchy_root);
 
    init();
    createSolverAndSchurComplement(false);
@@ -98,7 +98,7 @@ void DistributedRootLinearSystem::init() {
    // use sparse KKT if (enough) 2 links are present
    hasSparseKkt = data->exploitingLinkStructure();
    allreduce_kkt = pipsipmpp_options::get_bool_parameter("ALLREDUCE_SCHUR_COMPLEMENT");
-   assert(allreduce_kkt || !pipsipmpp_options::get_bool_parameter("HIERARCHICAL"));
+   assert_if_then(pipsipmpp_options::get_bool_parameter("HIERARCHICAL"), allreduce_kkt);
 
    usePrecondDist = usePrecondDist && hasSparseKkt && iAmDistrib;
    MatrixEntryTriplet_mpi = MPI_DATATYPE_NULL;
