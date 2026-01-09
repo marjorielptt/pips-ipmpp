@@ -79,7 +79,7 @@ namespace pipsipmpp_options {
 
       const std::string& get_description() const { return description; }
 
-      std::vector<std::pair<T, std::string>> get_possible_values() const { return possiblevals; }
+      const std::vector<std::pair<T, std::string>>& get_possible_values() const { return possiblevals; }
 
       std::pair<T, T> get_allowed_range() const { return {minval, maxval}; }
 
@@ -213,6 +213,7 @@ namespace pipsipmpp_options {
    inline const std::string& get_string_parameter(const std::string& identifier) {
       return get_option<std::string>(identifier).get_value();
    }
+   const std::string& get_string_parameter_value_description(const std::string& identifier);
    SolverType get_solvertype_parameter(const std::string& identifier);
 }
 

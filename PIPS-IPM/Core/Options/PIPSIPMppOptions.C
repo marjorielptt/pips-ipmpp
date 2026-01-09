@@ -921,6 +921,15 @@ namespace pipsipmpp_options {
       PIPSIPMppOptions::getInstance().print_options_docu(out);
    }
 
+   const std::string& get_string_parameter_value_description(const std::string& identifier) {
+      const Option<std::string>& opt = get_option<std::string>(identifier);
+      assert(!opt.get_possible_values().empty());
+      for (const auto& p : opt.get_possible_values())
+         if (p.first == opt.get_value())
+            return p.second;
+      throw std::runtime_error("ERROR in get_string_parameter_value_description() for " + identifier);
+   }
+
    SolverType get_solvertype_parameter(const std::string& identifier) {
       const std::string name = get_string_parameter(identifier);
       for (size_t idx = 0; idx < solver_option_name.size(); ++idx)

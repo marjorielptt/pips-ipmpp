@@ -952,9 +952,6 @@ void StochPostsolver::markRowAppended(const ROW_INDEX& row) {
 // todo : sort reductions by nodes ? and then reverse ?
 PostsolveStatus
 StochPostsolver::postsolve(const Variables& reduced_solution, Variables& original_solution, double problem_norm, TerminationStatus result_code) {
-   if (my_rank == 0)
-      std::cout << "start postsolving...\n";
-
    postsolve_tol = pipsipmpp_options::get_double_parameter("POSTSOLVE_TOLERANCE");
 
    if (result_code != TerminationStatus::SUCCESSFUL_TERMINATION) {
@@ -1141,8 +1138,6 @@ StochPostsolver::postsolve(const Variables& reduced_solution, Variables& origina
    /* assert that all variables have been set */
    assert(stoch_original_sol.isRootNodeInSync());
    assert(allVariablesSet(stoch_original_sol));
-   if (my_rank == 0)
-      std::cout << "finished postsolving... " << "\n";
 
    if (postsolve_success)
       return PRESOLVE_OK;

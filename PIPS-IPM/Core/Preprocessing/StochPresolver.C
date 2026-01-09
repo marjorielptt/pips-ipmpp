@@ -88,8 +88,6 @@ void StochPresolver::assert_matching_statistics(const DistributedProblem& presol
 }
 
 TerminationStatus StochPresolver::presolve() {
-   if (my_rank == 0)
-      std::cout << "starting distributed presolving\n";
    presolve_data.printRowColStats();
    original_problem.print_ranges();
 
@@ -102,18 +100,14 @@ TerminationStatus StochPresolver::presolve() {
    run_presolve_loop();
 
    if (status == PresolveStatus::INFEASIBLE) {
-      if (my_rank == 0) {
+      if (my_rank == 0)
          std::cout << "presolve detected infeasibility\n";
-         std::cout << "finished distributed presolving\n";
-      }
 
       return TerminationStatus::INFEASIBLE;
    }
    else if (status == PresolveStatus::UNBOUNDED) {
-      if (my_rank == 0) {
+      if (my_rank == 0)
          std::cout << "presolve detected unboundedness\n";
-         std::cout << "finished distributed presolving\n";
-      }
 
       return TerminationStatus::UNBOUNDED;
    }
@@ -159,8 +153,6 @@ TerminationStatus StochPresolver::presolve() {
    if (print_problem)
       finalPreDistributedQP->write_to_streamDense(std::cout);
 
-   if (my_rank == 0)
-      std::cout << "finished distributed presolving\n";
    presolve_data.printRowColStats();
    finalPreDistributedQP->print_ranges();
 
