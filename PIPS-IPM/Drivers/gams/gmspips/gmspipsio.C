@@ -1535,7 +1535,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
          if ( objRowUel )
          {
             printf("Objective variable used in more than one row: e%d e%d\n", objRowUel, keyInt[0]);
-            printf("Objective function will be comprise only the objective variable.");
+            printf("Objective function will comprise only the objective variable.");
             keepObjVar = true;
             break;
          }
@@ -1584,7 +1584,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    {
       int blockNr = (int) vals[GMS_VAL_SCALE] - offset;
       int n = vemap[keyInt[0]-1]-1;
-      if ( !keepObjVar && objVarUel==keyInt[0] ) /* skip objective variable, but storing the block for later */
+      if ( !keepObjVar && objVarUel==keyInt[0] ) /* skip objective variable */
          continue;
       if ( 0 == blockNr )
       {
