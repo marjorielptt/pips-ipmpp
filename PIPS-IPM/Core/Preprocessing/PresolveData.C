@@ -719,11 +719,29 @@ bool PresolveData::presolve_dataInSync() const {
    return presProb->isRootNodeInSync() && verifyNnzcounters() && verifyActivities();
 }
 
-// todo : if small entry was removed from system no postsolve is necessary - if coefficient was removed because impact of changes in variable are
-// small also rhs lhs will be adjusted - this has to be reversed later - there will also be a problem with the reduced costs in than particular row ?
-// todo : postsolve if bounds adjusted because of deleted matrix entry simply reverse the adjustment - no changes in multipliers
-//- row stays active / inactive ? not true..
-void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index) {
+/**
+ * @brief Deletes a single entry from the constraint matrix and updates all dependent data structures.
+ *
+ * This method removes the specified matrix entry and performs the following operations:
+ * - Removes the entry from the underlying sparse storage
+ * - Marks non-zero counters as outdated if the entry involves a linking row or linking column
+ * - Adjusts the row's lhs/rhs by -val * xlow (or 0.0 if zero_entry is true)
+ * - Updates row activities as if the coefficient was changed to zero
+ *
+ * @param row The row index of the entry to delete.
+ * @param col The column index of the entry to delete.
+ * @param col_index The index within the sparse storage where the entry is located.
+ * @param zero_entry If true, the lhs/rhs adjustment is set to 0.0 instead of -val * xlow.
+ *                   This is useful when the entry being removed has negligible impact.
+ *
+ * @todo If small entry was removed from system no postsolve is necessary - if coefficient
+ *       was removed because impact of changes in variable are small also rhs lhs will be
+ *       adjusted - this has to be reversed later - there will also be a problem with the
+ *       reduced costs in that particular row?
+ * @todo Postsolve if bounds adjusted because of deleted matrix entry simply reverse the
+ *       adjustment - no changes in multipliers - row stays active / inactive? not true..
+ */
+void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index, bool zero_entry) {
    assert(!row.is_empty());
    assert(!col.is_empty());
    assert(row.is_node_valid(nChildren));
@@ -754,8 +772,11 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
    if (row.is_linking_row() || col.is_linking_col())
       outdated_nnzs = true;
 
+   /* sanitising the bound adjustment if the bounds are infinite and the change is small */
+   double update_val = zero_entry ? 0.0 : -val * xlow;
+
    /* adjust rhs and lhs */
-   adjustMatrixRhsLhsBy(row, -val * xlow, at_root);
+   adjustMatrixRhsLhsBy(row, update_val, at_root);
 
    /* adjust activity */
    /* deletion of entry acts on activities like fixing it's value to zero */
