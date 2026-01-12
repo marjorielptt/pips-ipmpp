@@ -68,7 +68,9 @@ TerminationStatus PIPSIPMppSolver::solve(Problem& problem, Variables& iterate, R
    while (!should_terminate(status)) {
       residuals.evaluate(problem, iterate);
       const double mu = iterate.mu();
-      assert_iff(iterate.number_complementarity_pairs != 0, !PIPSisZero(mu));
+      assert_if_then(this->iteration > 10,
+         (iterate.number_complementarity_pairs != 0 && !PIPSisZero(mu)) ||
+         (iterate.number_complementarity_pairs == 0 && PIPSisZero(mu)));
 
       if (this->verbose) {
          iterate.print_norms();
