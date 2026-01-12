@@ -55,6 +55,7 @@ static void setParams(bool& printsol, const char* paramname) {
 int main(int argc, char** argv) {
 
    MPI_Init(&argc, &argv);
+   MPIErrorHandler::init();  // Important: set error handler
    const int my_rank = PIPS_MPIgetRank();
 
    MPI_Barrier(MPI_COMM_WORLD);
