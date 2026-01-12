@@ -418,7 +418,7 @@ void PIPSIPMppOptions::add_parameters() {
    add_parameter("PRESOLVE_INFINITY", "value for infinity in presolvers", std::numeric_limits<double>::infinity());
 
    // STOCH PRESOLVER
-   add_parameter("PRESOLVE_MAX_ROUNDS", "maximal number of rounds to apply all presolvers", 2, 0);
+   add_parameter("PRESOLVE_MAX_ROUNDS", "maximal number of rounds to apply all presolvers", 50, 0);
    add_parameter("PRESOLVE_PRINT_PROBLEM", "whether to write the problem to stdout before and after presolve", false);
    add_parameter("STOP_AFTER_PRESOLVE", "whether to abort PIPS after presolve", false);
    add_parameter("PRESOLVE_RESET_FREE_VARIABLES",
