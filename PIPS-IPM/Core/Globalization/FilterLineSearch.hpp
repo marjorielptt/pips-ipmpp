@@ -21,8 +21,7 @@ public:
    /*!
     *  Constructor
     */
-   explicit FilterLineSearch(DistributedFactory& factory, Problem& problem, double dnorm, InteriorPointMethodType interior_point_method_type,
-         const Scaler* scaler = nullptr);
+   explicit FilterLineSearch(DistributedFactory& factory, Problem& problem, double dnorm, const Scaler* scaler = nullptr);
 
    FilterStrategy filter_strategy;
    /* ratio of step length update in ]0, 1[ */
