@@ -538,7 +538,7 @@ void StochPresolverModelCleanup::remove_forcing_row(const ROW_INDEX& row, bool& 
    /* Remove the empty row. We don't use get_bounds here as the row could have been a linking row. Linking rows have their lhs/rhs changes buffered
     * and might not be up to date at this point. */
    double lhs_new = INF_NEG;
-   double rhs_new = INF_NEG;
+   double rhs_new = INF_POS;
 
    if (lhs != INF_NEG)
       lhs_new = (forcing_bound == ForcingBound::LOWER) ? 0.0 : lhs - rhs;
