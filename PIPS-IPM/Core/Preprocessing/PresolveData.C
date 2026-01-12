@@ -55,8 +55,8 @@ PresolveData::PresolveData(const DistributedProblem& sorigprob, StochPostsolver*
       INF_NEG(-pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")), INF_POS(pipsipmpp_options::get_double_parameter("PRESOLVE_INFINITY")),
       nChildren(nnzs_col->children.size()), track_row(pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW")),
       track_col(pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_COL")),
-      tracked_row(
-            (pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_SYSTEM") == 0 ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM),
+      tracked_row((pipsipmpp_options::get_string_parameter("PRESOLVE_TRACK_ROW_SYSTEM") == "equalities" ? SystemType::EQUALITY_SYSTEM
+                                                                                                        : SystemType::INEQUALITY_SYSTEM),
             pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_NODE"), pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_ROW_INDEX"),
             pipsipmpp_options::get_bool_parameter("PRESOLVE_TRACK_ROW_LINKING")),
       tracked_col(pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_COL_NODE"), pipsipmpp_options::get_int_parameter("PRESOLVE_TRACK_COL_INDEX")),

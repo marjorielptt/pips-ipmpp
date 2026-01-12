@@ -3,12 +3,12 @@
 //
 
 #include "PIPSIPMppInterface.hpp"
-#include "PreprocessType.h"
 #include "DistributedFactory.hpp"
 #include "DistributedProblem.hpp"
 #include "DistributedResiduals.hpp"
 #include "DistributedVariables.h"
-#include "PreprocessFactory.h"
+#include "StochPresolver.h"
+#include "StochPostsolver.h"
 #include "Scaler.hpp"
 #include "PIPSIPMppOptions.h"
 #include "PIPSIPMppSolver.hpp"
@@ -18,26 +18,27 @@
 #include <limits>
 #include <memory>
 
-PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm comm, ScalerType scaler_type,
-      PresolverType presolver_type, const std::string& settings)
-    : comm(comm), ipm_type(mehrotra_heuristic), scaler_type(scaler_type), presolver_type(presolver_type), my_rank(PIPS_MPIgetRank(comm)) {
+PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm, const std::string& settings)
+    : comm(comm), my_rank(PIPS_MPIgetRank(comm)) {
    factory = std::make_unique<DistributedFactory>(tree, comm);
-   pipsipmpp_options::set_options(settings);
+
    if (my_rank == 0)
+      std::cout << std::endl;
+
+   pipsipmpp_options::set_options(settings);
+   pipsipmpp_options::adjust_options();
+   if (my_rank == 0) {
       pipsipmpp_options::print_modified_options(std::cout);
+      std::cout << std::endl;
+   }
+
+   factory->process_configuration(my_rank == 0 ? &std::cout : nullptr);
 
    MPI_Barrier(comm);
 
 #ifdef TIMING
    if( my_rank == 0 ) printf("factory created\n");
 #endif
-
-   preprocess_factory = std::make_unique<PreprocessFactory>();
-#ifdef TIMING
-   if( my_rank == 0 ) printf("prefactory created\n");
-#endif
-
-   MPI_Barrier(comm);
 }
 
 PIPSIPMppInterface::~PIPSIPMppInterface() = default;
@@ -70,12 +71,13 @@ TerminationStatus PIPSIPMppInterface::run() {
 
       ran_solver = true;
       result = TerminationStatus::SUCCESSFUL_TERMINATION;
-      postsolveComputedSolution();
+      if (postsolver && !postsolved_variables)
+         postsolveComputedSolution();
       return result;
    }
 
    if (my_rank == 0)
-      std::cout << "solving ...\n";
+      std::cout << std::endl << "solving ...\n";
 
    if (my_rank == 0) {
       const auto& qp_presolved_problem = dynamic_cast<DistributedProblem&>(*presolved_problem);
@@ -112,7 +114,8 @@ TerminationStatus PIPSIPMppInterface::run() {
    ran_solver = true;
 
 #if !defined(NDEBUG) && defined(PRESOLVE_POSTSOLVE_ONLY)
-   postsolveComputedSolution();
+   if (postsolver && !postsolved_variables)
+      postsolveComputedSolution();
 #endif
 
    return result;
@@ -120,48 +123,36 @@ TerminationStatus PIPSIPMppInterface::run() {
 
 TerminationStatus PIPSIPMppInterface::presolve() {
    TerminationStatus status = TerminationStatus::SUCCESSFUL_TERMINATION;
-   const bool postsolve = pipsipmpp_options::get_bool_parameter("POSTSOLVE");
 
    MPI_Barrier(comm);
    const double t0_reading = MPI_Wtime();
 
    if (my_rank == 0)
-      std::cout << "starting reading ...\n";
+      std::cout << std::endl << "starting reading ...\n";
 
-   if (presolver_type != PresolverType::NONE) {
-      original_problem = factory->make_problem();
-
-      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP"))
-      {
-         dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format("original.lp");
-      }
-   }
-   else {
-      presolved_problem = factory->make_problem();
-
-      /* If we have not presolve, the original problem == the presolved problem. */
-      if (pipsipmpp_options::get_bool_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP")) {
-         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("original.lp");
-      }
-   }
+   // read original problem
+   original_problem = factory->make_problem();
 
    MPI_Barrier(comm);
    const double t1_reading = MPI_Wtime();
    if (my_rank == 0)
-      std::cout << "---reading time (in sec.): " << t1_reading - t0_reading << "\n";
+      std::cout << "Reading time: " << t1_reading - t0_reading << std::endl;
 
-   if (my_rank == 0)
-      std::cout << "starting presolve ...\n";
+   // write original problem to file
+   const std::string writeorig = pipsipmpp_options::get_string_parameter("WRITE_ORIGINAL_PROBLEM_TO_LP");
+   if (!writeorig.empty())
+      dynamic_cast<DistributedProblem&>(*original_problem).write_lp_format(writeorig);
+
+   // create pre- and postsolvers
+   presolver = factory->make_prepostsolver(*original_problem, postsolver);
 
    // presolving activated?
-   if (presolver_type != PresolverType::NONE) {
+   if (presolver) {
+      if (my_rank == 0)
+         std::cout << std::endl << "starting presolve ..." << std::endl;
+
       MPI_Barrier(comm);
       const double t0_presolve = MPI_Wtime();
-
-      if (postsolve)
-         postsolver = preprocess_factory->make_postsolver(original_problem.get());
-
-      presolver = preprocess_factory->make_presolver(*factory->tree, original_problem.get(), presolver_type, postsolver.get());
 
       // calling the presolver
       status = presolver->presolve();
@@ -173,22 +164,26 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       MPI_Barrier(comm);
       const double t_presolve = MPI_Wtime();
       if (my_rank == 0)
-         std::cout << "---presolve time (in sec.): " << t_presolve - t0_presolve << "\n";
+         std::cout << "presolve time: " << t_presolve - t0_presolve << std::endl;
 
-      if (status == TerminationStatus::SUCCESSFUL_TERMINATION && pipsipmpp_options::get_bool_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP")) {
-         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format("presolved.lp");
-      }
+      // if presolve doesn't terminate successfully, then we return the termination status
+      // this typically occurs if presolve detects infeasibility or unboundedness
+      if (status != TerminationStatus::SUCCESSFUL_TERMINATION)
+         return status;
+
+      // write presolved problem to file
+      std::string writepresolved = pipsipmpp_options::get_string_parameter("WRITE_PRESOLVED_PROBLEM_TO_LP");
+      if (!writepresolved.empty())
+         dynamic_cast<DistributedProblem&>(*presolved_problem).write_lp_format(writepresolved);
    }
-
-   /* if presolve doesn't terminate successfully, then we return the termination status.
-    * This typically occurs if presolve detects infeasibility.
-    */
-   if (status != TerminationStatus::SUCCESSFUL_TERMINATION)
-      return status;
-
+   else {
+      // if no presolve, then the presolved problem is the original problem
+      presolved_problem.swap(original_problem);
+   }
    assert(presolved_problem);
+
 #ifdef TIMING
-   if( my_rank == 0 ) printf("data created\n");
+   if( my_rank == 0 ) printf("data created and presolved\n");
 #endif
 
    dataUnpermNotHier = presolved_problem->clone_full();
@@ -199,9 +194,6 @@ TerminationStatus PIPSIPMppInterface::presolve() {
 
    // TODO : save "old" data somewhere?
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
-      if (my_rank == 0)
-         std::cout << "Using hierarchical approach!\n";
-
       presolved_problem.reset(dynamic_cast<DistributedProblem*>(factory->switchToHierarchicalData(dynamic_cast<DistributedProblem*>(presolved_problem.release()))));
 
       if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL_PRINT_HIER_DATA"))
@@ -218,8 +210,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
    if( my_rank == 0 ) printf("resids created\n");
 #endif
 
-   scaler = preprocess_factory->make_scaler(*factory, *presolved_problem, scaler_type);
-
+   scaler = factory->make_scaler(*presolved_problem);
 #ifdef TIMING
    if( my_rank == 0 ) printf("scaler created\n");
 #endif
@@ -229,19 +220,19 @@ TerminationStatus PIPSIPMppInterface::presolve() {
       const double t0_scaling = MPI_Wtime();
 
       if (my_rank == 0)
-         std::cout << "starting scaling ...\n";
+         std::cout << std::endl << "starting scaling ...\n";
 
       scaler->scale();
 
       MPI_Barrier(comm);
       const double t_scaling = MPI_Wtime();
       if (my_rank == 0) {
-         std::cout << "---scaling time (in sec.): " << t_scaling - t0_scaling << "\n";
+         std::cout << "scaling time: " << t_scaling - t0_scaling << std::endl;
       }
       presolved_problem->print_ranges();
    }
 
-   solver = std::make_unique<PIPSIPMppSolver>(*factory, *presolved_problem, ipm_type, scaler.get());
+   solver = std::make_unique<PIPSIPMppSolver>(*factory, *presolved_problem, scaler.get());
 #ifdef TIMING
    if( my_rank == 0 ) printf("solver created\n");
 #endif
@@ -615,6 +606,7 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
 
    assert(original_problem);
    assert(presolved_problem);
+   assert(postsolver);
 
 #if !defined(NDEBUG) && defined(PRESOLVE_POSTSOLVE_ONLY) // todo : resids for C also need recomputation.. - s variable
    /* todo: randomize all vectors x since it has not actually been set to anything */
@@ -631,10 +623,8 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    if (postsolved_variables || postsolvedResids)
       return;
 
-   if (!postsolver) {
-      assert("no postsolver available" && 0);
-      return;
-   }
+   if (my_rank == 0)
+      std::cout << std::endl << "starting postsolve..." << std::endl;
 
    double data_norm;
 
@@ -642,7 +632,7 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
       data_norm = original_problem->datanorm();
 
       if (my_rank == 0) {
-         printf("\nProblem norm: %g; feasibility tol: %g\n", data_norm, 1e-4 * data_norm);
+         printf("problem norm: %g; feasibility tol: %g\n", data_norm, 1e-4 * data_norm);
          std::cout << "\n" << "Residuals before postsolve:\n";
       }
       residuals->evaluate(*presolved_problem, *variables, print_residuals);
@@ -673,17 +663,16 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    MPI_Barrier(comm);
    const double t_postsolve = MPI_Wtime();
 
-   if (my_rank == 0) {
-      std::cout << "---postsolve time (in sec.): " << t_postsolve - t0_postsolve << "\n";
-      std::cout << "Objective value after postsolve: " << obj_postsolved << "\n";
-   }
-
-   /* compute residuals for postprocessed solution and check for feasibility */
    if (print_residuals) {
       if (my_rank == 0)
          std::cout << "\n" << "Residuals after postsolve:\n";
+      // compute residuals for postprocessed solution and check for feasibility
       postsolvedResids->evaluate(*original_problem, *postsolved_variables, print_residuals);
-
       printComplementarityResiduals(*postsolved_variables, data_norm);
+   }
+
+   if (my_rank == 0) {
+      std::cout << "objective value after postsolve: " << obj_postsolved << "\n";
+      std::cout << "postsolve time: " << t_postsolve - t0_postsolve << "\n";
    }
 }

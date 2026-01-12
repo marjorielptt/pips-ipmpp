@@ -9,7 +9,6 @@
 #include "Statistics.hpp"
 #include "TerminationStatus.hpp"
 #include "Observer.h"
-#include "InteriorPointMethodType.hpp"
 
 class Problem;
 
@@ -171,8 +170,8 @@ protected:
 
 class MehrotraFactory {
 public:
-   static std::unique_ptr<InteriorPointMethod>
-   create(DistributedFactory& factory, Problem& problem, double dnorm, InteriorPointMethodType interior_point_method_type, const Scaler* scaler = nullptr);
+   static std::unique_ptr<InteriorPointMethod> create(
+         DistributedFactory& factory, Problem& problem, double dnorm, const std::string& interior_point_method_type, const Scaler* scaler = nullptr);
 };
 
 

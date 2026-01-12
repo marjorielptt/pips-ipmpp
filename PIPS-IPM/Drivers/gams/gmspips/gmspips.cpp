@@ -9,23 +9,47 @@
 #include <cstring>
 #include <iostream>
 
-static void setParams(ScalerType& scaler_type, bool& stepDiffLp, bool& presolve, bool& printsol, bool& hierarchical, const char* paramname) {
-   if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0)
-      scaler_type = ScalerType::EQUILIBRIUM;
-   else if (strcmp(paramname, "scaleGeo") == 0)
-      scaler_type = ScalerType::GEOMETRIC_MEAN;
-   else if (strcmp(paramname, "scaleGeoEqui") == 0)
-      scaler_type = ScalerType::GEOMETRIC_MEAN_EQUILIBRIUM;
-   else if (strcmp(paramname, "scaleCurtisReid") == 0)
-      scaler_type = ScalerType::CURTIS_REID;
-   else if (strcmp(paramname, "stepLp") == 0)
-      stepDiffLp = true;
+static void setParams(bool& printsol, const char* paramname) {
+   const char* eqpos;
+   if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0) {
+      std::cout << "Commandline arguments 'scale' and 'scaleEqui' deprecated. Use 'SCALER equilibrium' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("SCALER", "equilibrium");
+   }
+   else if (strcmp(paramname, "scaleGeo") == 0) {
+      std::cout << "Commandline argument 'scaleGeo' deprecated. Use 'SCALER geometricmean' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("SCALER", "geometricmean");
+   }
+   else if (strcmp(paramname, "scaleGeoEqui") == 0) {
+      std::cout << "Commandline argument 'scaleGeoEqui' deprecated. Use 'SCALER geometricequ' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("SCALER", "geometricequ");
+   }
+   else if (strcmp(paramname, "scaleCurtisReid") == 0) {
+      std::cout << "Commandline argument 'scaleCurtisReid' deprecated. Use 'SCALER curtisreid' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("SCALER", "curtisreid");
+   }
+   else if (strcmp(paramname, "stepLp") == 0) {
+      std::cout << "Commandline argument 'stepLP' deprecated. Use 'IP_METHOD primal-dual' in options file instead." << std::endl;
+      pipsipmpp_options::set_string_parameter("IP_METHOD", "primal-dual");
+   }
    else if (strcmp(paramname, "presolve") == 0)
-      presolve = true;
+      std::cout << "Commandline argument 'presolve' ignored. Presolve enabled by default." << std::endl;
    else if (strcmp(paramname, "printsol") == 0)
       printsol = true;
-   else if (strcmp(paramname, "hierarchical") == 0)
-      hierarchical = true;
+   else if (strcmp(paramname, "hierarchical") == 0) {
+      std::cout << "Commandline argument 'hierarchical' deprecated. Use 'HIERARCHICAL true' in options file instead." << std::endl;
+      pipsipmpp_options::set_bool_parameter("HIERARCHICAL", true);
+   }
+   else if (strncmp(paramname, "--", 2) == 0 && (eqpos = strchr(paramname + 2, '=')) != NULL) { // try to parse anything --X=Y as option setting
+      char* paramcopy = strdup(paramname + 2);
+      paramcopy[eqpos - paramname - 2] = ' ';
+      pipsipmpp_options::set_option(paramcopy);
+      free(paramcopy);
+   }
+   else {
+      std::cerr << "Error: Unknown commandline argument " << paramname << std::endl;
+      MPI_Finalize();
+      exit(1);
+   }
 }
 
 int main(int argc, char** argv) {
@@ -36,11 +60,7 @@ int main(int argc, char** argv) {
    MPI_Barrier(MPI_COMM_WORLD);
    const double t0 = MPI_Wtime();
 
-   ScalerType scaler_type = ScalerType::NONE;
-   bool primal_dual_step_length = false;
-   bool presolve = false;
    bool printsol = false;
-   bool hierarchical = false;
 
    if ((argc >= 2) && strcmp(argv[1], "printopt") == 0) {
       if (my_rank == 0)
@@ -51,7 +71,7 @@ int main(int argc, char** argv) {
    }
 
    if ((argc < 2) || (argc > 8)) {
-      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [scale] [stepLp] [presolve] [printsol] [hierarchical_approach]\n";
+      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] { --PARAMNAME=PARAMVALUE }\n";
       std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
       std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
 
@@ -63,7 +83,7 @@ int main(int argc, char** argv) {
    const std::string file_name{argv[2]};
 
    for (int i = 3; i < argc; ++i) {
-      setParams(scaler_type, primal_dual_step_length, presolve, printsol, hierarchical, argv[i]);
+      setParams(printsol, argv[i]);
    }
 
    if (my_rank == 0) {
@@ -78,28 +98,10 @@ int main(int argc, char** argv) {
    if (my_rank == 0)
       std::cout << "Using a total of " << PIPS_MPIgetSize() << " MPI processes.\n";
 
-   if (hierarchical) {
-      if (my_rank == 0)
-         std::cout << "Using Hierarchical approach\n";
-      pipsipmpp_options::activate_hierarchial_approach();
-   }
-
-   pipsipmpp_options::set_int_parameter("OUTER_SOLVE", 2);
-   if (my_rank == 0)
-      std::cout << "Using outer BICGSTAB\n";
-
-   if (my_rank == 0 && pipsipmpp_options::get_int_parameter("INNER_SC_SOLVE") == 2)
-      std::cout << "Using inner BICGSTAB\n";
-
-   pipsipmpp_options::set_bool_parameter("GONDZIO_STOCH_ADAPTIVE_LINESEARCH", !primal_dual_step_length);
-   if (primal_dual_step_length && my_rank == 0) {
-      std::cout << "Different steplengths in primal and dual direction are used.\n";
-   }
-
-   PIPSIPMppInterface pipsIpm(root.get(), primal_dual_step_length ? InteriorPointMethodType::PRIMAL_DUAL : InteriorPointMethodType::PRIMAL,
-         MPI_COMM_WORLD, scaler_type, presolve ? PresolverType::PRESOLVE : PresolverType::NONE);
+   PIPSIPMppInterface pipsIpm(root.get(), MPI_COMM_WORLD);
 
    const TerminationStatus status = pipsIpm.run();
+   const double objective = (status == TerminationStatus::SUCCESSFUL_TERMINATION) ? pipsIpm.getObjective() : std::numeric_limits<double>::infinity();
 
    const double t1 = MPI_Wtime();
 
@@ -107,43 +109,39 @@ int main(int argc, char** argv) {
       std::cout << "\n";
       std::cout << "PIPS-IPM++ completed\n";
       std::cout << "====================\n";
-      std::cout << "Status: " << status << "\n";
+      std::cout << "Status: " << status << " (";
       switch (status) {
       case TerminationStatus::SUCCESSFUL_TERMINATION:
-         std::cout << "Instance solved to optimality successfully.\n";
+         std::cout << "Instance solved to optimality successfully";
          break;
       case TerminationStatus::INFEASIBLE:
-         std::cout << "Instance found to be infeasible.\n";
+         std::cout << "Instance found to be infeasible";
          break;
       case TerminationStatus::UNBOUNDED:
-         std::cout << "Instance found to be unbounded.\n";
+         std::cout << "Instance found to be unbounded";
          break;
       case TerminationStatus::MAX_ITS_EXCEEDED:
-         std::cout << "Iteration limit was exceeded.\n";
+         std::cout << "Iteration limit was exceeded";
          break;
       case TerminationStatus::TIMELIMIT:
-         std::cout << "Time limit was exceeded.\n";
+         std::cout << "Time limit was exceeded";
          break;
       case TerminationStatus::NOT_FINISHED:
-         std::cout << "Solution algorithm was not finished successfully.\n";
+         std::cout << "Solution algorithm was not finished successfully";
          break;
       case TerminationStatus::DID_NOT_RUN:
-         std::cout << "Solution algorithm was not run.\n";
+         std::cout << "Solution algorithm was not run";
          break;
       case TerminationStatus::STOPPED_AFTER_PRESOLVE:
          std::cout << "Stopped after presolve.\n";
          break;
       default:
-         std::cout << "Termination status is unknown.\n";
+         std::cout << "Termination status is unknown";
       }
-      std::cout << "\n";
-   }
+      std::cout << ")\n";
 
-   const double objective = status == TerminationStatus::SUCCESSFUL_TERMINATION ? pipsIpm.getObjective() : std::numeric_limits<double>::infinity();
-
-   if (my_rank == 0) {
-      std::cout << "---Objective value: " << objective << "\n";
-      std::cout << "solving took " << t1 - t0 << " seconds\n";
+      std::cout << "Objective value: " << objective << "\n";
+      std::cout << "Solving time: " << t1 - t0 << "\n";
    }
 
    if (printsol) {
@@ -154,7 +152,7 @@ int main(int argc, char** argv) {
    const double tn = MPI_Wtime();
 
    if (my_rank == 0)
-      std::cout << "---total time (in sec.): " << tn - t0 << "\n";
+      std::cout << "Total time: " << tn - t0 << "\n";
 
    MPI_Finalize();
 
