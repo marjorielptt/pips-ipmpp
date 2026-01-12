@@ -48,10 +48,10 @@ public:
 };
 
 /* For all instances. */
-class AllGamssmallInstancesTests : public ScenarioTestsBase {};
+class AllInstances : public ScenarioTestsBase {};
 
 /* For hierarchical instances only. */
-class HierarchicalGamssmallInstancesTests : public ScenarioTestsBase {};
+class HierarchicalInstances : public ScenarioTestsBase {};
 
 std::vector<Instance> getInstances() {
    const std::string root{__ROOT_DIR__};
@@ -99,8 +99,7 @@ std::tuple<TerminationStatus, double, int, std::string> ScenarioTestsBase::solve
       result = pipsIpm.run();
       objective = pipsIpm.getObjective();
       n_iterations = pipsIpm.n_iterations();
-   } catch (const std::exception &exc)
-{
+   } catch (const std::exception& exc) {
       std::cerr << exc.what() << std::endl;
       EXPECT_TRUE(false) << " PIPS threw while solving " << path_instance;
    }
@@ -131,7 +130,7 @@ void ScenarioTestsBase::solveInstanceAndCheckResult(double expected_objective, T
    }
 }
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepScaleGeo) {
+TEST_P(AllInstances, PrimalDualStepScaleGeo) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -143,7 +142,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepScaleGeo) {
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "geometricmean", "primal-dual");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepScaleGeoPresolve) {
+TEST_P(AllInstances, PrimalDualStepScaleGeoPresolve) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -155,7 +154,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepScaleGeoPresolve) 
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal-dual");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStep) {
+TEST_P(AllInstances, PrimalDualStep) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -167,7 +166,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStep) {
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "none", "primal-dual");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepPresolve) {
+TEST_P(AllInstances, PrimalDualStepPresolve) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -179,7 +178,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepPresolve) {
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "none", "primal-dual");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallNoSettings) {
+TEST_P(AllInstances, NoSettings) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -191,7 +190,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallNoSettings) {
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "none", "primal");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallPresolve) {
+TEST_P(AllInstances, Presolve) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -203,7 +202,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPresolve) {
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "none", "primal");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolve) {
+TEST_P(AllInstances, ScaleGeoPresolve) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -230,7 +229,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolve) {
  *  - distributed SC (preconditioning turned off) + SC_ELIMINATE_C0=true (only for >= 2 procs)
  *
  */
-TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveDontEliminateC0) {
+TEST_P(AllInstances, ScaleGeoPresolveDontEliminateC0) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -243,7 +242,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveDontEliminateC0)
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSC) {
+TEST_P(AllInstances, ScaleGeoPresolveSparseSC) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -257,7 +256,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSC) {
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminateC0) {
+TEST_P(AllInstances, ScaleGeoPresolveSparseSCDontEliminateC0) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -271,7 +270,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSCDontElim
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
-TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSCHierarchical) {
+TEST_P(HierarchicalInstances, ScaleGeoPresolveSparseSCHierarchical) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -288,7 +287,7 @@ TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseS
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
-TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminateC0Hierarchical) {
+TEST_P(HierarchicalInstances, ScaleGeoPresolveSparseSCDontEliminateC0Hierarchical) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -305,7 +304,7 @@ TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseS
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
-TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveHierarchical) {
+TEST_P(HierarchicalInstances, ScaleGeoPresolveHierarchical) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -321,7 +320,7 @@ TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveHierarc
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
-TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveDontEliminateC0Hierarchical) {
+TEST_P(HierarchicalInstances, ScaleGeoPresolveDontEliminateC0Hierarchical) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -338,7 +337,7 @@ TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveDontEli
 };
 
 #ifdef WITH_PARDISO
-TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardiso) {
+TEST_P(AllInstances, ScaleGeoPresolvePardiso) {
    const std::string& problem_paths(GetParam().name);
    const size_t n_blocks(GetParam().n_blocks);
    const double result(GetParam().result);
@@ -353,7 +352,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardiso) {
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardisoDistPrecon) {
+TEST_P(AllInstances, ScaleGeoPresolvePardisoDistPrecon) {
    if (world_size == 1)
       return;
 
@@ -377,7 +376,7 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardisoDistPreco
    solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
-TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardisoDistPreconDontEliminateC0) {
+TEST_P(AllInstances, ScaleGeoPresolvePardisoDistPreconDontEliminateC0) {
    if (world_size == 1)
       return;
 
@@ -403,15 +402,21 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardisoDistPreco
 #endif
 
 auto CustomTestName = [](const ::testing::TestParamInfo<Instance>& info) {
-   // Sanitize the name (no special characters, spaces, etc.)
-   std::string name = info.param.name;
-   std::replace(name.begin(), name.end(), '/', '_'); // Replace slashes.
-   std::replace(name.begin(), name.end(), '-', '_'); // Replace dashes.
-   return name;
+    std::string name = info.param.name;
+
+    /* Extract only the filename (after the last '/') */
+    size_t last_slash = name.find_last_of('/');
+    if (last_slash != std::string::npos) {
+        name = name.substr(last_slash + 1);
+    }
+
+    /* Sanitize the name (no special characters, spaces, etc.) */
+    std::replace(name.begin(), name.end(), '-', '_'); // Replace dashes.
+
+    return name;
 };
 
-INSTANTIATE_TEST_SUITE_P(InstantiateTestsWithAllGamssmallInstances, AllGamssmallInstancesTests, ::testing::ValuesIn(getInstances()), CustomTestName);
+INSTANTIATE_TEST_SUITE_P(Gamssmall, AllInstances, ::testing::ValuesIn(getInstances()), CustomTestName);
 
 /* Instantiate the hierarchical tests separately. */
-INSTANTIATE_TEST_SUITE_P(InstantiateTestsWithHierarchicalGamssmallInstances, HierarchicalGamssmallInstancesTests,
-      ::testing::ValuesIn(getHierarchicalInstances()), CustomTestName);
+INSTANTIATE_TEST_SUITE_P(Gamssmall, HierarchicalInstances, ::testing::ValuesIn(getHierarchicalInstances()), CustomTestName);
