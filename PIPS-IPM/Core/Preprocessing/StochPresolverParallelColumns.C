@@ -1053,7 +1053,7 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(
 #ifndef NDEBUG
    const double cost_coeffj = presolve_data.get_objective(colj);
    const double cost_coeffk = presolve_data.get_objective(colk);
-   assert(PIPSisZero(cost_coeffj - cost_coeffk * factor));
+   assert(PIPSisZero(cost_coeffj - cost_coeffk * factor, limit_tol_compare_entries));
 #endif
 
    /* TODO: need to determine whether it is required that 0.0 is within the bounds. We don't store the basis status,
