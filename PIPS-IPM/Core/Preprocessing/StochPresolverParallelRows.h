@@ -36,10 +36,13 @@ namespace rowlib {
 struct rowData {
    const int id;
    int supportid;
-   const int offset_nA;
+   const bool linking;
    double factor;
-   const int singletoncol;
-   const double singletoncoeff;
+   int singletoncol;
+   double singletoncoeff;
+   int singletonnode;
+   int offset_nA;
+   const int num_cols_B;
    const int lengthA;
    const int* const colindicesA;
    const double* const entriesA;
@@ -55,9 +58,12 @@ struct rowData {
     * and is used when computing coefficient hash values to normalize coefficients.
     *
     * @param id Unique identifier for the row
-    * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param linking Flag indicating whether this row data is for a linking row
     * @param singletoncol Column index of singleton variable (-1 if no singleton)
     * @param singletoncoeff Coefficient of the singleton variable
+    * @param singletonnode Node index where the singleton column belongs (-1 if no singleton)
+    * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param num_cols_B Number of columns in the B matrix
     * @param lengthA Number of non-zero entries in part A
     * @param colindicesA Column indices for part A entries
     * @param entriesA Coefficient values for part A entries (stored as-is, not normalized)
@@ -65,10 +71,11 @@ struct rowData {
     * @param colindicesB Column indices for part B entries (relative to offset_nA)
     * @param entriesB Coefficient values for part B entries (stored as-is, not normalized)
     */
-   rowData(int id, int offset_nA, int singletoncol, double singletoncoeff, int lengthA, const int* const colindicesA, const double* const entriesA,
-         const int lengthB, const int* const colindicesB, const double* const entriesB)
-       : id(id), supportid(id), offset_nA(offset_nA), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff), lengthA(lengthA),
-         colindicesA(colindicesA), entriesA(entriesA), lengthB(lengthB), colindicesB(colindicesB), entriesB(entriesB) {
+   rowData(int id, bool linking, int singletoncol, double singletoncoeff, int singletonnode, int offset_nA, int num_cols_B, int lengthA,
+         const int* const colindicesA, const double* const entriesA, const int lengthB, const int* const colindicesB, const double* const entriesB)
+       : id(id), supportid(id), linking(linking), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff),
+         singletonnode(singletonnode), offset_nA(offset_nA), num_cols_B(num_cols_B), lengthA(lengthA), colindicesA(colindicesA), entriesA(entriesA),
+         lengthB(lengthB), colindicesB(colindicesB), entriesB(entriesB) {
       if (get_length_a() > 0) {
          if (colindicesA[0] == singletoncol)
             factor = entriesA[1];
@@ -85,9 +92,44 @@ struct rowData {
       assert(!PIPSisZero(factor));
    }
 
+   /**
+    * @brief Constructs a rowData object with only B matrix information (A matrix is empty).
+    *
+    * This constructor is a convenience overload for cases where the row only has entries in the B matrix.
+    * It sets lengthA=0, colindicesA=nullptr, and entriesA=nullptr.
+    *
+    * @param id Unique identifier for the row
+    * @param linking Flag indicating whether this row data is for a linking row
+    * @param singletoncol Column index of singleton variable (-1 if no singleton)
+    * @param singletoncoeff Coefficient of the singleton variable
+    * @param singletonnode Node index where the singleton column belongs (-1 if no singleton)
+    * @param offset_nA Offset between A and B column indices (number of columns in part A)
+    * @param num_cols_B Number of columns in the B matrix
+    * @param lengthB Number of non-zero entries in part B
+    * @param colindicesB Column indices for part B entries (relative to offset_nA)
+    * @param entriesB Coefficient values for part B entries (stored as-is, not normalized)
+    */
+   rowData(int id, bool linking, int singletoncol, double singletoncoeff, int singletonnode, int offset_nA, int num_cols_B, const int lengthB,
+         const int* const colindicesB, const double* const entriesB)
+       : id(id), supportid(id), linking(linking), factor(0.0), singletoncol(singletoncol), singletoncoeff(singletoncoeff),
+         singletonnode(singletonnode), offset_nA(offset_nA), num_cols_B(num_cols_B), lengthA(0), colindicesA(nullptr), entriesA(nullptr),
+         lengthB(lengthB), colindicesB(colindicesB), entriesB(entriesB) {
+      if (get_length_b() > 0) {
+         if (colindicesB[0] + offset_nA == singletoncol)
+            factor = entriesB[1];
+         else
+            factor = entriesB[0];
+      }
+      else {
+         factor = 1.0;
+      }
+      assert(!PIPSisZero(factor));
+   }
+
    friend std::ostream& operator<<(std::ostream& out, const rowData& row) {
-      out << "ID: " << row.id << ",offset_nA: " << row.offset_nA;
+      out << "ID: " << row.id << ", offset_nA: " << row.offset_nA;
       out << ", factor: " << row.factor << ", singletoncol: " << row.singletoncol;
+      out << ", singletonnode: " << row.singletonnode;
       out << ", A_col[";
       for (int i = 0; i < row.lengthA; ++i) {
          if (i != 0)
@@ -114,7 +156,7 @@ struct rowData {
     * @brief Returns the length of part B, excluding the singleton variable if present.
     * @return Number of non-zero entries in part B (excluding singleton)
     */
-   const int get_length_b() const { return lengthB - (singletoncol >= offset_nA ? 1 : 0); }
+   const int get_length_b() const { return lengthB - (singletoncol >= offset_nA && singletoncol < offset_nA + num_cols_B ? 1 : 0); }
 
    /**
     * @brief Returns the total length of the row, excluding the singleton variable if present.
@@ -213,7 +255,8 @@ struct rowData {
          }
       }
 
-      if (singletoncol < offset_nA && other.singletoncol < other.offset_nA) {
+      if ((singletoncol < offset_nA || singletoncol >= offset_nA + num_cols_B) &&
+            (other.singletoncol < other.offset_nA || other.singletoncol >= other.offset_nA + other.num_cols_B)) {
          if (lengthB != other.lengthB)
             return false;
 
@@ -279,7 +322,8 @@ struct rowData {
          }
       }
 
-      if (singletoncol < offset_nA && other.singletoncol < other.offset_nA) {
+      if ((singletoncol < offset_nA || singletoncol >= offset_nA + num_cols_B) &&
+            (other.singletoncol < other.offset_nA || other.singletoncol >= other.offset_nA + other.num_cols_B)) {
          if (lengthB != other.lengthB)
             return false;
 
@@ -422,9 +466,50 @@ public:
     * @param[out] infeasible Set to true if infeasibility is detected during presolve
     * @param[out] unbounded Set to true if unboundedness is detected (currently not used)
     */
+   /** @brief Main presolve routine that orchestrates parallel row detection.
+    *
+    * Processes linking rows to identify and eliminate parallel rows across all blocks.
+    * Block rows and parent block rows can be processed separately if needed.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected during presolve
+    * @param[out] unbounded Set to true if unboundedness is detected
+    */
    void run(bool& infeasible, bool& unbounded) override;
 
+   /** @brief Identifies and processes parallel rows within non-linking, non-root block rows.
+    *
+    * Processes rows in child node blocks (A_i, B_i, C_i, D_i matrices) to find parallel
+    * and nearly parallel rows within each block. Uses hashing to efficiently identify
+    * rows with identical support and normalized coefficients.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @param[out] unbounded Set to true if unboundedness is detected
+    */
+   void preprocess_parallel_block_rows(bool& infeasibel, bool& unbounded);
+
+   /** @brief Identifies and processes parallel rows within root block rows.
+    *
+    * Processes rows in the root/parent block (B_0, D_0 matrices) to find parallel
+    * and nearly parallel rows. Uses hashing to efficiently identify rows with
+    * identical support and normalized coefficients.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected
+    */
+   void preprocess_parent_block_parallel_rows(bool& infeasible);
+
+   /** @brief Identifies and processes globally parallel linking rows across all blocks.
+    *
+    * Processes linking rows (Bl_0, Bl_1, ..., Bl_n) using distributed hash computation
+    * and MPI reductions to identify rows that are parallel across all blocks globally.
+    * Handles singleton variables and performs appropriate reductions when parallel rows are found.
+    *
+    * @param[out] infeasible Set to true if infeasibility is detected
+    * @param[out] unbounded Set to true if unboundedness is detected
+    */
+   void preprocess_parallel_linking_rows(bool& infeasible, bool& unbounded);
+
 private:
+   void synchronizeAndCheckInfeasibility(bool& infeasible);
    const int SingletonStatusNone = -1;
    const int SingletonStatusMultiple = -2;
 
@@ -450,6 +535,7 @@ private:
    SparseStorageDynamic* DlmatTrans = nullptr;
 
    const DenseVector<int>* currNnzRowC{};
+   const DenseVector<int>* currNnzRowCLink{};
 
    // data for the nearly parallel row case
    std::vector<int> rowContainsSingletonVariableA{};
@@ -461,33 +547,127 @@ private:
    int num_rows_eq{0};
    // number of rows of the C or D block
    int num_rows_ineq{0};
+   // number of linking rows (equality system)
+   int num_linking_rows_eq{0};
+   // number of linking rows (inequality system)
+   int num_linking_rows_ineq{0};
    // number of linking columns
    int num_linking_cols{0};
    // number of columns in the block of the current node
    int num_block_cols_eq{0};
    int num_block_cols_ineq{0};
 
-   void set_matrix_pointers(int node);
-   void set_normalized_pointers_matrices(int node);
-   void set_normalized_pointers_matrix_bounds(int node);
-   void set_normalized_norm_factors(int node);
+   /** @brief Converts linking row ID to linking row index for array access.
+    *
+    * This constexpr function converts a linking row ID (which may be from equality or inequality linking rows)
+    * to the corresponding linking row index used for array access in linking row arrays.
+    * Equality linking rows are mapped to indices 0 to num_linking_rows_eq-1,
+    * and inequality linking rows are mapped to indices 0 to num_linking_rows_ineq-1.
+    *
+    * @param row_id The linking row ID (equality linking rows: 0 to num_linking_rows_eq-1, inequality linking rows: num_linking_rows_eq to
+    * num_linking_rows_eq+num_linking_rows_ineq-1)
+    * @return The linking row index (equality linking rows: 0 to num_linking_rows_eq-1, inequality linking rows: 0 to num_linking_rows_ineq-1)
+    */
+   constexpr int get_linking_row_index(int row_id) const { return (row_id < num_linking_rows_eq) ? row_id : row_id - num_linking_rows_eq; }
+
+   /** @brief Converts row_id to row index within its system.
+    *
+    * This constexpr function converts a row ID (which may be from equality or inequality system)
+    * to the corresponding row index within that system (0-based within the system).
+    * Equality rows are mapped to indices 0 to num_rows_eq-1,
+    * and inequality rows are mapped to indices 0 to num_rows_ineq-1.
+    *
+    * @param row_id The row ID (equality rows: 0 to num_rows_eq-1, inequality rows: num_rows_eq to num_rows_eq+num_rows_ineq-1)
+    * @return The row index within the system (equality rows: 0 to num_rows_eq-1, inequality rows: 0 to num_rows_ineq-1)
+    */
+   constexpr int get_row_index(int row_id) const { return (row_id < num_rows_eq) ? row_id : row_id - num_rows_eq; }
+
+   /** @brief Determines the system type for a given row ID.
+    *
+    * This constexpr function determines whether a row ID belongs to the equality or inequality system
+    * based on its value relative to num_rows_eq.
+    *
+    * @param row_id The row ID (equality rows: 0 to num_rows_eq-1, inequality rows: num_rows_eq to num_rows_eq+num_rows_ineq-1)
+    * @return SystemType::EQUALITY_SYSTEM if row_id < num_rows_eq, SystemType::INEQUALITY_SYSTEM otherwise
+    */
+   constexpr SystemType get_row_system_type(int row_id) const {
+      return (row_id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
+   }
+
+   /** @brief Determines the system type from rowData.
+    *
+    * This constexpr function extracts the system type from a rowData object.
+    * For linking rows, it uses num_linking_rows_eq to determine equality vs inequality.
+    * For block rows, it uses num_rows_eq to determine equality vs inequality.
+    *
+    * @param row_data The rowData object containing the row information
+    * @return SystemType::EQUALITY_SYSTEM or SystemType::INEQUALITY_SYSTEM based on row_data.id and row_data.linking
+    */
+   constexpr SystemType get_row_system_type(const rowlib::rowData& row_data) const {
+      if (row_data.linking) {
+         return (row_data.id < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
+      }
+      else {
+         return (row_data.id < num_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM;
+      }
+   }
+
+   /** @brief Extracts the row index from rowData.
+    *
+    * This constexpr function extracts the row index (0-based within its system) from a rowData object.
+    * For linking rows, it converts the linking row ID to a linking row index.
+    * For block rows, it converts the block row ID to a block row index.
+    *
+    * @param row_data The rowData object containing the row information
+    * @return The row index (0-based within its system)
+    */
+   constexpr int get_row_index(const rowlib::rowData& row_data) const {
+      if (row_data.linking) {
+         return (row_data.id < num_linking_rows_eq) ? row_data.id : row_data.id - num_linking_rows_eq;
+      }
+      else {
+         return (row_data.id < num_rows_eq) ? row_data.id : row_data.id - num_rows_eq;
+      }
+   }
+
+   void set_matrix_pointers(int node, bool linking = false);
    void set_singleton_flags(int node);
    void update_extended_pointers_for_current_node(int node);
 
-   void cleanup();
-
    void find_singleton_vars();
-   void store_singleton_entry(SystemType system_type, int colIdx, SparseStorageDynamic& matrixTrans, const int offset);
-   double remove_entry_in_dynamic_storage(SparseStorageDynamic& storage, int row, int col) const;
+   void find_singleton_vars_linking(const int node);
+   void store_singleton_entry(SystemType system_type, int colIdx, SparseStorageDynamic& matrixTrans, const int offset, const int node = -2);
 
-   void normalize_blocks_rowwise(SystemType system_type, SparseStorageDynamic* a_mat, SparseStorageDynamic* b_mat, DenseVector<double>* cupp,
-         DenseVector<double>* clow, DenseVector<double>* icupp, DenseVector<double>* iclow) const;
    void insert_rows_into_hashtable(row_hashtable& rows, std::vector<rowlib::rowData>& row_data, std::vector<int>& row_index,
          const SparseStorageDynamic* Ablock, const SparseStorageDynamic* Bblock, SystemType system_type, const DenseVector<int>* nnz_row_orig,
-         const int& offset, const bool parent);
+         const int& offset, const int node);
+
+   // Helper methods for preprocess_parallel_linking_rows
+   void process_linking_rows_for_system(const SparseStorageDynamic* mat, const DenseVector<int>* nnz_row_orig, const SystemType system_type,
+         const int node, const int num_matrices, const std::vector<int>& rowContainsSingletonVar, const std::vector<double>& singletonCoeffsRow,
+         std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors, std::vector<int>& singleton_count);
+   void get_linking_rows_data_and_node_offset(std::vector<rowlib::rowData>& row_data, std::vector<MpiIntDouble>& factors, int& offset,
+         const SparseStorageDynamic* bl_mat, const SparseStorageDynamic* dl_mat, const int node, const int num_matrices,
+         std::vector<int>& singleton_count);
+   void collect_linking_rows_data_and_offset(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<MpiIntDouble>& factors,
+         std::vector<int>& offsets, std::vector<int>& singleton_count, int num_matrices);
+   void compute_local_row_hashes_node(
+         std::vector<rowlib::rowData>& row_data, std::vector<uint64_t>& row_hashes, const std::vector<int>& singleton_count, const int& offset);
+   void identify_identical_support_rows(std::vector<std::vector<rowlib::rowData>>& row_data, std::vector<int>& row_index,
+         std::vector<int>& support_id, const std::vector<int>& offsets, const std::vector<int>& singleton_count, const int& num_matrices);
+   void get_linking_row_buckets(
+         const std::vector<int>& row_index, const std::vector<int>& support_id, std::vector<std::pair<size_t, size_t>>& buckets, int& total_pairs);
+   void find_globally_parallel_linking_rows(std::vector<std::vector<rowlib::rowData>>& row_data, const std::vector<int>& row_index,
+         const std::vector<int>& support_id, const std::vector<MpiIntDouble>& factors, const std::vector<std::pair<size_t, size_t>>& buckets,
+         std::vector<unsigned int>& row_pair_parallel_flags);
+   void perform_globally_parallel_linking_rows_reduction(std::vector<rowlib::rowData>& row_data, const std::vector<int>& row_index,
+         const std::vector<std::pair<size_t, size_t>>& buckets, const std::vector<unsigned int>& row_pair_parallel_flags,
+         const std::vector<int>& offsets, bool& infeasible, bool& unbounded);
+
    size_t get_bucket_end(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start);
-   void compare_rows_in_bucket(
-         size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int node, bool& infeasible);
+   size_t get_bucket_end(const std::vector<int>& row_index, const std::vector<int>& support_id, size_t start);
+   void compare_rows_in_bucket(size_t start, size_t end, const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, int node,
+         bool& infeasible, std::vector<unsigned int>* row_pair_parallel_flags = nullptr, int* pairs_idx = nullptr);
    bool check_rows_are_parallel(const rowlib::rowData& row1, const rowlib::rowData& row2) const;
 
    /** @brief Tightens the bounds of row1 based on the bounds of row2 when both are parallel inequalities.
@@ -500,18 +680,18 @@ private:
     * @param row2 Second inequality row (used to tighten row1)
     * @param row1_data Normalized row data for row1
     * @param row2_data Normalized row data for row2
+    * @param[out] equality Set to true if row1 is identified as an equality row
     * @param[out] infeasible Set to true if infeasibility is detected
     */
-   void tighten_original_bounds_of_row1(
-         const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& infeasible) const;
+   void tighten_original_bounds_of_row1(const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data,
+         const rowlib::rowData& row2_data, bool& equality, bool& infeasible) const;
 
    double get_row_singleton_coeff(const rowlib::rowData& data) const;
 
-   COL_INDEX get_row_singleton_col(const ROW_INDEX& row, const rowlib::rowData& data) const;
+   COL_INDEX get_row_singleton_col(const rowlib::rowData& data) const;
    bool row_contains_singleton_col(const rowlib::rowData& data) const;
 
    void update_bounds_for_single_var(int singleColIdx, double newxlow, double newxupp);
-
    /** @brief Handles the case where two equality rows are parallel.
     *
     * Given \f$A_{q \cdot} = s \cdot A_{r \cdot}\f$:
@@ -630,10 +810,50 @@ private:
    bool two_nearly_parallel_inequality_rows(
          const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data) const;
 
-   void tighten_linking_vars_bounds();
-
    void substitute_variable_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
          double scalar, double translation, double parallelity) const;
    void update_bounds_nearly_parallel_rows(const ROW_INDEX& row1, const ROW_INDEX& row2, const COL_INDEX& col1, const COL_INDEX& col2,
          double xlow_new, double xupp_new, double scalar, double translation, double parallel_factor, bool& infeasible) const;
+
+   void startParallelRowPresolve();
+
+   /** @brief Removes a redundant row that is parallel to another row.
+    *
+    * This function removes a row that has been identified as redundant because it is parallel
+    * (or nearly parallel) to another row in the system. The row is removed from the presolve
+    * data structure, and the postsolver is notified so that the reduction can be reversed
+    * during postsolve if needed.
+    *
+    * The function assumes that rm_row and par_row are parallel rows, where rm_row is redundant
+    * and can be safely removed while par_row is kept. Presolve statistics are automatically
+    * updated when the row is removed.
+    *
+    * @param rm_row The redundant row to be removed (must be parallel to par_row)
+    * @param par_row The parallel row that is kept in the system
+    */
+   void remove_redundant_parallel_row(const ROW_INDEX& rm_row, const ROW_INDEX& par_row) const;
+
+   /** @brief Tightens the bounds of row1 based on the parallel relationship with row2.
+    *
+    * Given two parallel inequality rows where row1 = factor * row2, this function tightens
+    * the left-hand side (lhs) and right-hand side (rhs) bounds of row1 based on the bounds
+    * of row2 and the scaling factor. The new bounds (lhs_new, rhs_new) are computed from
+    * the parallel row relationship and applied to row1.
+    *
+    * The function handles both linking rows and block rows. For linking rows, it is critical
+    * that all MPI processes perform the bound tightening simultaneously to maintain consistency
+    * across the distributed system. Both rows must be either linking rows or block rows (not mixed).
+    *
+    * The bound tightening is performed by taking the intersection of the original bounds of row1
+    * and the new bounds computed from row2. If the new bounds result in lhs == rhs (within tolerance),
+    * the row effectively becomes an equality constraint, though this conversion is handled separately
+    * by the caller.
+    *
+    * @param row_tightened The row whose bounds will be tightened (must be an inequality row)
+    * @param row_tightening The parallel row used to compute new bounds for row_tightened (must be an inequality row)
+    * @param clow_new The new left-hand side bound for row_tightened (may be INF_NEG if no tightening)
+    * @param cupp_new The new right-hand side bound for row_tightened (may be INF_POS if no tightening)
+    * @param factor The scaling factor such that row_tightened = factor * row_tightening
+    */
+   void tighten_row_bounds(const ROW_INDEX& row_tightened, const ROW_INDEX& row_tightening, double clow_new, double cupp_new, double factor) const;
 };
