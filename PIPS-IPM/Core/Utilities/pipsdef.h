@@ -677,7 +677,7 @@ inline void PIPS_MPIminArray(const std::vector<T>& source, std::vector<T>& dest,
    if (source.size() == 0)
       return;
 
-   PIPS_MPIallreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MIN, mpiComm = MPI_COMM_WORLD);
+   PIPS_MPIallreduce(&source[0], &dest[0], source.size(), get_mpi_datatype(&source[0]), MPI_MIN, mpiComm);
 }
 
 /** All-gather the distributed vectors vec_local and return the gathered result (ordered by rank) as well as start and end position of
@@ -816,7 +816,7 @@ inline void PIPS_MPIgatherv(
       const T* sendbuf, int sendcnt, T* recvbuf, int* recvcnts, const int* recvoffsets, int root, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(sendcnt >= 0);
    PIPS_MPIgatherv(
-         sendbuf, sendcnt, get_mpi_datatype(sendbuf), recvbuf, recvcnts, recvoffsets, get_mpi_datatype(recvbuf), root, mpiComm = MPI_COMM_WORLD);
+         sendbuf, sendcnt, get_mpi_datatype(sendbuf), recvbuf, recvcnts, recvoffsets, get_mpi_datatype(recvbuf), root, mpiComm);
 }
 
 template <typename T>
