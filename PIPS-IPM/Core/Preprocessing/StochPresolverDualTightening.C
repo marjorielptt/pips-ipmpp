@@ -15,10 +15,11 @@ void StochPresolverDualTightening::run(bool& infeasible, bool& unbounded) {
    /* This presolver tightens column bounds. When lifting these bounds in postsolve, we potentially need to make the bound-implying row slack basic.
     * Currently, we are requiring that the associated row is non-linking, or all processes do this lifting at once. So, no row duals can become
     * outdated. Linking column duals might become changed, however, if a local row was used to derive a dual bound tightening. */
+   apply_dual_tightening_node(-1, infeasible);
+
+   /* In postsolve, we need to communicate all buffered changes before processing the root node (which will be processed in sync). */
    presolve_data.postsolver->putLinkingVarsSyncEvent();
    presolve_data.postsolver->putLinkingRowIneqSyncEvent();
-
-   apply_dual_tightening_node(-1, infeasible);
 
    for (int i = 0; i < nChildren; ++i) {
       apply_dual_tightening_node(i, infeasible);
