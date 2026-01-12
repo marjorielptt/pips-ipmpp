@@ -5,6 +5,7 @@
 
 #include "mpi.h"
 #include "utilities.hpp"
+#include "../../Core/Utilities/mpi_debug.h"
 
 class MPITestingEnvironment : public testing::Environment {
 public:
@@ -26,6 +27,7 @@ int main(int argc, char** argv) {
 #else
    MPI_Init(&argc, &argv);
 #endif
+   MPIErrorHandler::init();  // Important: set error handler
    testing::InitGoogleTest(&argc, argv);
 //  testing::FLAGS_gtest_death_test_style = "fast";
 
