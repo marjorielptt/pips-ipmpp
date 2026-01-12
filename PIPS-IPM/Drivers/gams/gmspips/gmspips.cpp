@@ -134,7 +134,7 @@ int main(int argc, char** argv) {
          std::cout << "Solution algorithm was not run";
          break;
       case TerminationStatus::STOPPED_AFTER_PRESOLVE:
-         std::cout << "Stopped after presolve.\n";
+         std::cout << "Stopped after presolve.";
          break;
       default:
          std::cout << "Termination status is unknown";
