@@ -147,6 +147,9 @@ void DeSymIndefSolver::calculate_inertia_from_factorization() const {
          } else if (mStorage->M[i][i] < 0) {
             ++negative_eigenvalues;
          }
+         else {
+            zero_eigenvalues++;
+         }
          /* 2x2 diagonal block */
       } else {
          assert(i + 1 < mStorage->n);

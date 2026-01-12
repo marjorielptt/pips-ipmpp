@@ -676,7 +676,8 @@ void StochPresolverParallelColumns::perform_globally_parallel_linking_columns_re
                continue;
             }
 
-            if (PIPSisEQ(col_data_ptr[cj].cost_coeff / col_data_ptr[cj].factor, col_data_ptr[ck].cost_coeff / col_data_ptr[ck].factor))
+            if (PIPSisEQ(col_data_ptr[cj].cost_coeff / col_data_ptr[cj].factor, col_data_ptr[ck].cost_coeff / col_data_ptr[ck].factor,
+                      limit_tol_compare_entries))
                two_parallel_columns(colj, colk, col_data_ptr[cj], col_data_ptr[ck], -1);
             else
                two_nearly_parallel_columns(colj, colk, col_data_ptr[cj], col_data_ptr[ck], -1, infeasible, unbounded);
@@ -839,7 +840,7 @@ void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size
           * case of 2. it is possible to fix one of the columns based on their dual solutions.
           */
          if (check_columns_are_parallel(col_data[cj], col_data[ck])) {
-            if (PIPSisEQ(col_data[cj].cost_coeff / col_data[cj].factor, col_data[ck].cost_coeff / col_data[ck].factor))
+            if (PIPSisEQ(col_data[cj].cost_coeff / col_data[cj].factor, col_data[ck].cost_coeff / col_data[ck].factor, limit_tol_compare_entries))
                removed = check_only || two_parallel_columns(colj, colk, col_data[cj], col_data[ck], node);
             else
                removed = two_nearly_parallel_columns(colj, colk, col_data[cj], col_data[ck], node, infeasible, unbounded, check_only);
