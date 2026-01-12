@@ -413,6 +413,7 @@ void PIPSIPMppOptions::add_parameters() {
    // TODO : many of these need adjustments/ have to be thought about
 
    add_parameter("PRESOLVE", "whether to apply presolve", true);
+   add_parameter("PRESOLVE_ABORTFRAC", "required row/column reductions as a fraction of rows/columns to start another presolving round", 0.0005);
 
    add_parameter("PRESOLVE_INFINITY", "value for infinity in presolvers", std::numeric_limits<double>::infinity());
 
