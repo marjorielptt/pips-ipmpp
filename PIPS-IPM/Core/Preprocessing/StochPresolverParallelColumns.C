@@ -524,7 +524,9 @@ void StochPresolverParallelColumns::compute_local_column_hashes_node(
       col_data[col].offset_init = offset_A;
       col_data[col].offset_inter = offset_C;
 
-      col_hashes[col_idx] ^= static_cast<unsigned int>(col_data[col].hash_value());
+      HashUtils hash(col_hashes[col_idx]);
+      hash.combine(col_data[col].hash_value());
+      col_hashes[col_idx] = hash.getHash();
    }
 }
 
