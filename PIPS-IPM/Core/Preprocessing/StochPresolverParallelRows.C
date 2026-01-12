@@ -169,9 +169,8 @@ void StochPresolverParallelRows::preprocess_parent_block_parallel_rows(bool& inf
    assert(static_cast<int>(row_support_hashtable.size()) <= num_rows_eq + Dmat->n_rows());
 
    // sorting the row indices w.r.t. the support id and the index hashes
-   std::sort(row_index.begin(), row_index.end(), [&](int a, int b) {
-      return row_data[a].supportid < row_data[b].supportid || (row_data[a].supportid == row_data[b].supportid && a < b);
-   });
+   std::sort(row_index.begin(), row_index.end(),
+         [&](int a, int b) { return row_data[a].supportid < row_data[b].supportid || (row_data[a].supportid == row_data[b].supportid && a < b); });
 
    start = 0;
    while (start < row_index.size()) {
@@ -601,8 +600,7 @@ void StochPresolverParallelRows::process_linking_rows_for_system(const SparseSto
       /* row index for linking row arrays (singleton_count, factors) - singleton info is stored in rowData */
       int row_id = row + (system_type == SystemType::INEQUALITY_SYSTEM ? num_linking_rows_eq : 0);
       /* empty rows get added to the array, but with no data */
-      if ((*nnz_row_orig)[row] == 0)
-      {
+      if ((*nnz_row_orig)[row] == 0) {
          row_data.emplace_back(row_id, true, SingletonStatusNone, 0.0, SingletonStatusNone, 0, mat->n_columns(), 0, nullptr, nullptr);
          continue;
       }
@@ -1393,7 +1391,7 @@ bool StochPresolverParallelRows::two_parallel_inequality_rows(
 
    if (equality) {
       const auto [row1_lhs, row1_rhs] = presolve_data.get_bounds(row1);
-      double new_bound = (row1_lhs + row1_rhs)/2;
+      double new_bound = (row1_lhs + row1_rhs) / 2;
 
       auto new_row = presolve_data.append_row_to_system(SystemType::EQUALITY_SYSTEM, row1, new_bound, new_bound, 1.0);
 
@@ -1416,8 +1414,8 @@ bool StochPresolverParallelRows::two_parallel_inequality_rows(
  * @param row2_data Normalized row data for row2
  * @param[out] infeasible Set to true if infeasibility is detected
  */
-void StochPresolverParallelRows::tighten_original_bounds_of_row1(
-      const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& equality, bool& infeasible) const {
+void StochPresolverParallelRows::tighten_original_bounds_of_row1(const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data,
+      const rowlib::rowData& row2_data, bool& equality, bool& infeasible) const {
    assert(!row1.is_empty());
    assert(!row2.is_empty());
    assert(row1.is_inequality());

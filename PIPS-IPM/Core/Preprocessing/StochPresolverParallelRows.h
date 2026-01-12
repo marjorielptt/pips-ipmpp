@@ -683,8 +683,8 @@ private:
     * @param[out] equality Set to true if row1 is identified as an equality row
     * @param[out] infeasible Set to true if infeasibility is detected
     */
-   void tighten_original_bounds_of_row1(
-         const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data, const rowlib::rowData& row2_data, bool& equality, bool& infeasible) const;
+   void tighten_original_bounds_of_row1(const ROW_INDEX& row1, const ROW_INDEX& row2, const rowlib::rowData& row1_data,
+         const rowlib::rowData& row2_data, bool& equality, bool& infeasible) const;
 
    double get_row_singleton_coeff(const rowlib::rowData& data) const;
 
