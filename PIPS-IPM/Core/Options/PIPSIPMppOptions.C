@@ -413,12 +413,14 @@ void PIPSIPMppOptions::add_parameters() {
    // TODO : many of these need adjustments/ have to be thought about
 
    add_parameter("PRESOLVE", "whether to apply presolve", true);
+   add_parameter("PRESOLVE_ABORTFRAC", "required row/column reductions as a fraction of rows/columns to start another presolving round", 0.0005);
 
    add_parameter("PRESOLVE_INFINITY", "value for infinity in presolvers", std::numeric_limits<double>::infinity());
 
    // STOCH PRESOLVER
-   add_parameter("PRESOLVE_MAX_ROUNDS", "maximal number of rounds to apply all presolvers", 2, 0);
+   add_parameter("PRESOLVE_MAX_ROUNDS", "maximal number of rounds to apply all presolvers", 50, 0);
    add_parameter("PRESOLVE_PRINT_PROBLEM", "whether to write the problem to stdout before and after presolve", false);
+   add_parameter("STOP_AFTER_PRESOLVE", "whether to abort PIPS after presolve", false);
    add_parameter("PRESOLVE_RESET_FREE_VARIABLES",
          "whether to reset free variables' bounds after presolve (given the row implying these bounds was not removed)", false);
    add_parameter(

@@ -102,11 +102,11 @@ int main(int argc, char** argv) {
    PIPSIPMppInterface pipsIpm(root.get(), MPI_COMM_WORLD);
 
    const TerminationStatus status = pipsIpm.run();
-   const double objective = pipsIpm.getObjective();
+   const double objective = (status == TerminationStatus::SUCCESSFUL_TERMINATION) ? pipsIpm.getObjective() : std::numeric_limits<double>::infinity();
 
    const double t1 = MPI_Wtime();
 
-   if (my_rank == 0){
+   if (my_rank == 0) {
       std::cout << "\n";
       std::cout << "PIPS-IPM++ completed\n";
       std::cout << "====================\n";
@@ -132,6 +132,9 @@ int main(int argc, char** argv) {
          break;
       case TerminationStatus::DID_NOT_RUN:
          std::cout << "Solution algorithm was not run";
+         break;
+      case TerminationStatus::STOPPED_AFTER_PRESOLVE:
+         std::cout << "Stopped after presolve.";
          break;
       default:
          std::cout << "Termination status is unknown";
