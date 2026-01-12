@@ -89,6 +89,9 @@ alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
                case TerminationStatus::NOT_FINISHED:
                   std::cout << "\n *** TERMINATION: NOT FINISHED YET ***\n";
                   break;
+               case TerminationStatus::STOPPED_AFTER_PRESOLVE:
+                  std::cout << "\n *** TERMINATION: STOPPED AFTER PRESOLVE ***\n";
+                  break;
             }
          }
       }

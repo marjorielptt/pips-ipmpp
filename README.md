@@ -187,6 +187,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | PRECONDITION_SPARSIFY | false | | boolean | whether to use distributed sparsification Preconditioner |
 | PRECONDITION_SPARSIFY_FAKE | false | | boolean | whether to run distributed Schur complement computation but also deactivate the distributed preconditioner (for debugging only) |
 | PRESOLVE | true | | boolean | whether to apply presolve |
+| PRESOLVE_ABORTFRAC | 0.0005 | [0, 1] | real | required row/column reductions as a fraction of rows/columns to start another presolving round |
 | PRESOLVE_AGGREGATION | true | | boolean | whether to enable the aggregation presolver |
 | PRESOLVE_BOUND_STRENGTHENING | true | | boolean | whether to enable the bound strengthening presolver |
 | PRESOLVE_BOUND_STR_MAX_ITER | 2 | &ge; 0 | int | maximal number of bound strengthening rounds per presolve round |
@@ -199,7 +200,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | PRESOLVE_INFINITY | &#8734; |  | real | value for infinity in presolvers |
 | PRESOLVE_LINEAR_DEPENDENCIES | true | | boolean | whether to enable the linear dependencies presolver |
 | PRESOLVE_MAX_BOUND_ACCEPTED | 1e+10 | &ge; 1 | real | maximal absolute value of newly found bound to be propagated on the row by bounds strengthening presolver |
-| PRESOLVE_MAX_ROUNDS | 2 | &ge; 0 | int | maximal number of rounds to apply all presolvers |
+| PRESOLVE_MAX_ROUNDS | 50 | &ge; 0 | int | maximal number of rounds to apply all presolvers |
 | PRESOLVE_MODEL_CLEANUP_MATRIX_ENTRY_IMPACT_FEASDIST | 0.01 | &ge; 0 | real | maximal fraction between absolute value of matrix entry, multiplied by corresponding variables domain width and number of nonzeros in row, and feastol to remove the matrix entry due to having a low impact |
 | PRESOLVE_MODEL_CLEANUP_MAX_MATRIX_ENTRY_IMPACT | 0.001 | &ge; 0 | real | maximal absolute value of a matrix entry that is removed from the problem due to having low impact |
 | PRESOLVE_MODEL_CLEANUP_MIN_MATRIX_ENTRY | 1e-10 | &ge; 0 | real | maximal absolute value of a matrix entry that is removed from the problem |
@@ -237,6 +238,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | SC_ELIMINATE_C0 | false | | boolean | whether to eliminate C from the Schur complement |
 | SC_HIERARCHICAL_COMPUTE_BLOCKWISE | true | | boolean | whether all columns should be computed at once when computing the hierarchical Schur-Complements |
 | SILENT | false | | boolean | whether to suppress some output in DistributedTreeCallbacks |
+| STOP_AFTER_PRESOLVE | false | | boolean | whether to abort PIPS after presolve |
 | WRITE_ORIGINAL_PROBLEM_TO_LP | ""  | string | name of file to which to write original problem in LP format (requires one MPI process) |
 | WRITE_PRESOLVED_PROBLEM_TO_LP | ""  | string | name of file to which to write presolved problem in LP format (requires one MPI process and presolve enabled) |
 | XYZS_SOLVE_PRINT_RESISDUAL | false | | boolean | whether to print residuals in XYZS solve |

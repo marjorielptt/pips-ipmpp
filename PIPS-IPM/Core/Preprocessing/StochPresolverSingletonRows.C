@@ -65,6 +65,7 @@ void StochPresolverSingletonRows::run(bool& infeasible, bool& unbounded) {
          break;
 
       /* Communicate non-zero changes to detect more singleton rows in the root node. */
+      presolve_data.allreduceAndApplyBoundChanges();
       presolve_data.allreduceAndApplyNnzChanges();
 
       /* Collect global singletons. */
