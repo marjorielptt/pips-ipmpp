@@ -43,11 +43,6 @@ else()
     list(APPEND cxx_flags -fopenmp)
 endif()
 
-add_compile_options(
-  "$<$<COMPILE_LANGUAGE:C>:${c_flags}>"
-  "$<$<COMPILE_LANGUAGE:CXX>:${cxx_flags}>"
-)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -57,6 +52,27 @@ else()
   message("CMAKE_BUILD_TYPE not set - using DEBUG as default!")
   set( CMAKE_BUILD_TYPE "Debug" )
 endif(CMAKE_BUILD_TYPE)
+
+# For MPI stacktraces.
+string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_UPPER)
+if(BUILD_TYPE_UPPER STREQUAL "DEBUG" OR BUILD_TYPE_UPPER STREQUAL "RELWITHDEBINFO")
+    # -rdynamic is a LINKER flag, not compile flag
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -rdynamic")
+
+    # Keep -fno-omit-frame-pointer as compile flag
+    list(APPEND cxx_flags -fno-omit-frame-pointer)
+
+    message(STATUS "Adding -rdynamic to linker for stack traces in ${CMAKE_BUILD_TYPE} build")
+endif()
+
+add_compile_options(
+  "$<$<COMPILE_LANGUAGE:C>:${c_flags}>"
+  "$<$<COMPILE_LANGUAGE:CXX>:${cxx_flags}>"
+)
+
+# Also print linker flags
+message(STATUS "CXX Flags: ${cxx_flags}")
+message(STATUS "EXE Linker Flags: ${CMAKE_EXE_LINKER_FLAGS}")
 
 #with dumping matrices 1st stage (and global soon)
 if(DUMP)

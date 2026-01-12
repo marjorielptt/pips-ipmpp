@@ -26,7 +26,7 @@ DistributedLeafLinearSystem::DistributedLeafLinearSystem(const DistributedFactor
    prob, std::move(dd_), std::move(dq_), std::move(nomegaInv_), std::move(primal_reg_), std::move(dual_y_reg_), std::move(dual_z_reg_), std::move(rhs_), false) {
 
    create_kkt();
-   sparse_solver_type = pipsipmpp_options::get_solver_leaf();
+   sparse_solver_type = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
    solver = factory_.make_leaf_solver(kkt.get());
 
    if (apply_regularization) {
@@ -42,7 +42,6 @@ DistributedLeafLinearSystem::DistributedLeafLinearSystem(const DistributedFactor
 
       std::cout << "DistributedLeafLinearSystem: sparse Schur complement (dim " << kkt->size() << "): max non-zeros: " << nnzQ + nnzB * 2 + nnzD * 2
                 << "\n";
-      std::cout << "DistributedLeafLinearSystem: linear solver: " << sparse_solver_type << "\n";
       if (apply_regularization) {
          std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " " << locmzl << std::endl;
       }

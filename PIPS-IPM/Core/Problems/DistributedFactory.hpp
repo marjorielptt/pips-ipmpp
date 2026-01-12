@@ -46,6 +46,12 @@ class Problem;
 
 class Residuals;
 
+class Scaler;
+
+class Presolver;
+
+class Postsolver;
+
 class AbstractLinearSystem;
 
 class RegularizationStrategy;
@@ -58,11 +64,17 @@ public:
 
    explicit DistributedFactory(DistributedInputTree* tree, MPI_Comm comm = MPI_COMM_WORLD);
 
+   void process_configuration(std::ostream* out) const;
+
    [[nodiscard]] std::unique_ptr<Problem> make_problem() const override;
 
    [[nodiscard]] std::unique_ptr<Residuals> make_residuals(const Problem& problem) const override;
 
    [[nodiscard]] std::unique_ptr<Variables> make_variables(const Problem& problem) const override;
+
+   [[nodiscard]] std::unique_ptr<Scaler> make_scaler(const Problem& problem) const;
+
+   [[nodiscard]] std::unique_ptr<Presolver> make_prepostsolver(const Problem& original_problem, std::unique_ptr<Postsolver>& postsolver) const;
 
    [[nodiscard]] std::unique_ptr<AbstractLinearSystem> make_linear_system(Problem& problem) const override;
 
@@ -138,11 +150,6 @@ protected:
    std::unique_ptr<DistributedTree> hier_tree_swap{};
 
    DistributedFactory() = default;
-
-   /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
-   static bool should_print();
-   /** Static member tracking for should_print's behavior. */
-   static inline bool printed_factory = false;
 };
 
 #endif

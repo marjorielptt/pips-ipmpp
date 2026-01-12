@@ -122,8 +122,7 @@ void sLinsysRootAug::finalizeKKT() {
 
 void sLinsysRootAug::assembleLocalKKT() {
    const bool is_layer_only_twolinks = data->isHierarchySparseTopLayerOnlyTwolinks();
-   if (!pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      assert(!is_layer_only_twolinks);
+   assert_if_then(!pipsipmpp_options::get_bool_parameter("HIERARCHICAL"), !is_layer_only_twolinks);
 
    for (size_t c = 0; c < children.size(); ++c) {
       if (children[c]->mpiComm == MPI_COMM_NULL)
@@ -738,16 +737,16 @@ extern int gLackOfAccuracy;
 void sLinsysRootAug::solve(DenseVector<double>& b_vec) {
    assert(locnx + locmy + locmz + locmyl + locmzl == b_vec.length());
 
-   if (innerSCSolve == 0) {
+   if (innerSCSolve == CorrectionType::NONE) {
       // Option 1. - solve with the factors
       solver->solveSynchronized(b_vec);
    }
-   else if (innerSCSolve == 1) {
+   else if (innerSCSolve == CorrectionType::ITERATIVE_REFINEMENT) {
       // Option 2 - solve with the factors and perform iter. ref.
       solveWithIterRef(b_vec);
    }
    else {
-      assert(innerSCSolve == 2);
+      assert(innerSCSolve == CorrectionType::BICGSTAB);
       // Option 3 - use the factors as preconditioner and apply BiCGStab
       solveWithBiCGStab(b_vec);
    }
@@ -795,14 +794,16 @@ void sLinsysRootAug::solveReduced(DenseVector<double>& b_vec) {
    // rhs_reduced now contains all components -> solve for it
    ///////////////////////////////////////////////////////////////////////
 
-   if (innerSCSolve == 0) {
+   if (innerSCSolve == CorrectionType::NONE) {
       // Option 1. - solve with the factors
       solver->solveSynchronized(*reduced_rhs);
-   } else if (innerSCSolve == 1) {
+   }
+   else if (innerSCSolve == CorrectionType::ITERATIVE_REFINEMENT) {
       // Option 2 - solve with the factors and perform iter. ref.
       solveWithIterRef(*reduced_rhs);
-   } else {
-      assert(innerSCSolve == 2);
+   }
+   else {
+      assert(innerSCSolve == CorrectionType::BICGSTAB);
       // Option 3 - use the factors as preconditioner and apply BiCGStab
       solveWithBiCGStab(*reduced_rhs);
    }
@@ -832,7 +833,7 @@ void sLinsysRootAug::solveBlocked(DenseMatrix& rhs_mat_transp, int rhs_start, in
    assert(locmyl >= 0 && locmzl >= 0);
    assert(locnx + locmy + locmz + locmyl + locmzl == rhs_mat_transp.n_columns());
 
-   if (innerSCSolve == 0)
+   if (innerSCSolve == CorrectionType::NONE)
       /* The right hand side matrix lies in storage row wise! */
       solver->solve(n_rhs, rhs_mat_transp.elements() + rhs_mat_transp.n_columns() * rhs_start, nullptr);
    else
@@ -899,7 +900,7 @@ void sLinsysRootAug::solveReducedBlocked(DenseMatrix& rhs_mat_transp, int rhs_st
    ///////////////////////////////////////////////////////////////////////
    // reduced_rhss_blocked now contains all reduced rhs -> solve for it
    ///////////////////////////////////////////////////////////////////////
-   if (innerSCSolve == 0)
+   if (innerSCSolve == CorrectionType::NONE)
       solver->solve(n_rhs, reduced_rhss_blocked.data(), nullptr);
    else
       assert(false && "bicg and iterref not available for blocked solution");

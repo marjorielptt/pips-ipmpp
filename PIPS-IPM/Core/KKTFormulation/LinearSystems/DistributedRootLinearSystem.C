@@ -32,7 +32,6 @@
 #include "MumpsSolverRoot.h"
 #endif
 
-
 /*********************************************************************/
 /************************** ROOT *************************************/
 /*********************************************************************/
@@ -46,8 +45,8 @@ void DistributedRootLinearSystem::reset_print() {
 
 DistributedRootLinearSystem::DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root)
     : DistributedLinearSystem(factory_, prob_, is_hierarchy_root) {
-   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      assert(is_hierarchy_root);
+   assert_if_then(pipsipmpp_options::get_bool_parameter("HIERARCHICAL"), is_hierarchy_root);
+
    init();
    createSolverAndSchurComplement(false);
 
@@ -82,41 +81,34 @@ void DistributedRootLinearSystem::print_solver_regularization_and_sc_info(const 
 
       std::cout << name << ": sparse Schur complement (SC_ELIMINATE_C0 = " << (eliminate_c ? "true" : "false") << ") (dim " << kkt->size()
                 << "): max non-zeros: " << data->get_schur_complement_max_nnz(0, children.size(), eliminate_c, CTDC.get()) << "\n";
-      std::cout << name << ": linear solver: " << sparse_solver_type << "\n";
    }
    else {
       std::cout << name << ": dense Schur complement (SC_ELIMINATE_C0 = " << (eliminate_c ? "true" : "false") << ") (dim " << kkt->size()
                 << "): max non-zeros: " << kkt->size() * kkt->size() << "\n";
-      std::cout << name << ": linear solver: " << pipsipmpp_options::get_solver_dense() << "\n";
    }
 
    if (regularization_strategy) {
-      std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " "
-                << locmzl << "\n";
+      std::cout << "setting up root regularization : " << locnx << " " << locmy << " " << locmz << " " << locmyl << " " << locmzl << "\n";
    }
 }
 
 void DistributedRootLinearSystem::init() {
-   /* The outermost root system should detect this discrepancy and correctly adjust the SC_COMPUTE_BLOCKWISE setting for the root and leaf systems. */
-   auto leaf_solver = pipsipmpp_options::get_solver_leaf();
-   if (!computeBlockwiseSC && leaf_solver != SolverType::SOLVER_MKL_PARDISO && leaf_solver != SolverType::SOLVER_PARDISO &&
-         leaf_solver != SOLVER_MUMPS) {
-      if (PIPS_MPIgetRank() == 0)
-         printf("WARNING: Neither (MKL_)PARDISO nor MUMPS specified as leaf solvers. Switching to blockwise schur complement computation.\n");
-      pipsipmpp_options::set_bool_parameter("SC_COMPUTE_BLOCKWISE", true);
-      computeBlockwiseSC = true;
-   }
+   // DistributedFactory::process_configuration should have enabled computeBlockwiseSC when using HSL solvers
+#ifndef NDEBUG
+   SolverType leaf_solver = pipsipmpp_options::get_solvertype_parameter("LINEAR_LEAF_SOLVER");
+   assert(leaf_solver == SolverType::SOLVER_MKL_PARDISO || leaf_solver == SolverType::SOLVER_PARDISO || leaf_solver == SolverType::SOLVER_MUMPS ||
+          computeBlockwiseSC);
+#endif
 
    createChildren();
 
    precondSC = SCsparsifier(mpiComm);
-   usePrecondDist = pipsipmpp_options::get_bool_parameter("PRECONDITION_DISTRIBUTED");
+   usePrecondDist = pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSIFY");
 
    // use sparse KKT if (enough) 2 links are present
    hasSparseKkt = data->exploitingLinkStructure();
    allreduce_kkt = pipsipmpp_options::get_bool_parameter("ALLREDUCE_SCHUR_COMPLEMENT");
-   if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
-      assert(allreduce_kkt);
+   assert_if_then(pipsipmpp_options::get_bool_parameter("HIERARCHICAL"), allreduce_kkt);
 
    usePrecondDist = usePrecondDist && hasSparseKkt && iAmDistrib;
    MatrixEntryTriplet_mpi = MPI_DATATYPE_NULL;
@@ -133,41 +125,46 @@ void DistributedRootLinearSystem::createSolverAndSchurComplement(bool sub_root) 
       createDenseSolver();
 }
 
-
 void DistributedRootLinearSystem::createSparseSolver(bool sub_root) {
-   sparse_solver_type = sub_root ? pipsipmpp_options::get_solver_sub_root() : pipsipmpp_options::get_solver_root();
+   sparse_solver_type = pipsipmpp_options::get_solvertype_parameter(sub_root ? "LINEAR_SUB_ROOT_SOLVER" : "LINEAR_ROOT_SOLVER");
    auto& kkt_sp = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
 
    if (sparse_solver_type == SolverType::SOLVER_MUMPS) {
 #ifdef WITH_MUMPS
       solver = std::make_unique<MumpsSolverRoot>(mpiComm, kkt_sp, allreduce_kkt);
 #endif
-   } else if (sparse_solver_type == SolverType::SOLVER_PARDISO) {
+   }
+   else if (sparse_solver_type == SolverType::SOLVER_PARDISO) {
 #ifdef WITH_PARDISO
       solver = std::make_unique<PardisoProjectIndefSolver>(kkt_sp, allreduce_kkt, mpiComm);
 #endif
-   } else if (sparse_solver_type == SolverType::SOLVER_MKL_PARDISO) {
+   }
+   else if (sparse_solver_type == SolverType::SOLVER_MKL_PARDISO) {
 #ifdef WITH_MKL_PARDISO
       solver = std::make_unique<PardisoMKLIndefSolver>(kkt_sp, allreduce_kkt, mpiComm);
 #endif
-   } else if (sparse_solver_type == SolverType::SOLVER_MA57) {
-      solver = std::make_unique<Ma57SolverRoot>(kkt_sp, allreduce_kkt, dynamic_cast<const DistributedFactory*>(&factory)->hslloader, mpiComm, "sLinsysRootAug");
-   } else {
+   }
+   else if (sparse_solver_type == SolverType::SOLVER_MA57) {
+      solver = std::make_unique<Ma57SolverRoot>(
+            kkt_sp, allreduce_kkt, dynamic_cast<const DistributedFactory*>(&factory)->hslloader, mpiComm, "sLinsysRootAug");
+   }
+   else {
       assert(sparse_solver_type == SolverType::SOLVER_MA27);
-      solver = std::make_unique<Ma27SolverRoot>(kkt_sp, allreduce_kkt, dynamic_cast<const DistributedFactory*>(&factory)->hslloader, mpiComm, "sLinsysRootAug");
+      solver = std::make_unique<Ma27SolverRoot>(
+            kkt_sp, allreduce_kkt, dynamic_cast<const DistributedFactory*>(&factory)->hslloader, mpiComm, "sLinsysRootAug");
    }
 }
 
 void DistributedRootLinearSystem::createDenseSolver() {
-   const SolverTypeDense solver_type = pipsipmpp_options::get_solver_dense();
+   const std::string solver_type = pipsipmpp_options::get_string_parameter("LINEAR_DENSE_SOLVER");
    const auto& kktmat = dynamic_cast<const DenseSymmetricMatrix&>(*kkt);
 
-   if (solver_type == SolverTypeDense::SOLVER_DENSE_SYM_INDEF)
+   if (solver_type == "indefinite")
       solver = std::make_unique<DeSymIndefSolverRoot>(kktmat, allreduce_kkt, mpiComm);
-   else if (solver_type == SolverTypeDense::SOLVER_DENSE_SYM_INDEF_SADDLE_POINT)
+   else if (solver_type == "saddle")
       solver = std::make_unique<DeSymIndefSolver2Root>(kktmat, locnx, allreduce_kkt, mpiComm);
    else {
-      assert(solver_type == SolverTypeDense::SOLVER_DENSE_SYM_PSD);
+      assert(solver_type == "psd");
       solver = std::make_unique<DeSymPSDSolver>(kktmat);
    }
 }
@@ -177,8 +174,7 @@ void DistributedRootLinearSystem::create_CTDC_symbolic() {
    assert(eliminate_c);
    assert(CTDC == nullptr);
 
-   if (locmz == 0)
-   {
+   if (locmz == 0) {
       /* CTDC is empty. */
       CTDC = std::make_unique<SparseSymmetricMatrix>(locnx, 0, false);
       return;
@@ -331,8 +327,8 @@ void DistributedRootLinearSystem::factor2() {
  * [ G0V   0     0     0   ]
  */
 // TODO : move to aug..
-void DistributedRootLinearSystem::finalizeZ0Hierarchical(DenseMatrix& buffer, BorderLinsys& Br,
-   std::vector<BorderMod>& Br_mod_border, int begin_rows, int end_rows) {
+void DistributedRootLinearSystem::finalizeZ0Hierarchical(
+      DenseMatrix& buffer, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, int begin_rows, int end_rows) {
    assert(0 <= begin_rows && begin_rows <= end_rows);
    // TODO : parallelize over MPI procs?
    finalizeDenseBorderModBlocked(Br_mod_border, buffer, begin_rows, end_rows);
@@ -375,7 +371,7 @@ void DistributedRootLinearSystem::finalizeZ0Hierarchical(DenseMatrix& buffer, Bo
       std::tie(mF0C, nF0C) = F0cons_border->n_rows_columns();
 
    int mG0C = G0cons_border ? G0cons_border->n_rows() : 0;
-   const auto[mF0V, nF0V] = F0vec_border->n_rows_columns();
+   const auto [mF0V, nF0V] = F0vec_border->n_rows_columns();
    int mG0V = G0vec_border->n_rows();
 
 #ifndef NDEBUG
@@ -406,7 +402,7 @@ void DistributedRootLinearSystem::finalizeZ0Hierarchical(DenseMatrix& buffer, Bo
 
    /* add A0^T, C0^T, F0V^T, G0V^T */
    if (begin_rows < nF0V) {
-      const int end_f0vblock = std::min((int) nF0V, end_rows);
+      const int end_f0vblock = std::min((int)nF0V, end_rows);
 
       /* A0^T */
       if (mA0 > 0)
@@ -487,9 +483,8 @@ void DistributedRootLinearSystem::finalizeZ0Hierarchical(DenseMatrix& buffer, Bo
  *       [ G0V   0     0    0   ]
  *
  */
-void DistributedRootLinearSystem::finalizeInnerSchurComplementContribution(AbstractMatrix& result, DenseMatrix& X0,
-   BorderLinsys& Br, bool is_sym, bool is_sparse,
-   int begin_rows, int end_rows) {
+void DistributedRootLinearSystem::finalizeInnerSchurComplementContribution(
+      AbstractMatrix& result, DenseMatrix& X0, BorderLinsys& Br, bool is_sym, bool is_sparse, int begin_rows, int end_rows) {
 
    if (is_sparse)
       assert(is_sym);
@@ -513,10 +508,10 @@ void DistributedRootLinearSystem::finalizeInnerSchurComplementContribution(Abstr
       return;
 
 #ifndef NDEBUG
-   const auto[m_result, n_result] = result.n_rows_columns();
-   const auto[mX0, nX0] = X0.n_rows_columns();
-   const auto[mF0V, nF0V] = F0vec_border->n_rows_columns();
-   const auto[mG0V, nG0V] = G0vec_border->n_rows_columns();
+   const auto [m_result, n_result] = result.n_rows_columns();
+   const auto [mX0, nX0] = X0.n_rows_columns();
+   const auto [mF0V, nF0V] = F0vec_border->n_rows_columns();
+   const auto [mG0V, nG0V] = G0vec_border->n_rows_columns();
 
    int mF0C{0};
    int nF0C{0};
@@ -551,8 +546,10 @@ void DistributedRootLinearSystem::finalizeInnerSchurComplementContribution(Abstr
 
    assert(n_rows <= mX0);
    assert(0 <= begin_rows && begin_rows <= end_rows);
-   if (sc_compute_blockwise_hierarchical) { ;
-   } else
+   if (sc_compute_blockwise_hierarchical) {
+      ;
+   }
+   else
       assert(end_rows <= m_result && begin_rows == 0);
 
    if (A00_border)
@@ -574,24 +571,21 @@ void DistributedRootLinearSystem::finalizeInnerSchurComplementContribution(Abstr
 #endif
 
    if (is_sparse)
-      finalizeInnerSchurComplementContributionSparse(result, X0, A0_border, C0_border, A00_border, F0vec_border,
-         G0vec_border, F0cons_border, G0cons_border, begin_rows, end_rows);
+      finalizeInnerSchurComplementContributionSparse(
+            result, X0, A0_border, C0_border, A00_border, F0vec_border, G0vec_border, F0cons_border, G0cons_border, begin_rows, end_rows);
    else
-      finalizeInnerSchurComplementContributionDense(result, X0, A0_border, C0_border, A00_border, F0vec_border,
-         G0vec_border, F0cons_border, G0cons_border, is_sym, begin_rows, end_rows);
+      finalizeInnerSchurComplementContributionDense(
+            result, X0, A0_border, C0_border, A00_border, F0vec_border, G0vec_border, F0cons_border, G0cons_border, is_sym, begin_rows, end_rows);
 }
 
 /* SC and X0 stored in transposed form */
-void
-DistributedRootLinearSystem::finalizeInnerSchurComplementContributionSparse(AbstractMatrix& SC_, const DenseMatrix& X0,
-   const SparseMatrix* A0_border, const SparseMatrix* C0_border, const SparseMatrix* A00_border,
-   const SparseMatrix* F0vec_border, const SparseMatrix* G0vec_border, const SparseMatrix* F0cons_border,
-   const SparseMatrix* G0cons_border, int begin_rows, int end_rows) {
+void DistributedRootLinearSystem::finalizeInnerSchurComplementContributionSparse(AbstractMatrix& SC_, const DenseMatrix& X0,
+      const SparseMatrix* A0_border, const SparseMatrix* C0_border, const SparseMatrix* A00_border, const SparseMatrix* F0vec_border,
+      const SparseMatrix* G0vec_border, const SparseMatrix* F0cons_border, const SparseMatrix* G0cons_border, int begin_rows, int end_rows) {
    assert(F0vec_border);
    assert(G0vec_border);
 
-   if (X0.Mat() == NULL)
-   {
+   if (X0.Mat() == NULL) {
       assert(A0_border->isEmpty());
       assert(C0_border->isEmpty());
       assert(F0vec_border->isEmpty());
@@ -647,11 +641,10 @@ DistributedRootLinearSystem::finalizeInnerSchurComplementContributionSparse(Abst
 }
 
 /* SC and X0 stored in transposed form */
-void
-DistributedRootLinearSystem::finalizeInnerSchurComplementContributionDense(AbstractMatrix& SC_, const DenseMatrix& X0,
-   const SparseMatrix* A0_border, const SparseMatrix* C0_border, const SparseMatrix* A00_border,
-   const SparseMatrix* F0vec_border, const SparseMatrix* G0vec_border, const SparseMatrix* F0cons_border,
-   const SparseMatrix* G0cons_border, bool is_sym, int begin_rows, int end_rows) {
+void DistributedRootLinearSystem::finalizeInnerSchurComplementContributionDense(AbstractMatrix& SC_, const DenseMatrix& X0,
+      const SparseMatrix* A0_border, const SparseMatrix* C0_border, const SparseMatrix* A00_border, const SparseMatrix* F0vec_border,
+      const SparseMatrix* G0vec_border, const SparseMatrix* F0cons_border, const SparseMatrix* G0cons_border, bool is_sym, int begin_rows,
+      int end_rows) {
    assert(F0vec_border);
    assert(G0vec_border);
 
@@ -702,8 +695,8 @@ DistributedRootLinearSystem::finalizeInnerSchurComplementContributionDense(Abstr
 }
 
 /* compute result += [ SUM_i Bi_{inner}^T Ki^{-1} (Bri - SUM_j Bmodij Xij) ]^T += SUM_i (Bri - SUM_j Xij^T Bmodij^T) Ki^{-1} Bi_{inner}^T */
-void DistributedRootLinearSystem::LsolveHierarchyBorder(DenseMatrix& result, BorderLinsys& Br,
-   std::vector<BorderMod>& Br_mod_border, bool use_local_RAC, int begin_cols, int end_cols) {
+void DistributedRootLinearSystem::LsolveHierarchyBorder(
+      DenseMatrix& result, BorderLinsys& Br, std::vector<BorderMod>& Br_mod_border, bool use_local_RAC, int begin_cols, int end_cols) {
    assert(children.size() == Br.F.children.size());
 
    /* get contribution to schur_complement from each child */
@@ -724,9 +717,8 @@ void DistributedRootLinearSystem::LsolveHierarchyBorder(DenseMatrix& result, Bor
 
       const bool sparse_res = false;
       const bool sym_res = false;
-      children[it]->addInnerBorderKiInvBrToRes(result, border_child, Br_mod_border_child, use_local_RAC, sparse_res,
-         sym_res, begin_cols, end_cols,
-         locmy + locmz);
+      children[it]->addInnerBorderKiInvBrToRes(
+            result, border_child, Br_mod_border_child, use_local_RAC, sparse_res, sym_res, begin_cols, end_cols, locmy + locmz);
    }
 
    /* allreduce the result */
@@ -737,10 +729,8 @@ void DistributedRootLinearSystem::LsolveHierarchyBorder(DenseMatrix& result, Bor
 }
 
 /* compute SUM_i Bli^T X_i = SUM_i Bli^T Ki^-1 (( Bri - sum_j Bmodij Xij ) - Bi_{inner} X0) */
-void DistributedRootLinearSystem::LtsolveHierarchyBorder(AbstractMatrix& res, const DenseMatrix& X0, BorderLinsys& Bl,
-   BorderLinsys& Br,
-   std::vector<BorderMod>& Br_mod_border, bool sym_res, bool sparse_res, bool use_local_RAC, int begin_cols,
-   int end_cols) {
+void DistributedRootLinearSystem::LtsolveHierarchyBorder(AbstractMatrix& res, const DenseMatrix& X0, BorderLinsys& Bl, BorderLinsys& Br,
+      std::vector<BorderMod>& Br_mod_border, bool sym_res, bool sparse_res, bool use_local_RAC, int begin_cols, int end_cols) {
    assert(!is_hierarchy_root);
 
    /* X0 is still in transposed form */
@@ -765,9 +755,8 @@ void DistributedRootLinearSystem::LtsolveHierarchyBorder(AbstractMatrix& res, co
             border_mod_child.push_back(getChild(bm, it));
       }
 
-      children[it]->LniTransMultHierarchyBorder(res, X0, bl_child, br_child, border_mod_child, sparse_res, sym_res,
-         use_local_RAC, begin_cols,
-         end_cols, locmy + locmz);
+      children[it]->LniTransMultHierarchyBorder(
+            res, X0, bl_child, br_child, border_mod_child, sparse_res, sym_res, use_local_RAC, begin_cols, end_cols, locmy + locmz);
    }
 }
 
@@ -803,29 +792,26 @@ void DistributedRootLinearSystem::createChildren() {
 
       if (MPI_COMM_NULL == primal_diagonalst.children[it]->mpiComm) {
          child = std::make_unique<DistributedDummyLinearSystem>(distributed_factory, data->children[it]);
-      } else {
+      }
+      else {
          assert(data->children[it]);
          if (is_hierarchy_root) {
             assert(data->isHierarchyRoot());
             assert(data->children.size() == 1);
             assert(data->children[0]);
-            assert(primal_diagonalst.children.size() == 1 && dqst.children.size() == 1 &&
-               nomegaInvst.children.size() == 1 &&
-               rhsst.children.size() == 1);
+            assert(primal_diagonalst.children.size() == 1 && dqst.children.size() == 1 && nomegaInvst.children.size() == 1 &&
+                   rhsst.children.size() == 1);
             assert(MPI_COMM_NULL != primal_diagonalst.children[0]->mpiComm);
          }
 
          if (data->children[it]->children.empty()) {
-            child = distributed_factory.make_linear_system_leaf(data->children[it], primal_diagonalst.children[it],
-               dqst.children[it],
-               nomegaInvst.children[it], regPst.children[it], regDyst.children[it], regDzst.children[it],
-               rhsst.children[it]);
-         } else {
+            child = distributed_factory.make_linear_system_leaf(data->children[it], primal_diagonalst.children[it], dqst.children[it],
+                  nomegaInvst.children[it], regPst.children[it], regDyst.children[it], regDzst.children[it], rhsst.children[it]);
+         }
+         else {
             assert(data->children[it]);
-            child = distributed_factory.make_linear_system_root(data->children[it], primal_diagonalst.children[it],
-               dqst.children[it],
-               nomegaInvst.children[it], regPst.children[it], regDyst.children[it], regDzst.children[it],
-               rhsst.children[it]);
+            child = distributed_factory.make_linear_system_root(data->children[it], primal_diagonalst.children[it], dqst.children[it],
+                  nomegaInvst.children[it], regPst.children[it], regDyst.children[it], regDzst.children[it], rhsst.children[it]);
          }
       }
       assert(child);
@@ -995,7 +981,7 @@ void DistributedRootLinearSystem::reduceKKTsparse() {
       reduceToProc0(nnzKkt, MKkt);
 }
 
-#define CHUNK_SIZE (1024*1024*64) //doubles = 128 MBytes (maximum)
+#define CHUNK_SIZE (1024 * 1024 * 64) // doubles = 128 MBytes (maximum)
 
 void DistributedRootLinearSystem::reduceToAllProcs(int size, double* values) {
    assert(values && values != sparseKktBuffer);
@@ -1023,7 +1009,7 @@ void DistributedRootLinearSystem::reduceToAllProcs(int size, double* values) {
    }
 }
 
-#define CHUNK_SIZE (1024*1024*64) //doubles = 128 MBytes (maximum)
+#define CHUNK_SIZE (1024 * 1024 * 64) // doubles = 128 MBytes (maximum)
 
 void DistributedRootLinearSystem::reduceToProc0(int size, double* values) {
    assert(values && values != sparseKktBuffer);
@@ -1055,7 +1041,6 @@ void DistributedRootLinearSystem::reduceToProc0(int size, double* values) {
          memcpy(start, sparseKktBuffer, size_t(res) * sizeof(double));
    }
 }
-
 
 void DistributedRootLinearSystem::registerMatrixEntryTripletMPI() {
    assert(MatrixEntryTriplet_mpi == MPI_DATATYPE_NULL);
@@ -1191,9 +1176,7 @@ void DistributedRootLinearSystem::syncKKTdistLocalEntries() {
    }
 }
 
-
-std::vector<DistributedRootLinearSystem::MatrixEntryTriplet>
-DistributedRootLinearSystem::receiveKKTdistLocalEntries() const {
+std::vector<DistributedRootLinearSystem::MatrixEntryTriplet> DistributedRootLinearSystem::receiveKKTdistLocalEntries() const {
    assert(kkt && hasSparseKkt);
    assert(MatrixEntryTriplet_mpi != MPI_DATATYPE_NULL);
 
@@ -1216,7 +1199,7 @@ DistributedRootLinearSystem::receiveKKTdistLocalEntries() const {
 
    std::vector<MatrixEntryTriplet> entries(nEntries);
 
-   MPI_Recv((void*) &entries[0], nEntries, MatrixEntryTriplet_mpi, nextRank, 0, mpiComm, MPI_STATUS_IGNORE);
+   MPI_Recv((void*)&entries[0], nEntries, MatrixEntryTriplet_mpi, nextRank, 0, mpiComm, MPI_STATUS_IGNORE);
 
    assert(entries[0].row == -1 && entries[0].col == -1); // dummy check
 
@@ -1224,7 +1207,6 @@ DistributedRootLinearSystem::receiveKKTdistLocalEntries() const {
 
    return entries;
 }
-
 
 void DistributedRootLinearSystem::sendKKTdistLocalEntries(const std::vector<MatrixEntryTriplet>& prevEntries) const {
    int myRank;
@@ -1240,8 +1222,7 @@ void DistributedRootLinearSystem::sendKKTdistLocalEntries(const std::vector<Matr
    MPI_Send(&prevEntries[0], nEntries, MatrixEntryTriplet_mpi, prevRank, 0, mpiComm);
 }
 
-std::vector<DistributedRootLinearSystem::MatrixEntryTriplet>
-DistributedRootLinearSystem::packKKTdistOutOfRangeEntries(int childStart, int) const {
+std::vector<DistributedRootLinearSystem::MatrixEntryTriplet> DistributedRootLinearSystem::packKKTdistOutOfRangeEntries(int childStart, int) const {
    assert(kkt && hasSparseKkt);
 
    int myRank;
@@ -1305,7 +1286,6 @@ DistributedRootLinearSystem::packKKTdistOutOfRangeEntries(int childStart, int) c
 
    return packedEntries;
 }
-
 
 void DistributedRootLinearSystem::reduceKKTdist() {
    assert(iAmDistrib);
@@ -1543,21 +1523,23 @@ void DistributedRootLinearSystem::factorizeKKT() {
       if (apply_regularization) {
          assert(false && "TODO: implement");
          solver->matrixRebuild(*kktDist);
-      } else {
+      }
+      else {
          solver->matrixRebuild(*kktDist);
       }
-   } else {
+   }
+   else {
       if (apply_regularization) {
          factorize_with_correct_inertia();
-      } else {
+      }
+      else {
          solver->matrixChanged();
       }
    }
 }
 
-//faster than DenseSymmetricMatrix::atPutZeros
-void
-DistributedRootLinearSystem::myAtPutZeros(DenseSymmetricMatrix* mat, int row, int col, int rowExtent, int colExtent) {
+// faster than DenseSymmetricMatrix::atPutZeros
+void DistributedRootLinearSystem::myAtPutZeros(DenseSymmetricMatrix* mat, int row, int col, int rowExtent, int colExtent) {
    assert(row >= 0 && row + rowExtent <= mat->size());
    assert(col >= 0 && col + colExtent <= mat->size());
 
@@ -1585,20 +1567,21 @@ void DistributedRootLinearSystem::addTermToSchurCompl(size_t childindex, bool us
    if (computeBlockwiseSC) {
       const int n_empty_rows_border = use_local_RAC ? locmy : locnx + locmy;
       children[childindex]->addTermToSchurComplBlocked(hasSparseKkt, *kkt, use_local_RAC, n_empty_rows_border);
-   } else {
+   }
+   else {
       if (hasSparseKkt) {
          auto& kkts = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
 
          children[childindex]->addTermToSparseSchurCompl(kkts);
-      } else {
+      }
+      else {
          auto& kktd = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
          children[childindex]->addTermToDenseSchurCompl(kktd);
       }
    }
 }
 
-void DistributedRootLinearSystem::submatrixAllReduce(DenseSymmetricMatrix& A, int startRow, int startCol, int nRows,
-   int nCols, MPI_Comm comm) {
+void DistributedRootLinearSystem::submatrixAllReduce(DenseSymmetricMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm) {
    double** M = A.mStorage->M;
    int n = A.mStorage->n;
 
@@ -1633,7 +1616,7 @@ void DistributedRootLinearSystem::submatrixAllReduce(DenseSymmetricMatrix& A, in
       const int iErr = MPI_Allreduce(&M[iRow][0], chunk, rows_in_chunk * n, MPI_DOUBLE, MPI_SUM, comm);
       assert(iErr == MPI_SUCCESS);
 #else
-      MPI_Allreduce(&M[iRow][0], chunk, rows_in_chunk*n, MPI_DOUBLE, MPI_SUM, comm);
+      MPI_Allreduce(&M[iRow][0], chunk, rows_in_chunk * n, MPI_DOUBLE, MPI_SUM, comm);
 #endif
 
       int shift = 0;
@@ -1655,7 +1638,7 @@ void DistributedRootLinearSystem::submatrixAllReduce(DenseSymmetricMatrix& A, in
 
 // TODO: move all this to the respective matrix and storages.......
 void DistributedRootLinearSystem::allreduceMatrix(AbstractMatrix& mat, bool is_sparse, bool is_sym, MPI_Comm comm) {
-   const auto[m, n] = mat.n_rows_columns();
+   const auto [m, n] = mat.n_rows_columns();
 
    if (is_sparse) {
       if (is_sym) {
@@ -1668,7 +1651,8 @@ void DistributedRootLinearSystem::allreduceMatrix(AbstractMatrix& mat, bool is_s
          assert(!matsp.is_lower());
 
          reduceToAllProcs(nnzKkt, MKkt);
-      } else {
+      }
+      else {
          auto& matsp = dynamic_cast<SparseMatrix&>(mat);
 
          int* const krowKkt = matsp.krowM();
@@ -1677,7 +1661,8 @@ void DistributedRootLinearSystem::allreduceMatrix(AbstractMatrix& mat, bool is_s
 
          reduceToAllProcs(nnzKkt, MKkt);
       }
-   } else {
+   }
+   else {
       // TODO : these seem to be not proper handling of the symmetric dense schur complement - need ot check maths first
       if (is_sym)
          submatrixAllReduceFull(dynamic_cast<DenseSymmetricMatrix&>(mat), 0, 0, m, n, comm);
@@ -1686,25 +1671,21 @@ void DistributedRootLinearSystem::allreduceMatrix(AbstractMatrix& mat, bool is_s
    }
 }
 
-void DistributedRootLinearSystem::submatrixAllReduceFull(DenseSymmetricMatrix& A, int startRow, int startCol, int nRows,
-   int nCols, MPI_Comm comm) {
+void DistributedRootLinearSystem::submatrixAllReduceFull(DenseSymmetricMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm) {
    assert(A.n_rows() >= startRow + nRows);
    assert(A.n_columns() >= startCol + nCols);
 
    submatrixAllReduceFull(A.mStorage->M, startRow, startCol, nRows, nCols, comm);
 }
 
-void
-DistributedRootLinearSystem::submatrixAllReduceFull(DenseMatrix& A, int startRow, int startCol, int nRows, int nCols,
-   MPI_Comm comm) {
+void DistributedRootLinearSystem::submatrixAllReduceFull(DenseMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm) {
    assert(A.n_rows() >= startRow + nRows);
    assert(A.n_columns() >= startCol + nCols);
 
    submatrixAllReduceFull(A.mStorage->M, startRow, startCol, nRows, nCols, comm);
 }
 
-void DistributedRootLinearSystem::submatrixAllReduceFull(double** A, int startRow, int startCol, int nRows, int nCols,
-   MPI_Comm comm) {
+void DistributedRootLinearSystem::submatrixAllReduceFull(double** A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm) {
    assert(nRows >= 0);
    assert(nCols >= 0);
    if (nRows == 0 || nCols == 0)
@@ -1749,9 +1730,7 @@ void DistributedRootLinearSystem::submatrixAllReduceFull(double** A, int startRo
    delete[] bufferSend;
 }
 
-
-void DistributedRootLinearSystem::submatrixAllReduceDiagUpper(DenseSymmetricMatrix& A, int substart, int subsize,
-   MPI_Comm comm) {
+void DistributedRootLinearSystem::submatrixAllReduceDiagUpper(DenseSymmetricMatrix& A, int substart, int subsize, MPI_Comm comm) {
    double** const M = A.mStorage->M;
 
    assert(subsize >= 0);

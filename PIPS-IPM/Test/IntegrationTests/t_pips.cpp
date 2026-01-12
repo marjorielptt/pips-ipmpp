@@ -41,10 +41,10 @@ public:
    ScenarioTestsBase() = default;
 
    void solveInstanceAndCheckResult(double expected_objective, TerminationStatus expected_status, const std::string& path, size_t n_blocks,
-         PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type);
+         bool presolve, const std::string& scaler_type, const std::string& primal_dual_type);
 
-   [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string> solveInstance(const std::string& path_instance, size_t n_blocks,
-         PresolverType presolver, ScalerType scaler, InteriorPointMethodType primal_dual_type) const;
+   [[nodiscard]] std::tuple<TerminationStatus, double, int, std::string> solveInstance(
+         const std::string& path_instance, size_t n_blocks, bool presolve, const std::string& scaler_type, const std::string& primal_dual_type) const;
 };
 
 /* For all instances. */
@@ -74,7 +74,7 @@ std::vector<Instance> getHierarchicalInstances() {
 }
 
 std::tuple<TerminationStatus, double, int, std::string> ScenarioTestsBase::solveInstance(
-      const std::string& path_instance, size_t n_blocks, PresolverType presolver, ScalerType scaler, InteriorPointMethodType primal_dual_type) const {
+      const std::string& path_instance, size_t n_blocks, bool presolve, const std::string& scaler_type, const std::string& primal_dual_type) const {
 
    if (!verbose) {
       testing::internal::CaptureStdout();
@@ -83,19 +83,25 @@ std::tuple<TerminationStatus, double, int, std::string> ScenarioTestsBase::solve
    gmspips_reader reader(path_instance, n_blocks);
    std::unique_ptr<DistributedInputTree> tree(reader.read_problem());
 
+   /* Call reset to get all PIPS output. */
+   PIPSIPMppInterface::reset_print();
+   pipsipmpp_options::set_parameter("PRESOLVE", presolve);
+   pipsipmpp_options::set_parameter("SCALER", scaler_type);
+   pipsipmpp_options::set_parameter("IP_METHOD", primal_dual_type);
+
    double objective = std::numeric_limits<double>::infinity();
    int n_iterations = -1;
 
-   /* Call reset to get all PIPS output. */
-   PIPSIPMppInterface::reset_print();
-   PIPSIPMppInterface pipsIpm(tree.get(), primal_dual_type, MPI_COMM_WORLD, scaler, presolver);
+   PIPSIPMppInterface pipsIpm(tree.get(), MPI_COMM_WORLD);
 
    TerminationStatus result = TerminationStatus::DID_NOT_RUN;
    try {
       result = pipsIpm.run();
       objective = pipsIpm.getObjective();
       n_iterations = pipsIpm.n_iterations();
-   } catch (...) {
+   } catch (const std::exception &exc)
+{
+      std::cerr << exc.what() << std::endl;
       EXPECT_TRUE(false) << " PIPS threw while solving " << path_instance;
    }
 
@@ -110,14 +116,14 @@ std::tuple<TerminationStatus, double, int, std::string> ScenarioTestsBase::solve
 };
 
 void ScenarioTestsBase::solveInstanceAndCheckResult(double expected_objective, TerminationStatus expected_status, const std::string& path,
-      size_t n_blocks, PresolverType presolver_type, ScalerType scaler_type, InteriorPointMethodType primal_dual_type) {
+      size_t n_blocks, bool presolve, const std::string& scaler_type, const std::string& primal_dual_type) {
 
    ASSERT_GE(world_size, 1);
 
    if (static_cast<size_t>(world_size) >= n_blocks)
       GTEST_SKIP();
 
-   const auto [result, objective_solve, n_iterations, output_solve] = solveInstance(path, n_blocks, presolver_type, scaler_type, primal_dual_type);
+   const auto [result, objective_solve, n_iterations, output_solve] = solveInstance(path, n_blocks, presolve, scaler_type, primal_dual_type);
 
    EXPECT_EQ(result, expected_status);
    if (expected_status == TerminationStatus::SUCCESSFUL_TERMINATION) {
@@ -131,11 +137,10 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepScaleGeo) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "geometricmean", "primal-dual");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepScaleGeoPresolve) {
@@ -144,11 +149,10 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepScaleGeoPresolve) 
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal-dual");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStep) {
@@ -157,11 +161,10 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStep) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "none", "primal-dual");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepPresolve) {
@@ -170,11 +173,10 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPrimalDualStepPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "none", "primal-dual");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallNoSettings) {
@@ -183,11 +185,10 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallNoSettings) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
 
-   solveInstanceAndCheckResult(
-         result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::NONE, ScalerType::NONE, InteriorPointMethodType::PRIMAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, false, "none", "primal");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallPresolve) {
@@ -196,11 +197,10 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::NONE,
-         InteriorPointMethodType::PRIMAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "none", "primal");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolve) {
@@ -209,11 +209,10 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolve) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 /* We test the following SC setups.
@@ -237,12 +236,11 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveDontEliminateC0)
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", false);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", false);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSC) {
@@ -251,13 +249,12 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSC) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", true);
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
-   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", true);
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminateC0) {
@@ -266,13 +263,12 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSCDontElim
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", false);
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
-   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", false);
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSCHierarchical) {
@@ -281,15 +277,15 @@ TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseS
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::activate_hierarchial_approach();
+   pipsipmpp_options::reset();
 
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", true);
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
-   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::set_parameter("HIERARCHICAL", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", true);
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseSCDontEliminateC0Hierarchical) {
@@ -298,15 +294,15 @@ TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveSparseS
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::activate_hierarchial_approach();
+   pipsipmpp_options::reset();
 
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", false);
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
-   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::set_parameter("HIERARCHICAL", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", false);
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveHierarchical) {
@@ -315,14 +311,14 @@ TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveHierarc
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::activate_hierarchial_approach();
+   pipsipmpp_options::reset();
 
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", true);
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_parameter("HIERARCHICAL", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", true);
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveDontEliminateC0Hierarchical) {
@@ -331,14 +327,14 @@ TEST_P(HierarchicalGamssmallInstancesTests, TestGamssmallScaleGeoPresolveDontEli
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::activate_hierarchial_approach();
+   pipsipmpp_options::reset();
 
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", false);
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_parameter("HIERARCHICAL", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", false);
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
+
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 #ifdef WITH_PARDISO
@@ -348,14 +344,13 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardiso) {
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", true);
-   pipsipmpp_options::set_int_parameter("LINEAR_ROOT_SOLVER", 3);
-   pipsipmpp_options::set_int_parameter("LINEAR_SUB_ROOT_SOLVER", 3);
-   pipsipmpp_options::set_int_parameter("LINEAR_LEAF_SOLVER", 3);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("REGULARIZATION", true);
+   pipsipmpp_options::set_parameter("LINEAR_ROOT_SOLVER", "panua");
+   pipsipmpp_options::set_parameter("LINEAR_SUB_ROOT_SOLVER", "panua");
+   pipsipmpp_options::set_parameter("LINEAR_LEAF_SOLVER", "panua");
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardisoDistPrecon) {
@@ -367,20 +362,19 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardisoDistPreco
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_int_parameter("LINEAR_ROOT_SOLVER", 3);
-   pipsipmpp_options::set_int_parameter("LINEAR_SUB_ROOT_SOLVER", 3);
-   pipsipmpp_options::set_int_parameter("LINEAR_LEAF_SOLVER", 3);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("LINEAR_ROOT_SOLVER", "panua");
+   pipsipmpp_options::set_parameter("LINEAR_SUB_ROOT_SOLVER", "panua");
+   pipsipmpp_options::set_parameter("LINEAR_LEAF_SOLVER", "panua");
 
-   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", false);
-   pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED", true);
-   pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED_FAKE", true);
+   pipsipmpp_options::set_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::set_parameter("REGULARIZATION", false);
+   pipsipmpp_options::set_parameter("PRECONDITION_SPARSIFY", true);
+   pipsipmpp_options::set_parameter("PRECONDITION_SPARSIFY_FAKE", true);
 
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", true);
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", true);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 
 TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardisoDistPreconDontEliminateC0) {
@@ -392,20 +386,19 @@ TEST_P(AllGamssmallInstancesTests, TestGamssmallScaleGeoPresolvePardisoDistPreco
    const double result(GetParam().result);
    const int status(GetParam().status);
 
-   pipsipmpp_options::set_defaults();
-   pipsipmpp_options::set_int_parameter("LINEAR_ROOT_SOLVER", 3);
-   pipsipmpp_options::set_int_parameter("LINEAR_SUB_ROOT_SOLVER", 3);
-   pipsipmpp_options::set_int_parameter("LINEAR_LEAF_SOLVER", 3);
+   pipsipmpp_options::reset();
+   pipsipmpp_options::set_parameter("LINEAR_ROOT_SOLVER", "panua");
+   pipsipmpp_options::set_parameter("LINEAR_SUB_ROOT_SOLVER", "panua");
+   pipsipmpp_options::set_parameter("LINEAR_LEAF_SOLVER", "panua");
 
-   pipsipmpp_options::set_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
-   pipsipmpp_options::set_bool_parameter("REGULARIZATION", false);
-   pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED", true);
-   pipsipmpp_options::set_bool_parameter("PRECONDITION_DISTRIBUTED_FAKE", true);
+   pipsipmpp_options::set_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS", true);
+   pipsipmpp_options::set_parameter("REGULARIZATION", false);
+   pipsipmpp_options::set_parameter("PRECONDITION_SPARSIFY", true);
+   pipsipmpp_options::set_parameter("PRECONDITION_SPARSIFY_FAKE", true);
 
-   pipsipmpp_options::set_bool_parameter("SC_ELIMINATE_C0", false);
+   pipsipmpp_options::set_parameter("SC_ELIMINATE_C0", false);
 
-   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, PresolverType::PRESOLVE, ScalerType::GEOMETRIC_MEAN,
-         InteriorPointMethodType::PRIMAL_DUAL);
+   solveInstanceAndCheckResult(result, TerminationStatus(status), root + problem_paths, n_blocks, true, "geometricmean", "primal");
 };
 #endif
 

@@ -10,16 +10,13 @@
 #include <memory>
 
 #include "../InteriorPointMethod/TerminationStatus.hpp"
-#include "../InteriorPointMethod/InteriorPointMethodType.hpp"
 #include "../Utilities/pipsdef.h"
-#include "../Preprocessing/PreprocessType.h"
 
 template<typename T>
 class Vector;
 
 class DistributedInputTree;
 class DistributedFactory;
-class PreprocessFactory;
 class Residuals;
 class Variables;
 class DistributedProblem;
@@ -31,8 +28,7 @@ class PIPSIPMppSolver;
 
 class PIPSIPMppInterface {
 public:
-   PIPSIPMppInterface(DistributedInputTree* tree, InteriorPointMethodType mehrotra_heuristic, MPI_Comm = MPI_COMM_WORLD, ScalerType scaler_type = ScalerType::NONE,
-         PresolverType presolver_type = PresolverType::NONE, const std::string& settings = "PIPSIPMpp.opt");
+   PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm = MPI_COMM_WORLD, const std::string& settings = "PIPSIPMpp.opt");
 
    ~PIPSIPMppInterface();
 
@@ -108,7 +104,6 @@ private:
 
 protected:
    std::unique_ptr<DistributedFactory> factory;
-   std::unique_ptr<PreprocessFactory> preprocess_factory;
 
    std::unique_ptr<Problem> presolved_problem; // possibly presolved problem
    std::unique_ptr<Problem> dataUnpermNotHier; // data after presolve before permutation, scaling and hierarchical data
@@ -127,9 +122,6 @@ protected:
    std::unique_ptr<PIPSIPMppSolver> solver;
 
    MPI_Comm comm = MPI_COMM_NULL;
-   InteriorPointMethodType ipm_type;
-   ScalerType scaler_type;
-   PresolverType presolver_type;
 
    const int my_rank = -1;
    TerminationStatus result{TerminationStatus::DID_NOT_RUN};

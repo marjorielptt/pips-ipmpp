@@ -352,6 +352,7 @@ int matEqLink(void*, int id, int* krowM, int* jcolM, double* M) {
 int main(int argc, char** argv) {
 
    MPI_Init(&argc, &argv);
+   MPIErrorHandler::init();  // Important: set error handler
 
    int nScenarios = 2;
 
@@ -425,8 +426,9 @@ int main(int argc, char** argv) {
       std::cout << "Using a total of " << size << " MPI processes.\n";
 
    /* use BiCGStab for outer solve */
-   pipsipmpp_options::set_int_parameter("INNER_SC_SOLVE", 0);
-   PIPSIPMppInterface pipsIpm(root, InteriorPointMethodType::PRIMAL, MPI_COMM_WORLD, ScalerType::GEOMETRIC_MEAN, PresolverType::NONE);
+   pipsipmpp_options::set_parameter("PRESOLVE", false);
+   pipsipmpp_options::set_parameter("SCALER", "geometricmean");
+   PIPSIPMppInterface pipsIpm(root, MPI_COMM_WORLD);
 
    if (rank == 0)
       std::cout << "PIPSIPMppInterface created\n";

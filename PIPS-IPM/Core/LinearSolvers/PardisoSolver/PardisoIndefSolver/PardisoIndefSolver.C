@@ -181,7 +181,7 @@ void PardisoIndefSolver::factorizeFromSparse() {
    const int* const iaStorage = mStorageSparse->krowM;
    const int* const jaStorage = mStorageSparse->jcolM;
    const double* const aStorage = mStorageSparse->M;
-   const bool usePrecondSparse = pipsipmpp_options::get_bool_parameter("PRECONDITION_SPARSE");
+   const bool usePrecondSparse = pipsipmpp_options::get_bool_parameter("PARDISO_PRECONDITION_SPARSE");
 
    // first call?
    if (ia.empty()) {

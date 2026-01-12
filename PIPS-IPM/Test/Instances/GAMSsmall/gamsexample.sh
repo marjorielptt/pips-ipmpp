@@ -7,7 +7,7 @@ nblocks="3"
 np="1"
 scale=""
 stepLp=""
-presolve=""
+presolve="false"
 memcheck="false"
 pipsdir=build
 
@@ -84,21 +84,15 @@ echo "executing gmschk"
 $DIR/../../../../${pipsdir}/gmschk -T -X $nblocks $gams_file.gdx
 
 if [ "${stepLp,,}" = "true" ]; then
-  stepLp="stepLp"
-else
-  stepLp=""
+  echo "IP_METHOD primal-dual" >> PIPSIPMpp.opt
 fi
 
-if [ "${presolve,,}" = "true" ]; then
-  presolve="presolve"
-else
-  presolve=""
+if [ "${presolve,,}" = "false" ]; then
+  echo "PRESOLVE false" >> PIPSIPMpp.opt
 fi
 
 if [ "${scale,,}" = "true" ]; then
-  scale="scale"
-else
-  scale=""
+  echo "SCALER equilibrium" >> PIPSIPMpp.opt
 fi
 
 if [ "${debug,,}" = "true" ]; then
@@ -113,4 +107,4 @@ if [ "${memcheck,,}" = "true" ]; then
 else
   memcheck=""
 fi
-mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file $scale $stepLp $presolve 2>&1 | tee pips.out
+mpirun -np $np $memcheck $debug $DIR/../../../../${pipsdir}/gmspips $nblocks $gams_file 2>&1 | tee pips.out

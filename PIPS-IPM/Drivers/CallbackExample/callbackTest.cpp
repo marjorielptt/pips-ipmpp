@@ -352,6 +352,7 @@ int matEqLink(void* user_data, int id, int* krowM, int* jcolM, double* M) {
 int main(int argc, char** argv) {
 
    MPI_Init(&argc, &argv);
+   MPIErrorHandler::init();  // Important: set error handler
 
    int nScenarios = 2;
 
