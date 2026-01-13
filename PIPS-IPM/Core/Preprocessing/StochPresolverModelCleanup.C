@@ -16,6 +16,8 @@
 
 #include "PIPSIPMppOptions.h"
 #include "StochPresolverParallelColumns.h"
+
+#include <numeric>
 #include <cmath>
 #include <vector>
 
@@ -278,15 +280,16 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
       return;
 
    /* For local rows, we need to be more careful. We need to ensure that no two rows fix the same linking columns at the same time. Else,
-    * postsolving this becomes messy. First, we collect the local forcing rows on this process all fixings that will be implied on linking
-    * variables. We then minloc the fixings.
+    * postsolving this becomes messy. First, we collect the local forcing rows on this process together with all fixings that will be implied on
+    * linking variables. We additionally remember the sequence in which we encountered each column while processing our forcing rows.
     *
-    * If the found bounds are feasible, each process knows for each linking column, the bound it will be fixed to and the rank of the process fixing
-    * the column to its bound.
+    * We offset this sequence ID by the node * n_linking_vars making sure it becomes a globally valid sequence number.
     *
-    * Before removing the forcing rows, we fix and remove all columns that are not fixed by this process. Then, we remove all forcing rows. This way
-    * we imitate a sequential removal of all rows - each process first 'removes' columns in forcing rows of processes with lower rank, then its own,
-    * and then column in forcing rows of other processes.
+    * If all found bounds are feasible, we allreduce the bounds and min reduce the global sequence number. Then, we iterate all linking columns w.r.t.
+    * their sequence number. This way we simulate a sequential forcing rows removal starting with node 0 and finishing with node N-1.
+    *
+    * This way we automatically determines the process responsible for fixing a certain linking column (if there are multiple candidates). The lower
+    * rank process will be assigned to a linking variable that is fixed by two forcing rows in two different nodes.
     *
     * In postsolve, this process is reversed. Each process only postsolves the partial rows it fixed itself, ignoring all other fixed columns. We only
     * need to make sure that the final column dual multipliers + slacks for all re-introduced columns are communicated. */
@@ -295,12 +298,25 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
 
    /* Array for storing the collected bounds found for forcing rows. INF_POS means unfixed. */
    const int n_linking_vars = presolve_data.n_linking_vars();
+   /* Array for storing a global order in which the columns get fixed. */
    std::vector<double> linking_vars_fixing(n_linking_vars, INF_POS);
+   std::vector<int> global_fixing_id(n_linking_vars, -1);
    std::vector<ROW_INDEX> forcing_rows;
+   int my_range_start = -1;
+   int my_range_end = -1;
 
    /* Collect forcing rows in all children. */
    for (int node = 0; node < nChildren; node++) {
-      collect_forcing_rows_and_bound_changes(system_type, node, forcing_rows, linking_vars_fixing, infeasible);
+
+      if (presolve_data.nodeIsDummy(node))
+         return;
+
+      if (my_range_start == -1)
+         my_range_start = node * n_linking_vars;
+
+      my_range_end = (node + 1) * n_linking_vars;
+      collect_forcing_rows_and_bound_changes(
+            system_type, node, forcing_rows, linking_vars_fixing, global_fixing_id, node * n_linking_vars, infeasible);
 
       if (infeasible)
          break;
@@ -310,18 +326,37 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
    if (infeasible)
       return;
 
+   assert(0 <= my_range_start && my_range_start <= my_range_end);
+
    /* Allreduce the bounds. If no process found any forcing rows, return early. */
    if (PIPS_MPIgetLogicAnd(forcing_rows.empty()))
       return;
 
-   auto minloc_fixings = PIPS_MPIminlocArray(linking_vars_fixing);
+   PIPS_MPIminArrayInPlace(linking_vars_fixing);
+   PIPS_MPIminArrayInPlace(global_fixing_id);
 
-   /* Already fix and remove all columns that are fixed by other processes. Check for infeasibility with the locally found fixings. */
-   for (int ilinkvar = 0; ilinkvar < n_linking_vars; ++ilinkvar) {
-      double fixing = minloc_fixings[ilinkvar].first;
+   /* Get the sequence in which to iterate the linking variables. */
+   std::vector<int> linking_var_indices(n_linking_vars);
+   /* Fill with sequential indices: 0, 1, 2, ... */
+   std::iota(linking_var_indices.begin(), linking_var_indices.end(), 0);
+   /* Sort the indices in ascending order. */
+   std::sort(linking_var_indices.begin(), linking_var_indices.end(),
+         [&global_fixing_id](size_t i, size_t j) { return global_fixing_id[i] < global_fixing_id[j]; });
 
-      if (fixing == INF_POS)
+   /* Iterate the linking columns in their global order. First, we fix columns that are fixed by lower rank processes. When the sequence counter is
+    * within our admissible range (first to last non-zero child times n_linking_vars), we are also responsible for removing the forcing row. After
+    * removing our own forcing row we go back to fixing columns fixed by higher rank processes. */
+   int iseq;
+   for (iseq = 0; iseq < n_linking_vars; ++iseq) {
+      const int ilinkvar = linking_var_indices[iseq];
+      const double fixing = linking_vars_fixing[ilinkvar];
+
+      if (fixing == INF_POS) {
+         assert(global_fixing_id[ilinkvar] == -1);
          continue;
+      }
+
+      assert(global_fixing_id[ilinkvar] != -1);
 
       /* If this process found a different fixing, the problem is infeasible. */
       if (linking_vars_fixing[ilinkvar] != INF_POS && linking_vars_fixing[ilinkvar] != fixing) {
@@ -329,28 +364,29 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
          return;
       }
 
-      /* Remove columns that will be fixed (and postsolved) by other processes. */
-      const int removal_rank = minloc_fixings[ilinkvar].second;
-      if (removal_rank < my_rank) {
-         bool is_fixing_infeasible;
-         COL_INDEX col(-1, ilinkvar);
+      /* Break the fixing loop, it is time to fix our local forcing rows. */
+      if (my_range_start <= iseq)
+         break;
 
-         /* This process will not postsolve this column removal. We still need to mark it removed. */
-         auto [lb, ub] = presolve_data.get_bounds(col);
-         auto obj = presolve_data.get_objective(col);
-         presolve_data.postsolver->notify_fixed_column(col, lb, ub, fixing, obj, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
-               presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+      /* Fix this column if it is on a previous process. */
+      bool is_fixing_infeasible;
+      COL_INDEX col(-1, ilinkvar);
+
+      /* This process will not postsolve this column removal. We still need to mark it removed. */
+      auto [lb, ub] = presolve_data.get_bounds(col);
+      auto obj = presolve_data.get_objective(col);
+      presolve_data.postsolver->notify_fixed_column(col, lb, ub, fixing, obj, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
+            presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
 #ifdef PIPS_DEBUG
-         PIPSdebugMessage("Fixing column %s [%g, %g] to %g", to_string(col).c_str(), lb, ub, fixing);
+      PIPSdebugMessage("Fixing column %s [%g, %g] to %g", to_string(col).c_str(), lb, ub, fixing);
 #endif
 
-         presolve_data.fix_column(col, fixing, is_fixing_infeasible);
-         assert(!is_fixing_infeasible);
-      }
+      presolve_data.fix_column(col, fixing, is_fixing_infeasible);
+      assert(!is_fixing_infeasible);
    }
 
-   /* Remove what is left of our forcing rows and apply the rest of the bound changes. */
+   /* Remove our forcing rows and apply the rest of the bound changes. */
    for (auto& row : forcing_rows) {
       remove_forcing_row(row, infeasible);
       if (infeasible)
@@ -358,8 +394,16 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
    }
 
    /* Already fix and remove all columns that are fixed by other processes. Check for infeasibility with the locally found fixings. */
-   for (int ilinkvar = 0; ilinkvar < n_linking_vars; ++ilinkvar) {
-      double fixing = minloc_fixings[ilinkvar].first;
+   for (; iseq < n_linking_vars; ++iseq) {
+      const int ilinkvar = linking_var_indices[iseq];
+
+      /* We just fixed these columns. */
+      if (iseq < my_range_end) {
+         assert(presolve_data.was_removed(COL_INDEX(-1, ilinkvar)));
+         continue;
+      }
+
+      const double fixing = linking_vars_fixing[ilinkvar];
 
       if (fixing == INF_POS)
          continue;
@@ -371,24 +415,21 @@ void StochPresolverModelCleanup::remove_forcing_rows(SystemType system_type, boo
       }
 
       /* Remove columns that will be fixed (and postsolved) by other processes. */
-      const int removal_rank = minloc_fixings[ilinkvar].second;
-      if (removal_rank > my_rank) {
-         bool is_fixing_infeasible;
-         COL_INDEX col(-1, ilinkvar);
+      bool is_fixing_infeasible;
+      COL_INDEX col(-1, ilinkvar);
 
-         /* This process will not postsolve this column removal. We still need to mark it removed. */
-         auto [lb, ub] = presolve_data.get_bounds(col);
-         auto obj = presolve_data.get_objective(col);
-         presolve_data.postsolver->notify_fixed_column(col, lb, ub, fixing, obj, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
-               presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
+      /* This process will not postsolve this column removal. We still need to mark it removed. */
+      auto [lb, ub] = presolve_data.get_bounds(col);
+      auto obj = presolve_data.get_objective(col);
+      presolve_data.postsolver->notify_fixed_column(col, lb, ub, fixing, obj, presolve_data.getSystemMatrix(SystemType::EQUALITY_SYSTEM),
+            presolve_data.getSystemMatrix(SystemType::INEQUALITY_SYSTEM));
 
 #ifdef PIPS_DEBUG
-         PIPSdebugMessage("Fixing column %s [%g, %g] to %g", to_string(col).c_str(), lb, ub, fixing);
+      PIPSdebugMessage("Fixing column %s [%g, %g] to %g", to_string(col).c_str(), lb, ub, fixing);
 #endif
 
-         presolve_data.fix_column(col, fixing, is_fixing_infeasible);
-         assert(!is_fixing_infeasible);
-      }
+      presolve_data.fix_column(col, fixing, is_fixing_infeasible);
+      assert(!is_fixing_infeasible);
    }
 }
 
@@ -415,15 +456,13 @@ void StochPresolverModelCleanup::remove_forcing_rows_root(SystemType system_type
 }
 
 /** Iterate the given node and collect all forcing rows, as well as the bound changes they imply on linking variables. Should only be done for
- * non-root rows. */
-void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(
-      SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows, std::vector<double>& linking_vars_fixing, bool& infeasible) {
+ * non-root rows. We additionally remember when (in sequential order), which column has been fixed. This is important for communication in pre and
+ * postsolve. */
+void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows,
+      std::vector<double>& linking_vars_fixing, std::vector<int>& linking_vars_order, int order_offset, bool& infeasible) {
    assert(0 <= node && node < nChildren);
 
    infeasible = false;
-
-   if (presolve_data.nodeIsDummy(node))
-      return;
 
    updatePointersForCurrentNode(node, system_type);
    assert(currAmat != nullptr);
@@ -434,6 +473,7 @@ void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(
    const auto& lbs = *currxlowParent;
    const auto& ubs = *currxuppParent;
 
+   int seq = order_offset;
    for (int row_index = 0; row_index < Amat.n_rows(); ++row_index) {
 
       const ROW_INDEX row(system_type, node, row_index, false);
@@ -475,6 +515,12 @@ void StochPresolverModelCleanup::collect_forcing_rows_and_bound_changes(
                infeasible = true;
                std::cout << "Found conflicting fixings in forcing row detection. \n";
                return;
+            }
+
+            /* We've not fixed this column before. We need to give it a sequence number. */
+            if (linking_vars_order[jcol] == -1) {
+               linking_vars_order[jcol] = seq;
+               ++seq;
             }
 
             linking_vars_fixing[jcol] = fixing;
