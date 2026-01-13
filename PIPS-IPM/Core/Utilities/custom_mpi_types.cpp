@@ -100,9 +100,7 @@ void MpiType<MpiHash128>::reduce_sum_xor(void* in, void* inout, int* len, MPI_Da
    MpiHash128* inoutvals = static_cast<MpiHash128*>(inout);
 
    for (int i = 0; i < *len; i++) {
-      if (invals[i].h_sum < inoutvals[i].h_sum) {
-         inoutvals[i].h_sum += invals[i].h_sum;
-         inoutvals[i].h_xor ^= invals[i].h_xor;
-      }
+      inoutvals[i].h_sum += invals[i].h_sum;
+      inoutvals[i].h_xor ^= invals[i].h_xor;
    }
 }
