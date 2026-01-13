@@ -36,8 +36,8 @@ PresolveStatus StochPresolverBase::apply_presolver() {
    bool infeasible = false;
    bool unbounded = false;
 
-   assert(presolve_data.presolve_dataInSync());
    assert(presolve_data.reductionsEmpty());
+   assert(presolve_data.presolve_dataInSync());
 
    const auto stats_before = presolve_data.get_statistics();
    MPI_Barrier(MPI_COMM_WORLD);
@@ -68,8 +68,8 @@ PresolveStatus StochPresolverBase::apply_presolver() {
    else
       status = PresolveStatus::SUCCESS;
 
-   assert(presolve_data.presolve_dataInSync());
    assert(presolve_data.reductionsEmpty());
+   assert(presolve_data.presolve_dataInSync());
 
    return status;
 }

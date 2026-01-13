@@ -31,7 +31,8 @@ private:
    /** difference in orders between feastol and the impact of entry times (bux-blx) for an entry to get removed */
    const double limit_matrix_entry_impact_feasdist;
 
-   /** We run tiny entires removal only once during presolve as it is potentially expensive to iterate every non-zero of the problem. Ideally, we do not introduce tiny entries ourselves during presolve. */
+   /** We run tiny entires removal only once during presolve as it is potentially expensive to iterate every non-zero of the problem. Ideally, we do
+    * not introduce tiny entries ourselves during presolve. */
    bool ran_tiny_entries{false};
 
    /** Remove redundant rows in the constraint system. Compares the minimal and maximal row activity with the row bounds (lhs and rhs). If a row is
@@ -49,8 +50,11 @@ private:
    void remove_forcing_rows(SystemType system_type, bool& infeasible);
    void remove_forcing_rows_root(SystemType system_type, bool linking_rows, bool& infeasible);
 
-   void collect_forcing_rows_and_bound_changes(
-         SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows, std::vector<double>& linking_vars_fixing, bool& infeasible);
+   /** Iterate the given node and collect all forcing rows, as well as the bound changes they imply on linking variables. Should only be done for
+    * non-root rows. We additionally remember when (in sequential order), which column has been fixed. This is important for communication in pre and
+    * postsolve. */
+   void collect_forcing_rows_and_bound_changes(SystemType system_type, int node, std::vector<ROW_INDEX>& forcing_rows,
+         std::vector<double>& linking_vars_fixing, std::vector<int>& linking_vars_order, int order_offset, bool& infeasible);
 
    /** Return the forcing bound for a given row. Does not check infeasibility with respect to the row activities. */
    ForcingBound is_row_forcing(const ROW_INDEX& row) const;

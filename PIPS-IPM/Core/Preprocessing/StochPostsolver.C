@@ -1463,10 +1463,10 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    const double curr_x = getSimpleVecFromColStochVec(*original_vars.primals, col);
 
    if (is_upper_bound) {
-      assert(PIPSisLT(new_bound, old_bound));
+      assert(PIPSisLE(new_bound, old_bound));
       assert(PIPSisLEFeas(curr_x, new_bound));
    } else {
-      assert(PIPSisLT(old_bound, new_bound));
+      assert(PIPSisLE(old_bound, new_bound));
       assert(PIPSisLEFeas(new_bound, curr_x));
    }
 

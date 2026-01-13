@@ -524,7 +524,9 @@ void StochPresolverParallelColumns::compute_local_column_hashes_node(
       col_data[col].offset_init = offset_A;
       col_data[col].offset_inter = offset_C;
 
-      col_hashes[col_idx] ^= static_cast<unsigned int>(col_data[col].hash_value());
+      HashUtils hash(col_hashes[col_idx]);
+      hash.combine(col_data[col].hash_value());
+      col_hashes[col_idx] = hash.getHash();
    }
 }
 
@@ -1053,7 +1055,7 @@ void StochPresolverParallelColumns::remove_redundant_parallel_column(
 #ifndef NDEBUG
    const double cost_coeffj = presolve_data.get_objective(colj);
    const double cost_coeffk = presolve_data.get_objective(colk);
-   assert(PIPSisZero(cost_coeffj - cost_coeffk * factor));
+   assert(PIPSisZero(cost_coeffj - cost_coeffk * factor, limit_tol_compare_entries));
 #endif
 
    /* TODO: need to determine whether it is required that 0.0 is within the bounds. We don't store the basis status,

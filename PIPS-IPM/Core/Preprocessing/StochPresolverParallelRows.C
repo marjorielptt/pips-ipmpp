@@ -759,7 +759,9 @@ void StochPresolverParallelRows::compute_local_row_hashes_node(
       /* updating the offset for the row - both equality and inequality rows use the same offset since Bln and Dln have the same number of columns */
       row_data[row].offset_nA = offset;
 
-      row_hashes[row_id] ^= static_cast<unsigned int>(row_data[row].hash_value());
+      HashUtils hash(row_hashes[row_id]);
+      hash.combine(row_data[row].hash_value());
+      row_hashes[row_id] = hash.getHash();
    }
 }
 
