@@ -1535,7 +1535,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
          if ( objRowUel )
          {
             printf("Objective variable used in more than one row: e%d e%d\n", objRowUel, keyInt[0]);
-            printf("Objective function will comprise only the objective variable.");
+            printf("Objective function will comprise only the objective variable.\n");
             keepObjVar = true;
             break;
          }
