@@ -1082,11 +1082,6 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
 
-   /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
-   if (row.node() != -1 || (!at_root || my_rank == 0)) {
-      statistics_local.num_rows_rhs_changed += 2;
-   }
-
    if (track_row && tracked_row == row) {
       std::cout << "TRACKING_ROW: RHS LHS of row " << row << " being adjusted by " << value << "\n";
       writeRowLocalToStreamDense(std::cout, row);
@@ -1094,6 +1089,11 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
 
    if (PIPSisEQ(value, 0.0))
       return;
+
+   /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
+   if (row.node() != -1 || (!at_root || my_rank == 0)) {
+      statistics_local.num_rows_rhs_changed += 2;
+   }
 
    if (row.is_linking_row() && !at_root) {
       outdated_lhsrhs = true;
