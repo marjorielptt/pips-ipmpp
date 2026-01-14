@@ -767,16 +767,15 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
 
    getSparseGenMatrix(row, col)->removeEntryAtRowColIndex(row.index(), col_index);
 
-   double& xlow = presol_get_column_lb(col);
-
    if (row.is_linking_row() || col.is_linking_col())
       outdated_nnzs = true;
 
-   /* sanitising the bound adjustment if the bounds are infinite and the change is small */
-   double update_val = zero_entry ? 0.0 : -val * xlow;
+   /* adjust rhs and lhs. This only occurs if the entry doesn't have a zero coefficient. */
+   if (!zero_entry) {
+      double& xlow = presol_get_column_lb(col);
 
-   /* adjust rhs and lhs */
-   adjustMatrixRhsLhsBy(row, update_val, at_root);
+      adjustMatrixRhsLhsBy(row, -val * xlow, at_root);
+   }
 
    /* adjust activity */
    /* deletion of entry acts on activities like fixing it's value to zero */
