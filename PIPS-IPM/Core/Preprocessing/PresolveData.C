@@ -767,16 +767,15 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
 
    getSparseGenMatrix(row, col)->removeEntryAtRowColIndex(row.index(), col_index);
 
-   double& xlow = presol_get_column_lb(col);
-
    if (row.is_linking_row() || col.is_linking_col())
       outdated_nnzs = true;
 
-   /* sanitising the bound adjustment if the bounds are infinite and the change is small */
-   double update_val = zero_entry ? 0.0 : -val * xlow;
+   /* adjust rhs and lhs. This only occurs if the entry doesn't have a zero coefficient. */
+   if (!zero_entry) {
+      double& xlow = presol_get_column_lb(col);
 
-   /* adjust rhs and lhs */
-   adjustMatrixRhsLhsBy(row, update_val, at_root);
+      adjustMatrixRhsLhsBy(row, -val * xlow, at_root);
+   }
 
    /* adjust activity */
    /* deletion of entry acts on activities like fixing it's value to zero */
@@ -1083,11 +1082,6 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
 
-   /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
-   if (row.node() != -1 || (!at_root || my_rank == 0)) {
-      statistics_local.num_rows_rhs_changed += 2;
-   }
-
    if (track_row && tracked_row == row) {
       std::cout << "TRACKING_ROW: RHS LHS of row " << row << " being adjusted by " << value << "\n";
       writeRowLocalToStreamDense(std::cout, row);
@@ -1095,6 +1089,11 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
 
    if (PIPSisEQ(value, 0.0))
       return;
+
+   /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
+   if (row.node() != -1 || (!at_root || my_rank == 0)) {
+      statistics_local.num_rows_rhs_changed += 2;
+   }
 
    if (row.is_linking_row() && !at_root) {
       outdated_lhsrhs = true;
