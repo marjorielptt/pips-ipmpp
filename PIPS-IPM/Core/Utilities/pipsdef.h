@@ -52,10 +52,10 @@ std::string to_string(const T& value) {
 #define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent))
 #define assert_iff(a, b) assert(((a) && (b)) || (!(a) && !(b)))
 
-inline void check_zero(int return_code) {
-    if (return_code != 0) {
-        throw std::runtime_error("Non-zero return code encountered: " + return_code);
-    }
+inline void check_zero(int return_code, std::string message, std::string file, std::string function) {
+   if (return_code != 0) {
+      throw std::runtime_error("Error encounter: " + message + " - " + file + ":" + function);
+   }
 }
 
 inline bool PIPSisEQFeas(double val1, double val2) {
