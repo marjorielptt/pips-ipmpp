@@ -515,7 +515,7 @@ void StochPresolverParallelColumns::collect_linking_columns_data_and_offset(
 /** computes the column support hashes for the local node and stores them in a vector.
  */
 void StochPresolverParallelColumns::compute_local_column_hashes_node(
-      std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C) {
+      std::vector<collib::colData>& col_data, std::vector<MpiHash128>& col_hashes, const int& offset_A, const int& offset_C) {
    assert(col_hashes.size() == (size_t)presolve_data.n_linking_vars());
    for (int col = 0; col < (int)col_data.size(); col++) {
       int col_idx = col_data[col].id;
@@ -524,9 +524,11 @@ void StochPresolverParallelColumns::compute_local_column_hashes_node(
       col_data[col].offset_init = offset_A;
       col_data[col].offset_inter = offset_C;
 
-      HashUtils hash(col_hashes[col_idx]);
-      hash.combine(col_data[col].hash_value());
-      col_hashes[col_idx] = hash.getHash();
+      HashUtils hash(col_hashes[col_idx].h_sum);
+      auto col_hash_value = col_data[col].hash_value();
+      hash.combine(col_hash_value);
+      col_hashes[col_idx].h_sum = hash.getHash();
+      col_hashes[col_idx].h_xor ^= col_hash_value;
    }
 }
 
@@ -537,7 +539,7 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
       std::vector<int>& col_index, std::vector<int>& support_id, const std::vector<int>& offsets, const int& num_matrices) {
    /* we initialise the col_hashes with 0, since 0 XOR x = x */
    const int n_linking_vars = presolve_data.n_linking_vars();
-   std::vector<uint64_t> col_hashes(n_linking_vars, 0);
+   std::vector<MpiHash128> col_hashes(n_linking_vars, {0, 0});
 
    /* processing all nodes to compute the local col hashes. We still need to check if the node is dummy, because this
     * process will only hold the data for the nodes assigned to it.
@@ -552,8 +554,13 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
       }
    }
 
-   /* performing the bitwise XOR reduction on the local column hashes. */
-   PIPS_MPIbitwiseXorArrayInPlace(col_hashes);
+   /* initialising the custom MPI type. This will commit the type for MPI to use and create the custom operation */
+   MpiType<MpiHash128>::init();
+
+   PIPS_MPIcustomTypeOpInPlace(col_hashes);
+
+   /* freeing the custom MPI type */
+   MpiType<MpiHash128>::free();
 
    /* computing the local column hashes for node -1. This has to occur after the reduction, because the hash is computed
     * on all nodes. When computing the XOR, the operation x XOR x = 0, which would not be a valid solution. Because the
@@ -570,8 +577,9 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
    support_hash_table.reserve(n_linking_vars);
 
    for (int col = 0; col < (int)col_hashes.size(); col++) {
-      if (col_hashes[col] != 0) {
-         auto res = support_hash_table.emplace(col_hashes[col], col);
+      uint64_t finalised_col_hash = MpiType<MpiHash128>::finalise(col_hashes[col]);
+      if (finalised_col_hash != 0) {
+         auto res = support_hash_table.emplace(finalised_col_hash, col);
          col_index.push_back(support_id.size());
          support_id.push_back(col);
 

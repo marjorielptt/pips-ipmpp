@@ -719,11 +719,29 @@ bool PresolveData::presolve_dataInSync() const {
    return presProb->isRootNodeInSync() && verifyNnzcounters() && verifyActivities();
 }
 
-// todo : if small entry was removed from system no postsolve is necessary - if coefficient was removed because impact of changes in variable are
-// small also rhs lhs will be adjusted - this has to be reversed later - there will also be a problem with the reduced costs in than particular row ?
-// todo : postsolve if bounds adjusted because of deleted matrix entry simply reverse the adjustment - no changes in multipliers
-//- row stays active / inactive ? not true..
-void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index) {
+/**
+ * @brief Deletes a single entry from the constraint matrix and updates all dependent data structures.
+ *
+ * This method removes the specified matrix entry and performs the following operations:
+ * - Removes the entry from the underlying sparse storage
+ * - Marks non-zero counters as outdated if the entry involves a linking row or linking column
+ * - Adjusts the row's lhs/rhs by -val * xlow (or 0.0 if zero_entry is true)
+ * - Updates row activities as if the coefficient was changed to zero
+ *
+ * @param row The row index of the entry to delete.
+ * @param col The column index of the entry to delete.
+ * @param col_index The index within the sparse storage where the entry is located.
+ * @param zero_entry If true, the lhs/rhs adjustment is set to 0.0 instead of -val * xlow.
+ *                   This is useful when the entry being removed has negligible impact.
+ *
+ * @todo If small entry was removed from system no postsolve is necessary - if coefficient
+ *       was removed because impact of changes in variable are small also rhs lhs will be
+ *       adjusted - this has to be reversed later - there will also be a problem with the
+ *       reduced costs in that particular row?
+ * @todo Postsolve if bounds adjusted because of deleted matrix entry simply reverse the
+ *       adjustment - no changes in multipliers - row stays active / inactive? not true..
+ */
+void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col, int64_t col_index, bool zero_entry) {
    assert(!row.is_empty());
    assert(!col.is_empty());
    assert(row.is_node_valid(nChildren));
@@ -749,13 +767,15 @@ void PresolveData::deleteEntryAtIndex(const ROW_INDEX& row, const COL_INDEX& col
 
    getSparseGenMatrix(row, col)->removeEntryAtRowColIndex(row.index(), col_index);
 
-   double& xlow = presol_get_column_lb(col);
-
    if (row.is_linking_row() || col.is_linking_col())
       outdated_nnzs = true;
 
-   /* adjust rhs and lhs */
-   adjustMatrixRhsLhsBy(row, -val * xlow, at_root);
+   /* adjust rhs and lhs. This only occurs if the entry doesn't have a zero coefficient. */
+   if (!zero_entry) {
+      double& xlow = presol_get_column_lb(col);
+
+      adjustMatrixRhsLhsBy(row, -val * xlow, at_root);
+   }
 
    /* adjust activity */
    /* deletion of entry acts on activities like fixing it's value to zero */
@@ -1062,11 +1082,6 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
    assert(!row.is_empty());
    assert(row.is_node_valid(nChildren));
 
-   /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
-   if (row.node() != -1 || (!at_root || my_rank == 0)) {
-      statistics_local.num_rows_rhs_changed += 2;
-   }
-
    if (track_row && tracked_row == row) {
       std::cout << "TRACKING_ROW: RHS LHS of row " << row << " being adjusted by " << value << "\n";
       writeRowLocalToStreamDense(std::cout, row);
@@ -1074,6 +1089,11 @@ void PresolveData::adjustMatrixRhsLhsBy(const ROW_INDEX& row, double value, bool
 
    if (PIPSisEQ(value, 0.0))
       return;
+
+   /* Update presolve statistics. If the row is in B/D/Bl/Dl_0, only count updates on rank 0. */
+   if (row.node() != -1 || (!at_root || my_rank == 0)) {
+      statistics_local.num_rows_rhs_changed += 2;
+   }
 
    if (row.is_linking_row() && !at_root) {
       outdated_lhsrhs = true;

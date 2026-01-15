@@ -745,7 +745,7 @@ void StochPresolverParallelRows::collect_linking_rows_data_and_offset(std::vecto
 /** computes the row support hashes for the local node and stores them in vectors.
  */
 void StochPresolverParallelRows::compute_local_row_hashes_node(
-      std::vector<rowlib::rowData>& row_data, std::vector<uint64_t>& row_hashes, const std::vector<int>& singleton_count, const int& offset) {
+      std::vector<rowlib::rowData>& row_data, std::vector<MpiHash128>& row_hashes, const std::vector<int>& singleton_count, const int& offset) {
    const int num_linking_rows_total = num_linking_rows_eq + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
 
    assert(row_hashes.size() == (size_t)num_linking_rows_total);
@@ -759,9 +759,11 @@ void StochPresolverParallelRows::compute_local_row_hashes_node(
       /* updating the offset for the row - both equality and inequality rows use the same offset since Bln and Dln have the same number of columns */
       row_data[row].offset_nA = offset;
 
-      HashUtils hash(row_hashes[row_id]);
-      hash.combine(row_data[row].hash_value());
-      row_hashes[row_id] = hash.getHash();
+      HashUtils hash(row_hashes[row_id].h_sum);
+      auto row_hash_value = row_data[row].hash_value();
+      hash.combine(row_hash_value);
+      row_hashes[row_id].h_sum = hash.getHash();
+      row_hashes[row_id].h_xor ^= row_hash_value;
    }
 }
 
@@ -773,7 +775,7 @@ void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std
    const int num_linking_rows_total = num_linking_rows_eq + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
 
    /* we initialise the row_hashes with 0, since 0 XOR x = x */
-   std::vector<uint64_t> row_hashes(num_linking_rows_total, 0);
+   std::vector<MpiHash128> row_hashes(num_linking_rows_total, {0, 0});
 
    /* Now compute local row hashes from all nodes. We still need to check if the node is dummy, because this
     * process will only hold the data for the nodes assigned to it.
@@ -784,8 +786,13 @@ void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std
       }
    }
 
-   /* performing the bitwise XOR reduction on the local row hashes. */
-   PIPS_MPIbitwiseXorArrayInPlace(row_hashes);
+   /* initialising the custom MPI type. This will commit the type for MPI to use and create the custom operation */
+   MpiType<MpiHash128>::init();
+
+   PIPS_MPIcustomTypeOpInPlace(row_hashes);
+
+   /* freeing the custom MPI type */
+   MpiType<MpiHash128>::free();
 
    /* computing the local row hashes for node -1. This has to occur after the reduction, because the hash is computed
     * on all nodes. When computing the XOR, the operation x XOR x = 0, which would not be a valid solution. Because the
@@ -801,13 +808,15 @@ void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std
    support_hash_table.reserve(num_linking_rows_total);
 
    for (int row = 0; row < (int)row_hashes.size(); row++) {
+      uint64_t finalised_row_hash = MpiType<MpiHash128>::finalise(row_hashes[row]);
+
       /* if the row is empty or there are multiple singletons, then the row can't be parallel to another. However, we keep these rows in the list, so
        * that we can easily map between the row_index vector and the row_data vectors.
        */
-      if (row_hashes[row] == 0 || singleton_count[row] > 1)
+      if (finalised_row_hash == 0 || singleton_count[row] > 1)
          support_id.push_back(SingletonStatusMultiple);
       else {
-         auto res = support_hash_table.emplace(row_hashes[row], row);
+         auto res = support_hash_table.emplace(finalised_row_hash, row);
          support_id.push_back(row);
 
          /* if a hash already exists, then we update the supportid for the row */

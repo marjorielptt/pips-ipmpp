@@ -927,6 +927,17 @@ void copyGDXSymbol(int         numBlocks,
       }
       return;
    }
+   if (!rc && 0==strcmp(symName,"objconst"))
+   {
+      printf("Copying %s\n", symName); fflush(stdout);
+      for (k=(actBlock < 0)? 0:actBlock; k<numBlocks; k++)
+      {
+         GDXSAVECALLX(bGDX[k],gdxDataWriteRawStart(bGDX[k], symName, "objective constant", 1, dt_set, 0));
+         GDXSAVECALLX(bGDX[k],gdxDataWriteDone(bGDX[k]));
+		 if (actBlock >= 0) break;
+      }
+      return;
+   }
    GDXSAVECALLX(fGDX,gdxSymbolInfo(fGDX, symNr, symText, &symDim, &symType));
    GDXSAVECALLX(fGDX,gdxSymbolInfoX(fGDX, symNr, &recNr, &userInfo, symText));
    printf("Copying %s (#recs=%d)\n", symName, recNr); fflush(stdout);
@@ -1535,7 +1546,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
          if ( objRowUel )
          {
             printf("Objective variable used in more than one row: e%d e%d\n", objRowUel, keyInt[0]);
-            printf("Objective function will comprise only the objective variable.");
+            printf("Objective function will comprise only the objective variable.\n");
             keepObjVar = true;
             break;
          }

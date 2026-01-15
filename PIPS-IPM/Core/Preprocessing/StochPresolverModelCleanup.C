@@ -780,7 +780,7 @@ void StochPresolverModelCleanup::removeTinyInnerLoop(SystemType system_type, int
          if (mat_abs < limit_min_mat_entry) {
             const ROW_INDEX row_INDEX(system_type, node_row, r, linking_row);
             const COL_INDEX col_INDEX(node_col, col);
-            presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index);
+            presolve_data.deleteEntryAtIndex(row_INDEX, col_INDEX, col_index, true);
 
             /* since the current entry got deleted we have to step back one entry */
             --col_index;
