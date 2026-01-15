@@ -20,7 +20,14 @@
 
 PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm, const std::string& settings)
     : comm(comm), my_rank(PIPS_MPIgetRank(comm)) {
-   factory = std::make_unique<DistributedFactory>(tree, comm);
+   try {
+      factory = std::make_unique<DistributedFactory>(tree, comm);
+   }
+   catch (const std::exception& e) {
+      if (my_rank == 0)
+         std::cout << "Error creating the problem." << std::endl;
+      MPI_Abort(comm, 1);
+   }
 
    if (my_rank == 0)
       std::cout << std::endl;
