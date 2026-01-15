@@ -11,32 +11,43 @@
 
 static void setParams(bool& printsol, const char* paramname) {
    const char* eqpos;
+   const int my_rank = PIPS_MPIgetRank();
+
    if (strcmp(paramname, "scale") == 0 || strcmp(paramname, "scaleEqui") == 0) {
-      std::cout << "Commandline arguments 'scale' and 'scaleEqui' deprecated. Use 'SCALER equilibrium' in options file instead." << std::endl;
+      if (my_rank == 0)
+         std::cout << "Commandline arguments 'scale' and 'scaleEqui' deprecated. Use 'SCALER equilibrium' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("SCALER", "equilibrium");
    }
    else if (strcmp(paramname, "scaleGeo") == 0) {
-      std::cout << "Commandline argument 'scaleGeo' deprecated. Use 'SCALER geometricmean' in options file instead." << std::endl;
+      if (my_rank == 0)
+         std::cout << "Commandline argument 'scaleGeo' deprecated. Use 'SCALER geometricmean' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("SCALER", "geometricmean");
    }
    else if (strcmp(paramname, "scaleGeoEqui") == 0) {
-      std::cout << "Commandline argument 'scaleGeoEqui' deprecated. Use 'SCALER geometricequ' in options file instead." << std::endl;
+      if (my_rank == 0)
+         std::cout << "Commandline argument 'scaleGeoEqui' deprecated. Use 'SCALER geometricequ' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("SCALER", "geometricequ");
    }
    else if (strcmp(paramname, "scaleCurtisReid") == 0) {
-      std::cout << "Commandline argument 'scaleCurtisReid' deprecated. Use 'SCALER curtisreid' in options file instead." << std::endl;
+      if (my_rank == 0)
+         std::cout << "Commandline argument 'scaleCurtisReid' deprecated. Use 'SCALER curtisreid' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("SCALER", "curtisreid");
    }
    else if (strcmp(paramname, "stepLp") == 0) {
-      std::cout << "Commandline argument 'stepLP' deprecated. Use 'IP_METHOD primal-dual' in options file instead." << std::endl;
+      if (my_rank == 0)
+         std::cout << "Commandline argument 'stepLP' deprecated. Use 'IP_METHOD primal-dual' in options file instead." << std::endl;
       pipsipmpp_options::set_string_parameter("IP_METHOD", "primal-dual");
    }
-   else if (strcmp(paramname, "presolve") == 0)
-      std::cout << "Commandline argument 'presolve' ignored. Presolve enabled by default." << std::endl;
-   else if (strcmp(paramname, "printsol") == 0)
+   else if (strcmp(paramname, "presolve") == 0) {
+      if (my_rank == 0)
+         std::cout << "Commandline argument 'presolve' ignored. Presolve enabled by default." << std::endl;
+   }
+   else if (strcmp(paramname, "printsol") == 0) {
       printsol = true;
+   }
    else if (strcmp(paramname, "hierarchical") == 0) {
-      std::cout << "Commandline argument 'hierarchical' deprecated. Use 'HIERARCHICAL true' in options file instead." << std::endl;
+      if (my_rank == 0)
+         std::cout << "Commandline argument 'hierarchical' deprecated. Use 'HIERARCHICAL true' in options file instead." << std::endl;
       pipsipmpp_options::set_bool_parameter("HIERARCHICAL", true);
    }
    else if (strncmp(paramname, "--", 2) == 0 && (eqpos = strchr(paramname + 2, '=')) != NULL) { // try to parse anything --X=Y as option setting
@@ -46,7 +57,8 @@ static void setParams(bool& printsol, const char* paramname) {
       free(paramcopy);
    }
    else {
-      std::cerr << "Error: Unknown commandline argument " << paramname << std::endl;
+      if (my_rank == 0)
+         std::cerr << "Error: Unknown commandline argument " << paramname << std::endl;
       MPI_Finalize();
       exit(1);
    }
@@ -55,7 +67,7 @@ static void setParams(bool& printsol, const char* paramname) {
 int main(int argc, char** argv) {
 
    MPI_Init(&argc, &argv);
-   MPIErrorHandler::init();  // Important: set error handler
+   MPIErrorHandler::init(); // Important: set error handler
    const int my_rank = PIPS_MPIgetRank();
 
    MPI_Barrier(MPI_COMM_WORLD);
@@ -72,9 +84,11 @@ int main(int argc, char** argv) {
    }
 
    if ((argc < 2) || (argc > 8)) {
-      std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] { --PARAMNAME=PARAMVALUE }\n";
-      std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
-      std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
+      if (my_rank == 0) {
+         std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] { --PARAMNAME=PARAMVALUE }\n";
+         std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
+         std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
+      }
 
       MPI_Finalize();
       exit(1);
