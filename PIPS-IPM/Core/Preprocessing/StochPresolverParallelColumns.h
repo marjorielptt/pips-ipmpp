@@ -287,7 +287,7 @@ private:
 
    /** computes the column support hashes for the local node and stores them in a vector. */
    void compute_local_column_hashes_node(
-         std::vector<collib::colData>& col_data, std::vector<uint64_t>& col_hashes, const int& offset_A, const int& offset_C);
+         std::vector<collib::colData>& col_data, std::vector<MpiHash128>& col_hashes, const int& offset_A, const int& offset_C);
 
    /** collects the column support hashes from each node, then performs a reduction to compute a global support hash from all nodes. The global hashes
     * are then compared to identify the columns with the same support
