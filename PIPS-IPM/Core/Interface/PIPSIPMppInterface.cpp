@@ -24,22 +24,32 @@ PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm
       factory = std::make_unique<DistributedFactory>(tree, comm);
    }
    catch (const std::exception& e) {
-      if (my_rank == 0)
+      if (my_rank == 0) {
+         std::cout << e.what() << std::endl;
          std::cout << "Error creating the problem." << std::endl;
-      MPI_Abort(comm, 1);
+      }
+      result = TerminationStatus::READ_ERROR;
    }
+
+   /* performing a reduction on the result. At this stage it should either be DID_NOT_RUN or READ_ERROR */
+   assert(result == TerminationStatus::READ_ERROR || result == TerminationStatus::DID_NOT_RUN);
+   int int_result = static_cast<int>(result);
+   PIPS_MPIgetMinInPlace(int_result, comm);
+   result = static_cast<TerminationStatus>(int_result);
 
    if (my_rank == 0)
       std::cout << std::endl;
 
-   pipsipmpp_options::set_options(settings);
-   pipsipmpp_options::adjust_options();
-   if (my_rank == 0) {
-      pipsipmpp_options::print_modified_options(std::cout);
-      std::cout << std::endl;
-   }
+   if (result == TerminationStatus::DID_NOT_RUN) {
+      pipsipmpp_options::set_options(settings);
+      pipsipmpp_options::adjust_options();
+      if (my_rank == 0) {
+         pipsipmpp_options::print_modified_options(std::cout);
+         std::cout << std::endl;
+      }
 
-   factory->process_configuration(my_rank == 0 ? &std::cout : nullptr);
+      factory->process_configuration(my_rank == 0 ? &std::cout : nullptr);
+   }
 
    MPI_Barrier(comm);
 
@@ -51,6 +61,10 @@ PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm
 PIPSIPMppInterface::~PIPSIPMppInterface() = default;
 
 TerminationStatus PIPSIPMppInterface::run() {
+   /* the termination status could have been set before the run due to a read error. In this case, we need to terminate */
+   if (result == TerminationStatus::READ_ERROR)
+      return result;
+
    /* running presolve to create the problem and initialise solving data */
    TerminationStatus presolve_result = presolve();
 
