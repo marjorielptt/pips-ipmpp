@@ -1942,7 +1942,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
    if (badCnt)
    {
-      printf("*** The variable and equation annotation is not suitable for PIPS-IPM++.\n");
+      printf("*** The variable and equation annotation in block %d is not suitable for PIPS-IPM++.\n", actBlock);
       printf("*** There are unexpected matrix coefficients where var.stage != equ.stage and not linking.\n");
       if (!debugMode)
          printf("*** Add -d to the gmschk call to see details.\n");
