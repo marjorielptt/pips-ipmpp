@@ -80,6 +80,9 @@ alpha_dual, int i, double mu, TerminationStatus status_code, int level) const {
                case TerminationStatus::UNBOUNDED:
                   std::cout << "\n *** TERMINATION: PROBABLY UNBOUNDED ***\n";
                   break;
+               case TerminationStatus::READ_ERROR:
+                  std::cout << "\n *** TERMINATION: ERROR READING PROBLEM ***\n";
+                  break;
                case TerminationStatus::UNKNOWN:
                   std::cout << "\n *** TERMINATION: STATUS UNKNOWN ***\n";
                   break;

@@ -7,7 +7,18 @@
 #ifndef TERMINATIONSTATUS_H
 #define TERMINATIONSTATUS_H
 
-enum class TerminationStatus { SUCCESSFUL_TERMINATION = 0, NOT_FINISHED, MAX_ITS_EXCEEDED, TIMELIMIT, INFEASIBLE, UNBOUNDED, UNKNOWN, DID_NOT_RUN, STOPPED_AFTER_PRESOLVE };
+enum class TerminationStatus {
+   SUCCESSFUL_TERMINATION = 0,
+   NOT_FINISHED,
+   MAX_ITS_EXCEEDED,
+   TIMELIMIT,
+   INFEASIBLE,
+   UNBOUNDED,
+   READ_ERROR,
+   UNKNOWN,
+   DID_NOT_RUN,
+   STOPPED_AFTER_PRESOLVE
+};
 
 std::ostream& operator<<(std::ostream& os, TerminationStatus status);
 #endif

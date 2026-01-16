@@ -269,19 +269,24 @@ void DistributedTreeCallbacks::computeGlobalSizes() {
 
       /* load sizes from callbacks */
       if (data->n == -1)
-         data->nCall(data->user_data, data->id, &data->n);
+         check_zero(
+               data->nCall(data->user_data, data->id, &data->n), "loading sizes from callbacks", "DistributedTreeCallbacks.C", "computeGlobalSizes");
       if (data->my == -1)
-         data->myCall(data->user_data, data->id, &data->my);
+         check_zero(data->myCall(data->user_data, data->id, &data->my), "loading sizes from callbacks", "DistributedTreeCallbacks.C",
+               "computeGlobalSizes");
       if (data->mz == -1)
-         data->mzCall(data->user_data, data->id, &data->mz);
+         check_zero(data->mzCall(data->user_data, data->id, &data->mz), "loading sizes from callbacks", "DistributedTreeCallbacks.C",
+               "computeGlobalSizes");
 
       if (data->mylCall)
-         data->mylCall(data->user_data, data->id, &data->myl);
+         check_zero(data->mylCall(data->user_data, data->id, &data->myl), "loading sizes from callbacks", "DistributedTreeCallbacks.C",
+               "computeGlobalSizes");
       else if (data->myl == -1)
          data->myl = 0;
 
       if (data->mzlCall)
-         data->mzlCall(data->user_data, data->id, &data->mzl);
+         check_zero(data->mzlCall(data->user_data, data->id, &data->mzl), "loading sizes from callbacks", "DistributedTreeCallbacks.C",
+               "computeGlobalSizes");
       else if (data->mzl == -1)
          data->mzl = 0;
 

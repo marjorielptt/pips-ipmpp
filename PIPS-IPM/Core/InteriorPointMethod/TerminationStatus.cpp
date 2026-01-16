@@ -23,6 +23,9 @@ std::ostream& operator<<(std::ostream& os, TerminationStatus status) {
    case TerminationStatus::INFEASIBLE:
       os << "INFEASIBLE";
       break;
+   case TerminationStatus::READ_ERROR:
+      os << "READ_ERROR";
+      break;
    case TerminationStatus::UNKNOWN:
       os << "UNKNOWN";
       break;
