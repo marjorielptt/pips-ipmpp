@@ -24,10 +24,7 @@ PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm
       factory = std::make_unique<DistributedFactory>(tree, comm);
    }
    catch (const std::exception& e) {
-      if (my_rank == 0) {
-         std::cout << e.what() << std::endl;
-         std::cout << "Error creating the problem." << std::endl;
-      }
+      std::cerr << e.what() << std::endl;
       result = TerminationStatus::READ_ERROR;
    }
 
@@ -38,7 +35,12 @@ PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm
    result = static_cast<TerminationStatus>(int_result);
 
    if (my_rank == 0)
+   {
+      if (result == TerminationStatus::READ_ERROR)
+         std::cout << "Error creating the problem." << std::endl;
+
       std::cout << std::endl;
+   }
 
    if (result == TerminationStatus::DID_NOT_RUN) {
       pipsipmpp_options::set_options(settings);
