@@ -141,6 +141,9 @@ int main(int argc, char** argv) {
       case TerminationStatus::TIMELIMIT:
          std::cout << "Time limit was exceeded";
          break;
+      case TerminationStatus::READ_ERROR:
+         std::cout << "Error reading the problem";
+         break;
       case TerminationStatus::NOT_FINISHED:
          std::cout << "Solution algorithm was not finished successfully";
          break;

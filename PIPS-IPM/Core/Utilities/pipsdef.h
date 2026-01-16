@@ -18,6 +18,7 @@
 #include <limits>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,12 @@ std::string to_string(const T& value) {
 #define assert_if_then_else(antecedent, consequent1, consequent2) assert((!(antecedent) || (consequent1)) && ((antecedent) || (consequent2)))
 #define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent))
 #define assert_iff(a, b) assert(((a) && (b)) || (!(a) && !(b)))
+
+inline void check_zero(int return_code, std::string message, std::string file, std::string function) {
+   if (return_code != 0) {
+      throw std::runtime_error("Error encounter: " + message + " - " + file + ":" + function);
+   }
+}
 
 inline bool PIPSisEQFeas(double val1, double val2) {
    return (std::fabs(val1 - val2) <= feastol);
