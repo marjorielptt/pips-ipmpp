@@ -52,6 +52,20 @@ std::string to_string(const T& value) {
 #define assert_if_then(antecedent, consequent) assert(!(antecedent) || (consequent))
 #define assert_iff(a, b) assert(((a) && (b)) || (!(a) && !(b)))
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((optimize("no-fast-math")))
+#endif
+inline bool is_inf_neg(double x) {
+   return std::isinf(x) && x < 0.0;
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((optimize("no-fast-math")))
+#endif
+inline bool is_inf_pos(double x) {
+   return std::isinf(x) && x > 0.0;
+}
+
 inline void check_zero(int return_code, std::string message, std::string file, std::string function) {
    if (return_code != 0) {
       throw std::runtime_error("Error encounter: " + message + " - " + file + ":" + function);
@@ -822,8 +836,7 @@ template <typename T>
 inline void PIPS_MPIgatherv(
       const T* sendbuf, int sendcnt, T* recvbuf, int* recvcnts, const int* recvoffsets, int root, MPI_Comm mpiComm = MPI_COMM_WORLD) {
    assert(sendcnt >= 0);
-   PIPS_MPIgatherv(
-         sendbuf, sendcnt, get_mpi_datatype(sendbuf), recvbuf, recvcnts, recvoffsets, get_mpi_datatype(recvbuf), root, mpiComm);
+   PIPS_MPIgatherv(sendbuf, sendcnt, get_mpi_datatype(sendbuf), recvbuf, recvcnts, recvoffsets, get_mpi_datatype(recvbuf), root, mpiComm);
 }
 
 template <typename T>

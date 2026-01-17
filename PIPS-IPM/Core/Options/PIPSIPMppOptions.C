@@ -803,9 +803,9 @@ void PIPSIPMppOptions::print_options_docu(std::ostream& out) {
 
          // print default
          double def = o.get_default();
-         if (def == std::numeric_limits<double>::infinity())
+         if (is_inf_pos(def))
             out << HTML_INFINITY;
-         else if (def == -std::numeric_limits<double>::infinity())
+         else if (is_inf_neg(def))
             out << "-" HTML_INFINITY;
          else
             out << def;
@@ -821,13 +821,13 @@ void PIPSIPMppOptions::print_options_docu(std::ostream& out) {
                first = false;
             }
          }
-         else if (range.first > -std::numeric_limits<double>::infinity() && range.second == std::numeric_limits<double>::infinity()) {
+         else if (!is_inf_neg(range.first) && is_inf_pos(range.second)) {
             out << "&ge; " << range.first;
          }
-         else if (range.first == -std::numeric_limits<double>::infinity() && range.second < std::numeric_limits<double>::infinity()) {
+         else if (is_inf_neg(range.first) && !is_inf_pos(range.second)) {
             out << "&le; " << range.second;
          }
-         else if (range.first > -std::numeric_limits<double>::infinity() || range.second < std::numeric_limits<double>::infinity()) {
+         else if (!is_inf_neg(range.first) && ! is_inf_pos(range.second)) {
             out << '[' << range.first << ", " << range.second << ']';
          }
 
