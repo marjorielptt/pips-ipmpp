@@ -578,6 +578,9 @@ void StochPresolverParallelColumns::identify_identical_support_columns(std::vect
 
    for (int col = 0; col < (int)col_hashes.size(); col++) {
       uint64_t finalised_col_hash = MpiType<MpiHash128>::finalise(col_hashes[col]);
+
+      assert_if_then(presolve_data.get_nnz(COL_INDEX(-1, col)) == 0, finalised_col_hash == 0);
+
       if (finalised_col_hash != 0) {
          auto res = support_hash_table.emplace(finalised_col_hash, col);
          col_index.push_back(support_id.size());
