@@ -810,6 +810,10 @@ void StochPresolverParallelRows::identify_identical_support_rows(std::vector<std
    for (int row = 0; row < (int)row_hashes.size(); row++) {
       uint64_t finalised_row_hash = MpiType<MpiHash128>::finalise(row_hashes[row]);
 
+      assert_if_then(presolve_data.get_nnz(ROW_INDEX((row < num_linking_rows_eq) ? SystemType::EQUALITY_SYSTEM : SystemType::INEQUALITY_SYSTEM, -1,
+                           get_linking_row_index(row), true)) == 0,
+            finalised_row_hash == 0);
+
       /* if the row is empty or there are multiple singletons, then the row can't be parallel to another. However, we keep these rows in the list, so
        * that we can easily map between the row_index vector and the row_data vectors.
        */
