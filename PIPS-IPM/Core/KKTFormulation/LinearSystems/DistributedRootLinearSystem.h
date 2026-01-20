@@ -172,6 +172,22 @@ private:
 
    void reduceKKTdist();
 
+   /* collects (reduces) upper right part of dense global symmetric Schur complement; reduces
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]       |_ locnx
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ] 0link |
+    *   [ 0            0              0    0    0   ] locmy
+    *   [ 0            0              0    x    x   ] locmyl
+    *   [ 0            0              0    0    x   ] locmzl
+    *
+    * with C eliminated, or
+    *
+    *   [ x   0   A0T  C0T   x    x   ]       |_locnx
+    *   [ 0  Q00  A00T C00T F00T G00T ] 0link |
+    *   [ 0   0    0    0    0    0   ] locmy
+    *   [ 0   0    0   Om0   0    0   ] locmz
+    *   [ 0   0    0    0    x    x   ] locmyl
+    *   [ 0   0    0    0    0    x   ] locmzl
+    */
    void reduceKKTdense();
 
    void reduceKKTsparse();
