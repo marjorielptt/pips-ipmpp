@@ -91,7 +91,7 @@ static int get_nnz_row_sparse_starting_from_col(int inz_start, int inz_end, int 
  *    [ 0  0                             0 ]
  *    [ 0  .  .                          0 ]
  *    [    .  .  0                       0 ]
- *    [       .  x  x                    0 ]
+ *    [       .  x  x                    x ]
  *    [          o  x  x                 x ]  <- i
  *    [             o  x  x              x ]
  *    [                o  x  0           x ]  <- j
@@ -342,7 +342,7 @@ static void append_blocks_mixed_linking_row(const std::vector<int>& linkStartBlo
  *                          [ 0  0                             0 ]
  *                          [ 0  .  .                          0 ]
  *                          [    .  .  0                       0 ]
- *                          [       .  x  x                    0 ]
+ *                          [       .  x  x                    x ]
  *                          [          o  x  x                 x ]  <- i
  *                          [             o  x  x              x ]
  * sum_i F/Gi Ki11 F/GiT =  [                o  x  0           x ]  <- j
@@ -436,7 +436,7 @@ int DistributedProblem::get_n_two_links(const std::vector<int>& linkStartBlockLe
  *    [ 0  0                             0 ]
  *    [ 0  .  .                          0 ]
  *    [    .  .  0                       0 ]
- *    [       .  x  x                    0 ]
+ *    [       .  x  x                    x ]
  *    [          o  x  x                 x ]  <- i
  *    [             o  x  x              x ]
  *    [                o  x  0           x ]  <- j
@@ -505,7 +505,7 @@ int DistributedProblem::get_nonzeros_in_linking_part(
  *    [ 0  0                             0 ] l1
  *    [ 0  .  .                          0 ] l2
  *    [    .  .  0                       0 ] .
- *    [       .  x  x                    0 ] .
+ *    [       .  x  x                    x ] .
  *    [          x  x  x                 x ] li    <- i
  *    [             x  x  x              x ] .
  *    [                x  x  0           x ] lj    <- j
