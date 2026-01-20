@@ -1523,7 +1523,6 @@ bool StochPostsolver::postsolveBoundsTightened(DistributedVariables& original_va
    /* set z/y of corresponding row such that c_i * delta_z // a_i * delta_y = +- diff_dual_bound */
    assert(!PIPSisZero(coeff));
    const double change_dual_row = is_upper_bound ? (diff_dual_bound / coeff) : (-diff_dual_bound / coeff);
-   assert(PIPSisEQ(-coeff * change_dual_row, is_upper_bound ? -diff_dual_bound : diff_dual_bound, postsolve_tol));
 
    /* add -dz/dy * row to gamma/phi */
    /* store linking variable changes and allreduce them later except when using a row from D/B0 or D/Bl0 */
