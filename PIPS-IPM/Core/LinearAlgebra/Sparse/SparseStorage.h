@@ -90,6 +90,8 @@ public:
 
    virtual void transMult(double beta, double y[], double alpha, const double x[] ) const;
    virtual void transpose_mult_transform(double beta, double y[], double alpha, const double x[], const std::function<double(const double&)>& transform) const;
+
+   /** y = beta * y + this^T diag(d)^-1 x */
    virtual void transpose_mult_div(double beta, double y[], double alpha, const double x[], const double d[]) const;
 
    void atPutDiagonal(int idiag, const Vector<double>& v) override;

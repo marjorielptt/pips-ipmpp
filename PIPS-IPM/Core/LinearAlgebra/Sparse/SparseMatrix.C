@@ -274,6 +274,7 @@ void SparseMatrix::transpose_mult_transform(double beta, Vector<double>& y_in, d
    mStorage->transpose_mult_transform(beta, y.elements(), alpha, x.elements(), transform);
 }
 
+/** y = beta * y + this^T diag(d)^-1 x */
 void SparseMatrix::transpose_mult_div(double beta, Vector<double>& y_, double alpha, const Vector<double>& x_,
    const Vector<double>& d_) const {
    const auto& x = dynamic_cast<const DenseVector<double>&>(x_);

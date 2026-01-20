@@ -900,6 +900,7 @@ void SparseStorage::transpose_mult_transform(double beta, double* y, double alph
    }
 }
 
+/** y = beta * y + this^T diag(d)^-1 x */
 void SparseStorage::transpose_mult_div(double beta, double y[], double alpha, const double x[], const double d[]) const {
    if (beta != 1.0) {
       for (int j = 0; j < n; j++)
