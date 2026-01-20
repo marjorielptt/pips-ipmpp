@@ -856,7 +856,7 @@ void SparseStorage::multSym(double beta, double y[], double alpha, const double 
 
          y[i] += alpha * M[k] * x[j];
          // todo fixme won't work with Q or any other "really" symmetric matrix!
-         // Necessary because CtDC from sLinsysRootAug is stored as a general matrix
+         // Necessary because CTDC from sLinsysRootAug is stored as a general matrix
          if (i != j)//&& 0 )
             y[j] += alpha * M[k] * x[i];
       }

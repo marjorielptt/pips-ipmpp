@@ -185,14 +185,14 @@ void DistributedRootLinearSystem::create_CTDC_symbolic() {
 
    assert(CTDC->size() == locnx);
 
-   CtDC_has_diag.resize(locnx, false);
+   CTDC_has_diag.resize(locnx, false);
 
    const int* krowM = CTDC->krowM();
    const int* jcolM = CTDC->jcolM();
 
    for (int irow = 0; irow < locnx; ++irow) {
       if (krowM[irow + 1] - krowM[irow] > 0 && jcolM[krowM[irow]] == irow)
-         CtDC_has_diag[irow] = true;
+         CTDC_has_diag[irow] = true;
    }
 }
 

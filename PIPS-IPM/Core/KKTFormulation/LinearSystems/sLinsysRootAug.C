@@ -102,7 +102,7 @@ void sLinsysRootAug::finalizeKKT() {
          assert(zDiag);
 
          /* update Schur complement with -C' diag(zDiag) C */
-         schur_complement_compute_CtDC_and_add(*zDiag);
+         schur_complement_compute_CTDC_and_add(*zDiag);
       }
 
       /* put AT into Schur complement */
@@ -599,8 +599,8 @@ void sLinsysRootAug::schur_complement_put_AT_block() const {
       const double* MAt = AT.M();
       const int* krowAt = AT.krowM();
 
-      const int* jcolCtDC = eliminate_c ? CTDC->jcolM() : nullptr;
-      const int* krowCtDC = eliminate_c ? CTDC->krowM() : nullptr;
+      const int* jcolCTDC = eliminate_c ? CTDC->jcolM() : nullptr;
+      const int* krowCTDC = eliminate_c ? CTDC->krowM() : nullptr;
 
 #ifndef NDEBUG
       const int* jcolAt = AT.jcolM();
@@ -620,12 +620,12 @@ void sLinsysRootAug::schur_complement_put_AT_block() const {
          /* Offset 'x'. */
          int At_offset = n_true_link_vars - irow;
 
-         /* Offset CtDC */
+         /* Offset CTDC */
          if (n_0link_vars > 0 && locmz > 0 && eliminate_c) {
-            const int CtDC_row_start = krowCtDC[irow];
-            const int CtDC_row_end = krowCtDC[irow + 1];
+            const int CTDC_row_start = krowCTDC[irow];
+            const int CTDC_row_end = krowCTDC[irow + 1];
 
-            const int nnz = get_nnz_row_sparse_starting_from_col(CtDC_row_start, CtDC_row_end, n_true_link_vars, jcolCtDC);
+            const int nnz = get_nnz_row_sparse_starting_from_col(CTDC_row_start, CTDC_row_end, n_true_link_vars, jcolCTDC);
             At_offset += nnz;
          }
 
@@ -647,11 +647,11 @@ void sLinsysRootAug::schur_complement_put_AT_block() const {
          int At_block_start = krowKkt[irow];
 
          if (locmz > 0 && eliminate_c) {
-            const int CtDC_row_start = krowCtDC[irow];
-            const int CtDC_row_end = krowCtDC[irow + 1];
+            const int CTDC_row_start = krowCTDC[irow];
+            const int CTDC_row_end = krowCTDC[irow + 1];
 
-            At_block_start += (CtDC_row_end - CtDC_row_start);
-            if (!CtDC_has_diag[irow])
+            At_block_start += (CTDC_row_end - CTDC_row_start);
+            if (!CTDC_has_diag[irow])
                ++At_block_start;
          }
          else
@@ -956,7 +956,7 @@ void sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffs
    const SparseMatrix& CT = data->getLocalD().getTranspose();
    const int* krowAT = AT.krowM();
    const int* krowCT = CT.krowM();
-   const int* krowCtDC = eliminate_c ? CTDC->krowM() : nullptr;
+   const int* krowCTDC = eliminate_c ? CTDC->krowM() : nullptr;
 
    auto& kkts = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
 
@@ -994,7 +994,7 @@ void sLinsysRootAug::addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffs
       } else {
          if (eliminate_c) {
             /* Offset Q00 - C00T Om0^-1 C00T. */
-            pKkt += (krowCtDC[irow + 1] - krowCtDC[irow]);
+            pKkt += (krowCTDC[irow + 1] - krowCTDC[irow]);
          }
          else {
             /** Always offset CT. */
@@ -1108,7 +1108,7 @@ void sLinsysRootAug::SCmult(double beta, DenseVector<double>& rxy, double alpha,
    const bool iAmLastRank = (myRank == mpiCommSize - 1);
    assert(mpiCommSize >= 1);
 
-   if (iAmLastRank) { // needs to be the last rank because only this rank is guaranteed to have CtDC
+   if (iAmLastRank) { // needs to be the last rank because only this rank is guaranteed to have CTDC
       assert(rxy.length() == locnx + locmy + locmyl + locmzl);
 
       //only this proc subtracts from rxy
@@ -1685,29 +1685,29 @@ void sLinsysRootAug::solveWithBiCGStab(DenseVector<double>& b) {
 }
 
 template <bool if_neg>
-void sLinsysRootAug::schur_complement_dense_add_CtDC() {
+void sLinsysRootAug::schur_complement_dense_add_CTDC() {
    auto& kktd = dynamic_cast<DenseSymmetricMatrix&>(*kkt);
    double** const dKkt = kktd.Mat();
 
-   const int* krow_CtDC = CTDC->krowM();
-   const int* jcol_CtDC = CTDC->jcolM();
-   const double* M_CtDC = CTDC->M();
+   const int* krow_CTDC = CTDC->krowM();
+   const int* jcol_CTDC = CTDC->jcolM();
+   const double* M_CTDC = CTDC->M();
 
    for (int irow = 0; irow < locnx; ++irow) {
-      for (int inz = krow_CtDC[irow]; inz < krow_CtDC[irow + 1]; ++inz) {
-         const int jcol = jcol_CtDC[inz];
+      for (int inz = krow_CTDC[irow]; inz < krow_CTDC[irow + 1]; ++inz) {
+         const int jcol = jcol_CTDC[inz];
 
          /* We are building the upper triangular part of the SC. */
          assert(irow <= jcol);
          if (if_neg)
-            dKkt[irow][jcol] -= M_CtDC[inz];
+            dKkt[irow][jcol] -= M_CTDC[inz];
          else
-            dKkt[irow][jcol] += M_CtDC[inz];
+            dKkt[irow][jcol] += M_CTDC[inz];
       }
    }
 }
 
-/* CtDC is added the the leading 2x2 submatrix of
+/* CTDC is added the the leading 2x2 submatrix of
  *
  *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]
  *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ]
@@ -1716,7 +1716,7 @@ void sLinsysRootAug::schur_complement_dense_add_CtDC() {
  *   [ 0            0              0    0    x   ]
  */
 template <bool if_neg>
-void sLinsysRootAug::schur_complement_sparse_add_CtDC() {
+void sLinsysRootAug::schur_complement_sparse_add_CTDC() {
    auto& kkts = dynamic_cast<SparseSymmetricMatrix&>(*kkt);
 #ifndef NDEBUG
    int* const jcolKkt = kkts.jcolM();
@@ -1724,26 +1724,26 @@ void sLinsysRootAug::schur_complement_sparse_add_CtDC() {
    int* const krowKkt = kkts.krowM();
    double* const MKkt = kkts.M();
 
-   const int* krow_CtDC = CTDC->krowM();
-   const int* jcol_CtDC = CTDC->jcolM();
-   const double* M_CtDC = CTDC->M();
+   const int* krow_CTDC = CTDC->krowM();
+   const int* jcol_CTDC = CTDC->jcolM();
+   const double* M_CTDC = CTDC->M();
 
    const int n_0link_vars = data->getN0LinkVars();
    const int n_true_link_vars = locnx - n_0link_vars;
 
-   /* Iterate each row of CtDC and add it to the leading 2x2 matrix. CtDC is upper triangular. Within
+   /* Iterate each row of CTDC and add it to the leading 2x2 matrix. CTDC is upper triangular. Within
     *  [ x      - C0T Om0^-1 C00   ]
     *  [ 0  Q00 - C00T Om0^-1 C00T ]
     * x is dense so the first locnx - n_0link_vars variables can be added densely.
    */
    for (int irow = 0; irow < n_true_link_vars; ++irow) {
       int dense_offset = 0;
-      const int row_start_CtDC = krow_CtDC[irow];
-      const int row_end_CtDC = krow_CtDC[irow + 1];
+      const int row_start_CTDC = krow_CTDC[irow];
+      const int row_end_CTDC = krow_CTDC[irow + 1];
       const int row_start_SC = krowKkt[irow];
 
-      for (int inz = row_start_CtDC; inz < row_end_CtDC; ++inz) {
-         const int jcol = jcol_CtDC[inz];
+      for (int inz = row_start_CTDC; inz < row_end_CTDC; ++inz) {
+         const int jcol = jcol_CTDC[inz];
 
          assert(irow <= jcol);
          assert(jcol < locnx);
@@ -1754,79 +1754,79 @@ void sLinsysRootAug::schur_complement_sparse_add_CtDC() {
             assert(jcolKkt[pos] == jcol);
 
             if (if_neg)
-               MKkt[pos] -= M_CtDC[inz];
+               MKkt[pos] -= M_CTDC[inz];
             else
-               MKkt[pos] += M_CtDC[inz];
+               MKkt[pos] += M_CTDC[inz];
             ++dense_offset;
          }
          else {
-            /* Adding to -C0T Om0^-1 C00. We counted in dense_offset how many CtDC entries lie within the 'x' matrix part. */
-            const int row_pos = inz - row_start_CtDC;
+            /* Adding to -C0T Om0^-1 C00. We counted in dense_offset how many CTDC entries lie within the 'x' matrix part. */
+            const int row_pos = inz - row_start_CTDC;
             const int pos = row_start_SC + (n_true_link_vars - irow) + (row_pos - dense_offset);
 
             assert(row_pos - dense_offset >= 0);
             assert(jcolKkt[pos] == jcol);
 
             if (if_neg)
-               MKkt[pos] -= M_CtDC[inz];
+               MKkt[pos] -= M_CTDC[inz];
             else
-               MKkt[pos] += M_CtDC[inz];
+               MKkt[pos] += M_CTDC[inz];
          }
       }
    }
 
-   /* Now, add the upper triangular part of the (2, 2) submatrix. Note that CtDC does not necessarily contain the diagonal entry, so we add an offset
-    * depending on whether or not CtDC does contain the diagonal. */
+   /* Now, add the upper triangular part of the (2, 2) submatrix. Note that CTDC does not necessarily contain the diagonal entry, so we add an offset
+    * depending on whether or not CTDC does contain the diagonal. */
    for (int irow = n_true_link_vars; irow < locnx; ++irow) {
-      const int row_start_CtDC = krow_CtDC[irow];
+      const int row_start_CTDC = krow_CTDC[irow];
       const int row_start_SC = krowKkt[irow];
 
       /* Now, iterate the row and add it to the Schur complement. */
-      for (int inz = row_start_CtDC; inz < krow_CtDC[irow + 1]; ++inz) {
-         int pos = row_start_SC + (inz - row_start_CtDC);
-         if (!CtDC_has_diag[irow])
+      for (int inz = row_start_CTDC; inz < krow_CTDC[irow + 1]; ++inz) {
+         int pos = row_start_SC + (inz - row_start_CTDC);
+         if (!CTDC_has_diag[irow])
             ++pos;
 
-         assert(jcolKkt[pos] == jcol_CtDC[inz]);
+         assert(jcolKkt[pos] == jcol_CTDC[inz]);
 
          if (if_neg)
-            MKkt[pos] -= M_CtDC[inz];
+            MKkt[pos] -= M_CTDC[inz];
          else
-            MKkt[pos] += M_CtDC[inz];
+            MKkt[pos] += M_CTDC[inz];
       }
    }
 }
 
-void sLinsysRootAug::schur_complement_compute_CtDC_and_add(const DenseVector<double>& diagonal) {
+void sLinsysRootAug::schur_complement_compute_CTDC_and_add(const DenseVector<double>& diagonal) {
    assert(diagonal.all_of([](auto& v) { return v <= 0.0; }));
    assert(CTDC != nullptr);
    assert(CTDC->size() == locnx);
 
-   /* CtDC is empty. */
+   /* CTDC is empty. */
    if (locmz == 0)
       return;
 
    const SparseMatrix& C = data->getLocalD();
    C.compute_values_ATDA<true>(diagonal, *CTDC);
 
-   /* Add -CtDC to leading 2x2 SC matrix. */
+   /* Add -CTDC to leading 2x2 SC matrix. */
    if (hasSparseKkt) {
-      schur_complement_sparse_add_CtDC<true>();
+      schur_complement_sparse_add_CTDC<true>();
    }
    else {
-      schur_complement_dense_add_CtDC<true>();
+      schur_complement_dense_add_CTDC<true>();
    }
 }
 
-void sLinsysRootAug::clear_CtDC_from_schur_complement() {
+void sLinsysRootAug::clear_CTDC_from_schur_complement() {
    assert(CTDC != nullptr);
    assert(CTDC->size() == locnx);
 
-   /* Add (so cancel) CtDC to leading SC 2x2 matrix. */
+   /* Add (so cancel) CTDC to leading SC 2x2 matrix. */
    if (hasSparseKkt) {
-      schur_complement_sparse_add_CtDC<false>();
+      schur_complement_sparse_add_CTDC<false>();
    } else {
-      schur_complement_dense_add_CtDC<false>();
+      schur_complement_dense_add_CTDC<false>();
    }
 }
 
@@ -2020,8 +2020,8 @@ void sLinsysRootAug::add_regularization_local_kkt(double primal_regularization, 
 
       dual_inequality_diagonal_regularized->add_constant(-dual_inequality_regularization);
 
-      clear_CtDC_from_schur_complement();
-      schur_complement_compute_CtDC_and_add(*dual_inequality_diagonal_regularized);
+      clear_CTDC_from_schur_complement();
+      schur_complement_compute_CTDC_and_add(*dual_inequality_diagonal_regularized);
    }
 
    if (locmy > 0) {

@@ -145,8 +145,8 @@ protected:
 
    /** Stores C^T (Omega + Reg)^-1 C from the KKT matrix. */
    std::unique_ptr<SparseSymmetricMatrix> CTDC;
-   /** Stores for each row of CtDC whether or not that rows contains the diagonal element. */
-   std::vector<bool> CtDC_has_diag;
+   /** Stores for each row of CTDC whether or not that rows contains the diagonal element. */
+   std::vector<bool> CTDC_has_diag;
 
 
    SparseSymmetricMatrix* kktDist{};

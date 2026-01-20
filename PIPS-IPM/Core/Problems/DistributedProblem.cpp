@@ -787,7 +787,7 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
       int col_offset = irow;
       krowM_SC[irow + 1] = krowM_SC[irow];
 
-      /* If eliminate_C == true, append Q00 - C00T Om0^-1 C00T, else append only a diagonal. We are not guaranteed that CtDC contains a diagonal. So
+      /* If eliminate_C == true, append Q00 - C00T Om0^-1 C00T, else append only a diagonal. We are not guaranteed that CTDC contains a diagonal. So
        * we always append the diagonal element first, then, if eliminate_c == true the rest of the row. */
       jcolM_SC[nnzcount] = irow;
       ++nnzcount;

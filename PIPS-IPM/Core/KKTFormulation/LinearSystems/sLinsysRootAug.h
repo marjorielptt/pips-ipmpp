@@ -78,11 +78,11 @@ private:
 
    void DsolveHierarchyBorder(DenseMatrix& b, int n_cols) override;
 
-   /** Computes CtDC and adds it to the Schur complement. */
-   void schur_complement_compute_CtDC_and_add(const DenseVector<double>& diagonal);
+   /** Computes CTDC and adds it to the Schur complement. */
+   void schur_complement_compute_CTDC_and_add(const DenseVector<double>& diagonal);
 
-   /** computes CtDC and stores it in CtDC_loc + adds it to the Schur complement. If CtDC == nullptr it will also allocate CtDC */
-   void clear_CtDC_from_schur_complement();
+   /** computes CTDC and stores it in CTDC_loc + adds it to the Schur complement. If CTDC == nullptr it will also allocate CTDC */
+   void clear_CTDC_from_schur_complement();
 
    // add specified columns of given matrix Ht (either Ft or Gt) to Schur complement
    void addLinkConsBlock0Matrix(const SparseMatrix& Ht, int nHtOffsetCols, int nKktOffsetCols, int startCol, int endCol) const;
@@ -105,9 +105,9 @@ private:
 
    /* For elimination of C. */
    template <bool if_neg>
-   void schur_complement_sparse_add_CtDC();
+   void schur_complement_sparse_add_CTDC();
    template <bool if_neg>
-   void schur_complement_dense_add_CtDC();
+   void schur_complement_dense_add_CTDC();
 
    /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
    static bool should_print();
