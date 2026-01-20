@@ -35,6 +35,10 @@ struct HashUtils {
    }
 
    void combine(uint64_t value) {
+      /* Preserve 0! */
+      if (value == 0)
+         return;
+
       state += multiplier + uint64_t(value);
       state ^= state >> 32;
       state *= multiplier;
