@@ -397,7 +397,7 @@ template std::tuple<int, int, int, int> DistributedProblem::get_schur_complement
 template std::tuple<int, int, int, int> DistributedProblem::get_schur_complement_start_end_rows_of_local_two_links<false>(
       int blocks_start, int blocks_end, bool eliminate_c) const;
 
-/** For the given range of child nodes, return the numer of 2-links associated with these children. If start_only == true, return only the number of
+/** For the given range of child nodes, return the number of 2-links associated with these children. If start_only == true, return only the number of
  * two links that start in the specified blocks. We have previously sorted all linking rows like
  *
  *         [Bl_1   to Bl_2] n_1
@@ -1685,7 +1685,7 @@ DistributedProblem::getResidsUnperm(const Residuals& resids, const Problem& unpe
    return unperm_resids;
 }
 
-/** Removes all variables that appear in two links from the zero linking variables. Nedde for the hierarchical approach only.
+/** Removes all variables that appear in two links from the zero linking variables. Needed for the hierarchical approach only.
  * In the hierarchical approach, two-link vectors can be permuted 'into' the problem destroying the 0link structure in the outer sparse Schur
  * complement.
  */
