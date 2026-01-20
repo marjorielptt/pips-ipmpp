@@ -475,7 +475,7 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
    const auto [local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq] =
          data->get_schur_complement_start_end_rows_of_local_two_links<true>(childStart, childEnd, eliminate_c);
 
-   const int n2linksRowsLocalEq = local2linksEndEq - local2linksStartEq;
+   const int n_2link_rowsLocalEq = local2linksEndEq - local2linksStartEq;
 
    PIPSdebugMessage("rank %d FT local columns: %d-%d \n", myRank, local2linksStartEq, local2linksEndEq);
    PIPSdebugMessage("rank %d GT local columns: %d-%d \n", myRank, local2linksStartIneq, local2linksEndIneq);
@@ -490,16 +490,16 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
       /* Add locally owned sparse part of Ft. This would be the part corresponding to the Fli and Fli' blocks. */
       addLinkConsBlock0Matrix(Ft, offset_Ft, 0, local2linksStartEq, local2linksEndEq);
 
-      const int n2linksRowsEq = data->n2linkRowsEq();
-      const int bordersizeEq = locmyl - n2linksRowsEq;
-      const int borderstartEq = offset_Ft + n2linksRowsEq;
+      const int n_2link_rowsEq = data->n2linkRowsEq();
+      const int bordersizeEq = locmyl - n_2link_rowsEq;
+      const int borderstartEq = offset_Ft + n_2link_rowsEq;
 
       /* Rank 0 also adds the rest of FT. This is both, the global part of F */
       if (myRank == 0) {
          PIPSdebugMessage("rank %d FT border columns: %d-%d \n", myRank, borderstartEq, borderstartEq + bordersizeEq);
 
          /* Add (shared) border part of Ft. */
-         addLinkConsBlock0Matrix(Ft, offset_Ft, n2linksRowsLocalEq, borderstartEq, borderstartEq + bordersizeEq);
+         addLinkConsBlock0Matrix(Ft, offset_Ft, n_2link_rowsLocalEq, borderstartEq, borderstartEq + bordersizeEq);
       }
    }
 
@@ -509,19 +509,19 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
    const int offset_Gt = eliminate_c ? locnx + locmy + locmyl : locnx + locmy + locmz + locmyl;
    if (locmzl > 0) {
       const SparseMatrix& Gt = data->getLocalG().getTranspose();
-      const int n2linksRowsIneq = data->n2linkRowsIneq();
-      const int bordersizeIneq = locmzl - n2linksRowsIneq;
-      const int borderstartIneq = offset_Gt + n2linksRowsIneq;
+      const int n_2link_rowsIneq = data->n2linkRowsIneq();
+      const int bordersizeIneq = locmzl - n_2link_rowsIneq;
+      const int borderstartIneq = offset_Gt + n_2link_rowsIneq;
 
       // add locally owned sparse part of Gt
-      addLinkConsBlock0Matrix(Gt, offset_Gt, n2linksRowsLocalEq, local2linksStartIneq, local2linksEndIneq);
+      addLinkConsBlock0Matrix(Gt, offset_Gt, n_2link_rowsLocalEq, local2linksStartIneq, local2linksEndIneq);
 
       if (myRank == 0) {
-         const int n2linksRowsLocalIneq = local2linksEndIneq - local2linksStartIneq;
+         const int n_2link_rowsLocalIneq = local2linksEndIneq - local2linksStartIneq;
          PIPSdebugMessage("rank %d GT border columns: %d-%d\n", myRank, borderstartIneq, borderstartIneq + bordersizeIneq);
 
          // add (shared) border part of Gt
-         addLinkConsBlock0Matrix(Gt, offset_Gt, n2linksRowsLocalEq + n2linksRowsLocalIneq, borderstartIneq, borderstartIneq + bordersizeIneq);
+         addLinkConsBlock0Matrix(Gt, offset_Gt, n_2link_rowsLocalEq + n_2link_rowsLocalIneq, borderstartIneq, borderstartIneq + bordersizeIneq);
       }
 
       assert(local2linksStartIneq >= offset_Gt);
@@ -2125,7 +2125,7 @@ void sLinsysRootAug::DsolveHierarchyBorder(DenseMatrix& rhs_mat_transp, int n_co
    if (iAmDistrib) {
       // TODO only allreduce relevant part
       // TODO is allreduce even worth it here? Every proc could also compute all its rhs - add if n_rhs big
-      submatrixAllReduceFull(rhs_mat_transp, 0, 0, m, n, mpiComm);
+      submatrix_allreduce_full(rhs_mat_transp, 0, 0, m, n, mpiComm);
    }
 }
 
@@ -2207,5 +2207,5 @@ void sLinsysRootAug::addBlTKiInvBrToResBlockwise(AbstractMatrix& result, BorderL
 
    // compute result += Bl0^T X0
    if (PIPS_MPIgetRank(mpiComm) == 0)
-      finalizeInnerSchurComplementContribution(result, buffer_b0, Bl, sym_res, sparse_res, begin_cols, end_cols);
+      finalize_inner_schur_complement_contribution(result, buffer_b0, Bl, sym_res, sparse_res, begin_cols, end_cols);
 }

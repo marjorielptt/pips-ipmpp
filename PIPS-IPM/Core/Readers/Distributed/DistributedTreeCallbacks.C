@@ -1135,8 +1135,8 @@ std::pair<int, int> DistributedTreeCallbacks::splitTree(int n_layers, Distribute
    if (n_layers == 1 || commWrkrs == MPI_COMM_NULL)
       return std::make_pair(0, 0);
 
-   const std::vector<int>& twoLinksStartBlockA = data_to_split->getTwoLinksStartBlockA();
-   const std::vector<int>& twoLinksStartBlockC = data_to_split->getTwoLinksStartBlockC();
+   const std::vector<int>& twoLinksStartBlockA = data_to_split->get_two_link_start_block_A();
+   const std::vector<int>& twoLinksStartBlockC = data_to_split->get_two_link_start_block_C();
 
    assert(!is_hierarchical_root);
 

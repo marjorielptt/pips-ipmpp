@@ -127,7 +127,7 @@ public:
     *
     * Zero link variables will always be permuted to the back of the linking variable block. These appear sparse in the global Schur complement. If we
     * find sufficient 2-link structure, the Schur complement is assembled as a sparse matrix. */
-   void activateLinkStructureExploitation();
+   void activate_link_structure_exploitation();
 
    DistributedResiduals* getResidsUnperm(const Residuals& resids, const Problem& unpermData) const;
 
@@ -140,17 +140,17 @@ protected:
     * n_blocks_per_link_var[i]. */
    void detect_zero_link_structure();
 
-   /** Detect the two link row structure of the problem. Initializes linkStartBlockIdA/C, n_blocks_per_link_row_A/C, and  linkStartBlockLengthsA/C. */
+   /** Detect the two link row structure of the problem. Initializes link_start_block_id_A/C, n_blocks_per_link_row_A/C, and  link_start_block_lengths_A/C. */
    void detect_two_link_structure();
 
-   /** Removes all variables that appear in two links from the zero linking variables. Nedde for the hierarchical approach only.
+   /** Removes all variables that appear in two links from the zero linking variables. Needed for the hierarchical approach only.
     * In the hierarchical approach, two-link vectors can be permuted 'into' the problem destroying the 0link structure in the outer sparse Schur
     * complement.
     */
-   void removeN0LinkVarsIn2Links();
+   void remove_0link_vars_from_2links();
 
-   static Permutation getChildLinkConsFirstOwnLinkConsLastPermutation(
-         const std::vector<unsigned int>& map_block_subtree, const std::vector<int>& linkStartBlockId, int n_links_after_split);
+   static Permutation get_child_link_cons_first_own_link_cons_last_permutation(
+         const std::vector<unsigned int>& map_block_subtree, const std::vector<int>& link_start_block_id, int n_links_after_split);
 
    void addChildrenForSplit();
 
@@ -236,13 +236,13 @@ private:
    /** Get a permutation vector for the linking variables that permutes all zero link variables to the back of the linking variable block. All other
     * linking variables are classified as global linking variables and will be moved into the dense layer of the hierarchical approach. Permutes
     * link_vars_n_blocks on exit. */
-   static Permutation get0VarsLastGlobalsFirstPermutation(std::vector<int>& linkVarsNnzCount, int& n_globals);
+   static Permutation get_0link_vars_last_globals_first_permutation(std::vector<int>& linkVarsNnzCount, int& n_globals);
 
    /** Get a permutation vector ordering all consecutive two block linking rows first, and all other linking constraints last. The two links are
     * ordered in ascending blockwise order starting with all two links linking block Bl_1 and Bl_2, and ending with all two-links linking Bl_n-1 and
-    * Bl_n. Permutes linkStartBlockId and n_blocks_per_row on exit. */
-   static Permutation getAscending2LinkFirstGlobalsLastPermutation(
-         std::vector<int>& linkStartBlockId, std::vector<int>& n_blocks_per_row, size_t nBlocks, int& n_globals);
+    * Bl_n. Permutes link_start_block_id and n_blocks_per_row on exit. */
+   static Permutation get_ascending_2links_first_globals_last_permutation(
+         std::vector<int>& link_start_block_id, std::vector<int>& n_blocks_per_row, size_t nBlocks, int& n_globals);
 
    /** For the given range of child nodes, return the numer of 2-links associated with these children. If start_only == true, return only the number of
     * two links that start in the specified blocks. We have previously sorted all linking rows like
@@ -257,12 +257,12 @@ private:
     * For blocksStart = 3 and blocksEnd = 5, this returns n_2 + n_3 + n_4 + n_5 (as n_2 is the number of two links from Bl_2 to Bl_3).
     */
    template <bool start_only>
-   static int get_n_two_links(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd);
+   static int get_n_two_links(const std::vector<int>& link_start_block_lengths, int blocksStart, int blocksEnd);
 
    /** Return the number of all two links. */
    // TODO: this should be removed
-   static int get_n_two_links(const std::vector<int>& linkStartBlockLengths) {
-      return get_n_two_links<true>(linkStartBlockLengths, 0, (int)(linkStartBlockLengths.size()));
+   static int get_n_two_links(const std::vector<int>& link_start_block_lengths) {
+      return get_n_two_links<true>(link_start_block_lengths, 0, (int)(link_start_block_lengths.size()));
    }
 
    /** Return the number of non-zeros required for accommodating the linking block structure of the given block range. This includes the diagonal
@@ -286,7 +286,7 @@ private:
     *
     * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
     */
-   int get_nonzeros_in_linking_part(int n_rows, const std::vector<int>& linkStartBlockLengths, int blocks_start, int blocks_end) const;
+   int get_nonzeros_in_linking_part(int n_rows, const std::vector<int>& link_start_block_lengths, int blocks_start, int blocks_end) const;
 
    /** Return the number of non-zeros required for accommodating the mixed linking block structure of the given block range. This includes the
     * diagonal block of the block before the blocksStart. Similar to get_nonzeros_in_linking_part but uses two arrays for the block length
@@ -311,20 +311,20 @@ private:
     *
     * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
     */
-   int get_nonzeros_in_mixed_linking_part(int n_rows, int n_cols, const std::vector<int>& linkStartBlockLength_Left,
-         const std::vector<int>& linkStartBlockLength_Right, int blocks_start, int blocks_end) const;
+   int get_nonzeros_in_mixed_linking_part(int n_rows, int n_cols, const std::vector<int>& link_start_block_length_Left,
+         const std::vector<int>& link_start_block_length_Right, int blocks_start, int blocks_end) const;
 
-   /** Returns the sum of linkStartBlockLengths. */
-   static int n2linksRows(const std::vector<int>& linkStartBlockLengths);
+   /** Returns the sum of link_start_block_lengths. */
+   static int n_2link_rows(const std::vector<int>& link_start_block_lengths);
 
-   /** Return vector linkStartBlockLengths.
-    * For each block 0,..,nBlocks-1, linkStartBlockLengths[iBlock] contains the number of 2links in linkStartBlockId that start in iBlock. */
-   static std::vector<int> get2LinkLengthsVec(const std::vector<int>& linkStartBlocks, const size_t nBlocks);
+   /** Return vector link_start_block_lengths.
+    * For each block 0,..,n_blocks-1, link_start_block_lengths[iBlock] contains the number of 2links in link_start_block_id that start in iBlock. */
+   static std::vector<int> get_2link_lengths_vec(const std::vector<int>& link_start_block_id, const size_t n_blocks);
 
 public:
-   const std::vector<int>& getTwoLinksStartBlockA() { return linkStartBlockLengthsA; }
+   const std::vector<int>& get_two_link_start_block_A() { return link_start_block_lengths_A; }
 
-   const std::vector<int>& getTwoLinksStartBlockC() { return linkStartBlockLengthsC; }
+   const std::vector<int>& get_two_link_start_block_C() { return link_start_block_lengths_C; }
 
    /** Write out the given distributed problem in .lp format. */
    void write_lp_format(const std::string& out_file_name) const;
@@ -339,7 +339,7 @@ private:
     * whether it starts in [blocksStart, blocksEnd). This is only relevant for the distributed Schur complement. If we don't compute a distributed
     * Schur complement, blocksStart = 0 and blocksEnd = nBlocks and isSCrowLocal == isSCrowMyLocal.
     */
-   void initDistMarker(int blocksStart, int blocksEnd, bool eliminate_c) const;
+   void init_dist_marker(int blocksStart, int blocksEnd, bool eliminate_c) const;
 
    /** Permute all arrays associated with two link detection according to perm_A and perm_C */
    void permuteLinkStructureDetection(const Permutation& perm_A, const Permutation& perm_C);
@@ -384,16 +384,16 @@ private:
    std::vector<int> n_blocks_per_link_var;
 
    /* For each two block linking row which block B/Dl_i the two-link starts in; -1 for non-two links. */
-   std::vector<int> linkStartBlockIdA;
-   std::vector<int> linkStartBlockIdC;
+   std::vector<int> link_start_block_id_A;
+   std::vector<int> link_start_block_id_C;
 
    /* For each linking row the number of B/Dl_i blocks it appears in. */
    std::vector<int> n_blocks_per_link_row_A;
    std::vector<int> n_blocks_per_link_row_C;
 
    /* For each block B/Dl_i, how many consecutive two-links start in block i. After sparsity detection, these two links get moved  */
-   std::vector<int> linkStartBlockLengthsA;
-   std::vector<int> linkStartBlockLengthsC;
+   std::vector<int> link_start_block_lengths_A;
+   std::vector<int> link_start_block_lengths_C;
 
    /* Permutation applied to the linking variables to exploit sparsity of zero link variables in the Schur complement. */
    Permutation linkVarsPermutation;

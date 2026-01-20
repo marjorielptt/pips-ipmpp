@@ -75,7 +75,7 @@ public:
 
    /* compute SC += B0_{outer}^T X0 */
    virtual void
-   finalizeInnerSchurComplementContribution(AbstractMatrix& SC, DenseMatrix& X0, BorderLinsys& Br, bool is_sym,
+   finalize_inner_schur_complement_contribution(AbstractMatrix& SC, DenseMatrix& X0, BorderLinsys& Br, bool is_sym,
       bool is_sparse, int begin_rows,
       int end_rows);
 
@@ -119,15 +119,15 @@ public:
    void allreduceMatrix(AbstractMatrix& mat, bool is_sparse, bool is_sym, MPI_Comm comm);
 
    static void
-   submatrixAllReduceFull(DenseSymmetricMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
+   submatrix_allreduce_full(DenseSymmetricMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
 
-   static void submatrixAllReduceFull(DenseMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
+   static void submatrix_allreduce_full(DenseMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
 
    // all_reduces specified submatrix as a while
-   static void submatrixAllReduceFull(double** A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
+   static void submatrix_allreduce_full(double** A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
 
    // all_reduces upper half (including diagonal) of specified submatrix
-   static void submatrixAllReduceDiagUpper(DenseSymmetricMatrix& A, int substart, int subsize, MPI_Comm comm);
+   static void submatrix_allreduce_diag_upper(DenseSymmetricMatrix& A, int substart, int subsize, MPI_Comm comm);
 
    SCsparsifier precondSC;
 
@@ -139,7 +139,7 @@ protected:
 
    /** Initialize C^T * C as a symbolic empty matrix. */
    void create_CTDC_symbolic();
-   [[nodiscard]] std::unique_ptr<SymmetricMatrix> createKKT();
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> create_KKT();
 
    /* The following are only allocated if we eliminate C from the system. */
 
@@ -149,7 +149,7 @@ protected:
    std::vector<bool> CTDC_has_diag;
 
 
-   SparseSymmetricMatrix* kktDist{};
+   SparseSymmetricMatrix* kkt_distributed{};
 
    DenseVector<double>* xDiag{};
    DenseVector<double>* zDiag{};
@@ -204,13 +204,13 @@ private:
 
    [[nodiscard]] std::vector<MatrixEntryTriplet> packKKTdistOutOfRangeEntries(int childStart, int childEnd) const;
 
-   static void finalizeInnerSchurComplementContributionDense(AbstractMatrix& SC_, const DenseMatrix& X0,
+   static void finalize_inner_schur_complement_contributionDense(AbstractMatrix& SC_, const DenseMatrix& X0,
       const SparseMatrix* A0_border, const SparseMatrix* C0_border, const SparseMatrix* A00_border,
       const SparseMatrix* F0vec_border, const SparseMatrix* G0vec_border, const SparseMatrix* F0cons_border,
       const SparseMatrix* G0cons_border, bool is_sym,
       int begin_rows, int end_rows);
 
-   static void finalizeInnerSchurComplementContributionSparse(AbstractMatrix& SC_, const DenseMatrix& X0,
+   static void finalize_inner_schur_complement_contributionSparse(AbstractMatrix& SC_, const DenseMatrix& X0,
       const SparseMatrix* A0_border, const SparseMatrix* C0_border, const SparseMatrix* A00_border,
       const SparseMatrix* F0vec_border, const SparseMatrix* G0vec_border, const SparseMatrix* F0cons_border,
       const SparseMatrix* G0cons_border, int begin_rows,

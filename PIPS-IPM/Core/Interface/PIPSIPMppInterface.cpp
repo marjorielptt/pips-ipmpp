@@ -213,7 +213,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
 
    // after identifying the linking structure switch to hierarchical data structure
    if (pipsipmpp_options::get_bool_parameter("PARDISO_FOR_GLOBAL_SC"))
-      dynamic_cast<DistributedProblem&>(*presolved_problem).activateLinkStructureExploitation();
+      dynamic_cast<DistributedProblem&>(*presolved_problem).activate_link_structure_exploitation();
 
    // TODO : save "old" data somewhere?
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
