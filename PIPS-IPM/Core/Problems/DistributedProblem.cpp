@@ -409,6 +409,7 @@ template std::tuple<int, int, int, int> DistributedProblem::get_schur_complement
  *
  * For blocksStart = 3 and blocksEnd = 5, this returns n_2 + n_3 + n_4 + n_5 (as n_2 is the number of two links from Bl_2 to Bl_3).
  */
+// TODO: remove start_only?
 template<bool start_only>
 int DistributedProblem::get_n_two_links(const std::vector<int>& linkStartBlockLengths, int blocksStart, int blocksEnd) {
    assert(blocksStart >= 0 && blocksStart < blocksEnd);
