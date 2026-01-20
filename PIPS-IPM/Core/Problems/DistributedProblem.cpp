@@ -21,12 +21,12 @@ static bool block_in_allocation_range(int block, int blocks_start, int blocks_en
    return block == -1 || (blocks_start - 1 <= block && block < blocks_end);
 }
 
-static int nnzTriangular(int size) {
+static int nnz_triangular(int size) {
    assert(size >= 0);
    return ((1 + size) * size) / 2;
 }
 
-static void appendRowDense(int start, int end, int64_t& nnz, int* jcolM) {
+static void append_row_dense(int start, int end, int64_t& nnz, int* jcolM) {
    assert(jcolM);
    assert(nnz >= 0);
    assert(start >= 0 && end >= start);
@@ -35,8 +35,7 @@ static void appendRowDense(int start, int end, int64_t& nnz, int* jcolM) {
       jcolM[nnz++] = i;
 }
 
-static void
-appendRowSparse(int startColIdx, int endColIdx, int colOffset, const int* jcolM_append, int64_t& nnz, int* jcolM) {
+static void append_row_sparse(int startColIdx, int endColIdx, int colOffset, const int* jcolM_append, int64_t& nnz, int* jcolM) {
    assert(jcolM);
    assert(nnz >= 0);
    assert(startColIdx >= 0 && startColIdx <= endColIdx);
@@ -47,7 +46,7 @@ appendRowSparse(int startColIdx, int endColIdx, int colOffset, const int* jcolM_
 
 /** Append the sparse row indices in idx_source[inz_start,..,inz_end) to idx_target starting at position nnz and using the offset col_offset. Ignore
  * any (col_offset + idx_source[inz]) < col_start. Return the number of appended indices. */
-static int appendRowSparseStartingFromCol(
+static int append_row_sparse_starting_from_col(
       int inz_start, int inz_end, int col_offset, int col_start, const int* idx_source, int64_t& nnz, int* idx_target) {
    assert(inz_start <= inz_end);
    assert(col_offset >= 0);
@@ -109,15 +108,16 @@ static int get_nnz_row_sparse_starting_from_col(int inz_start, int inz_end, int 
  * See also append_blocks_mixed_linking_row for a longer version of this comment.
  */
 static void append_blocks_linking_row(const std::vector<int>& link_start_block_id, const std::vector<int>& link_start_block_lengths,
-   std::vector<int>& twoLinkBlockStart, int borderstart,
-      int bordersize, int rowSC, int rowBlock, int blocksStart, int blocksEnd, int64_t& nnz, int* jcolM) {
+      std::vector<int>& twoLinkBlockStart, int borderstart, int bordersize, int rowSC, int rowBlock, int blocksStart, int blocksEnd, int64_t& nnz,
+      int* jcolM) {
    assert(borderstart >= 0 && bordersize >= 0 && nnz >= 0);
 
    const int block = link_start_block_id[rowBlock];
    const int last_block = blocksEnd - 1;
 
-   /* The blocks residing on this process are [blocksStart,..,blocksEnd). block_in_allocation_range returns true for blocks in [blocksStart-1,..,blocksEnd-1] or
-    * if block == -1; block == -1 implies that this is a linking row associated with the global linking constraints and we add the bottom border.*/
+   /* The blocks residing on this process are [blocksStart,..,blocksEnd). block_in_allocation_range returns true for blocks in
+    * [blocksStart-1,..,blocksEnd-1] or if block == -1; block == -1 implies that this is a linking row associated with the global linking constraints
+    * and we add the bottom border.*/
    if (block_in_allocation_range(block, blocksStart, blocksEnd)) {
       /* For block == -1, add the bottom right x block. Else, add the diagonal, and off-diagonal x in the current block row as well as the border
        * part. */
@@ -143,7 +143,8 @@ static void append_blocks_linking_row(const std::vector<int>& link_start_block_i
             ++nnz;
          }
 
-         /* Add right off-diagonal block and border part. We do not append the off-diagonal block for the last block in the range. See (j, j+1) in the schematic. */
+         /* Add right off-diagonal block and border part. We do not append the off-diagonal block for the last block in the range. See (j, j+1) in the
+          * schematic. */
          const int diag_next_length = (block == last_block) ? 0 : link_start_block_lengths[block + 1];
          assert_if_then(block == int(link_start_block_lengths.size()) - 1, diag_next_length == 0);
 
@@ -230,8 +231,9 @@ static void append_blocks_linking_row(const std::vector<int>& link_start_block_i
  * @note For the distributed SC, row must be owned by this process.
  */
 static void append_blocks_mixed_linking_row(const std::vector<int>& link_start_block_id_Eq, const std::vector<int>& link_start_block_id_Ineq,
-      const std::vector<int>& link_start_block_lengths_Eq, const std::vector<int>& link_start_block_lengths_Ineq, const std::vector<int>& twoLinkBlockStartIneq, int col_offset_mixed_arrowhead_matrix,
-      int bordersize_cols, int row, int blocksStart, int blocksEnd, int64_t& nnz, int* jcolM) {
+      const std::vector<int>& link_start_block_lengths_Eq, const std::vector<int>& link_start_block_lengths_Ineq,
+      const std::vector<int>& twoLinkBlockStartIneq, int col_offset_mixed_arrowhead_matrix, int bordersize_cols, int row, int blocksStart,
+      int blocksEnd, int64_t& nnz, int* jcolM) {
    const int nCols = int(link_start_block_id_Ineq.size());
 
    assert(0 <= col_offset_mixed_arrowhead_matrix);
@@ -310,7 +312,6 @@ static void append_blocks_mixed_linking_row(const std::vector<int>& link_start_b
 
             assert(col_offset_next + next_column_block_length <= col_start_idx_border);
          }
-
 
          /* 4) right border */
          for (int i = 0; i < bordersize_cols; ++i)
@@ -407,21 +408,21 @@ template std::tuple<int, int, int, int> DistributedProblem::get_schur_complement
  *         [Bl_n-1 to Bl_n] n_n-1
  *         [ global links ]
  *
- * For blocksStart = 3 and blocksEnd = 5, this returns n_2 + n_3 + n_4 + n_5 (as n_2 is the number of two links from Bl_2 to Bl_3).
+ * For blocks_start = 3 and blocks_end = 5, this returns n_2 + n_3 + n_4 + n_5 (as n_2 is the number of two links from Bl_2 to Bl_3).
  */
 // TODO: remove start_only?
-template<bool start_only>
-int DistributedProblem::get_n_two_links(const std::vector<int>& link_start_block_lengths, int blocksStart, int blocksEnd) {
-   assert(blocksStart >= 0 && blocksStart < blocksEnd);
-   assert(blocksEnd <= int(link_start_block_lengths.size()));
+template <bool start_only>
+int DistributedProblem::get_n_two_links(const std::vector<int>& link_start_block_lengths, int blocks_start, int blocks_end) {
+   assert(blocks_start >= 0 && blocks_start < blocks_end);
+   assert(blocks_end <= int(link_start_block_lengths.size()));
 
    int nRowsRange = 0;
 
    /* Include the previous block in our count if we're not counting the starting two links only. */
-   const int blocksStartReal = (start_only || blocksStart == 0) ? blocksStart : (blocksStart - 1);
+   const int blocks_start_real = (start_only || blocks_start == 0) ? blocks_start : (blocks_start - 1);
 
    /* iterate all specified 2-link blocks */
-   for (int block = blocksStartReal; block < blocksEnd; ++block) {
+   for (int block = blocks_start_real; block < blocks_end; ++block) {
       const int length = link_start_block_lengths[block];
       assert(length >= 0);
 
@@ -484,7 +485,7 @@ int DistributedProblem::get_nonzeros_in_linking_part(
       assert(block != static_cast<int>(link_start_block_lengths.size()) - 1); /* length should be 0 for last block */
 
       /* nonzeros for the diagonal block */
-      nnz += nnzTriangular(length);
+      nnz += nnz_triangular(length);
 
       /* nonzeros for the right off-diagonal block */
       nnz += length_next * length;
@@ -494,14 +495,15 @@ int DistributedProblem::get_nonzeros_in_linking_part(
    const int n_dense_links = n_rows - n_two_links_total;
 
    /* Add nonzeros for the bottom right block and the border. */
-   nnz += nnzTriangular(n_dense_links);
+   nnz += nnz_triangular(n_dense_links);
    nnz += n_dense_links * n_two_links_local;
 
    return nnz;
 }
 
-/** Return the number of non-zeros required for accommodating the mixed linking block structure of the given block range. This includes the diagonal block
- * of the block before the blocksStart. Similar to get_nonzeros_in_linking_part but uses two arrays for the block length computation. Also, appends the full block structure as the mixed part lies fully within the upper triangular part of the Schur complement.
+/** Return the number of non-zeros required for accommodating the mixed linking block structure of the given block range. This includes the diagonal
+ * block of the block before the blocksStart. Similar to get_nonzeros_in_linking_part but uses two arrays for the block length computation. Also,
+ * appends the full block structure as the mixed part lies fully within the upper triangular part of the Schur complement.
  *
  *    [ 0  0                             0 ] l1
  *    [ 0  .  .                          0 ] l2
@@ -522,9 +524,8 @@ int DistributedProblem::get_nonzeros_in_linking_part(
  *
  * We allocate block (i-1, i-1) for reduction with the previous process and block (j, j+1) is reduced to the next process.
  */
-int
-DistributedProblem::get_nonzeros_in_mixed_linking_part(int n_rows, int n_cols, const std::vector<int>& link_start_block_length_Left,
-   const std::vector<int>& link_start_block_length_Right, int blocks_start, int blocks_end) const {
+int DistributedProblem::get_nonzeros_in_mixed_linking_part(int n_rows, int n_cols, const std::vector<int>& link_start_block_length_Left,
+      const std::vector<int>& link_start_block_length_Right, int blocks_start, int blocks_end) const {
    assert(link_start_block_length_Left.size() == link_start_block_length_Right.size());
    assert(0 <= blocks_start && blocks_start < blocks_end && blocks_end <= static_cast<int>(link_start_block_length_Left.size()));
    assert(2 <= link_start_block_length_Left.size());
@@ -575,7 +576,7 @@ DistributedProblem::get_nonzeros_in_mixed_linking_part(int n_rows, int n_cols, c
    nnz += n_dense_links_left * n_two_links_local_right; /* lower left border part */
    nnz += n_two_links_local_left * n_dense_links_right; /* upper right border part */
 
-   nnz += n_dense_links_left * n_dense_links_right;     /* bottom right corner */
+   nnz += n_dense_links_left * n_dense_links_right; /* bottom right corner */
 
    return nnz;
 }
@@ -629,7 +630,7 @@ std::vector<int> DistributedProblem::get_2link_lengths_vec(const std::vector<int
  *   [ 0   0    0    0    0    x   ]
  *
  * for eliminate_c == false; Creates the Schur complement for two link blocks in [blocks_start,..,blocks_end). If blocks_start == 0 and
- * blocks_end == nChildren, creates full Schur complement.
+ * blocks_end == n_children, creates full Schur complement.
  *
  * @note if eliminate_c == false, CTDC is ignored.
  */
@@ -645,8 +646,10 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
 
    /* Compute the amount of two-links and dense linking rows that live on this process. This is given by the number of global linking rows minus the
     * number of local two links. */
-   const int myl_local = myl - get_n_two_links(link_start_block_lengths_A) + get_n_two_links<false>(link_start_block_lengths_A, blocks_start, blocks_end);
-   const int mzl_local = mzl - get_n_two_links(link_start_block_lengths_C) + get_n_two_links<false>(link_start_block_lengths_C, blocks_start, blocks_end);
+   const int myl_local =
+         myl - get_n_two_links(link_start_block_lengths_A) + get_n_two_links<false>(link_start_block_lengths_A, blocks_start, blocks_end);
+   const int mzl_local =
+         mzl - get_n_two_links(link_start_block_lengths_C) + get_n_two_links<false>(link_start_block_lengths_C, blocks_start, blocks_end);
 
    assert_if_then(blocks_start == 0 && blocks_end == static_cast<int>(link_start_block_lengths_A.size()), myl_local == myl);
    assert_if_then(blocks_start == 0 && blocks_end == static_cast<int>(link_start_block_lengths_C.size()), mzl_local == mzl);
@@ -679,54 +682,55 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
    }
 #endif
 
-   const int n_true_link_vars = nx0 - n0LinkVars;
+   const int n_true_link_vars = nx0 - n_0link_vars;
    const int row_offset_eq_border = eliminate_c ? nx0 + my0 : nx0 + my0 + mz0;
    const int row_offset_ineq_border = row_offset_eq_border + myl;
 
-   const int n_2link_rowsEq = n2linkRowsEq();
-   const int bordersizeEq = link_start_block_id_A.size() - n_2link_rowsEq;
-   const int borderstartEq = row_offset_eq_border + n_2link_rowsEq;
-   const int n_2link_rowsIneq = n2linkRowsIneq();
-   const int bordersizeIneq = link_start_block_id_C.size() - n_2link_rowsIneq;
-   const int borderstartIneq = row_offset_ineq_border + n_2link_rowsIneq;
+   const int n_2links_eq = n_2link_rows_eq();
+   const int bordersize_eq = link_start_block_id_A.size() - n_2links_eq;
+   const int borderstart_eq = row_offset_eq_border + n_2links_eq;
+   const int n_2links_ineq = n_2link_rows_ineq();
+   const int bordersize_ineq = link_start_block_id_C.size() - n_2links_ineq;
+   const int borderstart_ineq = row_offset_ineq_border + n_2links_ineq;
 
-   const auto [local2linksStartEq, local2linksEndEq, local2linksStartIneq, local2linksEndIneq] =
+   const auto [local_2links_start_eq, local_2links_end_eq, local_2links_start_ineq, local_2links_end_ineq] =
          get_schur_complement_start_end_rows_of_local_two_links<false>(blocks_start, blocks_end, eliminate_c);
 
    /* Build partial sum arrays containing for each block its relative ofsett in the linking diagonal blocks. */
-   std::vector<int> twoLinkBlockStartA(link_start_block_lengths_A.size() + 1, 0);
-   std::vector<int> twoLinkBlockStartC(link_start_block_lengths_C.size() + 1, 0);
+   std::vector<int> twolink_block_start_A(link_start_block_lengths_A.size() + 1, 0);
+   std::vector<int> twolink_block_start_C(link_start_block_lengths_C.size() + 1, 0);
 
-   std::partial_sum(link_start_block_lengths_A.begin(), link_start_block_lengths_A.end(), twoLinkBlockStartA.begin() + 1);
-   std::partial_sum(link_start_block_lengths_C.begin(), link_start_block_lengths_C.end(), twoLinkBlockStartC.begin() + 1);
+   std::partial_sum(link_start_block_lengths_A.begin(), link_start_block_lengths_A.end(), twolink_block_start_A.begin() + 1);
+   std::partial_sum(link_start_block_lengths_C.begin(), link_start_block_lengths_C.end(), twolink_block_start_C.begin() + 1);
 
    assert(0 <= n_true_link_vars);
-   assert(0 <= bordersizeEq && n_2link_rowsEq <= myl);
-   assert(0 <= bordersizeIneq && n_2link_rowsIneq <= mzl);
-   assert(row_offset_eq_border <= local2linksStartEq && local2linksEndEq <= borderstartEq);
-   assert(row_offset_ineq_border <= local2linksStartIneq && local2linksEndIneq <= borderstartIneq);
+   assert(0 <= bordersize_eq && n_2links_eq <= myl);
+   assert(0 <= bordersize_ineq && n_2links_ineq <= mzl);
+   assert(row_offset_eq_border <= local_2links_start_eq && local_2links_end_eq <= borderstart_eq);
+   assert(row_offset_ineq_border <= local_2links_start_ineq && local_2links_end_ineq <= borderstart_ineq);
 
    /* If all blocks are requested, then this should be the full linking part. */
    assert_if_then(blocks_start == 0 && blocks_end == static_cast<int>(children.size()),
-         bordersizeEq + bordersizeIneq + (local2linksEndEq - local2linksStartEq) + (local2linksEndIneq - local2linksStartIneq) == myl + mzl);
+         bordersize_eq + bordersize_ineq + (local_2links_end_eq - local_2links_start_eq) + (local_2links_end_ineq - local_2links_start_ineq) ==
+               myl + mzl);
 
    int64_t nnzcount = 0;
 
-   const SparseMatrix& Btrans = getLocalB().getTranspose();
-   const int* startRowBtrans = Btrans.krowM();
-   const int* colidxBtrans = Btrans.jcolM();
+   const SparseMatrix& Bt = getLocalB().getTranspose();
+   const int* start_row_Bt = Bt.krowM();
+   const int* col_idx_Bt = Bt.jcolM();
 
-   const SparseMatrix& Dtrans = getLocalD().getTranspose();
-   const int* startRowDtrans = Dtrans.krowM();
-   const int* colidxDtrans = Dtrans.jcolM();
+   const SparseMatrix& Dt = getLocalD().getTranspose();
+   const int* start_row_Dt = Dt.krowM();
+   const int* col_idx_Dt = Dt.jcolM();
 
    const SparseMatrix& Ft = getLocalF().getTranspose();
-   const int* startRowFtrans = Ft.krowM();
-   const int* colidxFtrans = Ft.jcolM();
+   const int* start_row_Ft = Ft.krowM();
+   const int* col_idx_Ft = Ft.jcolM();
 
    const SparseMatrix& Gt = getLocalG().getTranspose();
-   const int* startRowGtrans = Gt.krowM();
-   const int* colidxGtrans = Gt.jcolM();
+   const int* start_row_Gt = Gt.krowM();
+   const int* col_idx_Gt = Gt.jcolM();
 
    /* Initalize pattern of
     *   [ x  -C0T Om0^-1 C00  A0T  x  x ]
@@ -739,40 +743,40 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
       krowM_SC[irow + 1] = krowM_SC[irow];
 
       /* Append the dense x. */
-      appendRowDense(col_offset, n_true_link_vars, nnzcount, jcolM_SC);
+      append_row_dense(col_offset, n_true_link_vars, nnzcount, jcolM_SC);
       krowM_SC[irow + 1] += (n_true_link_vars - irow);
       col_offset += (n_true_link_vars - irow);
 
       /* If we eliminate C, append the sparsity pattern of CTDC starting from n_true_link_vars.*/
-      if (eliminate_c && n0LinkVars > 0) {
-         const int n_appended =
-               appendRowSparseStartingFromCol(CTDC->krowM()[irow], CTDC->krowM()[irow + 1], 0, n_true_link_vars, CTDC->jcolM(), nnzcount, jcolM_SC);
+      if (eliminate_c && n_0link_vars > 0) {
+         const int n_appended = append_row_sparse_starting_from_col(
+               CTDC->krowM()[irow], CTDC->krowM()[irow + 1], 0, n_true_link_vars, CTDC->jcolM(), nnzcount, jcolM_SC);
          krowM_SC[irow + 1] += n_appended;
       }
-      col_offset += n0LinkVars;
+      col_offset += n_0link_vars;
       assert(col_offset == nx0);
 
       /* Append A0T. */
       if (my0 > 0) {
-         appendRowSparse(startRowBtrans[irow], startRowBtrans[irow + 1], col_offset, colidxBtrans, nnzcount, jcolM_SC);
-         krowM_SC[irow + 1] += (startRowBtrans[irow + 1] - startRowBtrans[irow]);
+         append_row_sparse(start_row_Bt[irow], start_row_Bt[irow + 1], col_offset, col_idx_Bt, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (start_row_Bt[irow + 1] - start_row_Bt[irow]);
          col_offset += my0;
       }
 
       /* If we did not eliminate C, append C0T now. */
       if (!eliminate_c && mz0 > 0) {
-         appendRowSparse(startRowDtrans[irow], startRowDtrans[irow + 1], col_offset, colidxDtrans, nnzcount, jcolM_SC);
-         krowM_SC[irow + 1] += (startRowDtrans[irow + 1] - startRowDtrans[irow]);
+         append_row_sparse(start_row_Dt[irow], start_row_Dt[irow + 1], col_offset, col_idx_Dt, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (start_row_Dt[irow + 1] - start_row_Dt[irow]);
          col_offset += mz0;
       }
 
       /* Dense blocks. For blocks_start == 0 && blocks_end == static_cast<int>(children.size()) this is equivalent to
-       *   appendRowDense(col_offset, col_offset + myl + mzl, nnzcount, jcolM_SC);
+       *   append_row_dense(col_offset, col_offset + myl + mzl, nnzcount, jcolM_SC);
        */
-      appendRowDense(local2linksStartEq, local2linksEndEq, nnzcount, jcolM_SC);
-      appendRowDense(borderstartEq, borderstartEq + bordersizeEq, nnzcount, jcolM_SC);
-      appendRowDense(local2linksStartIneq, local2linksEndIneq, nnzcount, jcolM_SC);
-      appendRowDense(borderstartIneq, borderstartIneq + bordersizeIneq, nnzcount, jcolM_SC);
+      append_row_dense(local_2links_start_eq, local_2links_end_eq, nnzcount, jcolM_SC);
+      append_row_dense(borderstart_eq, borderstart_eq + bordersize_eq, nnzcount, jcolM_SC);
+      append_row_dense(local_2links_start_ineq, local_2links_end_ineq, nnzcount, jcolM_SC);
+      append_row_dense(borderstart_ineq, borderstart_ineq + bordersize_ineq, nnzcount, jcolM_SC);
       krowM_SC[irow + 1] += myl_local + mzl_local;
 
       assert(nnzcount == krowM_SC[irow + 1]);
@@ -796,7 +800,7 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
 
       if (eliminate_c) {
          const int n_appended =
-               appendRowSparseStartingFromCol(CTDC->krowM()[irow], CTDC->krowM()[irow + 1], 0, irow + 1, CTDC->jcolM(), nnzcount, jcolM_SC);
+               append_row_sparse_starting_from_col(CTDC->krowM()[irow], CTDC->krowM()[irow + 1], 0, irow + 1, CTDC->jcolM(), nnzcount, jcolM_SC);
          krowM_SC[irow + 1] += n_appended;
       }
       col_offset += (nx0 - irow);
@@ -804,29 +808,29 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
 
       /* Append A00T. */
       if (my0 > 0) {
-         appendRowSparse(startRowBtrans[irow], startRowBtrans[irow + 1], col_offset, colidxBtrans, nnzcount, jcolM_SC);
-         krowM_SC[irow + 1] += (startRowBtrans[irow + 1] - startRowBtrans[irow]);
+         append_row_sparse(start_row_Bt[irow], start_row_Bt[irow + 1], col_offset, col_idx_Bt, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (start_row_Bt[irow + 1] - start_row_Bt[irow]);
          col_offset += my0;
       }
 
       /* If we did not eliminate it, append C00T. */
       if (!eliminate_c && mz0 > 0) {
-         appendRowSparse(startRowDtrans[irow], startRowDtrans[irow + 1], col_offset, colidxDtrans, nnzcount, jcolM_SC);
-         krowM_SC[irow + 1] += (startRowDtrans[irow + 1] - startRowDtrans[irow]);
+         append_row_sparse(start_row_Dt[irow], start_row_Dt[irow + 1], col_offset, col_idx_Dt, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (start_row_Dt[irow + 1] - start_row_Dt[irow]);
          col_offset += mz0;
       }
 
       /* Append F00T. */
       if (myl > 0) {
-         appendRowSparse(startRowFtrans[irow], startRowFtrans[irow + 1], col_offset, colidxFtrans, nnzcount, jcolM_SC);
-         krowM_SC[irow + 1] += (startRowFtrans[irow + 1] - startRowFtrans[irow]);
+         append_row_sparse(start_row_Ft[irow], start_row_Ft[irow + 1], col_offset, col_idx_Ft, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (start_row_Ft[irow + 1] - start_row_Ft[irow]);
          col_offset += myl;
       }
 
       /* Append G00T. */
       if (mzl > 0) {
-         appendRowSparse(startRowGtrans[irow], startRowGtrans[irow + 1], col_offset, colidxGtrans, nnzcount, jcolM_SC);
-         krowM_SC[irow + 1] += (startRowGtrans[irow + 1] - startRowGtrans[irow]);
+         append_row_sparse(start_row_Gt[irow], start_row_Gt[irow + 1], col_offset, col_idx_Gt, nnzcount, jcolM_SC);
+         krowM_SC[irow + 1] += (start_row_Gt[irow + 1] - start_row_Gt[irow]);
       }
 
       assert(krowM_SC[irow + 1] == nnzcount);
@@ -850,19 +854,19 @@ std::unique_ptr<SparseSymmetricMatrix> DistributedProblem::create_sparse_upper_s
 
    /* Append the equality linking part and the mixed part. */
    for (int irow = row_offset_eq_border, ieq = 0; irow < row_offset_ineq_border; ++irow, ++ieq) {
-      append_blocks_linking_row(link_start_block_id_A, link_start_block_lengths_A, twoLinkBlockStartA, borderstartEq, bordersizeEq, irow, ieq, blocks_start,
-            blocks_end, nnzcount, jcolM_SC);
+      append_blocks_linking_row(link_start_block_id_A, link_start_block_lengths_A, twolink_block_start_A, borderstart_eq, bordersize_eq, irow, ieq,
+            blocks_start, blocks_end, nnzcount, jcolM_SC);
 
-      append_blocks_mixed_linking_row(link_start_block_id_A, link_start_block_id_C, link_start_block_lengths_A, link_start_block_lengths_C, twoLinkBlockStartC,
-            row_offset_ineq_border, bordersizeIneq, ieq, blocks_start, blocks_end, nnzcount, jcolM_SC);
+      append_blocks_mixed_linking_row(link_start_block_id_A, link_start_block_id_C, link_start_block_lengths_A, link_start_block_lengths_C,
+            twolink_block_start_C, row_offset_ineq_border, bordersize_ineq, ieq, blocks_start, blocks_end, nnzcount, jcolM_SC);
 
       krowM_SC[irow + 1] = nnzcount;
    }
 
    /* Append the inequality linking part. */
    for (int irow = row_offset_ineq_border, iineq = 0; irow < row_offset_ineq_border + mzl; ++irow, ++iineq) {
-      append_blocks_linking_row(link_start_block_id_C, link_start_block_lengths_C, twoLinkBlockStartC, borderstartIneq, bordersizeIneq, irow, iineq,
-            blocks_start, blocks_end, nnzcount, jcolM_SC);
+      append_blocks_linking_row(link_start_block_id_C, link_start_block_lengths_C, twolink_block_start_C, borderstart_ineq, bordersize_ineq, irow,
+            iineq, blocks_start, blocks_end, nnzcount, jcolM_SC);
 
       krowM_SC[irow + 1] = nnzcount;
    }
@@ -922,7 +926,7 @@ Permutation DistributedProblem::get_0link_vars_last_globals_first_permutation(st
  * ordered in ascending blockwise order starting with all two links linking block Bl_1 and Bl_2, and ending with all two-links linking Bl_n-1 and
  * Bl_n. Permutes link_start_block_id and n_blocks_per_row on exit. */
 Permutation DistributedProblem::get_ascending_2links_first_globals_last_permutation(
-      std::vector<int>& link_start_block_id, std::vector<int>& n_blocks_per_row, size_t nBlocks, int& n_globals) {
+      std::vector<int>& link_start_block_id, std::vector<int>& n_blocks_per_row, size_t n_blocks, int& n_globals) {
    assert(link_start_block_id.size() == n_blocks_per_row.size());
    const size_t n_links = link_start_block_id.size();
    n_globals = 0;
@@ -931,19 +935,19 @@ Permutation DistributedProblem::get_ascending_2links_first_globals_last_permutat
       return Permutation();
 
    Permutation permvec(n_links, 0);
-   std::vector<int> w(nBlocks + 1, 0);
+   std::vector<int> w(n_blocks + 1, 0);
 
    /* Count the 2-links per block; two links with start block -1 are global linking constraints */
    for (size_t i = 0; i < n_links; ++i) {
       assert(-1 <= link_start_block_id[i]);
-      assert(link_start_block_id[i] < int(nBlocks));
+      assert(link_start_block_id[i] < int(n_blocks));
 
       w[link_start_block_id[i] + 1]++;
    }
 
    /* Set w[i] to the amount of preceeding 2-links, so that w[i] is the start of the permuted 2-links starting in block i. */
    size_t n_two_links = 0;
-   for (size_t i = 1; i <= nBlocks; ++i) {
+   for (size_t i = 1; i <= n_blocks; ++i) {
       n_two_links += w[i];
       w[i] = n_two_links;
    }
@@ -953,8 +957,8 @@ Permutation DistributedProblem::get_ascending_2links_first_globals_last_permutat
 
    /* sort 2-links ascending to front */
    for (size_t i = 0; i < n_links; ++i) {
-      /* index of 2_link_start of nBlocks if not a 2 link */
-      const int two_link_start = (link_start_block_id[i] >= 0) ? link_start_block_id[i] : int(nBlocks);
+      /* index of 2_link_start of n_blocks if not a 2 link */
+      const int two_link_start = (link_start_block_id[i] >= 0) ? link_start_block_id[i] : int(n_blocks);
 
       assert(w[two_link_start] <= int(n_links));
       assert(permvec[w[two_link_start]] == 0);
@@ -980,22 +984,17 @@ Permutation DistributedProblem::get_ascending_2links_first_globals_last_permutat
    return permvec;
 }
 
-DistributedProblem::DistributedProblem(const DistributedTree* tree_, std::shared_ptr<Vector<double>> c_in,
-   std::shared_ptr<SymmetricMatrix> Q_in, double objective_constant, std::shared_ptr<Vector<double>> xlow_in,
-   std::shared_ptr<Vector<double>> ixlow_in, std::shared_ptr<Vector<double>> xupp_in,
-   std::shared_ptr<Vector<double>> ixupp_in, std::shared_ptr<GeneralMatrix> A_in, std::shared_ptr<Vector<double>> bA_in,
-   std::shared_ptr<GeneralMatrix> C_in, std::shared_ptr<Vector<double>> clow_in,
-   std::shared_ptr<Vector<double>> iclow_in,
-   std::shared_ptr<Vector<double>> cupp_in,
-   std::shared_ptr<Vector<double>> icupp_in,
-   bool add_children, bool is_hierarchy_root,
-   bool is_hierarchy_inner_root, bool is_hierarchy_inner_leaf) :
-   Problem(std::move(c_in), std::move(Q_in), objective_constant,
-   std::move(xlow_in), std::move(ixlow_in),
-   std::move(xupp_in), std::move(ixupp_in), std::move(A_in), std::move(bA_in), std::move(C_in), std::move(clow_in),
-   std::move(iclow_in), std::move(cupp_in), std::move(icupp_in), nullptr), stochNode{tree_},
-   is_hierarchy_root{is_hierarchy_root},
-   is_hierarchy_inner_root{is_hierarchy_inner_root}, is_hierarchy_inner_leaf{is_hierarchy_inner_leaf} {
+DistributedProblem::DistributedProblem(const DistributedTree* tree_, std::shared_ptr<Vector<double>> c_in, std::shared_ptr<SymmetricMatrix> Q_in,
+      double objective_constant, std::shared_ptr<Vector<double>> xlow_in, std::shared_ptr<Vector<double>> ixlow_in,
+      std::shared_ptr<Vector<double>> xupp_in, std::shared_ptr<Vector<double>> ixupp_in, std::shared_ptr<GeneralMatrix> A_in,
+      std::shared_ptr<Vector<double>> bA_in, std::shared_ptr<GeneralMatrix> C_in, std::shared_ptr<Vector<double>> clow_in,
+      std::shared_ptr<Vector<double>> iclow_in, std::shared_ptr<Vector<double>> cupp_in, std::shared_ptr<Vector<double>> icupp_in, bool add_children,
+      bool is_hierarchy_root, bool is_hierarchy_inner_root, bool is_hierarchy_inner_leaf)
+    : Problem(std::move(c_in), std::move(Q_in), objective_constant, std::move(xlow_in), std::move(ixlow_in), std::move(xupp_in), std::move(ixupp_in),
+            std::move(A_in), std::move(bA_in), std::move(C_in), std::move(clow_in), std::move(iclow_in), std::move(cupp_in), std::move(icupp_in),
+            nullptr),
+      stochNode{tree_}, is_hierarchy_root{is_hierarchy_root}, is_hierarchy_inner_root{is_hierarchy_inner_root},
+      is_hierarchy_inner_leaf{is_hierarchy_inner_leaf} {
 
    if (add_children)
       createChildren();
@@ -1075,9 +1074,9 @@ std::unique_ptr<DistributedProblem> DistributedProblem::clone_full(bool switchTo
 }
 
 void DistributedProblem::createChildren() {
-   //follow the structure of one of the tree objects and create the same
-   //structure for this class, and link this object with the corresponding
-   //vectors and matrices
+   // follow the structure of one of the tree objects and create the same
+   // structure for this class, and link this object with the corresponding
+   // vectors and matrices
    auto& gSt = dynamic_cast<DistributedVector<double>&>(*objective_gradient);
    auto& QSt = dynamic_cast<DistributedSymmetricMatrix&>(*hessian);
 
@@ -1095,10 +1094,8 @@ void DistributedProblem::createChildren() {
 
    for (size_t it = 0; it < gSt.children.size(); it++) {
       add_child(new DistributedProblem(stochNode->getChildren()[it].get(), gSt.children[it], QSt.children[it], objective_constant,
-         xlowSt.children[it], ixlowSt.children[it],
-         xuppSt.children[it], ixuppSt.children[it], ASt.children[it], bASt.children[it], CSt.children[it],
-         clowSt.children[it],
-         iclowSt.children[it], cuppSt.children[it], icuppSt.children[it]));
+            xlowSt.children[it], ixlowSt.children[it], xuppSt.children[it], ixuppSt.children[it], ASt.children[it], bASt.children[it],
+            CSt.children[it], clowSt.children[it], iclowSt.children[it], cuppSt.children[it], icuppSt.children[it]));
    }
 }
 
@@ -1108,50 +1105,49 @@ void DistributedProblem::destroyChildren() {
 
 DistributedProblem* DistributedProblem::shaveBorderFromDataAndCreateNewTop(const DistributedTree& tree) {
    assert(tree.nChildren() == 1);
-   std::unique_ptr<SymmetricMatrix> Q_hier(
-      dynamic_cast<DistributedSymmetricMatrix&>(*hessian).raiseBorder(n_global_linking_vars));
+   std::unique_ptr<SymmetricMatrix> Q_hier(dynamic_cast<DistributedSymmetricMatrix&>(*hessian).raiseBorder(n_global_linking_vars));
 
    std::unique_ptr<BorderedMatrix> A_hier(
-      dynamic_cast<DistributedMatrix&>(*equality_jacobian).raiseBorder(n_global_eq_linking_conss, n_global_linking_vars));
+         dynamic_cast<DistributedMatrix&>(*equality_jacobian).raiseBorder(n_global_eq_linking_conss, n_global_linking_vars));
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER")) {
       A_hier = std::make_unique<BorderedMatrixLiftedA0wrapper>(std::move(A_hier));
    }
    std::shared_ptr<GeneralMatrix> C_hier(
-      dynamic_cast<DistributedMatrix&>(*inequality_jacobian).raiseBorder(n_global_ineq_linking_conss, n_global_linking_vars));
+         dynamic_cast<DistributedMatrix&>(*inequality_jacobian).raiseBorder(n_global_ineq_linking_conss, n_global_linking_vars));
 
    /* we ordered global linking vars first and global linking rows to the end */
    std::shared_ptr<DistributedVector<double>> g_hier(
-      dynamic_cast<DistributedVector<double>&>(*objective_gradient).raiseBorder(n_global_linking_vars, -1));
+         dynamic_cast<DistributedVector<double>&>(*objective_gradient).raiseBorder(n_global_linking_vars, -1));
    std::shared_ptr<DistributedVector<double>> bux_hier(
-      dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).raiseBorder(n_global_linking_vars, -1));
+         dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).raiseBorder(n_global_linking_vars, -1));
    std::shared_ptr<DistributedVector<double>> ixupp_hier(
-      dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).raiseBorder(n_global_linking_vars, -1));
+         dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).raiseBorder(n_global_linking_vars, -1));
    std::shared_ptr<DistributedVector<double>> blx_hier(
-      dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).raiseBorder(n_global_linking_vars, -1));
+         dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).raiseBorder(n_global_linking_vars, -1));
    std::shared_ptr<DistributedVector<double>> ixlow_hier(
-      dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).raiseBorder(n_global_linking_vars, -1));
+         dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).raiseBorder(n_global_linking_vars, -1));
 
    std::shared_ptr<DistributedVector<double>> bA_hier(
-      dynamic_cast<DistributedVector<double>&>(*equality_rhs).raiseBorder(-1, n_global_eq_linking_conss));
+         dynamic_cast<DistributedVector<double>&>(*equality_rhs).raiseBorder(-1, n_global_eq_linking_conss));
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL_MOVE_A0_TO_DENSE_LAYER")) {
       bA_hier->children[0]->move_first_to_parent();
    }
 
    std::shared_ptr<DistributedVector<double>> bu_hier(
-      dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).raiseBorder(-1, n_global_ineq_linking_conss));
+         dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).raiseBorder(-1, n_global_ineq_linking_conss));
    std::shared_ptr<DistributedVector<double>> icupp_hier(
-      dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).raiseBorder(-1, n_global_ineq_linking_conss));
+         dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).raiseBorder(-1, n_global_ineq_linking_conss));
    std::shared_ptr<DistributedVector<double>> bl_hier(
-      dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).raiseBorder(-1, n_global_ineq_linking_conss));
+         dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).raiseBorder(-1, n_global_ineq_linking_conss));
    std::shared_ptr<DistributedVector<double>> iclow_hier(
-      dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).raiseBorder(-1, n_global_ineq_linking_conss));
+         dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).raiseBorder(-1, n_global_ineq_linking_conss));
 
    // TODO what is this?
-   //DistributedVector<double>* sc_hier = dynamic_cast<DistributedVector<double>&>(*sc).shaveBorder(-1);
+   // DistributedVector<double>* sc_hier = dynamic_cast<DistributedVector<double>&>(*sc).shaveBorder(-1);
 
-   return new DistributedProblem(&tree, std::move(g_hier), std::move(Q_hier), objective_constant, std::move(blx_hier), std::move(ixlow_hier), std::move(bux_hier), std::move(ixupp_hier), std::move(A_hier), std::move(bA_hier), std::move(C_hier),
-                  std::move(bl_hier), std::move(iclow_hier), std::move(bu_hier),
-                  std::move(icupp_hier), false, true);
+   return new DistributedProblem(&tree, std::move(g_hier), std::move(Q_hier), objective_constant, std::move(blx_hier), std::move(ixlow_hier),
+         std::move(bux_hier), std::move(ixupp_hier), std::move(A_hier), std::move(bA_hier), std::move(C_hier), std::move(bl_hier),
+         std::move(iclow_hier), std::move(bu_hier), std::move(icupp_hier), false, true);
 }
 
 DistributedProblem* DistributedProblem::shaveDenseBorder(const DistributedTree& tree) {
@@ -1180,25 +1176,22 @@ DistributedProblem* DistributedProblem::shaveDenseBorder(const DistributedTree& 
    /* global linking variables have been ordered to the front, global linking constraints to the end of the matrices */
    /* linking vars */
    hierarchical_top->n_blocks_per_link_var = this->n_blocks_per_link_var;
-   this->n_blocks_per_link_var.erase(n_blocks_per_link_var.begin(),
-      n_blocks_per_link_var.begin() + n_global_linking_vars);
+   this->n_blocks_per_link_var.erase(n_blocks_per_link_var.begin(), n_blocks_per_link_var.begin() + n_global_linking_vars);
 
    /* Amat linking cons */
    hierarchical_top->link_start_block_id_A = this->link_start_block_id_A;
    this->link_start_block_id_A.erase(link_start_block_id_A.end() - n_global_eq_linking_conss, link_start_block_id_A.end());
    hierarchical_top->n_blocks_per_link_row_A = this->n_blocks_per_link_row_A;
-   this->n_blocks_per_link_row_A.erase(n_blocks_per_link_row_A.end() - n_global_eq_linking_conss,
-      n_blocks_per_link_row_A.end());
+   this->n_blocks_per_link_row_A.erase(n_blocks_per_link_row_A.end() - n_global_eq_linking_conss, n_blocks_per_link_row_A.end());
 
    /* Cmat linking cons */
    hierarchical_top->link_start_block_id_C = this->link_start_block_id_C;
    this->link_start_block_id_C.erase(link_start_block_id_C.end() - n_global_ineq_linking_conss, link_start_block_id_C.end());
    hierarchical_top->n_blocks_per_link_row_C = this->n_blocks_per_link_row_C;
-   this->n_blocks_per_link_row_C.erase(n_blocks_per_link_row_C.end() - n_global_ineq_linking_conss,
-      n_blocks_per_link_row_C.end());
+   this->n_blocks_per_link_row_C.erase(n_blocks_per_link_row_C.end() - n_global_ineq_linking_conss, n_blocks_per_link_row_C.end());
 
-   assert(isSCrowLocal.empty());
-   assert(isSCrowMyLocal.empty());
+   assert(is_schur_complement_row_local.empty());
+   assert(is_schur_complement_row_my_local.empty());
 
    hierarchical_top->n_global_eq_linking_conss = n_global_eq_linking_conss;
    this->n_global_eq_linking_conss = 0;
@@ -1209,7 +1202,7 @@ DistributedProblem* DistributedProblem::shaveDenseBorder(const DistributedTree& 
    hierarchical_top->n_global_linking_vars = n_global_linking_vars;
    this->n_global_linking_vars = 0;
 
-   hierarchical_top->useLinkStructure = false;
+   hierarchical_top->use_2link_structure = false;
 
    hierarchical_top->children.push_back(this);
    stochNode = tree.getChildren()[0].get();
@@ -1217,9 +1210,8 @@ DistributedProblem* DistributedProblem::shaveDenseBorder(const DistributedTree& 
    return hierarchical_top;
 }
 
-Permutation
-DistributedProblem::get_child_link_cons_first_own_link_cons_last_permutation(const std::vector<unsigned int>& map_block_subtree,
-   const std::vector<int>& link_start_block_id, int n_links_after_split) {
+Permutation DistributedProblem::get_child_link_cons_first_own_link_cons_last_permutation(
+      const std::vector<unsigned int>& map_block_subtree, const std::vector<int>& link_start_block_id, int n_links_after_split) {
    /* assuming that global links have already been ordered last */
    Permutation perm(link_start_block_id.size());
 
@@ -1241,7 +1233,8 @@ DistributedProblem::get_child_link_cons_first_own_link_cons_last_permutation(con
          assert(pos_child_twolinks == end_child_twolinks);
          perm[pos_remaining_links] = i;
          ++pos_remaining_links;
-      } else {
+      }
+      else {
          assert(0 <= link_start_block_id[i]);
          const auto start_block_link_i = static_cast<size_t>(link_start_block_id[i]);
          assert(start_block_link_i < map_block_subtree.size());
@@ -1249,10 +1242,12 @@ DistributedProblem::get_child_link_cons_first_own_link_cons_last_permutation(con
          if (start_block_link_i == map_block_subtree.size() - 1) {
             perm[pos_child_twolinks] = i;
             ++pos_child_twolinks;
-         } else if (map_block_subtree[start_block_link_i] != map_block_subtree[start_block_link_i + 1]) {
+         }
+         else if (map_block_subtree[start_block_link_i] != map_block_subtree[start_block_link_i + 1]) {
             perm[pos_remaining_links] = i;
             ++pos_remaining_links;
-         } else {
+         }
+         else {
             assert(map_block_subtree[start_block_link_i] == map_block_subtree[start_block_link_i + 1]);
             perm[pos_child_twolinks] = i;
             ++pos_child_twolinks;
@@ -1267,15 +1262,13 @@ DistributedProblem::get_child_link_cons_first_own_link_cons_last_permutation(con
 
 void DistributedProblem::reorderLinkingConstraintsAccordingToSplit() {
    /* assert that distributed Schur complement has not yet been initialized */
-   assert(isSCrowLocal.empty());
-   assert(isSCrowMyLocal.empty());
+   assert(is_schur_complement_row_local.empty());
+   assert(is_schur_complement_row_my_local.empty());
 
    const std::vector<unsigned int>& map_block_subtree = dynamic_cast<const DistributedTreeCallbacks*>(stochNode)->getMapBlockSubTrees();
 
-   Permutation perm_A = get_child_link_cons_first_own_link_cons_last_permutation(map_block_subtree, link_start_block_id_A,
-      stochNode->myl());
-   Permutation perm_C = get_child_link_cons_first_own_link_cons_last_permutation(map_block_subtree, link_start_block_id_C,
-      stochNode->mzl());
+   Permutation perm_A = get_child_link_cons_first_own_link_cons_last_permutation(map_block_subtree, link_start_block_id_A, stochNode->myl());
+   Permutation perm_C = get_child_link_cons_first_own_link_cons_last_permutation(map_block_subtree, link_start_block_id_C, stochNode->mzl());
 
    /* which blocks do the individual two-links start in */
    permuteLinkingCons(perm_A, perm_C);
@@ -1288,8 +1281,8 @@ void DistributedProblem::addChildrenForSplit() {
    else
       is_hierarchy_inner_root = true;
 
-   assert(isSCrowLocal.empty());
-   assert(isSCrowMyLocal.empty());
+   assert(is_schur_complement_row_local.empty());
+   assert(is_schur_complement_row_my_local.empty());
 
    const std::vector<unsigned int>& map_blocks_children = dynamic_cast<const DistributedTreeCallbacks*>(stochNode)->getMapBlockSubTrees();
    const unsigned int n_new_children = getNDistinctValues(map_blocks_children);
@@ -1299,83 +1292,97 @@ void DistributedProblem::addChildrenForSplit() {
 
    unsigned int childchild_pos{0};
    for (unsigned int i = 0; i < n_new_children; ++i) {
-      std::shared_ptr<DistributedSymmetricMatrix> Q_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedSymmetricMatrix&>(*hessian).children[i]
-         : dynamic_cast<DistributedSymmetricMatrix&>(*dynamic_cast<DistributedSymmetricMatrix&>(*hessian).diag).children[i];
+      std::shared_ptr<DistributedSymmetricMatrix> Q_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedSymmetricMatrix&>(*hessian).children[i]
+                  : dynamic_cast<DistributedSymmetricMatrix&>(*dynamic_cast<DistributedSymmetricMatrix&>(*hessian).diag).children[i];
 
-      std::shared_ptr<DistributedMatrix> A_child = is_hierarchy_inner_root ? dynamic_cast<DistributedMatrix&>(*equality_jacobian).children[i]
-         : dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*equality_jacobian).Bmat).children[i];
-      std::shared_ptr<DistributedMatrix> C_child = is_hierarchy_inner_root ? dynamic_cast<DistributedMatrix&>(*inequality_jacobian).children[i]
-         : dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*inequality_jacobian).Bmat).children[i];
+      std::shared_ptr<DistributedMatrix> A_child =
+            is_hierarchy_inner_root ? dynamic_cast<DistributedMatrix&>(*equality_jacobian).children[i]
+                                    : dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*equality_jacobian).Bmat).children[i];
+      std::shared_ptr<DistributedMatrix> C_child =
+            is_hierarchy_inner_root ? dynamic_cast<DistributedMatrix&>(*inequality_jacobian).children[i]
+                                    : dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*inequality_jacobian).Bmat).children[i];
 
-      std::shared_ptr<DistributedVector<double>> g_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*objective_gradient).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*objective_gradient).first).children[i];
-      std::shared_ptr<DistributedVector<double>> blx_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).first).children[i];
-      std::shared_ptr<DistributedVector<double>> ixlow_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).first).children[i];
-      std::shared_ptr<DistributedVector<double>> bux_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).first).children[i];
-      std::shared_ptr<DistributedVector<double>> ixupp_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).first).children[i];
+      std::shared_ptr<DistributedVector<double>> g_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*objective_gradient).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*objective_gradient).first).children[i];
+      std::shared_ptr<DistributedVector<double>> blx_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).first).children[i];
+      std::shared_ptr<DistributedVector<double>> ixlow_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).first)
+                          .children[i];
+      std::shared_ptr<DistributedVector<double>> bux_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).first).children[i];
+      std::shared_ptr<DistributedVector<double>> ixupp_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).first)
+                          .children[i];
 
-      std::shared_ptr<DistributedVector<double>> bA_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*equality_rhs).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*equality_rhs).first).children[i];
+      std::shared_ptr<DistributedVector<double>> bA_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*equality_rhs).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*equality_rhs).first).children[i];
 
-      std::shared_ptr<DistributedVector<double>> bl_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).first).children[i];
-      std::shared_ptr<DistributedVector<double>> iclow_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).first).children[i];
-      std::shared_ptr<DistributedVector<double>> bu_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).first).children[i];
-      std::shared_ptr<DistributedVector<double>> icupp_child = is_hierarchy_inner_root
-         ? dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).children[i]
-         : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).first).children[i];
+      std::shared_ptr<DistributedVector<double>> bl_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).first).children[i];
+      std::shared_ptr<DistributedVector<double>> iclow_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).first)
+                          .children[i];
+      std::shared_ptr<DistributedVector<double>> bu_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).first).children[i];
+      std::shared_ptr<DistributedVector<double>> icupp_child =
+            is_hierarchy_inner_root
+                  ? dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).children[i]
+                  : dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).first)
+                          .children[i];
 
       assert(dynamic_cast<const DistributedTreeCallbacks&>(*tree.getChildren()[i]).isHierarchicalInnerLeaf());
       const DistributedTree* tree_child = dynamic_cast<const DistributedTreeCallbacks&>(*tree.getChildren()[i]).getSubRoot();
 
-      auto* child = new DistributedProblem(tree_child, g_child, Q_child, objective_constant, blx_child, ixlow_child, bux_child, ixupp_child,
-         A_child, bA_child,
-         C_child, bl_child, iclow_child, bu_child, icupp_child, false, false, false, true);
+      auto* child = new DistributedProblem(tree_child, g_child, Q_child, objective_constant, blx_child, ixlow_child, bux_child, ixupp_child, A_child,
+            bA_child, C_child, bl_child, iclow_child, bu_child, icupp_child, false, false, false, true);
       new_children[i] = child;
 
       const int myl = tree_child->myl();
       const int mzl = tree_child->mzl();
 
-      child->linkConsPermutationA.resize(myl);
-      std::iota(child->linkConsPermutationA.begin(), child->linkConsPermutationA.end(), 0);
+      child->linking_constraints_permutation_A.resize(myl);
+      std::iota(child->linking_constraints_permutation_A.begin(), child->linking_constraints_permutation_A.end(), 0);
 
-      child->linkConsPermutationC.resize(mzl);
-      std::iota(child->linkConsPermutationC.begin(), child->linkConsPermutationC.end(), 0);
+      child->linking_constraint_permutation_C.resize(mzl);
+      std::iota(child->linking_constraint_permutation_C.begin(), child->linking_constraint_permutation_C.end(), 0);
 
       /// A
-      child->link_start_block_id_A.insert(child->link_start_block_id_A.begin(), link_start_block_id_A.begin(),
-         link_start_block_id_A.begin() + myl);
+      child->link_start_block_id_A.insert(child->link_start_block_id_A.begin(), link_start_block_id_A.begin(), link_start_block_id_A.begin() + myl);
       std::transform(child->link_start_block_id_A.begin(), child->link_start_block_id_A.end(), child->link_start_block_id_A.begin(),
-         [&childchild_pos](const int& a) { return a - childchild_pos; });
+            [&childchild_pos](const int& a) { return a - childchild_pos; });
 
-      child->n_blocks_per_link_row_A.insert(child->n_blocks_per_link_row_A.begin(), n_blocks_per_link_row_A.begin(),
-         n_blocks_per_link_row_A.begin() + myl);
+      child->n_blocks_per_link_row_A.insert(
+            child->n_blocks_per_link_row_A.begin(), n_blocks_per_link_row_A.begin(), n_blocks_per_link_row_A.begin() + myl);
       n_blocks_per_link_row_A.erase(n_blocks_per_link_row_A.begin(), n_blocks_per_link_row_A.begin() + myl);
 
       /// C
-      child->link_start_block_id_C.insert(child->link_start_block_id_C.begin(), link_start_block_id_C.begin(),
-         link_start_block_id_C.begin() + mzl);
+      child->link_start_block_id_C.insert(child->link_start_block_id_C.begin(), link_start_block_id_C.begin(), link_start_block_id_C.begin() + mzl);
       std::transform(child->link_start_block_id_C.begin(), child->link_start_block_id_C.end(), child->link_start_block_id_C.begin(),
-         [&childchild_pos](const int& a) { return a - childchild_pos; });
+            [&childchild_pos](const int& a) { return a - childchild_pos; });
 
-      child->n_blocks_per_link_row_C.insert(child->n_blocks_per_link_row_C.begin(), n_blocks_per_link_row_C.begin(),
-         n_blocks_per_link_row_C.begin() + mzl);
+      child->n_blocks_per_link_row_C.insert(
+            child->n_blocks_per_link_row_C.begin(), n_blocks_per_link_row_C.begin(), n_blocks_per_link_row_C.begin() + mzl);
       n_blocks_per_link_row_C.erase(n_blocks_per_link_row_C.begin(), n_blocks_per_link_row_C.begin() + mzl);
 
       const int first_child = childchild_pos;
@@ -1386,7 +1393,8 @@ void DistributedProblem::addChildrenForSplit() {
          if (childchild_pos + 1 == map_blocks_children.size() || map_blocks_children[childchild_pos + 1] != i) {
             child->link_start_block_lengths_A.push_back(0);
             child->link_start_block_lengths_C.push_back(0);
-         } else {
+         }
+         else {
             child->link_start_block_lengths_A.push_back(link_start_block_lengths_A[childchild_pos]);
             link_start_block_lengths_A[childchild_pos] = -20;
 
@@ -1399,14 +1407,12 @@ void DistributedProblem::addChildrenForSplit() {
 
       int eq_to_erase{0};
       if (!link_start_block_id_A.empty())
-         while (first_child <= *(link_start_block_id_A.begin() + eq_to_erase) &&
-            *(link_start_block_id_A.begin() + eq_to_erase) < last_child)
+         while (first_child <= *(link_start_block_id_A.begin() + eq_to_erase) && *(link_start_block_id_A.begin() + eq_to_erase) < last_child)
             ++eq_to_erase;
 
       int ineq_to_erase{0};
       if (!link_start_block_id_C.empty())
-         while (first_child <= *(link_start_block_id_C.begin() + ineq_to_erase) &&
-            *(link_start_block_id_C.begin() + ineq_to_erase) < last_child)
+         while (first_child <= *(link_start_block_id_C.begin() + ineq_to_erase) && *(link_start_block_id_C.begin() + ineq_to_erase) < last_child)
             ++ineq_to_erase;
       assert(myl == 0 || myl == eq_to_erase);
       assert(mzl == 0 || mzl == ineq_to_erase);
@@ -1417,18 +1423,18 @@ void DistributedProblem::addChildrenForSplit() {
       assert(child->link_start_block_lengths_A.size() == child->children.size());
       assert(child->link_start_block_lengths_A.back() == 0);
 
-      // Leaving child->linkVarsPermutation, child->n_blocks_per_link_var empty for now - not sure if ever needed
+      // Leaving child->linking_variables_permutation, child->n_blocks_per_link_var empty for now - not sure if ever needed
 
-      child->useLinkStructure = true;
+      child->use_2link_structure = true;
    }
 
    link_start_block_lengths_A.erase(
-      std::remove_if(link_start_block_lengths_A.begin(), link_start_block_lengths_A.end(), [](int a) { return a == -20; }),
-      link_start_block_lengths_A.end());
+         std::remove_if(link_start_block_lengths_A.begin(), link_start_block_lengths_A.end(), [](int a) { return a == -20; }),
+         link_start_block_lengths_A.end());
 
    link_start_block_lengths_C.erase(
-      std::remove_if(link_start_block_lengths_C.begin(), link_start_block_lengths_C.end(), [](int a) { return a == -20; }),
-      link_start_block_lengths_C.end());
+         std::remove_if(link_start_block_lengths_C.begin(), link_start_block_lengths_C.end(), [](int a) { return a == -20; }),
+         link_start_block_lengths_C.end());
 
    for (int& i : link_start_block_id_A)
       if (i >= 0)
@@ -1451,49 +1457,42 @@ void DistributedProblem::splitData() {
    assert(child_comms.size() == getNDistinctValues(map_block_subtree));
 
    if (stochNode->isHierarchicalInnerLeaf()) {
-      dynamic_cast<DistributedSymmetricMatrix&>(*dynamic_cast<DistributedSymmetricMatrix&>(*hessian).diag).splitMatrix(
-         map_block_subtree, child_comms);
-      dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*equality_jacobian).Bmat).splitMatrix(link_start_block_lengths_A,
-         map_block_subtree, stochNode->myl(),
-         child_comms);
-      dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*inequality_jacobian).Bmat).splitMatrix(link_start_block_lengths_C,
-         map_block_subtree, stochNode->mzl(),
-         child_comms);
+      dynamic_cast<DistributedSymmetricMatrix&>(*dynamic_cast<DistributedSymmetricMatrix&>(*hessian).diag)
+            .splitMatrix(map_block_subtree, child_comms);
+      dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*equality_jacobian).Bmat)
+            .splitMatrix(link_start_block_lengths_A, map_block_subtree, stochNode->myl(), child_comms);
+      dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*inequality_jacobian).Bmat)
+            .splitMatrix(link_start_block_lengths_C, map_block_subtree, stochNode->mzl(), child_comms);
 
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*objective_gradient).first).split(
-         map_block_subtree, child_comms);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*objective_gradient).first)
+            .split(map_block_subtree, child_comms);
 
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).first).split(
-         map_block_subtree, child_comms);
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).first).split(
-         map_block_subtree, child_comms);
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).first).split(
-         map_block_subtree, child_comms);
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).first).split(
-         map_block_subtree, child_comms);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_upper_bounds).first)
+            .split(map_block_subtree, child_comms);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_upper_bound_indicators).first)
+            .split(map_block_subtree, child_comms);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).first)
+            .split(map_block_subtree, child_comms);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).first)
+            .split(map_block_subtree, child_comms);
 
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*equality_rhs).first).split(
-         map_block_subtree, child_comms,
-         link_start_block_lengths_A, stochNode->myl());
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*equality_rhs).first)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_A, stochNode->myl());
 
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).first).split(
-         map_block_subtree, child_comms,
-         link_start_block_lengths_C, stochNode->mzl());
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).first).split(
-         map_block_subtree, child_comms,
-         link_start_block_lengths_C, stochNode->mzl());
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).first).split(
-         map_block_subtree, child_comms,
-         link_start_block_lengths_C, stochNode->mzl());
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).first).split(
-         map_block_subtree, child_comms,
-         link_start_block_lengths_C, stochNode->mzl());
-   } else {
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).first)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_C, stochNode->mzl());
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).first)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_C, stochNode->mzl());
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).first)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_C, stochNode->mzl());
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).first)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_C, stochNode->mzl());
+   }
+   else {
       dynamic_cast<DistributedSymmetricMatrix&>(*hessian).splitMatrix(map_block_subtree, child_comms);
-      dynamic_cast<DistributedMatrix&>(*equality_jacobian).splitMatrix(link_start_block_lengths_A, map_block_subtree, stochNode->myl(),
-         child_comms);
-      dynamic_cast<DistributedMatrix&>(*inequality_jacobian).splitMatrix(link_start_block_lengths_C, map_block_subtree, stochNode->mzl(),
-         child_comms);
+      dynamic_cast<DistributedMatrix&>(*equality_jacobian).splitMatrix(link_start_block_lengths_A, map_block_subtree, stochNode->myl(), child_comms);
+      dynamic_cast<DistributedMatrix&>(*inequality_jacobian)
+            .splitMatrix(link_start_block_lengths_C, map_block_subtree, stochNode->mzl(), child_comms);
 
       dynamic_cast<DistributedVector<double>&>(*objective_gradient).split(map_block_subtree, child_comms);
 
@@ -1502,17 +1501,16 @@ void DistributedProblem::splitData() {
       dynamic_cast<DistributedVector<double>&>(*primal_lower_bounds).split(map_block_subtree, child_comms);
       dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).split(map_block_subtree, child_comms);
 
-      dynamic_cast<DistributedVector<double>&>(*equality_rhs).split(map_block_subtree, child_comms, link_start_block_lengths_A,
-         stochNode->myl());
+      dynamic_cast<DistributedVector<double>&>(*equality_rhs).split(map_block_subtree, child_comms, link_start_block_lengths_A, stochNode->myl());
 
-      dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).split(map_block_subtree, child_comms, link_start_block_lengths_C,
-         stochNode->mzl());
-      dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).split(map_block_subtree, child_comms, link_start_block_lengths_C,
-         stochNode->mzl());
-      dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).split(map_block_subtree, child_comms, link_start_block_lengths_C,
-         stochNode->mzl());
-      dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).split(map_block_subtree, child_comms, link_start_block_lengths_C,
-         stochNode->mzl());
+      dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_C, stochNode->mzl());
+      dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_C, stochNode->mzl());
+      dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_C, stochNode->mzl());
+      dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators)
+            .split(map_block_subtree, child_comms, link_start_block_lengths_C, stochNode->mzl());
    }
 }
 
@@ -1555,7 +1553,6 @@ void DistributedProblem::splitStringMatricesAccordingToSubtreeStructure() {
    assert(children.size() == Dlmat.children.size());
 }
 
-
 void DistributedProblem::splitDataAndAddAsChildLayer() {
    splitData();
    addChildrenForSplit();
@@ -1572,8 +1569,8 @@ void DistributedProblem::splitDataAccordingToTree() {
 
 /** Permute all arrays associated with two link detection according to perm_A and perm_C */
 void DistributedProblem::permuteLinkStructureDetection(const Permutation& perm_A, const Permutation& perm_C) {
-   assert(isSCrowLocal.empty());
-   assert(isSCrowMyLocal.empty());
+   assert(is_schur_complement_row_local.empty());
+   assert(is_schur_complement_row_my_local.empty());
 
    permuteVector(perm_A, link_start_block_id_A);
    permuteVector(perm_A, n_blocks_per_link_row_A);
@@ -1581,8 +1578,8 @@ void DistributedProblem::permuteLinkStructureDetection(const Permutation& perm_A
    permuteVector(perm_C, link_start_block_id_C);
    permuteVector(perm_C, n_blocks_per_link_row_C);
 
-   permuteVector(perm_A, linkConsPermutationA);
-   permuteVector(perm_C, linkConsPermutationC);
+   permuteVector(perm_A, linking_constraints_permutation_A);
+   permuteVector(perm_C, linking_constraint_permutation_C);
 }
 
 /** Permute the linking constraints part of the whole problem. */
@@ -1594,17 +1591,17 @@ void DistributedProblem::permuteLinkingCons(const Permutation& permA, const Perm
    if (stochNode->isHierarchicalInnerLeaf()) {
       dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*equality_jacobian).Bmat).permuteLinkingCons(permA);
       dynamic_cast<DistributedMatrix&>(*dynamic_cast<DistributedMatrix&>(*inequality_jacobian).Bmat).permuteLinkingCons(permC);
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*equality_rhs).first).permuteLinkingEntries(
-         permA);
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).first).permuteLinkingEntries(
-         permC);
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).first).permuteLinkingEntries(
-         permC);
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).first).permuteLinkingEntries(
-         permC);
-      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).first).permuteLinkingEntries(
-         permC);
-   } else {
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*equality_rhs).first).permuteLinkingEntries(permA);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bounds).first)
+            .permuteLinkingEntries(permC);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bounds).first)
+            .permuteLinkingEntries(permC);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_lower_bound_indicators).first)
+            .permuteLinkingEntries(permC);
+      dynamic_cast<DistributedVector<double>&>(*dynamic_cast<DistributedVector<double>&>(*inequality_upper_bound_indicators).first)
+            .permuteLinkingEntries(permC);
+   }
+   else {
       dynamic_cast<DistributedMatrix&>(*equality_jacobian).permuteLinkingCons(permA);
       dynamic_cast<DistributedMatrix&>(*inequality_jacobian).permuteLinkingCons(permC);
       dynamic_cast<DistributedVector<double>&>(*equality_rhs).permuteLinkingEntries(permA);
@@ -1617,7 +1614,7 @@ void DistributedProblem::permuteLinkingCons(const Permutation& permA, const Perm
 
 /** Permute the linking variable part of the whole problem. */
 void DistributedProblem::permuteLinkingVars(const Permutation& perm) {
-   assert(permutation_is_valid(linkVarsPermutation));
+   assert(permutation_is_valid(linking_variables_permutation));
    assert(!is_hierarchy_root);
 
    dynamic_cast<DistributedMatrix&>(*equality_jacobian).permuteLinkingVars(perm);
@@ -1629,8 +1626,7 @@ void DistributedProblem::permuteLinkingVars(const Permutation& perm) {
    dynamic_cast<DistributedVector<double>&>(*primal_lower_bound_indicators).permuteVec0Entries(perm);
 }
 
-DistributedVariables*
-DistributedProblem::getVarsUnperm(const Variables& vars, const Problem& unpermData_in) const {
+DistributedVariables* DistributedProblem::getVarsUnperm(const Variables& vars, const Problem& unpermData_in) const {
    auto* unperm_vars = new DistributedVariables(dynamic_cast<const DistributedVariables&>(vars));
    const auto& unpermData = dynamic_cast<const DistributedProblem&>(unpermData_in);
 
@@ -1638,7 +1634,7 @@ DistributedProblem::getVarsUnperm(const Variables& vars, const Problem& unpermDa
       unperm_vars->collapseHierarchicalStructure(*this, unpermData.stochNode);
 
    unperm_vars->update_indicators(unpermData.primal_lower_bound_indicators, unpermData.primal_upper_bound_indicators,
-      unpermData.inequality_lower_bound_indicators, unpermData.inequality_upper_bound_indicators);
+         unpermData.inequality_lower_bound_indicators, unpermData.inequality_upper_bound_indicators);
 
    const Permutation perm_inv_link_vars = getLinkVarsPermInv();
    const Permutation perm_inv_link_cons_eq = getLinkConsEqPermInv();
@@ -1656,8 +1652,7 @@ DistributedProblem::getVarsUnperm(const Variables& vars, const Problem& unpermDa
    return unperm_vars;
 }
 
-DistributedResiduals*
-DistributedProblem::getResidsUnperm(const Residuals& resids, const Problem& unpermData_in) const {
+DistributedResiduals* DistributedProblem::getResidsUnperm(const Residuals& resids, const Problem& unpermData_in) const {
    auto* unperm_resids = new DistributedResiduals(dynamic_cast<const DistributedResiduals&>(resids));
    const auto& unpermData = dynamic_cast<const DistributedProblem&>(unpermData_in);
 
@@ -1665,7 +1660,7 @@ DistributedProblem::getResidsUnperm(const Residuals& resids, const Problem& unpe
       unperm_resids->collapse_hierarchical_structure(*this, stochNode);
 
    unperm_resids->update_indicators(unpermData.primal_lower_bound_indicators, unpermData.primal_upper_bound_indicators,
-      unpermData.inequality_lower_bound_indicators, unpermData.inequality_upper_bound_indicators);
+         unpermData.inequality_lower_bound_indicators, unpermData.inequality_upper_bound_indicators);
 
    const Permutation perm_inv_link_vars = this->getLinkVarsPermInv();
    const Permutation perm_inv_link_cons_eq = this->getLinkConsEqPermInv();
@@ -1697,7 +1692,7 @@ void DistributedProblem::remove_0link_vars_from_2links() {
    assert(static_cast<int>(n_blocks_per_link_var.size()) == getLocalnx());
 
    for (size_t i = 0; i < n_blocks_per_link_var.size(); ++i) {
-      /* variable is n0LinkVar */
+      /* variable is n_0link_vars */
       if (n_blocks_per_link_var[i] == 0) {
          /// Blmat
          {
@@ -1711,7 +1706,7 @@ void DistributedProblem::remove_0link_vars_from_2links() {
                /* variable appears in a 2link */
                if (link_start_block_id_A[row_for_col] >= 0) {
                   n_blocks_per_link_var[i] = -1;
-                  --n0LinkVars;
+                  --n_0link_vars;
                   break;
                }
             }
@@ -1732,7 +1727,7 @@ void DistributedProblem::remove_0link_vars_from_2links() {
                /* variable appears in a 2link */
                if (link_start_block_id_C[row_for_col] >= 0) {
                   n_blocks_per_link_var[i] = -1;
-                  --n0LinkVars;
+                  --n_0link_vars;
                   break;
                }
             }
@@ -1741,12 +1736,12 @@ void DistributedProblem::remove_0link_vars_from_2links() {
    }
 
 #ifndef NDEBUG
-      int n0LinkVars_cpy = 0;
-      for (int i : n_blocks_per_link_var) {
-         if (i == 0)
-            n0LinkVars_cpy++;
-      }
-      assert(n0LinkVars_cpy == n0LinkVars);
+   int n_0link_vars_cpy = 0;
+   for (int i : n_blocks_per_link_var) {
+      if (i == 0)
+         n_0link_vars_cpy++;
+   }
+   assert(n_0link_vars_cpy == n_0link_vars);
 #endif
 }
 
@@ -1767,15 +1762,15 @@ void DistributedProblem::detect_zero_link_structure() {
    /* Add the two counts. */
    std::transform(n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), tmp.begin(), n_blocks_per_link_var.begin(), std::plus<int>());
 
-   n0LinkVars = std::count_if(n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), [](int blocks) { return (blocks == 0); });
+   n_0link_vars = std::count_if(n_blocks_per_link_var.begin(), n_blocks_per_link_var.end(), [](int blocks) { return (blocks == 0); });
 
 #ifndef NDEBUG
-   int n0LinkVars_cpy = 0;
+   int n_0link_vars_cpy = 0;
    for (int i : n_blocks_per_link_var) {
       if (i == 0)
-         n0LinkVars_cpy++;
+         n_0link_vars_cpy++;
    }
-   assert(n0LinkVars_cpy == n0LinkVars);
+   assert(n_0link_vars_cpy == n_0link_vars);
 #endif
 }
 
@@ -1800,11 +1795,11 @@ void DistributedProblem::detect_two_link_structure() {
    }
 
 #ifndef NDEBUG
-   int n2LinksEq = std::count_if(link_start_block_id_A.begin(), link_start_block_id_A.end(), [](int blocks) { return (blocks >= 0); });
+   int n_2links_eq = std::count_if(link_start_block_id_A.begin(), link_start_block_id_A.end(), [](int blocks) { return (blocks >= 0); });
 
-   int n2LinksIneq = std::count_if(link_start_block_id_C.begin(), link_start_block_id_C.end(), [](int blocks) { return (blocks >= 0); });
-   assert(n2LinksEq == n2linkRowsEq());
-   assert(n2LinksIneq == n2linkRowsIneq());
+   int n_2links_ineq = std::count_if(link_start_block_id_C.begin(), link_start_block_id_C.end(), [](int blocks) { return (blocks >= 0); });
+   assert(n_2links_eq == n_2link_rows_eq());
+   assert(n_2links_ineq == n_2link_rows_ineq());
 #endif
 }
 
@@ -1819,9 +1814,9 @@ void DistributedProblem::activate_link_structure_exploitation() {
    /* This detection must happen before the hierarchical splitting procedure is applied. */
    assert(!stochNode->isHierarchicalRoot());
 
-   if (useLinkStructure)
+   if (use_2link_structure)
       return;
-   useLinkStructure = true;
+   use_2link_structure = true;
 
    const int myrank = PIPS_MPIgetRank(MPI_COMM_WORLD);
 
@@ -1836,8 +1831,8 @@ void DistributedProblem::activate_link_structure_exploitation() {
          MPI_Abort(MPI_COMM_WORLD, -1);
       }
 
-      if (n0LinkVars == 0) {
-         useLinkStructure = false;
+      if (n_0link_vars == 0) {
+         use_2link_structure = false;
          if (myrank == 0)
             std::cout << "No linking constraints and no zero linking variables detected; will not exploit linking structure for a sparse Schur "
                          "complement.\n";
@@ -1851,49 +1846,49 @@ void DistributedProblem::activate_link_structure_exploitation() {
 
    printLinkConsStats();
    /* Print the linking variable stats after the two link detection as this might change the number of zero link variables when running the
-   * hierarchical appraoch. */
+    * hierarchical appraoch. */
    printLinkVarsStats();
 
    /** Decide whether or not it is worth it to treat the Schur complement as a sparse matrix. */
    // TODO: improve this criterion and compute the expected number of nonzeros in the Schur complement?
    const int nx0 = getLocalnx();
-   const int n2LinksEq = n2linkRowsEq();
-   const int n2LinksIneq = n2linkRowsIneq();
+   const int n_2links_eq = n_2link_rows_eq();
+   const int n_2links_ineq = n_2link_rows_ineq();
 
-   const double ratio =
-         (n2LinksEq + n2LinksIneq + n0LinkVars) / double(link_start_block_id_A.size() + link_start_block_id_C.size() + n_blocks_per_link_var.size());
+   const double ratio = (n_2links_eq + n_2links_ineq + n_0link_vars) /
+                        double(link_start_block_id_A.size() + link_start_block_id_C.size() + n_blocks_per_link_var.size());
    if (myrank == 0) {
-      std::cout << "number of 0-link variables: " << n0LinkVars << " (out of " << nx0 << " link variables)\n";
-      std::cout << "number of equality 2-links: " << n2LinksEq << " (out of " << link_start_block_id_A.size() << " equalities)\n";
-      std::cout << "number of inequality 2-links: " << n2LinksIneq << " (out of " << link_start_block_id_C.size() << " inequalities)\n";
+      std::cout << "number of 0-link variables: " << n_0link_vars << " (out of " << nx0 << " link variables)\n";
+      std::cout << "number of equality 2-links: " << n_2links_eq << " (out of " << link_start_block_id_A.size() << " equalities)\n";
+      std::cout << "number of inequality 2-links: " << n_2links_ineq << " (out of " << link_start_block_id_C.size() << " inequalities)\n";
       std::cout << "ratio: " << ratio << "\n";
    }
 
    if (!pipsipmpp_options::get_bool_parameter("SCHUR_COMPLEMENT_FORCE_SPARSE_COMPUTATIONS") &&
          !pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
-      if (ratio < minStructuredLinksRatio) {
+      if (ratio < min_structured_linking_rows_and_vars_ratio) {
          if (myrank == 0)
-            std::cout << "not enough linking structure found ( required ratio : " << minStructuredLinksRatio << ")\n";
-         useLinkStructure = false;
+            std::cout << "not enough linking structure found ( required ratio : " << min_structured_linking_rows_and_vars_ratio << ")\n";
+         use_2link_structure = false;
       }
    }
 
    /* Build the variable and linking row permutations and permute the problem. */
-   if (useLinkStructure) {
-      assert(linkConsPermutationA.empty());
-      assert(linkConsPermutationC.empty());
-      linkConsPermutationA =
-            get_ascending_2links_first_globals_last_permutation(link_start_block_id_A, n_blocks_per_link_row_A, children.size(), n_global_eq_linking_conss);
-      linkConsPermutationC =
-            get_ascending_2links_first_globals_last_permutation(link_start_block_id_C, n_blocks_per_link_row_C, children.size(), n_global_ineq_linking_conss);
+   if (use_2link_structure) {
+      assert(linking_constraints_permutation_A.empty());
+      assert(linking_constraint_permutation_C.empty());
+      linking_constraints_permutation_A = get_ascending_2links_first_globals_last_permutation(
+            link_start_block_id_A, n_blocks_per_link_row_A, children.size(), n_global_eq_linking_conss);
+      linking_constraint_permutation_C = get_ascending_2links_first_globals_last_permutation(
+            link_start_block_id_C, n_blocks_per_link_row_C, children.size(), n_global_ineq_linking_conss);
 
-      permuteLinkingCons(linkConsPermutationA, linkConsPermutationC);
+      permuteLinkingCons(linking_constraints_permutation_A, linking_constraint_permutation_C);
    }
 
-   assert(linkVarsPermutation.empty());
-   linkVarsPermutation = get_0link_vars_last_globals_first_permutation(n_blocks_per_link_var, n_global_linking_vars);
+   assert(linking_variables_permutation.empty());
+   linking_variables_permutation = get_0link_vars_last_globals_first_permutation(n_blocks_per_link_var, n_global_linking_vars);
 
-   permuteLinkingVars(linkVarsPermutation);
+   permuteLinkingVars(linking_variables_permutation);
 }
 
 void DistributedProblem::add_child(DistributedProblem* child) {
@@ -1901,7 +1896,7 @@ void DistributedProblem::add_child(DistributedProblem* child) {
 }
 
 double DistributedProblem::evaluate_objective(const Variables& variables) const {
-   std::unique_ptr<Vector<double> > temp(objective_gradient->clone_full());
+   std::unique_ptr<Vector<double>> temp(objective_gradient->clone_full());
 
    this->hessian_multiplication(1.0, *temp, 0.5, *variables.primals);
    return temp->dotProductWith(*variables.primals) + objective_constant;
@@ -1911,65 +1906,64 @@ void DistributedProblem::printLinkVarsStats() {
    assert(!is_hierarchy_inner_leaf && !is_hierarchy_inner_root && !is_hierarchy_root);
    int n = getLocalnx();
 
-   std::vector<int> linkCountA(n, 0);
-   std::vector<int> linkCountC(n, 0);
-   std::vector<int> linkCount0(n, 0);
-   std::vector<int> linkCountLC(n, 0);
+   std::vector<int> link_count_A(n, 0);
+   std::vector<int> link_count_C(n, 0);
+   std::vector<int> link_count_0(n, 0);
+   std::vector<int> link_count_LC(n, 0);
 
    auto& Astoch = dynamic_cast<DistributedMatrix&>(*equality_jacobian);
    auto& Cstoch = dynamic_cast<DistributedMatrix&>(*inequality_jacobian);
 
-   Astoch.updateKLinkVarsCount(linkCountA);
-   Cstoch.updateKLinkVarsCount(linkCountC);
+   Astoch.updateKLinkVarsCount(link_count_A);
+   Cstoch.updateKLinkVarsCount(link_count_C);
 
-   dynamic_cast<SparseMatrix&>(*Astoch.Bmat).getTranspose().updateNonEmptyRowsCount(linkCount0);
+   dynamic_cast<SparseMatrix&>(*Astoch.Bmat).getTranspose().updateNonEmptyRowsCount(link_count_0);
    dynamic_cast<SparseMatrix&>(*Astoch.Bmat).deleteTransposed();
-   dynamic_cast<SparseMatrix&>(*Cstoch.Bmat).getTranspose().updateNonEmptyRowsCount(linkCount0);
+   dynamic_cast<SparseMatrix&>(*Cstoch.Bmat).getTranspose().updateNonEmptyRowsCount(link_count_0);
    dynamic_cast<SparseMatrix&>(*Cstoch.Bmat).deleteTransposed();
 
    if (Astoch.Blmat) {
-      dynamic_cast<SparseMatrix&>(*Astoch.Blmat).getTranspose().updateNonEmptyRowsCount(linkCountLC);
+      dynamic_cast<SparseMatrix&>(*Astoch.Blmat).getTranspose().updateNonEmptyRowsCount(link_count_LC);
       dynamic_cast<SparseMatrix&>(*Astoch.Blmat).deleteTransposed();
    }
 
    if (Cstoch.Blmat) {
-      dynamic_cast<SparseMatrix&>(*Cstoch.Blmat).getTranspose().updateNonEmptyRowsCount(linkCountLC);
+      dynamic_cast<SparseMatrix&>(*Cstoch.Blmat).getTranspose().updateNonEmptyRowsCount(link_count_LC);
       dynamic_cast<SparseMatrix&>(*Cstoch.Blmat).deleteTransposed();
    }
 
    const int rank = PIPS_MPIgetRank();
 
    if (rank == 0) {
-      std::vector<int> linkSizes(nLinkStats, 0);
+      std::vector<int> link_sizes(n_link_stats, 0);
 
       int count0 = 0;
       int countLC = 0;
       int count0LC = 0;
 
       for (int i = 0; i < n; i++) {
-         const int linkCountAB = linkCountA[i] + linkCountC[i];
-         assert(linkCountAB >= 0 && linkCount0[i] >= 0 && linkCountLC[i] >= 0);
-         assert(linkCount0[i] <= 2 && linkCountLC[i] <= 2);
+         const int link_count_AB = link_count_A[i] + link_count_C[i];
+         assert(link_count_AB >= 0 && link_count_0[i] >= 0 && link_count_LC[i] >= 0);
+         assert(link_count_0[i] <= 2 && link_count_LC[i] <= 2);
 
-         if (linkCountAB < nLinkStats)
-            linkSizes[size_t(linkCountAB)]++;
+         if (link_count_AB < n_link_stats)
+            link_sizes[size_t(link_count_AB)]++;
 
-         if (linkCountAB == 0 && linkCountLC[i] == 0 && linkCount0[i] != 0)
+         if (link_count_AB == 0 && link_count_LC[i] == 0 && link_count_0[i] != 0)
             count0++;
 
-         if (linkCountAB == 0 && linkCount0[i] == 0 && linkCountLC[i] != 0)
+         if (link_count_AB == 0 && link_count_0[i] == 0 && link_count_LC[i] != 0)
             countLC++;
 
-         if (linkCountAB == 0 && (linkCount0[i] != 0 || linkCountLC[i] != 0))
+         if (link_count_AB == 0 && (link_count_0[i] != 0 || link_count_LC[i] != 0))
             count0LC++;
       }
 
-
       int nlocal = 0;
-      for (int i = 0; i < nLinkStats; i++)
-         if (linkSizes[i] != 0) {
-            nlocal += linkSizes[i];
-            std::cout << "---" << i << "-link vars: " << linkSizes[i] << "\n";
+      for (int i = 0; i < n_link_stats; i++)
+         if (link_sizes[i] != 0) {
+            nlocal += link_sizes[i];
+            std::cout << "---" << i << "-link vars: " << link_sizes[i] << "\n";
          }
 
       assert(n - nlocal >= 0);
@@ -1990,46 +1984,46 @@ void DistributedProblem::printLinkConsStats() {
 
    if (myl > 0) {
       if (rank == 0) {
-         std::vector<int> linkSizes(nLinkStats, 0);
+         std::vector<int> link_sizes(n_link_stats, 0);
 
          for (int i = 0; i < myl; i++)
-            if (n_blocks_per_link_row_A[i] < nLinkStats) {
+            if (n_blocks_per_link_row_A[i] < n_link_stats) {
                assert(n_blocks_per_link_row_A[i] >= 0);
-               linkSizes[size_t(n_blocks_per_link_row_A[i])]++;
+               link_sizes[size_t(n_blocks_per_link_row_A[i])]++;
             }
 
          int nlocal = 0;
-         for (int i = 0; i < nLinkStats; i++)
-            if (linkSizes[i] != 0) {
-               nlocal += linkSizes[i];
-               std::cout << "---equality " << i << "-link cons: " << linkSizes[i] << "\n";
+         for (int i = 0; i < n_link_stats; i++)
+            if (link_sizes[i] != 0) {
+               nlocal += link_sizes[i];
+               std::cout << "---equality " << i << "-link cons: " << link_sizes[i] << "\n";
             }
          std::cout << "---total equality linking constraints: " << myl << " (global: " << myl - nlocal << ")\n";
-
       }
-   } else if (rank == 0)
+   }
+   else if (rank == 0)
       std::cout << "---total equality linking constraints: 0\n";
-
 
    if (mzl > 0) {
       if (rank == 0) {
-         std::vector<int> linkSizes(nLinkStats, 0);
+         std::vector<int> link_sizes(n_link_stats, 0);
 
          for (int i = 0; i < mzl; i++)
-            if (n_blocks_per_link_row_C[i] < nLinkStats) {
+            if (n_blocks_per_link_row_C[i] < n_link_stats) {
                assert(n_blocks_per_link_row_C[i] >= 0);
-               linkSizes[size_t(n_blocks_per_link_row_C[i])]++;
+               link_sizes[size_t(n_blocks_per_link_row_C[i])]++;
             }
 
          int nlocal = 0;
-         for (int i = 0; i < nLinkStats; i++)
-            if (linkSizes[i] != 0) {
-               nlocal += linkSizes[i];
-               std::cout << "inequality " << i << "-link cons: " << linkSizes[i] << "\n";
+         for (int i = 0; i < n_link_stats; i++)
+            if (link_sizes[i] != 0) {
+               nlocal += link_sizes[i];
+               std::cout << "inequality " << i << "-link cons: " << link_sizes[i] << "\n";
             }
          std::cout << "---total inequality linking constraints: " << mzl << " (global: " << mzl - nlocal << ")\n";
       }
-   } else if (rank == 0)
+   }
+   else if (rank == 0)
       std::cout << "---total inequality linking constraints: 0\n";
 }
 
@@ -2042,21 +2036,21 @@ Permutation DistributedProblem::getLinkVarsPermInv() const {
    if (is_hierarchy_root)
       return this->children[0]->getLinkVarsPermInv();
    else
-      return getInversePermutation(linkVarsPermutation);
+      return getInversePermutation(linking_variables_permutation);
 }
 
 Permutation DistributedProblem::getLinkConsEqPermInv() const {
    if (is_hierarchy_root)
       return this->children[0]->getLinkConsEqPermInv();
    else
-      return getInversePermutation(linkConsPermutationA);
+      return getInversePermutation(linking_constraints_permutation_A);
 }
 
 Permutation DistributedProblem::getLinkConsIneqPermInv() const {
    if (is_hierarchy_root)
       return this->children[0]->getLinkConsIneqPermInv();
    else
-      return getInversePermutation(linkConsPermutationC);
+      return getInversePermutation(linking_constraint_permutation_C);
 }
 
 int DistributedProblem::getLocalnx() const {
@@ -2285,14 +2279,16 @@ int DistributedProblem::get_schur_complement_max_nnz(int blocks_start, int block
 
    /* Compute the amount of two-links and dense linking rows that live on this process. This is given by the number of global linking rows minus the
     * number of local two links */
-   const int myl_local = myl - get_n_two_links(link_start_block_lengths_A) + get_n_two_links<false>(link_start_block_lengths_A, blocks_start, blocks_end);
-   const int mzl_local = mzl - get_n_two_links(link_start_block_lengths_C) + get_n_two_links<false>(link_start_block_lengths_C, blocks_start, blocks_end);
+   const int myl_local =
+         myl - get_n_two_links(link_start_block_lengths_A) + get_n_two_links<false>(link_start_block_lengths_A, blocks_start, blocks_end);
+   const int mzl_local =
+         mzl - get_n_two_links(link_start_block_lengths_C) + get_n_two_links<false>(link_start_block_lengths_C, blocks_start, blocks_end);
 
    assert_if_then(blocks_start == 0 && blocks_end == static_cast<int>(link_start_block_lengths_A.size()), myl_local == myl);
    assert_if_then(blocks_start == 0 && blocks_end == static_cast<int>(link_start_block_lengths_C.size()), mzl_local == mzl);
 
 #ifndef NDEBUG
- if (!is_hierarchy_inner_leaf) {
+   if (!is_hierarchy_inner_leaf) {
       const auto [mB, nB] = getLocalB().n_rows_columns();
       assert((mB == my || my == 0) && nB == n0);
    }
@@ -2302,10 +2298,10 @@ int DistributedProblem::get_schur_complement_max_nnz(int blocks_start, int block
    }
 #endif
 
-   const int n_true_link_vars = n0 - n0LinkVars;
+   const int n_true_link_vars = n0 - n_0link_vars;
    int64_t nnz = 0;
 
-   assert(n0 >= n0LinkVars);
+   assert(n0 >= n_0link_vars);
 
    /* For eliminate_c we have
     *
@@ -2328,8 +2324,8 @@ int DistributedProblem::get_schur_complement_max_nnz(int blocks_start, int block
 
    /* x and diagonal Q00; the diagonal will be added in either case, we skip diagonal entries when adding the CTDC part as we cannot assume that CTDC
     * has its diagonal set. */
-   nnz += nnzTriangular(n_true_link_vars);
-   nnz += n0LinkVars;
+   nnz += nnz_triangular(n_true_link_vars);
+   nnz += n_0link_vars;
 
    if (eliminate_c) {
       /* -C0T Om0^-1 C00 */
@@ -2380,34 +2376,36 @@ int DistributedProblem::get_schur_complement_max_nnz(int blocks_start, int block
    nnz += get_nonzeros_in_linking_part(link_start_block_id_C.size(), link_start_block_lengths_C, blocks_start, blocks_end);
 
    // add linking mixed parts
-   nnz += get_nonzeros_in_mixed_linking_part(
-         link_start_block_id_A.size(), link_start_block_id_C.size(), link_start_block_lengths_A, link_start_block_lengths_C, blocks_start, blocks_end);
+   nnz += get_nonzeros_in_mixed_linking_part(link_start_block_id_A.size(), link_start_block_id_C.size(), link_start_block_lengths_A,
+         link_start_block_lengths_C, blocks_start, blocks_end);
 
    /* Add nonzeros for F00 and G00. */
    if (myl > 0) {
       const SparseMatrix& Ft = getLocalF().getTranspose();
-      const int* startRowFtrans = Ft.krowM();
-      nnz += startRowFtrans[n0] - startRowFtrans[n_true_link_vars];
+      const int* start_row_Ft = Ft.krowM();
+      nnz += start_row_Ft[n0] - start_row_Ft[n_true_link_vars];
    }
 
    if (mzl > 0) {
       const SparseMatrix& Gt = getLocalG().getTranspose();
-      const int* startRowGtrans = Gt.krowM();
-      nnz += startRowGtrans[n0] - startRowGtrans[n_true_link_vars];
+      const int* start_row_Gt = Gt.krowM();
+      nnz += start_row_Gt[n0] - start_row_Gt[n_true_link_vars];
    }
 
    return nnz;
 }
 
 const SparseSymmetricMatrix& DistributedProblem::getLocalQ() const {
-   if(is_hierarchy_root) {
+   if (is_hierarchy_root) {
       const auto& Q_bordered = dynamic_cast<const BorderedSymmetricMatrix&>(*hessian);
       return dynamic_cast<const SparseSymmetricMatrix&>(*Q_bordered.top_left_block);
-   } else if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
+   }
+   else if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
       const auto& Q_distributed = dynamic_cast<const DistributedSymmetricMatrix&>(*hessian);
       assert(Q_distributed.diag->is_a(kStochSymMatrix));
       return dynamic_cast<SparseSymmetricMatrix&>(*dynamic_cast<DistributedSymmetricMatrix&>(*Q_distributed.diag).diag);
-   } else {
+   }
+   else {
       const auto& Q_distributed = dynamic_cast<const DistributedSymmetricMatrix&>(*hessian);
       assert(Q_distributed.diag->is_a(kSparseSymMatrix));
       return dynamic_cast<SparseSymmetricMatrix&>(*Q_distributed.diag);
@@ -2431,7 +2429,8 @@ const SparseMatrix& DistributedProblem::getLocalA() const {
       const auto& A_distributed = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
       assert(A_distributed.Amat->is_a(kDistributedMatrix));
       return dynamic_cast<const SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*A_distributed.Amat).Amat);
-   } else {
+   }
+   else {
       const auto& A_distributed = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
       assert(A_distributed.Amat->is_a(kSparseGenMatrix));
       return dynamic_cast<const SparseMatrix&>(*A_distributed.Amat);
@@ -2443,11 +2442,13 @@ const SparseMatrix& DistributedProblem::getLocalB() const {
    if (is_hierarchy_root) {
       const auto& A_bordered = dynamic_cast<const BorderedMatrix&>(*equality_jacobian);
       return dynamic_cast<const SparseMatrix&>(*A_bordered.border_left->first);
-   } else if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
+   }
+   else if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
       auto& A_distributed = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
       assert(A_distributed.Bmat->is_a(kDistributedMatrix));
       return dynamic_cast<const SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*A_distributed.Bmat).Bmat);
-   } else {
+   }
+   else {
       auto& A_distributed = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
       assert(A_distributed.Bmat->is_a(kSparseGenMatrix));
       return dynamic_cast<const SparseMatrix&>(*A_distributed.Bmat);
@@ -2459,11 +2460,13 @@ const SparseMatrix& DistributedProblem::getLocalF() const {
    if (is_hierarchy_root) {
       const auto& A_bordered = dynamic_cast<const BorderedMatrix&>(*equality_jacobian);
       return dynamic_cast<const SparseMatrix&>(*A_bordered.bottom_left_block);
-   } else if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
+   }
+   else if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
       const auto& A_distributed = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
       assert(A_distributed.Bmat->is_a(kDistributedMatrix));
       return dynamic_cast<const SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*A_distributed.Bmat).Blmat);
-   } else {
+   }
+   else {
       const auto& A_distributed = dynamic_cast<const DistributedMatrix&>(*equality_jacobian);
       assert(A_distributed.Blmat->is_a(kSparseGenMatrix));
       return dynamic_cast<const SparseMatrix&>(*A_distributed.Blmat);
@@ -2496,7 +2499,8 @@ const SparseMatrix& DistributedProblem::getLocalC() const {
    if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
       assert(Cst.Amat->is_a(kDistributedMatrix));
       return dynamic_cast<const SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*Cst.Amat).Amat);
-   } else {
+   }
+   else {
       assert(Cst.Amat->is_a(kSparseGenMatrix));
       return dynamic_cast<const SparseMatrix&>(*Cst.Amat);
    }
@@ -2510,11 +2514,11 @@ const SparseMatrix& DistributedProblem::getLocalD() const {
    if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
       assert(Cst.Bmat->is_a(kDistributedMatrix));
       return dynamic_cast<const SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*Cst.Bmat).Bmat);
-   } else {
+   }
+   else {
       assert(Cst.Bmat->is_a(kSparseGenMatrix));
       return dynamic_cast<const SparseMatrix&>(*Cst.Bmat);
    }
-
 }
 
 // This is G_i (linking inequality matrix):
@@ -2522,20 +2526,21 @@ const SparseMatrix& DistributedProblem::getLocalG() const {
    if (is_hierarchy_root) {
       const auto& C_bordered = dynamic_cast<const BorderedMatrix&>(*inequality_jacobian);
       return dynamic_cast<const SparseMatrix&>(*C_bordered.bottom_left_block);
-   } else if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
+   }
+   else if (is_hierarchy_inner_leaf && stochNode->getCommWorkers() != MPI_COMM_NULL) {
       const auto& C_distributed = dynamic_cast<const DistributedMatrix&>(*inequality_jacobian);
       assert(C_distributed.Bmat->is_a(kDistributedMatrix));
       return dynamic_cast<const SparseMatrix&>(*dynamic_cast<const DistributedMatrix&>(*C_distributed.Bmat).Blmat);
-   } else {
+   }
+   else {
       const auto& C_distributed = dynamic_cast<const DistributedMatrix&>(*inequality_jacobian);
       assert(C_distributed.Blmat->is_a(kSparseGenMatrix));
       return dynamic_cast<const SparseMatrix&>(*C_distributed.Blmat);
    }
 }
 
-void
-DistributedProblem::cleanUpPresolvedData(const DistributedVector<int>& rowNnzVecA, const DistributedVector<int>& rowNnzVecC,
-   const DistributedVector<int>& colNnzVec) {
+void DistributedProblem::cleanUpPresolvedData(
+      const DistributedVector<int>& rowNnzVecA, const DistributedVector<int>& rowNnzVecC, const DistributedVector<int>& colNnzVec) {
    auto& Q_stoch = dynamic_cast<DistributedSymmetricMatrix&>(*hessian);
 
    Q_stoch.init_static_storage_from_dynamic(colNnzVec);
@@ -2592,18 +2597,18 @@ DistributedProblem::cleanUpPresolvedData(const DistributedVector<int>& rowNnzVec
    number_inequality_upper_bounds = icupp_stoch.number_nonzeros();
 }
 
-/** Initializes isSCrowLocal and isSCrowMyLocal.
+/** Initializes is_schur_complement_row_local and is_schur_complement_row_my_local.
  *
- * The vector isSCrowLocal contains for each Schur complement row/column (the Schur complement is symmetric), whether the row is associated with a
- * two-link row.
+ * The vector is_schur_complement_row_local contains for each Schur complement row/column (the Schur complement is symmetric), whether the row is
+ * associated with a two-link row.
  *
- * The vector isSCrowMyLocal contains, for each two-link row, whether the respecitve two-link is local/associated to/with this process, e.g., whether
- * it starts in [blocksStart, blocksEnd). This is only relevant for the distributed Schur complement. If we don't compute a distributed Schur
- * complement, blocksStart = 0 and blocksEnd = nBlocks and isSCrowLocal == isSCrowMyLocal.
+ * The vector is_schur_complement_row_my_local contains, for each two-link row, whether the respecitve two-link is local/associated to/with this
+ * process, e.g., whether it starts in [blocksStart, blocksEnd). This is only relevant for the distributed Schur complement. If we don't compute a
+ * distributed Schur complement, blocksStart = 0 and blocksEnd = nBlocks and is_schur_complement_row_local == is_schur_complement_row_my_local.
  */
 void DistributedProblem::init_dist_marker(int blocksStart, int blocksEnd, bool eliminate_c) const {
-   assert(isSCrowLocal.empty());
-   assert(isSCrowMyLocal.empty());
+   assert(is_schur_complement_row_local.empty());
+   assert(is_schur_complement_row_my_local.empty());
 
    assert(blocksStart >= 0 && blocksStart < blocksEnd && blocksEnd <= int(link_start_block_lengths_A.size()));
 
@@ -2616,17 +2621,17 @@ void DistributedProblem::init_dist_marker(int blocksStart, int blocksEnd, bool e
 
    assert(sizeSC > 0);
 
-   isSCrowLocal.resize(sizeSC);
-   isSCrowMyLocal.resize(sizeSC);
+   is_schur_complement_row_local.resize(sizeSC);
+   is_schur_complement_row_my_local.resize(sizeSC);
 
    for (int i = 0; i < nx0; i++) {
-      isSCrowLocal[i] = false;
-      isSCrowMyLocal[i] = false;
+      is_schur_complement_row_local[i] = false;
+      is_schur_complement_row_my_local[i] = false;
    }
 
    for (int i = nx0; i < nx0 + my0; i++) {
-      isSCrowLocal[i] = false;
-      isSCrowMyLocal[i] = false;
+      is_schur_complement_row_local[i] = false;
+      is_schur_complement_row_my_local[i] = false;
    }
 
    // equality linking
@@ -2634,38 +2639,38 @@ void DistributedProblem::init_dist_marker(int blocksStart, int blocksEnd, bool e
    for (int i = offset_eq_link, j = 0; i < offset_eq_link + myl; i++, j++) {
       assert(unsigned(j) < link_start_block_id_A.size());
       const int block = link_start_block_id_A[j];
-      isSCrowLocal[i] = (block != -1);
-      isSCrowMyLocal[i] = (block >= blocksStart && block < blocksEnd);
+      is_schur_complement_row_local[i] = (block != -1);
+      is_schur_complement_row_my_local[i] = (block >= blocksStart && block < blocksEnd);
    }
 
    // inequality linking
    for (int i = offset_eq_link + myl, j = 0; i < offset_eq_link + myl + mzl; i++, j++) {
       assert(unsigned(j) < link_start_block_id_C.size());
       const int block = link_start_block_id_C[j];
-      isSCrowLocal[i] = (block != -1);
-      isSCrowMyLocal[i] = (block >= blocksStart && block < blocksEnd);
+      is_schur_complement_row_local[i] = (block != -1);
+      is_schur_complement_row_my_local[i] = (block >= blocksStart && block < blocksEnd);
    }
 }
 
-/** Return isSCrowLocal: for each Schur complement row, whether this row is associated with local two links */
+/** Return is_schur_complement_row_local: for each Schur complement row, whether this row is associated with local two links */
 const std::vector<bool>& DistributedProblem::getSCrowMarkerLocal() const {
-   assert(!isSCrowLocal.empty());
+   assert(!is_schur_complement_row_local.empty());
 
-   return isSCrowLocal;
+   return is_schur_complement_row_local;
 }
 
 /** Return isScRowMyLocal: for each Schur complement row, whether this row is a two link row starting at this process. */
 const std::vector<bool>& DistributedProblem::getSCrowMarkerMyLocal() const {
-   assert(!isSCrowMyLocal.empty());
+   assert(!is_schur_complement_row_my_local.empty());
 
-   return isSCrowMyLocal;
+   return is_schur_complement_row_my_local;
 }
 
-int DistributedProblem::n2linkRowsEq() const {
+int DistributedProblem::n_2link_rows_eq() const {
    return n_2link_rows(link_start_block_lengths_A);
 }
 
-int DistributedProblem::n2linkRowsIneq() const {
+int DistributedProblem::n_2link_rows_ineq() const {
    return n_2link_rows(link_start_block_lengths_C);
 }
 

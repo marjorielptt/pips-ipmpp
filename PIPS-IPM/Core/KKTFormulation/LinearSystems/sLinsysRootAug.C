@@ -490,7 +490,7 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
       /* Add locally owned sparse part of Ft. This would be the part corresponding to the Fli and Fli' blocks. */
       addLinkConsBlock0Matrix(Ft, offset_Ft, 0, local2linksStartEq, local2linksEndEq);
 
-      const int n_2link_rowsEq = data->n2linkRowsEq();
+      const int n_2link_rowsEq = data->n_2link_rows_eq();
       const int bordersizeEq = locmyl - n_2link_rowsEq;
       const int borderstartEq = offset_Ft + n_2link_rowsEq;
 
@@ -509,7 +509,7 @@ void sLinsysRootAug::schur_complement_put_FT_and_GT_dist(const DenseVector<doubl
    const int offset_Gt = eliminate_c ? locnx + locmy + locmyl : locnx + locmy + locmz + locmyl;
    if (locmzl > 0) {
       const SparseMatrix& Gt = data->getLocalG().getTranspose();
-      const int n_2link_rowsIneq = data->n2linkRowsIneq();
+      const int n_2link_rowsIneq = data->n_2link_rows_ineq();
       const int bordersizeIneq = locmzl - n_2link_rowsIneq;
       const int borderstartIneq = offset_Gt + n_2link_rowsIneq;
 
