@@ -164,8 +164,6 @@ public:
    void atPutDiagonal(int, const Vector<double>&) override { assert("Not implemented" && 0); };
    void atAddDiagonal(int, const Vector<double>&) override { assert("Not implemented" && 0); };
    void fromGetDiagonal(int, Vector<double>&) const override { assert("Not implemented" && 0); };
-   void matTransDMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert("Not implemented" && 0); };
-   void matTransDinvMultMat(const Vector<double>&, SymmetricMatrix**) const override { assert("Not implemented" && 0); };
 
    void getNnzPerRow(Vector<int>& nnzVec) const override {
       getNnzPerRow(nnzVec, nullptr);
@@ -200,12 +198,13 @@ public:
    virtual void freeDynamicStorage();
    void recomputeSize(DistributedMatrix* parent = nullptr);
 
-   /** returns Simple Vector indicating which linking rows have entries in exactly two blocks (indicated by 1.0 versus 0.0)*/
-   virtual void get2LinkStartBlocksAndCountsNew(std::vector<int>& block_start, std::vector<int>& block_count) const;
-   [[nodiscard]] virtual std::vector<int> get2LinkStartBlocks() const;
+   /** Detect consecutive two block linking rows. For each linking row, count the number of blocks != Bl_0 the row appears in and track the first and
+    * last block it appears in. Return in block_start[irow] for each row the first linking block Bl_i it appears in if the row is a two link; else,
+    * block_start[irow] == -1. Returns in block_count[irow] for each row the amount of blocks it appears in. */
+   void get_two_link_start_blocks_and_block_counts(std::vector<int>& block_start, std::vector<int>& block_count) const;
 
+   /** For each column count add the number of non-empty A_i blocks to link_block_count. Allreduces the result. */
    virtual void updateKLinkVarsCount(std::vector<int>& linkCount) const;
-   virtual void updateKLinkConsCount(std::vector<int>& linkCount) const;
 
    virtual void permuteLinkingVars(const std::vector<unsigned int>& permvec);
    virtual void permuteLinkingCons(const std::vector<unsigned int>& permvec);
@@ -375,10 +374,7 @@ public:
    void initStaticStorageFromDynamic(const Vector<int>&, const Vector<int>&) override {};
    void initStaticStorageFromDynamic(const Vector<int>&, const Vector<int>&, const Vector<int>*, const Vector<int>*) override {};
 
-   [[nodiscard]] std::vector<int> get2LinkStartBlocks() const override { return std::vector<int>(); };
-
    void updateKLinkVarsCount(std::vector<int>&) const override {};
-   void updateKLinkConsCount(std::vector<int>&) const override {};
 
    void permuteLinkingVars(const std::vector<unsigned int>&) override {};
    void permuteLinkingCons(const std::vector<unsigned int>&) override {};

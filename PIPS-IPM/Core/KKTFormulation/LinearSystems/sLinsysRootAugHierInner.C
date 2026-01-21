@@ -7,6 +7,17 @@
 
 #include "sLinsysRootAugHierInner.h"
 
+/** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
+bool sLinsysRootAugHierInner::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_hier_inner) {
+      printed_hier_inner = true;
+      return true;
+   }
+   return false;
+}
+
 sLinsysRootAugHierInner::sLinsysRootAugHierInner(const DistributedFactory& factory, DistributedProblem* prob_,
    std::shared_ptr<Vector<double>> dd_, std::shared_ptr<Vector<double>> dq_,
    std::shared_ptr<Vector<double>> nomegaInv_, std::shared_ptr<Vector<double>> regP_,
@@ -20,11 +31,8 @@ sLinsysRootAugHierInner::sLinsysRootAugHierInner(const DistributedFactory& facto
    assert(locnx == 0 && locmy == 0 && locmz == 0);
    assert(hasSparseKkt);
 
-   static bool printed = false;
-   if (!printed && PIPS_MPIgetRank() == 0) {
+   if (should_print())
       print_solver_regularization_and_sc_info("sLinsysRootAugHierInner");
-      printed = true;
-   }
 }
 
 void sLinsysRootAugHierInner::assembleLocalKKT() {
@@ -293,13 +301,12 @@ void sLinsysRootAugHierInner::put_primal_diagonal() {
    assert(primal_diagonal->isKindOf(kStochVector));
 
    auto& primal_diagonal_loc = dynamic_cast<DistributedVector<double>&>(*primal_diagonal);
-   xDiag = primal_diagonal_loc.first.get();
+   xDiag = dynamic_cast<DenseVector<double>*>(primal_diagonal_loc.first.get());
 
    assert(children.size() == primal_diagonal_loc.children.size());
    for (auto& it : children)
       it->put_primal_diagonal();
 }
-
 
 void sLinsysRootAugHierInner::put_dual_inequalites_diagonal() {
    assert(nomegaInv);
@@ -307,8 +314,8 @@ void sLinsysRootAugHierInner::put_dual_inequalites_diagonal() {
 
    auto& dual_inequality_diagonal_loc = dynamic_cast<DistributedVector<double>&>(*nomegaInv);
 
-   zDiag = dual_inequality_diagonal_loc.first.get();
-   zDiagLinkCons = dual_inequality_diagonal_loc.last.get();
+   zDiag = dynamic_cast<DenseVector<double>*>(dual_inequality_diagonal_loc.first.get());
+   zDiagLinkCons = dynamic_cast<DenseVector<double>*>(dual_inequality_diagonal_loc.last.get());
 
    assert(children.size() == dual_inequality_diagonal_loc.children.size());
    for (auto& it : children)

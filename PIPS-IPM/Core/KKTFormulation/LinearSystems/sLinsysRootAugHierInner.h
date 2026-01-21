@@ -11,6 +11,9 @@
 
 class sLinsysRootAugHierInner : public sLinsysRootAug {
 public:
+   /** Reset the print behavior of distributed factory. */
+   static void reset_print() { printed_hier_inner = false; }
+
    sLinsysRootAugHierInner(const DistributedFactory& factory, DistributedProblem* prob_, std::shared_ptr<Vector<double>> dd_,
       std::shared_ptr<Vector<double>> dq_, std::shared_ptr<Vector<double>> nomegaInv_,
       std::shared_ptr<Vector<double>> regP_, std::shared_ptr<Vector<double>> regDy_,
@@ -62,6 +65,12 @@ public:
    void put_primal_diagonal() override;
 
    void put_dual_inequalites_diagonal() override;
+
+private:
+   /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
+   static bool should_print();
+   /** Static member tracking for should_print's behavior. */
+   static inline bool printed_hier_inner = false;
 };
 
 #endif /* PIPS_IPM_CORE_STOCHLINEARALGEBRA_SLINSYSROOTAUGHIERINNER */

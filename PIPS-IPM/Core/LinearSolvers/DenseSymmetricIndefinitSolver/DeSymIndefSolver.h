@@ -38,8 +38,8 @@ protected:
 
    void calculate_inertia_from_factorization() const;
 
-   /* in PIPS symmetric matrices will be lower diagonal matrices which makes them upper diagonal in fortran access */
-   const char fortranUplo = 'U';
+   /* In PIPS the dense symmetric Schur complement is upper triangular which make is lower triangular in Fortran memory layout. */
+   const char fortranUplo = 'L';
 
    const SymmetricMatrix& matrix;
    bool is_mat_sparse{false};

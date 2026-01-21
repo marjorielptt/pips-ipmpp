@@ -374,6 +374,9 @@ PardisoSolver::~PardisoSolver() {
 }
 
 std::tuple<unsigned int, unsigned int, unsigned int> PardisoSolver::get_inertia() const {
+   if (n == 0)
+      return {0, 0, 0};
+
    const int positive_eigenvalues = iparm[21];
    const int negative_eigenvalues = iparm[22];
 

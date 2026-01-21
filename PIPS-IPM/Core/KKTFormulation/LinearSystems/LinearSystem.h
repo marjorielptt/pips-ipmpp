@@ -27,7 +27,7 @@ class SymmetricMatrix;
 
 class DoubleLinearSolver;
 
-/** 
+/**
  * Linear System solvers. This class
  * contains definitions of methods and data common to the sparse and
  * dense special cases of the general formulation. The derived classes
@@ -37,7 +37,7 @@ class DoubleLinearSolver;
  * @see QpGenSparseLinsys
  * @see QpGenDenseLinsys
  *
- * @ingroup QpGen 
+ * @ingroup QpGen
  */
 
 class LinearSystem : public AbstractLinearSystem, public Subject {
@@ -72,7 +72,7 @@ public:
    }
 
 protected:
-   /* symmetric Schur Complement / whole KKT system in lower triangular from */
+   /* symmetric Schur Complement / whole KKT system in upper triangular from */
    std::unique_ptr<SymmetricMatrix> kkt{};
    std::unique_ptr<DoubleLinearSolver> solver{};
    SolverType sparse_solver_type{SOLVER_NONE};

@@ -90,7 +90,9 @@ public:
 
    virtual void transMult(double beta, double y[], double alpha, const double x[] ) const;
    virtual void transpose_mult_transform(double beta, double y[], double alpha, const double x[], const std::function<double(const double&)>& transform) const;
-   virtual void transMultD(double beta, double y[], double alpha, const double x[], const double d[]) const;
+
+   /** y = beta * y + this^T diag(d)^-1 x */
+   virtual void transpose_mult_div(double beta, double y[], double alpha, const double x[], const double d[]) const;
 
    void atPutDiagonal(int idiag, const Vector<double>& v) override;
    void atAddDiagonal(int idiag, const Vector<double>& v) override;
@@ -107,33 +109,27 @@ public:
    virtual void write_to_streamDense(std::ostream& out) const;
    virtual void write_to_streamDenseRow(std::ostream& out, int rowidx) const;
 
-   virtual void symmetrize(int& info);
    [[nodiscard]] double inf_norm() const override;
    [[nodiscard]] double abminnormNonZero(double tol) const override;
 
-   /** Computes the sparsity pattern of MtM = M^T * D * M
-    *  where D=diag(d) is a diagonal matrix and M=this.
+   /** Computes the sparsity pattern of ATA for A = this.
     *
-    *  Find the nonzero pattern of the product matrix, allocate it and returns it.
+    * Needs transposed symbolic matrix of A passed in krowMt and jcolMt.
+    * @note as ATA is symmetric, this method returns the upper triangular CSR result of the symbolic multiplication.
+    */
+   void compute_symbolic_ATA(const int* krowMt, const int* jcolMt, int** krowMATA, int** jcolMATA) const;
+
+   /** Computes numerical values of AT D A for A = this.
     *
-    *  Also allocates, builds and returns this^T since it is needed later for
-    *   numerical multiplication.
+    * Needs transposed matrix of A passed in krowMt and jcolMt, and valMt.
+    * Assumes that result matrix is upper triangular and has correct non-zero pattern. If invD is set computes AT ind(D) A instead.
     */
-   void matTransDSymbMultMat(const double* /*d*/, const int* krowMt, const int* jcolMt, const double* /*dMt*/, int** krowMtM, int** jcolMtM, double** dMtM) const;
-
-
-   /** Numerical multiplication MtM = M^T * D * M  where
-    *  D=diag(d) is a diagonal matrix and M=this.
-    *  M^T and MtM buffers should be allocated before calling this method by calling
-    *  method matTransDSymbMultMat.
-    */
-   void matTransDMultMat(const double* d, const int* krowMt, const int* jcolMt, const double* dMt, int* krowMtM, int* jcolMtM, double* dMtM) const;
-   void matTransDinvMultMat(const double* d, const int* krowMt, const int* jcolMt, const double* dMt, int* krowMtM, int* jcolMtM, double* dMtM) const;
+   template <bool invD>
+   void compute_values_ATDA(
+         const double* d, const int* krowMt, const int* jcolMt, const double* valMt, int* krowMATA, int* jcolMATA, double* valATA) const;
 
    /** Builds the transpose: Mt = this^T */
    void transpose(int* krowMt, int* jcolMt, double* dMt) const;
-
-   void reduceToLower();
 
    void multMatSymUpper(double beta, SparseStorage& y, double alpha, const double x[], int yrow, int ycolstart) const;
 

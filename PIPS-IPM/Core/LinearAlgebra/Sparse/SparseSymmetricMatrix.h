@@ -92,9 +92,6 @@ public:
     */
    [[nodiscard]] int numberOfNonZeros() const { return mStorage->numberOfNonZeros(); }
 
-   /** Reduce the matrix to lower triangular */
-   void reduceToLower();
-
    [[nodiscard]] bool is_lower() const { return isLower; };
 
    void deleteZeroRowsCols(int*& new2orgIdx);

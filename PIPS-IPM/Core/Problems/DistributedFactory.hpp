@@ -60,6 +60,8 @@ class RegularizationStrategy;
 
 class DistributedFactory : public ProblemFactory {
 public:
+   static void reset_print();
+
    explicit DistributedFactory(DistributedInputTree* tree, MPI_Comm comm = MPI_COMM_WORLD);
 
    void process_configuration(std::ostream* out) const;

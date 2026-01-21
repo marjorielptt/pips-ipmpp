@@ -333,8 +333,12 @@ void PIPSIPMppOptions::add_parameters() {
    // Schur Complement Computation
    // PRECONDITIONERS
    add_parameter("SC_COMPUTE_BLOCKWISE", "whether to use block-wise Schur-Complement computation", false);
+   add_parameter("SC_ELIMINATE_C0", "whether to eliminate C from the Schur complement", true);
+
    add_parameter("SC_BLOCKWISE_BLOCKSIZE_MAX", "maximal blocksize in blockwise Schur-Complement", 20, 0);
    add_parameter("PRECONDITION_SPARSIFY", "whether to use distributed sparsification Preconditioner", false);
+   add_parameter("PRECONDITION_SPARSIFY_FAKE",
+         "whether to run distributed Schur complement computation but also deactivate the distributed preconditioner (for debugging only)", false);
    add_parameter("PARDISO_PRECONDITION_SPARSE", "whether to use sparse Preconditioner in Pardiso indefinite solver", false);
 
    // HIERARCHICAL APPROACH

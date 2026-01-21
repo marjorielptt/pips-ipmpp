@@ -16,7 +16,7 @@ class DistributedFactory;
 
 class DistributedProblem;
 
-/** 
+/**
  * ROOT (= NON-leaf) linear system
  */
 class DistributedRootLinearSystem : public DistributedLinearSystem {
@@ -35,6 +35,9 @@ private:
    void init();
 
 public:
+   /** Reset printing behavior. */
+   static void reset_print();
+
    std::vector<std::unique_ptr<DistributedLinearSystem>> children;
 
    DistributedRootLinearSystem(const DistributedFactory& factory_, DistributedProblem* prob_, bool is_hierarchy_root = false);
@@ -63,8 +66,6 @@ public:
 
    virtual void finalizeKKT() = 0;
 
-   virtual void finalizeKKTdist() { assert("not implemented here \n" && 0); };
-
    void Ltsolve2(DistributedVector<double>& x, DenseVector<double>& xp, bool) override;
 
    /* compute (Br0 - sum_j Br_mod_border) - buffer */
@@ -74,7 +75,7 @@ public:
 
    /* compute SC += B0_{outer}^T X0 */
    virtual void
-   finalizeInnerSchurComplementContribution(AbstractMatrix& SC, DenseMatrix& X0, BorderLinsys& Br, bool is_sym,
+   finalize_inner_schur_complement_contribution(AbstractMatrix& SC, DenseMatrix& X0, BorderLinsys& Br, bool is_sym,
       bool is_sparse, int begin_rows,
       int end_rows);
 
@@ -118,31 +119,41 @@ public:
    void allreduceMatrix(AbstractMatrix& mat, bool is_sparse, bool is_sym, MPI_Comm comm);
 
    static void
-   submatrixAllReduceFull(DenseSymmetricMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
+   submatrix_allreduce_full(DenseSymmetricMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
 
-   static void submatrixAllReduceFull(DenseMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
+   static void submatrix_allreduce_full(DenseMatrix& A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
 
    // all_reduces specified submatrix as a while
-   static void submatrixAllReduceFull(double** A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
+   static void submatrix_allreduce_full(double** A, int startRow, int startCol, int nRows, int nCols, MPI_Comm comm);
 
-   // all_reducees lower half (including diagonal) of specified submatrix
-   static void submatrixAllReduceDiagLower(DenseSymmetricMatrix& A, int substart, int subsize, MPI_Comm comm);
+   // all_reduces upper half (including diagonal) of specified submatrix
+   static void submatrix_allreduce_diag_upper(DenseSymmetricMatrix& A, int substart, int subsize, MPI_Comm comm);
 
    SCsparsifier precondSC;
 
-protected: //buffers
+protected:
 
    void createSolverAndSchurComplement(bool sub_root);
    void createSparseSolver(bool sub_root);
    void createDenseSolver();
-   [[nodiscard]] virtual std::unique_ptr<SymmetricMatrix> createKKT() const;
 
-   SparseSymmetricMatrix* kktDist{};
+   /** Initialize C^T * C as a symbolic empty matrix. */
+   void create_CTDC_symbolic();
+   [[nodiscard]] std::unique_ptr<SymmetricMatrix> create_KKT();
 
-   Vector<double>* xDiag{};
+   /* The following are only allocated if we eliminate C from the system. */
 
-   Vector<double>* zDiag{};
-   Vector<double>* zDiagLinkCons{};
+   /** Stores C^T (Omega + Reg)^-1 C from the KKT matrix. */
+   std::unique_ptr<SparseSymmetricMatrix> CTDC;
+   /** Stores for each row of CTDC whether or not that rows contains the diagonal element. */
+   std::vector<bool> CTDC_has_diag;
+
+
+   SparseSymmetricMatrix* kkt_distributed{};
+
+   DenseVector<double>* xDiag{};
+   DenseVector<double>* zDiag{};
+   DenseVector<double>* zDiagLinkCons{};
 
    double* sparseKktBuffer{};
 
@@ -161,6 +172,22 @@ private:
 
    void reduceKKTdist();
 
+   /* collects (reduces) upper right part of dense global symmetric Schur complement; reduces
+    *   [ x      - C0T Om0^-1 C00    A0T   x    x   ]       |_ locnx
+    *   [ 0  Q00 - C00T Om0^-1 C00T  A00T F00T G00T ] 0link |
+    *   [ 0            0              0    0    0   ] locmy
+    *   [ 0            0              0    x    x   ] locmyl
+    *   [ 0            0              0    0    x   ] locmzl
+    *
+    * with C eliminated, or
+    *
+    *   [ x   0   A0T  C0T   x    x   ]       |_locnx
+    *   [ 0  Q00  A00T C00T F00T G00T ] 0link |
+    *   [ 0   0    0    0    0    0   ] locmy
+    *   [ 0   0    0   Om0   0    0   ] locmz
+    *   [ 0   0    0    0    x    x   ] locmyl
+    *   [ 0   0    0    0    0    x   ] locmzl
+    */
    void reduceKKTdense();
 
    void reduceKKTsparse();
@@ -177,13 +204,13 @@ private:
 
    [[nodiscard]] std::vector<MatrixEntryTriplet> packKKTdistOutOfRangeEntries(int childStart, int childEnd) const;
 
-   static void finalizeInnerSchurComplementContributionDense(AbstractMatrix& SC_, const DenseMatrix& X0,
+   static void finalize_inner_schur_complement_contributionDense(AbstractMatrix& SC_, const DenseMatrix& X0,
       const SparseMatrix* A0_border, const SparseMatrix* C0_border, const SparseMatrix* A00_border,
       const SparseMatrix* F0vec_border, const SparseMatrix* G0vec_border, const SparseMatrix* F0cons_border,
       const SparseMatrix* G0cons_border, bool is_sym,
       int begin_rows, int end_rows);
 
-   static void finalizeInnerSchurComplementContributionSparse(AbstractMatrix& SC_, const DenseMatrix& X0,
+   static void finalize_inner_schur_complement_contributionSparse(AbstractMatrix& SC_, const DenseMatrix& X0,
       const SparseMatrix* A0_border, const SparseMatrix* C0_border, const SparseMatrix* A00_border,
       const SparseMatrix* F0vec_border, const SparseMatrix* G0vec_border, const SparseMatrix* F0cons_border,
       const SparseMatrix* G0cons_border, int begin_rows,
@@ -191,11 +218,6 @@ private:
 
    MPI_Datatype MatrixEntryTriplet_mpi;
 
-#ifdef STOCH_TESTING
-   protected:
-    static void dumpRhs(int proc, const char* nameToken,  DenseVector<double>& rhs);
-    static void dumpMatrix(int scen, int proc, const char* nameToken, DenseSymmetricMatrix& M);
-#endif
 #ifdef TIMING
    protected:
     void afterFactor();
@@ -203,4 +225,3 @@ private:
 };
 
 #endif
-

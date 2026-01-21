@@ -1125,12 +1125,6 @@ std::pair<int, int> DistributedTreeCallbacks::adjustSizesAfterSplit(const std::v
          assert(sub_root.N == 0 && sub_root.MY == 0 && sub_root.MZ == 0);
          assert(
                sub_root.nx_active == 0 && sub_root.my_active == 0 && sub_root.mz_active == 0 && sub_root.myl_active == 0 && sub_root.mzl_active == 0);
-
-         for (const auto& child_ : sub_root.children) {
-            const auto& child = dynamic_cast<const DistributedTreeCallbacks&>(*child_);
-            assert(child.N == 0 && child.MY == 0 && child.MZ == 0 && child.MYL == 0 && child.MZL == 0);
-            assert(child.nx_active == 0 && child.my_active == 0 && child.mz_active == 0 && child.myl_active == 0 && child.mzl_active == 0);
-         }
 #endif
       }
    }
@@ -1141,8 +1135,8 @@ std::pair<int, int> DistributedTreeCallbacks::splitTree(int n_layers, Distribute
    if (n_layers == 1 || commWrkrs == MPI_COMM_NULL)
       return std::make_pair(0, 0);
 
-   const std::vector<int>& twoLinksStartBlockA = data_to_split->getTwoLinksStartBlockA();
-   const std::vector<int>& twoLinksStartBlockC = data_to_split->getTwoLinksStartBlockC();
+   const std::vector<int>& twoLinksStartBlockA = data_to_split->get_two_link_start_block_A();
+   const std::vector<int>& twoLinksStartBlockC = data_to_split->get_two_link_start_block_C();
 
    assert(!is_hierarchical_root);
 

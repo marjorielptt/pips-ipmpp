@@ -185,6 +185,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | POSTSOLVE_PRINT_RESIDS | true | | boolean | whether to print the residuals before and after unscaling and before and after postsolve |
 | POSTSOLVE_TOLERANCE | 0.0001 | &ge; 0 | real | tolerance used for checking residuals after postsolve |
 | PRECONDITION_SPARSIFY | false | | boolean | whether to use distributed sparsification Preconditioner |
+| PRECONDITION_SPARSIFY_FAKE | false | | boolean | whether to run distributed Schur complement computation but also deactivate the distributed preconditioner (for debugging only) |
 | PRESOLVE | true | | boolean | whether to apply presolve |
 | PRESOLVE_ABORTFRAC | 0.0005 | [0, 1] | real | required row/column reductions as a fraction of rows/columns to start another presolving round |
 | PRESOLVE_AGGREGATION | true | | boolean | whether to enable the aggregation presolver |
@@ -234,6 +235,7 @@ The actual PIPS-IPM++ executable is **gmspips** (or **pipsipmPyomo**). Consult t
 | SC_BLOCKSIZE_HIERARCHICAL | 20 | &ge; 0 | int | columns to solve for at once when computing the hierarchical Schur-Complements |
 | SC_BLOCKWISE_BLOCKSIZE_MAX | 20 | &ge; 0 | int | maximal blocksize in blockwise Schur-Complement |
 | SC_COMPUTE_BLOCKWISE | false | | boolean | whether to use block-wise Schur-Complement computation |
+| SC_ELIMINATE_C0 | false | | boolean | whether to eliminate C from the Schur complement |
 | SC_HIERARCHICAL_COMPUTE_BLOCKWISE | true | | boolean | whether all columns should be computed at once when computing the hierarchical Schur-Complements |
 | SILENT | false | | boolean | whether to suppress some output in DistributedTreeCallbacks |
 | STOP_AFTER_PRESOLVE | false | | boolean | whether to abort PIPS after presolve |

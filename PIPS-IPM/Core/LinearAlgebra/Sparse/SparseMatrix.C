@@ -173,11 +173,6 @@ bool SparseMatrix::isEmpty() const {
       return mStorage->n == 0 && mStorage->m == 0 && mStorage->len == 0;
 }
 
-void SparseMatrix::symmetrize(int& info) {
-   mStorage->symmetrize(info);
-   assert(m_Mt == nullptr);
-}
-
 std::pair<long long, long long> SparseMatrix::n_rows_columns() const {
    if (mStorageDynamic) {
       return mStorageDynamic->n_rows_columns();
@@ -279,7 +274,8 @@ void SparseMatrix::transpose_mult_transform(double beta, Vector<double>& y_in, d
    mStorage->transpose_mult_transform(beta, y.elements(), alpha, x.elements(), transform);
 }
 
-void SparseMatrix::transMultD(double beta, Vector<double>& y_, double alpha, const Vector<double>& x_,
+/** y = beta * y + this^T diag(d)^-1 x */
+void SparseMatrix::transpose_mult_div(double beta, Vector<double>& y_, double alpha, const Vector<double>& x_,
    const Vector<double>& d_) const {
    const auto& x = dynamic_cast<const DenseVector<double>&>(x_);
    const auto& d = dynamic_cast<const DenseVector<double>&>(d_);
@@ -292,7 +288,7 @@ void SparseMatrix::transMultD(double beta, Vector<double>& y_, double alpha, con
    assert(x.length() == mStorage->m);
    assert(y.length() == mStorage->n);
 
-   mStorage->transMultD(beta, y.elements(), alpha, x.elements(), d.elements());
+   mStorage->transpose_mult_div(beta, y.elements(), alpha, x.elements(), d.elements());
 }
 
 double SparseMatrix::inf_norm() const {
@@ -358,36 +354,6 @@ void SparseMatrix::scalarMult(double num) {
       m_Mt->scalarMult(num);
 }
 
-void SparseMatrix::matTransDMultMat(const Vector<double>& d_, SymmetricMatrix** res) const {
-   const auto& d = dynamic_cast<const DenseVector<double>&>(d_);
-
-   int m = mStorage->m;
-   int n = mStorage->n;
-   int nnz = mStorage->numberOfNonZeros();
-
-   if (!*res) {
-      assert(!m_Mt);
-      //we need to form the transpose
-      m_Mt = std::make_unique<SparseMatrix>(n, m, nnz);
-      mStorage->transpose(m_Mt->krowM(), m_Mt->jcolM(), m_Mt->M());
-
-      //find the sparsity pattern of the product -> the buffers for result will be allocated
-      int* krowMtM = nullptr;
-      int* jcolMtM = nullptr;
-      double* dMtM = nullptr;
-      mStorage->matTransDSymbMultMat(&d[0], m_Mt->krowM(), m_Mt->jcolM(), m_Mt->M(), &krowMtM, &jcolMtM, &dMtM);
-
-      *res = new SparseSymmetricMatrix(n, krowMtM[n], krowMtM, jcolMtM, dMtM, 1);
-   }
-
-   assert(res);
-   assert(m_Mt);
-
-   auto* MtDM = dynamic_cast<SparseSymmetricMatrix*>(*res);
-
-   mStorage->matTransDMultMat(&d[0], m_Mt->krowM(), m_Mt->jcolM(), m_Mt->M(), MtDM->krowM(), MtDM->jcolM(), MtDM->M());
-}
-
 void SparseMatrix::initTransposed(bool dynamic) const {
    if (m_Mt)
       return;
@@ -407,66 +373,42 @@ void SparseMatrix::initTransposed(bool dynamic) const {
    }
 }
 
-void SparseMatrix::matTransDinvMultMat(const Vector<double>& d_, SymmetricMatrix** res) const {
-   const auto& d = dynamic_cast<const DenseVector<double>&>(d_);
-   const int m = mStorage->m;
-   const int n = mStorage->n;
-   const int nnz = mStorage->numberOfNonZeros();
+/** Return upper triangular symbolic (unset values) matrix equal to this^T * this. */
+std::unique_ptr<SparseSymmetricMatrix> SparseMatrix::compute_symbolic_ATA() const {
+   const int n = n_columns();
+   /* We need the transposed for this. */
+   initTransposed();
 
-   if (!*res) {
+   /* find the sparsity pattern of the product -> the buffers for result will be allocated */
+   int* krowATA = nullptr;
+   int* jcolATA = nullptr;
 
-      // we need to form the transpose
-      if (!m_Mt) {
-         m_Mt = std::make_unique<SparseMatrix>(n, m, nnz);
-         mStorage->transpose(m_Mt->krowM(), m_Mt->jcolM(), m_Mt->M());
-      }
+   mStorage->compute_symbolic_ATA(m_Mt->krowM(), m_Mt->jcolM(), &krowATA, &jcolATA);
 
-      //find the sparsity pattern of the product -> the buffers for result will be allocated
-      int* krowMtM = nullptr;
-      int* jcolMtM = nullptr;
-      double* dMtM = nullptr;
-      mStorage->matTransDSymbMultMat(&d[0], m_Mt->krowM(), m_Mt->jcolM(), m_Mt->M(), &krowMtM, &jcolMtM, &dMtM);
+   assert(krowATA != nullptr);
+   assert(jcolATA != nullptr);
 
-      *res = new SparseSymmetricMatrix(n, krowMtM[n], krowMtM, jcolMtM, dMtM, 1);
-   }
+   const int64_t nnz = krowATA[n];
+   double* valATA = new double[nnz];
 
-   assert(res);
-   assert(m_Mt);
-
-   auto* MtDM = dynamic_cast<SparseSymmetricMatrix*>(*res);
-
-   mStorage->matTransDinvMultMat(&d[0], m_Mt->krowM(), m_Mt->jcolM(), m_Mt->M(), MtDM->krowM(), MtDM->jcolM(),
-      MtDM->M());
-
-   assert(mStorage->isValid());
+   return std::make_unique<SparseSymmetricMatrix>(n, nnz, krowATA, jcolATA, valATA, 1, false);
 }
 
-void SparseMatrix::matMultTrans(SymmetricMatrix** res) const {
-   int m = mStorage->m;
-   int n = mStorage->n;
-   int nnz = mStorage->numberOfNonZeros();
+/** Compute res = this^T D this where D=diag(d) is a diagonal matrix. Assumes res has been allocated calling compute_symbolic_ATA first. If invD is
+ * true, D is inverted during computation and computes res = this^T int(D) this. */
+template <bool invD>
+void SparseMatrix::compute_values_ATDA(const DenseVector<double>& d, SparseSymmetricMatrix& res) const {
+   assert(!res.is_lower());
+   assert(hasTransposed());
+   assert(d.length() == n_rows());
+   assert(res.size() == n_columns());
 
-   DenseVector<double> d(n);
-   d.setToConstant(1.0);
-
-   if (*res == nullptr) {
-      //we need to form the transpose
-      if (!m_Mt) {
-         m_Mt = std::make_unique<SparseMatrix>(n, m, nnz);
-         mStorage->transpose(m_Mt->krowM(), m_Mt->jcolM(), m_Mt->M());
-      }
-      //find the sparsity pattern of the product -> the buffers for result will be allocated
-      int* krowMtM = nullptr;
-      int* jcolMtM = nullptr;
-      double* dMtM = nullptr;
-
-      m_Mt->mStorage->matTransDSymbMultMat(&d[0], krowM(), jcolM(), M(), &krowMtM, &jcolMtM, &dMtM);
-      *res = new SparseSymmetricMatrix(m, krowMtM[m], krowMtM, jcolMtM, dMtM, 1);
-   }
-   auto* MMt = dynamic_cast<SparseSymmetricMatrix*>(*res);
-   m_Mt->mStorage->matTransDMultMat(&d[0], krowM(), jcolM(), M(), MMt->krowM(), MMt->jcolM(), MMt->M());
+   mStorage->compute_values_ATDA<invD>(d.elements(), m_Mt->krowM(), m_Mt->jcolM(), m_Mt->M(), res.krowM(), res.jcolM(), res.M());
 }
 
+/* Instantiate template function. */
+template void SparseMatrix::compute_values_ATDA<true>(const DenseVector<double>&, SparseSymmetricMatrix&) const;
+template void SparseMatrix::compute_values_ATDA<false>(const DenseVector<double>&, SparseSymmetricMatrix&) const;
 
 void SparseMatrix::addNnzPerRow(Vector<int>& nnzVec) const {
    auto& vec = dynamic_cast<DenseVector<int>&>(nnzVec);

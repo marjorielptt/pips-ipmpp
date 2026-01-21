@@ -50,6 +50,22 @@
 #include "../LinearSolvers/MumpsSolver/MumpsSolverLeaf.h"
 #endif
 
+/** Reset the print behavior of distributed factory. */
+void DistributedFactory::reset_print() {
+   DistributedRootLinearSystem::reset_print();
+   DistributedLeafLinearSystem::reset_print();
+
+   sLinsysRootAug::reset_print();
+   sLinsysRootAugHierInner::reset_print();
+
+#ifdef WITH_PARDISO
+   PardisoProjectSchurSolver::reset_print();
+#endif
+
+#ifdef WITH_MKL_PARDISO
+   PardisoMKLSchurSolver::reset_print();
+#endif
+}
 
 DistributedFactory::DistributedFactory(DistributedInputTree* inputTree, MPI_Comm comm) : tree(
    new DistributedTreeCallbacks(inputTree)) {
@@ -578,8 +594,6 @@ void DistributedFactory::iterate_ended() {
 #ifdef TIMING
       extern double g_iterNumber;
       printf("TIME %g SOFAR %g ITER %d\n", timer.end_time, total_time, (int)g_iterNumber);
-      //#elseif STOCH_TESTING
-      //printf("ITERATION WALLTIME: iter=%g  Total=%g\n", total_time, m_tmTotal);
 #endif
    }
 }

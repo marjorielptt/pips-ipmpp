@@ -213,7 +213,7 @@ TerminationStatus PIPSIPMppInterface::presolve() {
 
    // after identifying the linking structure switch to hierarchical data structure
    if (pipsipmpp_options::get_bool_parameter("PARDISO_FOR_GLOBAL_SC"))
-      dynamic_cast<DistributedProblem&>(*presolved_problem).activateLinkStructureExploitation();
+      dynamic_cast<DistributedProblem&>(*presolved_problem).activate_link_structure_exploitation();
 
    // TODO : save "old" data somewhere?
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL")) {
@@ -276,6 +276,12 @@ int PIPSIPMppInterface::n_iterations() const {
       throw std::logic_error("Must call run() and start solution process before trying to retrieve the iteration count!");
 
    return solver->n_iterations();
+}
+
+/** Reset the printing behavior of PIPS. Many components (such as linear solvers, linear systems ...) track via static variables that print exactly
+ * once during a run. In order to reset these, call reset_print() between PIPS runs. */
+void PIPSIPMppInterface::reset_print() {
+   DistributedFactory::reset_print();
 }
 
 double PIPSIPMppInterface::getObjective() {

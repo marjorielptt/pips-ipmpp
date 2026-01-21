@@ -293,12 +293,6 @@ void SparseSymmetricMatrix::scalarMult(double num) {
    mStorage->scalarMult(num);
 }
 
-void SparseSymmetricMatrix::reduceToLower() {
-   assert(mStorageDynamic == nullptr);
-
-   mStorage->reduceToLower();
-}
-
 void SparseSymmetricMatrix::getSparseTriplet_c2fortran(int*& irn, int*& jcn, double*& val) const {
    assert(mStorageDynamic == nullptr);
 

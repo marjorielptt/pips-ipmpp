@@ -17,6 +17,17 @@
 
 extern double g_iterNumber;
 
+/** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
+bool PardisoMKLSchurSolver::should_print() {
+   if (PIPS_MPIgetRank() != 0)
+      return false;
+   if (!printed_mkl_schur) {
+      printed_mkl_schur = true;
+      return true;
+   }
+   return false;
+}
+
 PardisoMKLSchurSolver::PardisoMKLSchurSolver(const SparseSymmetricMatrix* sm) : PardisoSchurSolver(sm) {}
 
 
@@ -250,15 +261,13 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
    const int nIter = (int) g_iterNumber;
    const int myRank = PIPS_MPIgetRank();
 
-   static bool printed = false;
    if ((nIter % symbFactorInterval) == 0) {
       doSymbFact = true;
-      if (myRank == 0 && !printed)
+      if (should_print())
          printf("PardisoSchur: starting symbolic analysis ... ");
-      printed = true;
    }
    else
-      printed = false;
+      reset_print(); /* For the next factorization print. */
 
    int phase = 22; // numerical factorization
    if (doSymbFact)

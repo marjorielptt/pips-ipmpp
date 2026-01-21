@@ -1229,27 +1229,7 @@ void DistributedMatrix::recomputeSize(DistributedMatrix* parent) {
    }
 }
 
-void DistributedMatrix::updateKLinkConsCount(std::vector<int>& linkCount) const {
-   assert(hasSparseMatrices());
-
-   if (!Blmat)
-      return;
-
-   const auto m_Blmat = Blmat->n_rows();
-   assert(m_Blmat > 0);
-   assert(linkCount.size() == size_t(m_Blmat));
-
-   for (const auto& it : children) {
-      if (!(it->is_a(kStochGenDummyMatrix))) {
-         assert(it->Blmat);
-         dynamic_cast<SparseMatrix&>(*it->Blmat).updateNonEmptyRowsCount(linkCount);
-      }
-   }
-
-   if (iAmDistrib)
-      MPI_Allreduce(MPI_IN_PLACE, linkCount.data(), m_Blmat, MPI_INT, MPI_SUM, mpiComm);
-}
-
+/** For each column count add the number of non-empty A_i blocks to link_block_count. */
 void DistributedMatrix::updateKLinkVarsCount(std::vector<int>& link_block_count) const {
    assert(hasSparseMatrices());
    const auto n_Bmat = Bmat->n_columns();
@@ -1270,8 +1250,10 @@ void DistributedMatrix::updateKLinkVarsCount(std::vector<int>& link_block_count)
       PIPS_MPIsumArrayInPlace(link_block_count, mpiComm);
 }
 
-void
-DistributedMatrix::get2LinkStartBlocksAndCountsNew(std::vector<int>& block_start, std::vector<int>& block_count) const {
+/** Detect consecutive two block linking rows. For each linking row, count the number of blocks != Bl_0 the row appears in and track the first and
+ * last block it appears in. Return in block_start[irow] for each row the first linking block Bl_i it appears in if the row is a two link; else,
+ * block_start[irow] == -1. Returns in block_count[irow] for each row the amount of blocks it appears in. */
+void DistributedMatrix::get_two_link_start_blocks_and_block_counts(std::vector<int>& block_start, std::vector<int>& block_count) const {
    assert(hasSparseMatrices());
    block_start.clear();
    block_count.clear();
@@ -1327,152 +1309,6 @@ DistributedMatrix::get2LinkStartBlocksAndCountsNew(std::vector<int>& block_start
       }
    }
 }
-
-std::vector<int> DistributedMatrix::get2LinkStartBlocks() const {
-   assert(hasSparseMatrices());
-   if (Blmat == nullptr)
-      return std::vector<int>();
-
-   const auto m_loc = Blmat->n_rows();
-
-   if (m_loc == 0)
-      return std::vector<int>();
-   assert(m_loc > 0);
-
-   std::vector<int> linkBlockCount(m_loc, 0);
-   std::vector<int> linkBlockStart(m_loc, -1);
-   std::vector<int> linkBlockEnd(m_loc, -1);
-   std::vector<bool> is2link(m_loc, false);
-
-   for (size_t it = 0; it < children.size(); it++)
-      if (!(children[it]->is_a(kStochGenDummyMatrix))) {
-         assert(children[it]->Blmat);
-         dynamic_cast<const SparseMatrix&>(*children[it]->Blmat).updateNonEmptyRowsCount(static_cast<int>(it),
-            linkBlockCount, linkBlockStart, linkBlockEnd);
-      }
-
-   if (iAmDistrib)
-      PIPS_MPIsumArrayInPlace(linkBlockCount, mpiComm);
-
-   /* filter out process local two links already */
-   for (int i = 0; i < m_loc; i++) {
-      assert(linkBlockEnd[i] == -1 || linkBlockStart[i] <= linkBlockEnd[i]);
-
-      if (linkBlockCount[i] == 2 && (linkBlockEnd[i] - linkBlockStart[i]) == 1) {
-         assert(linkBlockStart[i] >= 0 && linkBlockEnd[i] >= 0);
-         is2link[i] = true;
-      }
-   }
-
-
-   if (iAmDistrib) {
-      // find 2-links between different processes
-
-      const int size = PIPS_MPIgetSize(mpiComm);
-      assert(size > 0);
-
-      // 1. allgather number of local 2-link candidates
-      std::vector<int> localCandsIdx;
-      std::vector<int> localCandsBlock;
-      std::vector<int> candsPerProc(size, -1);
-
-      /* a local candidate is a linking row that appears in exactly two blocks, starts on this process but where the second block is is not stored on this process */
-      for (int i = 0; i < m_loc; i++)
-         if (linkBlockCount[i] == 2 && linkBlockStart[i] >= 0 && linkBlockEnd[i] == -1) {
-            assert(!is2link[i]);
-
-            localCandsIdx.push_back(i);
-            assert(unsigned(linkBlockStart[i]) < children.size());
-
-            localCandsBlock.push_back(linkBlockStart[i]);
-         }
-
-      const int localcount = static_cast<int>(localCandsIdx.size());
-
-      PIPS_MPIallgather(&localcount, 1, candsPerProc.data(), 1, mpiComm);
-
-#ifndef NDEBUG
-      for (int i : candsPerProc)
-         assert(i >= 0);
-#endif
-
-      // 2. allgatherv 2-link candidates
-      std::vector<int> displacements(size + 1, 0);
-      for (int i = 1; i <= size; i++)
-         displacements[i] = candsPerProc[i - 1] + displacements[i - 1];
-
-      const int nAllCands = displacements[size];
-
-      std::vector<int> allCandsRow(nAllCands, -1);
-      std::vector<int> allCandsBlock(nAllCands, -1);
-
-      MPI_Allgatherv(localCandsIdx.data(), localcount, MPI_INT, allCandsRow.data(), candsPerProc.data(), displacements.data(),
-         MPI_INT, mpiComm);
-
-      MPI_Allgatherv(localCandsBlock.data(), localcount, MPI_INT, allCandsBlock.data(), candsPerProc.data(), displacements.data(),
-         MPI_INT, mpiComm);
-
-#ifndef NDEBUG
-      for (size_t i = 0; i < allCandsRow.size(); i++)
-         assert(allCandsRow[i] >= 0 && allCandsRow[i] < m_loc && allCandsBlock[i] >= 0 &&
-            allCandsBlock[i] < static_cast<int>(children.size()));
-#endif
-
-
-      // 3. check which candidates are indeed 2-links
-      std::vector<int> blocksHash(m_loc, -1);
-      for (int i = 0; i < size - 1; i++) {
-         // hash
-         for (int j = displacements[i]; j < displacements[i + 1]; j++)
-            blocksHash[allCandsRow[j]] = allCandsBlock[j];
-
-         // compare with next
-         for (int j = displacements[i + 1]; j < displacements[i + 2]; j++) {
-            assert(allCandsBlock[j] > 0);
-            const int candRow = allCandsRow[j];
-            const int candBlock = allCandsBlock[j];
-            if (blocksHash[candRow] >= 0) {
-               assert(blocksHash[candRow] != candBlock);
-
-               const int startBlock = std::min(blocksHash[candRow], candBlock);
-               const int endBlock = std::max(blocksHash[candRow], candBlock);
-
-               assert(startBlock >= 0 && endBlock >= 0);
-
-               if (endBlock - startBlock != 1)
-                  continue;
-
-               assert(!is2link[candRow]);
-               is2link[candRow] = true;
-
-               // start block owned by this MPI process?
-               if (!children[startBlock]->is_a(kStochGenDummyMatrix)) {
-                  assert(children[endBlock]->is_a(kStochGenDummyMatrix));
-                  linkBlockStart[candRow] = startBlock;
-               } else {
-                  assert(children[startBlock]->is_a(kStochGenDummyMatrix));
-                  linkBlockStart[candRow] = -1;
-               }
-            }
-         }
-
-         // un-hash
-         for (int j = displacements[i]; j < displacements[i + 1]; j++)
-            blocksHash[allCandsRow[j]] = -1;
-      }
-   }
-
-   // correct block identifier
-   for (int i = 0; i < m_loc; i++)
-      if (!is2link[i])
-         linkBlockStart[i] = -1;
-
-   if (iAmDistrib)
-      PIPS_MPImaxArrayInPlace(linkBlockStart, mpiComm);
-
-   return linkBlockStart;
-}
-
 
 void DistributedMatrix::permuteLinkingVars(const std::vector<unsigned int>& permvec) {
    assert(hasSparseMatrices());

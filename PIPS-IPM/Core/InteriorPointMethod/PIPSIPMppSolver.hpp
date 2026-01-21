@@ -48,7 +48,6 @@ protected:
    /** iterations in last run */
    int iteration{-1};
 
-
    const bool print_timestamp{true};
    double start_time{-1.};
 

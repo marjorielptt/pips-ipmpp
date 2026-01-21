@@ -16,7 +16,9 @@ target_sources(pips-ipmpp
             ${CMAKE_CURRENT_SOURCE_DIR}/CGSolver/CGSolver.C
             ${CMAKE_CURRENT_SOURCE_DIR}/DensePSDSolver/DeSymPSDSolver.C
             ${CMAKE_CURRENT_SOURCE_DIR}/DenseSymmetricIndefinitSolver/DeSymIndefSolver.C
+            ${CMAKE_CURRENT_SOURCE_DIR}/DenseSymmetricIndefinitSolver/DeSymIndefSolverRoot.C
             ${CMAKE_CURRENT_SOURCE_DIR}/DenseSymmetricIndefinitSolver/DeSymIndefSolver2.C
+            ${CMAKE_CURRENT_SOURCE_DIR}/DenseSymmetricIndefinitSolver/DeSymIndefSolver2Root.C
             ${CMAKE_CURRENT_SOURCE_DIR}/PCGSolver/PCGSolver.C
             ${CMAKE_CURRENT_SOURCE_DIR}/Preconditioners/SCsparsifier.C
         )
