@@ -7,7 +7,7 @@
 
 #include "gmspipsio.h"
 #include "gclgms.h"
-#include "gdxcwrap.hpp"
+#include "gdxcwrap.h"
 #ifdef READBLOCKSQUEEZED
 #include "gmomcc.h"
 #include "gevmcc.h"
