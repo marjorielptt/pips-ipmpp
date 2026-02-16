@@ -864,12 +864,13 @@ void PIPSIPMppOptions::print_options_docu(std::ostream& out) {
          out << ' ';
 
          // print allowed values or range
+         out << '|';
          if (!possible.empty()) {
             bool first = true;
             for (const auto& p : possible) {
                if (p.second.rfind("deprecated", 0) == 0)
                   continue;
-               out << (first ? "| " : ", ") << p.first;
+               out << (first ? " " : ", ") << p.first;
                first = false;
             }
          }
