@@ -80,17 +80,24 @@ void Ma57Solver::init() {
    ma57id(cntl.data(), icntl.data());
 
    if (msglev <= 2)
-      icntl[4] = 0; // no messages
+      icntl[4] = 0;          // 0 -> no messages
    else
-      icntl[4] = msglev - 1; // 2 -> errors and warnings, 3 -> + terse monitoring, 4 -> + everything
-   // 1 -> use pivot order in KEEP, 0 -> AMD ordering using MC47 (no dense rows), 2 -> AMD using MC47,
-   // 3 -> min degree MA27, 4 -> METIS ordering, 5 -> auto choice (default)
-   icntl[5] = 4;
+      icntl[4] = msglev - 1; // 1 -> errors
+                             // 2 -> + warnings (default)
+                             // 3 -> + terse monitoring
+                             // 4 -> + everything
+
+   icntl[5] = 4;  // 0 -> AMD ordering using MC47 (no dense rows)
+                  // 1 -> use pivot order in KEEP
+                  // 2 -> AMD using MC47
+                  // 3 -> min degree MA27
+                  // 4 -> METIS ordering
+                  // 5 -> auto choice (default)
    icntl[8] = n_iterative_refinement;
-   // default 1 -> scale using symmetrized MC64 version, if != 1 no sclaing
-   //icntl[14] = 1;
-   // if 0 nothing (default) if 1 remove small entries cntl[1] and place corresponding pivots at the end of factorization -> for highly rank deficient matrices ..
-   icntl[15] = 1;
+   icntl[14] = 1; // 1 -> scale using symmetrized MC64 version (default)
+                  // _ -> no scaling
+   icntl[15] = 1; // 0 -> nothing (default)
+                  // 1 -> remove small entries cntl[1] and place corresponding pivots at the end of factorization. Use for highly rank deficient matrices ..
 
    /* in the solve stage each solver will need its own copy of icntl to switch between solve and iterative refinement */
    icntl.resize(n_threads * icntl.size());
@@ -99,7 +106,7 @@ void Ma57Solver::init() {
 
    // only use if icntl[6] == 1 (default)
    setThresholdPivoting(default_pivoting);
-//   setSmallPivot(default_pivtol);
+   // setSmallPivot(default_pivtol);
    //   cntl[2] convergence for Ma57DD iterative refinement (norm improvement by factor..) default 0.5
    //   cntl[3] Ma57BD (reuse of old factorization)
    //   cntl[4] static pivoting
@@ -122,7 +129,7 @@ void Ma57Solver::firstCall() {
       rinfo.data());
    assert(info[0] >= 0);
 
-   lfact = 2 * static_cast<int>(rpessimism * info[8]);
+   lfact = static_cast<int>(rpessimism * info[8]);
    fact.resize(lfact);
 
    lifact = static_cast<int>(ipessimism * info[9]);

@@ -177,8 +177,8 @@ protected:
    /** amounts by which to increase allocated factorization space when
     * inadequate space is detected. ipessimism is for array "iw",
     * rpessimism is for the array "fact". */
-   double ipessimism = 3.0;
-   double rpessimism = 3.0;
+   double ipessimism = 1.05;
+   double rpessimism = 1.05;
 
    /** amount of solvers that might call this routine - used to duplicate data structures
     * where ever necessary to make the solve calls thread safe
