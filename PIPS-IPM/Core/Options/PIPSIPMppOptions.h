@@ -38,6 +38,21 @@ void print_options_docu(std::ostream& out);
 
 typedef enum { integer, real, boolean, string } Type;
 
+typedef enum {
+   output = 0,
+   presolve,
+   scaling,
+   interior_point,
+   regularization,
+   schur_complement,
+   outer_solve,
+   inner_solve,
+   linear_solver,
+   linesearch,
+   hierarchical,
+   misc
+} Category;
+
 template <typename T>
 class Option {
 private:
@@ -46,6 +61,7 @@ private:
 protected:
    std::string name;                                    ///< name of option
    std::string description;                             ///< description of option
+   Category category;                                   ///< option category
    T defaultval;                                        ///< default value of option
    T currentval;                                        ///< current value of option
    bool valueset;                                       ///< has an option value be assigned
@@ -54,14 +70,16 @@ protected:
    std::vector<std::pair<T, std::string>> possiblevals; ///< possible values for an enumerated option, with description
 
 public:
-   Option(const std::string& name_, const std::string& description_, const T& defaultval_,
+   Option(const std::string& name_, const std::string& description_, Category category_, const T& defaultval_,
          const std::vector<std::pair<T, std::string>>& possiblevals_ = std::vector<std::pair<T, std::string>>())
-       : name(name_), description(description_), defaultval(defaultval_), currentval(defaultval_), valueset(false), possiblevals(possiblevals_) {
+       : name(name_), description(description_), category(category_), defaultval(defaultval_), currentval(defaultval_), valueset(false),
+         possiblevals(possiblevals_) {
       init_minmax();
    }
 
-   Option(const std::string& name_, const std::string& description_, const T& defaultval_, const T& minval_, const T& maxval_)
-       : name(name_), description(description_), defaultval(defaultval_), currentval(defaultval_), valueset(false), minval(minval_), maxval(maxval_) {
+   Option(const std::string& name_, const std::string& description_, Category category_, const T& defaultval_, const T& minval_, const T& maxval_)
+       : name(name_), description(description_), category(category_), defaultval(defaultval_), currentval(defaultval_), valueset(false),
+         minval(minval_), maxval(maxval_) {
       check_value_valid(defaultval);
    }
 
@@ -70,6 +88,8 @@ public:
    const std::string& get_name() const { return name; }
 
    const std::string& get_description() const { return description; }
+
+   Category get_category() const { return category; }
 
    const std::vector<std::pair<T, std::string>>& get_possible_values() const { return possiblevals; }
 
@@ -109,12 +129,12 @@ protected:
 
    /// add parameter, possibly with list of possible values
    template <typename T>
-   static void add_parameter(const std::string& identifier, const std::string& description, const T& defaultval,
+   static void add_parameter(Category category, const std::string& identifier, const std::string& description, const T& defaultval,
          const std::vector<std::pair<T, std::string>>& possiblevals = std::vector<std::pair<T, std::string>>());
 
    /// add parameter, possibly with bounds on possible values; not available for string and bool
    template <typename T>
-   static void add_parameter(const std::string& identifier, const std::string& description, const T& defaultval, const T& minval,
+   static void add_parameter(Category category, const std::string& identifier, const std::string& description, const T& defaultval, const T& minval,
          const T& maxval = std::numeric_limits<T>::has_infinity ? std::numeric_limits<T>::infinity() : std::numeric_limits<T>::max());
 
    /// overwrite default value of parameter, resets current value to default
