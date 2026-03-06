@@ -819,7 +819,7 @@ void PIPSIPMppOptions::print_options_docu(std::ostream& out) {
             }
 
             // print type
-            out << " | int | ";
+            out << " | integer | ";
 
             // create description
             descr << o.get_description();
