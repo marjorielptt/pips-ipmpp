@@ -7,6 +7,8 @@
 #include "Ma57Solver.h"
 #include "../../Options/PIPSIPMppOptions.h"
 
+#include <limits>
+
 #ifndef FNAME
 #define FNAME(f) f ## _
 #endif
@@ -24,6 +26,34 @@ extern "C"
    PIPS_DECL_MA57ID(FNAME(ma57id));
 }
 #endif
+
+/** Method to calculate new length for a memory increase based on a recommendation and limits in integer type.
+ *
+ * Checks whether recommended can be represented by T.
+ * If so, sets len to min of recommendation and min.
+ * If not, sets len to maximal value available for T, if this is larger than current value for len.
+ * If not, issues an MPI_Abort().
+ */
+template <typename T>
+inline void compute_mem_increase(T& len, ///< current length on input, new length on output
+      double recommended,                ///< recommended size
+      const char* context                ///< context from where this function is called - used for abort message
+) {
+   if (recommended >= std::numeric_limits<T>::max()) {
+      // increase len to the maximum possible, if that is still an increase
+      if (len < std::numeric_limits<T>::max()) {
+         len = std::numeric_limits<T>::max();
+      }
+      else {
+         std::cerr << "Cannot allocate more than " << std::numeric_limits<T>::max() * sizeof(T) << " bytes for " << context
+                   << " due to limitation on integer type" << std::endl;
+         MPI_Abort(MPI_COMM_WORLD, -1); // TODO exit gracefully
+      }
+   }
+   else {
+      len = (T)recommended;
+   }
+}
 
 Ma57Solver::Ma57Solver(const SparseSymmetricMatrix& sgm, std::shared_ptr<LibraryLoader> hslloader_, std::string name_)
  : mat_storage{&sgm.getStorage()},
@@ -129,14 +159,15 @@ void Ma57Solver::firstCall() {
       rinfo.data());
    assert(info[0] >= 0);
 
-   lfact = static_cast<int>(rpessimism * info[8]);
+   lfact = 0;
+   compute_mem_increase(lfact, rpessimism * (double)info[8], "lfact in firstCall()");
    fact.resize(lfact);
 
-   lifact = static_cast<int>(ipessimism * info[9]);
+   lifact = 0;
+   compute_mem_increase(lifact, ipessimism * (double)info[9], "lifact in firstCall()");
    ifact.resize(lifact);
 
    dworkn.resize(n_threads * n * 4);
-
 }
 
 void Ma57Solver::diagonalChanged(int /* idiag */, int /* extent */) {
@@ -319,7 +350,7 @@ bool Ma57Solver::checkErrorsAndReact() {
                       << info[16] << "\n";
          rpessimism *= 1.1;
 
-         lfact = std::max(static_cast<int>(rpessimism * lfact), static_cast<int>(rpessimism * info[16]));
+         compute_mem_increase(lfact, rpessimism * std::max(lfact, info[16]), "lfact in handling MA57 error -3");
          fact.resize(lfact);
 
          if (msglev >= 2)
@@ -335,7 +366,7 @@ bool Ma57Solver::checkErrorsAndReact() {
                       << "\n";;
          ipessimism *= 1.1;
 
-         lifact = std::max(static_cast<int>(ipessimism * lifact), static_cast<int>(ipessimism * info[17]));
+         compute_mem_increase(lifact, ipessimism * std::max(lifact, info[17]), "lifact in handling MA57 error -4");
          ifact.resize(lifact);
          if (msglev >= 2)
             std::cout << " resetting to " << lifact << "\n";
@@ -472,8 +503,9 @@ bool Ma57Solver::checkErrorsAndReact() {
             std::cout << "WARNING MA57 " << name << ": insufficient space in fact: " << lfact << "\n";
          rpessimism *= 2;
 
-         lfact = static_cast<int>(rpessimism * lfact);
+         compute_mem_increase(lfact, rpessimism * lfact, "lfact in handling MA57 error 10");
          fact.resize(lfact);
+
          if (msglev >= 2)
             std::cout << " resetting to " << lfact << "\n";
 
@@ -485,7 +517,7 @@ bool Ma57Solver::checkErrorsAndReact() {
             std::cout << "WARNING MA57 " << name << ": insufficient factorization space in ifact: " << lifact << "\n";
          ipessimism *= 2;
 
-         lifact = static_cast<int>(ipessimism * lifact);
+         compute_mem_increase(lifact, ipessimism * lifact, "lifact in handling MA57 error 11");
          ifact.resize(lifact);
          if (msglev >= 2)
             std::cout << " resetting to " << lifact << "\n";
