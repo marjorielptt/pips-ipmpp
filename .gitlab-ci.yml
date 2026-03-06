@@ -36,7 +36,6 @@ build:
             cat coinhsl/hsl_mc68/hsl_mc68i.f90 >> coinhsl/common/deps90.f90 &&
             ./configure &&
             make -j2 install )
-      # more tests will pass if regularization is enabled
       - mkdir build
       - cd build
       # we pass a Metis5 library to cmake, just to make it activate MA57
