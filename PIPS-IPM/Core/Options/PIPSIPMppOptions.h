@@ -38,6 +38,8 @@ void print_options_docu(std::ostream& out);
 
 typedef enum { integer, real, boolean, string } Type;
 
+// when changing this enum, also change category_name in PIPSIPMppOptions.C
+// output must be first, misc must be last
 typedef enum {
    output = 0,
    presolve,

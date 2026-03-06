@@ -9,6 +9,7 @@
 
 #include <limits>
 #include <vector>
+#include <array>
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -47,6 +48,9 @@ std::unordered_map<std::string, Option<double>> PIPSIPMppOptions::double_options
 std::unordered_map<std::string, Option<int>> PIPSIPMppOptions::int_options;
 std::unordered_map<std::string, Option<bool>> PIPSIPMppOptions::bool_options;
 std::unordered_map<std::string, Option<std::string>> PIPSIPMppOptions::string_options;
+
+static const std::array<std::string, misc + 1> category_name{"Output", "Pre- and Postsolve", "Scaling", "Interior-Point Method", "Regularization",
+      "Schur Complement", "Outer Solve", "Inner Solve", "Linear Solver", "Linesearch", "Hierarchical Approach", "Miscellaneous"};
 
 // MA27 and MA57 are always available as solver option, because their interfaces are always included
 // but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
@@ -726,192 +730,208 @@ void PIPSIPMppOptions::print_modified_options(std::ostream& out) {
 
 #define HTML_INFINITY "&#8734;"
 void PIPSIPMppOptions::print_options_docu(std::ostream& out) {
-   // sort options by name, remember type
-   std::map<std::string, Type> optnames;
+   // for each category, sort options by name and remember type
+   std::array<std::map<std::string, Type>, misc + 1> optnames;
    for (const auto& o : bool_options) {
-      assert(!optnames.count(o.first));
-      optnames[o.first] = boolean;
+      int categ = (int)o.second.get_category();
+      assert(categ >= 0 && categ < (int)optnames.size());
+      assert(!optnames[categ].count(o.first));
+      optnames[categ][o.first] = boolean;
    }
    for (const auto& o : int_options) {
-      assert(!optnames.count(o.first));
-      optnames[o.first] = integer;
+      int categ = (int)o.second.get_category();
+      assert(categ >= 0 && categ < (int)optnames.size());
+      assert(!optnames[categ].count(o.first));
+      optnames[categ][o.first] = integer;
    }
    for (const auto& o : double_options) {
-      assert(!optnames.count(o.first));
-      optnames[o.first] = real;
+      int categ = (int)o.second.get_category();
+      assert(categ >= 0 && categ < (int)optnames.size());
+      assert(!optnames[categ].count(o.first));
+      optnames[categ][o.first] = real;
    }
    for (const auto& o : string_options) {
-      assert(!optnames.count(o.first));
-      optnames[o.first] = string;
+      int categ = (int)o.second.get_category();
+      assert(categ >= 0 && categ < (int)optnames.size());
+      assert(!optnames[categ].count(o.first));
+      optnames[categ][o.first] = string;
    }
 
-   out << "| Name | Default | Range | Type | Description |" << std::endl;
-   out << "| :--- | ------: | ----: | ---- | :---------- |" << std::endl;
+   for (int categ = output; categ <= misc; ++categ) {
+      if (categ != output)
+         out << std::endl;
 
-   for (const auto& on : optnames) {
-      out << "| " << on.first << " | ";
-      std::stringstream descr;
-      switch (on.second) {
-      case boolean: {
-         auto oit = bool_options.find(on.first);
-         assert(oit != bool_options.end());
-         const Option<bool>& o(oit->second);
-         out << (o.get_default() ? "true" : "false");
-         out << " | | boolean | ";
-         descr << o.get_description();
-         break;
-      }
+      assert(!category_name[categ].empty()); // every category name should have been initialized
+      out << "## " << category_name[categ] << std::endl << std::endl;
 
-      case integer: {
-         auto oit = int_options.find(on.first);
-         assert(oit != int_options.end());
-         const Option<int>& o(oit->second);
-         std::vector<std::pair<int, std::string>> possible(o.get_possible_values());
-         std::pair<int, int> range(o.get_allowed_range());
+      out << "| Name | Default | Range | Type | Description |" << std::endl;
+      out << "| :--- | ------: | ----: | ---- | :---------- |" << std::endl;
 
-         // print default
-         int def = o.get_default();
-         if (def == std::numeric_limits<int>::max())
-            out << HTML_INFINITY;
-         else if (def == std::numeric_limits<int>::min())
-            out << "-" HTML_INFINITY;
-         else
-            out << def;
-         out << " | ";
+      for (const auto& on : optnames[categ]) {
+         out << "| " << on.first << " | ";
+         std::stringstream descr;
+         switch (on.second) {
+         case boolean: {
+            auto oit = bool_options.find(on.first);
+            assert(oit != bool_options.end());
+            const Option<bool>& o(oit->second);
+            out << (o.get_default() ? "true" : "false");
+            out << " | | boolean | ";
+            descr << o.get_description();
+            break;
+         }
 
-         // print allowed values or range
-         if (!possible.empty()) {
-            bool first = true;
+         case integer: {
+            auto oit = int_options.find(on.first);
+            assert(oit != int_options.end());
+            const Option<int>& o(oit->second);
+            std::vector<std::pair<int, std::string>> possible(o.get_possible_values());
+            std::pair<int, int> range(o.get_allowed_range());
+
+            // print default
+            int def = o.get_default();
+            if (def == std::numeric_limits<int>::max())
+               out << HTML_INFINITY;
+            else if (def == std::numeric_limits<int>::min())
+               out << "-" HTML_INFINITY;
+            else
+               out << def;
+            out << " | ";
+
+            // print allowed values or range
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
+                  out << (first ? "" : ", ") << p.first;
+                  first = false;
+               }
+            }
+            else if (range.first > std::numeric_limits<int>::min() && range.second == std::numeric_limits<int>::max()) {
+               out << "&ge; " << range.first;
+            }
+            else if (range.first == std::numeric_limits<int>::min() && range.second < std::numeric_limits<int>::max()) {
+               out << "&le; " << range.second;
+            }
+            else if (range.first > std::numeric_limits<int>::min() || range.second < std::numeric_limits<int>::max()) {
+               out << '[' << range.first << ", " << range.second << ']';
+            }
+
+            // print type
+            out << " | int | ";
+
+            // create description
+            descr << o.get_description();
             for (const auto& p : possible) {
                if (p.second.rfind("deprecated", 0) == 0)
                   continue;
-               out << (first ? "" : ", ") << p.first;
-               first = false;
+               descr << "; " << p.first << ": " << p.second;
             }
-         }
-         else if (range.first > std::numeric_limits<int>::min() && range.second == std::numeric_limits<int>::max()) {
-            out << "&ge; " << range.first;
-         }
-         else if (range.first == std::numeric_limits<int>::min() && range.second < std::numeric_limits<int>::max()) {
-            out << "&le; " << range.second;
-         }
-         else if (range.first > std::numeric_limits<int>::min() || range.second < std::numeric_limits<int>::max()) {
-            out << '[' << range.first << ", " << range.second << ']';
+
+            break;
          }
 
-         // print type
-         out << " | int | ";
+         case real: {
+            auto oit = double_options.find(on.first);
+            assert(oit != double_options.end());
+            const Option<double>& o(oit->second);
+            std::vector<std::pair<double, std::string>> possible(o.get_possible_values());
+            std::pair<double, double> range(o.get_allowed_range());
 
-         // create description
-         descr << o.get_description();
-         for (const auto& p : possible) {
-            if (p.second.rfind("deprecated", 0) == 0)
-               continue;
-            descr << "; " << p.first << ": " << p.second;
-         }
+            // print default
+            double def = o.get_default();
+            if (def == std::numeric_limits<double>::infinity())
+               out << HTML_INFINITY;
+            else if (def == -std::numeric_limits<double>::infinity())
+               out << "-" HTML_INFINITY;
+            else
+               out << def;
+            out << " | ";
 
-         break;
-      }
+            // print allowed values or range
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
+                  out << (first ? "" : ", ") << p.first;
+                  first = false;
+               }
+            }
+            else if (range.first > -std::numeric_limits<double>::infinity() && range.second == std::numeric_limits<double>::infinity()) {
+               out << "&ge; " << range.first;
+            }
+            else if (range.first == -std::numeric_limits<double>::infinity() && range.second < std::numeric_limits<double>::infinity()) {
+               out << "&le; " << range.second;
+            }
+            else if (range.first > -std::numeric_limits<double>::infinity() || range.second < std::numeric_limits<double>::infinity()) {
+               out << '[' << range.first << ", " << range.second << ']';
+            }
 
-      case real: {
-         auto oit = double_options.find(on.first);
-         assert(oit != double_options.end());
-         const Option<double>& o(oit->second);
-         std::vector<std::pair<double, std::string>> possible(o.get_possible_values());
-         std::pair<double, double> range(o.get_allowed_range());
+            // print type
+            out << " | real | ";
 
-         // print default
-         double def = o.get_default();
-         if (def == std::numeric_limits<double>::infinity())
-            out << HTML_INFINITY;
-         else if (def == -std::numeric_limits<double>::infinity())
-            out << "-" HTML_INFINITY;
-         else
-            out << def;
-         out << " | ";
-
-         // print allowed values or range
-         if (!possible.empty()) {
-            bool first = true;
+            // create description
+            descr << o.get_description();
             for (const auto& p : possible) {
                if (p.second.rfind("deprecated", 0) == 0)
                   continue;
-               out << (first ? "" : ", ") << p.first;
-               first = false;
+               descr << "; " << p.first << ": " << p.second;
             }
-         }
-         else if (range.first > -std::numeric_limits<double>::infinity() && range.second == std::numeric_limits<double>::infinity()) {
-            out << "&ge; " << range.first;
-         }
-         else if (range.first == -std::numeric_limits<double>::infinity() && range.second < std::numeric_limits<double>::infinity()) {
-            out << "&le; " << range.second;
-         }
-         else if (range.first > -std::numeric_limits<double>::infinity() || range.second < std::numeric_limits<double>::infinity()) {
-            out << '[' << range.first << ", " << range.second << ']';
+
+            break;
          }
 
-         // print type
-         out << " | real | ";
+         case string: {
+            auto oit = string_options.find(on.first);
+            assert(oit != string_options.end());
+            const Option<std::string>& o(oit->second);
+            std::vector<std::pair<std::string, std::string>> possible(o.get_possible_values());
 
-         // create description
-         descr << o.get_description();
-         for (const auto& p : possible) {
-            if (p.second.rfind("deprecated", 0) == 0)
-               continue;
-            descr << "; " << p.first << ": " << p.second;
-         }
+            // print default
+            std::string def = o.get_default();
+            if (def.empty())
+               out << "\"\"";
+            else
+               out << def;
+            out << ' ';
 
-         break;
-      }
+            // print allowed values or range
+            out << '|';
+            if (!possible.empty()) {
+               bool first = true;
+               for (const auto& p : possible) {
+                  if (p.second.rfind("deprecated", 0) == 0)
+                     continue;
+                  out << (first ? " " : ", ") << p.first;
+                  first = false;
+               }
+            }
 
-      case string: {
-         auto oit = string_options.find(on.first);
-         assert(oit != string_options.end());
-         const Option<std::string>& o(oit->second);
-         std::vector<std::pair<std::string, std::string>> possible(o.get_possible_values());
+            // print type
+            out << " | string | ";
 
-         // print default
-         std::string def = o.get_default();
-         if (def.empty())
-            out << "\"\"";
-         else
-            out << def;
-         out << ' ';
-
-         // print allowed values or range
-         out << '|';
-         if (!possible.empty()) {
-            bool first = true;
+            // create description
+            descr << o.get_description();
             for (const auto& p : possible) {
                if (p.second.rfind("deprecated", 0) == 0)
                   continue;
-               out << (first ? " " : ", ") << p.first;
-               first = false;
+               descr << "; " << p.first << ": " << p.second;
             }
+
+            break;
          }
-
-         // print type
-         out << " | string | ";
-
-         // create description
-         descr << o.get_description();
-         for (const auto& p : possible) {
-            if (p.second.rfind("deprecated", 0) == 0)
-               continue;
-            descr << "; " << p.first << ": " << p.second;
          }
+         // print description, but replace | by &#124;
+         for (auto c : descr.str())
+            if (c == '|')
+               out << "&#124;";
+            else
+               out << c;
 
-         break;
+         out << " |" << std::endl;
       }
-      }
-      // print description, but replace | by &#124;
-      for (auto c : descr.str())
-         if (c == '|')
-            out << "&#124;";
-         else
-            out << c;
-
-      out << " |" << std::endl;
    }
 }
 
