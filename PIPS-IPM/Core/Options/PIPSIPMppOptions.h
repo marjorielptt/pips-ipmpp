@@ -43,6 +43,7 @@ typedef enum { integer, real, boolean, string } Type;
 typedef enum {
    output = 0,
    presolve,
+   postsolve,
    scaling,
    interior_point,
    regularization,

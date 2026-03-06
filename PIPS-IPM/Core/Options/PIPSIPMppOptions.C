@@ -49,8 +49,8 @@ std::unordered_map<std::string, Option<int>> PIPSIPMppOptions::int_options;
 std::unordered_map<std::string, Option<bool>> PIPSIPMppOptions::bool_options;
 std::unordered_map<std::string, Option<std::string>> PIPSIPMppOptions::string_options;
 
-static const std::array<std::string, misc + 1> category_name{"Output", "Pre- and Postsolve", "Scaling", "Interior-Point Method", "Regularization",
-      "Schur Complement", "Outer Solve", "Inner Solve", "Linear Solver", "Linesearch", "Hierarchical Approach", "Miscellaneous"};
+static const std::array<std::string, misc + 1> category_name{"Output", "Presolve", "Postsolve", "Scaling", "Interior-Point Method", "Regularization",
+      "Schur Complement", "Outer Solve", "Inner Solve", "Linear Solver", "Line Search", "Hierarchical Approach", "Miscellaneous"};
 
 // MA27 and MA57 are always available as solver option, because their interfaces are always included
 // but if MA27/MA57 are not available at build-time, we do not want them to be the default choice
@@ -508,10 +508,10 @@ void PIPSIPMppOptions::add_parameters() {
    add_parameter(presolve, "PRESOLVE_SINGLETON_ROWS_MAX_ROUNDS", "maximum removal rounds in the singleton row presolver", 2, 0);
 
    // POSTSOLVE
-   add_parameter(presolve, "POSTSOLVE", "whether to apply postsolve", true);
-   add_parameter(presolve, "POSTSOLVE_TOLERANCE", "tolerance used for checking residuals after postsolve", feastol * 1e2, 0.0);
+   add_parameter(postsolve, "POSTSOLVE", "whether to apply postsolve", true);
+   add_parameter(postsolve, "POSTSOLVE_TOLERANCE", "tolerance used for checking residuals after postsolve", feastol * 1e2, 0.0);
    add_parameter(
-         presolve, "POSTSOLVE_PRINT_RESIDS", "whether to print the residuals before and after unscaling and before and after postsolve", true);
+         postsolve, "POSTSOLVE_PRINT_RESIDS", "whether to print the residuals before and after unscaling and before and after postsolve", true);
 }
 
 void PIPSIPMppOptions::adjust_options() {
