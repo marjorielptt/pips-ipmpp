@@ -501,7 +501,7 @@ bool Ma57Solver::checkErrorsAndReact() {
       case 10: {
          if (msglev >= 2)
             std::cout << "WARNING MA57 " << name << ": insufficient space in fact: " << lfact << "\n";
-         rpessimism *= 2;
+         rpessimism *= 1.2;
 
          compute_mem_increase(lfact, rpessimism * lfact, "lfact in handling MA57 error 10");
          fact.resize(lfact);
@@ -515,7 +515,7 @@ bool Ma57Solver::checkErrorsAndReact() {
       case 11: {
          if (msglev >= 2)
             std::cout << "WARNING MA57 " << name << ": insufficient factorization space in ifact: " << lifact << "\n";
-         ipessimism *= 2;
+         ipessimism *= 1.2;
 
          compute_mem_increase(lifact, ipessimism * lifact, "lifact in handling MA57 error 11");
          ifact.resize(lifact);
