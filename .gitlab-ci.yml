@@ -89,4 +89,3 @@ update_doc:
   trigger:
     project: pips-ipmpp/pips-ipmpp.gitlab.io
     strategy: mirror
-    branch: update-options-doc
