@@ -80,3 +80,13 @@ build_docker:
       - docker run pips-ipmpp ctest
       - docker tag pips-ipmpp registry.gitlab.com/pips-ipmpp/pips-ipmpp/pips-ipmpp:${TAGNAME}
       - docker push registry.gitlab.com/pips-ipmpp/pips-ipmpp/pips-ipmpp:${TAGNAME}
+
+
+# update options docu in pips-ipmpp/pips-ipmpp.gitlab.io documentation project
+update_doc:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  trigger:
+    project: pips-ipmpp/pips-ipmpp.gitlab.io
+    strategy: mirror
+    branch: update-options-doc
