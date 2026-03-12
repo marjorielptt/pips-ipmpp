@@ -762,7 +762,7 @@ void PIPSIPMppOptions::print_options_docu(std::ostream& out) {
          out << std::endl;
 
       assert(!category_name[categ].empty()); // every category name should have been initialized
-      out << "## " << category_name[categ] << std::endl << std::endl;
+      out << "### " << category_name[categ] << std::endl << std::endl;
 
       out << "| Name | Default | Range | Type | Description |" << std::endl;
       out << "| :--- | ------: | ----: | ---- | :---------- |" << std::endl;
