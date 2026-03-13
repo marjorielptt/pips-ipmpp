@@ -107,6 +107,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
                   const int numErow,        /** < length of equEm array */
                   const int numIrow,        /** < length of equIl/equIm array */
                   const double objval,      /** < objective value */
+                  const double gdxobjcoef,  /** < objcoef in GDX file (PIPS-IPM++ objective function was divided by this value) */
                   double* varl,             /** < variable level (can be NULL) */
                   double* varm,             /** < variable marginals (can be NULL) */
                   double* equEl,            /** < equation =e= level (can be NULL) */
@@ -129,7 +130,6 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    double* gvarm=NULL;
    double* gequl=NULL;
    double* gequm=NULL;
-   double objcoef = 1.0; /* TODO carry through the objective coefficient */
    gdxValues_t   vals, wvals;
    gdxUelIndex_t keyInt;
    char symName[GMS_SSSIZE], symText[GMS_SSSIZE];
@@ -256,7 +256,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    {
       gvarl = (double *) malloc(gdxN*sizeof(double));
       assert(gvarl);
-      gvarl[objvar] = objval;
+      gvarl[objvar] = objval * gdxobjcoef;
       for (j=0; j<numcol; j++)
          gvarl[p2gvmap[j]] = varl[j];
    }
@@ -285,7 +285,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
       int mE=0, mI=0;
       gequm = (double *) malloc(gdxM*sizeof(double));
       assert(gequm);
-      gequm[objrow] = 1.0/objcoef;
+      gequm[objrow] = 1.0/gdxobjcoef;
       for (i=0; i<numrow; i++)
 	  {
 		  if (p2isE[i])
