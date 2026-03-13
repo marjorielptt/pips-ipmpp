@@ -298,3 +298,10 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
          std::cout << "Other error writing solution: rc=" << rc << "\n";
    }
 }
+
+double gmspips_reader::gdxobjcoef() const {
+   if (!blocks.empty() && blocks[0] != NULL)
+      return blocks[0]->gdxobjcoef;
+   else
+      return 1.0;
+}

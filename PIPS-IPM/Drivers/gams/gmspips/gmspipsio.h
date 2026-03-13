@@ -20,9 +20,10 @@ typedef struct
   int64_t     nnzBL;             /**< number of nonzeros in fBL */
   int64_t     nnzDL;             /**< number of nonzeros in fDL */
 /* Scalars */
-  double      objconstant;       /**< objective constant */
+  double      objconstant;       /**< objective constant, divided by gdxobjcoef */
+  double      gdxobjcoef;        /**< objective coefficient as given in GDX file */
 /* Vectors */
-  double*     c;                 /**< objective coefficients c_i, length : blockID==0? n0:ni */
+  double*     c;                 /**< objective coefficients c_i, length : blockID==0? n0:ni; divided by gdxobjcoef */
   double*     b;                 /**< right hand side of A_i, length: mA */
   double*     clow;              /**< lower bound of C_i, length: mC */
   double*     cupp;              /**< upper bound of C_i, length: mC */

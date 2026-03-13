@@ -1400,8 +1400,8 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    int* cIdxUel=NULL;
    double* cVal=NULL;
    int cCnt=0, badCnt=0, numUels=0;
-   int objDirection=1;
-   double objCoef=0.0;
+   double gdxObjCoef = 0.0; /* objcoef given in GDX file, usually used for objective sense */
+   double objCoef = 0.0;    /* coefficient of objective variable in the equation that will be reformulated to objective function (if any) */
    double objConstant = 0.0;
    char** varname = NULL;
    char** rowname = NULL;
@@ -1456,8 +1456,8 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &idummy));
    gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst);
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
-   objDirection = (int) vals[GMS_VAL_LEVEL]; /* 1 for min, -1 for max */
-   assert(objDirection==-1 || objDirection==1);
+   gdxObjCoef = vals[GMS_VAL_LEVEL];
+   assert(gdxObjCoef != 0.0);
 
    /* Objective constant UEL */
    if (gdxFindSymbol(fGDX, "objconst", &symNr) != 0)
@@ -1729,7 +1729,15 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
 
 
    }
-   blk->objconstant = objDirection * objConstant;
+   blk->objconstant = objConstant / gdxObjCoef;
+   blk->gdxobjcoef = gdxObjCoef;
+
+   if (0 == actBlock && gdxObjCoef != 1.0) {
+      if (gdxObjCoef == -1.0)
+         printf("Note: Problem converted to minimization sense for PIPS-IPM++. Objective values in solver log are negated!\n");
+      else
+         printf("Note: Divided objective function by %g due to value of objcoef in GDX file!\n", gdxObjCoef);
+   }
 
    assert(cCnt==0 || objCoef>1e-9 || objCoef<-1e-9);
    GDXSAVECALLX(fGDX,gdxDataReadDone(fGDX));
@@ -1787,7 +1795,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
          continue;
 
       col = varPerm[col] - ((varPerm[col] <= blk->n0)? 1:(blk->n0+1));
-      blk->c[col] = objDirection*(-cVal[j]/objCoef);
+      blk->c[col] = -cVal[j] / objCoef / gdxObjCoef;
    }
 
    for ( i=0; i<gdxM; i++)
