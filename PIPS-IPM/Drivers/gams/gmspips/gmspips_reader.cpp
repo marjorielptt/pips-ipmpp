@@ -287,7 +287,7 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
 
    if (PIPS_MPIgetRank() == 0) {
       const int rc = writeSolution(file_name.c_str(), primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(),
-         objective, primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(),
+         objective, gdxobjcoef(), primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(),
          dualSolIneqVec.data());
 
       if (0 == rc)
@@ -297,4 +297,11 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
       else
          std::cout << "Other error writing solution: rc=" << rc << "\n";
    }
+}
+
+double gmspips_reader::gdxobjcoef() const {
+   if (!blocks.empty() && blocks[0] != NULL)
+      return blocks[0]->gdxobjcoef;
+   else
+      return 1.0;
 }

@@ -22,6 +22,7 @@ public:
 
    std::unique_ptr<DistributedInputTree> read_problem() override;
    void write_solution(PIPSIPMppInterface& solver_instance, const std::string& file_name) const override;
+   double gdxobjcoef() const;
 
 protected:
    std::vector<GMSPIPSBlockData_t*> blocks;
