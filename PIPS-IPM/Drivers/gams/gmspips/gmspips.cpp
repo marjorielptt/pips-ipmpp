@@ -158,13 +158,15 @@ int main(int argc, char** argv) {
       }
       std::cout << ")\n";
 
-      double gdxobjcoef = reader.gdxobjcoef();
-      std::cout << "Objective value: " << objective * gdxobjcoef;
-      if (gdxobjcoef == -1.0)
-         std::cout << " (with respect to original maximization sense)";
-      else if (gdxobjcoef != 1.0)
-         std::cout << " (after multiplying with objcoef " << gdxobjcoef << " from GDX input)";
-      std::cout << "\n";
+      if (status == TerminationStatus::SUCCESSFUL_TERMINATION) {
+         double gdxobjcoef = reader.gdxobjcoef();
+         std::cout << "Objective value: " << objective * gdxobjcoef;
+         if (gdxobjcoef == -1.0)
+            std::cout << " (with respect to original maximization sense)";
+         else if (gdxobjcoef != 1.0)
+            std::cout << " (after multiplying with objcoef " << gdxobjcoef << " from GDX input)";
+         std::cout << "\n";
+      }
       std::cout << "Solving time: " << t1 - t0 << "\n";
    }
 
