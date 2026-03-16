@@ -54,7 +54,13 @@ target_include_directories(pips-ipmpp PRIVATE Ma57Solver)
 if (HAVE_MA57)
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MA57)
 
-    list(APPEND lin_solvers_list ${MA57_LIBRARY} ${METIS_4_LIBRARY} ${FORTRAN_LIBRARY})
+    if(MA57_LIBRARY)
+        list(APPEND lin_solvers_list ${MA57_LIBRARY} ${FORTRAN_LIBRARY})
+    else(MA57_LIBRARY)
+        target_sources(pips-ipmpp PRIVATE ${ma57src})
+        list(APPEND lin_solvers_list ${METIS_LIBRARY} ${FORTRAN_LIBRARY})
+    endif(MA57_LIBRARY)
+
     set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA57)
 

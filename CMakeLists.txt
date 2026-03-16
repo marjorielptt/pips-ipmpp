@@ -239,38 +239,41 @@ endif(MA27_LIBRARY)
 # MA57
 ########################################
 message(STATUS "Looking for MA57")
-if(DEFINED ENV{MA57_DIR})
-    set(MA57_DIR "$ENV{MA57_DIR}")
-else(DEFINED ENV{MA57_DIR})
-    set(MA57_DIR ${SHARED_DIR}/MA57/src)
-endif(DEFINED ENV{MA57_DIR})
-
-########################################
-# METIS 4 (used with MA57)
-########################################
-if(DEFINED ENV{METIS_DIR})
-    set(METIS_DIR "$ENV{METIS_DIR}")
-else(DEFINED ENV{METIS_DIR})
-    set(METIS_DIR ${SHARED_DIR}/METIS_4)
-endif(DEFINED ENV{METIS_DIR})
-
-find_library(MA57_LIBRARY libma57.a PATHS ${MA57_DIR}/lib)
 
 if(MA57_LIBRARY)
-   find_library(METIS_4_LIBRARY NAME libmetis.a HINTS ${METIS_DIR}/src PATHS ${METIS_DIR})
+    # if user specified a library, then use it
+    set(HAVE_MA57 TRUE)
+    set(SOLVERS_FOUND "${SOLVERS_FOUND} MA57")
+    message(STATUS "MA57_LIBRARY = ${MA57_LIBRARY}")
 
-   if(NOT METIS_4_LIBRARY)
-      message(STATUS "Found MA57 but did not find METIS 4 which is required - will not use MA57")
-      set(HAVE_MA57 FALSE)
-   else(NOT METIS_4_LIBRARY)
-      set(HAVE_MA57 TRUE)
-      set(SOLVERS_FOUND "${SOLVERS_FOUND} MA57")
-      message(STATUS "MA57_LIBRARY = ${MA57_LIBRARY}")
-      message(STATUS "METIS_4_LIBRARY = ${METIS_4_LIBRARY}")
-   endif(NOT METIS_4_LIBRARY)
 else(MA57_LIBRARY)
-   set(HAVE_MA57 FALSE)
-   message(STATUS "Did not find MA57")
+    # look for MA57 source in user-given MA57_DIR or under ThirdPartyLibs/MA57/
+    if(DEFINED ENV{MA57_DIR})
+        set(MA57_DIR "$ENV{MA57_DIR}")
+    else(DEFINED ENV{MA57_DIR})
+        set(MA57_DIR ${SHARED_DIR}/MA57/src)
+    endif(DEFINED ENV{MA57_DIR})
+
+   if(EXISTS ${MA57_DIR}/src/ma57d.f)
+       # if MA57 source exists, then check for METIS dependency
+       find_library(METIS_LIBRARY metis)
+       if(NOT METIS_LIBRARY)
+           message(FATAL_ERROR "MA57 source given, but no METIS library found.")
+       endif()
+       find_path(METIS_INCLUDE_DIR metis.h)
+       if(NOT METIS_INCLUDE_DIR)
+           message(FATAL_ERROR "MA57 source given, but no METIS header file found.")
+       endif()
+       message(STATUS "Found METIS lib ${METIS_LIBRARY} and metis.h in ${METIS_INCLUDE_DIR}")
+
+       # remember the MA57 source to be compiled into PIPS-IPM++
+       set(ma57src ${MA57_DIR}/src/ma57d.f ${MA57_DIR}/src/ddeps.f)
+       set(HAVE_MA57 TRUE)
+       message(STATUS "Compiling MA57 source in ${MA57_DIR}")
+   else()
+       set(HAVE_MA57 FALSE)
+       message(STATUS "Did not find MA57")
+   endif()
 endif(MA57_LIBRARY)
 
 ########################################
