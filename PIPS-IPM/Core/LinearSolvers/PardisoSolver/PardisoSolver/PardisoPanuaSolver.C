@@ -1,11 +1,11 @@
 /*
- * PardisoProjectSolver.C
+ * PardisoPanuaSolver.C
  *
  *  Created on: 10.12.2020
  *      Author: bzfkempk
  */
 
-#include "PardisoProjectSolver.h"
+#include "PardisoPanuaSolver.h"
 
 extern "C" void pardisoinit(void*, const int*, int*, int*, double*, int*);
 extern "C" void
@@ -16,27 +16,27 @@ extern "C" void pardiso_chkmatrix(int*, int*, double*, int*, int*, int*);
 extern "C" void pardiso_chkvec(int*, int*, double*, int*);
 extern "C" void pardiso_printstats(int*, int*, double*, int*, int*, int*, double*, int*);
 
-PardisoProjectSolver::PardisoProjectSolver(const SparseSymmetricMatrix& sgm) : PardisoSolver(sgm) {
+PardisoPanuaSolver::PardisoPanuaSolver(const SparseSymmetricMatrix& sgm) : PardisoSolver(sgm) {
 #ifdef TIMING
    if( PIPS_MPIgetRank() == 0 )
-      std::cout << "PardisoProjectSolver::PardisoProjectSolver (sparse input)\n";
+      std::cout << "PardisoPanuaSolver::PardisoPanuaSolver (sparse input)\n";
 #endif
 
    num_threads = PIPSgetnOMPthreads();
    solver = 0; /* sparse direct solver */
 }
 
-PardisoProjectSolver::PardisoProjectSolver(const DenseSymmetricMatrix& m) : PardisoSolver(m) {
+PardisoPanuaSolver::PardisoPanuaSolver(const DenseSymmetricMatrix& m) : PardisoSolver(m) {
 #ifdef TIMING
    if( myRank == PIPS_MPIgetRank() )
-     std::cout << "PardisoProjectSolver created (dense input)\n";
+     std::cout << "PardisoPanuaSolver created (dense input)\n";
 #endif
 
    num_threads = PIPSgetnOMPthreads();
    solver = 0; /* sparse direct solver */
 }
 
-void PardisoProjectSolver::firstCall() {
+void PardisoPanuaSolver::firstCall() {
    iparm[0] = 0;
 
    int error = 0;
@@ -65,7 +65,7 @@ void PardisoProjectSolver::firstCall() {
 /*
  * iparm[30] has to be set depending on the circumstances!
  */
-void PardisoProjectSolver::setIparm(int* iparm) const {
+void PardisoPanuaSolver::setIparm(int* iparm) const {
    iparm[1] = 2; // 2 is for metis, 0 for min degree
    iparm[2] = num_threads;
 
@@ -77,13 +77,13 @@ void PardisoProjectSolver::setIparm(int* iparm) const {
 }
 
 void
-PardisoProjectSolver::pardisoCall(void* pt, const int* maxfct, const int* mnum, const int* mtype, const int* phase, int* n, double* M, int* krowM,
+PardisoPanuaSolver::pardisoCall(void* pt, const int* maxfct, const int* mnum, const int* mtype, const int* phase, int* n, double* M, int* krowM,
       int* jcolM, int* perm, int* nrhs, int* iparm, const int* msglev, double* rhs, double* sol, int* error) {
    int pmsglev = *msglev > 2 ? 1 : 0;
    pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, &pmsglev, rhs, sol, error, dparm);
 }
 
-PardisoProjectSolver::~PardisoProjectSolver() {
+PardisoPanuaSolver::~PardisoPanuaSolver() {
    phase = -1; // release internal memory
    nrhs = 1;
 

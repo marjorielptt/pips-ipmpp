@@ -34,8 +34,8 @@
 #ifdef WITH_PARDISO
 
 #include "sLinsysLeafSchurSlv.h"
-#include "PardisoProjectSolver.h"
-#include "../LinearSolvers/PardisoSolver/PardisoSchurSolver/PardisoProjectSchurSolver.h"
+#include "PardisoPanuaSolver.h"
+#include "../LinearSolvers/PardisoSolver/PardisoSchurSolver/PardisoPanuaSchurSolver.h"
 
 #endif
 
@@ -59,7 +59,7 @@ void DistributedFactory::reset_print() {
    sLinsysRootAugHierInner::reset_print();
 
 #ifdef WITH_PARDISO
-   PardisoProjectSchurSolver::reset_print();
+   PardisoPanuaSchurSolver::reset_print();
 #endif
 
 #ifdef WITH_MKL_PARDISO
@@ -339,7 +339,7 @@ std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const A
 #endif
       } else if (leaf_solver == SolverType::SOLVER_PARDISO) {
 #ifdef WITH_PARDISO
-         return std::make_unique<PardisoProjectSchurSolver>(kkt);
+         return std::make_unique<PardisoPanuaSchurSolver>(kkt);
 #endif
       } else if (leaf_solver == SolverType::SOLVER_MKL_PARDISO) {
 #ifdef WITH_MKL_PARDISO
@@ -350,7 +350,7 @@ std::unique_ptr<DoubleLinearSolver> DistributedFactory::make_leaf_solver(const A
    } else {
       if (leaf_solver == SolverType::SOLVER_PARDISO) {
 #ifdef WITH_PARDISO
-         return std::make_unique<PardisoProjectSolver>(kkt);
+         return std::make_unique<PardisoPanuaSolver>(kkt);
 #endif
       } else if (leaf_solver == SolverType::SOLVER_MKL_PARDISO) {
 #ifdef WITH_MKL_PARDISO

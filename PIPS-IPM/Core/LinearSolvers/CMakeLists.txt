@@ -110,9 +110,9 @@ endif (HAVE_PARDISO OR HAVE_MKL_PARDISO)
 
 if (HAVE_PARDISO)
     add_library(pardiso_solver STATIC
-            PardisoSolver/PardisoSolver/PardisoProjectSolver.C
-            PardisoSolver/PardisoIndefSolver/PardisoProjectIndefSolver.C
-            PardisoSolver/PardisoSchurSolver/PardisoProjectSchurSolver.C
+            PardisoSolver/PardisoSolver/PardisoPanuaSolver.C
+            PardisoSolver/PardisoIndefSolver/PardisoPanuaIndefSolver.C
+            PardisoSolver/PardisoSchurSolver/PardisoPanuaSchurSolver.C
             )
     set_target_properties(pardiso_solver PROPERTIES CXX_VISIBILITY_PRESET hidden)
     target_link_libraries(pardiso_solver

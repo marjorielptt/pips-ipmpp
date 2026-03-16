@@ -1,16 +1,16 @@
 /*
- * PardisoProjectSchurSolver.h
+ * PardisoPanuaSchurSolver.h
  *
  *  Created on: 10.12.2020
  *      Author: bzfkempk
  */
 
-#ifndef PARDISO_PROJECT_SCHUR_LINSYS_H
-#define PARDISO_PROJECT_SCHUR_LINSYS_H
+#ifndef PARDISO_PANUA_SCHUR_SOLVER_H
+#define PARDISO_PANUA_SCHUR_SOLVER_H
 
 #include "PardisoSchurSolver.h"
 
-class PardisoProjectSchurSolver : public PardisoSchurSolver {
+class PardisoPanuaSchurSolver : public PardisoSchurSolver {
 public:
 
    /** Reset printing behavior. */
@@ -19,8 +19,8 @@ public:
       PardisoSchurSolver::reset_print();
    };
 
-   explicit PardisoProjectSchurSolver(const SparseSymmetricMatrix& sgm);
-   ~PardisoProjectSchurSolver() override;
+   explicit PardisoPanuaSchurSolver(const SparseSymmetricMatrix& sgm);
+   ~PardisoPanuaSchurSolver() override;
 
    void solve(Vector<double>& rhs_in) override;
 
@@ -44,4 +44,4 @@ private:
    static inline bool printed_pardiso_project_schur = false;
 };
 
-#endif /* PARDISO_PROJECT_SCHUR_LINSYS_H */
+#endif /* PARDISO_PANUA_SCHUR_SOLVER_H */
