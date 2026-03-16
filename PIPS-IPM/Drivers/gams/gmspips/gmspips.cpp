@@ -83,10 +83,17 @@ int main(int argc, char** argv) {
       exit(0);
    }
 
-   if ((argc < 2) || (argc > 8)) {
+   long numBlocks = 0;
+   char* numBlocksEndptr;
+
+   if (argc >= 2)
+      numBlocks = strtol(argv[1], &numBlocksEndptr, 10);
+
+   if (argc < 3 || *numBlocksEndptr != '\0' || numBlocks <= 1) {
       if (my_rank == 0) {
          std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] { --PARAMNAME=PARAMVALUE }\n";
-         std::cout << "Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
+         std::cout << "  Expecting numBlocks to be an integer >= 2\n";
+         std::cout << "  Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to num_blocks!\n";
          std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
       }
 
@@ -94,7 +101,6 @@ int main(int argc, char** argv) {
       exit(1);
    }
 
-   const size_t numBlocks = atoi(argv[1]);
    const std::string file_name{argv[2]};
 
    for (int i = 3; i < argc; ++i) {
@@ -105,7 +111,7 @@ int main(int argc, char** argv) {
       std::cout << "reading " << file_name << "\n";
    }
 
-   gmspips_reader reader(file_name, numBlocks);
+   gmspips_reader reader(file_name, (size_t)numBlocks);
 
    std::unique_ptr<DistributedInputTree> root{reader.read_problem()};
 
