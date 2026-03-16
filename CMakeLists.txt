@@ -69,7 +69,7 @@ message(STATUS "EXE Linker Flags: ${CMAKE_EXE_LINKER_FLAGS}")
 option(WITH_MAKETEST "Enable 'make test'" OFF)
 message(STATUS "WITH_MAKETEST=${WITH_MAKETEST}")
 
-option(WITH_MKL_PARDISO "Building with MKL PARDISO (if available) instead of Schenk PARDISO" OFF)
+option(WITH_MKL_PARDISO "Building with MKL Pardiso (if available) instead of Panua-Pardiso" OFF)
 message(STATUS "WITH_MKL_PARDISO=${WITH_MKL_PARDISO}")
 
 option(WITH_TIMING "Build with timing recording and reporting for PIPS-IPM" OFF)
@@ -317,11 +317,11 @@ else( WITH_MKL_PARDISO )
 endif( WITH_MKL_PARDISO )
 
 ########################################
-# Schenk PARDISO
+# Panua-Pardiso
 ########################################
 
 if( NOT WITH_MKL_PARDISO )
-    message(STATUS "Looking for Schenk PARDISO")
+    message(STATUS "Looking for Panua-PARDISO")
 
     if(DEFINED ENV{PARDISO_DIR})
         set(PARDISO_DIR "$ENV{PARDISO_DIR}")
@@ -333,14 +333,14 @@ if( NOT WITH_MKL_PARDISO )
 
     if( PARDISO_LIBRARY )
         set(HAVE_PARDISO TRUE)
-        set(SOLVERS_FOUND "${SOLVERS_FOUND} SCHENK_PARDISO")
+        set(SOLVERS_FOUND "${SOLVERS_FOUND} Panua-Pardiso")
         message( STATUS "PARDISO_LIBRARY = ${PARDISO_LIBRARY}")
     else( PARDISO_LIBRARY )
         set(HAVE_PARDISO FALSE)
-        message(STATUS "Did not find Schenk PARDSIO")
+        message(STATUS "Did not find Panua-Pardiso")
     endif( PARDISO_LIBRARY )
 else( NOT WITH_MKL_PARDISO )
-    message(STATUS "NOT looking for Schenk PARDISO")
+    message(STATUS "NOT looking for Panua-Pardiso")
     set(HAVE_PARDISO FALSE)
 endif( NOT WITH_MKL_PARDISO )
 
