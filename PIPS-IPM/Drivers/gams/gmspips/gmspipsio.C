@@ -1416,6 +1416,8 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    assert(actBlock>=0 && actBlock<numBlocks);
    assert(gdxFilename);
 
+   memset(blk, 0, sizeof(GMSPIPSBlockData_t)); /* Initialize everything to 0/NULL */
+
    rc = gdxCreate (&fGDX, msg, sizeof(msg));
    if ( !rc )
    {
@@ -1574,8 +1576,6 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
       cCnt = 1;
       objCoef = -1.0;
    }
-
-   memset(blk,0,sizeof(GMSPIPSBlockData_t)); /* Initialize everything to 0/NULL */
 
    blk->numBlocks = numBlocks;
    blk->blockID = actBlock;
