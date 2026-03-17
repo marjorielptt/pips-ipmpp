@@ -71,10 +71,7 @@ message(STATUS "WITH_MKL_PARDISO=${WITH_MKL_PARDISO}")
 option(WITH_TIMING "Build with timing recording and reporting for PIPS-IPM" OFF)
 message(STATUS "WITH_TIMING=${WITH_TIMING}")
 
-option(WITH_VERBOSE "Build with extra verbosity level" OFF)
-message(STATUS "WITH_VERBOSE=${WITH_VERBOSE}")
-
-option(WITH_MEMORY_SANITIZER "Build with sanatizer flag - useful for finding memory leaks - slower!" OFF)
+option(WITH_MEMORY_SANITIZER "Build with sanitizer flag - useful for finding memory leaks - slower!" OFF)
 message(STATUS "WTIH_MEMORY_SANITIZER=${WITH_MEMORY_SANITIZER}")
 
 if(WITH_MEMORY_SANITIZER)
@@ -94,10 +91,6 @@ endif(WITH_MEMORY_SANITIZER)
 if(WITH_TIMING)
 	add_definitions(-DTIMING -DNLPTIMING)
 endif(WITH_TIMING)
-
-if(WITH_VERBOSE)
-	add_definitions(-DVERBOSE)
-endif(WITH_VERBOSE)
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
    #set(CMAKE_CXX_COMPILER "mpicxx")
