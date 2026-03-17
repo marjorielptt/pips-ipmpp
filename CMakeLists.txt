@@ -38,9 +38,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(CMAKE_BUILD_TYPE)
-  message("CMake build type is ${CMAKE_BUILD_TYPE}")
+  message(STATUS "CMake build type is ${CMAKE_BUILD_TYPE}")
 else()
-  message("CMAKE_BUILD_TYPE not set - using DEBUG as default!")
+  message(STATUS "CMAKE_BUILD_TYPE not set - using DEBUG as default!")
   set( CMAKE_BUILD_TYPE "Debug" )
 endif(CMAKE_BUILD_TYPE)
 
