@@ -52,5 +52,5 @@ endforeach(linear_solver)
 add_subdirectory(Preprocessing)
 
 target_link_libraries(pips-ipmpp
-        PRIVATE ${MATH_LIBS}
+        PRIVATE ${MATH_LIBS} OpenMP::OpenMP_CXX
 )
