@@ -6,8 +6,6 @@ cmake_minimum_required(VERSION 3.10.2)
 
 project(PIPSIPMpp VERSION 0.0 LANGUAGES CXX C)
 
-list(APPEND CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules")
-
 find_package(MPI REQUIRED)
 message(STATUS "MPI_C_COMPILER=${MPI_C_COMPILER}")
 message(STATUS "MPI_C_WORKS=${MPI_C_WORKS}")
