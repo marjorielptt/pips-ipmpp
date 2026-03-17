@@ -343,34 +343,11 @@ else( NOT WITH_MKL_PARDISO )
 endif( NOT WITH_MKL_PARDISO )
 
 
-########################################
-# print solvers found or abort if none
-########################################
-if( !HAVE_MA27 AND !HAVE_MA57 AND !HAVE_MUMPS AND !HAVE_MKL_PARDISO AND !HAVE_PARDISO )
-   message( FATAL_ERROR "Did not find any of the supported linear solvers - cannot build PIPSIPMpp..")
-else( !HAVE_MA27 AND !HAVE_MA57 AND !HAVE_MUMPS AND !HAVE_MKL_PARDISO AND !HAVE_PARDISO )
-   message( STATUS "Found the following solvers: ${SOLVERS_FOUND}")
-endif( !HAVE_MA27 AND !HAVE_MA57 AND !HAVE_MUMPS AND !HAVE_MKL_PARDISO AND !HAVE_PARDISO )
+#####################
+# print solvers found
+#####################
+message( STATUS "Found the following solvers: ${SOLVERS_FOUND}")
 
-if( HAVE_MA27 )
-   add_definitions( -DWITH_MA27 )
-endif( HAVE_MA27 )
-
-if( HAVE_MA57 )
-   add_definitions( -DWITH_MA57 )
-endif( HAVE_MA57 )
-
-if( HAVE_MUMPS )
-   add_definitions( -DWITH_MUMPS )
-endif( HAVE_MUMPS )
-
-if( HAVE_MKL_PARDISO )
-   add_definitions( -DWITH_MKL_PARDISO )
-endif( HAVE_MKL_PARDISO )
-
-if( HAVE_PARDISO )
-   add_definitions( -DWITH_PARDISO )
-endif( HAVE_PARDISO )
 ###############################################################################
 ###############################################################################
 
