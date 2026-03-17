@@ -192,48 +192,70 @@ endif(MATH_LIBS)
 set(SHARED_DIR ${CMAKE_CURRENT_SOURCE_DIR}/ThirdPartyLibs)
 
 set(SOLVERS_FOUND "")
+
 ########################################
 # MA27
 ########################################
+
 message(STATUS "Looking for MA27")
-if(DEFINED ENV{MA27_DIR})
-    set(MA27_DIR "$ENV{MA27_DIR}")
-else(DEFINED ENV{MA27_DIR})
-    set(MA27_DIR ${SHARED_DIR}/MA27/src)
-endif(DEFINED ENV{MA27_DIR})
+
+if(MA27_LIBRARY)
+    # if user specified a library, then use it
+    set(HAVE_MA27 TRUE)
+    set(SOLVERS_FOUND "${SOLVERS_FOUND} MA27")
+    message(STATUS "MA27_LIBRARY = ${MA27_LIBRARY}")
+
+else(MA27_LIBRARY)
+    # look for MA27 source in user-given MA27_DIR or under ThirdPartyLibs/MA27/
+    if(DEFINED ENV{MA27_DIR})
+        set(MA27_DIR "$ENV{MA27_DIR}")
+    else(DEFINED ENV{MA27_DIR})
+        set(MA27_DIR ${SHARED_DIR}/MA27)
+    endif(DEFINED ENV{MA27_DIR})
+
+    # check for MA27 source file to be compiled into PIPS-IPM++
+    file(GLOB_RECURSE ma27src ${MA27_DIR}/ma27d.f)
+    if(ma27src)
+        set(HAVE_MA27 TRUE)
+        message(STATUS "Found MA27 source files in ${MA27_DIR}")
+    else()
+        set(HAVE_MA27 FALSE)
+        message(STATUS "Did not find MA27")
+    endif()
+
+endif(MA27_LIBRARY)
 
 ########################################
 # MC30 (used with MA27)
 ########################################
-if(DEFINED ENV{MC30_DIR})
-    set(MC30_DIR "$ENV{MC30_DIR}")
-else(DEFINED ENV{MC30_DIR})
-    set(MC30_DIR ${SHARED_DIR}/MC30/src)
-endif(DEFINED ENV{MC30_DIR})
 
-find_library(MA27_LIBRARY libma27.a PATHS ${MA27_DIR}/lib)
+if(HAVE_MA27)
+    message(STATUS "Looking for MC30")
 
-if(MA27_LIBRARY)
-   find_library(MC30_LIBRARY libmc30.a PATHS ${MC30_DIR}/lib)
+    if(MC30_LIBRARY)
+        # if user specified a library, then use it
+        set(HAVE_MC30 TRUE)
+        message(STATUS "MC30_LIBRARY = ${MC30_LIBRARY}")
 
-   if(NOT MC30_LIBRARY)
-      message(STATUS "Found MA27 but did not find MC30 - will use MA27 without")
-      set(HAVE_MC30 FALSE)
-   else(NOT MC30_LIBRARY)
-      message(STATUS "Found MA27 and MC30")
-      message(STATUS "MC30_LIBRARY = ${MC30_LIBRARY}")
-      set(MA27_LIBRARY ${MA27_LIBRARY} ${MC30_LIBRARY})
-      set(HAVE_MC30 TRUE)
-   endif(NOT MC30_LIBRARY)
+    else(MC30_LIBRARY)
+        # look for MC30 source in user-given MC30_DIR or under ThirdPartyLibs/MC30/
+        if(DEFINED ENV{MC30_DIR})
+            set(MC30_DIR "$ENV{MC30_DIR}")
+        else(DEFINED ENV{MC30_DIR})
+            set(MC30_DIR ${SHARED_DIR}/MC30)
+        endif(DEFINED ENV{MC30_DIR})
 
-   set(HAVE_MA27 TRUE)
-   set(SOLVERS_FOUND "${SOLVERS_FOUND} MA27")
-   message(STATUS "MA27_LIBRARY = ${MA27_LIBRARY}")
-else(MA27_LIBRARY)
-   set(HAVE_MA27 FALSE)
-   message(STATUS "Did not find MA27")
-endif(MA27_LIBRARY)
-
+        # check for MC30 source file to be compiled into PIPS-IPM++
+        file(GLOB_RECURSE mc30src ${MC30_DIR}/mc30d.f)
+        if(mc30src)
+            set(HAVE_MC30 TRUE)
+            message(STATUS "Found MC30 source files in ${MC30_DIR}")
+        else()
+            set(HAVE_MC30 FALSE)
+            message(STATUS "Did not find MC30")
+        endif()
+    endif(MC30_LIBRARY)
+endif(HAVE_MA27)
 
 ########################################
 # MA57
