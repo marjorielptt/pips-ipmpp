@@ -24,24 +24,13 @@ message(STATUS "MPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}")
 
 include_directories(SYSTEM ${MPI_CXX_INCLUDE_DIRS})
 
-# WATCH OUT : these iwll be added to all executables - also the GAMS part - this might or might not lead to many warnings
+# WATCH OUT : these will be added to all executables - also the GAMS part - this might or might not lead to many warnings
 # add gmspips/pips specific WARNINGS via target_compile_options in PIPS-IPM/CMakeLists.txt
 
 ### TODO : introduce Wextra/pedantic -Wconversion -Wno-zero-as-null-pointer-const maybe
 #add_compile_options( -Wall -Wno-long-long -Wnon-virtual-dtor -Woverloaded-virtual )
 set(c_flags -Wall -g -Wno-long-long -fPIC)
 set(cxx_flags -Wall -g -Wno-long-long -Wnon-virtual-dtor -Wno-zero-as-null-pointer-constant -Woverloaded-virtual -fPIC)
-
-# Detect Intel vs GCC/Clang for OpenMP flag
-# TODO use find_package(OpenMP)
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Intel" OR
-   CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
-    message(STATUS "Using Intel compiler — adding -qopenmp")
-    list(APPEND cxx_flags -qopenmp)
-else()
-    message(STATUS "Using GCC/Clang — adding -fopenmp")
-    list(APPEND cxx_flags -fopenmp)
-endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -144,11 +133,10 @@ endif()
 
 find_package(ZLIB REQUIRED)
 
-find_package(OpenMP)
+find_package(OpenMP COMPONENTS CXX)
 if(NOT OpenMP_FOUND)
    message(FATAL_ERROR "Configuration aborted due to missing OpenMP libraries!")
 endif(NOT OpenMP_FOUND)
-message(STATUS "OpenMP ... found")
 
 if(MATH_LIBS)
 	message(STATUS "Using user-defined MATH_LIBS=${MATH_LIBS}")
@@ -180,7 +168,7 @@ else(MATH_LIBS)
     find_package(LAPACK REQUIRED)
     message(STATUS " LAPACK_LIBRARIES:  ${LAPACK_LIBRARIES}")
     message(STATUS " CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES:  ${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES}")
-    set(MATH_LIBS ${LAPACK_LIBRARIES} -ldl -l${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES} ${OpenMP_CXX_FLAGS})
+    set(MATH_LIBS ${LAPACK_LIBRARIES} -ldl -l${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES})
     message(STATUS " MATH_LIBS:  ${MATH_LIBS}")
     find_package(BLAS REQUIRED)
 endif(MATH_LIBS)
