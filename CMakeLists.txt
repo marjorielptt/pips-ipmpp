@@ -61,11 +61,6 @@ add_compile_options(
 message(STATUS "CXX Flags: ${cxx_flags}")
 message(STATUS "EXE Linker Flags: ${CMAKE_EXE_LINKER_FLAGS}")
 
-#with dumping matrices 1st stage (and global soon)
-if(DUMP)
-  add_definitions(-DDUMP)
-endif()
-
 #with testing of (selected) executables
 option(WITH_MAKETEST "Enable 'make test'" OFF)
 message(STATUS "WITH_MAKETEST=${WITH_MAKETEST}")
