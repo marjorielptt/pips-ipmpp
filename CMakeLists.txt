@@ -96,25 +96,6 @@ if(WITH_TIMING)
 	add_definitions(-DTIMING)
 endif(WITH_TIMING)
 
-
-# Require a Fortran compiler. MA57 is built with this.
-# TODO we actually only need to know which Fortran runtime libs to link, if the MA57 lib does not link them yet
-# TODO with autotools, there is a macro to find these libs, what does cmake provide?
-enable_language(Fortran)
-
-# Detect which compiler is being used
-# TODO: probably it suffices to only require Fortran when MA27/MA57 is present?
-if(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM" OR CMAKE_Fortran_COMPILER_ID STREQUAL "Intel")
-    message(STATUS "Using Intel Fortran (ifx), linking with ifcore")
-    set(FORTRAN_LIBRARY "-lifcore")
-elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-    message(STATUS "Using GNU Fortran (gfortran), linking with gfortran")
-    set(FORTRAN_LIBRARY "-lgfortran")
-else()
-    message(WARNING "Unknown Fortran compiler, may need to set the runtime manually")
-    set(FORTRAN_LIBRARY "")
-endif()
-
 find_package(ZLIB REQUIRED)
 
 find_package(OpenMP REQUIRED COMPONENTS CXX)
@@ -137,21 +118,14 @@ elseif(IS_DIRECTORY $ENV{EBROOTICCIFORT})
     ###set(MATH_LIBS "-Wl,--start-group  -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -lmkl_avx -lmkl_def -liomp5 -lpthread -lgfortran -lm -ldl -Wl,--end-group")
     message(STATUS "Using MKLROOT:$ENV{MKLROOT} MATH_LIBS=${MATH_LIBS}")
 elseif(IS_DIRECTORY $ENV{MKLROOT})
-   set( MATH_LIBS  "-Wl,--start-group $ENV{MKLROOT}/lib/intel64/libmkl_intel_lp64.a $ENV{MKLROOT}/lib/intel64/libmkl_gnu_thread.a $ENV{MKLROOT}/lib/intel64/libmkl_core.a -Wl,--end-group -lgomp -lpthread -lm -ldl -m64" )
-   # set(MATH_LIBS "-Wl,--start-group  -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core -Wl,--end-group -lgomp -lgfortran -lm -ldl")
-   message(STATUS "Using MKLROOT:$ENV{MKLROOT} MATH_LIBS=${MATH_LIBS}")
+    set( MATH_LIBS  "-Wl,--start-group $ENV{MKLROOT}/lib/intel64/libmkl_intel_lp64.a $ENV{MKLROOT}/lib/intel64/libmkl_gnu_thread.a $ENV{MKLROOT}/lib/intel64/libmkl_core.a -Wl,--end-group -lgomp -lpthread -lm -ldl -m64" )
+    # set(MATH_LIBS "-Wl,--start-group  -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core -Wl,--end-group -lgomp -lgfortran -lm -ldl")
+    message(STATUS "Using MKLROOT:$ENV{MKLROOT} MATH_LIBS=${MATH_LIBS}")
 else(MATH_LIBS)
     message(STATUS "Searching system path for MATH_LIBS")
-    enable_language(Fortran)
-    message(STATUS "FC = ${FC}")
-    message(STATUS "Fortran compiler name is ${CMAKE_Fortran_COMPILER}")
-    message(STATUS "Fortran compiler ID is ${CMAKE_Fortran_COMPILER_ID}")
     find_package(LAPACK REQUIRED)
-    message(STATUS " LAPACK_LIBRARIES:  ${LAPACK_LIBRARIES}")
-    message(STATUS " CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES:  ${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES}")
-    set(MATH_LIBS ${LAPACK_LIBRARIES} -ldl -l${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES})
-    message(STATUS " MATH_LIBS:  ${MATH_LIBS}")
-    find_package(BLAS REQUIRED)
+    set(MATH_LIBS ${LAPACK_LIBRARIES})
+    message(STATUS "MATH_LIBS=${MATH_LIBS}")
 endif(MATH_LIBS)
 
 
@@ -273,6 +247,16 @@ else(MA57_LIBRARY)
         endif(METIS_LIBRARY)
     endif(HAVE_MA57)
 endif(MA57_LIBRARY)
+
+########################################
+# Fortran compiler and runtime libraries
+########################################
+
+# if MA27 or MA57 source needs to be compiled, then a Fortran compiler is needed
+# if MA27 or MA57 libraries are given, we assume we need to link against the Fortran runtime libs, which we find by enabling Fortran
+if(HAVE_MA27 OR HAVE_MA57)
+    enable_language(Fortran)
+endif()
 
 ########################################
 # MUMPS
