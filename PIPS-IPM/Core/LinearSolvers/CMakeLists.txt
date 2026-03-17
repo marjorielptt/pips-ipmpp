@@ -40,21 +40,55 @@ endif (HAVE_MUMPS)
 target_sources(pips-ipmpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Mc30Scaler/Mc30Scaler.C ${CMAKE_CURRENT_SOURCE_DIR}/Ma27Solver/Ma27Solver.C ${CMAKE_CURRENT_SOURCE_DIR}/Ma27Solver/Ma27SolverRoot.C)
 target_include_directories(pips-ipmpp PRIVATE Mc30Scaler Ma27Solver)
 if (HAVE_MA27)
-   if(WITH_MC30)
-      target_compile_definitions(pips-ipmpp PRIVATE -DWITH_MC30)
-   endif(WITH_MC30)
    target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MA27)
 
-   list(APPEND lin_solvers_list ${MA27_LIBRARY} ${FORTRAN_LIBRARY})
+   if(MA27_LIBRARY)
+       list(APPEND lin_solvers_list ${MA27_LIBRARY} ${FORTRAN_LIBRARY})
+   else(MA27_LIBRARY)
+       target_sources(pips-ipmpp PRIVATE ${ma27src})
+       list(APPEND lin_solvers_list ${FORTRAN_LIBRARY})
+   endif(MA27_LIBRARY)
+
    set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA27)
+if (HAVE_MC30)
+   target_compile_definitions(pips-ipmpp PRIVATE -DWITH_MC30)
+
+   if(MC30_LIBRARY)
+       list(APPEND lin_solvers_list ${MC30_LIBRARY} ${FORTRAN_LIBRARY})
+   else(MC30_LIBRARY)
+       target_sources(pips-ipmpp PRIVATE ${mc30src})
+       list(APPEND lin_solvers_list ${FORTRAN_LIBRARY})
+   endif(MC30_LIBRARY)
+
+   set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
+endif (HAVE_MC30)
 
 target_sources(pips-ipmpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Ma57Solver/Ma57Solver.C ${CMAKE_CURRENT_SOURCE_DIR}/Ma57Solver/Ma57SolverRoot.C)
 target_include_directories(pips-ipmpp PRIVATE Ma57Solver)
 if (HAVE_MA57)
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MA57)
 
-    list(APPEND lin_solvers_list ${MA57_LIBRARY} ${METIS_4_LIBRARY} ${FORTRAN_LIBRARY})
+    if(MA57_LIBRARY)
+        list(APPEND lin_solvers_list ${MA57_LIBRARY} ${FORTRAN_LIBRARY})
+    else(MA57_LIBRARY)
+        # have ma57 in separate lib, so we can define the renaming of the metis functions only for these source files
+        # (older ma57 call metis_nodend/METIS_NODEND, newer ones call hsl_metis)
+        add_library(ma57 STATIC ${ma57src})
+        target_compile_definitions(ma57 PRIVATE METIS_NODEND=PIPSMETIS_NODEND metis_nodend=pipsmetis_nodend hsl_metis=pipsmetis_nodend)
+        set_target_properties(ma57 PROPERTIES Fortran_PREPROCESS ON)
+        list(APPEND lin_solvers_list "ma57" ${FORTRAN_LIBRARY})
+
+        # provide the pipsmetis_nodend symbol for ma57
+        # again as separate lib, to get it behind ma57 in the linker flags
+        add_library(metis_adapter STATIC ${CMAKE_CURRENT_SOURCE_DIR}/MetisAdapter.c)
+        list(APPEND lin_solvers_list "metis_adapter")
+        if(HAVE_METIS)
+            target_compile_definitions(metis_adapter PUBLIC -DWITH_METIS)
+            list(APPEND lin_solvers_list ${METIS_LIBRARY})
+        endif(HAVE_METIS)
+    endif(MA57_LIBRARY)
+
     set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_MA57)
 

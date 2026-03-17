@@ -192,85 +192,117 @@ endif(MATH_LIBS)
 set(SHARED_DIR ${CMAKE_CURRENT_SOURCE_DIR}/ThirdPartyLibs)
 
 set(SOLVERS_FOUND "")
+
 ########################################
 # MA27
 ########################################
+
 message(STATUS "Looking for MA27")
-if(DEFINED ENV{MA27_DIR})
-    set(MA27_DIR "$ENV{MA27_DIR}")
-else(DEFINED ENV{MA27_DIR})
-    set(MA27_DIR ${SHARED_DIR}/MA27/src)
-endif(DEFINED ENV{MA27_DIR})
+
+if(MA27_LIBRARY)
+    # if user specified a library, then use it
+    set(HAVE_MA27 TRUE)
+    set(SOLVERS_FOUND "${SOLVERS_FOUND} MA27")
+    message(STATUS "MA27_LIBRARY = ${MA27_LIBRARY}")
+
+else(MA27_LIBRARY)
+    # look for MA27 source in user-given MA27_DIR or under ThirdPartyLibs/MA27/
+    if(DEFINED ENV{MA27_DIR})
+        set(MA27_DIR "$ENV{MA27_DIR}")
+    else(DEFINED ENV{MA27_DIR})
+        set(MA27_DIR ${SHARED_DIR}/MA27)
+    endif(DEFINED ENV{MA27_DIR})
+
+    # check for MA27 source file to be compiled into PIPS-IPM++
+    file(GLOB_RECURSE ma27src ${MA27_DIR}/ma27d.f)
+    if(ma27src)
+        set(HAVE_MA27 TRUE)
+        message(STATUS "Found MA27 source files in ${MA27_DIR}")
+    else()
+        set(HAVE_MA27 FALSE)
+        message(STATUS "Did not find MA27")
+    endif()
+
+endif(MA27_LIBRARY)
 
 ########################################
 # MC30 (used with MA27)
 ########################################
-if(DEFINED ENV{MC30_DIR})
-    set(MC30_DIR "$ENV{MC30_DIR}")
-else(DEFINED ENV{MC30_DIR})
-    set(MC30_DIR ${SHARED_DIR}/MC30/src)
-endif(DEFINED ENV{MC30_DIR})
 
-find_library(MA27_LIBRARY libma27.a PATHS ${MA27_DIR}/lib)
+if(HAVE_MA27)
+    message(STATUS "Looking for MC30")
 
-if(MA27_LIBRARY)
-   find_library(MC30_LIBRARY libmc30.a PATHS ${MC30_DIR}/lib)
+    if(MC30_LIBRARY)
+        # if user specified a library, then use it
+        set(HAVE_MC30 TRUE)
+        message(STATUS "MC30_LIBRARY = ${MC30_LIBRARY}")
 
-   if(NOT MC30_LIBRARY)
-      message(STATUS "Found MA27 but did not find MC30 - will use MA27 without")
-      set(HAVE_MC30 FALSE)
-   else(NOT MC30_LIBRARY)
-      message(STATUS "Found MA27 and MC30")
-      message(STATUS "MC30_LIBRARY = ${MC30_LIBRARY}")
-      set(MA27_LIBRARY ${MA27_LIBRARY} ${MC30_LIBRARY})
-      set(HAVE_MC30 TRUE)
-   endif(NOT MC30_LIBRARY)
+    else(MC30_LIBRARY)
+        # look for MC30 source in user-given MC30_DIR or under ThirdPartyLibs/MC30/
+        if(DEFINED ENV{MC30_DIR})
+            set(MC30_DIR "$ENV{MC30_DIR}")
+        else(DEFINED ENV{MC30_DIR})
+            set(MC30_DIR ${SHARED_DIR}/MC30)
+        endif(DEFINED ENV{MC30_DIR})
 
-   set(HAVE_MA27 TRUE)
-   set(SOLVERS_FOUND "${SOLVERS_FOUND} MA27")
-   message(STATUS "MA27_LIBRARY = ${MA27_LIBRARY}")
-else(MA27_LIBRARY)
-   set(HAVE_MA27 FALSE)
-   message(STATUS "Did not find MA27")
-endif(MA27_LIBRARY)
-
+        # check for MC30 source file to be compiled into PIPS-IPM++
+        file(GLOB_RECURSE mc30src ${MC30_DIR}/mc30d.f)
+        if(mc30src)
+            set(HAVE_MC30 TRUE)
+            message(STATUS "Found MC30 source files in ${MC30_DIR}")
+        else()
+            set(HAVE_MC30 FALSE)
+            message(STATUS "Did not find MC30")
+        endif()
+    endif(MC30_LIBRARY)
+endif(HAVE_MA27)
 
 ########################################
 # MA57
 ########################################
 message(STATUS "Looking for MA57")
-if(DEFINED ENV{MA57_DIR})
-    set(MA57_DIR "$ENV{MA57_DIR}")
-else(DEFINED ENV{MA57_DIR})
-    set(MA57_DIR ${SHARED_DIR}/MA57/src)
-endif(DEFINED ENV{MA57_DIR})
-
-########################################
-# METIS 4 (used with MA57)
-########################################
-if(DEFINED ENV{METIS_DIR})
-    set(METIS_DIR "$ENV{METIS_DIR}")
-else(DEFINED ENV{METIS_DIR})
-    set(METIS_DIR ${SHARED_DIR}/METIS_4)
-endif(DEFINED ENV{METIS_DIR})
-
-find_library(MA57_LIBRARY libma57.a PATHS ${MA57_DIR}/lib)
 
 if(MA57_LIBRARY)
-   find_library(METIS_4_LIBRARY NAME libmetis.a HINTS ${METIS_DIR}/src PATHS ${METIS_DIR})
+    # if user specified a library, then use it
+    set(HAVE_MA57 TRUE)
+    set(SOLVERS_FOUND "${SOLVERS_FOUND} MA57")
+    message(STATUS "MA57_LIBRARY = ${MA57_LIBRARY}")
 
-   if(NOT METIS_4_LIBRARY)
-      message(STATUS "Found MA57 but did not find METIS 4 which is required - will not use MA57")
-      set(HAVE_MA57 FALSE)
-   else(NOT METIS_4_LIBRARY)
-      set(HAVE_MA57 TRUE)
-      set(SOLVERS_FOUND "${SOLVERS_FOUND} MA57")
-      message(STATUS "MA57_LIBRARY = ${MA57_LIBRARY}")
-      message(STATUS "METIS_4_LIBRARY = ${METIS_4_LIBRARY}")
-   endif(NOT METIS_4_LIBRARY)
 else(MA57_LIBRARY)
-   set(HAVE_MA57 FALSE)
-   message(STATUS "Did not find MA57")
+    # look for MA57 source in user-given MA57_DIR or under ThirdPartyLibs/MA57/
+    if(DEFINED ENV{MA57_DIR})
+        set(MA57_DIR "$ENV{MA57_DIR}")
+    else(DEFINED ENV{MA57_DIR})
+        set(MA57_DIR ${SHARED_DIR}/MA57)
+    endif(DEFINED ENV{MA57_DIR})
+
+    # check for MA57 source files to be compiled into PIPS-IPM++
+    file(GLOB_RECURSE ma57src ${MA57_DIR}/ma57d.f ${MA57_DIR}/ddeps.f)
+    if(ma57src)
+        set(HAVE_MA57 TRUE)
+        message(STATUS "Found MA57 source files in ${MA57_DIR}")
+    else()
+        set(HAVE_MA57 FALSE)
+        message(STATUS "Did not find MA57")
+    endif()
+
+    # if MA57 source exists, then check for METIS dependency
+    if(HAVE_MA57)
+        find_library(METIS_LIBRARY metis)
+        if(METIS_LIBRARY)
+            find_path(METIS_INCLUDE_DIR metis.h)
+            if(METIS_INCLUDE_DIR)
+                message(STATUS "Found METIS lib ${METIS_LIBRARY} and metis.h in ${METIS_INCLUDE_DIR}")
+                set(HAVE_METIS TRUE)
+            else(METIS_INCLUDE_DIR)
+                message(STATUS "No METIS header file found. MA57 will not use METIS.")
+                set(HAVE_METIS FALSE)
+            endif(METIS_INCLUDE_DIR)
+        else(METIS_LIBRARY)
+            message(STATUS "No METIS library found. MA57 will not use METIS.")
+            set(HAVE_METIS FALSE)
+        endif(METIS_LIBRARY)
+    endif(HAVE_MA57)
 endif(MA57_LIBRARY)
 
 ########################################

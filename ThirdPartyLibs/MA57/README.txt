@@ -1,10 +1,12 @@
 # 
-# Please Get MA57 from HSL (http://www.hsl.rl.ac.uk)
+# Please get MA57 from HSL (https://www.hsl.rl.ac.uk).
 # Note that we need double precision FORTRAN source code.
+# After having downloaded MA57, please decompress it in the current folder,
+# e.g., tar xzf ma57-3.10.0.tar.gz
 #
-# Please make sure you have installed METIS before you install MA57
-# After you have download MA57, please decompress it in the current folder
+# MA57 can make use of METIS. To enable this, ensure that METIS libraries
+# and header files are installed in your system. This needs to be a
+# METIS installation that uses 32bit integers.
+# With the PIPS-IPM++ build system, either METIS 4, METIS 5, or no METIS
+# can be used with MA57.
 #
-# Then use the script installMa57.sh to install MA57
-#
-

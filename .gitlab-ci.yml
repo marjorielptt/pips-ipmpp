@@ -45,9 +45,7 @@ build:
            -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin
            -DWITH_MAKETEST=ON
            -DMA27_LIBRARY=/usr/local/lib/libcoinhsl.so
-           -DMC30_LIBRARY=/usr/local/lib/libcoinhsl.so
            -DMA57_LIBRARY=/usr/local/lib/libcoinhsl.so
-           -DMETIS_4_LIBRARY=/usr/lib64/libmetis.so
            -DMUMPS_D_LIBRARY=/usr/lib64/mpich/lib/libdmumps.so
            -DMUMPS_INCLUDE_DIR=/usr/include/mpich-x86_64
       - make -j4
