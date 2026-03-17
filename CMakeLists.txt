@@ -264,14 +264,13 @@ endif()
 
 message(STATUS "Looking for MUMPS")
 if(DEFINED ENV{MUMPS_DIR})
-   set(MUMPS_DIR "$ENV{MUMPS_DIR}")
-else(DEFINED ENV{MUMPS_DIR})
-   set(MUMPS_DIR ${SHARED_DIR}/MUMPS)
+   set(MUMPS_LIB_DIR "$ENV{MUMPS_DIR}/lib")
+   set(MUMPS_INC_DIR "$ENV{MUMPS_DIR}/include")
 endif(DEFINED ENV{MUMPS_DIR})
 
-find_library(MUMPS_D_LIBRARY dmumps PATHS ${MUMPS_DIR}/lib)
+find_library(MUMPS_D_LIBRARY dmumps PATHS ${MUMPS_LIB_DIR})
 
-find_path(MUMPS_INCLUDE_DIR NAME dmumps_c.h HINTS ${MUMPS_DIR}/include)
+find_path(MUMPS_INCLUDE_DIR NAME dmumps_c.h HINTS ${MUMPS_INC_DIR})
 
 if( MUMPS_D_LIBRARY AND MUMPS_INCLUDE_DIR )
    set(HAVE_MUMPS TRUE)
