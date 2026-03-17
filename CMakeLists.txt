@@ -89,7 +89,7 @@ if(WITH_MEMORY_SANITIZER)
 endif(WITH_MEMORY_SANITIZER)
 
 if(WITH_TIMING)
-	add_definitions(-DTIMING -DNLPTIMING)
+	add_definitions(-DTIMING)
 endif(WITH_TIMING)
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
