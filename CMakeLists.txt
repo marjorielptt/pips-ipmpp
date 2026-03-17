@@ -133,10 +133,7 @@ endif()
 
 find_package(ZLIB REQUIRED)
 
-find_package(OpenMP COMPONENTS CXX)
-if(NOT OpenMP_FOUND)
-   message(FATAL_ERROR "Configuration aborted due to missing OpenMP libraries!")
-endif(NOT OpenMP_FOUND)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
 
 if(MATH_LIBS)
 	message(STATUS "Using user-defined MATH_LIBS=${MATH_LIBS}")
