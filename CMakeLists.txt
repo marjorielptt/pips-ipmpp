@@ -6,6 +6,10 @@ cmake_minimum_required(VERSION 3.10.2)
 
 project(PIPSIPMpp VERSION 0.0 LANGUAGES CXX C)
 
+if(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+   message(FATAL_ERROR "Operating system not supported")
+endif()
+
 find_package(MPI REQUIRED)
 message(STATUS "MPI_C_COMPILER=${MPI_C_COMPILER}")
 message(STATUS "MPI_C_WORKS=${MPI_C_WORKS}")
@@ -92,12 +96,6 @@ if(WITH_TIMING)
 	add_definitions(-DTIMING)
 endif(WITH_TIMING)
 
-if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
-   #set(CMAKE_CXX_COMPILER "mpicxx")
-   #set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC")
-else(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
-   message( FATAL_ERROR "Operating system not supported")
-endif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 
 # Require a Fortran compiler. MA57 is built with this.
 # TODO we actually only need to know which Fortran runtime libs to link, if the MA57 lib does not link them yet
