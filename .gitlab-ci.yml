@@ -6,7 +6,7 @@ variables:
 build:
    tags:
       - melee
-   image: fedora:42
+   image: fedora:44
    rules :
       # Auto-run for non-draft MRs
       - if: $CI_MERGE_REQUEST_ID && $CI_MERGE_REQUEST_TITLE !~ /^Draft:/
