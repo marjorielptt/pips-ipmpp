@@ -709,7 +709,7 @@ void StochPresolverParallelColumns::perform_globally_parallel_linking_columns_re
  *  The bucket requires the support id and coefficient hash values to be the same.
  */
 size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col_index, const std::vector<collib::colData>& col_data, size_t start) {
-   assert(start >= 0 && start < col_data.size());
+   assert(start < col_data.size());
    int startrow = col_index[start];
 
    size_t end = start + 1;
@@ -728,7 +728,7 @@ size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col
  *  The bucket requires the support id and coefficient hash values to be the same.
  */
 size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col_index, const std::vector<int>& support_id, size_t start) {
-   assert(start >= 0 && start < col_index.size());
+   assert(start < col_index.size());
    int startrow = col_index[start];
 
    size_t end = start + 1;
@@ -753,7 +753,6 @@ size_t StochPresolverParallelColumns::get_bucket_end(const std::vector<int>& col
 void StochPresolverParallelColumns::compare_columns_in_bucket(size_t start, size_t end, const std::vector<int>& col_index,
       const std::vector<collib::colData>& col_data, std::vector<unsigned int>* column_pair_parallel_flags, int node, bool& infeasible,
       bool& unbounded, int& pairs_idx) {
-   assert(start >= 0);
    assert(start < end);
    assert(end <= col_data.size());
 
