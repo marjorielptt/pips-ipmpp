@@ -746,9 +746,7 @@ void StochPresolverParallelRows::collect_linking_rows_data_and_offset(std::vecto
  */
 void StochPresolverParallelRows::compute_local_row_hashes_node(
       std::vector<rowlib::rowData>& row_data, std::vector<MpiHash128>& row_hashes, const std::vector<int>& singleton_count, const int& offset) {
-   const int num_linking_rows_total = num_linking_rows_eq + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
-
-   assert(row_hashes.size() == (size_t)num_linking_rows_total);
+   assert(row_hashes.size() == (size_t)num_linking_rows_eq + (size_t)presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM));
 
    for (int row = 0; row < (int)row_data.size(); row++) {
       if (singleton_count[row] > 1)
