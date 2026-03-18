@@ -4,11 +4,20 @@ endif (POLICY CMP0048)
 
 cmake_minimum_required(VERSION 3.10.2)
 
-project(PIPSIPMpp VERSION 0.0 LANGUAGES CXX C)
+project(PIPSIPMpp
+    VERSION 0.0
+    DESCRIPTION "A parallel interior-point solver for doubly bordered block diagonal Linear Programs."
+    HOMEPAGE_URL https://pips-ipmpp.gitlab.io/
+    LANGUAGES CXX C)
 
 if(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     message(FATAL_ERROR "Operating system not supported")
 endif()
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE "Release")
+endif()
+message(STATUS "CMake build type is ${CMAKE_BUILD_TYPE}")
 
 find_package(MPI REQUIRED)
 message(STATUS "MPI_C_COMPILER=${MPI_C_COMPILER}")
@@ -36,13 +45,6 @@ set(cxx_flags -Wall -g -Wno-long-long -Wnon-virtual-dtor -Wno-zero-as-null-point
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-if(CMAKE_BUILD_TYPE)
-    message(STATUS "CMake build type is ${CMAKE_BUILD_TYPE}")
-else()
-    message(STATUS "CMAKE_BUILD_TYPE not set - using DEBUG as default!")
-    set( CMAKE_BUILD_TYPE "Debug" )
-endif(CMAKE_BUILD_TYPE)
 
 # For MPI stacktraces.
 string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_UPPER)
