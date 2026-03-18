@@ -9,15 +9,15 @@
 #define PARDISO_MKL_LINSYS_H
 
 #include "PardisoSolver.h"
-#include "pipsport.h"
 
 class PardisoMKLSolver : public PardisoSolver {
 
 public:
    void firstCall() override;
 
-   PardisoMKLSolver(const SparseSymmetricMatrix* sgm);
-   PardisoMKLSolver(const DenseSymmetricMatrix* m);
+   explicit PardisoMKLSolver(const SparseSymmetricMatrix& sgm);
+   explicit PardisoMKLSolver(const DenseSymmetricMatrix& m);
+   ~PardisoMKLSolver() override;
 
 protected:
    void setIparm(int* iparm) const override;
@@ -25,7 +25,6 @@ protected:
    void
    pardisoCall(void* pt, const int* maxfct, const int* mnum, const int* mtype, const int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm,
          int* nrhs, int* iparm, const int* msglev, double* rhs, double* sol, int* error) override;
-   ~PardisoMKLSolver() override;
 };
 
 #endif /* PARDISO_MKL_LINSYS_H */

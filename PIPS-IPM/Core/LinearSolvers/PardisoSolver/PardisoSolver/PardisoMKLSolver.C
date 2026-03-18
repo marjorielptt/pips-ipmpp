@@ -7,19 +7,17 @@
 
 #include "PardisoMKLSolver.h"
 
-#include "pipsdef.h"
-
 #include "mkl_pardiso.h"
 #include "mkl_types.h"
 
-PardisoMKLSolver::PardisoMKLSolver(const SparseSymmetricMatrix* sgm) : PardisoSolver(sgm) {
+PardisoMKLSolver::PardisoMKLSolver(const SparseSymmetricMatrix& sgm) : PardisoSolver(sgm) {
 #ifdef TIMING
    if( PIPS_MPIgetRank() == 0 )
      std::cout << "PardisoMKLSolver::PardisoMKLSolver (sparse input)\n";
 #endif
 }
 
-PardisoMKLSolver::PardisoMKLSolver(const DenseSymmetricMatrix* m) : PardisoSolver(m) {
+PardisoMKLSolver::PardisoMKLSolver(const DenseSymmetricMatrix& m) : PardisoSolver(m) {
 #ifdef TIMING
    if( PIPS_MPIgetRank() == 0 )
      std::cout << "PardisoMKLSolver::PardisoMKLSolver (sparse input)\n";

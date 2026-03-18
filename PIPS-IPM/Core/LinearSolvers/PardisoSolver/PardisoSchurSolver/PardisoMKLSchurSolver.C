@@ -6,12 +6,6 @@
  */
 #include "PardisoMKLSchurSolver.h"
 
-#include "pipschecks.h"
-#include "DenseVector.hpp"
-#include "pipsdef.h"
-
-#include "PIPSIPMppOptions.h"
-
 #include "mkl_pardiso.h"
 #include "mkl_types.h"
 
@@ -28,7 +22,7 @@ bool PardisoMKLSchurSolver::should_print() {
    return false;
 }
 
-PardisoMKLSchurSolver::PardisoMKLSchurSolver(const SparseSymmetricMatrix* sm) : PardisoSchurSolver(sm) {}
+PardisoMKLSchurSolver::PardisoMKLSchurSolver(const SparseSymmetricMatrix& sm) : PardisoSchurSolver(sm) {}
 
 
 void PardisoMKLSchurSolver::setIparm(int* iparm) const {

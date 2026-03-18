@@ -19,14 +19,14 @@ public:
       PardisoSchurSolver::reset_print();
    }
 
-   PardisoMKLSchurSolver(const SparseSymmetricMatrix* sgm);
+   explicit PardisoMKLSchurSolver(const SparseSymmetricMatrix& sgm);
+   ~PardisoMKLSchurSolver() override;
 
    void solve(Vector<double>& rhs) override;
 
    using DoubleLinearSolver::solve;
 
 protected:
-   ~PardisoMKLSchurSolver() override;
 
    void computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C, const SparseMatrix& F, const SparseMatrix& G,
          int*& rowptrSC, int*& colidxSC, double*& eltsSC) override;
