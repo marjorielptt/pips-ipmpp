@@ -38,8 +38,6 @@ build:
             make -j2 install )
       - mkdir build
       - cd build
-      # we pass a Metis5 library to cmake, just to make it activate MA57
-      # we know that ThirdParty-HSL took care of linking against Metis and translating between Metis 4 and 5
       - >
            cmake .. -LA
            -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin
