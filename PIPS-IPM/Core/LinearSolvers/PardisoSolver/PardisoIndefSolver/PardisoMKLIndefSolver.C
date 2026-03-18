@@ -65,6 +65,6 @@ void PardisoMKLIndefSolver::getIparm(int* iparm) const {
 PardisoMKLIndefSolver::~PardisoMKLIndefSolver() {
    phase = -1; /* Release internal memory. */
    int error;
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, &ddum, ia, ja, &idum, &nrhs, iparm, &msglev, &ddum, &ddum, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, &ddum, ia.data(), ja.data(), &idum, &nrhs, iparm, &msglev, &ddum, &ddum, &error);
 
 }
