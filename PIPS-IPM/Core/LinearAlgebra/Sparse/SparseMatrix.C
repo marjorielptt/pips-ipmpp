@@ -39,7 +39,7 @@ std::unique_ptr<GeneralMatrix> SparseMatrix::cloneEmptyRows(bool switchToDynamic
       clone->m_Mt = std::make_unique<SparseMatrix>(0, m_Mt->getStorage().length(), 0);
    }
 
-   return std::move(clone);
+   return clone;
 }
 
 /* same as clone empty rows but transposes the matrix first */
