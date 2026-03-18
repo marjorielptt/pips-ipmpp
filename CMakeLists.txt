@@ -293,7 +293,7 @@ if( WITH_MKL_PARDISO )
         find_library(MKL_INTEL_LP64_LIBRARY NAME libmkl_intel_lp64.a HINTS $ENV{MKLROOT}/lib/intel64)
         find_library(MKL_CORE_LIBRARY NAME libmkl_core.a HINTS $ENV{MKLROOT}/lib/intel64)
         find_library(MKL_SEQUENTIAL_LIBRARY NAME libmkl_sequential.a HINTS $ENV{MKLROOT}/lib/intel64)
-        find_path(MKL_INCLUDE_DIR $ENV{MKLROOT}/include)
+        find_path(MKL_INCLUDE_DIR mkl_pardiso.h $ENV{MKLROOT}/include)
 
         if( !MKL_INTEL_LP64_LIBRARY OR !MKL_CORE_LIBRARY OR !MKL_SEQUENTIAL_LIBRARY OR !MKL_INCLUDE_DIR )
             message(STATUS "Did not find MKL_PARDISO" )
