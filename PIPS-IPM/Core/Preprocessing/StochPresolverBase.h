@@ -29,7 +29,7 @@ public:
 
    const std::string& name() const { return presolver_name; };
    const PresolveStatistics& get_statistics() const { return statistics; };
-   const double elapsed() const { return elapsed_seconds; };
+   double elapsed() const { return elapsed_seconds; };
 
 protected:
    void updatePointersForCurrentNode(int node, SystemType system_type);
