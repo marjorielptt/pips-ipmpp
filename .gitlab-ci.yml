@@ -41,6 +41,7 @@ build:
       - >
            cmake .. -LA
            -DCMAKE_BUILD_TYPE=Debug
+           -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
            -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin
            -DWITH_MAKETEST=ON
            -DMA27_LIBRARY=/usr/local/lib/libcoinhsl.so
