@@ -223,7 +223,7 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
    }
    else {
       //update diagonal entries in the PARDISO aug sys
-      const double* eltsMsys = Msys->getStorageRef().M;
+      const double* eltsMsys = Msys->getStorage().M;
       std::map<int, int>::iterator it;
 
 #if 0
