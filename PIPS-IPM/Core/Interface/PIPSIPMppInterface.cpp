@@ -655,11 +655,9 @@ void PIPSIPMppInterface::postsolveComputedSolution() {
    if (my_rank == 0)
       std::cout << std::endl << "starting postsolve..." << std::endl;
 
-   double data_norm;
+   double data_norm = original_problem->datanorm();
 
    if (print_residuals) {
-      data_norm = original_problem->datanorm();
-
       if (my_rank == 0) {
          printf("problem norm: %g; feasibility tol: %g\n", data_norm, 1e-4 * data_norm);
          std::cout << "\n" << "Residuals before postsolve:\n";
