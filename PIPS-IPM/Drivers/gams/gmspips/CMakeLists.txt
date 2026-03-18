@@ -30,6 +30,9 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "Intel" OR
         PROPERTIES COMPILE_FLAGS "-fp-model precise")
 endif()
 
+set_source_files_properties("${GDXDIR}/src/rtl/dtoaLoc.c" PROPERTIES COMPILE_FLAGS "-Wno-implicit-fallthrough")
+set_source_files_properties("${GDXDIR}/src/gxfile.cpp" PROPERTIES COMPILE_FLAGS "-Wno-cast-function-type")
+
 target_include_directories(gdx PRIVATE ${GDXDIR}/src ${GDXDIR}/src/rtl ${GDXDIR}/src/gdlib ${GDXDIR}/src/global ${GDXDIR}/generated)
 
 target_link_libraries(gdx PRIVATE ZLIB::ZLIB)

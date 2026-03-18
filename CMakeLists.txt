@@ -35,39 +35,26 @@ message(STATUS "MPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}")
 
 include_directories(SYSTEM ${MPI_CXX_INCLUDE_DIRS})
 
-# WATCH OUT : these will be added to all executables - also the GAMS part - this might or might not lead to many warnings
-# add gmspips/pips specific WARNINGS via target_compile_options in PIPS-IPM/CMakeLists.txt
-
-### TODO : introduce Wextra/pedantic -Wconversion -Wno-zero-as-null-pointer-const maybe
-#add_compile_options( -Wall -Wno-long-long -Wnon-virtual-dtor -Woverloaded-virtual )
-set(c_flags -Wall -g -Wno-long-long -fPIC)
-set(cxx_flags -Wall -g -Wno-long-long -Wnon-virtual-dtor -Wno-zero-as-null-pointer-constant -Woverloaded-virtual -fPIC)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# For MPI stacktraces.
+# enable many compiler warnings
+set(WARN_FLAGS -Wall -Wextra -Wpedantic)
+list(APPEND WARN_FLAGS -Wno-unused-parameter)
+list(APPEND WARN_FLAGS -Wno-unused-but-set-parameter)
+
+add_compile_options("$<$<COMPILE_LANGUAGE:C>:${WARN_FLAGS}>")
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${WARN_FLAGS}>")
+
+# for MPI stacktraces
 string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_UPPER)
 if(BUILD_TYPE_UPPER STREQUAL "DEBUG" OR BUILD_TYPE_UPPER STREQUAL "RELWITHDEBINFO")
-    # -rdynamic is a LINKER flag, not compile flag
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -rdynamic")
-
-    # Keep -fno-omit-frame-pointer as compile flag
-    list(APPEND cxx_flags -fno-omit-frame-pointer)
-
-    message(STATUS "Adding -rdynamic to linker for stack traces in ${CMAKE_BUILD_TYPE} build")
+    add_compile_options(-fno-omit-frame-pointer)
+    add_link_options(-rdynamic)
+    message(STATUS "Added compiler flag -fno-omit-frame-pointer and linker flag -rdynamic for stack traces")
 endif()
 
-add_compile_options(
-    "$<$<COMPILE_LANGUAGE:C>:${c_flags}>"
-    "$<$<COMPILE_LANGUAGE:CXX>:${cxx_flags}>"
-)
-
-# Also print linker flags
-message(STATUS "CXX Flags: ${cxx_flags}")
-message(STATUS "EXE Linker Flags: ${CMAKE_EXE_LINKER_FLAGS}")
-
-#with testing of (selected) executables
+# with testing of (selected) executables
 option(WITH_MAKETEST "Enable 'make test'" OFF)
 message(STATUS "WITH_MAKETEST=${WITH_MAKETEST}")
 
@@ -85,17 +72,14 @@ option(WITH_MEMORY_SANITIZER "Build with sanitizer flag - useful for finding mem
 message(STATUS "WTIH_MEMORY_SANITIZER=${WITH_MEMORY_SANITIZER}")
 
 if(WITH_MEMORY_SANITIZER)
-    set(SANITIZER_C_CXX_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer -g)
-    link_libraries(-fsanitize=address,undefined)
+    set(SANITIZER_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C>:${SANITIZER_FLAGS}>")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${SANITIZER_FLAGS}>")
 
-    add_compile_options(
-           "$<$<COMPILE_LANGUAGE:C>:${SANITIZER_C_CXX_FLAGS}>"
-           "$<$<COMPILE_LANGUAGE:CXX>:${SANITIZER_C_CXX_FLAGS}>"
-    )
+    add_link_options(-fsanitize=address,undefined)
 
-    MESSAGE(STATUS "Using the google sanitizer lsan")
-    MESSAGE(STATUS "Make sure the following environment variable is set accordingly (via export): LSAN_OPTIONS=suppressions=/PATHTOPIPS/lsan_suppression.txt:symbolize=1:fast_unwind_on_malloc=0")
-    MESSAGE(STATUS "replace PATHTOPIPS with your individual path to pips")
+    MESSAGE(STATUS "Enabled address and undefined behavior sanitizers. Ensure the following environment variable is set:")
+    MESSAGE(STATUS "export LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/lsan_suppression.txt:symbolize=1:fast_unwind_on_malloc=0")
 endif(WITH_MEMORY_SANITIZER)
 
 find_package(ZLIB REQUIRED)
