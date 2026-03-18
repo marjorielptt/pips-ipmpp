@@ -253,7 +253,6 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
    int error = 0;
 
    const int nIter = (int) g_iterNumber;
-   const int myRank = PIPS_MPIgetRank();
 
    if ((nIter % symbFactorInterval) == 0) {
       doSymbFact = true;
@@ -323,6 +322,7 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
 #endif
 
 #ifdef TIMING
+   const int myRank = PIPS_MPIgetRank();
    if(1001*(myRank/1001)==myRank)
       printf("rank %d perturbPiv %d peakmem %d\n", myRank, iparm[13], iparm[14]); // same for MKL and pardiso
    //cout << "NNZ(SCHUR) " << nnzSC << "    SPARSITY " << nnzSC/(1.0*nSC*nSC) << endl;
