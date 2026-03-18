@@ -40,11 +40,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # enable many compiler warnings
 set(WARN_FLAGS -Wall -Wextra -Wpedantic)
+set(WARN_FLAGS_CXX -Wsuggest-override)
 list(APPEND WARN_FLAGS -Wno-unused-parameter)
 list(APPEND WARN_FLAGS -Wno-unused-but-set-parameter)
 
 add_compile_options("$<$<COMPILE_LANGUAGE:C>:${WARN_FLAGS}>")
-add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${WARN_FLAGS}>")
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${WARN_FLAGS}>" "$<$<COMPILE_LANGUAGE:CXX>:${WARN_FLAGS_CXX}>")
 
 # for MPI stacktraces
 string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_UPPER)

@@ -70,10 +70,6 @@ target_link_libraries(gmschk
 add_executable(gmspips gmspips.cpp)
 
 target_include_directories(gmspips PRIVATE ${includes_for_interface})
-target_compile_options(gmspips
-        PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wextra>"
-        PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wsuggest-override>"
-        )
 
 target_link_libraries(gmspips
         PRIVATE pips-ipmpp
