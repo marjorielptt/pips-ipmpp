@@ -117,7 +117,7 @@ void PardisoMKLSchurSolver::solve(Vector<double>& rhs_in) {
    // forward substitution
    double* z_n = new double[nvec_size];
    assert(iparm[7] == 0);
-   assert(iparm[35] = -2);
+   assert(iparm[35] == -2);
 
    // this is necessary for usage of stage = 331/332/333
    iparm[9] = 0;
