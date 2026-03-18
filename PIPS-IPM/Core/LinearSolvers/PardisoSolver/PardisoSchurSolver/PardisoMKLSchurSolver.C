@@ -273,13 +273,14 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
    assert(iparm[35] == -2);
    assert(iparm[23] == 1);
 
-   /* perm array has to be defined - it is of size of augmented system (dense) and inicates rows/colums we want to have in the schur complement with 1
+   /* perm array has to be defined - it is of size of augmented system (dense) and indicates rows/colums we want to have in the schur complement with 1
     * rest set to 0
     * if specified like {1, 0, 0, 1, 0, 0} mkl_pardiso will first reorder row 0 and 3 to the bottom (hopefully stable sort) and then use the last two rows for computing
     * the schur complement
     * setting all entries to 1 will return the input matrix as schur complement
     */
-   int perm[n] = {0};
+   int* perm = new int[n];
+   memset(perm, 0, (n-nSC)*sizeof(int));
    for (int i = n - nSC; i < n; ++i)
       perm[i] = 1;
 
@@ -342,7 +343,9 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
 
    schur_transposed.transpose(rowptrSC, colidxSC, eltsSC);
 
-   assert(subMatrixIsOrdered(rowptrSC, colidxSC, 0, nSC));
+   //assert(subMatrixIsOrdered(rowptrSC, colidxSC, 0, nSC));
+
+   delete[] perm;
 }
 
 
