@@ -25,12 +25,3 @@ target_sources(pips-ipmpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Variables/DistributedVariables.cpp
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Variables/Variables.C
     )
-
-if (HAVE_PARDISO)
-
-
-
-
-
-
-endif(HAVE_PARDISO)

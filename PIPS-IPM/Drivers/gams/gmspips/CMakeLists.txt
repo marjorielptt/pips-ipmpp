@@ -75,10 +75,6 @@ target_compile_options(gmspips
         PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wsuggest-override>"
         )
 
-#target_compile_definitions(gmspips
-#        PRIVATE GMS_LOG
-#        )
-
 target_link_libraries(gmspips
         PRIVATE pips-ipmpp
         PRIVATE gmspips_read_write
