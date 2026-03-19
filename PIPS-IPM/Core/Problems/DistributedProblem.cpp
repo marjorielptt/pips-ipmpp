@@ -1407,12 +1407,14 @@ void DistributedProblem::addChildrenForSplit() {
 
       int eq_to_erase{0};
       if (!link_start_block_id_A.empty())
-         while (first_child <= *(link_start_block_id_A.begin() + eq_to_erase) && *(link_start_block_id_A.begin() + eq_to_erase) < last_child)
+         while ((size_t)eq_to_erase < link_start_block_id_A.size() && first_child <= *(link_start_block_id_A.begin() + eq_to_erase) &&
+                *(link_start_block_id_A.begin() + eq_to_erase) < last_child)
             ++eq_to_erase;
 
       int ineq_to_erase{0};
       if (!link_start_block_id_C.empty())
-         while (first_child <= *(link_start_block_id_C.begin() + ineq_to_erase) && *(link_start_block_id_C.begin() + ineq_to_erase) < last_child)
+         while ((size_t)ineq_to_erase < link_start_block_id_C.size() && first_child <= *(link_start_block_id_C.begin() + ineq_to_erase) &&
+                *(link_start_block_id_C.begin() + ineq_to_erase) < last_child)
             ++ineq_to_erase;
       assert(myl == 0 || myl == eq_to_erase);
       assert(mzl == 0 || mzl == ineq_to_erase);
