@@ -81,6 +81,7 @@ if(WITH_MEMORY_SANITIZER)
 
     MESSAGE(STATUS "Enabled address and undefined behavior sanitizers. Ensure the following environment variable is set:")
     MESSAGE(STATUS "export LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/lsan_suppression.txt:symbolize=1:fast_unwind_on_malloc=0")
+    MESSAGE(STATUS "See https://pips-ipmpp.gitlab.io/COMPILE.html for some troubleshooting information.")
 endif(WITH_MEMORY_SANITIZER)
 
 find_package(ZLIB REQUIRED)
