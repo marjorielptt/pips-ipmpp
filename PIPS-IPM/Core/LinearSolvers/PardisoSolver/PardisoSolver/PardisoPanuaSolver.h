@@ -1,22 +1,22 @@
 /*
- * PardisoProjectSolver.h
+ * PardisoPanuaSolver.h
  *
  *  Created on: 10.12.2020
  *      Author: bzfkempk
  */
 
-#ifndef PARDISO_PROJECT_LINSYS_H
-#define PARDISO_PROJECT_LINSYS_H
+#ifndef PARDISO_PANUA_SOLVER_H
+#define PARDISO_PANUA_SOLVER_H
 
 #include "PardisoSolver.h"
 
-class PardisoProjectSolver : public PardisoSolver {
+class PardisoPanuaSolver : public PardisoSolver {
 public:
    void firstCall() override;
 
-   PardisoProjectSolver(const SparseSymmetricMatrix& sgm);
-   PardisoProjectSolver(const DenseSymmetricMatrix& m);
-   ~PardisoProjectSolver() override;
+   PardisoPanuaSolver(const SparseSymmetricMatrix& sgm);
+   PardisoPanuaSolver(const DenseSymmetricMatrix& m);
+   ~PardisoPanuaSolver() override;
 
 protected:
    void setIparm(int* iparm) const override;
@@ -34,4 +34,4 @@ private:
 
 };
 
-#endif /* PARDISO_PROJECT_LINSYS_H */
+#endif /* PARDISO_PANUA_SOLVER_H */

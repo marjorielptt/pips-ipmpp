@@ -1,22 +1,22 @@
 /*
- * PardisoProjectIndefSolver.h
+ * PardisoPanuaIndefSolver.h
  *
  *  Created on: 10.12.2020
  *      Author: bzfkempk
  */
 
-#ifndef PARDISO_PROJECT_INDEF_LINSYS_H
-#define PARDISO_PROJECT_INDEF_LINSYS_H
+#ifndef PARDISO_PANUA_INDEF_SOLVER_H
+#define PARDISO_PANUA_INDEF_SOLVER_H
 
 #include "PardisoIndefSolver.h"
 
-class PardisoProjectIndefSolver : public PardisoIndefSolver {
+class PardisoPanuaIndefSolver : public PardisoIndefSolver {
 public:
-   PardisoProjectIndefSolver(SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpi_comm);
+   PardisoPanuaIndefSolver(SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpi_comm);
 
-   PardisoProjectIndefSolver(DenseSymmetricMatrix& m, bool solve_in_parallel, MPI_Comm mpi_comm);
+   PardisoPanuaIndefSolver(DenseSymmetricMatrix& m, bool solve_in_parallel, MPI_Comm mpi_comm);
 
-   ~PardisoProjectIndefSolver() override;
+   ~PardisoPanuaIndefSolver() override;
 
 protected:
    void
@@ -40,4 +40,4 @@ private:
 
 };
 
-#endif /* PARDISO_PROJECT_INDEF_LINSYS_H */
+#endif /* PARDISO_PANUA_INDEF_SOLVER_H */

@@ -1,11 +1,11 @@
 /*
- * PardisoProjectSchurSolver.C
+ * PardisoPanuaSchurSolver.C
  *
  *  Created on: 10.12.2020
  *      Author: bzfkempk
  */
 
-#include "PardisoProjectSchurSolver.h"
+#include "PardisoPanuaSchurSolver.h"
 #include "../../../Utilities/pipschecks.h"
 
 extern "C" void pardisoinit(void*, int*, int*, int*, double*, int*);
@@ -19,7 +19,7 @@ extern "C" void pardiso_get_schur(void*, int*, int*, int*, double*, int*, int*);
 extern double g_iterNumber;
 
 /** Whether additional output should be displayed; returns true on the first call and after each invocation of reset_print(). */
-bool PardisoProjectSchurSolver::should_print() {
+bool PardisoPanuaSchurSolver::should_print() {
    if (PIPS_MPIgetRank() != 0)
       return false;
    if (!printed_pardiso_project_schur) {
@@ -29,13 +29,13 @@ bool PardisoProjectSchurSolver::should_print() {
    return false;
 }
 
-PardisoProjectSchurSolver::PardisoProjectSchurSolver(const SparseSymmetricMatrix& sgm) : PardisoSchurSolver(sgm) {
+PardisoPanuaSchurSolver::PardisoPanuaSchurSolver(const SparseSymmetricMatrix& sgm) : PardisoSchurSolver(sgm) {
    num_threads = PIPSgetnOMPthreads();
 
    //initPardiso();
 }
 
-void PardisoProjectSchurSolver::solve(Vector<double>& rhs_in) {
+void PardisoPanuaSchurSolver::solve(Vector<double>& rhs_in) {
    auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
 
    /* Return if the local block is empty. */
@@ -145,7 +145,7 @@ void PardisoProjectSchurSolver::solve(Vector<double>& rhs_in) {
 }
 
 
-void PardisoProjectSchurSolver::setIparm(int* iparm) const {
+void PardisoPanuaSchurSolver::setIparm(int* iparm) const {
    /* common parameters */
    iparm[1] = 2; // 2 and 3 are for METIS - 2 is METIS 4.1, 3 is METIS 5.1, 0 for min degree ordering
 
@@ -173,7 +173,7 @@ void PardisoProjectSchurSolver::setIparm(int* iparm) const {
 
 }
 
-void PardisoProjectSchurSolver::initPardiso() {
+void PardisoPanuaSchurSolver::initPardiso() {
    int error = 0;
 
 //   #pragma omp critical
@@ -190,7 +190,7 @@ void PardisoProjectSchurSolver::initPardiso() {
    }
 }
 
-void PardisoProjectSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C,
+void PardisoPanuaSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const SparseMatrix& A, const SparseMatrix& C,
    const SparseMatrix& F, const SparseMatrix& G, int*& rowptrSC, int*& colidxSC, double*& eltsSC) {
    assert(!rowptrSC && !colidxSC && !eltsSC);
 
@@ -298,12 +298,12 @@ void PardisoProjectSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const
 }
 
 
-PardisoProjectSchurSolver::~PardisoProjectSchurSolver() {
+PardisoPanuaSchurSolver::~PardisoPanuaSchurSolver() {
    int phase = -1; /* Release internal memory . */
    int error = 0;
 
    pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, nullptr, rowptrAug, colidxAug, nullptr, &nrhs, iparm, &msglev, nullptr, nullptr, &error, dparm);
    if (error != 0) {
-      printf("PardisoProjectSchurSolver - ERROR in pardiso release: %d", error);
+      printf("PardisoPanuaSchurSolver - ERROR in pardiso release: %d", error);
    }
 }

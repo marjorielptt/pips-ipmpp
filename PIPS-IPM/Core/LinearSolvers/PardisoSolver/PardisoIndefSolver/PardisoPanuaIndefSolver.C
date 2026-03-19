@@ -1,11 +1,11 @@
 /*
- * PardisoProjectIndefSolver.C
+ * PardisoPanuaIndefSolver.C
  *
  *  Created on: 10.12.2020
  *      Author: bzfkempk
  */
 
-#include "PardisoProjectIndefSolver.h"
+#include "PardisoPanuaIndefSolver.h"
 
 extern "C" void pardisoinit(void*, int*, int*, int*, double*, int*);
 extern "C" void pardiso(void*, int*, int*, int*, int*, int*, double*, int*, int*, int*, int*, int*, int*, double*, double*, int*, double*);
@@ -14,7 +14,7 @@ extern "C" void pardiso_chkmatrix(int*, int*, double*, int*, int*, int*);
 extern "C" void pardiso_chkvec(int*, int*, double*, int*);
 extern "C" void pardiso_printstats(int*, int*, double*, int*, int*, int*, double*, int*);
 
-PardisoProjectIndefSolver::PardisoProjectIndefSolver(SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(sgm, solve_in_parallel, mpi_comm) {
+PardisoPanuaIndefSolver::PardisoPanuaIndefSolver(SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(sgm, solve_in_parallel, mpi_comm) {
    assert(!sgm.is_lower());
 
    num_threads = PIPSgetnOMPthreads();
@@ -22,14 +22,14 @@ PardisoProjectIndefSolver::PardisoProjectIndefSolver(SparseSymmetricMatrix& sgm,
    initPardiso();
 }
 
-PardisoProjectIndefSolver::PardisoProjectIndefSolver(DenseSymmetricMatrix& m, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(m, solve_in_parallel, mpi_comm) {
+PardisoPanuaIndefSolver::PardisoPanuaIndefSolver(DenseSymmetricMatrix& m, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(m, solve_in_parallel, mpi_comm) {
    num_threads = PIPSgetnOMPthreads();
    solver = 0; /* sparse direct solver */
 
    initPardiso();
 }
 
-void PardisoProjectIndefSolver::setIparm(int* iparm) const {
+void PardisoPanuaIndefSolver::setIparm(int* iparm) const {
    iparm[9] = 13; /* pivot perturbation 10^{-xxx} */
 
    assert(num_threads >= 1 && pivotPerturbationExp >= 1);
@@ -58,7 +58,7 @@ void PardisoProjectIndefSolver::setIparm(int* iparm) const {
       iparm[24] = 0;
 }
 
-void PardisoProjectIndefSolver::initPardiso() {
+void PardisoPanuaIndefSolver::initPardiso() {
    int error = 0;
    solver = 0; /* use sparse direct solver */
 
@@ -79,19 +79,19 @@ void PardisoProjectIndefSolver::initPardiso() {
    setIparm(iparm);
 }
 
-void PardisoProjectIndefSolver::getIparm(int* iparm) const {
+void PardisoPanuaIndefSolver::getIparm(int* iparm) const {
    setIparm(iparm);
 }
 
 void
-PardisoProjectIndefSolver::pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm,
+PardisoPanuaIndefSolver::pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm,
       int* nrhs, int* iparm, int* msglev, double* rhs, double* sol, int* error) {
    int pmsglev = *msglev > 2 ? 1 : 0;
    pardiso(pt, maxfct, mnum, mtype, phase, n, M, krowM, jcolM, perm, nrhs, iparm, &pmsglev, rhs, sol, error, dparm);
 }
 
 
-void PardisoProjectIndefSolver::checkMatrix() {
+void PardisoPanuaIndefSolver::checkMatrix() {
 #if !defined(NDEBUG) && defined(CHECK_PARDISO)
    pardiso_chkmatrix(&mtype, &n, a, ia, ja, &error);
    if( error != 0 )
@@ -102,7 +102,7 @@ void PardisoProjectIndefSolver::checkMatrix() {
 #endif
 }
 
-PardisoProjectIndefSolver::~PardisoProjectIndefSolver() {
+PardisoPanuaIndefSolver::~PardisoPanuaIndefSolver() {
    phase = -1; /* Release internal memory. */
    int error;
    pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, &ddum, ia.data(), ja.data(), &idum, &nrhs, iparm, &msglev, &ddum, &ddum, &error, dparm);

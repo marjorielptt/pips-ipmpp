@@ -46,7 +46,7 @@ void PardisoMKLSchurSolver::setIparm(int* iparm) const {
     *  If MKL_NUM_THREADS is not defined, then the solver uses all available processors.
     */
    iparm[7] = 0; // MKL_PARDISO runs into troubles otherwise
-   iparm[9] = 13; // MKL_PARDISO need this in order to compute same schur decomposition as schenk pardiso
+   iparm[9] = 13; // MKL_PARDISO need this in order to compute same schur decomposition as Panua-Pardiso
    iparm[10] = 0; // scaling for IPM KKT; used with IPARM(13)=1 or 2
    iparm[12] = 0; // improved accuracy for IPM KKT; used with IPARM(11)=1; use 2 for advanced matchings and higher accuracy.
 

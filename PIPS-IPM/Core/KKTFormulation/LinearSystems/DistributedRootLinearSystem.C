@@ -18,7 +18,7 @@
 #include "DeSymPSDSolver.h"
 
 #ifdef WITH_PARDISO
-#include "PardisoProjectIndefSolver.h"
+#include "PardisoPanuaIndefSolver.h"
 #endif
 
 #ifdef WITH_MKL_PARDISO
@@ -136,7 +136,7 @@ void DistributedRootLinearSystem::createSparseSolver(bool sub_root) {
    }
    else if (sparse_solver_type == SolverType::SOLVER_PARDISO) {
 #ifdef WITH_PARDISO
-      solver = std::make_unique<PardisoProjectIndefSolver>(kkt_sp, allreduce_kkt, mpiComm);
+      solver = std::make_unique<PardisoPanuaIndefSolver>(kkt_sp, allreduce_kkt, mpiComm);
 #endif
    }
    else if (sparse_solver_type == SolverType::SOLVER_MKL_PARDISO) {

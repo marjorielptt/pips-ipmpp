@@ -17,7 +17,7 @@
 #include "pipsdef.h"
 
 static const std::vector<std::string> solver_option_name{"none", "ma27", "ma57", "panua", "pardiso", "mumps"};
-static const std::vector<std::string> solver_option_desc{"none", "HSL MA27", "HSL MA57", "Panua Pardiso", "Intel MKL Pardiso", "MUMPS"};
+static const std::vector<std::string> solver_option_desc{"none", "HSL MA27", "HSL MA57", "Panua-Pardiso", "Intel MKL Pardiso", "MUMPS"};
 
 std::ostream& operator<<(std::ostream& os, const SolverType solver) {
    switch (solver) {
