@@ -217,11 +217,11 @@ public:
 
    using DoubleLinearSolver::solve;
    /* thread-safe if not called by more OMP_NUM_THREADS than available when calling the ctor */
-   void solve(Vector<double>& rhs) override;
-   void solve(int nrhss, double* rhss, int* colSparsity) override;
+   STATUS solve(Vector<double>& rhs) override;
+   STATUS solve(int nrhss, double* rhss, int* colSparsity) override;
 
-   void diagonalChanged(int idiag, int extent) override;
-   void matrixChanged() override;
+   STATUS diagonalChanged(int idiag, int extent) override;
+   STATUS matrixChanged() override;
 
    [[nodiscard]] bool reports_inertia() const override { return true; };
    [[nodiscard]] std::tuple<unsigned int, unsigned int, unsigned int> get_inertia() const override;

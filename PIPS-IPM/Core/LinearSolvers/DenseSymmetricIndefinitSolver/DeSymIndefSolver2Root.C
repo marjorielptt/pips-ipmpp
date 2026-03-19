@@ -6,21 +6,25 @@ DeSymIndefSolver2Root::DeSymIndefSolver2Root(const DenseSymmetricMatrix& sgm, in
    assert(mpiComm != MPI_COMM_NULL);
 }
 
-void DeSymIndefSolver2Root::matrixChanged() {
+DoubleLinearSolver::STATUS DeSymIndefSolver2Root::matrixChanged() {
    if (solve_in_parallel || PIPS_MPIgetRank(comm) == 0)
-      DeSymIndefSolver2::matrixChanged();
+      return DeSymIndefSolver2::matrixChanged();
+   return SUCCESS;
 }
 
-void DeSymIndefSolver2Root::solve(Vector<double>& rhs) {
+DoubleLinearSolver::STATUS DeSymIndefSolver2Root::solve(Vector<double>& rhs) {
    auto& sv = dynamic_cast<DenseVector<double>&>(rhs);
+   DoubleLinearSolver::STATUS status = SUCCESS;
 
    assert(n == rhs.length());
 
    if (solve_in_parallel || PIPS_MPIgetRank(comm) == 0)
-      DeSymIndefSolver2::solve(sv);
+      status = DeSymIndefSolver2::solve(sv);
 
    if (!solve_in_parallel && PIPS_MPIgetSize(comm) > 0)
       MPI_Bcast(sv.elements(), n, MPI_DOUBLE, 0, comm);
+
+   return status;
 }
 
 bool DeSymIndefSolver2Root::reports_inertia() const {

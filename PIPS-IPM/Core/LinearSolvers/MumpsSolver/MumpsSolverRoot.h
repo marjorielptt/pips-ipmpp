@@ -25,16 +25,16 @@ public:
 
    ~MumpsSolverRoot() = default;
 
-   void matrixRebuild(const AbstractMatrix& matrixNew) override;
-   void matrixChanged() override;
+   STATUS matrixRebuild(const AbstractMatrix& matrixNew) override;
+   STATUS matrixChanged() override;
 
    using DoubleLinearSolver::solve;
-   void solve(Vector<double>& rhs) override;
+   STATUS solve(Vector<double>& rhs) override;
 
 private:
    /* indicated whether every process solves or only rank 0 */
    const bool solve_in_parallel;
-   void factorize();
+   STATUS factorize();
 };
 
 

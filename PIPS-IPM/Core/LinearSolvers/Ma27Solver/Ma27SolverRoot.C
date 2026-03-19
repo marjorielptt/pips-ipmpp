@@ -15,7 +15,7 @@ Ma27SolverRoot::Ma27SolverRoot(const SparseSymmetricMatrix& sgm, bool solve_in_p
    assert(mpiComm != MPI_COMM_NULL);
 }
 
-void Ma27SolverRoot::matrixRebuild(const AbstractMatrix& matrixNew) {
+DoubleLinearSolver::STATUS Ma27SolverRoot::matrixRebuild(const AbstractMatrix& matrixNew) {
    const int my_rank = PIPS_MPIgetRank(comm);
 
    if (solve_in_parallel || my_rank == 0) {
@@ -31,23 +31,29 @@ void Ma27SolverRoot::matrixRebuild(const AbstractMatrix& matrixNew) {
       init();
 
       fact.clear();
-      matrixChanged();
+      return matrixChanged();
    }
+
+   return SUCCESS;
 }
 
-void Ma27SolverRoot::matrixChanged() {
+DoubleLinearSolver::STATUS Ma27SolverRoot::matrixChanged() {
    if (solve_in_parallel || PIPS_MPIgetRank(comm) == 0)
-      Ma27Solver::matrixChanged();
+      return Ma27Solver::matrixChanged();
+   return SUCCESS;
 }
 
-void Ma27SolverRoot::solve(Vector<double>& rhs) {
+DoubleLinearSolver::STATUS Ma27SolverRoot::solve(Vector<double>& rhs) {
    auto& sv = dynamic_cast<DenseVector<double>&>(rhs);
+   STATUS status = SUCCESS;
 
    assert(n == rhs.length());
 
    if (solve_in_parallel || PIPS_MPIgetRank(comm) == 0)
-      Ma27Solver::solve(sv);
+      status = Ma27Solver::solve(sv);
 
    if (!solve_in_parallel && PIPS_MPIgetSize(comm) > 0)
       MPI_Bcast(sv.elements(), n, MPI_DOUBLE, 0, comm);
+
+   return status;
 }

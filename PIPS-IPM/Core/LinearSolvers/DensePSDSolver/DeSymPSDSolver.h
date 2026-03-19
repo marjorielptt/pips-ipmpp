@@ -21,11 +21,11 @@ protected:
    const DenseStorage* mStorage;
 public:
    explicit DeSymPSDSolver(const DenseSymmetricMatrix& dsm);
-   void diagonalChanged(int idiag, int extent) override;
-   void matrixChanged() override;
+   STATUS diagonalChanged(int idiag, int extent) override;
+   STATUS matrixChanged() override;
 
    using DoubleLinearSolver::solve;
-   void solve(Vector<double>& x) override;
+   STATUS solve(Vector<double>& x) override;
 
    //specialized method that uses BLAS-3 function DTRSM for the triagular solve.
    using DoubleLinearSolver::Lsolve;

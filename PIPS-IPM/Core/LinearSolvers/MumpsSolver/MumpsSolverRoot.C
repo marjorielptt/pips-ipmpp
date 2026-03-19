@@ -26,12 +26,12 @@ MumpsSolverRoot::MumpsSolverRoot(MPI_Comm mpiComm, const SparseSymmetricMatrix& 
 MumpsSolverRoot::MumpsSolverRoot(const SparseSymmetricMatrix& sgm, bool solve_in_parallel) : MumpsSolverBase(sgm), solve_in_parallel(solve_in_parallel) {
 }
 
-void MumpsSolverRoot::matrixRebuild(const AbstractMatrix& matrixNew) {
+DoubleLinearSolver::STATUS MumpsSolverRoot::matrixRebuild(const AbstractMatrix& matrixNew) {
    if (mpiCommMumps == MPI_COMM_NULL)
-      return;
+      return SUCCESS;
 
    if (n == 0)
-      return;
+      return SUCCESS;
 
    Msys = &dynamic_cast<const SparseSymmetricMatrix&>(matrixNew);
    assert(n == Msys->size());
@@ -49,18 +49,17 @@ void MumpsSolverRoot::matrixRebuild(const AbstractMatrix& matrixNew) {
       Msys->getSparseTriplet_c2fortran(tripletIrn, tripletJcn, tripletA);
    }
 
-   this->factorize();
+   return this->factorize();
 }
 
-
-void MumpsSolverRoot::matrixChanged() {
+DoubleLinearSolver::STATUS MumpsSolverRoot::matrixChanged() {
    PIPSdebugMessage("matrix changed \n");
 
    if (mpiCommMumps == MPI_COMM_NULL)
-      return;
+      return SUCCESS;
 
    if (n == 0)
-      return;
+      return SUCCESS;
 
    assert(Msys);
 
@@ -82,12 +81,12 @@ void MumpsSolverRoot::matrixChanged() {
    std::cout << "Triplet_c2fortran time=" << t2 - t1 << std::endl;
 #endif
 
-   this->factorize();
+   return this->factorize();
 }
 
-void MumpsSolverRoot::factorize() {
+DoubleLinearSolver::STATUS MumpsSolverRoot::factorize() {
    if (n == 0)
-     return;
+      return SUCCESS;
    mumps->n = n;
    mumps->nnz = Msys->numberOfNonZeros();
    mumps->irn = tripletIrn;
@@ -117,8 +116,8 @@ void MumpsSolverRoot::factorize() {
    // do analysis
    dmumps_c(mumps);
 
-   processMumpsResultAnalysis(starttime);
-
+   if (processMumpsResultAnalysis(starttime) == FAILURE)
+      return FAILURE;
 
    // factorization phase
    mumps->job = 2;
@@ -128,17 +127,18 @@ void MumpsSolverRoot::factorize() {
    // do factorization
    dmumps_c(mumps);
 
-   processMumpsResultFactor(starttime);
+   return processMumpsResultFactor(starttime);
 }
 
-void MumpsSolverRoot::solve(Vector<double>& rhs) {
+DoubleLinearSolver::STATUS MumpsSolverRoot::solve(Vector<double>& rhs) {
    PIPSdebugMessage("MUMPS solver: solve (single rhs) \n");
 
    if (n == 0)
-     return;
+      return SUCCESS;
 
    DenseVector<double>& sv = dynamic_cast<DenseVector<double>&>(rhs);
 
+   STATUS status = SUCCESS;
    if (mpiCommMumps != MPI_COMM_NULL) {
       assert(n == rhs.length());
       int sizeMPI;
@@ -149,9 +149,11 @@ void MumpsSolverRoot::solve(Vector<double>& rhs) {
 
       mumps->ICNTL(20) = 0; // right-hand side is in dense format
       // todo try sparse also for single rhs?
-      MumpsSolverBase::solve(sv.elements());
+      status = MumpsSolverBase::solve(sv.elements());
 
       if (sizeMPI > 0)
          MPI_Bcast(sv.elements(), n, MPI_DOUBLE, 0, mpiCommPips);
    }
+
+   return status;
 }

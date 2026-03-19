@@ -13,14 +13,14 @@
 MumpsSolverLeaf::MumpsSolverLeaf(const SparseSymmetricMatrix& sgm) : MumpsSolverBase(sgm) {
 }
 
-void MumpsSolverLeaf::matrixChanged() {
+DoubleLinearSolver::STATUS MumpsSolverLeaf::matrixChanged() {
    PIPSdebugMessage("matrix changed \n");
 
    if (mpiCommMumps == MPI_COMM_NULL)
-      return;
+      return SUCCESS;
 
    if (n == 0)
-      return;
+      return SUCCESS;
 
    // todo: update only diagonal!
    assert(Msys);
@@ -72,8 +72,8 @@ void MumpsSolverLeaf::matrixChanged() {
    // do analysis
    dmumps_c(mumps);
 
-   processMumpsResultAnalysis(starttime);
-
+   if (processMumpsResultAnalysis(starttime) == FAILURE)
+      return FAILURE;
 
    // factorization phase
    mumps->job = 2;
@@ -83,13 +83,12 @@ void MumpsSolverLeaf::matrixChanged() {
    // do factorization
    dmumps_c(mumps);
 
-   processMumpsResultFactor(starttime);
+   return processMumpsResultFactor(starttime);
 
    // todo save permutation for reuse?
 }
 
-
-void MumpsSolverLeaf::solve(GeneralMatrix& rhs_f, int startRow, int range, double* sol) {
+DoubleLinearSolver::STATUS MumpsSolverLeaf::solve(GeneralMatrix& rhs_f, int startRow, int range, double* sol) {
    PIPSdebugMessage("MUMPS solver: solve (multiple rhs) \n");
 
    assert(sol);
@@ -98,7 +97,7 @@ void MumpsSolverLeaf::solve(GeneralMatrix& rhs_f, int startRow, int range, doubl
    auto& rhs_matrix = dynamic_cast<SparseMatrix&>(rhs_f);
 
    if (mpiCommMumps == MPI_COMM_NULL)
-      return;
+      return SUCCESS;
 
    const auto[m_org, n_org] = rhs_matrix.n_rows_columns();
 
@@ -134,7 +133,9 @@ void MumpsSolverLeaf::solve(GeneralMatrix& rhs_f, int startRow, int range, doubl
    mumps->rhs_sparse = &a_org[ia_org[startRow] - 1];
    mumps->ICNTL(20) = 3; // exploit sparsity during solve
 
-   MumpsSolverBase::solve(sol);
+   STATUS status = MumpsSolverBase::solve(sol);
 
    delete[] ia_sub;
+
+   return status;
 }

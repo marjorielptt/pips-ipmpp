@@ -13,8 +13,8 @@ DeSymIndefSolver2::DeSymIndefSolver2(const DenseSymmetricMatrix& dm, int nx) : m
    n = mStorage->n;
    ny = n - nx;
 }
-//#include "mpi.h"
-void DeSymIndefSolver2::matrixChanged() {
+
+DoubleLinearSolver::STATUS DeSymIndefSolver2::matrixChanged() {
 
    char fortranUplo = 'U';
    char fortranL = 'L';
@@ -43,34 +43,34 @@ void DeSymIndefSolver2::matrixChanged() {
 
    dpotrf_(&fortranUplo, &nx, mat, &n, &info);
    if (info != 0) {
-      std::cerr << "error factoring Q block: info = " << info << "\n";
+      printf("DeSymIndefSolver2::matrixChanged : error factoring Q block - dpotrf returned info=%d\n", info);
+      if (info > 0)
+         return SINGULAR;
+      else
+         return FAILURE;
    }
-   assert(info == 0);
-   if (ny == 0)
-      return;
 
-   printf("dtrsm_\n");
+   if (ny == 0)
+      return SUCCESS;
 
    dtrsm_(&fortranL, &fortranUplo, &fortranT, &fortranN, &nx, &ny, &one, mat, &n, mat + nx * n, &n);
 
-   printf("dsyrk_\n");
-
    dsyrk_(&fortranUplo, &fortranT, &ny, &nx, &one, mat + nx * n, &n, &zero, mat + nx * n + nx, &n);
 
-   printf("dpotrf2\n");
-
    dpotrf_(&fortranUplo, &ny, mat + nx * n + nx, &n, &info);
+
    if (info != 0) {
-      std::cerr << "error factoring AQ^-1A^T block: info = " << info << "\n";
+      printf("DeSymIndefSolver2::matrixChanged : error factoring AQ^-1A^T block - dpotrf returned info=%d\n", info);
+      if (info > 0)
+         return SINGULAR;
+      else
+         return FAILURE;
    }
-   assert(info == 0);
 
-   printf("finished factorization\n");
-
-
+   return SUCCESS;
 }
 
-void DeSymIndefSolver2::solve(Vector<double>& v) {
+DoubleLinearSolver::STATUS DeSymIndefSolver2::solve(Vector<double>& v) {
    char fortranUplo = 'U';
    char fortranT = 'T';
    char fortranN = 'N';
@@ -89,12 +89,11 @@ void DeSymIndefSolver2::solve(Vector<double>& v) {
 
    dtrsv_(&fortranUplo, &fortranN, &fortranN, &n, mat, &n, rhs, &one);
 
-   printf("finished rhs solve\n");
-
+   return SUCCESS;
 }
 
-void DeSymIndefSolver2::diagonalChanged(int /* idiag */, int /* extent */) {
-   this->matrixChanged();
+DoubleLinearSolver::STATUS DeSymIndefSolver2::diagonalChanged(int /* idiag */, int /* extent */) {
+   return this->matrixChanged();
 }
 
 DeSymIndefSolver2::~DeSymIndefSolver2() {

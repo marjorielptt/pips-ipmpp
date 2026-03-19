@@ -228,17 +228,17 @@ public:
    ~Ma57Solver() override = default;
 
    using DoubleLinearSolver::solve;
-   void solve(Vector<double>& rhs) override;
-   void solve(int nrhss, double* rhss, int*) override;
-   void solve(GeneralMatrix& rhs) override;
+   STATUS solve(Vector<double>& rhs) override;
+   STATUS solve(int nrhss, double* rhss, int*) override;
+   STATUS solve(GeneralMatrix& rhs) override;
 
-   void diagonalChanged(int idiag, int extent) override;
-   void matrixChanged() override;
+   STATUS diagonalChanged(int idiag, int extent) override;
+   STATUS matrixChanged() override;
 
    [[nodiscard]] bool reports_inertia() const override { return true; };
    [[nodiscard]] std::tuple<unsigned int, unsigned int, unsigned int> get_inertia() const override;
 protected:
-   void solve(int solveType, Vector<double>& rhs);
+   STATUS solve(int solveType, Vector<double>& rhs);
 //   int* new_iworkn(int dim);
 //   double* new_dworkn(int dim);
 

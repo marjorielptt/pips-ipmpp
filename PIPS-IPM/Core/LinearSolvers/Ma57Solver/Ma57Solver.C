@@ -132,13 +132,13 @@ void Ma57Solver::firstCall() {
 
 }
 
-void Ma57Solver::diagonalChanged(int /* idiag */, int /* extent */) {
-   matrixChanged();
+DoubleLinearSolver::STATUS Ma57Solver::diagonalChanged(int /* idiag */, int /* extent */) {
+   return matrixChanged();
 }
 
-void Ma57Solver::matrixChanged() {
+DoubleLinearSolver::STATUS Ma57Solver::matrixChanged() {
    if (n == 0)
-      return;
+      return SUCCESS;
 
    if (keep.empty())
       firstCall();
@@ -156,16 +156,18 @@ void Ma57Solver::matrixChanged() {
 
    if (errors) {
       assert(tries == max_tries);
-      std::cerr << "ERROR MA57: " << name << ":could not get factorization of matrix after max " << max_tries
+      std::cerr << "ERROR MA57: " << name << ": could not get factorization of matrix after max " << max_tries
                 << " tries\n";
-      MPI_Abort(MPI_COMM_WORLD, -1);
+      // MPI_Abort(MPI_COMM_WORLD, -1);
+      return FAILURE;
    }
    freshFactor = true;
+   return SUCCESS;
 }
 
-void Ma57Solver::solve(Vector<double>& rhs_in) {
+DoubleLinearSolver::STATUS Ma57Solver::solve(Vector<double>& rhs_in) {
    if (n == 0)
-      return;
+      return SUCCESS;
 
    const int my_id = omp_get_thread_num();
    assert(my_id < n_threads);
@@ -234,8 +236,7 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
             } else {
                assert(thresholdPivoting() == threshold_pivoting_max);
                if (msglev >= 2) {
-                  std::cout << "WARNING MA57 " << name
-                     << ": Unprecise solution but ThresholdPivoting is already at its max\n";
+                  std::cout << "WARNING MA57 " << name << ": Imprecise solution but ThresholdPivoting is already at its max\n";
                }
                done = true;
             }
@@ -244,37 +245,48 @@ void Ma57Solver::solve(Vector<double>& rhs_in) {
    }
 
    rhs.copyFrom(x_loc);
+
+   return SUCCESS;
 }
 
-void Ma57Solver::solve(int solveType, Vector<double>& rhs_in) {
-   if (solveType < 1 || solveType > 4)
+DoubleLinearSolver::STATUS Ma57Solver::solve(int solveType, Vector<double>& rhs_in) {
+   if (solveType < 1 || solveType > 4) {
       assert("Unknown JOB assigned for use in MA57CD!" && 0);
-   else if (solveType == 1) {
-      solve(rhs_in);
-   } else {
-      // not thread safe
-      int job = solveType;
-      int one_rhs = 1;
-
-      auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
-
-      double* drhs = rhs.elements();
-
-      ma57cd(&job, &n, fact.data(), &lfact, ifact.data(), &lifact, &one_rhs, drhs, &n, dworkn.data(), &n,
-         iworkn.data(), icntl.data(),
-         info.data());
+      return FAILURE;
    }
+
+   if (solveType == 1)
+      return solve(rhs_in);
+
+   // not thread safe
+   int job = solveType;
+   int one_rhs = 1;
+
+   auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
+
+   double* drhs = rhs.elements();
+
+   ma57cd(&job, &n, fact.data(), &lfact, ifact.data(), &lifact, &one_rhs, drhs, &n, dworkn.data(), &n,
+      iworkn.data(), icntl.data(),
+      info.data());
+
+   // info[0] == 0 is success, positive is warnings, negative is failure
+   if (info[0] != 0)
+      std::cout << "WARNING MA57CD " << name << " returned with info[0] = " << info[0] << std::endl;
+
+   return info[0] >= 0 ? SUCCESS : FAILURE;
 }
 
 // rhs vectors are on the "rows", for continuous memory
-void Ma57Solver::solve(GeneralMatrix& rhs_in) {
+DoubleLinearSolver::STATUS Ma57Solver::solve(GeneralMatrix& rhs_in) {
    auto& rhs = dynamic_cast<DenseMatrix&>(rhs_in);
 
    assert(n == rhs.n_rows());
-   solve(static_cast<int>(rhs.n_columns()), rhs.elements(), nullptr);
+   return solve(static_cast<int>(rhs.n_columns()), rhs.elements(), nullptr);
 }
 
-void Ma57Solver::solve(int nrhss, double* rhss, int*) {
+DoubleLinearSolver::STATUS Ma57Solver::solve(int nrhss, double* rhss, int*) {
+   STATUS status = SUCCESS;
 #pragma omp parallel for schedule(dynamic, 1) num_threads(n_threads)
    /* the multiple rhs (macd) option in MA57 does not allow for iterative refinement */
    for (int i = 0; i < nrhss; i++) {
@@ -282,8 +294,11 @@ void Ma57Solver::solve(int nrhss, double* rhss, int*) {
 
       if (v.isZero())
          continue;
-      solve(v);
+      if (solve(v) == FAILURE)
+         status = FAILURE;
    }
+
+   return status;
 }
 
 bool Ma57Solver::checkErrorsAndReact() {
@@ -345,7 +360,7 @@ bool Ma57Solver::checkErrorsAndReact() {
       case -6: {
          if (msglev >= 1)
             std::cerr << "ERROR M527 " << name
-                   << ": change of sign of pivots detected at stage even though matrix supposedly definiet"
+                   << ": change of sign of pivots detected at stage even though matrix supposedly definite"
                    << error_info
                    << "\n";
          MPI_Abort(MPI_COMM_WORLD, -1);

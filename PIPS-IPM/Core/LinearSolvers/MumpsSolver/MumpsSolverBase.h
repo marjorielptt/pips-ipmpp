@@ -32,11 +32,11 @@ public:
 
    ~MumpsSolverBase() override;
 
-   void diagonalChanged(int idiag, int extent) override;
-   void matrixChanged() override = 0;
+   STATUS diagonalChanged(int idiag, int extent) override;
+   STATUS matrixChanged() override = 0;
 
    using DoubleLinearSolver::solve;
-   void solve(Vector<double>& rhs) override;
+   STATUS solve(Vector<double>& rhs) override;
 
    static constexpr MumpsVerbosity defaultVerbosity = verb_mute;
 //  static constexpr MumpsVerbosity defaultVerbosity = verb_standard;
@@ -54,11 +54,11 @@ protected:
 
    void setUpMpiData(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c);
    void setUpMumps();
-   void processMumpsResultAnalysis(double starttime);
-   void processMumpsResultFactor(double starttime);
-   void processMumpsResultSolve(double starttime);
+   STATUS processMumpsResultAnalysis(double starttime);
+   STATUS processMumpsResultFactor(double starttime);
+   STATUS processMumpsResultSolve(double starttime);
 
-   void solve(double* vec);
+   STATUS solve(double* vec);
 
    long long n{0};
    MumpsVerbosity verbosity;

@@ -21,10 +21,10 @@ public:
 
    ~MumpsSolverLeaf() = default;
 
-   void matrixChanged() override;
+   STATUS matrixChanged() override;
 
    // rhs need to be in CSC Fortran format
-   void solve(/* const */ GeneralMatrix& rhs_f, int startRow, int range, double* sol);
+   STATUS solve(/* const */ GeneralMatrix& rhs_f, int startRow, int range, double* sol);
 };
 
 

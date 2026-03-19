@@ -19,10 +19,10 @@ protected:
    int nx, ny, n;
 public:
    DeSymIndefSolver2(const DenseSymmetricMatrix& storage, int nx);
-   void diagonalChanged(int idiag, int extent) override;
-   void matrixChanged() override;
+   STATUS diagonalChanged(int idiag, int extent) override;
+   STATUS matrixChanged() override;
    using DoubleLinearSolver::solve;
-   void solve(Vector<double>& vec) override;
+   STATUS solve(Vector<double>& vec) override;
    ~DeSymIndefSolver2() override;
 
 

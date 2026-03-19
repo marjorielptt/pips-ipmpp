@@ -128,13 +128,13 @@ void Ma27Solver::firstCall() {
    iw = new int[liw];
 }
 
-void Ma27Solver::diagonalChanged(int /* idiag */, int /* extent */) {
-   this->matrixChanged();
+DoubleLinearSolver::STATUS Ma27Solver::diagonalChanged(int /* idiag */, int /* extent */) {
+   return this->matrixChanged();
 }
 
-void Ma27Solver::matrixChanged() {
+DoubleLinearSolver::STATUS Ma27Solver::matrixChanged() {
    if (n == 0)
-      return;
+      return SUCCESS;
 
    if (fact.empty())
       this->firstCall();
@@ -156,7 +156,8 @@ void Ma27Solver::matrixChanged() {
 
    if (!done && tries > max_tries) {
       std::cout << "ERROR MA27 " << name << ": could not get factorization of matrix after max " << max_tries << " tries" << "\n";
-      MPI_Abort(MPI_COMM_WORLD, -1);
+      // MPI_Abort(MPI_COMM_WORLD, -1);
+      return FAILURE;
    }
 
    assert(0 < nsteps && nsteps < n);
@@ -166,25 +167,30 @@ void Ma27Solver::matrixChanged() {
 
    ww = new double[n_threads * maxfrt];
    assert(ww);
+
+   return SUCCESS;
 }
 
-void Ma27Solver::solve(int nrhss, double* rhss, int*) {
+DoubleLinearSolver::STATUS Ma27Solver::solve(int nrhss, double* rhss, int*) {
    if (n == 0)
-      return;
+      return SUCCESS;
 
    const double tmp = max_n_iter_refinement;
    max_n_iter_refinement = 2;
 
+   STATUS status = SUCCESS;
 #pragma omp parallel for schedule(dynamic, 1) num_threads(n_threads)
    for (int i = 0; i < nrhss; i++) {
       DenseVector<double> v(rhss + i * n, n, true);
-      solve(v);
+      if (solve(v) == FAILURE)
+         status = FAILURE;
       //solveIterRef(v); slower for some reason
    }
    max_n_iter_refinement = tmp;
+   return status;
 }
 
-void Ma27Solver::solve(Vector<double>& rhs_in) {
+DoubleLinearSolver::STATUS Ma27Solver::solve(Vector<double>& rhs_in) {
    auto& rhs = dynamic_cast<DenseVector<double>&>(rhs_in);
 
 #ifndef NDEBUG
@@ -272,7 +278,7 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
          if (thresholdPivoting() >= threshold_pivoting_max) {
             if (print_level >= ooqp_print_level_warnings) {
                std::cout << "WARNING MA27 " << name
-                         << ": threshold_pivoting parameter is already at its max and iterative refinement steps are exceeded with unsifficient precision"
+                         << ": threshold_pivoting parameter is already at its max and iterative refinement steps are exceeded with insufficient precision"
                          << "\n";
                std::cout << " did not converge but still keeping the iterate" << "\n";
             }
@@ -359,6 +365,8 @@ void Ma27Solver::solve(Vector<double>& rhs_in) {
    //std::transform( rhs.elements(), rhs.elements() + n, rhs.elements(), []( double el ){
    //   return std::fabs(el) < 1e-16 ? 0 : el;
    //});
+
+   return SUCCESS;
 }
 
 void Ma27Solver::copyMatrixElements(std::vector<double>& afact, int lafact) const {

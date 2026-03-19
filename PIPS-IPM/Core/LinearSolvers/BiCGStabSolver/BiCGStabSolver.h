@@ -26,8 +26,8 @@ public:
     * @param drhs on input contains the right-hand side; on output
     * contains the solution
     */
-    using DoubleLinearSolver::solve;
-   void solve(Vector<double>& rhs) override;
+   using DoubleLinearSolver::solve;
+   STATUS solve(Vector<double>& rhs) override;
 
 protected:
    BiCGStabSolver() = default;

@@ -46,19 +46,18 @@ MumpsSolverBase::~MumpsSolverBase() {
    delete[] tripletA;
 }
 
-void MumpsSolverBase::diagonalChanged(int idiag, int extent) {
+DoubleLinearSolver::STATUS MumpsSolverBase::diagonalChanged(int idiag, int extent) {
    PIPSdebugMessage("diagonal changed \n");
 
-   this->matrixChanged();
+   return this->matrixChanged();
 }
 
-
-void MumpsSolverBase::solve(double* vec) {
+DoubleLinearSolver::STATUS MumpsSolverBase::solve(double* vec) {
    assert(vec);
    assert(mpiCommMumps != MPI_COMM_NULL);
 
    if (n == 0)
-     return;
+      return SUCCESS;
 
    mumps->rhs = vec;
 
@@ -81,15 +80,14 @@ void MumpsSolverBase::solve(double* vec) {
 
    dmumps_c(mumps);
 
-   processMumpsResultSolve(starttime);
+   return processMumpsResultSolve(starttime);
 }
 
-
-void MumpsSolverBase::solve(Vector<double>& rhs) {
+DoubleLinearSolver::STATUS MumpsSolverBase::solve(Vector<double>& rhs) {
    PIPSdebugMessage("MUMPS solver: solve (single rhs) \n");
 
    if (n == 0)
-     return;
+      return SUCCESS;
 
    auto& sv = dynamic_cast<DenseVector<double>&>(rhs);
 
@@ -101,19 +99,20 @@ void MumpsSolverBase::solve(Vector<double>& rhs) {
 
       mumps->ICNTL(20) = 0; // right-hand side is in dense format
       // todo try sparse also for single rhs?
-      solve(sv.elements());
+      return solve(sv.elements());
    }
+
+   return SUCCESS;
 }
 
-
-void MumpsSolverBase::processMumpsResultAnalysis(double starttime) {
+DoubleLinearSolver::STATUS MumpsSolverBase::processMumpsResultAnalysis(double starttime) {
    const int errorCode = mumps->INFOG(1);
    if (errorCode != 0) {
       if (errorCode < 0) {
          if (rankMumps == 0)
             printf("Error INFOG(1)=%d INFOG(2)=%d in MUMPS analysis phase. \n", errorCode, mumps->INFOG(2));
 
-         exit(1);
+         return FAILURE;
       }
 
       if (rankMumps == 0)
@@ -129,7 +128,7 @@ void MumpsSolverBase::processMumpsResultAnalysis(double starttime) {
       }
 
       if (rankMumps != 0)
-         return;
+         return SUCCESS;
 
       const int orderingType = mumps->INFOG(7);
 
@@ -177,9 +176,11 @@ void MumpsSolverBase::processMumpsResultAnalysis(double starttime) {
       }
 
    }
+
+   return SUCCESS;
 }
 
-void MumpsSolverBase::processMumpsResultFactor(double starttime) {
+DoubleLinearSolver::STATUS MumpsSolverBase::processMumpsResultFactor(double starttime) {
    int errorCode = mumps->INFOG(1);
 
    if (errorCode != 0) {
@@ -202,14 +203,14 @@ void MumpsSolverBase::processMumpsResultFactor(double starttime) {
          if (errorCode == -8 || errorCode == -9) {
             if (rankMumps == 0)
                printf("Fatal error in Mumps: not able to obtain more memory (ICNTL(14)-related)\n");
-            exit(1);
+            return FAILURE;
          }
       }
 
       if (errorCode != 0) {
          if (rankMumps == 0)
-            printf("Error INFOG(1)=%d in MUMPS facorization phase. \n", errorCode);
-         exit(1);
+            printf("Error INFOG(1)=%d in MUMPS factorization phase. \n", errorCode);
+         return FAILURE;
       }
    }
 
@@ -219,15 +220,17 @@ void MumpsSolverBase::processMumpsResultFactor(double starttime) {
       if (rankMumps == 0)
          printf("MUMPS factorization phase took %g seconds.\n", timeFactor);
    }
+
+   return SUCCESS;
 }
 
-void MumpsSolverBase::processMumpsResultSolve(double starttime) {
+DoubleLinearSolver::STATUS MumpsSolverBase::processMumpsResultSolve(double starttime) {
    const int errorCode = mumps->INFOG(1);
    if (errorCode != 0) {
       if (rankMumps == 0)
          printf("Error INFOG(1)=%d in MUMPS solution phase. \n", errorCode);
 
-      exit(1);
+      return FAILURE;
    }
 
    if (verbosity != verb_mute) {
@@ -251,6 +254,8 @@ void MumpsSolverBase::processMumpsResultSolve(double starttime) {
                   infNormSol);
       }
    }
+
+   return SUCCESS;
 }
 
 void MumpsSolverBase::setUpMpiData(MPI_Comm mpiCommPips_c, MPI_Comm mpiCommMumps_c) {

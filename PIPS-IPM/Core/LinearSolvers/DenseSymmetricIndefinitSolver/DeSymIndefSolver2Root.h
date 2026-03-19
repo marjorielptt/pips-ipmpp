@@ -9,12 +9,12 @@ public:
 
    ~DeSymIndefSolver2Root() override = default;
 
-   void matrixChanged() override;
+   STATUS matrixChanged() override;
    bool reports_inertia() const override;
 
    using DeSymIndefSolver2::solve;
 
-   void solve(Vector<double>& rhs) override;
+   STATUS solve(Vector<double>& rhs) override;
 
 private:
    const bool solve_in_parallel;

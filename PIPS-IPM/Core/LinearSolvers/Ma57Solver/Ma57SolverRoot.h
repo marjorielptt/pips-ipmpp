@@ -21,13 +21,13 @@ public:
 
    ~Ma57SolverRoot() override = default;
 
-   void matrixRebuild(const AbstractMatrix& matrixNew) override;
-   void matrixChanged() override;
+   STATUS matrixRebuild(const AbstractMatrix& matrixNew) override;
+   STATUS matrixChanged() override;
    bool reports_inertia() const override;
 
    using Ma57Solver::solve;
 
-   void solve(Vector<double>& rhs) override;
+   STATUS solve(Vector<double>& rhs) override;
 
 private:
    const bool solve_in_parallel;

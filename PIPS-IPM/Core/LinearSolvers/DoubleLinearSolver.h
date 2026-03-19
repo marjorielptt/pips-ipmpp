@@ -23,26 +23,32 @@
  */
 class DoubleLinearSolver {
 public:
+   typedef enum {
+      SUCCESS = 0, /* factorization or solve was successful */
+      SINGULAR,    /* factorization was successful, but diagonal matrix is singular */
+      FAILURE      /* factorization or solve failed */
+   } STATUS;
+
    /** called if the diagonal elements of the matrix have
     *  changed. Triggers a refactorization of the matrix, if necessary.
     *
     *  @param idiag index of the first diagonal element that
     *               changed
     *  @param extent the number of diagonal element that changed.  */
-   virtual void diagonalChanged(int idiag, int extent) = 0;
+   virtual STATUS diagonalChanged(int idiag, int extent) = 0;
 
    /** called if some elements of the matrix have changed.  Triggers a
     *  refactorization of the matrix, if necessary.  */
-   virtual void matrixChanged() = 0;
+   virtual STATUS matrixChanged() = 0;
 
    /** called if new matrix (but same dimension) is to be used. Triggers factorization  */
-   virtual void matrixRebuild(const AbstractMatrix& /*matrixNew*/ ) { assert(0 && "Not implemented"); }
+   virtual STATUS matrixRebuild(const AbstractMatrix& /*matrixNew*/ ) { assert(0 && "Not implemented"); return FAILURE; }
 
    /** solves a linear system.
     *
     * @param x on entry the right hand side of the system to be solved.
     *           On exit, the solution.  */
-   virtual void solve(Vector<double>& x) = 0;
+   virtual STATUS solve(Vector<double>& x) = 0;
 
    /** does this solver report inertia of the factorized matrix back */
    [[nodiscard]] virtual bool reports_inertia() const = 0;
@@ -51,18 +57,18 @@ public:
    [[nodiscard]] virtual std::tuple<unsigned int, unsigned int, unsigned int> get_inertia() const = 0;
 
    /* override if necessary */
-   virtual void solveSynchronized(Vector<double>& x) { solve(x); };
+   virtual STATUS solveSynchronized(Vector<double>& x) { return solve(x); };
 
    // solve with multiple RHS
-   virtual void solve(GeneralMatrix& /*rhs*/ ) { assert(0 && "Not implemented"); }
+   virtual STATUS solve(GeneralMatrix& /*rhs*/ ) { assert(0 && "Not implemented"); return FAILURE; }
 
    // solve with multiple RHS and column sparsity array (can be nullptr)
-   virtual void solve(int /*nrhss*/, double* /*rhss*/, int* /*colSparsity*/ ) { assert(0 && "Not implemented"); }
+   virtual STATUS solve(int /*nrhss*/, double* /*rhss*/, int* /*colSparsity*/ ) { assert(0 && "Not implemented"); return FAILURE; }
 
    // TODO: remove and only use solve
    void Lsolve(Vector<double>& /*x*/ ) { assert(false && "is always empty.. "); }
    virtual void Lsolve(GeneralMatrix& /*mat*/ ) { assert(0 && "Not implemented"); }
-   void Dsolve(Vector<double>& x) { solve(x); }
+   STATUS Dsolve(Vector<double>& x) { return solve(x); }
    void Ltsolve(Vector<double>& /*x*/ ) { assert(false && "is always empty.. "); }
 
    /** Destructor  */
@@ -114,8 +120,8 @@ class DoubleIterativeLinearSolver : public DoubleLinearSolver {
 public:
    DoubleIterativeLinearSolver(MatTimesVec* A, MatTimesVec* M1, MatTimesVec* M2 = nullptr);
 
-   void diagonalChanged(int, int) override {};
-   void matrixChanged() override {};
+   STATUS diagonalChanged(int, int) override { return FAILURE; };
+   STATUS matrixChanged() override { return FAILURE; };
 
    ~DoubleIterativeLinearSolver() override = default;
 protected:

@@ -13,7 +13,7 @@ CGSolver::CGSolver(MatTimesVec* A, MatTimesVec* M1, MatTimesVec* M2) : DoubleIte
    //firstSolve = 1;
 };
 
-void CGSolver::solve(Vector<double>& rhs_) {
+DoubleLinearSolver::STATUS CGSolver::solve(Vector<double>& rhs_) {
    auto& b = dynamic_cast<DenseVector<double>&>(rhs_);
    int n = b.length();
 
@@ -60,7 +60,7 @@ void CGSolver::solve(Vector<double>& rhs_) {
       printf("lucky!!!!!!!!!!!!\n");
       //initial guess is good enough
       b.copyFrom(x);
-      return;
+      return SUCCESS;
    }
    normrmin = normr;
    rho = 1.0;
@@ -184,6 +184,9 @@ void CGSolver::solve(Vector<double>& rhs_) {
          printf("\t - Error code %d\n\t - Act res=%g\n\t - Rel res=%g %g\n\n", flag, normr, relres, normrmin);
       }
 
+      // TODO should return FAILURE?
    }
    b.copyFrom(x);
+
+   return SUCCESS;
 }

@@ -54,11 +54,11 @@ DeSymIndefSolver::DeSymIndefSolver(const SparseSymmetricMatrix& sm) : matrix{sm}
    ipiv.resize(this->n);
 }
 
-void DeSymIndefSolver::matrixChanged() {
+DoubleLinearSolver::STATUS DeSymIndefSolver::matrixChanged() {
    int info;
 
    if (n == 0)
-      return;
+      return SUCCESS;
 
    if (is_mat_sparse) {
       this->mStorage->fill_from_sparse(dynamic_cast<const SparseSymmetricMatrix&>(matrix).getStorage());
@@ -78,6 +78,10 @@ void DeSymIndefSolver::matrixChanged() {
    double optimal_workspace_size_output;
    FNAME(dsytrf)(&fortranUplo, &n, &mStorage->M[0][0], &n, ipiv.data(), &optimal_workspace_size_output, &query_workspace_size, &info);
 
+   /* there should be no failure when just querying workspace size, but have a check */
+   if (info != 0)
+      return FAILURE;
+
    assert(0 < optimal_workspace_size_output && optimal_workspace_size_output < std::numeric_limits<int>::max());
    const int optimal_workspace_size = static_cast<int>( optimal_workspace_size_output );
 
@@ -93,18 +97,25 @@ void DeSymIndefSolver::matrixChanged() {
 #ifdef TIMING_FLOPS
    HPM_Stop("DSYTRFFact");
 #endif
-   if (info != 0)
-      printf("DeSymIndefSolver::matrixChanged : error - dsytrf_ returned info=%d\n", info);
+   if (info != 0) {
+      printf("DeSymIndefSolver::matrixChanged : error - dsytrf returned info=%d\n", info);
+      if (info > 0)
+         return SINGULAR;
+      else
+         return FAILURE;
+   }
+
+   return SUCCESS;
 }
 
-void DeSymIndefSolver::solve(Vector<double>& v) {
+DoubleLinearSolver::STATUS DeSymIndefSolver::solve(Vector<double>& v) {
    int info;
    const int one = 1;
 
    auto& sv = dynamic_cast<DenseVector<double>&>(v);
 
    if (n == 0)
-      return;
+      return SUCCESS;
 
 #ifdef TIMING_FLOPS
       HPM_Start("DSYTRSSolve");
@@ -115,10 +126,17 @@ void DeSymIndefSolver::solve(Vector<double>& v) {
 #ifdef TIMING_FLOPS
    HPM_Stop("DSYTRSSolve");
 #endif
-   assert(info == 0);
+
+   assert(info <= 0); // docu says it can only be 0 or < 0
+   if (info != 0) {
+      printf("DeSymIndefSolver::solve : error - dsytrs returned info=%d\n", info);
+      return FAILURE;
+   }
+
+   return SUCCESS;
 }
 
-void DeSymIndefSolver::solve(GeneralMatrix& rhs_in) {
+DoubleLinearSolver::STATUS DeSymIndefSolver::solve(GeneralMatrix& rhs_in) {
    auto& rhs = dynamic_cast<DenseMatrix&>(rhs_in);
 
    int info;
@@ -126,11 +144,17 @@ void DeSymIndefSolver::solve(GeneralMatrix& rhs_in) {
 
    FNAME(dsytrs)(&fortranUplo, &n, &ncols, &mStorage->M[0][0], &n, ipiv.data(), &rhs[0][0], &n, &info);
 
-   assert(info == 0);
+   assert(info <= 0); // docu says it can only be 0 or < 0
+   if (info != 0) {
+      printf("DeSymIndefSolver::solve : error - dsytrs returned info=%d\n", info);
+      return FAILURE;
+   }
+
+   return SUCCESS;
 }
 
-void DeSymIndefSolver::diagonalChanged(int /* idiag */, int /* extent */) {
-   this->matrixChanged();
+DoubleLinearSolver::STATUS DeSymIndefSolver::diagonalChanged(int /* idiag */, int /* extent */) {
+   return this->matrixChanged();
 }
 
 void DeSymIndefSolver::calculate_inertia_from_factorization() const {

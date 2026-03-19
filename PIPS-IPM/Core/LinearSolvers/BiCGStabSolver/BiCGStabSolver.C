@@ -14,7 +14,7 @@ BiCGStabSolver::BiCGStabSolver(MatTimesVec* A, MatTimesVec* M1, MatTimesVec* M2)
    flag = -1;
 };
 
-void BiCGStabSolver::solve(Vector<double>& rhs_) {
+DoubleLinearSolver::STATUS BiCGStabSolver::solve(Vector<double>& rhs_) {
    auto& b = dynamic_cast<DenseVector<double>&>(rhs_);
    int n = b.length();
 
@@ -55,7 +55,7 @@ void BiCGStabSolver::solve(Vector<double>& rhs_) {
       b.copyFrom(x);
       flag = 0;
       printf("lucky!!!!!!!!!!!!\n");
-      return;
+      return SUCCESS;
    }
 
    rt.copyFrom(r); //Shadow residual
@@ -273,13 +273,14 @@ void BiCGStabSolver::solve(Vector<double>& rhs_) {
          printf("BiCGStab did not NOT converged after %g[%d] iterations.\n", iter, ii);
          printf("\t - Error code %d\n\t - Act res=%g\n\t - Rel res=%g %g\n\n", flag, normr, relres, normrmin);
       }
+      // TODO should return FAILURE?
    }
 
    b.copyFrom(x);
    delete[] resvec;
+
+   return SUCCESS;
 }
-
-
 
 /*
 void BiCGStabSolver::solve( Vector<double>& rhs_ )

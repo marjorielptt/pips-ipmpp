@@ -28,7 +28,7 @@ public:
     */
    using DoubleLinearSolver::solve;
 
-   void solve(Vector<double>& rhs) override;
+   STATUS solve(Vector<double>& rhs) override;
 
 protected:
    double tol{};

@@ -25,11 +25,11 @@ PCGSolver::~PCGSolver() {
    delete[] tmpVec6;
 }
 
-void PCGSolver::solve(Vector<double>& rhs_) {
-   solvefull(rhs_);
+DoubleLinearSolver::STATUS PCGSolver::solve(Vector<double>& rhs_) {
+   return solvefull(rhs_);
 }
 
-void PCGSolver::solvefull(Vector<double>& rhs_) {
+DoubleLinearSolver::STATUS PCGSolver::solvefull(Vector<double>& rhs_) {
    auto& b = dynamic_cast<DenseVector<double>&>(rhs_);
    assert(n + m == b.length());
 
@@ -108,7 +108,7 @@ void PCGSolver::solvefull(Vector<double>& rhs_) {
          b[i] = x[i];
       for (int i = n; i < n + m; i++)
          b[i] = y[i - n];
-      return;
+      return SUCCESS;
    }
    stagsteps = 0;
    maxstagsteps = 5;
@@ -232,6 +232,9 @@ void PCGSolver::solvefull(Vector<double>& rhs_) {
          printf("\t - Error code %d\n\t - Act res=%g\n\t - Rel res=%g\n\n", flag, normr_act, normrmin);
       }
 
+      // TODO return FAILURE?
    }
    //b.copyFrom(x);
+
+   return SUCCESS;
 }

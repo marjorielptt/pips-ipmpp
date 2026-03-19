@@ -21,12 +21,12 @@ public:
 
    ~Ma27SolverRoot() override = default;
 
-   void matrixRebuild(const AbstractMatrix& matrixNew) override;
-   void matrixChanged() override;
+   STATUS matrixRebuild(const AbstractMatrix& matrixNew) override;
+   STATUS matrixChanged() override;
 
    using Ma27Solver::solve;
 
-   void solve(Vector<double>& rhs) override;
+   STATUS solve(Vector<double>& rhs) override;
 
 private:
    const bool solve_in_parallel;

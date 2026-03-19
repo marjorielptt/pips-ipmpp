@@ -21,18 +21,25 @@ extern "C" void dtrsm_(char* side, char* uplo, char* transa, char* diag, int* m,
 
 DeSymPSDSolver::DeSymPSDSolver(const DenseSymmetricMatrix& dsm) : mStorage{&dsm.getStorage()} {}
 
-void DeSymPSDSolver::matrixChanged() {
+DoubleLinearSolver::STATUS DeSymPSDSolver::matrixChanged() {
    char fortranUplo = 'U';
    int info;
 
    int n = mStorage->n;
 
    dpotrf_(&fortranUplo, &n, &mStorage->M[0][0], &n, &info);
+   if (info != 0) {
+      printf("DeSymPSDSolver::matrixChanged : error - dpotrf returned info=%d\n", info);
+      if (info > 0)
+         return SINGULAR;
+      else
+         return FAILURE;
+   }
 
-   assert(info == 0);
+   return SUCCESS;
 }
 
-void DeSymPSDSolver::solve(Vector<double>& x_in) {
+DoubleLinearSolver::STATUS DeSymPSDSolver::solve(Vector<double>& x_in) {
    char fortranUplo = 'U';
    int info;
    int one = 1;
@@ -41,6 +48,12 @@ void DeSymPSDSolver::solve(Vector<double>& x_in) {
    auto& x = dynamic_cast<DenseVector<double>&>(x_in);
 
    dpotrs_(&fortranUplo, &n, &one, &mStorage->M[0][0], &n, &x[0], &n, &info);
+   if (info != 0) {
+      printf("DeSymPSDSolver::solve : error - dpotrs returned info=%d\n", info);
+      return FAILURE;
+   }
+
+   return SUCCESS;
 }
 
 void DeSymPSDSolver::Lsolve(GeneralMatrix& mat) {
@@ -177,6 +190,6 @@ void DeSymPSDSolver::Lsolve(GeneralMatrix& mat) {
 
 }
 
-void DeSymPSDSolver::diagonalChanged(int /* idiag */, int /*extent*/) {
-   this->matrixChanged();
+DoubleLinearSolver::STATUS DeSymPSDSolver::diagonalChanged(int /* idiag */, int /*extent*/) {
+   return this->matrixChanged();
 }
