@@ -887,10 +887,14 @@ bool StochPresolverParallelColumns::check_columns_are_parallel(const collib::col
    /* ensuring that the indices of the cols are identical. This should need to be checked, since the hashing should
     * already verify this.
     */
-   assert(!memcmp(static_cast<const void*>(colj.rowIndicesB), static_cast<const void*>(colk.rowIndicesB), colj.lengthB * sizeof(int)));
-   assert(!memcmp(static_cast<const void*>(colj.rowIndicesBl), static_cast<const void*>(colk.rowIndicesBl), colj.lengthBl * sizeof(int)));
-   assert(!memcmp(static_cast<const void*>(colj.rowIndicesD), static_cast<const void*>(colk.rowIndicesD), colj.lengthD * sizeof(int)));
-   assert(!memcmp(static_cast<const void*>(colj.rowIndicesDl), static_cast<const void*>(colk.rowIndicesDl), colj.lengthDl * sizeof(int)));
+   assert_if_then(colj.lengthB > 0,
+         !memcmp(static_cast<const void*>(colj.rowIndicesB), static_cast<const void*>(colk.rowIndicesB), colj.lengthB * sizeof(int)));
+   assert_if_then(colj.lengthBl > 0,
+         !memcmp(static_cast<const void*>(colj.rowIndicesBl), static_cast<const void*>(colk.rowIndicesBl), colj.lengthBl * sizeof(int)));
+   assert_if_then(colj.lengthD > 0,
+         !memcmp(static_cast<const void*>(colj.rowIndicesD), static_cast<const void*>(colk.rowIndicesD), colj.lengthD * sizeof(int)));
+   assert_if_then(colj.lengthDl > 0,
+         !memcmp(static_cast<const void*>(colj.rowIndicesDl), static_cast<const void*>(colk.rowIndicesDl), colj.lengthDl * sizeof(int)));
 
    /* checking whether the entries are the same.
     * TODO: consider running the loop with the smallest length first.
