@@ -283,7 +283,6 @@ void SparseStorage::fromGetRowsBlock(double* rows_array_dense, size_t row_start,
          continue;
 
       const size_t offset = i * array_line_size + array_line_offest;
-      assert(offset >= 0);
       for (int k = krowM[row]; k < krowM[row + 1]; ++k) {
          const int col = jcolM[k];
          const double val = M[k];

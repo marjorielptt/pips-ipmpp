@@ -746,9 +746,7 @@ void StochPresolverParallelRows::collect_linking_rows_data_and_offset(std::vecto
  */
 void StochPresolverParallelRows::compute_local_row_hashes_node(
       std::vector<rowlib::rowData>& row_data, std::vector<MpiHash128>& row_hashes, const std::vector<int>& singleton_count, const int& offset) {
-   const int num_linking_rows_total = num_linking_rows_eq + presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM);
-
-   assert(row_hashes.size() == (size_t)num_linking_rows_total);
+   assert(row_hashes.size() == (size_t)num_linking_rows_eq + (size_t)presolve_data.n_linking_rows(SystemType::INEQUALITY_SYSTEM));
 
    for (int row = 0; row < (int)row_data.size(); row++) {
       if (singleton_count[row] > 1)
@@ -994,7 +992,7 @@ void StochPresolverParallelRows::perform_globally_parallel_linking_rows_reductio
  * The bucket requires the support id and coefficient hash values to be the same.
  */
 size_t StochPresolverParallelRows::get_bucket_end(const std::vector<int>& row_index, const std::vector<rowlib::rowData>& row_data, size_t start) {
-   assert(start >= 0 && start < row_data.size());
+   assert(start < row_data.size());
    int startrow = row_index[start];
 
    size_t end = start + 1;
@@ -1010,7 +1008,7 @@ size_t StochPresolverParallelRows::get_bucket_end(const std::vector<int>& row_in
 }
 
 size_t StochPresolverParallelRows::get_bucket_end(const std::vector<int>& row_index, const std::vector<int>& support_id, size_t start) {
-   assert(start >= 0 && start < row_index.size());
+   assert(start < row_index.size());
    int startrow = row_index[start];
 
    size_t end = start + 1;
@@ -1040,7 +1038,6 @@ size_t StochPresolverParallelRows::get_bucket_end(const std::vector<int>& row_in
  */
 void StochPresolverParallelRows::compare_rows_in_bucket(size_t start, size_t end, const std::vector<int>& row_index,
       const std::vector<rowlib::rowData>& row_data, int node, bool& infeasible, std::vector<unsigned int>* row_pair_parallel_flags, int* pairs_idx) {
-   assert(start >= 0);
    assert(start < end);
    assert(end <= row_data.size());
 

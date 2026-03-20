@@ -150,19 +150,19 @@ struct rowData {
     * @brief Returns the length of part A, excluding the singleton variable if present.
     * @return Number of non-zero entries in part A (excluding singleton)
     */
-   const int get_length_a() const { return lengthA - (singletoncol >= 0 && singletoncol < offset_nA ? 1 : 0); }
+   int get_length_a() const { return lengthA - (singletoncol >= 0 && singletoncol < offset_nA ? 1 : 0); }
 
    /**
     * @brief Returns the length of part B, excluding the singleton variable if present.
     * @return Number of non-zero entries in part B (excluding singleton)
     */
-   const int get_length_b() const { return lengthB - (singletoncol >= offset_nA && singletoncol < offset_nA + num_cols_B ? 1 : 0); }
+   int get_length_b() const { return lengthB - (singletoncol >= offset_nA && singletoncol < offset_nA + num_cols_B ? 1 : 0); }
 
    /**
     * @brief Returns the total length of the row, excluding the singleton variable if present.
     * @return Total number of non-zero entries (excluding singleton)
     */
-   const int get_length() const { return get_length_a() + get_length_b(); }
+   int get_length() const { return get_length_a() + get_length_b(); }
 
    /**
     * @brief Computes a hash value based on the row's support (column indices), excluding singleton.

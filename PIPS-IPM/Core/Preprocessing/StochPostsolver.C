@@ -802,7 +802,6 @@ void StochPostsolver::notify_redundant_expression(const COL_INDEX& col, double l
       const std::vector<ROW_INDEX>& rows, const DistributedMatrix& mat_C, const DistributedVector<double>& lhs,
       const DistributedVector<double>& rhs) {
    assert_if_then(col.is_linking_col(), PIPS_MPIisValueEqual(col.index()));
-   assert(rows.size() >= 0);
    assert(!was_removed(col));
 
    reductions.push_back(REDUNDANT_EXPRESSION);

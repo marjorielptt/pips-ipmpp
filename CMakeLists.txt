@@ -4,11 +4,20 @@ endif (POLICY CMP0048)
 
 cmake_minimum_required(VERSION 3.10.2)
 
-project(PIPSIPMpp VERSION 0.0 LANGUAGES CXX C)
+project(PIPSIPMpp
+    VERSION 0.0
+    DESCRIPTION "A parallel interior-point solver for doubly bordered block diagonal Linear Programs."
+    HOMEPAGE_URL https://pips-ipmpp.gitlab.io/
+    LANGUAGES CXX C)
 
 if(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     message(FATAL_ERROR "Operating system not supported")
 endif()
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE "Release")
+endif()
+message(STATUS "CMake build type is ${CMAKE_BUILD_TYPE}")
 
 find_package(MPI REQUIRED)
 message(STATUS "MPI_C_COMPILER=${MPI_C_COMPILER}")
@@ -26,46 +35,27 @@ message(STATUS "MPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}")
 
 include_directories(SYSTEM ${MPI_CXX_INCLUDE_DIRS})
 
-# WATCH OUT : these will be added to all executables - also the GAMS part - this might or might not lead to many warnings
-# add gmspips/pips specific WARNINGS via target_compile_options in PIPS-IPM/CMakeLists.txt
-
-### TODO : introduce Wextra/pedantic -Wconversion -Wno-zero-as-null-pointer-const maybe
-#add_compile_options( -Wall -Wno-long-long -Wnon-virtual-dtor -Woverloaded-virtual )
-set(c_flags -Wall -g -Wno-long-long -fPIC)
-set(cxx_flags -Wall -g -Wno-long-long -Wnon-virtual-dtor -Wno-zero-as-null-pointer-constant -Woverloaded-virtual -fPIC)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-if(CMAKE_BUILD_TYPE)
-    message(STATUS "CMake build type is ${CMAKE_BUILD_TYPE}")
-else()
-    message(STATUS "CMAKE_BUILD_TYPE not set - using DEBUG as default!")
-    set( CMAKE_BUILD_TYPE "Debug" )
-endif(CMAKE_BUILD_TYPE)
+# enable many compiler warnings
+set(WARN_FLAGS -Wall -Wextra -Wpedantic)
+set(WARN_FLAGS_CXX -Wsuggest-override)
+list(APPEND WARN_FLAGS -Wno-unused-parameter)
+list(APPEND WARN_FLAGS -Wno-unused-but-set-parameter)
 
-# For MPI stacktraces.
+add_compile_options("$<$<COMPILE_LANGUAGE:C>:${WARN_FLAGS}>")
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${WARN_FLAGS}>" "$<$<COMPILE_LANGUAGE:CXX>:${WARN_FLAGS_CXX}>")
+
+# for MPI stacktraces
 string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_UPPER)
 if(BUILD_TYPE_UPPER STREQUAL "DEBUG" OR BUILD_TYPE_UPPER STREQUAL "RELWITHDEBINFO")
-    # -rdynamic is a LINKER flag, not compile flag
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -rdynamic")
-
-    # Keep -fno-omit-frame-pointer as compile flag
-    list(APPEND cxx_flags -fno-omit-frame-pointer)
-
-    message(STATUS "Adding -rdynamic to linker for stack traces in ${CMAKE_BUILD_TYPE} build")
+    add_compile_options(-fno-omit-frame-pointer)
+    add_link_options(-rdynamic)
+    message(STATUS "Added compiler flag -fno-omit-frame-pointer and linker flag -rdynamic for stack traces")
 endif()
 
-add_compile_options(
-    "$<$<COMPILE_LANGUAGE:C>:${c_flags}>"
-    "$<$<COMPILE_LANGUAGE:CXX>:${cxx_flags}>"
-)
-
-# Also print linker flags
-message(STATUS "CXX Flags: ${cxx_flags}")
-message(STATUS "EXE Linker Flags: ${CMAKE_EXE_LINKER_FLAGS}")
-
-#with testing of (selected) executables
+# with testing of (selected) executables
 option(WITH_MAKETEST "Enable 'make test'" OFF)
 message(STATUS "WITH_MAKETEST=${WITH_MAKETEST}")
 
@@ -83,17 +73,15 @@ option(WITH_MEMORY_SANITIZER "Build with sanitizer flag - useful for finding mem
 message(STATUS "WTIH_MEMORY_SANITIZER=${WITH_MEMORY_SANITIZER}")
 
 if(WITH_MEMORY_SANITIZER)
-    set(SANITIZER_C_CXX_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer -g)
-    link_libraries(-fsanitize=address,undefined)
+    set(SANITIZER_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C>:${SANITIZER_FLAGS}>")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${SANITIZER_FLAGS}>")
 
-    add_compile_options(
-           "$<$<COMPILE_LANGUAGE:C>:${SANITIZER_C_CXX_FLAGS}>"
-           "$<$<COMPILE_LANGUAGE:CXX>:${SANITIZER_C_CXX_FLAGS}>"
-    )
+    add_link_options(-fsanitize=address,undefined)
 
-    MESSAGE(STATUS "Using the google sanitizer lsan")
-    MESSAGE(STATUS "Make sure the following environment variable is set accordingly (via export): LSAN_OPTIONS=suppressions=/PATHTOPIPS/lsan_suppression.txt:symbolize=1:fast_unwind_on_malloc=0")
-    MESSAGE(STATUS "replace PATHTOPIPS with your individual path to pips")
+    MESSAGE(STATUS "Enabled address and undefined behavior sanitizers. Ensure the following environment variable is set:")
+    MESSAGE(STATUS "export LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/lsan_suppression.txt:symbolize=1:fast_unwind_on_malloc=0")
+    MESSAGE(STATUS "See https://pips-ipmpp.gitlab.io/COMPILE.html for some troubleshooting information.")
 endif(WITH_MEMORY_SANITIZER)
 
 find_package(ZLIB REQUIRED)
@@ -101,24 +89,9 @@ find_package(OpenMP REQUIRED COMPONENTS CXX)
 
 if(MATH_LIBS)
     message(STATUS "Using user-defined MATH_LIBS=${MATH_LIBS}")
-elseif(IS_DIRECTORY $ENV{EBROOTGCC})
-    message(STATUS "Using GNU Compiler MKL")
-    #try mkl_avx2 /512
-    set(MATH_LIBS "-Wl,--start-group -Wl,--no-as-needed -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_lapack95_lp64 -lmkl_sequential -lmkl_core -lgfortran -lpthread -lm -ldl -Wl,--end-group -std=c++11")
-    ## mkl advisor                                               -L${MKLROOT}/lib/intel64 -Wl,--no-as-needed -lmkl_intel_ilp64 -lmkl_sequential -lmkl_core -lpthread -lm -ldl
-
-    ####set(MATH_LIBS "-Wl,--start-group -Wl,--no-as-needed -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core -lmkl_avx -lmkl_def -lgomp -lgfortran -lpthread -lm -ldl -Wl,--end-group")
-    message(STATUS "Using MKLROOT:$ENV{MKLROOT} MATH_LIBS=${MATH_LIBS}")
-elseif(IS_DIRECTORY $ENV{EBROOTICCIFORT})
-    message(STATUS "Using Intel Compiler MKL")
-    #try mkl_avx2 / 512
-    set(MATH_LIBS "-Wl,--start-group -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_lapack95_lp64 -lmkl_sequential -lmkl_core -liomp5 -lgfortran -lpthread -lm -ldl -Wl,--end-group -std=c++11")
-    ###set(MATH_LIBS "-Wl,--start-group -Wl,--no-as-needed -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_lapack95_lp64 -lmkl_sequential -lmkl_core -liomp5 -lgfortran -fopenmp -lpthread -lm -Wl,--end-group -std=c++11")
-    ###set(MATH_LIBS "-Wl,--start-group  -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -lmkl_avx -lmkl_def -liomp5 -lpthread -lgfortran -lm -ldl -Wl,--end-group")
-    message(STATUS "Using MKLROOT:$ENV{MKLROOT} MATH_LIBS=${MATH_LIBS}")
 elseif(IS_DIRECTORY $ENV{MKLROOT})
-    set( MATH_LIBS  "-Wl,--start-group $ENV{MKLROOT}/lib/intel64/libmkl_intel_lp64.a $ENV{MKLROOT}/lib/intel64/libmkl_gnu_thread.a $ENV{MKLROOT}/lib/intel64/libmkl_core.a -Wl,--end-group -lgomp -lpthread -lm -ldl -m64" )
-    # set(MATH_LIBS "-Wl,--start-group  -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core -Wl,--end-group -lgomp -lgfortran -lm -ldl")
+    set( MATH_LIBS  "-Wl,--start-group $ENV{MKLROOT}/lib/intel64/libmkl_intel_lp64.a $ENV{MKLROOT}/lib/intel64/libmkl_gnu_thread.a $ENV{MKLROOT}/lib/intel64/libmkl_core.a -Wl,--end-group -lgomp -lpthread -lm -ldl" )
+    # set(MATH_LIBS "-Wl,--start-group -L$ENV{MKLROOT}/lib/intel64 -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core -Wl,--end-group -lgomp -lgfortran -lm -ldl")
     message(STATUS "Using MKLROOT:$ENV{MKLROOT} MATH_LIBS=${MATH_LIBS}")
 else(MATH_LIBS)
     message(STATUS "Searching system path for MATH_LIBS")
