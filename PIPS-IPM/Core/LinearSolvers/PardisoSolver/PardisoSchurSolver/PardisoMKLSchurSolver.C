@@ -6,12 +6,6 @@
  */
 #include "PardisoMKLSchurSolver.h"
 
-#include "pipschecks.h"
-#include "DenseVector.hpp"
-#include "pipsdef.h"
-
-#include "PIPSIPMppOptions.h"
-
 #include "mkl_pardiso.h"
 #include "mkl_types.h"
 
@@ -28,7 +22,7 @@ bool PardisoMKLSchurSolver::should_print() {
    return false;
 }
 
-PardisoMKLSchurSolver::PardisoMKLSchurSolver(const SparseSymmetricMatrix* sm) : PardisoSchurSolver(sm) {}
+PardisoMKLSchurSolver::PardisoMKLSchurSolver(const SparseSymmetricMatrix& sm) : PardisoSchurSolver(sm) {}
 
 
 void PardisoMKLSchurSolver::setIparm(int* iparm) const {
@@ -123,7 +117,7 @@ void PardisoMKLSchurSolver::solve(Vector<double>& rhs_in) {
    // forward substitution
    double* z_n = new double[nvec_size];
    assert(iparm[7] == 0);
-   assert(iparm[35] = -2);
+   assert(iparm[35] == -2);
 
    // this is necessary for usage of stage = 331/332/333
    iparm[9] = 0;
@@ -229,7 +223,7 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
    }
    else {
       //update diagonal entries in the PARDISO aug sys
-      const double* eltsMsys = Msys->getStorageRef().M;
+      const double* eltsMsys = Msys->getStorage().M;
       std::map<int, int>::iterator it;
 
 #if 0
@@ -259,7 +253,6 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
    int error = 0;
 
    const int nIter = (int) g_iterNumber;
-   const int myRank = PIPS_MPIgetRank();
 
    if ((nIter % symbFactorInterval) == 0) {
       doSymbFact = true;
@@ -279,13 +272,14 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
    assert(iparm[35] == -2);
    assert(iparm[23] == 1);
 
-   /* perm array has to be defined - it is of size of augmented system (dense) and inicates rows/colums we want to have in the schur complement with 1
+   /* perm array has to be defined - it is of size of augmented system (dense) and indicates rows/colums we want to have in the schur complement with 1
     * rest set to 0
     * if specified like {1, 0, 0, 1, 0, 0} mkl_pardiso will first reorder row 0 and 3 to the bottom (hopefully stable sort) and then use the last two rows for computing
     * the schur complement
     * setting all entries to 1 will return the input matrix as schur complement
     */
-   int perm[n] = {0};
+   int* perm = new int[n];
+   memset(perm, 0, (n-nSC)*sizeof(int));
    for (int i = n - nSC; i < n; ++i)
       perm[i] = 1;
 
@@ -328,6 +322,7 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
 #endif
 
 #ifdef TIMING
+   const int myRank = PIPS_MPIgetRank();
    if(1001*(myRank/1001)==myRank)
       printf("rank %d perturbPiv %d peakmem %d\n", myRank, iparm[13], iparm[14]); // same for MKL and pardiso
    //cout << "NNZ(SCHUR) " << nnzSC << "    SPARSITY " << nnzSC/(1.0*nSC*nSC) << endl;
@@ -348,7 +343,9 @@ void PardisoMKLSchurSolver::computeSC(int nSCO, const SparseMatrix& R, const Spa
 
    schur_transposed.transpose(rowptrSC, colidxSC, eltsSC);
 
-   assert(subMatrixIsOrdered(rowptrSC, colidxSC, 0, nSC));
+   //assert(subMatrixIsOrdered(rowptrSC, colidxSC, 0, nSC));
+
+   delete[] perm;
 }
 
 

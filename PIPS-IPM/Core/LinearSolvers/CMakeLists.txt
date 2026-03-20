@@ -106,6 +106,10 @@ if (HAVE_PARDISO OR HAVE_MKL_PARDISO)
     list(APPEND lin_solvers_list "pardiso_abstract")
     set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 
+    target_sources(pips-ipmpp PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/../KKTFormulation/LinearSystems/sLinsysLeafSchurSlv.C
+            )
+
 endif (HAVE_PARDISO OR HAVE_MKL_PARDISO)
 
 if (HAVE_PARDISO)
@@ -124,9 +128,6 @@ if (HAVE_PARDISO)
             PRIVATE m
             )
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_PARDISO)
-    target_sources(pips-ipmpp PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}/../KKTFormulation/LinearSystems/sLinsysLeafSchurSlv.C
-            )
     list(APPEND lin_solvers_list "pardiso_solver")
     set(lin_solvers_list ${lin_solvers_list} PARENT_SCOPE)
 endif (HAVE_PARDISO)
@@ -138,6 +139,7 @@ if (HAVE_MKL_PARDISO)
             PardisoSolver/PardisoIndefSolver/PardisoMKLIndefSolver.C
             )
     target_link_libraries(pardiso_mkl_solver PRIVATE pardiso_abstract PRIVATE ${MKL_PARDISO_LIBS})
+    target_include_directories(pardiso_mkl_solver PRIVATE ${MKL_INCLUDE_DIR})
     target_compile_definitions(pips-ipmpp PUBLIC -DWITH_MKL_PARDISO)
 
     list(APPEND lin_solvers_list "pardiso_mkl_solver")

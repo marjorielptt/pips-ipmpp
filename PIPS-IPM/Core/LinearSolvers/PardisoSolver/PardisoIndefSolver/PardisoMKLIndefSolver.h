@@ -12,10 +12,10 @@
 
 class PardisoMKLIndefSolver : public PardisoIndefSolver {
 public:
-   PardisoMKLIndefSolver(SparseSymmetricMatrix* sgm, bool solve_in_parallel, MPI_Comm mpi_comm);
-   PardisoMKLIndefSolver(DenseSymmetricMatrix* m, bool solve_in_parallel, MPI_Comm mpi_comm);
-
+   explicit PardisoMKLIndefSolver(SparseSymmetricMatrix& sgm, bool solve_in_parallel, MPI_Comm mpi_comm);
+   explicit PardisoMKLIndefSolver(DenseSymmetricMatrix& m, bool solve_in_parallel, MPI_Comm mpi_comm);
    ~PardisoMKLIndefSolver() override;
+
 protected:
    void
    pardisoCall(void* pt, int* maxfct, int* mnum, int* mtype, int* phase, int* n, double* M, int* krowM, int* jcolM, int* perm, int* nrhs, int* iparm,

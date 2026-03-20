@@ -6,21 +6,16 @@
  */
 #include "PardisoMKLIndefSolver.h"
 
-#include "pipschecks.h"
-#include "DenseVector.hpp"
-#include "pipsdef.h"
-#include "PIPSIPMppOptions.h"
-
 #include "mkl_pardiso.h"
 #include "mkl_types.h"
 
-PardisoMKLIndefSolver::PardisoMKLIndefSolver(DenseSymmetricMatrix* dm, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(dm,
+PardisoMKLIndefSolver::PardisoMKLIndefSolver(DenseSymmetricMatrix& dm, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(dm,
       solve_in_parallel, mpi_comm) {
    initPardiso();
 }
 
 
-PardisoMKLIndefSolver::PardisoMKLIndefSolver(SparseSymmetricMatrix* sm, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(sm,
+PardisoMKLIndefSolver::PardisoMKLIndefSolver(SparseSymmetricMatrix& sm, bool solve_in_parallel, MPI_Comm mpi_comm) : PardisoIndefSolver(sm,
       solve_in_parallel, mpi_comm) {
    initPardiso();
 }
@@ -70,6 +65,6 @@ void PardisoMKLIndefSolver::getIparm(int* iparm) const {
 PardisoMKLIndefSolver::~PardisoMKLIndefSolver() {
    phase = -1; /* Release internal memory. */
    int error;
-   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, &ddum, ia, ja, &idum, &nrhs, iparm, &msglev, &ddum, &ddum, &error);
+   pardiso(pt, &maxfct, &mnum, &mtype, &phase, &n, &ddum, ia.data(), ja.data(), &idum, &nrhs, iparm, &msglev, &ddum, &ddum, &error);
 
 }
