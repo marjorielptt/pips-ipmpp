@@ -141,7 +141,7 @@ def annotate(
         run_command(cmd, output_handler=split_output_handler, data=callback_data)
         final_file = callback_data[0]
         n_blocks = 0
-        match = re.search(r'_(\d)b', final_file)
+        match = re.search(r'_(\d+)b', final_file)
         if match:
             n_blocks = match.group(1)
 
