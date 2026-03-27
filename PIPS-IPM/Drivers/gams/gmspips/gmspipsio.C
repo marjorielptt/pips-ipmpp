@@ -1254,6 +1254,10 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    for (int i = 0; i < gdxN; i++)
       uelmap[varmap[i] - 1] = i;
 
+   /* if the objective row doesn't have the stage set, this is set to numBlocks */
+   if ( rowstage[uelmap[objRowUel - 1]] == -1 )
+      rowstage[uelmap[objRowUel - 1]] = numBlocks;
+
    /* Create PIPS2GAMS mapping file */
    if ( actBlock <= 0 )
    {
