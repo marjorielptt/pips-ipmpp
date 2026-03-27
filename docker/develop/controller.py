@@ -22,7 +22,7 @@ PIPS_DIR = Path("/pips-ipmpp/build")
 PIPS_DIR = Path("/home/maher/Documents/GAMS/Development/pips/pips-ipmpp/debug")
 GMSCHK_EXE = PIPS_DIR / "gmschk"
 GMSPIPS_EXE = PIPS_DIR / "gmspips"
-MPS2JAC_GMS = Path("/mps2jac.gms")
+MPS2JAC_GMS = Path(__file__).parent / "mps2jac.gms"
 
 class Config:
     def __init__(self):
@@ -111,10 +111,11 @@ def annotate(
         annotated_gdx = get_annotated_gdx(input_file, n_blocks)
 
         try:
-            run_command([str(mps2gms_exe), str(input_file), f"DEC={dec_file}", f"GDX={temp_gdx}", "GMS= PY="])
+            run_command([str(mps2gms_exe), str(input_file), f"DEC={dec_file}",
+                         f"GDX={temp_gdx}", "GMS=", "PY="])
             run_command([str(gams_exe), str(MPS2JAC_GMS),
                          f"--input_gdx={temp_gdx}",
-                         f"--output_gdx={annotated_gdx}",
+                         f"--output_gdx={str(annotated_gdx)[:-4]}",
                          "o=/dev/null"]
                         )
             typer.echo(f"{annotated_gdx},{n_blocks}")
@@ -164,8 +165,9 @@ def split(
             filestem = gdx_file.stem
             line_parts = line.strip().split()
             extra_args_exist = False
-            if len(line_parts) > 3 and line_parts[3] == filestem:
-                extra_args_exist = len(line_parts) > 4
+            if filestem in line_parts:
+                filestem_index = line_parts.index(filestem)
+                extra_args_exist = filestem_index < len(line_parts) - 1
 
             if extra_args_exist:
                 new_line = f"python controller.py solve -b {blocks} {filestem} ...\n"
