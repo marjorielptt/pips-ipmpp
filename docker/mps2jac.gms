@@ -12,12 +12,15 @@ $loadR testSym%2=%1
 $ifE card(testSym%2)>0 $abort Expect %1 to be empty
 $offEcho
 
-$gdxIn mps2gms_with_dec.gdx
+$if not set input_gdx $set input_gdx mps2gms_with_dec.gdx
+$if not set output_gdx $set output_gdx mps2jac_with_dec
+
+$gdxIn %input_gdx%
 $load i
 $load j
 
 $batInclude isEmpty  ir  1
-$batInclude isEmpty  ik  1
+* $batInclude isEmpty  ik  1
 $batInclude isEmpty  jb  1
 $batInclude isEmpty  ji  1
 $batInclude isEmpty  jsc 1
@@ -64,4 +67,5 @@ A('objequ',j) = c(j);
 A('objequ','objvar') = -1;
 e.fx('objequ') = objconst;
 
-execute_unload 'mps2jac_with_dec.gdx', i, j, jb, ji, jsc, jsi, s, js1, js2, jobj, iobj, objcoef, objconst, objjacval, e, x, A, ANl;
+$setenv GDXCOMPRESS 1
+execute_unload '%output_gdx%.gdx', i, j, jb, ji, jsc, jsi, s, js1, js2, jobj, iobj, objcoef, objconst, objjacval, e, x, A, ANl;

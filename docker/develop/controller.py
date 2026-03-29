@@ -19,7 +19,6 @@ app = typer.Typer(
 
 # --- Constants & Config ---
 PIPS_DIR = Path("/pips-ipmpp/build")
-PIPS_DIR = Path("/home/maher/Documents/GAMS/Development/pips/pips-ipmpp/debug")
 GMSCHK_EXE = PIPS_DIR / "gmschk"
 GMSPIPS_EXE = PIPS_DIR / "gmspips"
 MPS2JAC_GMS = Path(__file__).parent / "mps2jac.gms"
