@@ -55,12 +55,16 @@ class ControllerShell(cmd.Cmd):
             # Print stderr for real-time feedback from the controller's run_command
             if process.stderr:
                 print(process.stderr, file=sys.stderr, end='')
+
+            if process.returncode != 0:
+               raise subprocess.CalledProcessError(
+                     returncode=process.returncode,
+                     cmd = process.args)
+
             # Return the last line of stdout, which contains the process for 'annotate'
             return last_line
         except subprocess.CalledProcessError as e:
             print(f"Error executing command: {' '.join(cmd)}", file=sys.stderr)
-            print(e.stdout, file=sys.stderr)
-            print(e.stderr, file=sys.stderr)
             return None
 
 
@@ -226,10 +230,12 @@ class ControllerShell(cmd.Cmd):
 
         cmd_args = ["split", str(gdx_to_split), "--blocks", str(blocks)]
         if self._run_controller_command(cmd_args) is not None:
-             if blocks_in_args:
-                self.n_scenarios = blocks - 1 # Update scenario count if overridden
-             self.is_split = True
-             print("Split successful.")
+            if blocks_in_args:
+               self.n_scenarios = blocks - 1 # Update scenario count if overridden
+            self.is_split = True
+            print("Split successful.")
+        else:
+            print("Split unsuccessful")
 
     def do_solve(self, line: str):
         """
@@ -263,6 +269,13 @@ class ControllerShell(cmd.Cmd):
             return
 
         filestem = source_gdx.with_name(source_gdx.name.replace(".gdx", ""))
+
+        # checking if the split files exist.
+        for b in range(blocks):
+            block_gdx = filestem.with_name(f"{filestem.name}{b}.gdx")
+            if not block_gdx.exists():
+                print("Error: the source file has not been split successfully.")
+                return
 
         cmd_args = ["solve", str(filestem)]
         if not blocks_in_args:
