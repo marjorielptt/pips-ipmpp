@@ -2,8 +2,11 @@
 ARG BASE_IMAGE=debian:stable
 FROM $BASE_IMAGE
 
+ENV IN_DOCKER=True
+
 COPY entrypoint.sh ./
-COPY develop/ /develop/
+COPY develop/controller.py develop/interactive_controller.py develop/pyproject.toml /develop/
+COPY develop/testing /develop/testing
 
 # installing the dependencies for building PIPS-IPM++
 RUN apt-get update && \
@@ -23,9 +26,11 @@ RUN git clone --recurse-submodules https://gitlab.com/pips-ipmpp/pips-ipmpp.git 
 
 RUN cd /develop/ && \
    python3 -m venv /opt/venv && \
-   /opt/venv/pip install -r requirement.txt
+   /opt/venv/bin/python -m ensurepip --upgrade && \
+   /opt/venv/bin/python -m pip install --upgrade pip && \
+   /opt/venv/bin/pip install .[dev]
 
-ENV PATH="/opt/venv:$PATH"
+ENV PATH="/opt/venv/bin:$PATH"
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["interactive"]
