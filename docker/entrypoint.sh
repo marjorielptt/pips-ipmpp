@@ -2,7 +2,7 @@
 set -e
 
 PIPSDIR=/pips-ipmpp/build
-CONTROLLERDIR=/develop
+CONTROLLERDIR=/controller
 
 show_help() {
 cat << EOF

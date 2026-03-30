@@ -5,8 +5,8 @@ FROM $BASE_IMAGE
 ENV IN_DOCKER=True
 
 COPY entrypoint.sh ./
-COPY develop/controller.py develop/interactive_controller.py develop/pyproject.toml /develop/
-COPY develop/testing /develop/testing
+COPY controller/controller.py controller/interactive_controller.py controller/pyproject.toml /controller/
+COPY controller/testing /controller/testing
 
 # installing the dependencies for building PIPS-IPM++
 RUN apt-get update && \
@@ -24,7 +24,7 @@ RUN git clone --recurse-submodules https://gitlab.com/pips-ipmpp/pips-ipmpp.git 
          -DCMAKE_BUILD_TYPE=Release && \
       make -j2
 
-RUN cd /develop/ && \
+RUN cd /controller/ && \
    python3 -m venv /opt/venv && \
    /opt/venv/bin/python -m ensurepip --upgrade && \
    /opt/venv/bin/python -m pip install --upgrade pip && \

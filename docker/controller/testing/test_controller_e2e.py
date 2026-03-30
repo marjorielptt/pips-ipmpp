@@ -6,7 +6,7 @@ from _pytest.main import normalize_collection_arguments
 import pytest
 from typer.testing import CliRunner
 
-# Add the parent directory (develop/) to sys.path so we can import controller
+# Add the parent directory to sys.path so we can import controller
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from controller import app
