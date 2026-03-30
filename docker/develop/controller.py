@@ -17,11 +17,13 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
+IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
+
 # --- Constants & Config ---
 PIPS_DIR = Path("/pips-ipmpp/build")
 GMSCHK_EXE = PIPS_DIR / "gmschk"
 GMSPIPS_EXE = PIPS_DIR / "gmspips"
-MPS2JAC_GMS = Path(__file__).parent / "mps2jac.gms"
+MPS2JAC_GMS = Path(__file__).parent.parent / "mps2jac.gms"
 
 class Config:
     def __init__(self):
@@ -85,7 +87,9 @@ def annotate(
 ):
     """
     Annotates a problem and prints the output GDX file path and scenario count.
-    If --dec-file is not used, all extra arguments are passed to 'pipstools annotate'.
+    If --dec-file is not used, all extra arguments are passed to pipstools 'annotate'.
+    For more information about the pipstools 'annotate' function,
+    run 'pipstools annotate --help'
     """
 
     def get_annotated_gdx(in_file, n_blocks = None):
@@ -168,10 +172,18 @@ def split(
                 filestem_index = line_parts.index(filestem)
                 extra_args_exist = filestem_index < len(line_parts) - 1
 
-            if extra_args_exist:
-                new_line = f"python controller.py solve -b {blocks} {filestem} ...\n"
+            if IN_DOCKER:
+               new_line = "cli"
             else:
-                new_line = f"python controller.py solve -b {blocks} {filestem}\n"
+               new_line = "python controller.py"
+
+            new_line += f" solve -b {blocks} {filestem}"
+
+            if extra_args_exist:
+                new_line += " ..."
+
+            new_line += "\n"
+
             typer.echo(new_line, nl=False)
         else:
             typer.echo(line, nl=False)

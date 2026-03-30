@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-CONTROLLER_DIR="/home/maher/Documents/GAMS/Development/pips/pips-ipmpp/docker/develop"
+IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
+
+CONTROLLER_DIR = Path(__file__).parent
 
 class ControllerShell(cmd.Cmd):
     """
@@ -39,7 +41,13 @@ class ControllerShell(cmd.Cmd):
     def _run_controller_command(self, args: list) -> Optional[str]:
         """Helper to run commands from controller.py as a subprocess."""
         cmd = [sys.executable, f"{CONTROLLER_DIR}/controller.py", *args]
-        print(f"Executing: {' '.join(cmd)}")
+
+        if IN_DOCKER:
+            cmd_str = ' '.join(args)
+        else:
+            cmd_str = ' '.join(cmd)
+
+        print(f"Executing: {cmd_str}")
         try:
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True)
@@ -64,7 +72,7 @@ class ControllerShell(cmd.Cmd):
             # Return the last line of stdout, which contains the process for 'annotate'
             return last_line
         except subprocess.CalledProcessError as e:
-            print(f"Error executing command: {' '.join(cmd)}", file=sys.stderr)
+            print(f"Error executing command: {cmd_str}", file=sys.stderr)
             return None
 
 
