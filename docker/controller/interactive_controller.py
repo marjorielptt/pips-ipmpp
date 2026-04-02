@@ -17,7 +17,7 @@ class ControllerShell(cmd.Cmd):
     """
     intro = 'Welcome to the PIPS-IPM++ interactive controller shell. '\
             'Type `help` or `?` to list commands, and `exit` or `quit` to leave.'
-    prompt = '(pips-ipm) > '
+    prompt = '(pips-ipm++) > '
 
     def __init__(self):
         super().__init__()
@@ -27,7 +27,7 @@ class ControllerShell(cmd.Cmd):
         self.input_file: Optional[Path] = None
         self.dec_file: Optional[Path] = None
         self.annotated_gdx: Optional[Path] = None
-        self.n_scenarios: int = 0
+        self.num_blocks: int = 0
         self.is_split: bool = False
 
     def _reset_state(self):
@@ -35,7 +35,7 @@ class ControllerShell(cmd.Cmd):
         self.input_file = None
         self.dec_file = None
         self.annotated_gdx = None
-        self.n_scenarios = 0
+        self.num_blocks = 0
         self.is_split = False
 
     def _run_controller_command(self, args: list) -> Optional[str]:
@@ -102,7 +102,7 @@ class ControllerShell(cmd.Cmd):
             except AttributeError:
                 print(f"No help for {arg}")
         else:
-            shell_cmds = ['help', 'exit', 'quit', 'EOF']
+            shell_cmds = ['help', 'help <command>', 'exit', 'quit', 'EOF']
 
             def print_help(cmd):
                 # show short description from help_<cmd> or docstring
@@ -113,7 +113,7 @@ class ControllerShell(cmd.Cmd):
                 else:
                     doc = getattr(getattr(self, 'do_' + cmd), '__doc__', '')
                     desc = doc.strip().splitlines()[0].strip() if doc else ''
-                    print(f"  {c:<10} {desc:<}")
+                    print(f"  {c:<15} {desc:<}")
 
 
             # custom formatted index
@@ -128,19 +128,28 @@ class ControllerShell(cmd.Cmd):
             for c in shell_cmds:
                 if c == 'EOF':
                     continue
-                print_help(c)
+                if c == 'help <command>':
+                    print(f"  {c:<15} displays help for <command>")
+                else:
+                    print_help(c)
 
     def do_read(self, line: str):
         """
         Reads one or more problem files into the session.
         Usage: read <primary_file.mps/gdx> [secondary_file.dec]
         """
-        self._reset_state()
+        input_suffix = [".mps", ".mps.gz", ".gdx"]
+        dec_suffix = [".dec"]
+
         try:
             args = shlex.split(line)
             if not args:
                 print("Error: `read` requires at least one file path.", file=sys.stderr)
                 return
+
+            input_file = None
+            dec_file = None
+            file_not_found = []
 
             cwd = os.getcwd()
             for arg in args:
@@ -155,34 +164,72 @@ class ControllerShell(cmd.Cmd):
                     # checking if the problem is just a filestem, i.e. there is
                     # no suffix
                     if p.suffix == "" and p.with_name(p.stem + '0.gdx').exists():
-                        self.input_file = f'{prefix}{p}'
+                        input_file = f'{prefix}{p}'
 
                         # we can set the problem as being split, because this
                         # is the only possible path with just a file stem
                         self.is_split = True
                     else:
-                        print(f"Error: File not found: {p}", file=sys.stderr)
-                        return
-                if p.suffix in (".mps", ".mps.gz", ".gdx"):
-                    self.input_file = f'{prefix}{p}'
-                elif p.suffix == ".dec":
-                    self.dec_file = f'{prefix}{p}'
+                        file_not_found.append(p)
+                        continue
 
-            if self.input_file:
+                suffix = ''.join(p.suffixes)
+                if suffix in input_suffix:
+                    input_file = f'{prefix}{p}'
+                elif suffix in dec_suffix:
+                    dec_file = f'{prefix}{p}'
+
+            # if an input file is read, then we reset the state.
+            if input_file is not None:
+                self._reset_state()
+                self.input_file = input_file
                 print(f"Successfully read input file: {self.input_file}")
-                if self.dec_file:
-                    print(f"Successfully read dec file: {self.dec_file}")
-            else:
-                print("Error: No valid primary input file (.mps, .gdx) provided.", file=sys.stderr)
+
+            if dec_file is not None:
+                self.dec_file = dec_file
+                print(f"Successfully read dec file: {self.dec_file}")
+
+            # reporting errors that occurred during reading.
+            for p in file_not_found:
+                print(f"Error: File not found: {p}", file=sys.stderr)
+
+            if input_file is None and dec_file is None:
+                print(f"Error: No valid file ({', '.join(input_suffix + dec_suffix)}) or file stem provided.", file=sys.stderr)
 
         except Exception as e:
             print(f"An error occurred in read: {e}", file=sys.stderr)
 
+    def do_blocks(self, line: str):
+        """
+        Sets the number of blocks for annotation, splitting and solving.
+        """
+        args = shlex.split(line)
+        if not args:
+            print("Error: `blocks` requires the number of blocks to be set.", file=sys.stderr)
+            return
+
+        # the number of blocks is the first argument in the line.
+        try:
+            num_blocks = int(args[0])
+        except:
+            print(f"Error: {args[0]} is not a valid entry for blocks",
+                  file=sys.stderr)
+            return
+
+        if num_blocks <= 0:
+            print(f"Error: incorrect number of blocks {num_blocks}. Must be >= 1", file=sys.stderr)
+            return
+
+        self.num_blocks = num_blocks
+
+
+
     def do_annotate(self, line: str):
         """
         Annotates the currently loaded problem file.
-        Usage (pipstools): annotate --pipstools-args="--method <...>"
-        Usage (mps-dec):   annotate
+        If there is no DEC file loaded, then pipstools is called.
+
+        NOTE: All arguments are passed to pipstools.
         """
         if not self.input_file:
             print("Error: No file loaded. Please use the 'read' command first.", file=sys.stderr)
@@ -199,80 +246,108 @@ class ControllerShell(cmd.Cmd):
 
         if result_line:
             try:
-                gdx_path_str, n_scenarios_str = result_line.split(',')
+                line_list = result_line.split(' ')
+                gdx_path_str = line_list[3]
+                num_blocks_str = line_list[5]
                 self.annotated_gdx = Path(gdx_path_str)
-                self.n_scenarios = int(n_scenarios_str)
+                self.num_blocks = int(num_blocks_str)
                 self.is_split = False # Reset split status
-                print(f"Annotation successful. Output: {self.annotated_gdx}, Scenarios: {self.n_scenarios}")
+                print(f"Annotation successful. Output: {self.annotated_gdx}, Scenarios: {self.num_blocks}")
             except (ValueError, IndexError):
                 print(f"Error: Could not parse annotation result: {result_line}", file=sys.stderr)
 
     def do_split(self, line: str):
         """
         Splits the last annotated GDX file or a specified GDX file.
+        When specifying the number of blocks, this is cached.
+
+        Arguments:
+            --blocks <num>      the number of blocks to split the problem into.
+
+        NOTE: all other arguments are passed to the PIPS-IPM++ `split` command.
+
         Usage: split [--blocks <num>]
         """
-        gdx_to_split = self.annotated_gdx or Path(self.input_file)
-        if not gdx_to_split or gdx_to_split.suffix != ".gdx":
+        read_error = False
+        try:
+            gdx_to_split = self.annotated_gdx or Path(self.input_file)
+        except:
+            read_error = True
+
+        if read_error or not gdx_to_split or gdx_to_split.suffix != ".gdx":
             print("Error: No valid .gdx file to split. Please 'read' or 'annotate' first.", file=sys.stderr)
             return
 
-        blocks = self.n_scenarios + 1
+        blocks = self.num_blocks
         blocks_in_args = False
         try:
             # Allow overriding blocks if specified
             args = shlex.split(line)
             if "--blocks" in args:
-                blocks = int(args[args.index("--blocks") + 1])
+                blocks = int(args[args.index("--blocks")])
                 blocks_in_args = True
             elif "-b" in args:
-                blocks = int(args[args.index("-b") + 1])
+                blocks = int(args[args.index("-b")])
                 blocks_in_args = True
         except (ValueError, IndexError):
             print("Error: Invalid argument for --blocks.", file=sys.stderr)
             return
 
-        if blocks == 0:
+        if blocks <= 0:
             print("Error: Number of blocks not set. Please annotate first or specify with --blocks.", file=sys.stderr)
             return
 
         cmd_args = ["split", str(gdx_to_split), "--blocks", str(blocks)]
         if self._run_controller_command(cmd_args) is not None:
-            if blocks_in_args:
-               self.n_scenarios = blocks - 1 # Update scenario count if overridden
             self.is_split = True
             print("Split successful.")
+            if blocks_in_args:
+               self.num_blocks = blocks # Update scenario count if overridden
+               print("\nThe number of blocks <{blocks}> will be stored.")
         else:
             print("Split unsuccessful")
 
-    def do_solve(self, line: str):
+    def solvesplit(self, line: str):
         """
         Solves the currently loaded and split problem.
-        Usage: solve [--gmspips-args="<...>"] [--blocks <num>] [--mpi <num>] [--hsl-lib <path>]
+        The arguments are:
+            --blocks <num>      the number of blocks in the problem.
+            --mpi <num>         the number of MPI processes to use. This should
+                                be less than or equal the number of blocks.
+            --hsl-lib <path>    the path to the HSL libraries.
+
+        NOTE: all other arguments will be passed to the PIPS-IPM++ `solvesplit` command.
+
+        Usage: solvesplit [--blocks <num>] [--mpi <num>] [--hsl-lib <path>]
         """
-        source_gdx = self.annotated_gdx or Path(self.input_file)
-        if not source_gdx:
+        read_error = False
+        try:
+            source_gdx = self.annotated_gdx or Path(self.input_file)
+        except:
+            read_error = True
+
+        if read_error or not source_gdx:
              print("Error: No source GDX file or filestem is loaded.", file=sys.stderr)
              return
 
-        blocks = self.n_scenarios + 1
+        blocks = self.num_blocks
         blocks_in_args = False
         try:
             # Allow overriding blocks if specified
             args = shlex.split(line)
             if "--blocks" in args:
-                blocks = int(args[args.index("--blocks") + 1])
+                blocks = int(args[args.index("--blocks")])
                 blocks_in_args = True
             elif "-b" in args:
-                blocks = int(args[args.index("-b") + 1])
+                blocks = int(args[args.index("-b")])
                 blocks_in_args = True
         except (ValueError, IndexError):
             print("Error: Invalid argument for --blocks.", file=sys.stderr)
             return
 
         # the blocks must either be set when annotating/splitting or as input
-        # to the solve command
-        if blocks == 0:
+        # to the solvesplit command
+        if blocks <= 0:
             print("Error: the number of blocks must be set to solve the GDX file")
             return
 
@@ -285,10 +360,58 @@ class ControllerShell(cmd.Cmd):
                 print("Error: the source file has not been split successfully.")
                 return
 
-        cmd_args = ["solve", str(filestem)]
+        cmd_args = ["solvesplit", str(filestem)]
         if not blocks_in_args:
             cmd_args.extend(["--blocks", str(blocks)])
         cmd_args.extend(shlex.split(line))
+
+        self._run_controller_command(cmd_args)
+
+    def do_solve(self, line: str):
+        """
+        Solves the stored instance using PIPS-IPM++ by performing annotation, splitting then solving.
+        If the instance is an MPS, then a DEC file is required for block annotation.
+        Instances in GDX format can either be annotated, split then solved; split
+        then solved; or directly solved.
+        Finally, an instance provided as a file stem will be solved.
+
+        Arguments:
+            --blocks <num>             the number of blocks.
+            --annotate                 force annotate step for GDX inputs.
+            --split                    force split step for GDX inputs.
+            --annotation-args "<args>" arguments to pass to pipstools for annotation.
+            --mpi <num>                number of MPI processes to use.
+            --hsl-lib <path>           path to the HSL libraries.
+
+        NOTE: all other arguments will be passed to the PIPS-IPM++ `gmspips` executable.
+
+        Usage: solve [--blocks <num>] [--annotate] [--split] [--annotation-args "<args>"] [--mpi <num>] [--hsl-lib <path>]
+        """
+        read_error = False
+        try:
+            source_gdx = self.annotated_gdx or Path(self.input_file)
+        except:
+            read_error = True
+
+        if read_error or not source_gdx:
+             print("Error: No source GDX file or filestem is loaded.", file=sys.stderr)
+             return
+
+        if self.is_split:
+            source_gdx = source_gdx.with_name(source_gdx.name.replace(".gdx", ""))
+
+        cmd_args = ["solve", str(source_gdx)]
+        user_args = shlex.split(line)
+
+        # Inject dec file if loaded and not explicitly provided by the user
+        if self.dec_file and "--dec-file" not in user_args:
+            cmd_args.extend(["--dec-file", str(self.dec_file)])
+
+        # Inject blocks if known and not explicitly provided by the user
+        if self.num_blocks > 0 and not ("--blocks" in user_args or "-b" in user_args):
+            cmd_args.extend(["--blocks", str(self.num_blocks)])
+
+        cmd_args.extend(user_args)
 
         self._run_controller_command(cmd_args)
 
