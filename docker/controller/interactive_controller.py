@@ -75,6 +75,26 @@ class ControllerShell(cmd.Cmd):
             print(f"Error executing command: {cmd_str}", file=sys.stderr)
             return None
 
+    def _get_blocks_from_args(self, line: str):
+        """return the number of blocks from the arguments, or the stored blocks"""
+        success = True
+
+        blocks = self.num_blocks
+        blocks_in_args = False
+        try:
+            # Allow overriding blocks if specified
+            args = shlex.split(line)
+            if "--blocks" in args:
+                blocks = int(args[args.index("--blocks") + 1])
+                blocks_in_args = True
+            elif "-b" in args:
+                blocks = int(args[args.index("-b") + 1])
+                blocks_in_args = True
+        except (ValueError, IndexError):
+            print("Error: Invalid argument for --blocks.", file=sys.stderr)
+            success = False
+
+        return blocks, blocks_in_args, success
 
     def get_commands(self):
         if self.commands is None:
@@ -242,6 +262,15 @@ class ControllerShell(cmd.Cmd):
             # Assume the line contains the pipstools args
             cmd_args.extend(shlex.split(line))
 
+        # retrieving the number of blocks if it is set
+        blocks, _, success = self._get_blocks_from_args(line)
+
+        if not success:
+            return
+
+        if blocks > 0:
+            cmd_args.extend(["--blocks", str(blocks)])
+
         result_line = self._run_controller_command(cmd_args)
 
         if result_line:
@@ -279,19 +308,9 @@ class ControllerShell(cmd.Cmd):
             print("Error: No valid .gdx file to split. Please 'read' or 'annotate' first.", file=sys.stderr)
             return
 
-        blocks = self.num_blocks
-        blocks_in_args = False
-        try:
-            # Allow overriding blocks if specified
-            args = shlex.split(line)
-            if "--blocks" in args:
-                blocks = int(args[args.index("--blocks") + 1])
-                blocks_in_args = True
-            elif "-b" in args:
-                blocks = int(args[args.index("-b") + 1])
-                blocks_in_args = True
-        except (ValueError, IndexError):
-            print("Error: Invalid argument for --blocks.", file=sys.stderr)
+        blocks, blocks_in_args, success = self._get_blocks_from_args(line)
+
+        if not success:
             return
 
         if blocks <= 0:
@@ -331,19 +350,10 @@ class ControllerShell(cmd.Cmd):
              print("Error: No source GDX file or filestem is loaded.", file=sys.stderr)
              return
 
-        blocks = self.num_blocks
-        blocks_in_args = False
-        try:
-            # Allow overriding blocks if specified
-            args = shlex.split(line)
-            if "--blocks" in args:
-                blocks = int(args[args.index("--blocks") + 1])
-                blocks_in_args = True
-            elif "-b" in args:
-                blocks = int(args[args.index("-b") + 1])
-                blocks_in_args = True
-        except (ValueError, IndexError):
-            print("Error: Invalid argument for --blocks.", file=sys.stderr)
+        # retrieving the blocks from the store or from the arguments.
+        blocks, blocks_in_args, success = self._get_blocks_from_args(line)
+
+        if not success:
             return
 
         # the blocks must either be set when annotating/splitting or as input
