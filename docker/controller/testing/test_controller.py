@@ -9,6 +9,8 @@ from controller import app, Config, get_n_blocks_from_dec, run_command
 
 runner = CliRunner()
 
+IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
+
 # --- Unit Tests for Utility Functions ---
 
 def test_config_gams_dir(mocker):
@@ -92,7 +94,9 @@ def test_split(mocker, tmp_path):
     result = runner.invoke(app, ["split", str(gdx_file), "-b", "4"])
 
     assert result.exit_code == 0
-    assert "python controller.py solve --blocks 4 test_4b" in result.stdout
+
+    command = "cli" if IN_DOCKER else "python controller.py"
+    assert f"{command} solve --blocks 4 test_4b" in result.stdout
 
 def test_solve_with_mpi(mocker):
     """Test the 'solve' command constructing the correct MPI execution call."""
@@ -196,7 +200,8 @@ def test_split_with_extra_args(mocker, tmp_path):
     result = runner.invoke(app, ["split", str(gdx_file), "-b", "4", "--", "extra"])
 
     assert result.exit_code == 0
-    assert "python controller.py solve --blocks 4 test_4b ...\n" in result.stdout
+    command = "cli" if IN_DOCKER else "python controller.py"
+    assert f"{command} solve --blocks 4 test_4b ...\n" in result.stdout
     assert "some other line\n" in result.stdout
 
 def test_solve_with_hsl_lib_and_existing_ld_path(mocker, tmp_path):
