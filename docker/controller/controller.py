@@ -21,9 +21,16 @@ IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
 
 # --- Constants & Config ---
 PIPS_DIR = Path("/pips-ipmpp/build")
+
+if IN_DOCKER:
+   CONTROLLER_DIR = Path("/controller")
+else:
+   CONTROLLER_DIR = Path(__file__).parent
+
 GMSCHK_EXE = PIPS_DIR / "gmschk"
 GMSPIPS_EXE = PIPS_DIR / "gmspips"
-MPS2JAC_GMS = Path(__file__).parent.parent / "mps2jac.gms"
+
+MPS2JAC_GMS = CONTROLLER_DIR.parent / "mps2jac.gms"
 
 class Config:
     def __init__(self):
