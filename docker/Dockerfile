@@ -4,7 +4,7 @@ FROM $BASE_IMAGE
 
 ENV IN_DOCKER=True
 
-COPY entrypoint.sh ./
+COPY entrypoint.sh mps2jac.gms ./
 COPY controller/controller.py controller/interactive_controller.py controller/pyproject.toml /controller/
 COPY controller/testing /controller/testing
 
