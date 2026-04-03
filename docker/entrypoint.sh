@@ -4,6 +4,10 @@ set -e
 PIPSDIR=/pips-ipmpp/build
 CONTROLLERDIR=/controller
 
+export GAMS_PATH=$(gamspy show base)
+
+export PATH="$PATH:$GAMS_PATH"
+
 show_help() {
 cat << EOF
 Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm <command> [args]
