@@ -55,6 +55,17 @@ if(BUILD_TYPE_UPPER STREQUAL "DEBUG" OR BUILD_TYPE_UPPER STREQUAL "RELWITHDEBINF
     message(STATUS "Added compiler flag -fno-omit-frame-pointer and linker flag -rdynamic for stack traces")
 endif()
 
+find_program(GIT git)
+if((GIT) AND(EXISTS ${PROJECT_SOURCE_DIR}/.git))
+    execute_process(
+        COMMAND ${GIT} describe --always --dirty
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        OUTPUT_VARIABLE GITHASH OUTPUT_STRIP_TRAILING_WHITESPACE)
+else()
+    set(GITHASH "n/a")
+endif()
+message(STATUS "Git hash: " ${GITHASH})
+
 # with testing of (selected) executables
 option(WITH_MAKETEST "Enable 'make test'" OFF)
 message(STATUS "WITH_MAKETEST=${WITH_MAKETEST}")
