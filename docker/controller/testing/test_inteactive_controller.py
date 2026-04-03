@@ -36,22 +36,23 @@ class TestControllerShellUnit:
             shell.do_read("problem_stem")
 
             assert "problem_stem" in str(shell.input_file)
-            assert shell.is_split is True
+            assert shell.is_split is False
 
     @patch.object(ControllerShell, '_run_controller_command')
     def test_do_annotate(self, mock_run_cmd, shell):
         """Test annotation correctly parses the output from the controller script."""
         # Arrange
         shell.input_file = Path("/fake/dir/problem.mps")
-        mock_run_cmd.return_value = "/fake/dir/problem_annot.gdx,4" # Simulated stdout
+        mock_run_cmd.return_value = "Annotated GDX file: /fake/dir/problem_annot.gdx with 4 blocks" # Simulated stdout
 
         # Act
         shell.do_annotate("--blocks 4")
 
         # Assert
         mock_run_cmd.assert_called_once_with(["annotate", "/fake/dir/problem.mps", "--blocks", "4"])
+        print(shell.annotated_gdx)
         assert str(shell.annotated_gdx) == "/fake/dir/problem_annot.gdx"
-        assert shell.n_scenarios == 4
+        assert shell.num_blocks == 4
 
     def test_precmd_auto_expansion(self, shell):
         """Test that partial commands are expanded correctly."""

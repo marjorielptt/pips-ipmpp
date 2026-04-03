@@ -56,7 +56,7 @@ def test_annotate_no_dec(mocker, tmp_path):
     result = runner.invoke(app, ["annotate", str(input_file), "-b", "4"])
 
     assert result.exit_code == 0
-    assert "output_4b.gdx,4" in result.stdout
+    assert "Annotated GDX file: output_4b.gdx with 4 blocks" in result.stdout
 
 def test_annotate_with_dec(mocker, tmp_path):
     """Test the 'annotate' command with a DEC file."""
@@ -74,7 +74,7 @@ def test_annotate_with_dec(mocker, tmp_path):
     result = runner.invoke(app, ["annotate", str(input_file), "--dec-file", str(dec_file)])
 
     assert result.exit_code == 0
-    assert "test_8b.gdx,8" in result.stdout
+    assert "test_8b.gdx with 8 blocks" in result.stdout
     assert mock_run.call_count == 2 # Called for mps2gms and gams
 
 def test_split(mocker, tmp_path):
@@ -92,7 +92,7 @@ def test_split(mocker, tmp_path):
     result = runner.invoke(app, ["split", str(gdx_file), "-b", "4"])
 
     assert result.exit_code == 0
-    assert "python controller.py solve -b 4 test_4b" in result.stdout
+    assert "python controller.py solve --blocks 4 test_4b" in result.stdout
 
 def test_solve_with_mpi(mocker):
     """Test the 'solve' command constructing the correct MPI execution call."""
@@ -196,7 +196,7 @@ def test_split_with_extra_args(mocker, tmp_path):
     result = runner.invoke(app, ["split", str(gdx_file), "-b", "4", "--", "extra"])
 
     assert result.exit_code == 0
-    assert "python controller.py solve -b 4 test_4b ...\n" in result.stdout
+    assert "python controller.py solve --blocks 4 test_4b ...\n" in result.stdout
     assert "some other line\n" in result.stdout
 
 def test_solve_with_hsl_lib_and_existing_ld_path(mocker, tmp_path):

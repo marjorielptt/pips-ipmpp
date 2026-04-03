@@ -203,7 +203,7 @@ def split(
             else:
                new_line = "python controller.py"
 
-            new_line += f" solvesplit -b {blocks} {filestem}"
+            new_line += f" solve --blocks {blocks} {filestem}"
 
             if extra_args_exist:
                 new_line += " ..."
@@ -216,9 +216,9 @@ def split(
 
     try:
         run_command(
-                [str(GMSCHK_EXE), "-T", str(blocks + 1), *gmschk_args, str(gdx_file)],
-                output_handler=split_output_handler,
-                )
+             [str(GMSCHK_EXE), "-T", str(blocks + 1), *gmschk_args, str(gdx_file)],
+             output_handler=split_output_handler,
+             )
     except:
         print(f"Error: failed splitting of {gdx_file}.")
         success = False

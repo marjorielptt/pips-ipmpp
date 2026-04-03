@@ -254,7 +254,8 @@ class ControllerShell(cmd.Cmd):
                 self.is_split = False # Reset split status
                 print(f"Annotation successful. Output: {self.annotated_gdx}, Scenarios: {self.num_blocks}")
             except (ValueError, IndexError):
-                print(f"Error: Could not parse annotation result: {result_line}", file=sys.stderr)
+                print(f"Annotation unsuccessful.\n"
+                      "TIP: Try using a different the number of blocks.", file=sys.stderr)
 
     def do_split(self, line: str):
         """
@@ -284,10 +285,10 @@ class ControllerShell(cmd.Cmd):
             # Allow overriding blocks if specified
             args = shlex.split(line)
             if "--blocks" in args:
-                blocks = int(args[args.index("--blocks")])
+                blocks = int(args[args.index("--blocks") + 1])
                 blocks_in_args = True
             elif "-b" in args:
-                blocks = int(args[args.index("-b")])
+                blocks = int(args[args.index("-b") + 1])
                 blocks_in_args = True
         except (ValueError, IndexError):
             print("Error: Invalid argument for --blocks.", file=sys.stderr)
@@ -303,7 +304,7 @@ class ControllerShell(cmd.Cmd):
             print("Split successful.")
             if blocks_in_args:
                self.num_blocks = blocks # Update scenario count if overridden
-               print("\nThe number of blocks <{blocks}> will be stored.")
+               print(f"\nThe number of blocks <{blocks}> will be stored.")
         else:
             print("Split unsuccessful")
 
@@ -336,10 +337,10 @@ class ControllerShell(cmd.Cmd):
             # Allow overriding blocks if specified
             args = shlex.split(line)
             if "--blocks" in args:
-                blocks = int(args[args.index("--blocks")])
+                blocks = int(args[args.index("--blocks") + 1])
                 blocks_in_args = True
             elif "-b" in args:
-                blocks = int(args[args.index("-b")])
+                blocks = int(args[args.index("-b") + 1])
                 blocks_in_args = True
         except (ValueError, IndexError):
             print("Error: Invalid argument for --blocks.", file=sys.stderr)
