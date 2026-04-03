@@ -40,6 +40,9 @@ public:
     * once during a run. In order to reset these, call reset_print() between PIPS runs. */
    static void reset_print();
 
+   /** Print the PIPS-IPM++ version banner */
+   static void print_banner(std::ostream& out);
+
    double getObjective();
 
    [[nodiscard]] int n_iterations() const;
