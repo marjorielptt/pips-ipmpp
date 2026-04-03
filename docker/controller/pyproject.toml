@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pips-cli"
+version = "0.1.0"
+description = "A controller script for orchestrating PIPS-IPM++ workflows."
+requires-python = ">=3.9"
+dependencies = [
+    "typer==0.24.1",
+    "typing_extensions==4.15.0",
+    "gamspy==1.21.0",
+    "pandas==3.0.1",
+    "polars==1.39.0",
+    "numpy==2.4.3",
+    "scipy==1.17.1",
+    "matplotlib==3.10.8",
+    "pydantic==2.12.5",
+    "requests==2.33.0",
+    "rich==14.3.3",
+    "tqdm==4.67.3",
+    "highspy==1.13.1",
+    "mtkahypar==1.5.3",
+    "pyarrow==23.0.1",
+    "pipstools @ git+https://gitlab.com/pips-ipmpp/pipstools.git@main"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.0.2",
+    "pytest-mock==3.15.1",
+    "pytest-cov==7.1.0",
+    "coverage==7.13.5"
+]
+
+[project.scripts]
+pips-controller = "controller:app"
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-ra -q --tb=short"
+testpaths = [
+    "testing",
+]
+
+[tool.setuptools]
+py-modules = ["controller", "interactive_controller"]

@@ -2,14 +2,16 @@
 ARG BASE_IMAGE=debian:stable
 FROM $BASE_IMAGE
 
-COPY run-pips.sh ./
-COPY mps2jac.gms ./
-COPY mps2gms2pips.sh ./
+ENV IN_DOCKER=True
+
+COPY entrypoint.sh mps2jac.gms ./
+COPY controller/controller.py controller/interactive_controller.py controller/pyproject.toml /controller/
+COPY controller/testing /controller/testing
 
 # installing the dependencies for building PIPS-IPM++
 RUN apt-get update && \
       apt-get install -y git cmake libmpich-dev gcc g++ gfortran liblapack-dev libmetis-dev zlib1g-dev \
-      pkgconf libmumps-dev
+      pkgconf libmumps-dev python3 python3-pip python3-venv
 
 RUN git clone --recurse-submodules https://gitlab.com/pips-ipmpp/pips-ipmpp.git && \
       cd pips-ipmpp && \
@@ -17,10 +19,18 @@ RUN git clone --recurse-submodules https://gitlab.com/pips-ipmpp/pips-ipmpp.git 
       cd build && \
       cmake .. -LA \
          -DWITH_MAKETEST=ON \
-         -DCMAKE_PREFIX_PATH=/usr/lib64/mpich/bin \
          -DMUMPS_D_LIBRARY=/usr/lib/x86_64-linux-gnu/libdmumps.so \
          -DMUMPS_INCLUDE_DIR=/usr/include \
          -DCMAKE_BUILD_TYPE=Release && \
       make -j2
 
-ENTRYPOINT ["/run-pips.sh"]
+RUN cd /controller/ && \
+   python3 -m venv /opt/venv && \
+   /opt/venv/bin/python -m ensurepip --upgrade && \
+   /opt/venv/bin/python -m pip install --upgrade pip && \
+   /opt/venv/bin/pip install .[dev]
+
+ENV PATH="/opt/venv/bin:$PATH"
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["interactive"]
