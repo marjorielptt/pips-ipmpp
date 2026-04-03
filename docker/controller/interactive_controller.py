@@ -263,12 +263,12 @@ class ControllerShell(cmd.Cmd):
             cmd_args.extend(shlex.split(line))
 
         # retrieving the number of blocks if it is set
-        blocks, _, success = self._get_blocks_from_args(line)
+        blocks, blocks_in_args, success = self._get_blocks_from_args(line)
 
         if not success:
             return
 
-        if blocks > 0:
+        if blocks > 0 and not blocks_in_args:
             cmd_args.extend(["--blocks", str(blocks)])
 
         result_line = self._run_controller_command(cmd_args)
