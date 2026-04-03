@@ -20,6 +20,8 @@ Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm <command> [a
 
       "cli --help" or "interactive --help".
 
+   For more information, please visit https://pips-ipmpp.gitlab.io/DOCKER.html.
+
 
    Key features
    ------------
@@ -40,26 +42,6 @@ Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm <command> [a
       by the "--blocks" or "-b" parameter. The "gmspips" parameters can be supplied to the "solve" command.
 
 
-   Examples
-   --------
-   Reading an MPS file and automatically annotating a file with 10 blocks. The output from this command will be
-   an annotated GDX file.
-
-      cli annotate unannotated.mps --blocks 10
-
-   Reading an MPS and annotating using a DEC file
-
-      cli annotate unannotated.mps --dec-file annotation.dec
-
-   Splitting an annotated GDX file with 6 blocks
-
-      cli split annotated_6b.gdx --blocks 7
-
-   Solving an instance that has been split into 6 blocks. The "presolve" command is passed to PIPS-IPM++.
-
-      cli solve annotated_6b --blocks 7 presolve
-
-
    Using HSL linear solvers
    ------------------------
    When using HSL linear solvers, it is necessary to add the command similar to "-v /path/to/hsl/lib/:/workdir/lib" to
@@ -71,27 +53,6 @@ Usage: docker run -v /path/to/workdir:/workdir -w /workdir pips-ipm <command> [a
       LINEAR_LEAF_SOLVER 2 int
       LINEAR_ROOT_SOLVER 2 int
       LINEAR_SUB_ROOT_SOLVER 2 int
-
-
-   Interactive shell
-   -----------------
-   Starting the Docker container with the command "interactive" will launch an interactive shell. The shell
-   provides the commands "read", "annotate", "split", and "solve". While using the interactive shell the paths
-   to the input files and generated annotated files are stored.
-
-
-   Using PIPS-IPM++ directly
-   -------------------------
-   More advanced users can access "gmschk" and "gmspips" directly in the Docker container. The command "gmschk"
-   and "gmspips" will run PIPS-IPM++ directly.
-
-
-   pipstools
-   ---------
-   It is possible to use "pipstools" directly for more functionality beyond annotation. More information about
-   "pipstools" is found by calling
-
-      pipstools --help
 EOF
 }
 
