@@ -54,3 +54,6 @@ add_subdirectory(Preprocessing)
 target_link_libraries(pips-ipmpp
         PRIVATE ${MATH_LIBS} OpenMP::OpenMP_CXX
 )
+
+configure_file(Interface/PIPSIPMppVersion.h.in PIPSIPMppVersion.h @ONLY)
+target_include_directories(pips-ipmpp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

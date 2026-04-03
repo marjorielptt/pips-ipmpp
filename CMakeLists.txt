@@ -4,8 +4,12 @@ endif (POLICY CMP0048)
 
 cmake_minimum_required(VERSION 3.10.2)
 
+set(PIPSIPMpp_VERSION_MAJOR 0)
+set(PIPSIPMpp_VERSION_MINOR 0)
+set(PIPSIPMpp_VERSION_PATCH 0)
+
 project(PIPSIPMpp
-    VERSION 0.0
+    VERSION ${PIPSIPMpp_VERSION_MAJOR}.${PIPSIPMpp_VERSION_MINOR}.${PIPSIPMpp_VERSION_PATCH}
     DESCRIPTION "A parallel interior-point solver for doubly bordered block diagonal Linear Programs."
     HOMEPAGE_URL https://pips-ipmpp.gitlab.io/
     LANGUAGES CXX C)
