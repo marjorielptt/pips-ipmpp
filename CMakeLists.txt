@@ -4,8 +4,12 @@ endif (POLICY CMP0048)
 
 cmake_minimum_required(VERSION 3.10.2)
 
+set(PIPSIPMpp_VERSION_MAJOR 0)
+set(PIPSIPMpp_VERSION_MINOR 0)
+set(PIPSIPMpp_VERSION_PATCH 0)
+
 project(PIPSIPMpp
-    VERSION 0.0
+    VERSION ${PIPSIPMpp_VERSION_MAJOR}.${PIPSIPMpp_VERSION_MINOR}.${PIPSIPMpp_VERSION_PATCH}
     DESCRIPTION "A parallel interior-point solver for doubly bordered block diagonal Linear Programs."
     HOMEPAGE_URL https://pips-ipmpp.gitlab.io/
     LANGUAGES CXX C)
@@ -54,6 +58,17 @@ if(BUILD_TYPE_UPPER STREQUAL "DEBUG" OR BUILD_TYPE_UPPER STREQUAL "RELWITHDEBINF
     add_link_options(-rdynamic)
     message(STATUS "Added compiler flag -fno-omit-frame-pointer and linker flag -rdynamic for stack traces")
 endif()
+
+find_program(GIT git)
+if((GIT) AND(EXISTS ${PROJECT_SOURCE_DIR}/.git))
+    execute_process(
+        COMMAND ${GIT} describe --always --dirty
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        OUTPUT_VARIABLE GITHASH OUTPUT_STRIP_TRAILING_WHITESPACE)
+else()
+    set(GITHASH "n/a")
+endif()
+message(STATUS "Git hash: " ${GITHASH})
 
 # with testing of (selected) executables
 option(WITH_MAKETEST "Enable 'make test'" OFF)

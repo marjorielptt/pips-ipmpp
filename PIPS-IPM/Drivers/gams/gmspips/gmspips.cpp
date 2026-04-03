@@ -83,6 +83,11 @@ int main(int argc, char** argv) {
       exit(0);
    }
 
+   if (my_rank == 0) {
+      PIPSIPMppInterface::print_banner(std::cout);
+      std::cout << std::endl;
+   }
+
    long numBlocks = 0;
    char* numBlocksEndptr;
 

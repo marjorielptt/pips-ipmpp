@@ -13,6 +13,7 @@
 #include "PIPSIPMppOptions.h"
 #include "PIPSIPMppSolver.hpp"
 #include "DistributedTreeCallbacks.h"
+#include "PIPSIPMppVersion.h"
 
 #include <functional>
 #include <limits>
@@ -282,6 +283,12 @@ int PIPSIPMppInterface::n_iterations() const {
  * once during a run. In order to reset these, call reset_print() between PIPS runs. */
 void PIPSIPMppInterface::reset_print() {
    DistributedFactory::reset_print();
+}
+
+void PIPSIPMppInterface::print_banner(std::ostream& out) {
+   out << "PIPS-IPM++ version " << PIPSIPMPP_VERSION_MAJOR << '.' << PIPSIPMPP_VERSION_MINOR << '.' << PIPSIPMPP_VERSION_PATCH;
+   out << " (githash: " << PIPSIPMPP_GIT_HASH << ")" << std::endl;
+   out << "A parallel interior-point solver for doubly bordered block diagonal linear programs (https://pips-ipmpp.gitlab.io)" << std::endl;
 }
 
 double PIPSIPMppInterface::getObjective() {
