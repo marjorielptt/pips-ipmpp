@@ -103,7 +103,7 @@ def annotate(
     dec_file: Annotated[Optional[Path], typer.Option(exists=True, help="Path to .dec file for MPS+DEC workflow.")] = None,
 ):
     """
-    Annotates a problem and prints the output GDX file path and scenario count.
+    Annotates a problem and prints the output GDX file path and block count.
     If --dec-file is not used, all extra arguments are passed to pipstools 'annotate'.
     For more information about the pipstools 'annotate' function,
     run 'pipstools annotate --help'
