@@ -281,7 +281,7 @@ class ControllerShell(cmd.Cmd):
                 self.annotated_gdx = Path(gdx_path_str)
                 self.num_blocks = int(num_blocks_str)
                 self.is_split = False # Reset split status
-                print(f"Annotation successful. Output: {self.annotated_gdx}, Scenarios: {self.num_blocks}")
+                print(f"Annotation successful. Output: {self.annotated_gdx}, Blocks: {self.num_blocks}")
             except (ValueError, IndexError):
                 print(f"Annotation unsuccessful.\n"
                       "TIP: Try using a different the number of blocks.", file=sys.stderr)
@@ -322,7 +322,7 @@ class ControllerShell(cmd.Cmd):
             self.is_split = True
             print("Split successful.")
             if blocks_in_args:
-               self.num_blocks = blocks # Update scenario count if overridden
+               self.num_blocks = blocks # Update block count if overridden
                print(f"\nThe number of blocks <{blocks}> will be stored.")
         else:
             print("Split unsuccessful")
