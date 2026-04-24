@@ -5,7 +5,7 @@ endif (POLICY CMP0048)
 cmake_minimum_required(VERSION 3.10.2)
 
 set(PIPSIPMpp_VERSION_MAJOR 0)
-set(PIPSIPMpp_VERSION_MINOR 0)
+set(PIPSIPMpp_VERSION_MINOR 1)
 set(PIPSIPMpp_VERSION_PATCH 0)
 
 project(PIPSIPMpp
