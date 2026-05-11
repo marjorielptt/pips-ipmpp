@@ -1,6 +1,10 @@
-/* PIPS-IPM                                                           *
- * Author:  Cosmin G. Petra                                           *
- * (C) 2012 Argonne National Laboratory. See Copyright Notification.  */
+/**
+ * @file DistributedTree.C
+ * @brief Implementation of the DistributedTree class.
+ * @author Cosmin G. Petra
+ * @date 2012
+ * @copyright PIPS-IPM, (C) 2012 Argonne National Laboratory. See Copyright Notification.
+ */
 
 #include "DistributedTree.h"
 #include "DistributedProblem.hpp"
@@ -16,6 +20,10 @@ int DistributedTree::rankZeroW = 0;
 int DistributedTree::rankPrcnd = -1;
 int DistributedTree::numProcs = -1;
 
+/**
+ * @brief Copy constructor.
+ * @param other The DistributedTree to copy.
+ */
 DistributedTree::DistributedTree(const DistributedTree& other) : commWrkrs{other.commWrkrs}, myProcs(other.myProcs.begin(), other.myProcs.end()),
       myOldProcs(other.myOldProcs.begin(), other.myOldProcs.end()), commP2ZeroW{other.commP2ZeroW}, N{other.N}, MY{other.MY}, MZ{other.MZ},
       MYL{other.MYL}, MZL{other.MZL}, np{other.np}, IPMIterExecTIME{other.IPMIterExecTIME}, is_hierarchical_root{other.is_hierarchical_root},
@@ -28,10 +36,15 @@ DistributedTree::DistributedTree(const DistributedTree& other) : commWrkrs{other
       children.push_back(child->clone());
 }
 
+/** @brief Check if a distributed preconditioner is active. */
 bool DistributedTree::distributedPreconditionerActive() const {
    return (rankZeroW != 0) && (rankPrcnd != -1) && (commP2ZeroW != MPI_COMM_NULL) && (rankMe != -1);
 }
 
+/**
+ * @brief Assigns MPI processes to the nodes of the tree.
+ * @param comm The MPI communicator for all available processes.
+ */
 void DistributedTree::assignProcesses(MPI_Comm comm) {
    assert(comm != MPI_COMM_NULL);
    assert(!is_hierarchical_root);
@@ -89,6 +102,7 @@ void DistributedTree::assignProcesses(MPI_Comm comm) {
    }
 }
 
+/** @brief Get the processing load of this node and its subtree. */
 double DistributedTree::processLoad() const {
    assert(!is_hierarchical_root);
    //! need a recursive and also a collective call
@@ -98,12 +112,26 @@ double DistributedTree::processLoad() const {
    return IPMIterExecTIME;
 }
 
+/**
+ * @brief Get the total problem dimensions for the subtree rooted at this node.
+ * @param[out] n Total number of primal variables.
+ * @param[out] my Total number of equality constraints.
+ * @param[out] mz Total number of inequality constraints.
+ */
 void DistributedTree::getGlobalSizes(long long& n, long long& my, long long& mz) const {
    n = N;
    my = MY;
    mz = MZ;
 }
 
+/**
+ * @brief Get the total problem dimensions including linking constraints for the subtree rooted at this node.
+ * @param[out] n Total number of primal variables.
+ * @param[out] my Total number of equality constraints.
+ * @param[out] myl Total number of linking equality constraints.
+ * @param[out] mz Total number of inequality constraints.
+ * @param[out] mzl Total number of linking inequality constraints.
+ */
 void DistributedTree::getGlobalSizes(long long& n, long long& my, long long& myl, long long& mz, long long& mzl) const {
    n = N;
    my = MY;
@@ -111,6 +139,12 @@ void DistributedTree::getGlobalSizes(long long& n, long long& my, long long& myl
    myl = MYL, mzl = MZL;
 }
 
+/**
+ * @brief Create a new distributed vector for primal variables.
+ * @tparam T The data type of the vector elements (e.g., double, int).
+ * @param empty If true, create an empty vector.
+ * @return A unique pointer to the new primal vector.
+ */
 template<typename T>
 std::unique_ptr<DistributedVector<T>> DistributedTree::new_primal_vector(bool empty) const {
    if (commWrkrs == MPI_COMM_NULL) {
@@ -145,6 +179,12 @@ std::unique_ptr<DistributedVector<double>> DistributedTree::new_primal_vector<do
 template
 std::unique_ptr<DistributedVector<int>> DistributedTree::new_primal_vector<int>(bool empty) const;
 
+/**
+ * @brief Create a new distributed vector for equality constraint duals.
+ * @tparam T The data type of the vector elements (e.g., double, int).
+ * @param empty If true, create an empty vector.
+ * @return A unique pointer to the new equality dual vector.
+ */
 template<typename T>
 std::unique_ptr<DistributedVector<T>> DistributedTree::new_equalities_dual_vector(bool empty) const {
    if (commWrkrs == MPI_COMM_NULL)
@@ -182,6 +222,12 @@ std::unique_ptr<DistributedVector<double>> DistributedTree::new_equalities_dual_
 template
 std::unique_ptr<DistributedVector<int>> DistributedTree::new_equalities_dual_vector<int>(bool empty) const;
 
+/**
+ * @brief Create a new distributed vector for inequality constraint duals.
+ * @tparam T The data type of the vector elements (e.g., double, int).
+ * @param empty If true, create an empty vector.
+ * @return A unique pointer to the new inequality dual vector.
+ */
 template<typename T>
 std::unique_ptr<DistributedVector<T>> DistributedTree::new_inequalities_dual_vector(bool empty) const {
    if (commWrkrs == MPI_COMM_NULL)
@@ -218,6 +264,7 @@ std::unique_ptr<DistributedVector<double>> DistributedTree::new_inequalities_dua
 template
 std::unique_ptr<DistributedVector<int>> DistributedTree::new_inequalities_dual_vector<int>(bool empty) const;
 
+/** @brief Create a new distributed vector for the right-hand side of the augmented system. */
 std::unique_ptr<DistributedVector<double>> DistributedTree::new_right_hand_side() const {
    //is this node a dead-end for this process?
    if (commWrkrs == MPI_COMM_NULL)
@@ -244,22 +291,26 @@ std::unique_ptr<DistributedVector<double>> DistributedTree::new_right_hand_side(
    return rhs;
 }
 
+/** @brief Start performance monitors for IPM iterations. */
 void DistributedTree::startMonitors() {
    iterMon.start();
    startNodeMonitors();
 }
 
+/** @brief Stop performance monitors for IPM iterations. */
 void DistributedTree::stopMonitors() {
    iterMon.stop();
    stopNodeMonitors();
 }
 
+/** @brief Start performance monitors for this node. */
 void DistributedTree::startNodeMonitors() {
    resMon.reset();
    for (auto & i : children)
       i->startNodeMonitors();
 }
 
+/** @brief Stop performance monitors for this node. */
 void DistributedTree::stopNodeMonitors() {
    for (auto & i : children)
       i->stopNodeMonitors();
@@ -267,6 +318,7 @@ void DistributedTree::stopNodeMonitors() {
    resMon.computeTotal();
 }
 
+/** @brief Serialize monitor data to a list. */
 void DistributedTree::toMonitorsList(std::list<NodeTimer>& lstExecTm) {
    lstExecTm.push_back(resMon.eTotal);
 
@@ -274,6 +326,7 @@ void DistributedTree::toMonitorsList(std::list<NodeTimer>& lstExecTm) {
       i->toMonitorsList(lstExecTm);
 }
 
+/** @brief Deserialize monitor data from a list. */
 void DistributedTree::fromMonitorsList(std::list<NodeTimer>& lstExecTm) {
    resMon.eTotal = lstExecTm.front();
    lstExecTm.pop_front();
@@ -282,6 +335,7 @@ void DistributedTree::fromMonitorsList(std::list<NodeTimer>& lstExecTm) {
       i->fromMonitorsList(lstExecTm);
 }
 
+/** @brief Perform load balancing. Currently disabled. */
 bool DistributedTree::balanceLoad() {
    return false; //disabled for now
 }
@@ -289,6 +343,13 @@ bool DistributedTree::balanceLoad() {
 #define maSend 1
 #define maRecv 0
 
+/**
+ * @brief Get synchronization information for load balancing.
+ * @param rank Rank of the process requesting info.
+ * @param[out] syncNeeded 1 if synchronization is needed, 0 otherwise.
+ * @param[out] sendOrRecv 1 for send, 0 for receive.
+ * @param[out] toFromCPU The rank of the process to communicate with.
+ */
 void DistributedTree::getSyncInfo(int rank, int& syncNeeded, int& sendOrRecv, int& toFromCPU) {
    // was this node previously assigned to cpu 'rank'?
    int wasAssigned = isInVector(rank, myOldProcs);
@@ -317,6 +378,7 @@ void DistributedTree::getSyncInfo(int rank, int& syncNeeded, int& sendOrRecv, in
    }
 }
 
+/** @brief Compute total execution time for this node. */
 void DistributedTree::computeNodeTotal() {
    if (children.empty())
       this->IPMIterExecTIME = resMon.eTotal.children_time;
@@ -331,6 +393,7 @@ void DistributedTree::computeNodeTotal() {
    }
 }
 
+/** @brief Save the current CPU assignment for this node and its children. */
 void DistributedTree::saveCurrentCPUState() {
    myOldProcs = myProcs;
 
@@ -338,7 +401,11 @@ void DistributedTree::saveCurrentCPUState() {
       i->saveCurrentCPUState();
 }
 
-
+/**
+ * @brief Appends a string representation of a tree layer to a vector of strings.
+ * @param[in,out] layer_outputs Vector of strings, each representing a layer.
+ * @param level The current level in the tree to print.
+ */
 void DistributedTree::appendPrintTreeLayer(std::vector<std::string>& layer_outputs, unsigned int level) const {
    if (level == layer_outputs.size())
       layer_outputs.emplace_back("");
@@ -387,6 +454,7 @@ void DistributedTree::appendPrintTreeLayer(std::vector<std::string>& layer_outpu
    }
 }
 
+/** @brief Print the process tree to standard output. */
 void DistributedTree::printProcessTree() const {
    assert(commWrkrs != MPI_COMM_NULL);
 
@@ -400,9 +468,9 @@ void DistributedTree::printProcessTree() const {
    if (PIPS_MPIgetRank(commWrkrs) == 0) {
       std::stringstream level_stream;
       if (myProcs.size() == 1)
-         level_stream << "| [ " << myProcs.front() << " ] |";
+         level_stream << " | [ " << myProcs.front() << " ] |";
       else
-         level_stream << "| [ " << myProcs.front() << " - " << myProcs.back() << " ] |";
+         level_stream << " | [ " << myProcs.front() << " - " << myProcs.back() << " ] |";
 
       level_outputs.push_back(level_stream.str());
    }
@@ -434,6 +502,12 @@ void DistributedTree::printProcessTree() const {
                 << "\t-> rethink the amount of layers for the hierarchical approach..\n\n";
 }
 
+/**
+ * @brief Maps a number of children to a number of subtrees.
+ * @param[out] map_child_to_sub_tree Output vector mapping each child to a subtree index.
+ * @param n_children The number of children to map.
+ * @param n_subtrees The number of subtrees to map to.
+ */
 void DistributedTree::mapChildrenToNSubTrees(std::vector<unsigned int>& map_child_to_sub_tree, unsigned int n_children, unsigned int n_subtrees) {
    assert(n_subtrees <= n_children);
    map_child_to_sub_tree.clear();
