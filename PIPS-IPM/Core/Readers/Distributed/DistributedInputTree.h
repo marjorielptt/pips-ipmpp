@@ -5,8 +5,8 @@
  *
  * This file provides the core data structures for inputting problem data into PIPS-IPM++
  * when using a callback-based approach. It defines a tree structure where each node
- * represents a stage or scenario in a stochastic optimization problem, and data for
- * these nodes is provided via C-style function pointers.
+ * represents a block or stage an optimization problem with bordered block-diagonal structure,
+ * and data for these nodes is provided via C-style function pointers.
  */
 #ifndef STOCH_INPUT_TREE
 #define STOCH_INPUT_TREE
@@ -69,7 +69,7 @@ extern "C" typedef int (* FLEN)(void* user_data, int id, int* len);
  *        or callback functions to retrieve that data.
  *
  * This class is used internally by DistributedInputTree to represent a single
- * node (e.g., a stage or scenario) in the problem structure. It stores either
+ * node (e.g., a block) in the problem structure. It stores either
  * concrete problem dimensions or, more commonly, function pointers (callbacks)
  * that the solver can invoke to obtain problem data on demand.
  *
@@ -257,7 +257,7 @@ protected:
    std::unique_ptr<DistributedInputNode> nodeInput{};
    /**
     * @brief A vector of unique pointers to child DistributedInputTree instances.
-    *        This represents the branches of the problem tree (e.g., scenarios in a stochastic program).
+    *        This represents the branches of the problem tree (e.g., blocks in the borderd block-diagonal structure).
     */
    std::vector<std::unique_ptr<DistributedInputTree>> children;
 };

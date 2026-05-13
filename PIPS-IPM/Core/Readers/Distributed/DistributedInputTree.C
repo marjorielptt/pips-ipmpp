@@ -3,8 +3,9 @@
  * @brief Implements the DistributedInputTree and DistributedInputNode classes.
  *
  * This file provides the implementation details for the tree structure used to represent
- * and input stochastic programming problems into PIPS-IPM++ using a callback mechanism.
- * The methods defined here handle the construction and manipulation of the tree nodes.
+ * and input optimization problems with bordered block-diagonal structure into PIPS-IPM++
+ * using a callback mechanism. The methods defined here handle the construction and
+ * manipulation of the tree nodes.
  */
 #include "DistributedInputTree.h"
 #include <cstdlib>

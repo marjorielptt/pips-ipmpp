@@ -3,11 +3,8 @@
  * @author Cosmin G. Petra
  * @brief Base class for representing the tree structure of a distributed optimization problem.
  * @date 2012
+ * @copyright PIPS-IPM, (C) 2012 Argonne National Laboratory. See Copyright Notification.
  */
-
-/* PIPS-IPM                                                           *
- * Author:  Cosmin G. Petra                                           *
- * (C) 2012 Argonne National Laboratory. See Copyright Notification.  */
 
 #ifndef STOCH_TREE_BASE
 #define STOCH_TREE_BASE
@@ -30,7 +27,7 @@ class DistributedProblem;
  *
  * This is an abstract base class that defines the tree structure of a stochastic
  * or distributed optimization problem. Each node in the tree can represent a
- * subproblem, a scenario, or a stage. The tree structure is used to manage
+ * subproblem, a scenario, a stage, or a block. The tree structure is used to manage
  * the distribution of data and computations across multiple processes in an MPI
  * environment.
  *
