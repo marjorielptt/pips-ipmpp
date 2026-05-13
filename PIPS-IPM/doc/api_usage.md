@@ -2,7 +2,7 @@
 
 \section intro_sec Introduction
 
-This guide provides an overview of the PIPS-IPM++ C++ API for solving large-scale stochastic optimization problems. The API allows users to define a problem structure and provide data using a flexible callback mechanism.
+This guide provides an overview of the PIPS-IPM++ C++ API for solving large-scale optimization problems with a bordered block-diagonal structure. The API allows users to define a problem structure and provide data using a flexible callback mechanism.
 
 The core of the API revolves around two main components:
 - A tree structure (`DistributedTree`) to represent the stages and blocks of the optimization problem.
@@ -40,13 +40,13 @@ In this matrix:
 - The first block column containing `A`, `C_1`, ..., `C_N` corresponds to **linking columns** or "master" variables that are coupled across subproblems.
 - The diagonal matrices `D_1, ..., D_N` represent the constraints for individual, independent subproblems or blocks.
 
-A primary application that gives rise to this structure is **two-stage stochastic programming**. In this context:
-- The linking variables \f$x_0\f$ are the first-stage decisions.
-- Each block \f$i=1, \dots, N\f$ corresponds to a second-stage scenario.
-- The matrices \f$C_i\f$ (coupling first-stage variables to second-stage constraints) and \f$B_i\f$ (coupling second-stage variables to first-stage linking rows) define the linkage between stages.
-- The matrices \f$D_i\f$ define the constraints within each scenario.
+A primary application that gives rise to this structure is multi-period planning problems, commonly arising in energy systems applications. In this context:
+- The linking variables \f$x_0\f$ represent global strategic decisions that are imposed over many time periods.
+- Each block \f$i=1, \dots, N\f$ corresponds to a time-period or stage.
+- The matrices \f$C_i\f$ (couple the global decisions to the time-period decisions) and \f$B_i\f$ (couple the time-period decision) define the linkage between stages.
+- The matrices \f$D_i\f$ define the constraints within each time-period.
 
-The PIPS-IPM++ API represents this structure as a tree. The root of the tree corresponds to the linking variables/constraints (the first stage), and each child of the root corresponds to one of the \f$N\f$ blocks (the second-stage scenarios).
+The PIPS-IPM++ API represents this structure as a tree. The root of the tree corresponds to the linking variables/constraints, and each child of the root corresponds to one of the \f$N\f$ blocks.
 
 \subsection dist_tree_subsec The DistributedTree
 
