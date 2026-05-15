@@ -92,11 +92,11 @@ FILE* fLog;
       return 0;                                                         \
    }
 
-nCB(ni)        //!< Generates `fsizeni` for number of variables.
-      nCB(mA)  //!< Generates `fsizemA` for number of equality constraints.
-      nCB(mC)  //!< Generates `fsizemC` for number of inequality constraints.
-      nCB(mBL) //!< Generates `fsizemBL` for number of linking equality constraints.
-      nCB(mDL) //!< Generates `fsizemDL` for number of linking inequality constraints.
+nCB(ni)  //!< Generates `fsizeni` for number of variables.
+nCB(mA)  //!< Generates `fsizemA` for number of equality constraints.
+nCB(mC)  //!< Generates `fsizemC` for number of inequality constraints.
+nCB(mBL) //!< Generates `fsizemBL` for number of linking equality constraints.
+nCB(mDL) //!< Generates `fsizemDL` for number of linking inequality constraints.
 
 /**
  * @def nnzCB(nnzType)
@@ -120,12 +120,12 @@ nCB(ni)        //!< Generates `fsizeni` for number of variables.
       return 0;                                                         \
    }
 
-      nnzCB(A)  //!< Generates `fnonzeroA` for non-zeros in matrix A.
-      nnzCB(B)  //!< Generates `fnonzeroB` for non-zeros in matrix B.
-      nnzCB(C)  //!< Generates `fnonzeroC` for non-zeros in matrix C.
-      nnzCB(D)  //!< Generates `fnonzeroD` for non-zeros in matrix D.
-      nnzCB(BL) //!< Generates `fnonzeroBL` for non-zeros in matrix BL.
-      nnzCB(DL) //!< Generates `fnonzeroDL` for non-zeros in matrix DL.
+nnzCB(A)  //!< Generates `fnonzeroA` for non-zeros in matrix A.
+nnzCB(B)  //!< Generates `fnonzeroB` for non-zeros in matrix B.
+nnzCB(C)  //!< Generates `fnonzeroC` for non-zeros in matrix C.
+nnzCB(D)  //!< Generates `fnonzeroD` for non-zeros in matrix D.
+nnzCB(BL) //!< Generates `fnonzeroBL` for non-zeros in matrix BL.
+nnzCB(DL) //!< Generates `fnonzeroDL` for non-zeros in matrix DL.
 
 /**
  * @def vecCB(vecType, size)
@@ -153,8 +153,22 @@ nCB(ni)        //!< Generates `fsizeni` for number of variables.
       return 0;                                                         \
    }
 
-      vecCB(c, ni) vecCB(xlow, ni) vecCB(ixlow, ni) vecCB(xupp, ni) vecCB(ixupp, ni) vecCB(ixtyp, ni) vecCB(b, mA) vecCB(clow, mC) vecCB(iclow, mC)
-            vecCB(cupp, mC) vecCB(icupp, mC) vecCB(bL, mBL) vecCB(dlow, mDL) vecCB(idlow, mDL) vecCB(dupp, mDL) vecCB(idupp, mDL)
+vecCB(c, ni)      //!< Generates `fvecc` for the cost vector.
+vecCB(xlow, ni)   //!< Generates `fvecxlow` for the variable lower bounds vector.
+vecCB(ixlow, ni)  //!< Generates `fvecixlow` for the variable lower bounds indicator vector.
+vecCB(xupp, ni)   //!< Generates `fvecxupp` for the variable upper bounds vector.
+vecCB(ixupp, ni)  //!< Generates `fvecixupp` for the variable upper bounds indicator vector.
+vecCB(ixtyp, ni)  //!< Generates `fvecixtyp` for the variable type indicator vector.
+vecCB(b, mA)      //!< Generates `fvecb` for the bound vector for the equality constraint matrix.
+vecCB(clow, mC)   //!< Generates `fvecclow` for the lower bound vector for the inequality constraint matrix.
+vecCB(iclow, mC)  //!< Generates `fveciclow` for the lower bound indicator vector for the inequality constraint matrix.
+vecCB(cupp, mC)   //!< Generates `fveccupp` for the upper bound vector for the inequality constraint matrix.
+vecCB(icupp, mC)  //!< Generates `fvecicupp` for the upper bound indicator vector for the inequality constraint.
+vecCB(bL, mBL)    //!< Generates `fvecbL` for the bound vector for the linking equality constraint matrix.
+vecCB(dlow, mDL)  //!< Generates `fvecdlow` for the lower bound vector for the inequality linking constraint matrix.
+vecCB(idlow, mDL) //!< Generates `fvecidlow` for the lower bound indicator vector for the inequality linking constraint matrix.
+vecCB(dupp, mDL)  //!< Generates `fvecdupp` for the upper bound vector for the inequality linking constraint matrix.
+vecCB(idupp, mDL) //!< Generates `fvecidupp` for the upper bound indicator vector for the inequality linking constraint matrix.
 
 /**
  * @def matCB(mat, mmat)
@@ -196,7 +210,12 @@ nCB(ni)        //!< Generates `fsizeni` for number of variables.
       return 0;                                                              \
    }
 
-                  matCB(A, A) matCB(B, A) matCB(C, C) matCB(D, C) matCB(BL, BL) matCB(DL, DL)
+matCB(A, A)    //<! Generates `fmatA` for the linking variable blocks of the equality constraint matrix
+matCB(B, A)    //<! Generates `fmatB` for the blocks of the equality constraint matrix
+matCB(C, C)    //<! Generates `fmatC` for the linking variable blocks of the inequality constraint matrix
+matCB(D, C)    //<! Generates `fmatD` for the blocks of the inequality constraint matrix
+matCB(BL, BL)  //<! Generates `fmatBL` for the linking constraint blocks for the equality constraint matrix
+matCB(DL, DL)  //<! Generates `fmatDL` for the linking constraint block for the inequality constraint matrix
 
 /**
  * @brief Callback for getting the objective function constant.
