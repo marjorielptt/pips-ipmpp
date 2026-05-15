@@ -464,8 +464,8 @@ int matEqLink(void*, int id, int* krowM, int* jcolM, double* M) {
  * 3. Creates a `ProbData` object to hold user data (in this case, just the number of blocks).
  * 4. Builds the problem structure as a `DistributedInputTree`.
  *    - A root node (ID 0) is created.
- *    - Child nodes for each blocks (ID 1 and 2) are created and added to the root.
- * 5. Sets some solver options for PIPS-IPM.
+ *    - Child nodes for each block (ID 1 and 2) are created and added to the root.
+ * 5. Sets some PIPS-IPM++ options.
  * 6. Creates an instance of the `PIPSIPMppInterface`, passing it the problem tree.
  * 7. Calls the `run()` method to start the solver.
  * 8. After the solver finishes, retrieves and prints the optimal objective value.

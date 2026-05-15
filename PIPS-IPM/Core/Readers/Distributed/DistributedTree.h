@@ -92,11 +92,15 @@ protected:
    /** @brief Number of variables in the parent node. */
    int np{-1}; //n for the parent
 
-   /** @brief Execution time for an IPM iteration, used for load balancing. */
+   /** @brief Execution time for an IPM iteration, used for load balancing.
+    * Not used since loads of nodes and processes are currently not computed.
+    */
    double IPMIterExecTIME{-1.0};
    /** @brief Children of this node in the tree. */
    std::vector<std::unique_ptr<DistributedTree>> children;
-   /** @brief Sub-tree for hierarchical approaches. */
+   /** @brief Sub-tree for hierarchical approach.
+    *  Implies sub structure inside the current Bmat.
+    */
    std::unique_ptr<DistributedTree> sub_root{};
 
    /** @brief Total number of available MPI processes. */
@@ -273,9 +277,13 @@ public:
    /** @brief Check if this node is a hierarchical inner leaf. */
    [[nodiscard]] bool isHierarchicalInnerLeaf() const { return is_hierarchical_inner_leaf; };
 
-   /** @brief Shave off a dense border from the problem structure. Pure virtual. */
+   /** @brief Shave off a dense border from the problem structure. Pure virtual.
+    * Adds an additional top layer.
+    */
    [[nodiscard]] virtual std::unique_ptr<DistributedTree> shaveDenseBorder(int nx_to_shave, int myl_to_shave, int mzl_to_shave, std::unique_ptr<DistributedTree> pointer_to_this) = 0;
-   /** @brief Split the tree to introduce more layers for hierarchical parallelism. Pure virtual. */
+   /** @brief Split the tree to introduce more layers for hierarchical parallelism. Pure virtual.
+    * Adds an additional layer below this one by adding sqrt(nChildren) children each with sqrt(nChildren) of our current children.
+    */
    [[nodiscard]] virtual std::pair<int, int> splitTree(int n_layers, DistributedProblem* data) = 0;
 
    // TODO : make sure that none of the not suitable methods get called...

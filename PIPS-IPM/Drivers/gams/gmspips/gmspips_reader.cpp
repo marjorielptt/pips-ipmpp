@@ -5,7 +5,7 @@
  * @date 19.03.2021
  *
  * This file provides an interface to read stochastic problem data from GAMS Data
- * Exchange (GDX) files and formulate it for the PIPS-IPM solver. It uses a
+ * Exchange (GDX) files and formulate it for the PIPS-IPM++ solver. It uses a
  * callback mechanism to feed the data into the PIPS-IPM++ API. The reader is
  * capable of handling problems where each scenario is in a separate GDX file or
  * all scenarios are combined in a single GDX file.
@@ -75,7 +75,7 @@ FILE* fLog;
  * @brief A macro to generate callback functions for retrieving problem dimensions.
  *
  * This macro generates functions like `fsizeni`, `fsizemA`, etc., which are
- * used as callbacks by PIPS-IPM to query the dimensions (number of variables,
+ * used as callbacks by PIPS-IPM++ to query the dimensions (number of variables,
  * constraints) of a specific block.
  *
  * @param nType The type of dimension to query (e.g., `ni` for variables, `mA` for equality constraints).
@@ -103,7 +103,7 @@ nCB(ni)        //!< Generates `fsizeni` for number of variables.
  * @brief A macro to generate callback functions for retrieving non-zero counts of matrices.
  *
  * This macro generates functions like `fnonzeroA`, `fnonzeroB`, etc., which are
- * used as callbacks by PIPS-IPM to query the number of non-zero elements in
+ * used as callbacks by PIPS-IPM++ to query the number of non-zero elements in
  * the problem matrices for a specific block.
  *
  * @param nnzType The matrix type (e.g., `A`, `B`, `C`, `D`, `BL`, `DL`).
@@ -132,7 +132,7 @@ nCB(ni)        //!< Generates `fsizeni` for number of variables.
  * @brief A macro to generate callback functions for retrieving vector data.
  *
  * This macro generates functions like `fvecc`, `fvecxlow`, etc., which are
- * used as callbacks by PIPS-IPM to get the actual data for various problem vectors.
+ * used as callbacks by PIPS-IPM++ to get the actual data for various problem vectors.
  *
  * @param vecType The vector type (e.g., `c`, `xlow`, `b`).
  * @param size The dimension of the vector, used for an assertion check.
@@ -161,7 +161,7 @@ nCB(ni)        //!< Generates `fsizeni` for number of variables.
  * @brief A macro to generate callback functions for retrieving matrix data.
  *
  * This macro generates functions like `fmatA`, `fmatB`, etc., which are
- * used as callbacks by PIPS-IPM to get the matrix data in compressed row storage (CRS) format.
+ * used as callbacks by PIPS-IPM++ to get the matrix data in compressed row storage (CRS) format.
  *
  * @param mat The matrix identifier (e.g., `A`, `B`, `C`).
  * @param mmat The row dimension identifier for the matrix (e.g., `A` for matrix `A` and `B`).
@@ -198,10 +198,10 @@ nCB(ni)        //!< Generates `fsizeni` for number of variables.
 
                   matCB(A, A) matCB(B, A) matCB(C, C) matCB(D, C) matCB(BL, BL) matCB(DL, DL)
 
-      /**
-       * @brief Callback for getting the objective function constant.
-       */
-      int fscalarobjconst(void* user_data, int id, double* scalar) {
+/**
+ * @brief Callback for getting the objective function constant.
+ */
+int fscalarobjconst(void* user_data, int id, double* scalar) {
   GMSPIPSBlockData_t** blocks = (GMSPIPSBlockData_t**) user_data;
   checkAndAlloc(id);
   GMSPIPSBlockData_t* blk = blocks[id];
@@ -238,7 +238,7 @@ gmspips_reader::gmspips_reader(std::string path_to_problem_, size_t n_blocks_) :
    // Initialize the GAMS-PIPS I/O library.
    initGMSPIPSIO();
 
-   // Resize the vector of block data pointers to hold all scenarios.
+   // Resize the vector of block data pointers to be able to hold all blocks.
    blocks.resize(n_blocks);
 
    // Store the MPI rank of the current process.
@@ -313,7 +313,7 @@ std::unique_ptr<DistributedInputTree> gmspips_reader::read_problem() {
    FMAT fDL = &fmatDL;
    FMAT fQ = &fmatQ;
 
-   // Build the problem tree structure for PIPS-IPM.
+   // Build the problem tree structure for PIPS-IPM++.
    // The user_data pointer for the nodes is a pointer to the vector of GMSPIPSBlockData_t pointers.
    // Create the root node (id 0).
    std::unique_ptr<DistributedInputTree::DistributedInputNode> data_root = std::make_unique<DistributedInputTree::DistributedInputNode>(blocks.data(), 0, fsni, fsmA, fsmBL, fsmC, fsmDL, fQ, fnnzQ, fc, fA, fnnzA, fB, fnnzB, fBL, fnnzBL, fb, fbL,

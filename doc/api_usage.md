@@ -187,7 +187,7 @@ The file `Drivers/CallbackExample/callbackExample.cpp` provides a minimal, self-
 
 The file `Drivers/gams/gmspips/gmspips_reader.cpp` shows a more complex, real-world example of how to interface an external modeling system, in this case GAMS (the General Algebraic Modeling System), with PIPS-IPM++.
 
-In this setup, the optimization problem is not defined in C++ code but is instead read from GDX (GAMS Data Exchange) files. GDX files are binary files that store GAMS model data (parameters, variables, equations, etc.). This approach allows modelers to use the high-level GAMS language to define their large-scale lp problems with bordered block diagonal structure, with PIPS-IPM++ acting as the solver engine.
+In this setup, the optimization problem is not defined in C++ code but is instead read from GDX (GAMS Data Exchange) files. GDX files are binary files that store GAMS model data (parameters, variables, equations, etc.). This approach allows modelers to use the high-level GAMS language to define their large-scale LPs with bordered block diagonal structure, with PIPS-IPM++ acting as the solver engine.
 
 The `gmspips_reader` serves as a bridge, reading the GDX files and translating the data into a format that PIPS-IPM++ can understand, via the callback interface.
 
@@ -195,7 +195,7 @@ The `gmspips_reader` serves as a bridge, reading the GDX files and translating t
 
 Instead of hard-coding data, the `gmspips_reader` loads problem data on-demand. Here’s a more detailed look at how it works:
 
-1.  **Data Loading with `GMSPIPSIO`**: The reader uses a dedicated helper library (`GMSPIPSIO`) which is responsible for the low-level details of opening GDX files and reading the structured data. The data for each block (or "block") is loaded into a C-style struct called `GMSPIPSBlockData_t`. This struct holds all the vectors and matrices for that specific block.
+1.  **Data Loading with `GMSPIPSIO`**: The reader uses a dedicated helper library (`GMSPIPSIO`) which is responsible for the low-level details of opening GDX files and reading the structured data. The data for each block is loaded into a C-style struct called `GMSPIPSBlockData_t`. This struct holds all the vectors and matrices for that specific block.
 
 2.  **Callback Generation with Macros**: To avoid writing repetitive code for each callback, the implementation uses a set of C macros (`nCB`, `nnzCB`, `vecCB`, `matCB`) to generate the required functions. For example, `nCB(ni)` generates a function called `fsizeni` that returns the number of variables, while `nnzCB(A)` generates `fnonzeroA` which returns the number of non-zeros in matrix A. This makes the code more concise and less error-prone.
 

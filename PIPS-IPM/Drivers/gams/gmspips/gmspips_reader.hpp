@@ -6,7 +6,7 @@
  *
  * This file declares the `gmspips_reader` class, which provides an interface to
  * read stochastic problem data from GAMS Data Exchange (GDX) files and formulate
- * it for the PIPS-IPM solver. It uses a callback mechanism to feed the data into
+ * it for PIPS-IPM++. It uses a callback mechanism to feed the data into
  * the PIPS-IPM++ API. The reader is capable of handling problems where each scenario
  * is in a separate GDX file or all scenarios are combined in a single GDX file.
  */
