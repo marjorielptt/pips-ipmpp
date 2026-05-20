@@ -133,7 +133,7 @@ public:
    Timer timer;
    double total_time{0.0};
 
-   std::shared_ptr<LibraryLoader> hslloader;
+   mutable std::shared_ptr<LibraryLoader> hslloader;
 
    ~DistributedFactory() override = default;
 
