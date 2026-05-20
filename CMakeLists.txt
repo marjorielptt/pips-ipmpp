@@ -14,7 +14,7 @@ project(PIPSIPMpp
     HOMEPAGE_URL https://pips-ipmpp.gitlab.io/
     LANGUAGES CXX C)
 
-if(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+if((NOT ${CMAKE_SYSTEM_NAME} MATCHES "Linux") AND (NOT ${CMAKE_SYSTEM_NAME} MATCHES "Darwin"))
     message(FATAL_ERROR "Operating system not supported")
 endif()
 
