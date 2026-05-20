@@ -137,7 +137,7 @@ public:
     * @param[out] mz Total number of inequality constraints.
     * @param[out] mzl Total number of linking inequality constraints.
     */
-   void getGlobalSizes(long long& n, long long& my, long long& myl, long long& mzlong, long long& mzl) const;
+   void getGlobalSizes(long long& n, long long& my, long long& myl, long long& mz, long long& mzl) const;
 
    /**
     * @brief Assigns MPI processes to the nodes of the tree.
