@@ -41,7 +41,7 @@ int  readOneBlock(const int numBlocks,
 {
    char fname[GMS_SSSIZE];
    if ( GDXFILESTEM == fType )
-      sprintf(fname,"%s%d.gdx", pDirStem, actBlock);
+      snprintf(fname, sizeof(fname), "%s%d.gdx", pDirStem, actBlock);
    else
       strcpy(fname,pDirStem);
    return readBlock(numBlocks,actBlock,debug,offset,fname,block);

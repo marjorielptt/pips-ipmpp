@@ -41,7 +41,8 @@ if ( printLevel > 1 ) { int i; char s1[64], s2[64];                            \
   printf("%s,%s:\n",#v1,#v2);                                                  \
   for (i=0; i<blk->n; i++)                                                     \
   {                                                                            \
-     sprintf(s1,"%15.3f",blk->v1[i]); sprintf(s2,"%15.3f",blk->v2[i]);         \
+     snprintf(s1, sizeof(s1), "%15.3f", blk->v1[i]);                           \
+     snprintf(s2, sizeof(s2), "%15.3f", blk->v2[i]);                           \
      printf("  %3d: %15s %15s\n", i, blk->i1[i]?s1:"-", blk->i2[i]?s2:"-");    \
   }                                                                            \
 }
