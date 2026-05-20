@@ -188,7 +188,7 @@ vecCB(idupp, mDL) //!< Generates `fvecidupp` for the upper bound indicator vecto
       checkAndAlloc(id);                                                     \
       GMSPIPSBlockData_t* blk = blocks[id];                                  \
       assert(blk);                                                           \
-      fprintf(fLog,"matCB blk=%d " #mat " mLen %d nzLen %ld\n",id,blk->m##mmat,blk->nnz##mat); \
+      fprintf(fLog,"matCB blk=%d " #mat " mLen %d nzLen %" PRId64 "\n",id,blk->m##mmat,blk->nnz##mat); \
       if ( 0==blk->m##mmat )                                                 \
       {                                                                      \
         fprintf(fLog," empty\n"); \
