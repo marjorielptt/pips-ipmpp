@@ -62,16 +62,16 @@ public:
    virtual void init_static_storage_from_dynamic(const Vector<int>& nnz_vec);
    virtual void free_dynamic_storage();
 
-   void fromGetDense(int, int, double*, int, int, int) const override { assert(false && "Not implemented"); };
-   void symAtPutSpRow(int, const double[], int, const int[], int&) override { assert(false && "Not implemented"); };
+   void fromGetDense(int, int, double*, int, int, int) const override { assert(false && "Not implemented"); }
+   void symAtPutSpRow(int, const double[], int, const int[], int&) override { assert(false && "Not implemented"); }
 
    [[nodiscard]] std::pair<long long, long long> n_rows_columns() const override;
    [[nodiscard]] long long n_rows() const override;
    [[nodiscard]] long long n_columns() const override;
    [[nodiscard]] long long size() const override;
 
-   void symAtPutSubmatrix(int, int, const AbstractMatrix&, int, int, int, int) override { assert(false && "Not implemented"); };;
-   void fromGetSpRow(int, int, double[], int, int[], int&, int, int&) const override { assert(false && "Not implemented"); };
+   void symAtPutSubmatrix(int, int, const AbstractMatrix&, int, int, int, int) override { assert(false && "Not implemented"); }
+   void fromGetSpRow(int, int, double[], int, int[], int&, int, int&) const override { assert(false && "Not implemented"); }
 
    void mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
    void transpose_mult(double beta, Vector<double>& y, double alpha, const Vector<double>& x) const override;
@@ -90,7 +90,7 @@ public:
    void atAddDiagonal(int idiag, const Vector<double>& v) override;
    void fromGetDiagonal(int, Vector<double>& x) const override;
 
-   void putSparseTriple(const int[], int, const int[], const double[], int&) override { assert(false && "Not implemented"); };
+   void putSparseTriple(const int[], int, const int[], const double[], int&) override { assert(false && "Not implemented"); }
 
    void symmetricScale(const Vector<double>& vec) override;
    void columnScale(const Vector<double>& vec) override;
