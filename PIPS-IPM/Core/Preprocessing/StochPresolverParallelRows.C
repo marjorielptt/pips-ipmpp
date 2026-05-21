@@ -758,8 +758,8 @@ void StochPresolverParallelRows::compute_local_row_hashes_node(
       row_data[row].offset_nA = offset;
 
       HashUtils hash(row_hashes[row_id].h_sum);
-      auto row_hash_value = row_data[row].hash_value();
-      hash.combine(row_hash_value);
+      size_t row_hash_value = row_data[row].hash_value();
+      hash.combine((uint64_t)row_hash_value);
       row_hashes[row_id].h_sum = hash.getHash();
       row_hashes[row_id].h_xor ^= row_hash_value;
    }

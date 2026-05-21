@@ -54,6 +54,7 @@ target_link_libraries(gmspips_read_write
         PRIVATE gmspipsio
         PRIVATE pips-ipmpp
         PRIVATE MPI::MPI_CXX
+        PRIVATE OpenMP::OpenMP_CXX
         )
 
 ############## gmschk ##############

@@ -120,6 +120,13 @@ void Ma57Solver::firstCall() {
 
    ma57ad(&n, &nnz, irowM.data(), jcolM.data(), &lkeep, keep.data(), iworkn.data(), icntl.data(), info.data(),
       rinfo.data());
+
+   // if failed because Metis is not available, then try again with automatic choice for ordering
+   if (info[0] == -18 && icntl[5] == 4) {
+      icntl[5] = 5;
+      ma57ad(&n, &nnz, irowM.data(), jcolM.data(), &lkeep, keep.data(), iworkn.data(), icntl.data(), info.data(), rinfo.data());
+   }
+
    assert(info[0] >= 0);
 
    lfact = 2 * static_cast<int>(rpessimism * info[8]);

@@ -14,7 +14,7 @@ project(PIPSIPMpp
     HOMEPAGE_URL https://pips-ipmpp.gitlab.io/
     LANGUAGES CXX C)
 
-if(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+if((NOT ${CMAKE_SYSTEM_NAME} MATCHES "Linux") AND (NOT ${CMAKE_SYSTEM_NAME} MATCHES "Darwin"))
     message(FATAL_ERROR "Operating system not supported")
 endif()
 
@@ -100,6 +100,12 @@ if(WITH_MEMORY_SANITIZER)
 endif(WITH_MEMORY_SANITIZER)
 
 find_package(ZLIB REQUIRED)
+# workaround for macOS SDK 26.4 not happy about an -isystem /path/to/macOS26.4.sdk/usr/include without a prior -isystem for C++ system headers
+# removing the SYSTEM property for ZLIB (which is part of the macOS SDK) changes the -isystem to an -I
+if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
+  set_property(TARGET ZLIB::ZLIB PROPERTY SYSTEM FALSE)
+endif()
+
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 
 if(MATH_LIBS)
