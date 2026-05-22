@@ -1157,7 +1157,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    char msg[GMS_SSSIZE];
    int rc=0;
    int symNr=0, recNr=0;
-   int gdxN=0, gdxM=0;
+   int gdxN=0, gdxM=0, gdxNNZ = 0;
    int objVarUel=0, objRowUel=0;
    int dimFirst=0, numUels;
    gdxValues_t  vals;
@@ -1174,7 +1174,9 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    int* uelmap;
    int count;
    int varcount;
-
+   int objvarrowcnt = 0;
+   bool keepObjVar = false;
+   int numpipsvar = 0, numpipsrow = 0;
 
 
    assert(numBlocks>0);
@@ -1358,6 +1360,28 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       assert(rc == 0 || objRowUel);
    }
 
+   /* passing over the matrix to identify if the objective function is defined as a single variable */
+   GDXSAVECALLX(fGDX,gdxFindSymbol(fGDX, "A", &symNr));
+   GDXSAVECALLX(fGDX,gdxDataReadRawStart(fGDX, symNr, &gdxNNZ));
+
+   while ( gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst) )
+   {
+      if (objVarUel == keyInt[1])
+      {
+         if ( objvarrowcnt )
+         {
+            keepObjVar = true;
+            break;
+         }
+         objvarrowcnt++;
+      }
+   }
+
+   /* if there is a single objective variable, then we set the objective row uel to 0 */
+   if (keepObjVar) {
+      objRowUel = 0;
+   }
+
    /* creating a mapping between the uel id and the var/row index */
    uelmap = (int *) calloc(numUels, sizeof(int));
    assert(numUels >= gdxM + gdxN);
@@ -1370,6 +1394,8 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    if ( rowstage[uelmap[objRowUel - 1]] == -1 )
       rowstage[uelmap[objRowUel - 1]] = numBlocks;
 
+   numpipsvar = gdxN - (keepObjVar ? 0 : 1);
+   numpipsrow = gdxM - (keepObjVar ? 0 : 1);
    /* Create PIPS2GAMS mapping file */
    if ( actBlock <= 0 )
    {
@@ -1381,12 +1407,12 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       strcpy(fileName,bFileStem);
       fmap = fopen(strcat(fileName,".map"), "w");
       assert(fmap);
-      fprintf(fmap,"%d %d %d %d\n", gdxN-1, gdxM-1, objVarUel-gdxM-1, objRowUel-1);
+      fprintf(fmap,"%d %d %d %d\n", numpipsvar, numpipsrow, objVarUel-gdxM-1, objRowUel-1);
 
       p2gblkmap = (int*) calloc(numBlocks+1,sizeof(int));
       /* Counts by block */
       for (j=0; j<gdxN; j++)
-         if (varmap[j]!=objVarUel)
+         if (keepObjVar || varmap[j]!=objVarUel)
             p2gblkmap[varstage[j]]++;
       /* Calculate start into map array by block */
       start = 0;
@@ -1396,13 +1422,13 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
          p2gblkmap[k] = start;
          start += cnt;
       }
-      assert(start==gdxN-1);
+      assert(start==numpipsvar);
       /* Fill map array */
       p2gmap = (int*) malloc(gdxN*sizeof(int));
       for (j=0; j<gdxN; j++)
-         if (varmap[j]!=objVarUel)
+         if (keepObjVar || varmap[j]!=objVarUel)
             p2gmap[p2gblkmap[varstage[j]]++] = j;
-      for (j=0; j<gdxN-1; j++)
+      for (j=0; j<numpipsvar; j++)
          fprintf(fmap,"%d\n", p2gmap[j]);
       free(p2gmap);
 
@@ -1410,7 +1436,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       memset(p2gblkmap,0,(numBlocks+1)*sizeof(int));
       /* Counts by block */
       for (i=0; i<gdxM; i++)
-         if (rowmap[i]!=objRowUel)
+         if (keepObjVar || rowmap[i]!=objRowUel)
             p2gblkmap[rowstage[i]]++;
       /* Calculate start into map array by block */
       start = 0;
@@ -1420,13 +1446,13 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
          p2gblkmap[k] = start;
          start += cnt;
       }
-      assert(start==gdxM-(objRowUel ? 1 : 0));
+      assert(start==numpipsrow);
       /* Fill map array */
       p2gmap = (int*) malloc(gdxM*sizeof(int));
       for (i=0; i<gdxM; i++)
-         if (rowmap[i]!=objRowUel)
+         if (keepObjVar || rowmap[i]!=objRowUel)
             p2gmap[p2gblkmap[rowstage[i]]++] = i;
-      for (i=0; i<gdxM-1; i++)
+      for (i=0; i<numpipsrow; i++)
          fprintf(fmap,"%d %d\n", p2gmap[i], isE[p2gmap[i]]);
       free(p2gmap);
       free(p2gblkmap);
