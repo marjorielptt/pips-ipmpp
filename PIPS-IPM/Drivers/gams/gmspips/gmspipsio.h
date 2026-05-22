@@ -90,7 +90,10 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
                   double* equEl,            /** < equation =e= level (can be NULL) */
                   double* equIl,            /** < equation =lg= level (can be NULL) */
                   double* equEm,            /** < equation =e= marginals */
-                  double* equIm);           /** < equation =lg= marginals */
+                  double* equIm,            /** < equation =lg= marginals */
+                  int writegdx,             /**< flag to indicate whether the gdx should be written */
+                  int printtostdout,        /** < flag to print to stdout (1) or not (0) */
+                  double eps);              /** < epsilon to check for 0 values */
 int readBlock(const int numBlocks,           /** < total number of blocks n in problem 0..n */
               const int actBlock,            /** < number of block to read 0..n */
               const int strict,              /** < indicator for clean blocks */
