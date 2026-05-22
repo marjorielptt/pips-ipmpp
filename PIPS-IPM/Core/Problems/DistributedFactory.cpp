@@ -73,8 +73,6 @@ DistributedFactory::DistributedFactory(DistributedInputTree* inputTree, MPI_Comm
    tree->computeGlobalSizes();
    // now the sizes of the problem are available, set them for the parent class
    tree->getGlobalSizes(nx, my, mz);
-
-   hslloader.reset(new LibraryLoader(PIPS_SHAREDLIBPRE "coinhsl" PIPS_SHAREDLIBEXT));
 }
 
 void DistributedFactory::process_configuration(std::ostream* out) const {
@@ -532,6 +530,9 @@ std::unique_ptr<Presolver> DistributedFactory::make_prepostsolver(const Problem&
 
 std::unique_ptr<AbstractLinearSystem> DistributedFactory::make_linear_system(Problem& problem_in) const {
    auto* problem = dynamic_cast<DistributedProblem*>(&problem_in);
+
+   hslloader.reset(new LibraryLoader(pipsipmpp_options::get_string_parameter("HSLLIB")));
+
    if (pipsipmpp_options::get_bool_parameter("HIERARCHICAL"))
       return make_root_hierarchical_linear_system(problem);
    else

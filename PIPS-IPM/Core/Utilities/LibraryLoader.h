@@ -3,17 +3,6 @@
 #ifndef __LIBRARYLOADER_HPP__
 #define __LIBRARYLOADER_HPP__
 
-#ifdef _WIN32
-# define PIPS_SHAREDLIBPRE ""
-# define PIPS_SHAREDLIBEXT ".dll"
-#elif defined(__APPLE__)
-# define PIPS_SHAREDLIBPRE "lib"
-# define PIPS_SHAREDLIBEXT ".dylib"
-#else
-# define PIPS_SHAREDLIBPRE "lib"
-# define PIPS_SHAREDLIBEXT ".so"
-#endif
-
 #include <string>
 
 /** loading of a library at runtime
