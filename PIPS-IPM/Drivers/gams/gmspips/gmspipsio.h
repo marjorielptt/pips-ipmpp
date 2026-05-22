@@ -79,21 +79,21 @@ int initGMSPIPSIO();
 int writeBlock(const char* scrFilename,      /** < scratch file name. If NULL write ASCII to stdout */
                GMSPIPSBlockData_t* blk,      /** < block structure to write */
                int printLevel);
-int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
-                  const int numcol,         /** < length of varl/varmlo/up array */
-                  const int numErow,        /** < length of equEm array */
-                  const int numIrow,        /** < length of equIl/equIm array */
-                  const double objval,      /** < objective value */
-                  const double gdxobjcoef,  /** < objcoef in GDX file (PIPS-IPM++ objective function was divided by this value) */
-                  double* varl,             /** < variable level (can be NULL) */
-                  double* varm,             /** < variable marginals (can be NULL) */
-                  double* equEl,            /** < equation =e= level (can be NULL) */
-                  double* equIl,            /** < equation =lg= level (can be NULL) */
-                  double* equEm,            /** < equation =e= marginals */
-                  double* equIm,            /** < equation =lg= marginals */
-                  int writegdx,             /**< flag to indicate whether the gdx should be written */
-                  int printtostdout,        /** < flag to print to stdout (1) or not (0) */
-                  double eps);              /** < epsilon to check for 0 values */
+int writeSolution(const char* gdxFileStem,   /** < GDX file stem */
+      const int numcol,                      /** < length of varl/varmlo/up array */
+      const int numErow,                     /** < length of equEm array */
+      const int numIrow,                     /** < length of equIl/equIm array */
+      const double objval,                   /** < objective value */
+      const double gdxobjcoef,               /** < objcoef in GDX file (PIPS-IPM++ objective function was divided by this value) */
+      double* varl,                          /** < variable level (can be NULL) */
+      double* varm,                          /** < variable marginals (can be NULL) */
+      double* equEl,                         /** < equation =e= level (can be NULL) */
+      double* equIl,                         /** < equation =lg= level (can be NULL) */
+      double* equEm,                         /** < equation =e= marginals */
+      double* equIm,                         /** < equation =lg= marginals */
+      int writegdx,                          /**< flag to indicate whether the gdx should be written */
+      int printtostdout,                     /** < flag to print to stdout (1) or not (0) */
+      double eps);                           /** < epsilon to check for 0 values */
 int readBlock(const int numBlocks,           /** < total number of blocks n in problem 0..n */
               const int actBlock,            /** < number of block to read 0..n */
               const int strict,              /** < indicator for clean blocks */

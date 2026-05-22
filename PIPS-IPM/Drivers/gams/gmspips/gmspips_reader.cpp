@@ -374,9 +374,9 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
    // Rank 0 is responsible for writing the solution.
    printf("numcol: %d numrow: %d\n", primalSolVec.size(), dualSolEqVec.size());
    if (PIPS_MPIgetRank() == 0) {
-      const int rc = writeSolution(file_name.c_str(), primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(),
-         objective, gdxobjcoef(), primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(),
-         dualSolIneqVec.data(), write_gdx_, print_sol_, pips_eps0); // Pass the new printToStdout flag
+      const int rc = writeSolution(file_name.c_str(), primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(), objective, gdxobjcoef(),
+            primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(), dualSolIneqVec.data(), write_gdx_,
+            print_sol_, pips_eps0); // Pass the new printToStdout flag
 
       // Report the outcome of the write operation.
       if (0 == rc) {
@@ -387,19 +387,23 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
          if (write_gdx_) {
             std::cout << "Solution written to " << file_name << "_sol.gdx\n";
          }
-      } else if (-1 == rc) {
+      }
+      else if (-1 == rc) {
          std::cout << "Error reading " << file_name << ".map. Unable to print to stdout or write GDX\n";
-      } else if (-2 == rc) {
+      }
+      else if (-2 == rc) {
          if (print_sol_) {
             std::cout << "Solution printed to stdout.\n";
          }
          std::cout << "Could not access " << file_name << ".map (needed for GDX output).\n";
-      } else if (-3 == rc) {
+      }
+      else if (-3 == rc) {
          if (print_sol_) {
             std::cout << "Solution printed to stdout.\n";
          }
          std::cout << "Could not open " << file_name << "_dict.gdx (needed for GDX output).\n";
-      } else {
+      }
+      else {
          std::cout << "Other error writing solution: rc=" << rc << "\n";
       }
    }
@@ -424,8 +428,7 @@ double gmspips_reader::gdxobjcoef() const {
  * @param write flag to indicate if the solution should be written to a GDX file.
  * @param print flag to indicate if the solution should be printed to the terminal
  */
-void gmspips_reader::set_solution_output(bool write, bool print)
-{
+void gmspips_reader::set_solution_output(bool write, bool print) {
    write_gdx_ = write;
    print_sol_ = print;
 }
