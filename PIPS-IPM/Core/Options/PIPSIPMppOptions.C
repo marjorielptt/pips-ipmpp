@@ -347,7 +347,7 @@ void PIPSIPMppOptions::add_parameters() {
          "number of iterative refinements for root system (PARDISO iparm[7]); -1 for automatic choice (currently 8)", -1, -1);
 
    add_parameter(
-         linear_solver, "HSLLIB", "path to MA27/MA57 solver library for dynamic loading", std::string(PIPS_SHAREDLIBPRE "coinhsl" PIPS_SHAREDLIBEXT));
+         linear_solver, "HSLLIB", "path to MA27/MA57 solver library for dynamic loading", std::string(PIPS_SHAREDLIBPRE "hsl" PIPS_SHAREDLIBEXT));
 
    add_parameter(output, "LINEARSOLVER_ROOT_VERBOSE", "log verbosity level for linear solver for root system", 0, 0);
    add_parameter(output, "LINEARSOLVER_LEAF_VERBOSE", "log verbosity level for linear solver for leaf system", 0, 0);
