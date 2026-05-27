@@ -291,7 +291,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
 
          for (i = 0; i < numrow; i++) {
             int idx = hasmapfile ? p2gemap[i] : i;
-            bool iseq = hasmapfile ? p2isE[i] : i < numErow;
+            bool iseq = hasmapfile ? p2isE[i] : (i < numErow);
 
             assert(!iseq || mE < numErow);
             assert(iseq || mI < numIrow);
@@ -311,7 +311,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
 
          for (i = 0; i < numrow; i++) {
             int idx = hasmapfile ? p2gemap[i] : i;
-            bool iseq = hasmapfile ? p2isE[i] : i < numErow;
+            bool iseq = hasmapfile ? p2isE[i] : (i < numErow);
 
             assert(!iseq || mE < numErow);
             assert(iseq || mI < numIrow);
