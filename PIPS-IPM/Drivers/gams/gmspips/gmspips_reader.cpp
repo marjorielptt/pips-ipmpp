@@ -372,7 +372,6 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
    auto ineqValues = solver_instance.gatherInequalityConsValues();
 
    // Rank 0 is responsible for writing the solution.
-   printf("numcol: %d numrow: %d\n", primalSolVec.size(), dualSolEqVec.size());
    if (PIPS_MPIgetRank() == 0) {
       const int rc = writeSolution(file_name.c_str(), primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(), objective, gdxobjcoef(),
             primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(), dualSolIneqVec.data(), write_gdx_,
@@ -380,10 +379,6 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
 
       // Report the outcome of the write operation.
       if (0 == rc) {
-         if (print_sol_) {
-            std::cout << "Solution printed to stdout.\n";
-         }
-
          if (write_gdx_) {
             std::cout << "Solution written to " << file_name << "_sol.gdx\n";
          }
@@ -392,15 +387,9 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
          std::cout << "Error reading " << file_name << ".map. Unable to print to stdout or write GDX\n";
       }
       else if (-2 == rc) {
-         if (print_sol_) {
-            std::cout << "Solution printed to stdout.\n";
-         }
          std::cout << "Could not access " << file_name << ".map (needed for GDX output).\n";
       }
       else if (-3 == rc) {
-         if (print_sol_) {
-            std::cout << "Solution printed to stdout.\n";
-         }
          std::cout << "Could not open " << file_name << "_dict.gdx (needed for GDX output).\n";
       }
       else {
