@@ -138,28 +138,8 @@ int writeBlock(const char* scrFilename,  /** < scratch file name. If NULL write 
  * @param equIl Array of inequality equation levels from PIPS-IPM++ (can be NULL).
  * @param equEm Array of equality equation marginals from PIPS-IPM++ (can be NULL).
  * @param equIm Array of inequality equation marginals from PIPS-IPM++ (can be NULL).
- * @return 0 on success, non-zero on failure.
- */
-/**
- * @brief Writes the PIPS-IPM++ solution to a GDX file.
- *
- * This function takes the solution data from PIPS-IPM++ (variable levels, marginals, etc.)
- * and writes it back to a GDX file that GAMS can read. It uses a dictionary GDX file and a map file
- * to correctly map PIPS-IPM++'s internal indices to the original GAMS model's UELs.
- *
- * @param gdxFileStem The base name for the GDX files (e.g., "model" for "model_dict.gdx").
- * @param numcol Number of columns (variables) in the PIPS-IPM++ problem.
- * @param numErow Number of equality equations in the PIPS-IPM++ problem.
- * @param numIrow Number of inequality equations in the PIPS-IPM++ problem.
- * @param objval The optimal objective function value from PIPS-IPM++.
- * @param gdxobjcoef The objective coefficient from the GDX file, used to scale the objective value and marginals back.
- * @param varl Array of variable levels (primal solution) from PIPS-IPM++ (can be NULL).
- * @param varm Array of variable marginals (dual solution) from PIPS-IPM++ (can be NULL).
- * @param equEl Array of equality equation levels from PIPS-IPM++ (can be NULL).
- * @param equIl Array of inequality equation levels from PIPS-IPM++ (can be NULL).
- * @param equEm Array of equality equation marginals from PIPS-IPM++ (can be NULL).
- * @param equIm Array of inequality equation marginals from PIPS-IPM++ (can be NULL).
  * @param printtostdout Flag to indicate if solution should be printed to stdout.
+ * @param eps The epsilon value to use for identifying zero values.
  * @return 0 on success, non-zero on failure.
  */
 int writeSolution(const char* gdxFileStem, /** < GDX file stem */
