@@ -224,12 +224,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          if (fscanf(fmap, "%d", &col) != 1) {
             printf("bad column section in map file\n");
             fclose(fmap);
-            if (p2gvmap)
-               free(p2gvmap);
-            if (p2gemap)
-               free(p2gemap);
-            if (p2isE)
-               free(p2isE);
+            free(p2gvmap);
+            free(p2gemap);
+            free(p2isE);
             return -1;
          }
          if (p2gvmap)
@@ -242,12 +239,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          if (fscanf(fmap, "%d %d", &row, &isE) != 2) {
             printf("bad row section in map file\n");
             fclose(fmap);
-            if (p2gvmap)
-               free(p2gvmap);
-            if (p2gemap)
-               free(p2gemap);
-            if (p2isE)
-               free(p2isE);
+            free(p2gvmap);
+            free(p2gemap);
+            free(p2isE);
             return -1;
          }
 
@@ -331,24 +325,18 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
 
    /* we only continue if we want to write to GDX */
    if (!writegdx) {
-      if (p2gvmap)
-         free(p2gvmap);
-      if (p2gemap)
-         free(p2gemap);
-      if (p2isE)
-         free(p2isE);
+      free(p2gvmap);
+      free(p2gemap);
+      free(p2isE);
       return 0;
    }
 
    /* 3. Pre-flight checks before attempting GDX write */
    if (!hasmapfile) {
       printf("The .map file doesn't exist. Not able to write the solution to GDX.\n");
-      if (p2gvmap)
-         free(p2gvmap);
-      if (p2gemap)
-         free(p2gemap);
-      if (p2isE)
-         free(p2isE);
+      free(p2gvmap);
+      free(p2gemap);
+      free(p2isE);
       return -2; // Map missing: already printed if needed, now we exit cleanly.
    }
 
@@ -357,12 +345,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    if ( !rc )
    {
       printf("Could not create gdx object (dct): %s\n", msg);
-      if (p2gvmap)
-         free(p2gvmap);
-      if (p2gemap)
-         free(p2gemap);
-      if (p2isE)
-         free(p2isE);
+      free(p2gvmap);
+      free(p2gemap);
+      free(p2isE);
       return -3;
    }
 
@@ -375,12 +360,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       /* Dict missing: clean up and exit cleanly (don't write GDX). */
       gdxClose(fDCT);
       gdxFree(&fDCT);
-      if (p2gvmap)
-         free(p2gvmap);
-      if (p2gemap)
-         free(p2gemap);
-      if (p2isE)
-         free(p2isE);
+      free(p2gvmap);
+      free(p2gemap);
+      free(p2isE);
       return -3;
    }
 
@@ -393,12 +375,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       printf("expect 3 record in dictionary symbol 1, have %d\n", nrRecs);
       gdxClose(fDCT);
       gdxFree(&fDCT);
-      if (p2gvmap)
-         free(p2gvmap);
-      if (p2gemap)
-         free(p2gemap);
-      if (p2isE)
-         free(p2isE);
+      free(p2gvmap);
+      free(p2gemap);
+      free(p2isE);
       return -3;
    }
    GDXSAVECALLX(fDCT,gdxDataReadRaw(fDCT, keyInt, vals, &dimFirst)); // ttblk
@@ -411,12 +390,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          printf("dictionary has %d variables PIPS only provides %d. Wrong dictionary file?\n", (int) vals[0], numcol+1);
          gdxClose(fDCT);
          gdxFree(&fDCT);
-         if (p2gvmap)
-            free(p2gvmap);
-         if (p2gemap)
-            free(p2gemap);
-         if (p2isE)
-            free(p2isE);
+         free(p2gvmap);
+         free(p2gemap);
+         free(p2isE);
          return -3;
       }
    }
@@ -431,12 +407,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          printf("dictionary has %d equations PIPS only provides %d. Wrong dictionary file?\n", (int) vals[0], numrow+1);
          gdxClose(fDCT);
          gdxFree(&fDCT);
-         if (p2gvmap)
-            free(p2gvmap);
-         if (p2gemap)
-            free(p2gemap);
-         if (p2isE)
-            free(p2isE);
+         free(p2gvmap);
+         free(p2gemap);
+         free(p2isE);
          return -3;
       }
    }
@@ -450,12 +423,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       printf("Could not create gdx object (sol): %s\n", msg);
       gdxClose(fDCT);
       gdxFree(&fDCT);
-      if (p2gvmap)
-         free(p2gvmap);
-      if (p2gemap)
-         free(p2gemap);
-      if (p2isE)
-         free(p2isE);
+      free(p2gvmap);
+      free(p2gemap);
+      free(p2isE);
       return -3;
    }
    strcpy(fileName,gdxFileStem);
@@ -467,12 +437,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       gdxFree(&fDCT);
       gdxClose(fSOL);
       gdxFree(&fSOL);
-      if (p2gvmap)
-         free(p2gvmap);
-      if (p2gemap)
-         free(p2gemap);
-      if (p2isE)
-         free(p2isE);
+      free(p2gvmap);
+      free(p2gemap);
+      free(p2isE);
       return -3;
    }
 
@@ -528,10 +495,11 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
 			  gequm[p2gemap[i]] = equIm[mI++];
 	  }
    }
+
    /* Free dynamically allocated mapping arrays now that they've been used for mapping. */
-   if (p2gvmap) free(p2gvmap);
-   if (p2gemap) free(p2gemap);
-   if (p2isE)   free(p2isE);
+   free(p2gvmap);
+   free(p2gemap);
+   free(p2isE);
 
    /* Initialize values to write to some useful defaults */
    wvals[GMS_VAL_LEVEL] = 0.0;
