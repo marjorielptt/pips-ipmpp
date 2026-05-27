@@ -42,7 +42,7 @@ public:
     * @param comm The MPI communicator.
     * @param settings The path to the settings file.
     */
-   PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm = MPI_COMM_WORLD, const std::string& settings = "PIPSIPMpp.opt");
+   PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm = MPI_COMM_WORLD, const std::string& settings = "PIPSIPMpp.opt");
 
    /**
     * @brief Destructor.
