@@ -110,16 +110,16 @@ TerminationStatus PIPSIPMppInterface::run() {
          std::cout << "1st stage " << qp_presolved_problem.getLocalnx() << " variables, " << qp_presolved_problem.getLocalmy()
                    << " equality constraints, " << qp_presolved_problem.getLocalmz() << " inequality constraints.\n";
 
-         const size_t nscens = qp_presolved_problem.children.size();
-         if (nscens) {
+         const size_t nblocks = qp_presolved_problem.children.size();
+         if (nblocks) {
             std::cout << "2nd stage " << qp_presolved_problem.children[0]->getLocalnx() << " variables, "
                       << qp_presolved_problem.children[0]->getLocalmy() << " equality constraints, " << qp_presolved_problem.children[0]->getLocalmz()
                       << " inequality constraints.\n";
 
-            std::cout << nscens << " scenarios." << "\n";
-            std::cout << "Total " << qp_presolved_problem.getLocalnx() + nscens * qp_presolved_problem.children[0]->getLocalnx() << " variables, "
-                      << qp_presolved_problem.getLocalmy() + nscens * qp_presolved_problem.children[0]->getLocalmy() << " equality constraints, "
-                      << qp_presolved_problem.getLocalmz() + nscens * qp_presolved_problem.children[0]->getLocalmz() << " inequality constraints.\n";
+            std::cout << nblocks << " blocks." << "\n";
+            std::cout << "Total " << qp_presolved_problem.getLocalnx() + nblocks * qp_presolved_problem.children[0]->getLocalnx() << " variables, "
+                      << qp_presolved_problem.getLocalmy() + nblocks * qp_presolved_problem.children[0]->getLocalmy() << " equality constraints, "
+                      << qp_presolved_problem.getLocalmz() + nblocks * qp_presolved_problem.children[0]->getLocalmz() << " inequality constraints.\n";
          }
       }
    }
@@ -314,7 +314,7 @@ double PIPSIPMppInterface::getObjective() {
    return obj;
 }
 
-double PIPSIPMppInterface::getFirstStageObjective() const {
+double PIPSIPMppInterface::getRootObjective() const {
    const auto& x = *(dynamic_cast<DistributedVector<double>&>(*variables->primals).first);
    const auto& c = *(dynamic_cast<DistributedVector<double>&>(*presolved_problem->objective_gradient).first);
 
@@ -520,13 +520,13 @@ std::vector<double> PIPSIPMppInterface::gatherDualResids() {
    return gatherFromResiduals(&DistributedResiduals::lagrangian_gradient);
 }
 
-std::vector<double> PIPSIPMppInterface::getFirstStagePrimalColSolution() const {
+std::vector<double> PIPSIPMppInterface::getRootPrimalColSolution() const {
    auto const& v = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<DistributedVector<double> const&>(*variables->primals).first);
    return std::vector<double>(&v[0], &v[0] + v.length());
 }
 
-std::vector<double> PIPSIPMppInterface::getSecondStagePrimalColSolution(int scen) const {
-   auto const& v = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<DistributedVector<double> const&>(*variables->primals).children[scen]->first);
+std::vector<double> PIPSIPMppInterface::getBlockPrimalColSolution(int block) const {
+   auto const& v = dynamic_cast<const DenseVector<double>&>(*dynamic_cast<DistributedVector<double> const&>(*variables->primals).children[block]->first);
    if (!v.length())
       return std::vector<double>(); //this vector is not on this processor
    else
