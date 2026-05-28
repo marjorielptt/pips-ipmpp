@@ -93,10 +93,10 @@ public:
    [[nodiscard]] int n_iterations() const;
 
    /**
-    * @brief Gets the first-stage objective value.
-    * @return The first-stage objective value.
+    * @brief Gets the block 0 (the root) objective value.
+    * @return The block 0 objective value.
     */
-   [[nodiscard]] double getFirstStageObjective() const;
+   [[nodiscard]] double getRootObjective() const;
 
    /**
     * @brief Gathers the primal solution from all processes.
@@ -196,7 +196,7 @@ public:
 
    /**
     * @brief Gets the block 0 (the root) primal column solution from the current process.
-    * @return A vector containing the local part of the first-stage solution.
+    * @return A vector containing the local part of the block 0 solution.
     */
    [[nodiscard]] std::vector<double> getRootPrimalColSolution() const;
 
@@ -242,7 +242,6 @@ public:
     * @brief Gets the unscaled and unpermuted residuals.
     */
    void getResidsUnscaledUnperm();
-   //more get methods to follow here
 
 private:
    /**

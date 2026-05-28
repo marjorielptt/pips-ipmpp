@@ -314,7 +314,7 @@ double PIPSIPMppInterface::getObjective() {
    return obj;
 }
 
-double PIPSIPMppInterface::getFirstStageObjective() const {
+double PIPSIPMppInterface::getRootObjective() const {
    const auto& x = *(dynamic_cast<DistributedVector<double>&>(*variables->primals).first);
    const auto& c = *(dynamic_cast<DistributedVector<double>&>(*presolved_problem->objective_gradient).first);
 
