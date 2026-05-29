@@ -43,12 +43,12 @@ target_link_libraries(gmspipsio PRIVATE gdx)
 
 target_include_directories(gmspipsio PUBLIC ${GDXDIR}/src ${GDXDIR}/src/gdlib ${GDXDIR}/generated)
 
+list(TRANSFORM includes_for_interface REPLACE "^" "../../../" OUTPUT_VARIABLE includes_for_gmspips)
+
 ########### gmpipsreader ###########
 add_library(gmspips_read_write gmspips_reader.cpp)
 
-target_include_directories(gmspips_read_write
-        PRIVATE ../../../Core/Readers/Distributed
-        PRIVATE ../../../Core/Utilities)
+target_include_directories(gmspips_read_write PRIVATE ${includes_for_gmspips})
 
 target_link_libraries(gmspips_read_write
         PRIVATE gmspipsio
@@ -70,7 +70,7 @@ target_link_libraries(gmschk
 ############## gmspips ##############
 add_executable(gmspips gmspips.cpp)
 
-target_include_directories(gmspips PRIVATE ${includes_for_interface})
+target_include_directories(gmspips PRIVATE ${includes_for_gmspips})
 
 target_link_libraries(gmspips
         PRIVATE pips-ipmpp
