@@ -355,6 +355,7 @@ add_subdirectory(PIPS-IPM)
 if(WITH_MAKETEST)
     enable_testing()
 
+    set(INSTALL_GTEST OFF)
     include(GoogleTest)
     add_subdirectory(PIPS-IPM/Test/)
 
