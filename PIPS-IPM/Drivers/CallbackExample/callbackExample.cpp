@@ -10,8 +10,8 @@
  * The example sets up a linear program with a root node
  * and two block nodes.
  */
-#include "../../Core/Interface/PIPSIPMppInterface.hpp"
-#include "../../Core/Options/PIPSIPMppOptions.h"
+#include "PIPSIPMppInterface.hpp"
+#include "PIPSIPMppOptions.h"
 #include "DistributedInputTree.h"
 
 #include "mpi.h"
