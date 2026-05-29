@@ -14,6 +14,7 @@
 #include "PIPSIPMppSolver.hpp"
 #include "DistributedTreeCallbacks.h"
 #include "PIPSIPMppVersion.h"
+#include "pipsdef.h"
 
 #include <functional>
 #include <limits>

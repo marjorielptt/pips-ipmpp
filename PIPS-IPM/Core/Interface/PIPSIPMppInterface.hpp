@@ -9,8 +9,8 @@
 #include <string>
 #include <memory>
 
-#include "../InteriorPointMethod/TerminationStatus.hpp"
-#include "../Utilities/pipsdef.h"
+#include "TerminationStatus.hpp"
+#include "mpi_debug.h"
 
 template<typename T>
 class Vector;
