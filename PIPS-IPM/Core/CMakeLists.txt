@@ -68,7 +68,6 @@ install(
         Options/PIPSIPMppOptions.h
         Readers/Distributed/DistributedInputTree.h
         Readers/Distributed/DistributedTree.h
-        Utilities/mpi_debug.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
     )
 

@@ -8,9 +8,9 @@
 #include <vector>
 #include <string>
 #include <memory>
+#include <mpi.h>
 
 #include "TerminationStatus.hpp"
-#include "mpi_debug.h"
 
 template<typename T>
 class Vector;

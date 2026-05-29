@@ -14,8 +14,6 @@
 #include "PIPSIPMppOptions.h"
 #include "DistributedInputTree.h"
 
-#include "mpi.h"
-
 /**
  * @brief Function pointer type for callbacks that return a single integer value (e.g., a size or count).
  * @param user_data A pointer to user-defined data.
@@ -474,7 +472,7 @@ int matEqLink(void*, int id, int* krowM, int* jcolM, double* M) {
 int main(int argc, char** argv) {
 
    MPI_Init(&argc, &argv);
-   MPIErrorHandler::init();  // Important: set error handler
+   MPI_Comm_set_errhandler(MPI_COMM_WORLD, MPI_ERRORS_RETURN); // Important: let PIPS-IPM++ handle MPI errors
 
    int nBlocks = 2;
 
