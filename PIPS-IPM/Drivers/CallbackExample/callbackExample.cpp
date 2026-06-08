@@ -1,4 +1,3 @@
-
 /**
  * @file callbackExample.cpp
  * @brief Example of using the PIPSIPMppInterface with C-style callbacks.
@@ -10,9 +9,12 @@
  * The example sets up a linear program with a root node
  * and two block nodes.
  */
+
 #include "PIPSIPMppInterface.hpp"
 #include "PIPSIPMppOptions.h"
 #include "DistributedInputTree.h"
+
+#include <iomanip>
 
 /**
  * @brief Function pointer type for callbacks that return a single integer value (e.g., a size or count).
