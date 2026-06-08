@@ -255,7 +255,10 @@ def solve(
     if mpi:
         if mpi < 2:
             typer.secho("Warning: --mpi should be >= 2 for parallel execution.", fg=typer.colors.YELLOW, err=True)
-        cmd.extend(["mpirun", "-n", str(mpi)])
+        cmd.extend(["mpirun"])
+        if IN_DOCKER:
+           cmd.extend(["--allow-run-as-root"])
+        cmd.extend(["-n", str(mpi)])
 
     cmd.append(str(GMSPIPS_EXE))
     cmd.extend([str(blocks + 1), *gmspips_args, filestem])
