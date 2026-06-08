@@ -298,13 +298,10 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    /* Print solution to Stdout */
    if (printtostdout) {
       if (!hasmapfile) {
-         printf("Warning: .map file not found. Printing with raw PIPS-IPM++ indices (0-based).\n\n");
-      }
-      else {
-         printf("Solution printed with mapped GDX indices.\n\n");
+         printf("Warning: .map file not found. Printing with raw PIPS-IPM++ indices (0-based).\n");
       }
 
-      printf("--- Primal Solution (Variables) ---\n");
+      printf("\n--- Primal Solution (Variables) ---\n");
       if (varl) {
          if (!objVarKept)
             printf("  %-10d %20g\n", hasmapfile ? objvar : -1, objval * gdxobjcoef);

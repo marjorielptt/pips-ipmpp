@@ -185,16 +185,16 @@ int main(int argc, char** argv) {
       std::cout << "Solving time: " << t1 - t0 << "\n";
    }
 
-   if (printsol || writesol) {
-      reader.set_solution_output(writesol, printsol);
-      reader.write_solution(pipsIpm, file_name);
-   }
-
    MPI_Barrier(MPI_COMM_WORLD);
    const double tn = MPI_Wtime();
 
    if (my_rank == 0)
       std::cout << "Total time: " << tn - t0 << "\n";
+
+   if (printsol || writesol) {
+      reader.set_solution_output(writesol, printsol);
+      reader.write_solution(pipsIpm, file_name);
+   }
 
    MPI_Finalize();
 
