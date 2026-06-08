@@ -180,6 +180,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    char symName[GMS_SSSIZE], symText[GMS_SSSIZE];
    int numrow, dimFirst, nrRecs, numUels, symDim, symType, userInfo, symCnt, symStart=3;
    int colsSeen=0, rowsSeen=0;
+   int ret_code = 0;
+   int gdx_success = 0;
 
    /* when splitting the GDX and reading the blocks, the objective variable is kept if it is observed in multiple rows.
     * In this case, the objective function in PIPS-IPM++ becomes the objective variable. As a result, no rows or
@@ -232,10 +234,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          if (fscanf(fmap, "%d", &col) != 1) {
             printf("bad column section in map file\n");
             fclose(fmap);
-            free(p2gvmap);
-            free(p2gemap);
-            free(p2isE);
-            return -1;
+            ret_code = -1;
+            goto gdx_failed;
          }
 
          if (p2gvmap)
@@ -246,10 +246,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             if (fscanf(fmap, "%s", varnames[j]) != 1) {
                printf("error reading variable name %d in map file\n", j);
                fclose(fmap);
-               free(p2gvmap);
-               free(p2gemap);
-               free(p2isE);
-               return -1;
+               ret_code = -1;
+               goto gdx_failed;
             }
          }
       }
@@ -264,10 +262,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          if (fscanf(fmap, "%d %d", &row, &isE) != 2) {
             printf("bad row section in map file\n");
             fclose(fmap);
-            free(p2gvmap);
-            free(p2gemap);
-            free(p2isE);
-            return -1;
+            ret_code = -1;
+            goto gdx_failed;
          }
 
          if (p2gemap) {
@@ -280,10 +276,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             if (fscanf(fmap, "%s", rownames[i]) != 1) {
                printf("error reading row name %d in map file\n", j);
                fclose(fmap);
-               free(p2gvmap);
-               free(p2gemap);
-               free(p2isE);
-               return -1;
+               ret_code = -1;
+               goto gdx_failed;
             }
          }
       }
@@ -377,32 +371,16 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       }
    }
 
-   /* freeing the variable and row names arrays since they are not needed for the GDX writing */
-   if (hasnames) {
-      for (int i = numrow - 1; i >= 0; i--)
-         free(rownames[i]);
-      free(rownames);
-
-      for (int i = numcol - 1; i >= 0; i--)
-         free(varnames[i]);
-      free(varnames);
-   }
-
    /* we only continue if we want to write to GDX */
    if (!writegdx) {
-      free(p2gvmap);
-      free(p2gemap);
-      free(p2isE);
-      return 0;
+      goto cleanup;
    }
 
    /* 3. Pre-flight checks before attempting GDX write */
    if (!hasmapfile) {
       printf("The .map file doesn't exist. Not able to write the solution to GDX.\n");
-      free(p2gvmap);
-      free(p2gemap);
-      free(p2isE);
-      return -2; // Map missing: already printed if needed, now we exit cleanly.
+      ret_code = -2;
+      goto gdx_failed; // Map missing: intercept and write ASCII file
    }
 
    /* Create a GDX object for the dictionary file. */
@@ -410,10 +388,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    if ( !rc )
    {
       printf("Could not create gdx object (dct): %s\n", msg);
-      free(p2gvmap);
-      free(p2gemap);
-      free(p2isE);
-      return -3;
+      ret_code = -3;
+      goto gdx_failed;
    }
 
    /* Open the dictionary GDX file for reading. */
@@ -422,13 +398,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    if (rc)
    {
       printf("Could not open GDX file for %s (errNr=%d). Exiting.\n", fileName, rc);
-      /* Dict missing: clean up and exit cleanly (don't write GDX). */
-      gdxClose(fDCT);
-      gdxFree(&fDCT);
-      free(p2gvmap);
-      free(p2gemap);
-      free(p2isE);
-      return -3;
+      ret_code = -3;
+      goto gdx_failed;
    }
 
    /* Get system information and read model dimensions from the dictionary. */
@@ -438,12 +409,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    if (3!=nrRecs)
    {
       printf("expect 3 record in dictionary symbol 1, have %d\n", nrRecs);
-      gdxClose(fDCT);
-      gdxFree(&fDCT);
-      free(p2gvmap);
-      free(p2gemap);
-      free(p2isE);
-      return -3;
+      ret_code = -3;
+      goto gdx_failed;
    }
    GDXSAVECALLX(fDCT,gdxDataReadRaw(fDCT, keyInt, vals, &dimFirst)); // ttblk
    GDXSAVECALLX(fDCT,gdxDataReadRaw(fDCT, keyInt, vals, &dimFirst)); // mincolcnt
@@ -453,12 +420,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       if ( numcol+1!=(int) vals[0] )
       {
          printf("dictionary has %d variables PIPS only provides %d. Wrong dictionary file?\n", (int) vals[0], numcol+1);
-         gdxClose(fDCT);
-         gdxFree(&fDCT);
-         free(p2gvmap);
-         free(p2gemap);
-         free(p2isE);
-         return -3;
+         ret_code = -3;
+         goto gdx_failed;
       }
    }
    gdxN = (int) vals[0];
@@ -470,12 +433,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       if ( numErow+numIrow+1!=(int) vals[0] )
       {
          printf("dictionary has %d equations PIPS only provides %d. Wrong dictionary file?\n", (int) vals[0], numrow+1);
-         gdxClose(fDCT);
-         gdxFree(&fDCT);
-         free(p2gvmap);
-         free(p2gemap);
-         free(p2isE);
-         return -3;
+         ret_code = -3;
+         goto gdx_failed;
       }
    }
    gdxM = (int) vals[0];
@@ -486,26 +445,16 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    if ( !rc )
    {
       printf("Could not create gdx object (sol): %s\n", msg);
-      gdxClose(fDCT);
-      gdxFree(&fDCT);
-      free(p2gvmap);
-      free(p2gemap);
-      free(p2isE);
-      return -3;
+      ret_code = -3;
+      goto gdx_failed;
    }
    strcpy(fileName,gdxFileStem);
    gdxOpenWrite (fSOL, strcat(fileName,"_sol.gdx"), "GMSPIPS", &rc);
    if (rc)
    {
-      printf("Could not open GDX file %s for writing (errNr=%d)\n", fileName, rc);
-      gdxClose(fDCT);
-      gdxFree(&fDCT);
-      gdxClose(fSOL);
-      gdxFree(&fSOL);
-      free(p2gvmap);
-      free(p2gemap);
-      free(p2isE);
-      return -3;
+      printf("Could not open GDX file %s for writing (errNr=%d).\n", fileName, rc);
+      ret_code = -3;
+      goto gdx_failed;
    }
 
    /* Transform PIPS-IPM++ variable levels and marginals to GAMS format. */
@@ -561,11 +510,6 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
 	  }
    }
 
-   /* Free dynamically allocated mapping arrays now that they've been used for mapping. */
-   free(p2gvmap);
-   free(p2gemap);
-   free(p2isE);
-
    /* Initialize values to write to some useful defaults */
    wvals[GMS_VAL_LEVEL] = 0.0;
    wvals[GMS_VAL_MARGINAL] = 0.0;
@@ -609,8 +553,6 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       }
    }
    assert(rowsSeen==gdxM);
-   if (gequl) free(gequl);
-   if (gequm) free(gequm);
 
    if (varl || varm)
    {
@@ -633,8 +575,6 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       }
    }
    assert(colsSeen==gdxN);
-   if (gvarl) free(gvarl);
-   if (gvarm) free(gvarm);
 
    /* Register all UELs from the dictionary file into the solution file. */
    GDXSAVECALLX(fSOL,gdxUELRegisterRawStart(fSOL));
@@ -647,13 +587,103 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    }
    GDXSAVECALLX(fSOL,gdxUELRegisterDone(fSOL));
 
-   /* Close and free GDX handles. */
-   gdxClose(fDCT);
-   gdxFree(&fDCT);
-   gdxClose(fSOL);
-   gdxFree(&fSOL);
+   /* Mark GDX writing as successfully completed */
+   gdx_success = 1;
 
-   return 0;
+gdx_failed:
+   if (!gdx_success && writegdx) {
+      FILE* fascii = NULL;
+      char asciiName[GMS_SSSIZE];
+      strcpy(asciiName, gdxFileStem);
+      strcat(asciiName, ".sol");
+      fascii = fopen(asciiName, "w");
+
+      if (fascii) {
+         int total_vars = numcol + (!objVarKept ? 1 : 0);
+         int total_rows = numrow + (!objVarKept ? 1 : 0);
+         fprintf(fascii, "%d %d\n", total_vars, total_rows);
+
+         /* Write Variables */
+         if (!objVarKept) {
+            fprintf(fascii, "objvar %g %g\n", objval * gdxobjcoef, 0.0);
+         }
+         for (int k = 0; k < numcol; ++k) {
+            double vl = varl ? varl[k] : 0.0;
+            double vm = varm ? varm[k] : 0.0;
+            if (hasnames) {
+               fprintf(fascii, "%s %g %g\n", varnames[k], vl, vm);
+            } else {
+               fprintf(fascii, "x%d %g %g\n", k, vl, vm);
+            }
+         }
+
+         /* Write Constraints Interleaved */
+         if (!objVarKept) {
+            fprintf(fascii, "objrow %g %g\n", 0.0, 1.0 / gdxobjcoef);
+         }
+         int mE = 0, mI = 0;
+         for (i = 0; i < numrow; i++) {
+            bool iseq = hasmapfile ? p2isE[i] : (i < numErow);
+
+            assert(!iseq || mE < numErow);
+            assert(iseq || mI < numIrow);
+
+            double clevel = 0.0;
+            double cdual  = 0.0;
+
+            if (iseq) {
+               if (equEl) clevel = equEl[mE];
+               if (equEm) cdual  = equEm[mE];
+            } else {
+               if (equIl) clevel = equIl[mI];
+               if (equIm) cdual  = equIm[mI];
+            }
+
+            if (hasnames) {
+               fprintf(fascii, "%s %g %g\n", rownames[i], clevel, cdual);
+            } else {
+               if (iseq) {
+                  fprintf(fascii, "e%d %g %g\n", mE, clevel, cdual);
+               } else {
+                  fprintf(fascii, "i%d %g %g\n", mI, clevel, cdual);
+               }
+            }
+
+            if (iseq) mE++; else mI++;
+         }
+
+         fclose(fascii);
+         printf("Solution written to %s\n", asciiName);
+      } else {
+         printf("Could not open solution file %s for writing.\n", asciiName);
+      }
+   }
+
+cleanup:
+   if (fDCT) { gdxClose(fDCT); gdxFree(&fDCT); }
+   if (fSOL) { gdxClose(fSOL); gdxFree(&fSOL); }
+
+   free(p2gvmap);
+   free(p2gemap);
+   free(p2isE);
+
+   free(gvarl);
+   free(gvarm);
+   free(gequl);
+   free(gequm);
+
+   if (hasnames) {
+      for (int i = numrow - 1; i >= 0; i--) {
+         free(rownames[i]);
+      }
+      free(rownames);
+      for (int i = numcol - 1; i >= 0; i--) {
+         free(varnames[i]);
+      }
+      free(varnames);
+   }
+
+   return ret_code;
 }
 
 /**

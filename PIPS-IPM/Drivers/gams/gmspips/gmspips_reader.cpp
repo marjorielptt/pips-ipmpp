@@ -383,18 +383,6 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
             std::cout << "Solution written to " << file_name << "_sol.gdx\n";
          }
       }
-      else if (-1 == rc) {
-         std::cout << "Error reading " << file_name << ".map. Unable to print to stdout or write GDX\n";
-      }
-      else if (-2 == rc) {
-         std::cout << "Could not access " << file_name << ".map (needed for GDX output).\n";
-      }
-      else if (-3 == rc) {
-         std::cout << "Could not open " << file_name << "_dict.gdx (needed for GDX output).\n";
-      }
-      else {
-         std::cout << "Other error writing solution: rc=" << rc << "\n";
-      }
    }
 }
 
