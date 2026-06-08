@@ -561,8 +561,40 @@ int main(int argc, char** argv) {
    pipsIpm.run();
 
    const double objective = pipsIpm.getObjective();
-   if (rank == 0)
+
+   auto primalSolVec = pipsIpm.gatherPrimalSolution();
+   auto dualSolVarBounds = pipsIpm.gatherDualSolutionVarBounds();
+
+   auto eqValues = pipsIpm.gatherEqualityConsValues();
+   auto ineqValues = pipsIpm.gatherInequalityConsValues();
+   auto dualSolEqVec = pipsIpm.gatherDualSolutionEq();
+   auto dualSolIneqVec = pipsIpm.gatherDualSolutionIneq();
+
+   if (rank == 0) {
       std::cout << "solving finished ... objective value: " << objective << "\n";
+
+      std::cout << "\n--- Primal Solution (variables) ---\n";
+      for (size_t i = 0; i < primalSolVec.size(); i++)
+         std::cout << " x" << std::left << std::setw(10) << i << " " << std::right << std::setw(20) << primalSolVec[i] << "\n";
+
+      std::cout << "\n--- Dual Solution (variable bounds) ---\n";
+      for (size_t i = 0; i < dualSolVarBounds.size(); i++)
+         std::cout << " x" << std::left << std::setw(10) << i << " " << std::right << std::setw(20) << dualSolVarBounds[i] << "\n";
+
+      std::cout << "\n--- Constraint Levels (equality first, then inequalities) ---\n";
+      for (size_t i = 0; i < eqValues.size(); i++)
+         std::cout << " e" << std::left << std::setw(10) << i << " " << std::right << std::setw(20) << eqValues[i] << "\n";
+      for (size_t i = 0; i < ineqValues.size(); i++)
+         std::cout << " i" << std::left << std::setw(10) << i << " " << std::right << std::setw(20) << ineqValues[i] << "\n";
+
+      std::cout << "\n--- Dual Solution (equality first, then inequalities) ---\n";
+      for (size_t i = 0; i < dualSolEqVec.size(); i++)
+         std::cout << " e" << std::left << std::setw(10) << i << " " << std::right << std::setw(20) << dualSolEqVec[i] << "\n";
+      for (size_t i = 0; i < dualSolIneqVec.size(); i++)
+         std::cout << " i" << std::left << std::setw(10) << i << " " << std::right << std::setw(20) << dualSolIneqVec[i] << "\n";
+
+      std::cout << std::left;
+   }
 
    delete root;
 
