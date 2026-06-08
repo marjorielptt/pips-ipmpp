@@ -89,10 +89,6 @@ elif [ "$COMMAND" = 'cli' ]; then
     shift
     exec python ${CONTROLLERDIR}/controller.py "$@"
 
-elif [ "$COMMAND" = 'ctest' ]; then
-    cd ${PIPSDIR}
-    exec ctest
-
 elif [ "$COMMAND" = 'testcontroller' ]; then
     cd ${CONTROLLERDIR}
     pytest testing/
