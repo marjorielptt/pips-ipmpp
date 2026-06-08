@@ -74,6 +74,8 @@ install(TARGETS gmschk
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
+set_target_properties(gmschk PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
+
 ############## gmspips ##############
 add_executable(gmspips gmspips.cpp)
 
@@ -91,3 +93,5 @@ install(TARGETS gmspips
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+set_target_properties(gmspips PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
