@@ -163,8 +163,8 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    int* p2gvmap = NULL;
    int* p2gemap=NULL;
    int* p2isE=NULL;
-   char** varnames=NULL;
-   char** rownames=NULL;
+   char** varnames = NULL;
+   char** rownames = NULL;
    int hasmapfile = 0;
    char fileName[GMS_SSSIZE];
    int i, j, rc, p2gN = 0, p2gM = 0, objvar = 0, objrow = 0, hasnames = 0, gdxN, gdxM;
@@ -197,8 +197,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       hasmapfile = 1;
 
       /* Read header information from the map file. */
-      if (fgets(line, sizeof(line), fmap) != NULL)
-      {
+      if (fgets(line, sizeof(line), fmap) != NULL) {
          sscanf(line, "%d%d%d%d%d", &p2gN, &p2gM, &objvar, &objrow, &hasnames);
       }
       else {
@@ -242,11 +241,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          if (p2gvmap)
             p2gvmap[j] = col;
 
-         if (hasnames)
-         {
+         if (hasnames) {
             varnames[j] = (char*)calloc(GMS_SSSIZE, sizeof(char));
-            if (fscanf(fmap, "%s", varnames[j]) != 1)
-            {
+            if (fscanf(fmap, "%s", varnames[j]) != 1) {
                printf("error reading variable name %d in map file\n", j);
                fclose(fmap);
                free(p2gvmap);
@@ -278,11 +275,9 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             p2isE[i] = isE;
          }
 
-         if (hasnames)
-         {
+         if (hasnames) {
             rownames[i] = (char*)calloc(GMS_SSSIZE, sizeof(char));
-            if (fscanf(fmap, "%s", rownames[i]) != 1)
-            {
+            if (fscanf(fmap, "%s", rownames[i]) != 1) {
                printf("error reading row name %d in map file\n", j);
                fclose(fmap);
                free(p2gvmap);
@@ -310,8 +305,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             if (!GMSPIPSisZero(varl[k], eps)) {
                if (hasnames)
                   printf("  %-10s", varnames[k]);
-               else
-               {
+               else {
                   int idx = hasmapfile ? p2gvmap[k] : k;
                   printf("  %-10d", idx);
                }
@@ -326,8 +320,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             if (!GMSPIPSisZero(varm[k], eps)) {
                if (hasnames)
                   printf("  %-10s", varnames[k]);
-               else
-               {
+               else {
                   int idx = hasmapfile ? p2gvmap[k] : k;
                   printf("  %-10d", idx);
                }
@@ -348,8 +341,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             assert(iseq || mI < numIrow);
 
             double value = iseq ? equEl[mE++] : equIl[mI++];
-            if (!GMSPIPSisZero(value, eps))
-            {
+            if (!GMSPIPSisZero(value, eps)) {
                if (hasnames)
                   printf("  %-10s", rownames[i]);
                else
@@ -374,8 +366,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             assert(iseq || mI < numIrow);
 
             double value = iseq ? equEm[mE++] : equIm[mI++];
-            if (!GMSPIPSisZero(value, eps))
-            {
+            if (!GMSPIPSisZero(value, eps)) {
                if (hasnames)
                   printf("  %-10s", rownames[i]);
                else
@@ -387,8 +378,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    }
 
    /* freeing the variable and row names arrays since they are not needed for the GDX writing */
-   if (hasnames)
-   {
+   if (hasnames) {
       for (int i = numrow - 1; i >= 0; i--)
          free(rownames[i]);
       free(rownames);
@@ -1653,13 +1643,13 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       for (j=0; j<gdxN; j++)
          if (keepObjVar || varmap[j] != objVarUel)
             p2gmap[p2gblkmap[varstage[j]]++] = j;
-      for (j=0; j<numpipsvar; j++)
-      {
+      for (j = 0; j < numpipsvar; j++) {
          char elemText[GMS_SSSIZE];
          int node, rc;
-         rc = gdxGetElemText (fGDX, varmap[p2gmap[j]], elemText, &node);
-         if (!rc) continue;
-         fprintf(fmap,"%d %s\n", p2gmap[j], elemText);
+         rc = gdxGetElemText(fGDX, varmap[p2gmap[j]], elemText, &node);
+         if (!rc)
+            continue;
+         fprintf(fmap, "%d %s\n", p2gmap[j], elemText);
       }
       free(p2gmap);
 
@@ -1683,13 +1673,13 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       for (i=0; i<gdxM; i++)
          if (keepObjVar || rowmap[i] != objRowUel)
             p2gmap[p2gblkmap[rowstage[i]]++] = i;
-      for (i=0; i<numpipsrow; i++)
-      {
+      for (i = 0; i < numpipsrow; i++) {
          char elemText[GMS_SSSIZE];
          int node, rc;
-         rc = gdxGetElemText (fGDX, rowmap[p2gmap[i]], elemText, &node);
-         if(!rc) continue;
-         fprintf(fmap,"%d %d %s\n", p2gmap[i], isE[p2gmap[i]], elemText);
+         rc = gdxGetElemText(fGDX, rowmap[p2gmap[i]], elemText, &node);
+         if (!rc)
+            continue;
+         fprintf(fmap, "%d %d %s\n", p2gmap[i], isE[p2gmap[i]], elemText);
       }
       free(p2gmap);
       free(p2gblkmap);
