@@ -1634,7 +1634,8 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       strcpy(fileName,bFileStem);
       fmap = fopen(strcat(fileName,".map"), "w");
       assert(fmap);
-      fprintf(fmap, "%d %d %d %d %d\n", numpipsvar, numpipsrow, objVarUel - gdxM - 1, objRowUel - 1, !skipStrings);
+      /* NOTE: the last entry of the header is set to 1 to indicate that the variable and row names are stored */
+      fprintf(fmap, "%d %d %d %d 1\n", numpipsvar, numpipsrow, objVarUel - gdxM - 1, objRowUel - 1);
 
       p2gblkmap = (int*) calloc(numBlocks+1,sizeof(int));
       /* Counts by block */
@@ -1655,21 +1656,13 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       for (j=0; j<gdxN; j++)
          if (keepObjVar || varmap[j] != objVarUel)
             p2gmap[p2gblkmap[varstage[j]]++] = j;
-      if (skipStrings)
+      for (j=0; j<numpipsvar; j++)
       {
-         for (j=0; j<numpipsvar; j++)
-            fprintf(fmap,"%d\n", p2gmap[j]);
-      }
-      else
-      {
-         for (j=0; j<numpipsvar; j++)
-         {
-            char elemText[GMS_SSSIZE];
-            int node, rc;
-            rc = gdxGetElemText (fGDX, varmap[p2gmap[j]], elemText, &node);
-            if (!rc) continue;
-            fprintf(fmap,"%d %s\n", p2gmap[j], elemText);
-         }
+         char elemText[GMS_SSSIZE];
+         int node, rc;
+         rc = gdxGetElemText (fGDX, varmap[p2gmap[j]], elemText, &node);
+         if (!rc) continue;
+         fprintf(fmap,"%d %s\n", p2gmap[j], elemText);
       }
       free(p2gmap);
 
@@ -1693,21 +1686,13 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       for (i=0; i<gdxM; i++)
          if (keepObjVar || rowmap[i] != objRowUel)
             p2gmap[p2gblkmap[rowstage[i]]++] = i;
-      if (skipStrings)
+      for (i=0; i<numpipsrow; i++)
       {
-         for (i=0; i<numpipsrow; i++)
-            fprintf(fmap,"%d %d\n", p2gmap[i], isE[p2gmap[i]]);
-      }
-      else
-      {
-         for (i=0; i<numpipsrow; i++)
-         {
-            char elemText[GMS_SSSIZE];
-            int node, rc;
-            rc = gdxGetElemText (fGDX, rowmap[p2gmap[i]], elemText, &node);
-            if(!rc) continue;
-            fprintf(fmap,"%d %d %s\n", p2gmap[i], isE[p2gmap[i]], elemText);
-         }
+         char elemText[GMS_SSSIZE];
+         int node, rc;
+         rc = gdxGetElemText (fGDX, rowmap[p2gmap[i]], elemText, &node);
+         if(!rc) continue;
+         fprintf(fmap,"%d %d %s\n", p2gmap[i], isE[p2gmap[i]], elemText);
       }
       free(p2gmap);
       free(p2gblkmap);
