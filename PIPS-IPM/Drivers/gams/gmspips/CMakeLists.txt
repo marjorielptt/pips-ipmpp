@@ -44,7 +44,7 @@ target_link_libraries(gmspipsio PRIVATE gdx)
 
 target_include_directories(gmspipsio PUBLIC ${GDXDIR}/src ${GDXDIR}/src/gdlib ${GDXDIR}/generated)
 
-list(TRANSFORM includes_for_interface REPLACE "^" "../../../" OUTPUT_VARIABLE includes_for_gmspips)
+list(TRANSFORM includes_for_interface PREPEND "../../../" OUTPUT_VARIABLE includes_for_gmspips)
 
 ########### gmpipsreader ###########
 add_library(gmspips_read_write gmspips_reader.cpp)
