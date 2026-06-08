@@ -100,9 +100,12 @@ int main(int argc, char** argv) {
 
    if (argc < 3 || *numBlocksEndptr != '\0' || numBlocks <= 1) {
       if (my_rank == 0) {
-         std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] { --PARAMNAME=PARAMVALUE }\n";
+         std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] [writesol] { --PARAMNAME=PARAMVALUE }\n";
          std::cout << "  Expecting numBlocks to be an integer >= 2\n";
          std::cout << "  Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to numBlocks-1!\n";
+         std::cout << "\n";
+         std::cout << "  printsol -- prints the solution to the terminal.\n";
+         std::cout << "  writesol -- writes the solution to a GDX file.\n";
          std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
       }
 
