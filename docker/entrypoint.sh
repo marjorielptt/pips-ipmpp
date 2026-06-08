@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-PIPSDIR=/pips-ipmpp/build
+PIPSDIR=/usr/local/bin
 CONTROLLERDIR=/controller
 
 export GAMS_PATH=$(gamspy show base)

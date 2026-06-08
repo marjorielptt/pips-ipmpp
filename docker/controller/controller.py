@@ -20,7 +20,7 @@ app = typer.Typer(
 IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
 
 # --- Constants & Config ---
-PIPS_DIR = Path("/pips-ipmpp/build")
+PIPS_DIR = Path("/usr/local/bin")
 
 if IN_DOCKER:
    CONTROLLER_DIR = Path("/controller")
