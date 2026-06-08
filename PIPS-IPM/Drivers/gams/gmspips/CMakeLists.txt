@@ -1,3 +1,4 @@
+include(GNUInstallDirs)
 
 set(GDXDIR ../../../../ThirdPartyLibs/gdx)
 
@@ -67,6 +68,12 @@ target_link_libraries(gmschk
         PRIVATE OpenMP::OpenMP_CXX
         )
 
+install(TARGETS gmschk
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
 ############## gmspips ##############
 add_executable(gmspips gmspips.cpp)
 
@@ -78,3 +85,9 @@ target_link_libraries(gmspips
         PRIVATE OpenMP::OpenMP_CXX
         PRIVATE MPI::MPI_CXX
         )
+
+install(TARGETS gmspips
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
