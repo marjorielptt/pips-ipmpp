@@ -51,6 +51,8 @@ build:
            -DMUMPS_INCLUDE_DIR=/usr/include/mpich-x86_64
       - make -j4
       - make install
+      - /install/bin/gmschk -h
+      - /install/bin/gmspips printopt
       # to run this within docker, we disable shared memory usage of MPI, see
       # https://github.com/pmodels/mpich/blob/main/doc/wiki/faq/Frequently_Asked_Questions.md#q-why-mpi_put-raises-sigbus-error-inside-docker
       - MPIR_CVAR_NOLOCAL=1 ctest --output-on-failure -j4
