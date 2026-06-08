@@ -1,3 +1,5 @@
+include(GNUInstallDirs)
+
 add_library(pips-ipmpp STATIC
         Base/Observer.C
 
@@ -57,3 +59,21 @@ target_link_libraries(pips-ipmpp
 
 configure_file(Interface/PIPSIPMppVersion.h.in PIPSIPMppVersion.h @ONLY)
 target_include_directories(pips-ipmpp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
+# install C++ API header files
+install(
+    FILES
+        Interface/PIPSIPMppInterface.hpp
+        InteriorPointMethod/TerminationStatus.hpp
+        Options/PIPSIPMppOptions.h
+        Readers/Distributed/DistributedInputTree.h
+        Readers/Distributed/DistributedTree.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    )
+
+# install the library
+install(TARGETS pips-ipmpp
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})

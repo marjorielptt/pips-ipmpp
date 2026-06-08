@@ -1,3 +1,4 @@
+include(GNUInstallDirs)
 
 set(GDXDIR ../../../../ThirdPartyLibs/gdx)
 
@@ -43,12 +44,12 @@ target_link_libraries(gmspipsio PRIVATE gdx)
 
 target_include_directories(gmspipsio PUBLIC ${GDXDIR}/src ${GDXDIR}/src/gdlib ${GDXDIR}/generated)
 
+list(TRANSFORM includes_for_interface REPLACE "^" "../../../" OUTPUT_VARIABLE includes_for_gmspips)
+
 ########### gmpipsreader ###########
 add_library(gmspips_read_write gmspips_reader.cpp)
 
-target_include_directories(gmspips_read_write
-        PRIVATE ../../../Core/Readers/Distributed
-        PRIVATE ../../../Core/Utilities)
+target_include_directories(gmspips_read_write PRIVATE ${includes_for_gmspips})
 
 target_link_libraries(gmspips_read_write
         PRIVATE gmspipsio
@@ -67,10 +68,18 @@ target_link_libraries(gmschk
         PRIVATE OpenMP::OpenMP_CXX
         )
 
+install(TARGETS gmschk
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+set_target_properties(gmschk PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
+
 ############## gmspips ##############
 add_executable(gmspips gmspips.cpp)
 
-target_include_directories(gmspips PRIVATE ${includes_for_interface})
+target_include_directories(gmspips PRIVATE ${includes_for_gmspips})
 
 target_link_libraries(gmspips
         PRIVATE pips-ipmpp
@@ -78,3 +87,11 @@ target_link_libraries(gmspips
         PRIVATE OpenMP::OpenMP_CXX
         PRIVATE MPI::MPI_CXX
         )
+
+install(TARGETS gmspips
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+set_target_properties(gmspips PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
