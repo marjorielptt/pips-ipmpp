@@ -233,43 +233,6 @@ def split(
     return success
 
 
-@app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
-def solve(
-    ctx: typer.Context,
-    filestem: Annotated[str, typer.Argument(help="Filestem of the split GDX files.")],
-    blocks: Annotated[int, typer.Option("-b", "--blocks", help="Number of blocks.")],
-    mpi: Annotated[Optional[int], typer.Option(help="Number of processors for MPI execution.")] = None,
-    hsl_lib: Annotated[Optional[Path], typer.Option(exists=True, help="Path to HSL library directory.")] = None,
-):
-    """
-    Solves a split problem using gmspips.
-    All extra arguments are passed to gmspips.
-    """
-    success = True
-    gmspips_args = ctx.args
-    env = os.environ.copy()
-    if hsl_lib:
-        env["LD_LIBRARY_PATH"] = f"{env.get('LD_LIBRARY_PATH', '')}:{hsl_lib.resolve()}"
-
-    cmd = []
-    if mpi:
-        if mpi < 2:
-            typer.secho("Warning: --mpi should be >= 2 for parallel execution.", fg=typer.colors.YELLOW, err=True)
-        cmd.extend(["mpirun"])
-        if IN_DOCKER:
-           cmd.extend(["--allow-run-as-root"])
-        cmd.extend(["-n", str(mpi)])
-
-    cmd.append(str(GMSPIPS_EXE))
-    cmd.extend([str(blocks + 1), *gmspips_args, filestem])
-    try:
-        run_command(cmd, env=env)
-    except:
-        print("Error: failed to solve the instance using PIPS-IPM++.")
-        success = False
-
-    return success
-
 @app.command(name="execsolve", context_settings={"allow_extra_args": True, "ignore_unknown_options": True}, hidden=True)
 def execsolve(
     ctx: typer.Context,
@@ -291,10 +254,13 @@ def execsolve(
     if mpi:
         if mpi < 2:
             typer.secho("Warning: --mpi should be >= 2 for parallel execution.", fg=typer.colors.YELLOW, err=True)
-        cmd.extend(["mpirun", "-n", str(mpi)])
+        cmd.extend(["mpirun"])
+        if IN_DOCKER:
+           cmd.extend(["--allow-run-as-root"])
+        cmd.extend(["-n", str(mpi)])
 
     cmd.append(str(GMSPIPS_EXE))
-    cmd.extend([str(blocks + 1), *gmspips_args, filestem])
+    cmd.extend([str(blocks + 1), filestem, *gmspips_args])
     run_command(cmd, env=env)
 
 
