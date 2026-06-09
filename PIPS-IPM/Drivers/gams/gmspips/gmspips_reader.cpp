@@ -374,12 +374,12 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
    // Rank 0 is responsible for writing the solution.
    if (PIPS_MPIgetRank() == 0) {
       const int rc = writeSolution(file_name.c_str(), primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(), objective, gdxobjcoef(),
-            primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(), dualSolIneqVec.data(), write_gdx_,
+            primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(), dualSolIneqVec.data(), write_sol_,
             print_sol_, pips_eps0); // Pass the new printToStdout flag
 
       // Report the outcome of the write operation.
       if (0 == rc) {
-         if (write_gdx_) {
+         if (write_sol_) {
             std::cout << "Solution written to " << file_name << "_sol.gdx\n";
          }
       }
@@ -406,6 +406,6 @@ double gmspips_reader::gdxobjcoef() const {
  * @param print flag to indicate if the solution should be printed to the terminal
  */
 void gmspips_reader::set_solution_output(bool write, bool print) {
-   write_gdx_ = write;
+   write_sol_ = write;
    print_sol_ = print;
 }

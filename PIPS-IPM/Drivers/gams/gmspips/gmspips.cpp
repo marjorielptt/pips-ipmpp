@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
          std::cout << "  Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to numBlocks-1!\n";
          std::cout << "\n";
          std::cout << "  printsol -- prints the solution to the terminal.\n";
-         std::cout << "  writesol -- writes the solution to a GDX file.\n";
+         std::cout << "  writesol -- writes the solution to a file, either GDX or sol.\n";
          std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
       }
 

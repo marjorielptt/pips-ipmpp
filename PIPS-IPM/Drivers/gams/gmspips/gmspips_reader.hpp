@@ -82,8 +82,8 @@ protected:
    std::vector<GMSPIPSBlockData_t*> blocks;
    /** @brief Flag indicating whether logging of reading operations is enabled. */
    bool log_reading{false};
-   /** @brief Flag to indicate that the solution will be written to a GDX file */
-   bool write_gdx_{false};
+   /** @brief Flag to indicate that the solution will be written to a file, either GDX or sol */
+   bool write_sol_{false};
    /** @brief Flag to indicate that the solution will be printed to the terminal */
    bool print_sol_{false};
 };
