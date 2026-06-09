@@ -299,7 +299,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       if (varl) {
          if (!objVarKept) {
             if (hasnames)
-               printf("  objvar");
+               printf("  objvar    ");
             else if (hasmapfile)
                printf("  o%-9d", objvar);
             else
@@ -336,7 +336,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       }
 
       printf("\n--- Constraint Levels ---\n");
-      if (equEl && equIl) {
+      {
          int mE = 0, mI = 0;
 
          for (i = 0; i < numrow; i++) {
@@ -346,7 +346,16 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             assert(!iseq || mE < numErow);
             assert(iseq || mI < numIrow);
 
-            double value = iseq ? equEl[mE++] : equIl[mI++];
+            double value = 0.0;
+            if (iseq) {
+               if (equEl)
+                  value = equEl[mE++];
+            }
+            else {
+               if (equIl)
+                  value = equIl[mI++];
+            }
+
             if (!GMSPIPSisZero(value, eps)) {
                if (hasnames)
                   printf("  %-10s", rownames[i]);
@@ -360,7 +369,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       printf("\n--- Dual Solution ---\n");
       if (!objVarKept) {
          if (hasnames)
-            printf("  objrow");
+            printf("  objrow    ");
          else if (hasmapfile)
             printf("  o%-9d", objrow);
          else
@@ -368,7 +377,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          printf(" %25.15g\n", 1.0 / gdxobjcoef);
       }
 
-      if (equEm && equIm) {
+      {
          int mE = 0, mI = 0;
 
          for (i = 0; i < numrow; i++) {
@@ -378,7 +387,16 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             assert(!iseq || mE < numErow);
             assert(iseq || mI < numIrow);
 
-            double value = iseq ? equEm[mE++] : equIm[mI++];
+            double value = 0.0;
+            if (iseq) {
+               if (equEm)
+                  value = equEm[mE++];
+            }
+            else {
+               if (equIm)
+                  value = equIm[mI++];
+            }
+
             if (!GMSPIPSisZero(value, eps)) {
                if (hasnames)
                   printf("  %-10s", rownames[i]);
@@ -494,7 +512,6 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
    	     gvarm[p2gvmap[j]] = varm[j];
    }
    /* Transform PIPS-IPM++ equation levels and marginals to GAMS format. */
-   if (equEl && equIl)
    {
       int mE=0, mI=0;
       gequl = (double *) malloc(gdxM*sizeof(double));
@@ -504,11 +521,19 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       if (!objVarKept)
          gequl[objrow] = 0.0;
 
-      for (i=0; i<numrow; i++)
-		  if (p2isE[i])
-			  gequl[p2gemap[i]] = equEl[mE++];
-		  else
-			  gequl[p2gemap[i]] = equIl[mI++];
+      for (i = 0; i < numrow; i++) {
+         double value = 0.0;
+         if (p2isE[i]) {
+            if (equEl)
+               value = equEl[mE++];
+         }
+         else {
+            if (equIl)
+               value = equIl[mI++];
+         }
+
+         gequl[p2gemap[i]] = value;
+      }
    }
    if (equEm && equIm)
    {
@@ -520,13 +545,19 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       if (!objVarKept)
          gequm[objrow] = 1.0 / gdxobjcoef;
 
-      for (i=0; i<numrow; i++)
-	  {
-		  if (p2isE[i])
-			  gequm[p2gemap[i]] = equEm[mE++];
-		  else
-			  gequm[p2gemap[i]] = equIm[mI++];
-	  }
+      for (i = 0; i < numrow; i++) {
+         double value = 0.0;
+         if (p2isE[i]) {
+            if (equEm)
+               value = equEm[mE++];
+         }
+         else {
+            if (equIm)
+               value = equIm[mI++];
+         }
+
+         gequm[p2gemap[i]] = value;
+      }
    }
 
    /* Initialize values to write to some useful defaults */
@@ -627,7 +658,7 @@ gdx_failed:
          /* Write Variables */
          if (!objVarKept) {
             if (hasnames)
-               fprintf(fsol, "objvar");
+               fprintf(fsol, "objvar    ");
             else if (hasmapfile)
                fprintf(fsol, "o%-9d", objvar);
             else
@@ -652,7 +683,7 @@ gdx_failed:
          /* Write Constraints Interleaved */
          if (!objVarKept && gdxobjcoef != 0.0) {
             if (hasnames)
-               fprintf(fsol, "objrow");
+               fprintf(fsol, "objrow    ");
             else if (hasmapfile)
                fprintf(fsol, "o%-9d", objrow);
             else
