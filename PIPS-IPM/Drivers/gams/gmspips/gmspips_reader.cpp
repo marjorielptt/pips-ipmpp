@@ -17,6 +17,7 @@
 #include "../../../Core/InteriorPointMethod/TerminationStatus.hpp"
 
 #include <cstring>
+#include <sstream>
 
 const size_t MAX_PATH_LENGHT = 1024;
 
@@ -370,19 +371,18 @@ void gmspips_reader::write_solution(PIPSIPMppInterface& solver_instance, const s
    auto eqValues = solver_instance.gatherEqualityConsValues();
    auto ineqValues = solver_instance.gatherInequalityConsValues();
 
-   // Rank 0 is responsible for writing the solution to a GDX file.
+   // Rank 0 is responsible for writing the solution.
    if (PIPS_MPIgetRank() == 0) {
-      const int rc = writeSolution(file_name.c_str(), primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(),
-         objective, gdxobjcoef(), primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(),
-         dualSolIneqVec.data());
+      const int rc = writeSolution(file_name.c_str(), primalSolVec.size(), dualSolEqVec.size(), dualSolIneqVec.size(), objective, gdxobjcoef(),
+            primalSolVec.data(), dualSolVarBounds.data(), eqValues.data(), ineqValues.data(), dualSolEqVec.data(), dualSolIneqVec.data(), write_sol_,
+            print_sol_, pips_eps0); // Pass the new printToStdout flag
 
       // Report the outcome of the write operation.
-      if (0 == rc)
-         std::cout << "Solution written to " << file_name << "_sol.gdx\n";
-      else if (-1 == rc)
-         std::cout << "Could not access " << file_name << ".map\n";
-      else
-         std::cout << "Other error writing solution: rc=" << rc << "\n";
+      if (0 == rc) {
+         if (write_sol_) {
+            std::cout << "Solution written to " << file_name << "_sol.gdx\n";
+         }
+      }
    }
 }
 
@@ -397,4 +397,15 @@ double gmspips_reader::gdxobjcoef() const {
       return blocks[0]->gdxobjcoef;
    else
       return 1.0;
+}
+
+/**
+ * @brief sets whether the solution should be written to a GDX file and/or printed to the terminal
+ *
+ * @param write flag to indicate if the solution should be written to a GDX file.
+ * @param print flag to indicate if the solution should be printed to the terminal
+ */
+void gmspips_reader::set_solution_output(bool write, bool print) {
+   write_sol_ = write;
+   print_sol_ = print;
 }

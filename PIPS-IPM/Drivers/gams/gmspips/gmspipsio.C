@@ -54,6 +54,22 @@ if ( printLevel > 1) { int i,j;                                                \
         printf("  %3d %3d: %15.3f\n", i, blk->ci##mat[j], blk->val##mat[j]);   \
 }
 
+static bool GMSPIPSisZero(double value, double eps) {
+   return std::fabs(value) < eps;
+}
+
+/**
+ * @brief Prints the contents of a GMSPIPSBlockData_t structure for debugging.
+ *
+ * This function prints the contents of a GMSPIPSBlockData_t structure to stdout or a scratch file.
+ * It is primarily used for debugging and inspecting the block-wise representation
+ * of a stochastic programming problem.
+ *
+ * @param scrFilename If NULL, write ASCII output to stdout. Otherwise, the name of the scratch file.
+ * @param blk Pointer to the GMSPIPSBlockData_t structure containing block data.
+ * @param printLevel Verbosity level for printing (currently only level > 1 triggers some detailed prints).
+ * @return 0 on success.
+ */
 int writeBlock(const char* scrFilename,  /** < scratch file name. If NULL write ASCII to stdout */
                GMSPIPSBlockData_t* blk,  /** < block structure to write */
                int printLevel)
@@ -103,27 +119,56 @@ int writeBlock(const char* scrFilename,  /** < scratch file name. If NULL write 
    return 0;
 }
 
-int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
-                  const int numcol,         /** < length of varl/varmlo/up array */
-                  const int numErow,        /** < length of equEm array */
-                  const int numIrow,        /** < length of equIl/equIm array */
-                  const double objval,      /** < objective value */
-                  const double gdxobjcoef,  /** < objcoef in GDX file (PIPS-IPM++ objective function was divided by this value) */
-                  double* varl,             /** < variable level (can be NULL) */
-                  double* varm,             /** < variable marginals (can be NULL) */
-                  double* equEl,            /** < equation =e= level (can be NULL) */
-                  double* equIl,            /** < equation =lg= level (can be NULL) */
-                  double* equEm,            /** < equation =e= marginals */
-                  double* equIm)            /** < equation =lg= marginals */
+/**
+ * @brief Writes the PIPS-IPM++ solution to a GDX file.
+ *
+ * This function takes the solution data from PIPS-IPM++ (variable levels, marginals, etc.)
+ * and writes it back to a GDX file that GAMS can read. It uses a dictionary GDX file and a map file
+ * to correctly map PIPS-IPM++'s internal indices to the original GAMS model's UELs.
+ *
+ * @param gdxFileStem The base name for the GDX files (e.g., "model" for "model_dict.gdx").
+ * @param numcol Number of columns (variables) in the PIPS-IPM++ problem.
+ * @param numErow Number of equality equations in the PIPS-IPM++ problem.
+ * @param numIrow Number of inequality equations in the PIPS-IPM++ problem.
+ * @param objval The optimal objective function value from PIPS-IPM++.
+ * @param gdxobjcoef The objective coefficient from the GDX file, used to scale the objective value and marginals back.
+ * @param varl Array of variable levels (primal solution) from PIPS-IPM++ (can be NULL).
+ * @param varm Array of variable marginals (dual solution) from PIPS-IPM++ (can be NULL).
+ * @param equEl Array of equality equation levels from PIPS-IPM++ (can be NULL).
+ * @param equIl Array of inequality equation levels from PIPS-IPM++ (can be NULL).
+ * @param equEm Array of equality equation marginals from PIPS-IPM++ (can be NULL).
+ * @param equIm Array of inequality equation marginals from PIPS-IPM++ (can be NULL).
+ * @param writesol Flag to indicate whether the solution should be written to a file.
+ * @param printtostdout Flag to indicate if solution should be printed to stdout.
+ * @param eps The epsilon value to use for identifying zero values.
+ * @return 0 on success, non-zero on failure.
+ */
+int writeSolution(const char* gdxFileStem, /** < GDX file stem */
+      const int numcol,                    /** < length of varl/varmlo/up array */
+      const int numErow,                   /** < length of equEm array */
+      const int numIrow,                   /** < length of equIl/equIm array */
+      const double objval,                 /** < objective value */
+      const double gdxobjcoef,             /** < objcoef in GDX file (PIPS-IPM++ objective function was divided by this value) */
+      double* varl,                        /** < variable level (can be NULL) */
+      double* varm,                        /** < variable marginals (can be NULL) */
+      double* equEl,                       /** < equation =e= level (can be NULL) */
+      double* equIl,                       /** < equation =lg= level (can be NULL) */
+      double* equEm,                       /** < equation =e= marginals */
+      double* equIm,                       /** < equation =lg= marginals */
+      int writesol,                        /** < flag to indicate whether the solution should be written to a file */
+      int printtostdout,                   /** < flag to print to stdout (1) or not (0) */
+      double eps)                          /** < epsilon to check for 0 values */
 {
-   FILE *fmap;
-   int* p2gvmap=NULL;
-   //double* p2gvlo=NULL;
-   //double* p2gvup=NULL;
+   FILE* fmap = NULL;
+   char line[GMS_SSSIZE];
+   int* p2gvmap = NULL;
    int* p2gemap=NULL;
    int* p2isE=NULL;
+   char** varnames = NULL;
+   char** rownames = NULL;
+   int hasmapfile = 0;
    char fileName[GMS_SSSIZE];
-   int i, j, rc, p2gN, p2gM, objvar, objrow, gdxN, gdxM;
+   int i, j, rc, p2gN = 0, p2gM = 0, objvar = 0, objrow = 0, hasnames = 0, gdxN, gdxM;
    gdxHandle_t fDCT=NULL;
    gdxHandle_t fSOL=NULL;
    char msg[GMS_SSSIZE];
@@ -136,38 +181,266 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    char symName[GMS_SSSIZE], symText[GMS_SSSIZE];
    int numrow, dimFirst, nrRecs, numUels, symDim, symType, userInfo, symCnt, symStart=3;
    int colsSeen=0, rowsSeen=0;
+   int ret_code = 0;
+   int gdx_success = 0;
 
+   /* when splitting the GDX and reading the blocks, the objective variable is kept if it is observed in multiple rows.
+    * In this case, the objective function in PIPS-IPM++ becomes the objective variable. As a result, no rows or
+    * variables are removed to create the objective in PIPS-IPM++. If the objective variable is kept, then we don't need
+    * special handling when printing the solution or writing the GDX file.
+    */
+   bool objVarKept = false;
+
+   numrow = numErow + numIrow;
+
+   /* Attempt to open and read the mapping file first */
+   strcpy(fileName, gdxFileStem);
+   fmap = fopen(strcat(fileName, ".map"), "r");
+   if (fmap) {
+      hasmapfile = 1;
+
+      /* Read header information from the map file. */
+      if (fgets(line, sizeof(line), fmap) != NULL) {
+         sscanf(line, "%d%d%d%d%d", &p2gN, &p2gM, &objvar, &objrow, &hasnames);
+      }
+      else {
+         printf("error reading map file header\n");
+      }
+
+      /* the objrow will be -1 if the objective variable is kept */
+      objVarKept = (objrow == -1);
+
+      /* Allocate memory for variable mapping if variable levels or marginals are provided. */
+      if (varl || varm) {
+         assert(p2gN == numcol);
+         p2gvmap = (int*)malloc(numcol * sizeof(int));
+         assert(p2gvmap);
+      }
+      /* Allocate memory for equation mapping if equation levels or marginals are provided. */
+      if (equEl || equEm || equIl || equIm) {
+         assert(p2gM == numrow);
+         p2gemap = (int*)malloc(numrow * sizeof(int));
+         assert(p2gemap);
+         p2isE = (int*)malloc(numrow * sizeof(int));
+         assert(p2isE);
+      }
+
+      /* Read variable mappings from the map file. */
+      if (hasnames)
+         varnames = (char**)calloc(numcol, sizeof(char*));
+
+      for (j = 0; j < numcol; j++) {
+         int col;
+
+         if (fscanf(fmap, "%d", &col) != 1) {
+            printf("bad column section in map file\n");
+            fclose(fmap);
+            ret_code = -1;
+            hasmapfile = hasnames = 0;
+            goto gdx_failed;
+         }
+
+         if (p2gvmap)
+            p2gvmap[j] = col;
+
+         if (hasnames) {
+            varnames[j] = (char*)calloc(GMS_SSSIZE, sizeof(char));
+            if (fscanf(fmap, "%s", varnames[j]) != 1) {
+               printf("error reading variable name %d in map file\n", j);
+               fclose(fmap);
+               ret_code = -1;
+               hasmapfile = hasnames = 0;
+               goto gdx_failed;
+            }
+         }
+      }
+
+      /* Read equation mappings and types from the map file. */
+      /* allocate memory to store variable names from the map file */
+      if (hasnames)
+         rownames = (char**)calloc(numrow, sizeof(char*));
+
+      for (i = 0; i < numrow; i++) {
+         int row, isE;
+         if (fscanf(fmap, "%d %d", &row, &isE) != 2) {
+            printf("bad row section in map file\n");
+            fclose(fmap);
+            ret_code = -1;
+            hasmapfile = hasnames = 0;
+            goto gdx_failed;
+         }
+
+         if (p2gemap) {
+            p2gemap[i] = row;
+            p2isE[i] = isE;
+         }
+
+         if (hasnames) {
+            rownames[i] = (char*)calloc(GMS_SSSIZE, sizeof(char));
+            if (fscanf(fmap, "%s", rownames[i]) != 1) {
+               printf("error reading row name %d in map file\n", j);
+               fclose(fmap);
+               ret_code = -1;
+               hasmapfile = hasnames = 0;
+               goto gdx_failed;
+            }
+         }
+      }
+      fclose(fmap);
+   }
+
+   /* Print solution to Stdout */
+   if (printtostdout) {
+      if (!hasmapfile) {
+         printf("Warning: .map file not found. Printing with raw PIPS-IPM++ indices (0-based).\n");
+      }
+
+      printf("\n--- Primal Solution (Variables) ---\n");
+      if (varl) {
+         if (!objVarKept) {
+            if (hasnames)
+               printf("  objvar");
+            else if (hasmapfile)
+               printf("  o%-9d", objvar);
+            else
+               printf("  o0        ");
+            printf(" %25.15g\n", objval * gdxobjcoef);
+         }
+
+         for (int k = 0; k < numcol; ++k) {
+            if (!GMSPIPSisZero(varl[k], eps)) {
+               if (hasnames)
+                  printf("  %-10s", varnames[k]);
+               else {
+                  int idx = hasmapfile ? p2gvmap[k] : k;
+                  printf("  x%-9d", idx);
+               }
+               printf(" %25.15g\n", varl[k]);
+            }
+         }
+      }
+
+      printf("\n--- Dual Solution (Variable Bounds) ---\n");
+      if (varm) {
+         for (int k = 0; k < numcol; ++k) {
+            if (!GMSPIPSisZero(varm[k], eps)) {
+               if (hasnames)
+                  printf("  %-10s", varnames[k]);
+               else {
+                  int idx = hasmapfile ? p2gvmap[k] : k;
+                  printf("  x%-9d", idx);
+               }
+               printf(" %25.15g\n", varm[k]);
+            }
+         }
+      }
+
+      printf("\n--- Constraint Levels ---\n");
+      if (equEl && equIl) {
+         int mE = 0, mI = 0;
+
+         for (i = 0; i < numrow; i++) {
+            int idx = hasmapfile ? p2gemap[i] : i;
+            bool iseq = hasmapfile ? p2isE[i] : (i < numErow);
+
+            assert(!iseq || mE < numErow);
+            assert(iseq || mI < numIrow);
+
+            double value = iseq ? equEl[mE++] : equIl[mI++];
+            if (!GMSPIPSisZero(value, eps)) {
+               if (hasnames)
+                  printf("  %-10s", rownames[i]);
+               else
+                  printf("  %s%-9d", iseq ? "e" : "i", idx);
+               printf(" %25.15g\n", value);
+            }
+         }
+      }
+
+      printf("\n--- Dual Solution ---\n");
+      if (!objVarKept) {
+         if (hasnames)
+            printf("  objrow");
+         else if (hasmapfile)
+            printf("  o%-9d", objrow);
+         else
+            printf("  o0        ");
+         printf(" %25.15g\n", 1.0 / gdxobjcoef);
+      }
+
+      if (equEm && equIm) {
+         int mE = 0, mI = 0;
+
+         for (i = 0; i < numrow; i++) {
+            int idx = hasmapfile ? p2gemap[i] : i;
+            bool iseq = hasmapfile ? p2isE[i] : (i < numErow);
+
+            assert(!iseq || mE < numErow);
+            assert(iseq || mI < numIrow);
+
+            double value = iseq ? equEm[mE++] : equIm[mI++];
+            if (!GMSPIPSisZero(value, eps)) {
+               if (hasnames)
+                  printf("  %-10s", rownames[i]);
+               else
+                  printf("  %s%-9d", iseq ? "e" : "i", idx);
+               printf(" %25.15g\n", value);
+            }
+         }
+      }
+   }
+
+   /* we only continue if we want to write to GDX */
+   if (!writesol) {
+      goto cleanup;
+   }
+
+   /* 3. Pre-flight checks before attempting GDX write */
+   if (!hasmapfile) {
+      printf("The .map file doesn't exist.\n");
+      ret_code = -2;
+      goto gdx_failed; // Map missing: intercept and write ASCII file
+   }
+
+   /* Create a GDX object for the dictionary file. */
    rc = gdxCreate (&fDCT, msg, sizeof(msg));
    if ( !rc )
    {
       printf("Could not create gdx object (dct): %s\n", msg);
-      return -2;
+      ret_code = -3;
+      goto gdx_failed;
    }
+
+   /* Open the dictionary GDX file for reading. */
    strcpy(fileName,gdxFileStem);
    gdxOpenRead(fDCT, strcat(fileName,"_dict.gdx"), &rc);
    if (rc)
    {
-      printf("Could not open GDX file %s (errNr=%d)\n", fileName, rc);
-      return -2;
+      printf("Could not open GDX file for %s (errNr=%d).\n", fileName, rc);
+      ret_code = -3;
+      goto gdx_failed;
    }
 
-   GDXSAVECALLX(fDCT,gdxSystemInfo (fDCT, &symCnt, &numUels));
-   numrow = numErow + numIrow;
+   /* Get system information and read model dimensions from the dictionary. */
+   GDXSAVECALLX(fDCT, gdxSystemInfo(fDCT, &symCnt, &numUels));
 
    GDXSAVECALLX(fDCT,gdxDataReadRawStart(fDCT, 1, &nrRecs));
    if (3!=nrRecs)
    {
-      printf("expect 3 record in dictionary symbol 1, have %d\n", nrRecs);
-      return -2;
+      printf("expect 3 record in dictionary symbol 1, have %d.\n", nrRecs);
+      ret_code = -3;
+      goto gdx_failed;
    }
    GDXSAVECALLX(fDCT,gdxDataReadRaw(fDCT, keyInt, vals, &dimFirst)); // ttblk
    GDXSAVECALLX(fDCT,gdxDataReadRaw(fDCT, keyInt, vals, &dimFirst)); // mincolcnt
    if (varl || varm)
    {
+      /* Verify that the number of variables in the dictionary matches the PIPS-IPM++ output. */
       if ( numcol+1!=(int) vals[0] )
       {
          printf("dictionary has %d variables PIPS only provides %d. Wrong dictionary file?\n", (int) vals[0], numcol+1);
-         return -2;
+         ret_code = -3;
+         goto gdx_failed;
       }
    }
    gdxN = (int) vals[0];
@@ -175,84 +448,35 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    GDXSAVECALLX(fDCT,gdxDataReadRaw(fDCT, keyInt, vals, &dimFirst)); // minrowcnt
    if (equEl || equEm || equIl || equIm)
    {
+      /* Verify that the number of equations in the dictionary matches the PIPS-IPM++ output. */
       if ( numErow+numIrow+1!=(int) vals[0] )
       {
          printf("dictionary has %d equations PIPS only provides %d. Wrong dictionary file?\n", (int) vals[0], numrow+1);
-         return -2;
+         ret_code = -3;
+         goto gdx_failed;
       }
    }
    gdxM = (int) vals[0];
    GDXSAVECALLX(fDCT,gdxDataReadDone(fDCT));
 
+   /* Create a GDX object for the solution file and open it for writing. */
    rc = gdxCreate (&fSOL, msg, sizeof(msg));
    if ( !rc )
    {
       printf("Could not create gdx object (sol): %s\n", msg);
-      return -2;
+      ret_code = -3;
+      goto gdx_failed;
    }
    strcpy(fileName,gdxFileStem);
    gdxOpenWrite (fSOL, strcat(fileName,"_sol.gdx"), "GMSPIPS", &rc);
    if (rc)
    {
-      printf("Could not open GDX file %s for writing (errNr=%d)\n", fileName, rc);
-      return -2;
+      printf("Could not open GDX file %s for writing (errNr=%d).\n", fileName, rc);
+      ret_code = -3;
+      goto gdx_failed;
    }
 
-   strcpy(fileName,gdxFileStem);
-   fmap = fopen(strcat(fileName,".map"), "r");
-   if (!fmap)
-      return -1;
-
-   if(fscanf(fmap,"%d%d%d%d",&p2gN,&p2gM,&objvar,&objrow) != 4) {
-	   printf("bad header section in map file\n");
-       return -1;
-   }
-
-   if (varl || varm)
-   {
-      assert(p2gN==numcol);
-      p2gvmap = (int *) malloc(numcol*sizeof(int));
-      assert(p2gvmap);
-   }
-   if (equEl || equEm || equIl || equIm)
-   {
-      assert(p2gM==numrow);
-      p2gemap = (int *) malloc(numrow*sizeof(int));
-      assert(p2gemap);
-      p2isE = (int *) malloc(numrow*sizeof(int));
-      assert(p2isE);
-   }
-
-   for (j=0; j<numcol; j++)
-   {
-      int col;
-      if( fscanf(fmap,"%d",&col) != 1 ) {
-		 printf("bad column section in map file\n");
-         return -1;
-	  }
-
-      if (p2gvmap)
-      {
-         p2gvmap[j] = col;
-      }
-   }
-
-   for (i=0; i<numrow; i++)
-   {
-      int row, isE;
-      if(fscanf(fmap,"%d %d",&row,&isE) != 2) {
-	     printf("bad row section in map file\n");
-         return -1;
-      }
-
-      if (p2gemap)
-	   {
-         p2gemap[i] = row;
-         p2isE[i] = isE;
-	   }
-   }
-   fclose(fmap);
-
+   /* Transform PIPS-IPM++ variable levels and marginals to GAMS format. */
    if (varl)
    {
       gvarl = (double *) malloc(gdxN*sizeof(double));
@@ -269,12 +493,17 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
       for (j=0; j<numcol; j++)
    	     gvarm[p2gvmap[j]] = varm[j];
    }
+   /* Transform PIPS-IPM++ equation levels and marginals to GAMS format. */
    if (equEl && equIl)
    {
       int mE=0, mI=0;
       gequl = (double *) malloc(gdxM*sizeof(double));
       assert(gequl);
-      gequl[objrow] = 0.0;
+
+      /* the objective row could be -1 if the row was not removed when creating the objective */
+      if (!objVarKept)
+         gequl[objrow] = 0.0;
+
       for (i=0; i<numrow; i++)
 		  if (p2isE[i])
 			  gequl[p2gemap[i]] = equEl[mE++];
@@ -286,7 +515,11 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
       int mE=0, mI=0;
       gequm = (double *) malloc(gdxM*sizeof(double));
       assert(gequm);
-      gequm[objrow] = 1.0/gdxobjcoef;
+
+      /* the objective row could be -1 if the row was not removed when creating the objective */
+      if (!objVarKept)
+         gequm[objrow] = 1.0 / gdxobjcoef;
+
       for (i=0; i<numrow; i++)
 	  {
 		  if (p2isE[i])
@@ -295,9 +528,6 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
 			  gequm[p2gemap[i]] = equIm[mI++];
 	  }
    }
-   if (p2gvmap) free(p2gvmap);
-   if (p2gemap) free(p2gemap);
-   if (p2isE)   free(p2isE);
 
    /* Initialize values to write to some useful defaults */
    wvals[GMS_VAL_LEVEL] = 0.0;
@@ -306,9 +536,10 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    wvals[GMS_VAL_UPPER] = GMS_SV_PINF;
    wvals[GMS_VAL_SCALE] = 1.0;
 
-   /* Now walk dictionary and variable and equation vector side-by-side */
+   /* Iterate through symbols in the dictionary GDX file and write corresponding solution data. */
    if ( (equEl && equIl) || (equEm && equIm) )
    {
+      /* Process equation symbols. */
       for(; symStart<=symCnt; symStart++ )
       {
          if (rowsSeen==gdxM)
@@ -330,6 +561,7 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    }
    else /* fast forward to variable symbols */
    {
+      /* If no equation data, fast-forward through equation symbols. */
       for(; symStart<=symCnt; symStart++ )
       {
          if (rowsSeen==gdxM)
@@ -339,12 +571,11 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
          rowsSeen += nrRecs;
       }
    }
-   assert(rowsSeen==gdxM);
-   if (gequl) free(gequl);
-   if (gequm) free(gequm);
+   assert(rowsSeen == gdxM);
 
    if (varl || varm)
    {
+      /* Process variable symbols. */
       for(; symStart<=symCnt; symStart++ )
       {
          GDXSAVECALLX(fDCT,gdxSymbolInfo(fDCT, symStart, symName, &symDim, &symType));
@@ -362,11 +593,9 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
          GDXSAVECALLX(fSOL,gdxDataWriteDone(fSOL));
       }
    }
-   assert(colsSeen==gdxN);
-   if (gvarl) free(gvarl);
-   if (gvarm) free(gvarm);
+   assert(colsSeen == gdxN);
 
-   /* Now regsiter uels */
+   /* Register all UELs from the dictionary file into the solution file. */
    GDXSAVECALLX(fSOL,gdxUELRegisterRawStart(fSOL));
    for (i=1; i<=numUels; i++)
    {
@@ -377,14 +606,147 @@ int writeSolution(const char* gdxFileStem,  /** < GDX file stem */
    }
    GDXSAVECALLX(fSOL,gdxUELRegisterDone(fSOL));
 
-   gdxClose(fDCT);
-   gdxFree(&fDCT);
-   gdxClose(fSOL);
-   gdxFree(&fSOL);
+   /* Mark GDX writing as successfully completed */
+   gdx_success = 1;
 
-   return 0;
+gdx_failed:
+   if (!gdx_success && writesol) {
+      printf("Not able to write the solution to GDX. Writing a .sol file.\n");
+
+      FILE* fsol = NULL;
+      char solname[GMS_SSSIZE];
+      strcpy(solname, gdxFileStem);
+      strcat(solname, ".sol");
+      fsol = fopen(solname, "w");
+
+      if (fsol) {
+         int total_vars = numcol + (!objVarKept ? 1 : 0);
+         int total_rows = numrow + (!objVarKept ? 1 : 0);
+         fprintf(fsol, "%d %d\n", total_vars, total_rows);
+
+         /* Write Variables */
+         if (!objVarKept) {
+            if (hasnames)
+               fprintf(fsol, "objvar");
+            else if (hasmapfile)
+               fprintf(fsol, "o%-9d", objvar);
+            else
+               fprintf(fsol, "o0        ");
+            fprintf(fsol, " %25.15g %25.15g\n", objval * gdxobjcoef, 0.0);
+         }
+
+         for (int k = 0; k < numcol; ++k) {
+            double vlevel = varl ? varl[k] : 0.0;
+            double vmarginal = varm ? varm[k] : 0.0;
+
+            if (hasnames) {
+               fprintf(fsol, "%-10s", varnames[k]);
+            }
+            else {
+               int idx = hasmapfile ? p2gvmap[k] : k;
+               fprintf(fsol, "x%-9d", idx);
+            }
+            fprintf(fsol, " %25.15g %25.15g\n", vlevel, vmarginal);
+         }
+
+         /* Write Constraints Interleaved */
+         if (!objVarKept && gdxobjcoef != 0.0) {
+            if (hasnames)
+               fprintf(fsol, "objrow");
+            else if (hasmapfile)
+               fprintf(fsol, "o%-9d", objrow);
+            else
+               fprintf(fsol, "o0        ");
+            fprintf(fsol, " %25.15g %25.15g\n", 0.0, 1.0 / gdxobjcoef);
+         }
+         int mE = 0, mI = 0;
+         for (i = 0; i < numrow; i++) {
+            bool iseq = hasmapfile ? p2isE[i] : (i < numErow);
+            int idx = hasmapfile ? p2gemap[i] : (iseq ? mE : mI);
+
+            assert(!iseq || mE < numErow);
+            assert(iseq || mI < numIrow);
+
+            double clevel = 0.0;
+            double cdual = 0.0;
+
+            if (iseq) {
+               if (equEl)
+                  clevel = equEl[mE];
+               if (equEm)
+                  cdual = equEm[mE];
+            }
+            else {
+               if (equIl)
+                  clevel = equIl[mI];
+               if (equIm)
+                  cdual = equIm[mI];
+            }
+
+            if (hasnames) {
+               fprintf(fsol, "%-10s", rownames[i]);
+            }
+            else {
+               fprintf(fsol, "%s%-9d", iseq ? "e" : "i", idx);
+            }
+            fprintf(fsol, " %25.15g %25.15g\n", clevel, cdual);
+
+            if (iseq)
+               mE++;
+            else
+               mI++;
+         }
+
+         fclose(fsol);
+         printf("Solution written to %s\n", solname);
+      }
+      else {
+         printf("Could not open solution file %s for writing.\n", solname);
+      }
+   }
+
+cleanup:
+   if (fDCT) {
+      gdxClose(fDCT);
+      gdxFree(&fDCT);
+   }
+   if (fSOL) {
+      gdxClose(fSOL);
+      gdxFree(&fSOL);
+   }
+
+   free(p2gvmap);
+   free(p2gemap);
+   free(p2isE);
+
+   free(gvarl);
+   free(gvarm);
+   free(gequl);
+   free(gequm);
+
+   if (hasnames) {
+      for (int i = numrow - 1; i >= 0; i--) {
+         free(rownames[i]);
+      }
+      free(rownames);
+      for (int i = numcol - 1; i >= 0; i--) {
+         free(varnames[i]);
+      }
+      free(varnames);
+   }
+
+   return ret_code;
 }
 
+/**
+ * @brief Frees all dynamically allocated memory within a GMSPIPSBlockData_t structure.
+ *
+ * This function iterates through the various data members of a GMSPIPSBlockData_t structure
+ * (variable-related arrays, matrix data, etc.) and calls `free()` on them if they are not NULL,
+ * preventing memory leaks.
+ *
+ * @param blk Pointer to the GMSPIPSBlockData_t structure to be freed.
+ */
 void freeBlock(GMSPIPSBlockData_t* blk)
 {
    if ( NULL==blk)
@@ -474,10 +836,25 @@ if ( blk->nnz##mat )                                                   \
 }
 
 #ifdef READBLOCKSQUEEZED
-int doColumnPermutation(const gmoHandle_t gmo, const int strict, const int n, const int stageI, const int stage0,
-                     int32_t* n0, int32_t* ni, int perm[] )
-{
-   /* Permute the column variables */
+/**
+ * @brief Permutes column (variable) indices based on their GAMS model stage.
+ *
+ * This function categorizes variables into a 'first stage' (stage0) and a 'current stage' (stageI)
+ * and populates a permutation array accordingly. This is a key step in structuring the problem
+ * for a block-decomposition solver.
+ *
+ * @param gmo GAMS Model Object handle.
+ * @param strict If true, an error is reported for variables not belonging to stageI or stage0.
+ * @param n Total number of variables in the GAMS model.
+ * @param stageI The stage identifier for variables belonging to the current block.
+ * @param stage0 The stage identifier for variables belonging to the first stage (common to all blocks).
+ * @param n0 Pointer to store the count of first-stage variables.
+ * @param ni Pointer to store the count of current-stage variables.
+ * @param perm Output array to store the permuted original indices of variables.
+ * @return 0 on success, non-zero on failure.
+ */
+int doColumnPermutation(
+      const gmoHandle_t gmo, const int strict, const int n, const int stageI, const int stage0, int32_t* n0, int32_t* ni, int perm[]) {
    int j,rc;
    char colname[GMS_SSSIZE];
 
@@ -516,10 +893,27 @@ int doColumnPermutation(const gmoHandle_t gmo, const int strict, const int n, co
    return 0;
 }
 
-int doRowPermutation(const gmoHandle_t gmo, const int strict, const int m, const int stageI, const int stageN,
-                     int32_t* meq, int32_t* mleq, int32_t* mLeq, int32_t* mLleq, int perm[] )
-{
-   /* Permute the row =,<=,linking =, linking <= */
+/**
+ * @brief Permutes row (equation) indices based on their GAMS model stage and type.
+ *
+ * This function categorizes equations into current-stage equality, current-stage inequality,
+ * linking equality, and linking inequality constraints, and populates a permutation array.
+ * This is a key step in structuring the problem for a block-decomposition solver.
+ *
+ * @param gmo GAMS Model Object handle.
+ * @param strict If true, an error is reported for equations not belonging to stageI or stageN.
+ * @param m Total number of equations in the GAMS model.
+ * @param stageI The stage identifier for equations belonging to the current block.
+ * @param stageN The stage identifier for linking equations (typically numBlocks+OFFSET).
+ * @param meq Pointer to store the count of current-stage equality constraints.
+ * @param mleq Pointer to store the count of current-stage inequality constraints.
+ * @param mLeq Pointer to store the count of linking equality constraints.
+ * @param mLleq Pointer to store the count of linking inequality constraints.
+ * @param perm Output array to store the permuted original indices of equations.
+ * @return 0 on success, non-zero on failure.
+ */
+int doRowPermutation(const gmoHandle_t gmo, const int strict, const int m, const int stageI, const int stageN, int32_t* meq, int32_t* mleq,
+      int32_t* mLeq, int32_t* mLleq, int perm[]) {
    int i,rc;
    char rowname[GMS_SSSIZE];
 
@@ -584,6 +978,22 @@ int doRowPermutation(const gmoHandle_t gmo, const int strict, const int m, const
    return 0;
 }
 
+/**
+ * @brief Extracts a submatrix from the GAMS Model Object (GMO) into a sparse format.
+ *
+ * This function reads a specified range of rows from the GMO and populates a sparse
+ * matrix representation in row-major format. It is used to build the block matrices
+ * for PIPS-IPM++.
+ *
+ * @param gmo GAMS Model Object handle.
+ * @param mStart Starting row index (0-based) in the GMO.
+ * @param mEnd Ending row index (0-based, exclusive) in the GMO.
+ * @param rm Output array for row-major pointers (cumulative count of non-zeros per row).
+ * @param col Output array for column indices of non-zero elements.
+ * @param val Output array for values of non-zero elements.
+ * @param nnz Pointer to store the total number of non-zero elements found.
+ * @return 0 on success, non-zero on failure.
+ */
 int fillMatrix(const gmoHandle_t gmo, const int mStart, const int mEnd, int32_t rm[], int col[], double val[], int64_t* nnz)
 {
    int m = mEnd - mStart;
@@ -1046,7 +1456,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    char msg[GMS_SSSIZE];
    int rc=0;
    int symNr=0, recNr=0;
-   int gdxN=0, gdxM=0;
+   int gdxN = 0, gdxM = 0, gdxNNZ = 0;
    int objVarUel=0, objRowUel=0;
    int dimFirst=0, numUels;
    gdxValues_t  vals;
@@ -1063,8 +1473,9 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    int* uelmap;
    int count;
    int varcount;
-
-
+   int objvarrowcnt = 0;
+   bool keepObjVar = false;
+   int numpipsvar = 0, numpipsrow = 0;
 
    assert(numBlocks>0);
    assert(gdxFilename);
@@ -1102,6 +1513,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       rowstage[count] = (int) vals[GMS_VAL_SCALE] - offset;
 	   if ((actBlock <= 0) && (vals[GMS_VAL_LOWER] == vals[GMS_VAL_UPPER]))
 		  isE[keyInt[0]-1] = 1;
+
       count++;
    }
    assert(count == gdxM);
@@ -1247,6 +1659,25 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       assert(rc == 0 || objRowUel);
    }
 
+   /* passing over the matrix to identify if the objective function is defined as a single variable */
+   GDXSAVECALLX(fGDX, gdxFindSymbol(fGDX, "A", &symNr));
+   GDXSAVECALLX(fGDX, gdxDataReadRawStart(fGDX, symNr, &gdxNNZ));
+
+   while (gdxDataReadRaw(fGDX, keyInt, vals, &dimFirst)) {
+      if (objVarUel == keyInt[1]) {
+         if (objvarrowcnt) {
+            keepObjVar = true;
+            break;
+         }
+         objvarrowcnt++;
+      }
+   }
+
+   /* if there is a single objective variable, then we set the objective row uel to 0 */
+   if (keepObjVar) {
+      objRowUel = 0;
+   }
+
    /* creating a mapping between the uel id and the var/row index */
    uelmap = (int *) calloc(numUels, sizeof(int));
    assert(numUels >= gdxM + gdxN);
@@ -1259,6 +1690,8 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    if ( rowstage[uelmap[objRowUel - 1]] == -1 )
       rowstage[uelmap[objRowUel - 1]] = numBlocks;
 
+   numpipsvar = gdxN - (keepObjVar ? 0 : 1);
+   numpipsrow = gdxM - (keepObjVar ? 0 : 1);
    /* Create PIPS2GAMS mapping file */
    if ( actBlock <= 0 )
    {
@@ -1270,12 +1703,13 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
       strcpy(fileName,bFileStem);
       fmap = fopen(strcat(fileName,".map"), "w");
       assert(fmap);
-      fprintf(fmap,"%d %d %d %d\n", gdxN-1, gdxM-1, objVarUel-gdxM-1, objRowUel-1);
+      /* NOTE: the last entry of the header is set to 1 to indicate that the variable and row names are stored */
+      fprintf(fmap, "%d %d %d %d 1\n", numpipsvar, numpipsrow, objVarUel - gdxM - 1, objRowUel - 1);
 
       p2gblkmap = (int*) calloc(numBlocks+1,sizeof(int));
       /* Counts by block */
       for (j=0; j<gdxN; j++)
-         if (varmap[j]!=objVarUel)
+         if (keepObjVar || varmap[j] != objVarUel)
             p2gblkmap[varstage[j]]++;
       /* Calculate start into map array by block */
       start = 0;
@@ -1285,21 +1719,27 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
          p2gblkmap[k] = start;
          start += cnt;
       }
-      assert(start==gdxN-1);
+      assert(start == numpipsvar);
       /* Fill map array */
       p2gmap = (int*) malloc(gdxN*sizeof(int));
       for (j=0; j<gdxN; j++)
-         if (varmap[j]!=objVarUel)
+         if (keepObjVar || varmap[j] != objVarUel)
             p2gmap[p2gblkmap[varstage[j]]++] = j;
-      for (j=0; j<gdxN-1; j++)
-         fprintf(fmap,"%d\n", p2gmap[j]);
+      for (j = 0; j < numpipsvar; j++) {
+         char elemText[GMS_SSSIZE];
+         int node, rc;
+         rc = gdxGetElemText(fGDX, varmap[p2gmap[j]], elemText, &node);
+         if (!rc)
+            continue;
+         fprintf(fmap, "%d %s\n", p2gmap[j], elemText);
+      }
       free(p2gmap);
 
       /* Now the same for rows */
       memset(p2gblkmap,0,(numBlocks+1)*sizeof(int));
       /* Counts by block */
       for (i=0; i<gdxM; i++)
-         if (rowmap[i]!=objRowUel)
+         if (keepObjVar || rowmap[i] != objRowUel)
             p2gblkmap[rowstage[i]]++;
       /* Calculate start into map array by block */
       start = 0;
@@ -1309,14 +1749,20 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
          p2gblkmap[k] = start;
          start += cnt;
       }
-      assert(start==gdxM-(objRowUel ? 1 : 0));
+      assert(start == numpipsrow);
       /* Fill map array */
       p2gmap = (int*) malloc(gdxM*sizeof(int));
       for (i=0; i<gdxM; i++)
-         if (rowmap[i]!=objRowUel)
+         if (keepObjVar || rowmap[i] != objRowUel)
             p2gmap[p2gblkmap[rowstage[i]]++] = i;
-      for (i=0; i<gdxM-1; i++)
-         fprintf(fmap,"%d %d\n", p2gmap[i], isE[p2gmap[i]]);
+      for (i = 0; i < numpipsrow; i++) {
+         char elemText[GMS_SSSIZE];
+         int node, rc;
+         rc = gdxGetElemText(fGDX, rowmap[p2gmap[i]], elemText, &node);
+         if (!rc)
+            continue;
+         fprintf(fmap, "%d %d %s\n", p2gmap[i], isE[p2gmap[i]], elemText);
+      }
       free(p2gmap);
       free(p2gblkmap);
       fclose(fmap);

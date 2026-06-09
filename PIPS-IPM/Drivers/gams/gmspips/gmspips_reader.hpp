@@ -69,11 +69,23 @@ public:
     */
    double gdxobjcoef() const;
 
+   /**
+    * @brief sets whether the solution should be written to a GDX file and/or printed to the terminal
+    *
+    * @param write flag to indicate if the solution should be written to a GDX file.
+    * @param print flag to indicate if the solution should be printed to the terminal
+    */
+   void set_solution_output(bool write, bool print);
+
 protected:
    /** @brief Vector of pointers to GMSPIPSBlockData_t, holding scenario-specific data. */
    std::vector<GMSPIPSBlockData_t*> blocks;
    /** @brief Flag indicating whether logging of reading operations is enabled. */
    bool log_reading{false};
+   /** @brief Flag to indicate that the solution will be written to a file, either GDX or sol */
+   bool write_sol_{false};
+   /** @brief Flag to indicate that the solution will be printed to the terminal */
+   bool print_sol_{false};
 };
 
 #endif /* PIPS_IPM_DRIVERS_GMSPIPS_GMSPIPSREADER_HPP_ */

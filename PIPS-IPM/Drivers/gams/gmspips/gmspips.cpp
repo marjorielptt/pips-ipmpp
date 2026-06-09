@@ -9,7 +9,7 @@
 #include <cstring>
 #include <iostream>
 
-static void setParams(bool& printsol, const char* paramname) {
+static void setParams(bool& printsol, bool& writesol, const char* paramname) {
    const char* eqpos;
    const int my_rank = PIPS_MPIgetRank();
 
@@ -45,6 +45,9 @@ static void setParams(bool& printsol, const char* paramname) {
    else if (strcmp(paramname, "printsol") == 0) {
       printsol = true;
    }
+   else if (strcmp(paramname, "writesol") == 0) {
+      writesol = true;
+   }
    else if (strcmp(paramname, "hierarchical") == 0) {
       if (my_rank == 0)
          std::cout << "Commandline argument 'hierarchical' deprecated. Use 'HIERARCHICAL true' in options file instead." << std::endl;
@@ -74,6 +77,7 @@ int main(int argc, char** argv) {
    const double t0 = MPI_Wtime();
 
    bool printsol = false;
+   bool writesol = false;
 
    if ((argc >= 2) && strcmp(argv[1], "printopt") == 0) {
       if (my_rank == 0)
@@ -96,9 +100,12 @@ int main(int argc, char** argv) {
 
    if (argc < 3 || *numBlocksEndptr != '\0' || numBlocks <= 1) {
       if (my_rank == 0) {
-         std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] { --PARAMNAME=PARAMVALUE }\n";
+         std::cout << "Usage: " << argv[0] << " numBlocks file_name[.gdx] [printsol] [writesol] { --PARAMNAME=PARAMVALUE }\n";
          std::cout << "  Expecting numBlocks to be an integer >= 2\n";
          std::cout << "  Expecting files to be of the form \"file_nameXX\", where XX specifies a block from 0 to numBlocks-1!\n";
+         std::cout << "\n";
+         std::cout << "  printsol -- prints the solution to the terminal.\n";
+         std::cout << "  writesol -- writes the solution to a file, either GDX or sol.\n";
          std::cout << "\nPrint options docu: " << argv[0] << " printopt\n";
       }
 
@@ -109,7 +116,7 @@ int main(int argc, char** argv) {
    const std::string file_name{argv[2]};
 
    for (int i = 3; i < argc; ++i) {
-      setParams(printsol, argv[i]);
+      setParams(printsol, writesol, argv[i]);
    }
 
    if (my_rank == 0) {
@@ -181,15 +188,16 @@ int main(int argc, char** argv) {
       std::cout << "Solving time: " << t1 - t0 << "\n";
    }
 
-   if (printsol) {
-      reader.write_solution(pipsIpm, file_name);
-   }
-
    MPI_Barrier(MPI_COMM_WORLD);
    const double tn = MPI_Wtime();
 
    if (my_rank == 0)
       std::cout << "Total time: " << tn - t0 << "\n";
+
+   if (printsol || writesol) {
+      reader.set_solution_output(writesol, printsol);
+      reader.write_solution(pipsIpm, file_name);
+   }
 
    MPI_Finalize();
 
