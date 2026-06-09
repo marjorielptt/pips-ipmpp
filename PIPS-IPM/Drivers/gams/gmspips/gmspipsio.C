@@ -236,6 +236,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             printf("bad column section in map file\n");
             fclose(fmap);
             ret_code = -1;
+            hasmapfile = hasnames = 0;
             goto gdx_failed;
          }
 
@@ -248,6 +249,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
                printf("error reading variable name %d in map file\n", j);
                fclose(fmap);
                ret_code = -1;
+               hasmapfile = hasnames = 0;
                goto gdx_failed;
             }
          }
@@ -264,6 +266,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
             printf("bad row section in map file\n");
             fclose(fmap);
             ret_code = -1;
+            hasmapfile = hasnames = 0;
             goto gdx_failed;
          }
 
@@ -278,6 +281,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
                printf("error reading row name %d in map file\n", j);
                fclose(fmap);
                ret_code = -1;
+               hasmapfile = hasnames = 0;
                goto gdx_failed;
             }
          }
@@ -297,8 +301,10 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          {
             if (hasnames)
                printf("  objvar");
+            else if (hasmapfile)
+               printf("  o%-9d", objvar);
             else
-               printf("  %-10d\n", hasmapfile ? objvar : -1);
+               printf("  o0        ");
             printf(" %25.15g\n", objval * gdxobjcoef);
          }
 
@@ -308,7 +314,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
                   printf("  %-10s", varnames[k]);
                else {
                   int idx = hasmapfile ? p2gvmap[k] : k;
-                  printf("  x%-10d", idx);
+                  printf("  x%-9d", idx);
                }
                printf(" %25.15g\n", varl[k]);
             }
@@ -323,7 +329,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
                   printf("  %-10s", varnames[k]);
                else {
                   int idx = hasmapfile ? p2gvmap[k] : k;
-                  printf("  x%-10d", idx);
+                  printf("  x%-9d", idx);
                }
                printf(" %25.15g\n", varm[k]);
             }
@@ -346,7 +352,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
                if (hasnames)
                   printf("  %-10s", rownames[i]);
                else
-                  printf("  %s%-10d", iseq ? "e" : "i", idx);
+                  printf("  %s%-9d", iseq ? "e" : "i", idx);
                printf(" %25.15g\n", value);
             }
          }
@@ -357,9 +363,11 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       {
          if (hasnames)
             printf("  objrow");
+         else if (hasmapfile)
+            printf("  o%-9d", objrow);
          else
-            printf("  %-10d\n", hasmapfile ? objrow : -1);
-         printf(" %20g\n", 1.0 / gdxobjcoef);
+            printf("  o0        ");
+         printf(" %25.15g\n", 1.0 / gdxobjcoef);
       }
 
       if (equEm && equIm) {
@@ -377,7 +385,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
                if (hasnames)
                   printf("  %-10s", rownames[i]);
                else
-                  printf("  %s%-10d", iseq ? "e" : "i", idx);
+                  printf("  %s%-9d", iseq ? "e" : "i", idx);
                printf(" %25.15g\n", value);
             }
          }
@@ -620,7 +628,13 @@ gdx_failed:
 
          /* Write Variables */
          if (!objVarKept) {
-            fprintf(fsol, "objvar     %25.15g %25.15g\n", objval * gdxobjcoef, 0.0);
+            if (hasnames)
+               fprintf(fsol, "objvar");
+            else if (hasmapfile)
+               fprintf(fsol, "o%-9d", objvar);
+            else
+               fprintf(fsol, "o0        ");
+            fprintf(fsol, " %25.15g %25.15g\n", objval * gdxobjcoef, 0.0);
          }
 
          for (int k = 0; k < numcol; ++k) {
@@ -638,7 +652,13 @@ gdx_failed:
 
          /* Write Constraints Interleaved */
          if (!objVarKept && gdxobjcoef != 0.0) {
-            fprintf(fsol, "objrow     %25.15g %25.15g\n", 0.0, 1.0 / gdxobjcoef);
+            if (hasnames)
+               fprintf(fsol, "objrow");
+            else if (hasmapfile)
+               fprintf(fsol, "o%-9d", objrow);
+            else
+               fprintf(fsol, "o0        ");
+            fprintf(fsol, " %25.15g %25.15g\n", 0.0, 1.0 / gdxobjcoef);
          }
          int mE = 0, mI = 0;
          for (i = 0; i < numrow; i++) {
