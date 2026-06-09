@@ -605,22 +605,22 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
 
 gdx_failed:
    if (!gdx_success && writesol) {
-      printf("Not able to write the solution to GDX.\n");
+      printf("Not able to write the solution to GDX. Writing a .sol file.\n");
 
-      FILE* fascii = NULL;
-      char asciiName[GMS_SSSIZE];
-      strcpy(asciiName, gdxFileStem);
-      strcat(asciiName, ".sol");
-      fascii = fopen(asciiName, "w");
+      FILE* fsol = NULL;
+      char solname[GMS_SSSIZE];
+      strcpy(solname, gdxFileStem);
+      strcat(solname, ".sol");
+      fsol = fopen(solname, "w");
 
-      if (fascii) {
+      if (fsol) {
          int total_vars = numcol + (!objVarKept ? 1 : 0);
          int total_rows = numrow + (!objVarKept ? 1 : 0);
-         fprintf(fascii, "%d %d\n", total_vars, total_rows);
+         fprintf(fsol, "%d %d\n", total_vars, total_rows);
 
          /* Write Variables */
          if (!objVarKept) {
-            fprintf(fascii, "objvar     %25.15g %25.15g\n", objval * gdxobjcoef, 0.0);
+            fprintf(fsol, "objvar     %25.15g %25.15g\n", objval * gdxobjcoef, 0.0);
          }
 
          for (int k = 0; k < numcol; ++k) {
@@ -628,17 +628,17 @@ gdx_failed:
             double vmarginal = varm ? varm[k] : 0.0;
 
             if (hasnames) {
-               fprintf(fascii, "%-10s", varnames[k]);
+               fprintf(fsol, "%-10s", varnames[k]);
             } else {
                int idx = hasmapfile ? p2gvmap[k] : k;
-               fprintf(fascii, "x%-9d", idx);
+               fprintf(fsol, "x%-9d", idx);
             }
-            fprintf(fascii, " %25.15g %25.15g\n", vlevel, vmarginal);
+            fprintf(fsol, " %25.15g %25.15g\n", vlevel, vmarginal);
          }
 
          /* Write Constraints Interleaved */
          if (!objVarKept && gdxobjcoef != 0.0) {
-            fprintf(fascii, "objrow     %25.15g %25.15g\n", 0.0, 1.0 / gdxobjcoef);
+            fprintf(fsol, "objrow     %25.15g %25.15g\n", 0.0, 1.0 / gdxobjcoef);
          }
          int mE = 0, mI = 0;
          for (i = 0; i < numrow; i++) {
@@ -660,19 +660,20 @@ gdx_failed:
             }
 
             if (hasnames) {
-               fprintf(fascii, "%-10s", rownames[i]);
+               fprintf(fsol, "%-10s", rownames[i]);
             } else {
-               fprintf(fascii, "%s%-9d", iseq ? "e" : "i", idx);
+               fprintf(fsol, "%s%-9d", iseq ? "e" : "i", idx);
             }
-            fprintf(fascii, " %25.15g %25.15g\n", clevel, cdual);
+            fprintf(fsol, " %25.15g %25.15g\n", clevel, cdual);
 
             if (iseq) mE++; else mI++;
          }
 
-         fclose(fascii);
-         printf("Solution written to %s\n", asciiName);
-      } else {
-         printf("Could not open solution file %s for writing.\n", asciiName);
+         fclose(fsol);
+         printf("Solution written to %s\n", solname);
+      }
+      else {
+         printf("Could not open solution file %s for writing.\n", solname);
       }
    }
 
