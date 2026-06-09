@@ -297,8 +297,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
 
       printf("\n--- Primal Solution (Variables) ---\n");
       if (varl) {
-         if (!objVarKept)
-         {
+         if (!objVarKept) {
             if (hasnames)
                printf("  objvar");
             else if (hasmapfile)
@@ -359,8 +358,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
       }
 
       printf("\n--- Dual Solution ---\n");
-      if (!objVarKept)
-      {
+      if (!objVarKept) {
          if (hasnames)
             printf("  objrow");
          else if (hasmapfile)
@@ -573,7 +571,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          rowsSeen += nrRecs;
       }
    }
-   assert(rowsSeen==gdxM);
+   assert(rowsSeen == gdxM);
 
    if (varl || varm)
    {
@@ -595,7 +593,7 @@ int writeSolution(const char* gdxFileStem, /** < GDX file stem */
          GDXSAVECALLX(fSOL,gdxDataWriteDone(fSOL));
       }
    }
-   assert(colsSeen==gdxN);
+   assert(colsSeen == gdxN);
 
    /* Register all UELs from the dictionary file into the solution file. */
    GDXSAVECALLX(fSOL,gdxUELRegisterRawStart(fSOL));
@@ -643,7 +641,8 @@ gdx_failed:
 
             if (hasnames) {
                fprintf(fsol, "%-10s", varnames[k]);
-            } else {
+            }
+            else {
                int idx = hasmapfile ? p2gvmap[k] : k;
                fprintf(fsol, "x%-9d", idx);
             }
@@ -669,24 +668,33 @@ gdx_failed:
             assert(iseq || mI < numIrow);
 
             double clevel = 0.0;
-            double cdual  = 0.0;
+            double cdual = 0.0;
 
             if (iseq) {
-               if (equEl) clevel = equEl[mE];
-               if (equEm) cdual  = equEm[mE];
-            } else {
-               if (equIl) clevel = equIl[mI];
-               if (equIm) cdual  = equIm[mI];
+               if (equEl)
+                  clevel = equEl[mE];
+               if (equEm)
+                  cdual = equEm[mE];
+            }
+            else {
+               if (equIl)
+                  clevel = equIl[mI];
+               if (equIm)
+                  cdual = equIm[mI];
             }
 
             if (hasnames) {
                fprintf(fsol, "%-10s", rownames[i]);
-            } else {
+            }
+            else {
                fprintf(fsol, "%s%-9d", iseq ? "e" : "i", idx);
             }
             fprintf(fsol, " %25.15g %25.15g\n", clevel, cdual);
 
-            if (iseq) mE++; else mI++;
+            if (iseq)
+               mE++;
+            else
+               mI++;
          }
 
          fclose(fsol);
@@ -698,8 +706,14 @@ gdx_failed:
    }
 
 cleanup:
-   if (fDCT) { gdxClose(fDCT); gdxFree(&fDCT); }
-   if (fSOL) { gdxClose(fSOL); gdxFree(&fSOL); }
+   if (fDCT) {
+      gdxClose(fDCT);
+      gdxFree(&fDCT);
+   }
+   if (fSOL) {
+      gdxClose(fSOL);
+      gdxFree(&fSOL);
+   }
 
    free(p2gvmap);
    free(p2gemap);
