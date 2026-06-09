@@ -1726,12 +1726,25 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
          if (keepObjVar || varmap[j] != objVarUel)
             p2gmap[p2gblkmap[varstage[j]]++] = j;
       for (j = 0; j < numpipsvar; j++) {
-         char elemText[GMS_SSSIZE];
+         char elemname[GMS_SSSIZE];
          int node, rc;
-         rc = gdxGetElemText(fGDX, varmap[p2gmap[j]], elemText, &node);
+
+         /* writing the mapping. */
+         fprintf(fmap, "%d", p2gmap[j]);
+
+         rc = gdxGetElemText(fGDX, varmap[p2gmap[j]], elemname, &node);
+
+         /* if the element text doesn't exist, then we take the UEL name */
          if (!rc)
-            continue;
-         fprintf(fmap, "%d %s\n", p2gmap[j], elemText);
+            rc = gdxUMUelGet(fGDX, varmap[p2gmap[j]], elemname, &node);
+
+         /* if the UEL name also doesn't exist, then we store a generic name */
+         if (rc)
+            fprintf(fmap, " %s", elemname);
+         else
+            fprintf(fmap, " x%d", p2gmap[j]);
+
+         fprintf(fmap, "\n");
       }
       free(p2gmap);
 
@@ -1756,12 +1769,24 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
          if (keepObjVar || rowmap[i] != objRowUel)
             p2gmap[p2gblkmap[rowstage[i]]++] = i;
       for (i = 0; i < numpipsrow; i++) {
-         char elemText[GMS_SSSIZE];
+         char elemname[GMS_SSSIZE];
          int node, rc;
-         rc = gdxGetElemText(fGDX, rowmap[p2gmap[i]], elemText, &node);
+         fprintf(fmap, "%d %d", p2gmap[i], isE[p2gmap[i]]);
+
+         /* we first check if there is element text for the uel */
+         rc = gdxGetElemText(fGDX, rowmap[p2gmap[i]], elemname, &node);
+
+         /* if the element text doesn't exist, then we take the UEL name */
          if (!rc)
-            continue;
-         fprintf(fmap, "%d %d %s\n", p2gmap[i], isE[p2gmap[i]], elemText);
+            rc = gdxUMUelGet(fGDX, rowmap[p2gmap[i]], elemname, &node);
+
+         /* if the UEL name also doesn't exist, then we store a generic name */
+         if (rc)
+            fprintf(fmap, " %s", elemname);
+         else
+            fprintf(fmap, " %s%d", isE[p2gmap[i]] ? "e" : "i", p2gmap[i]);
+
+         fprintf(fmap, "\n");
       }
       free(p2gmap);
       free(p2gblkmap);
