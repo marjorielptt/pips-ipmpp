@@ -7,9 +7,14 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from controller import ALLOWED_GDX_EXTENSION
+
 IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
 
 CONTROLLER_DIR = Path(__file__).parent
+
+ALLOWED_EXTENSIONS = ['.mps.gz', '.mps', '.lp.gz', '.lp', 'gdx']
+ALLOWED_DEC_EXTENSIONS = ['.dec']
 
 class ControllerShell(cmd.Cmd):
     """
@@ -96,6 +101,14 @@ class ControllerShell(cmd.Cmd):
 
         return blocks, blocks_in_args, success
 
+    def _allowed_extension(self, suffix, extensions):
+       suffixstr = str(suffix)
+       for ext in extensions:
+          if suffixstr.endswith(ext):
+             return True
+
+       return False
+
     def get_commands(self):
         if self.commands is None:
             self.commands = sorted(name[3:] for name in self.get_names() if name.startswith('do_'))
@@ -156,10 +169,8 @@ class ControllerShell(cmd.Cmd):
     def do_read(self, line: str):
         """
         Reads one or more problem files into the session.
-        Usage: read <primary_file.mps/gdx> [secondary_file.dec]
+        Usage: read <primary_file.{mps,lp,gdx}> [secondary_file.dec]
         """
-        input_suffix = [".mps", ".mps.gz", ".gdx"]
-        dec_suffix = [".dec"]
 
         try:
             args = shlex.split(line)
@@ -194,9 +205,9 @@ class ControllerShell(cmd.Cmd):
                         continue
 
                 suffix = ''.join(p.suffixes)
-                if suffix in input_suffix:
+                if self._allowed_extension(suffix, ALLOWED_EXTENSIONS):
                     input_file = f'{prefix}{p}'
-                elif suffix in dec_suffix:
+                elif self._allowed_extension(suffix, ALLOWED_DEC_EXTENSIONS):
                     dec_file = f'{prefix}{p}'
 
             # if an input file is read, then we reset the state.
@@ -214,7 +225,7 @@ class ControllerShell(cmd.Cmd):
                 print(f"Error: File not found: {p}", file=sys.stderr)
 
             if input_file is None and dec_file is None:
-                print(f"Error: No valid file ({', '.join(input_suffix + dec_suffix)}) or file stem provided.", file=sys.stderr)
+                print(f"Error: No valid file ({', '.join(ALLOWED_EXTENSIONS + ALLOWED_DEC_EXTENSIONS)}) or file stem provided.", file=sys.stderr)
 
         except Exception as e:
             print(f"An error occurred in read: {e}", file=sys.stderr)
