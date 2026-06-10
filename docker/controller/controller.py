@@ -260,7 +260,7 @@ def execsolve(
         cmd.extend(["-n", str(mpi)])
 
     cmd.append(str(GMSPIPS_EXE))
-    cmd.extend([str(blocks + 1), filestem, *gmspips_args])
+    cmd.extend([str(blocks + 1), filestem, "writesol", *gmspips_args])
     run_command(cmd, env=env)
 
 
