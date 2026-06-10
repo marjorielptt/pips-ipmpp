@@ -121,8 +121,8 @@ def annotate(
             typer.secho("Warning: Extra arguments are ignored when --dec-file is used.", fg=typer.colors.YELLOW, err=True)
 
         suffix = ''.join(input_file.suffixes)
-        if suffix not in [".mps", ".mps.gz"]:
-            typer.secho("Error: --dec-file requires an .mps or .mps.gz input file.", fg=typer.colors.RED, err=True)
+        if suffix not in [".mps", ".mps.gz", ".lp", ".lp.gz"]:
+            typer.secho("Error: --dec-file expects an .mps{.gz} or .lp{.gz} input file.", fg=typer.colors.RED, err=True)
             raise typer.Exit(1)
 
         n_blocks = get_n_blocks_from_dec(dec_file)
@@ -308,7 +308,7 @@ def solve(
 
     try: 
         # 1. Determine workflow based on input type
-        if ".mps" in suffixes:  # Catches both .mps and .mps.gz cleanly
+        if ".mps" in suffixes or ".lp" in suffixes:  # Catches both .mps and .mps.gz cleanly
             run_annotate = True
             run_split = True
         elif ".gdx" in suffixes:
