@@ -2241,7 +2241,7 @@ int readBlock(const int numBlocks,       /** < total number of blocks n in probl
    blk->objconstant = objConstant / gdxObjCoef;
    blk->gdxobjcoef = gdxObjCoef;
 
-   if (0 == actBlock && gdxObjCoef != 1.0) {
+   if (1 == actBlock && gdxObjCoef != 1.0) {
       if (gdxObjCoef == -1.0)
          printf("Note: Problem converted to minimization sense for PIPS-IPM++. Objective values in solver log are negated!\n");
       else
