@@ -20,7 +20,7 @@ app = typer.Typer(
 IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
 
 # --- Constants & Config ---
-PIPS_DIR = Path("/pips-ipmpp/build")
+PIPS_DIR = Path("/usr/local/bin")
 
 if IN_DOCKER:
    CONTROLLER_DIR = Path("/controller")
@@ -233,40 +233,6 @@ def split(
     return success
 
 
-@app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
-def solve(
-    ctx: typer.Context,
-    filestem: Annotated[str, typer.Argument(help="Filestem of the split GDX files.")],
-    blocks: Annotated[int, typer.Option("-b", "--blocks", help="Number of blocks.")],
-    mpi: Annotated[Optional[int], typer.Option(help="Number of processors for MPI execution.")] = None,
-    hsl_lib: Annotated[Optional[Path], typer.Option(exists=True, help="Path to HSL library directory.")] = None,
-):
-    """
-    Solves a split problem using gmspips.
-    All extra arguments are passed to gmspips.
-    """
-    success = True
-    gmspips_args = ctx.args
-    env = os.environ.copy()
-    if hsl_lib:
-        env["LD_LIBRARY_PATH"] = f"{env.get('LD_LIBRARY_PATH', '')}:{hsl_lib.resolve()}"
-
-    cmd = []
-    if mpi:
-        if mpi < 2:
-            typer.secho("Warning: --mpi should be >= 2 for parallel execution.", fg=typer.colors.YELLOW, err=True)
-        cmd.extend(["mpirun", "-n", str(mpi)])
-
-    cmd.append(str(GMSPIPS_EXE))
-    cmd.extend([str(blocks + 1), *gmspips_args, filestem])
-    try:
-        run_command(cmd, env=env)
-    except:
-        print("Error: failed to solve the instance using PIPS-IPM++.")
-        success = False
-
-    return success
-
 @app.command(name="execsolve", context_settings={"allow_extra_args": True, "ignore_unknown_options": True}, hidden=True)
 def execsolve(
     ctx: typer.Context,
@@ -288,10 +254,13 @@ def execsolve(
     if mpi:
         if mpi < 2:
             typer.secho("Warning: --mpi should be >= 2 for parallel execution.", fg=typer.colors.YELLOW, err=True)
-        cmd.extend(["mpirun", "-n", str(mpi)])
+        cmd.extend(["mpirun"])
+        if IN_DOCKER:
+           cmd.extend(["--allow-run-as-root"])
+        cmd.extend(["-n", str(mpi)])
 
     cmd.append(str(GMSPIPS_EXE))
-    cmd.extend([str(blocks + 1), *gmspips_args, filestem])
+    cmd.extend([str(blocks + 1), filestem, *gmspips_args])
     run_command(cmd, env=env)
 
 
@@ -337,87 +306,89 @@ def solve(
 
     cleanup_files = []
 
-    # 1. Determine workflow based on input type
-    if ".mps" in suffixes:  # Catches both .mps and .mps.gz cleanly
-        run_annotate = True
-        run_split = True
-    elif ".gdx" in suffixes:
-        if do_annotate:
+    try: 
+        # 1. Determine workflow based on input type
+        if ".mps" in suffixes:  # Catches both .mps and .mps.gz cleanly
             run_annotate = True
             run_split = True
-        elif do_split:
-            run_split = True
-    else:
-        is_filestem = True
-
-    target_file = input_path
-    current_blocks = blocks
-    original_args = ctx.args.copy()  # Save extra args meant for gmspips
-
-    # 2. Annotate step
-    if run_annotate:
-        if dec_file:
-            current_blocks = get_n_blocks_from_dec(dec_file)
-            ctx.args = []  # Clear args so inner commands ignore gmspips args
+        elif ".gdx" in suffixes:
+            if do_annotate:
+                run_annotate = True
+                run_split = True
+            elif do_split:
+                run_split = True
         else:
-            # parsing the pipstools args
-            pipstools_args = shlex.split(annotation_args) if annotation_args else []
-            # if the blocks are set, these are added to the annotation args
-            # If pipstools is used (no dec_file), pass blocks via context args if provided
-            if current_blocks:
-                pipstools_args.extend(["--blocks", str(current_blocks)])
-            ctx.args = pipstools_args
+            is_filestem = True
 
-        typer.secho(f"\n--- Executing Annotate ---", fg=typer.colors.CYAN)
-        success, target_file, current_blocks = annotate(ctx, input_file=target_file, dec_file=dec_file)
+        target_file = input_path
+        current_blocks = blocks
+        original_args = ctx.args.copy()  # Save extra args meant for gmspips
 
-        # if the target_file is different from the input file, then we remove
-        # this after the solve
-        if Path(target_file) != input_path:
-            cleanup_files.append(target_file)
+        # 2. Annotate step
+        if run_annotate:
+            if dec_file:
+                current_blocks = get_n_blocks_from_dec(dec_file)
+                ctx.args = []  # Clear args so inner commands ignore gmspips args
+            else:
+                # parsing the pipstools args
+                pipstools_args = shlex.split(annotation_args) if annotation_args else []
+                # if the blocks are set, these are added to the annotation args
+                # If pipstools is used (no dec_file), pass blocks via context args if provided
+                if current_blocks:
+                    pipstools_args.extend(["--blocks", str(current_blocks)])
+                ctx.args = pipstools_args
 
-        if not success:
-            cleanup(cleanup_files)
-            return
+            typer.secho(f"\n--- Executing Annotate ---", fg=typer.colors.CYAN)
+            success, target_file, current_blocks = annotate(ctx, input_file=target_file, dec_file=dec_file)
 
-    # the annotate call will return a string for the target_file. This is
-    # changed back to a Path
-    target_file = Path(target_file)
+            # if the target_file is different from the input file, then we remove
+            # this after the solve
+            if Path(target_file) != input_path:
+                cleanup_files.append(target_file)
 
-    # 3. Split step
-    if run_split:
+            if not success:
+                cleanup(cleanup_files)
+                return
+
+        # the annotate call will return a string for the target_file. This is
+        # changed back to a Path
+        target_file = Path(target_file)
+
+        # 3. Split step
+        if run_split:
+            if not current_blocks:
+                typer.secho("Error: Number of blocks must be provided (-b) or deduced to run split.", fg=typer.colors.RED, err=True)
+                raise typer.Exit(1)
+
+            ctx.args = []  # Clear args so gmschk ignores gmspips args
+            typer.secho(f"\n--- Executing Split ---", fg=typer.colors.CYAN)
+            success = split(ctx, gdx_file=target_file, blocks=int(current_blocks))
+
+            for i in range(int(current_blocks) + 1):
+                cleanup_files.append(target_file.with_name(f'{target_file.stem}{i}.gdx'))
+            cleanup_files.append(target_file.with_suffix('.map'))
+
+            if not success:
+                cleanup(cleanup_files)
+                return
+
+            target_file = target_file.with_suffix('')  # gmschk outputs are referenced by their stem
+
+        # 4. Solvesplit step
+        if is_filestem:
+            target_file = Path(input_target)
+
         if not current_blocks:
-            typer.secho("Error: Number of blocks must be provided (-b) or deduced to run split.", fg=typer.colors.RED, err=True)
-            raise typer.Exit(1)
+             typer.secho("Error: Number of blocks missing for solve step. Please provide -b/--blocks.", fg=typer.colors.RED, err=True)
+             raise typer.Exit(1)
 
-        ctx.args = []  # Clear args so gmschk ignores gmspips args
-        typer.secho(f"\n--- Executing Split ---", fg=typer.colors.CYAN)
-        success = split(ctx, gdx_file=target_file, blocks=int(current_blocks))
+        ctx.args = original_args  # Restore extra args to pass to gmspips
+        typer.secho(f"\n--- Executing Solve ---", fg=typer.colors.CYAN)
+        success = execsolve(ctx, filestem=str(target_file),
+                             blocks=int(current_blocks), mpi=mpi, hsl_lib=hsl_lib)
 
-        for i in range(int(current_blocks) + 1):
-            cleanup_files.append(target_file.with_name(f'{target_file.stem}{i}.gdx'))
-        cleanup_files.append(target_file.with_suffix('.map'))
-
-        if not success:
-            cleanup(cleanup_files)
-            return
-
-        target_file = target_file.with_suffix('')  # gmschk outputs are referenced by their stem
-
-    # 4. Solvesplit step
-    if is_filestem:
-        target_file = Path(input_target)
-
-    if not current_blocks:
-         typer.secho("Error: Number of blocks missing for solve step. Please provide -b/--blocks.", fg=typer.colors.RED, err=True)
-         raise typer.Exit(1)
-
-    ctx.args = original_args  # Restore extra args to pass to gmspips
-    typer.secho(f"\n--- Executing Solve ---", fg=typer.colors.CYAN)
-    success = execsolve(ctx, filestem=str(target_file),
-                         blocks=int(current_blocks), mpi=mpi, hsl_lib=hsl_lib)
-
-    cleanup(cleanup_files)
+    finally:
+        cleanup(cleanup_files)
 
 if __name__ == "__main__":
     app()

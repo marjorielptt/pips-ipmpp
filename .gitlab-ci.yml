@@ -78,7 +78,7 @@ build_docker:
    script:
       - echo "$CI_REGISTRY_PASSWORD" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
         # building the PIPS image with a debian base
-      - docker build -t pips-ipmpp docker/
+      - docker build --build-arg CTEST=true -t pips-ipmpp docker/
       - docker run pips-ipmpp ctest
       - docker run pips-ipmpp testcontroller
       - docker tag pips-ipmpp registry.gitlab.com/pips-ipmpp/pips-ipmpp/pips-ipmpp:${TAGNAME}

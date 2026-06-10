@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-PIPSDIR=/pips-ipmpp/build
+PIPSDIR=/usr/local/bin
 CONTROLLERDIR=/controller
 
 export GAMS_PATH=$(gamspy show base)
@@ -88,10 +88,6 @@ if [ "$COMMAND" = 'interactive' ]; then
 elif [ "$COMMAND" = 'cli' ]; then
     shift
     exec python ${CONTROLLERDIR}/controller.py "$@"
-
-elif [ "$COMMAND" = 'ctest' ]; then
-    cd ${PIPSDIR}
-    exec ctest
 
 elif [ "$COMMAND" = 'testcontroller' ]; then
     cd ${CONTROLLERDIR}

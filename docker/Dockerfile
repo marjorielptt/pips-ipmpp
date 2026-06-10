@@ -2,6 +2,8 @@
 ARG BASE_IMAGE=debian:stable
 FROM $BASE_IMAGE
 
+ARG CTEST=false
+
 ENV IN_DOCKER=True
 
 COPY entrypoint.sh mps2jac.gms ./
@@ -22,7 +24,11 @@ RUN git clone --recurse-submodules https://gitlab.com/pips-ipmpp/pips-ipmpp.git 
          -DMUMPS_D_LIBRARY=/usr/lib/x86_64-linux-gnu/libdmumps.so \
          -DMUMPS_INCLUDE_DIR=/usr/include \
          -DCMAKE_BUILD_TYPE=Release && \
-      make -j2
+      make -j2 && \
+      make install && \
+      (if [ "$CTEST" = "true" ]; then ctest; fi) && \
+      cd ../../ && \
+      rm -r pips-ipmpp
 
 RUN cd /controller/ && \
    python3 -m venv /opt/venv && \
