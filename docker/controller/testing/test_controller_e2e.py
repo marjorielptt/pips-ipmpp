@@ -13,6 +13,7 @@ from controller import app
 
 runner = CliRunner()
 
+
 def get_instances_dir(instance):
     """
     returns the source and destination instances directories
@@ -23,6 +24,7 @@ def get_instances_dir(instance):
     instance_dest = base_dir / "tmp" / "instances" / instance
 
     return instance_src, instance_dest
+
 
 @pytest.fixture
 def test_env_small(monkeypatch):
@@ -42,6 +44,7 @@ def test_env_small(monkeypatch):
 
     shutil.rmtree(dest.parent.parent)
 
+
 @pytest.fixture
 def test_env_indus(monkeypatch):
     """
@@ -60,6 +63,7 @@ def test_env_indus(monkeypatch):
 
     shutil.rmtree(dest.parent.parent)
 
+
 def get_output_info(stdout: str):
     """Helper to extract the (annotated_gdx, blocks) tuple from controller stdout."""
     for line in reversed(stdout.splitlines()):
@@ -69,7 +73,8 @@ def get_output_info(stdout: str):
                 return parts[3], parts[5]
     return "unknown.gdx", "0"
 
-def get_objective_value(stdout : str):
+
+def get_objective_value(stdout: str):
     """extracts the objective function from the solve method"""
     for line in reversed(stdout.splitlines()):
         if line.startswith("Objective value:"):
@@ -77,7 +82,9 @@ def get_objective_value(stdout : str):
             return float(parts[2])
     return None
 
+
 # --- Test Cases ---
+
 
 def test_solve(test_env_small):
     """input small.mps, run solve with --blocks 2"""
@@ -164,7 +171,7 @@ def test_annotate_no_blocks_error(test_env_small):
 def test_indus_solve(test_env_indus):
     """input dump_annot_z_9b.gdx, then solve"""
     input_file = Path("dump_annot_z_9b.gdx")
-    blocks = "9" # Extracted implicitly based on file naming convention
+    blocks = "9"  # Extracted implicitly based on file naming convention
 
     res = runner.invoke(app, ["solve", str(input_file), "-b", blocks])
     assert res.exit_code == 0
@@ -174,7 +181,7 @@ def test_indus_solve(test_env_indus):
 def test_indus_solve_w_split(test_env_indus):
     """input dump_annot_z_9b.gdx, then solve with --split"""
     input_file = Path("dump_annot_z_9b.gdx")
-    blocks = "9" # Extracted implicitly based on file naming convention
+    blocks = "9"  # Extracted implicitly based on file naming convention
 
     res = runner.invoke(app, ["solve", str(input_file), "--split", "-b", blocks])
     assert res.exit_code == 0
@@ -184,7 +191,7 @@ def test_indus_solve_w_split(test_env_indus):
 def test_indus_split_solve(test_env_indus):
     """input dump_annot_z_9b.gdx, split then solve"""
     input_file = Path("dump_annot_z_9b.gdx")
-    blocks = "9" # Extracted implicitly based on file naming convention
+    blocks = "9"  # Extracted implicitly based on file naming convention
 
     res1 = runner.invoke(app, ["split", str(input_file), "-b", blocks])
     assert res1.exit_code == 0

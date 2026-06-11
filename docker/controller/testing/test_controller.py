@@ -10,9 +10,10 @@ from controller import app, Config, get_n_blocks_from_dec, run_command
 
 runner = CliRunner()
 
-IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
+IN_DOCKER = os.getenv("IN_DOCKER", "False") == "True"
 
 # --- Unit Tests for Utility Functions ---
+
 
 def test_config_gams_dir(mocker):
     """Test that Config correctly retrieves and caches the GAMS directory."""
@@ -26,12 +27,14 @@ def test_config_gams_dir(mocker):
     _ = config.gams_dir
     subprocess.run.assert_called_once()
 
+
 def test_get_n_blocks_from_dec(tmp_path):
     """Test reading the NBLOCKS value from a .dec file."""
     dec_file = tmp_path / "problem.dec"
     dec_file.write_text("Some header info\nNBLOCKS\n12\nSome footer info\n")
 
     assert get_n_blocks_from_dec(dec_file) == 12
+
 
 def test_get_n_blocks_missing_marker(tmp_path):
     """Test behavior when NBLOCKS marker is missing."""
@@ -42,10 +45,13 @@ def test_get_n_blocks_missing_marker(tmp_path):
     with pytest.raises(typer.Exit):
         get_n_blocks_from_dec(dec_file)
 
+
 # --- Integration Tests for CLI Commands ---
+
 
 def test_annotate_no_dec(mocker, tmp_path):
     """Test the 'annotate' command without a DEC file."""
+
     # Mock run_command to simulate pipstools outputting the 'Wrote file...' string
     def mock_run_command(cmd, env=None, output_handler=None, data=None):
         if output_handler:
@@ -60,6 +66,7 @@ def test_annotate_no_dec(mocker, tmp_path):
 
     assert result.exit_code == 0
     assert "Annotated GDX file: output_4b.gdx with 4 blocks" in result.stdout
+
 
 def test_annotate_with_dec(mocker, tmp_path):
     """Test the 'annotate' command with a DEC file."""
@@ -78,10 +85,12 @@ def test_annotate_with_dec(mocker, tmp_path):
 
     assert result.exit_code == 0
     assert "test_8b.gdx with 8 blocks" in result.stdout
-    assert mock_run.call_count == 2 # Called for mps2gms and gams
+    assert mock_run.call_count == 2  # Called for mps2gms and gams
+
 
 def test_split(mocker, tmp_path):
     """Test the 'split' command intercepting gmspipscall."""
+
     def mock_run_command(cmd, env=None, output_handler=None, data=None):
         if output_handler:
             # Simulate the output from gmschk
@@ -99,6 +108,7 @@ def test_split(mocker, tmp_path):
     command = "cli" if IN_DOCKER else "python controller.py"
     assert f"{command} solve --blocks 4 test_4b" in result.stdout
 
+
 def test_solve_with_mpi(mocker):
     """Test the 'solve' command constructing the correct MPI execution call."""
     mock_run = mocker.patch("controller.run_command")
@@ -115,6 +125,7 @@ def test_solve_with_mpi(mocker):
     assert "4" in cmd_called
     assert "my_problem" in cmd_called
 
+
 def test_config_gams_dir_error(mocker):
     """Test that Config correctly handles an error when finding the GAMS directory."""
     mocker.patch("subprocess.run", side_effect=FileNotFoundError("gamspy not found"))
@@ -122,11 +133,13 @@ def test_config_gams_dir_error(mocker):
     with pytest.raises(typer.Exit):
         config.gams_dir
 
+
 def test_annotate_no_input_file():
     """Test 'annotate' when no input file is provided."""
     result = runner.invoke(app, ["annotate"])
     assert result.exit_code != 0
     assert "Error: Missing argument 'INPUT_FILE'." in result.stderr
+
 
 def test_annotate_dec_with_extra_args(mocker, tmp_path):
     """Test 'annotate' with --dec-file and extra arguments."""
@@ -141,6 +154,7 @@ def test_annotate_dec_with_extra_args(mocker, tmp_path):
     assert result.exit_code == 0
     assert "Warning: Extra arguments are ignored when --dec-file is used." in result.stderr
 
+
 def test_annotate_dec_with_wrong_file_type(tmp_path):
     """Test 'annotate' with --dec-file and a non-MPS input file."""
     input_file = tmp_path / "test.txt"
@@ -151,6 +165,7 @@ def test_annotate_dec_with_wrong_file_type(tmp_path):
     assert result.exit_code != 0
     assert "Error: --dec-file requires an .mps or .mps.gz input file." in result.stderr
 
+
 def test_solve_with_mpi_lt_2(mocker):
     """Test the 'solve' command with --mpi < 2."""
     mock_run = mocker.patch("controller.run_command")
@@ -158,6 +173,7 @@ def test_solve_with_mpi_lt_2(mocker):
     assert result.exit_code == 0
     assert "Warning: --mpi should be >= 2 for parallel execution." in result.stderr
     mock_run.assert_called_once()
+
 
 def test_solve_with_hsl_lib(mocker, tmp_path):
     """Test the 'solve' command with --hsl-lib."""
@@ -173,6 +189,7 @@ def test_solve_with_hsl_lib(mocker, tmp_path):
     assert "LD_LIBRARY_PATH" in env
     assert str(hsl_dir.resolve()) in env["LD_LIBRARY_PATH"]
 
+
 def test_run_command_failure(mocker):
     """Test that run_command raises typer.Exit on command failure."""
     # Mock subprocess.Popen to return a process with a non-zero return code
@@ -185,8 +202,10 @@ def test_run_command_failure(mocker):
         run_command(["ls", "-l"])
     assert e.value.exit_code == 1
 
+
 def test_split_with_extra_args(mocker, tmp_path):
     """Test the 'split' command with extra arguments."""
+
     def mock_run_command(cmd, env=None, output_handler=None, data=None):
         if output_handler:
             # Simulate the output from gmschk
@@ -205,6 +224,7 @@ def test_split_with_extra_args(mocker, tmp_path):
     assert f"{command} solve --blocks 4 test_4b ...\n" in result.stdout
     assert "some other line\n" in result.stdout
 
+
 def test_solve_with_hsl_lib_and_existing_ld_path(mocker, tmp_path):
     """Test the 'solve' command with --hsl-lib and an existing LD_LIBRARY_PATH."""
     mock_run = mocker.patch("controller.run_command")
@@ -220,6 +240,7 @@ def test_solve_with_hsl_lib_and_existing_ld_path(mocker, tmp_path):
     assert "LD_LIBRARY_PATH" in env
     assert f"/existing/path:{hsl_dir.resolve()}" in env["LD_LIBRARY_PATH"]
 
+
 def test_run_command_no_output_handler(mocker, capsys):
     """Test that run_command prints to stdout when no output handler is provided."""
     mock_process = mocker.Mock()
@@ -232,6 +253,7 @@ def test_run_command_no_output_handler(mocker, capsys):
     captured = capsys.readouterr()
     assert "line 1\n" in captured.out
     assert "line 2\n" in captured.out
+
 
 def test_run_command_no_output_handler_with_content(mocker, capsys):
     """Test that run_command prints to stdout when no output handler is provided."""

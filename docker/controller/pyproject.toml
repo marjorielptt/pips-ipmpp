@@ -46,3 +46,16 @@ testpaths = [
 
 [tool.setuptools]
 py-modules = ["controller", "interactive_controller"]
+
+[tool.ruff]
+# Set the maximum text width to 100 characters
+line-length = 100
+target-version = "py310"
+indent-width = 4
+
+[tool.ruff.format]
+# Use double quotes for strings
+quote-style = "double"
+
+# Use 4 spaces per indent level
+indent-style = "space"
