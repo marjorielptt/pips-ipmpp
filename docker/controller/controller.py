@@ -2,7 +2,6 @@ import os
 import re
 import shlex
 import subprocess
-import sys
 from pathlib import Path
 from typing import List, Optional, Callable
 
@@ -193,8 +192,8 @@ def annotate(
             )
             annotated_file = annotated_gdx
             annotated_blocks = n_blocks
-        except:
-            print("Error: failed annotation using DEC file.")
+        except Exception:
+            print("Error: Annotation using DEC file failed.")
             success = False
         finally:
             for f in [temp_gdx, Path("isEmpty.gms")]:
@@ -211,12 +210,6 @@ def annotate(
         pipstools_args = ctx.args
         cmd = ["pipstools", "annotate", str(input_file), *pipstools_args]
 
-        blocks = None
-        for i, arg in enumerate(pipstools_args):
-            if arg in ("--blocks", "-b"):
-                blocks = int(pipstools_args[i + 1])
-                break
-
         try:
             run_command(cmd, output_handler=split_output_handler, data=callback_data)
             final_file = callback_data[0]
@@ -227,8 +220,8 @@ def annotate(
 
             annotated_file = final_file
             annotated_blocks = n_blocks
-        except:
-            print("Error: failed annotation using pipstools")
+        except Exception:
+            print("Error: Annotation using pipstools failed.")
             success = False
 
     if annotated_file is not None and annotated_blocks is not None:
@@ -280,8 +273,8 @@ def split(
             [str(GMSCHK_EXE), "-T", str(blocks + 1), *gmschk_args, str(gdx_file)],
             output_handler=split_output_handler,
         )
-    except:
-        print(f"Error: failed splitting of {gdx_file}.")
+    except Exception:
+        print("Error: Splitting of {gdx_file} failed.")
         success = False
 
     return success
@@ -421,7 +414,7 @@ def solve(
                     pipstools_args.extend(["--blocks", str(current_blocks)])
                 ctx.args = pipstools_args
 
-            typer.secho(f"\n--- Executing Annotate ---", fg=typer.colors.CYAN)
+            typer.secho("\n--- Executing Annotate ---", fg=typer.colors.CYAN)
             success, target_file, current_blocks = annotate(
                 ctx, input_file=target_file, dec_file=dec_file
             )
@@ -450,7 +443,7 @@ def solve(
                 raise typer.Exit(1)
 
             ctx.args = []  # Clear args so gmschk ignores gmspips args
-            typer.secho(f"\n--- Executing Split ---", fg=typer.colors.CYAN)
+            typer.secho("\n--- Executing Split ---", fg=typer.colors.CYAN)
             success = split(ctx, gdx_file=target_file, blocks=int(current_blocks))
 
             for i in range(int(current_blocks) + 1):
@@ -476,7 +469,7 @@ def solve(
             raise typer.Exit(1)
 
         ctx.args = original_args  # Restore extra args to pass to gmspips
-        typer.secho(f"\n--- Executing Solve ---", fg=typer.colors.CYAN)
+        typer.secho("\n--- Executing Solve ---", fg=typer.colors.CYAN)
         success = execsolve(
             ctx, filestem=str(target_file), blocks=int(current_blocks), mpi=mpi, hsl_lib=hsl_lib
         )

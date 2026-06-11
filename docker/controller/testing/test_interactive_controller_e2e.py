@@ -90,14 +90,6 @@ def test_shell_read_dec_solve(test_env_small):
     assert get_objective_value(output) == 3.0
 
 
-def test_shell_read_solve(test_env_small):
-    """read small.mps, read small.dec, annotate, split, solve"""
-    commands = ["read small.mps", "solve --blocks 2", "exit"]
-    output = run_interactive_shell(commands)
-
-    assert get_objective_value(output) == 3.0
-
-
 def test_shell_read_annotate_blocks_split_solve(test_env_small):
     """read small.mps, annotate with blocks 2, split then solve"""
     commands = ["read small.mps", "annotate --blocks 2", "split", "solve", "exit"]

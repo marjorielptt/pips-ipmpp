@@ -6,8 +6,6 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from controller import ALLOWED_GDX_EXTENSION
-
 IN_DOCKER = os.getenv("IN_DOCKER", "False") == "True"
 
 CONTROLLER_DIR = Path(__file__).parent
@@ -79,7 +77,7 @@ class ControllerShell(cmd.Cmd):
             # Return the last line of stdout, which contains the process for 'annotate'
             return last_line
         except subprocess.CalledProcessError as e:
-            print(f"Error executing command: {cmd_str}", file=sys.stderr)
+            print(f"Error {e} executing command: {cmd_str}", file=sys.stderr)
             return None
 
     def _get_blocks_from_args(self, line: str):
@@ -248,8 +246,8 @@ class ControllerShell(cmd.Cmd):
         # the number of blocks is the first argument in the line.
         try:
             num_blocks = int(args[0])
-        except:
-            print(f"Error: {args[0]} is not a valid entry for blocks", file=sys.stderr)
+        except Exception as e:
+            print(f"Error {e}: {args[0]} is not a valid entry for blocks", file=sys.stderr)
             return
 
         if num_blocks <= 0:
@@ -300,7 +298,7 @@ class ControllerShell(cmd.Cmd):
                 )
             except (ValueError, IndexError):
                 print(
-                    f"Annotation unsuccessful.\nTIP: Try using a different the number of blocks.",
+                    "Annotation unsuccessful.\nTIP: Try using a different the number of blocks.",
                     file=sys.stderr,
                 )
 
@@ -319,7 +317,7 @@ class ControllerShell(cmd.Cmd):
         read_error = False
         try:
             gdx_to_split = self.annotated_gdx or Path(self.input_file)
-        except:
+        except Exception:
             read_error = True
 
         if read_error or not gdx_to_split or gdx_to_split.suffix != ".gdx":
@@ -367,7 +365,7 @@ class ControllerShell(cmd.Cmd):
         read_error = False
         try:
             source_gdx = self.annotated_gdx or Path(self.input_file)
-        except:
+        except Exception:
             read_error = True
 
         if read_error or not source_gdx:
@@ -425,7 +423,7 @@ class ControllerShell(cmd.Cmd):
         read_error = False
         try:
             source_gdx = self.annotated_gdx or Path(self.input_file)
-        except:
+        except Exception:
             read_error = True
 
         if read_error or not source_gdx:

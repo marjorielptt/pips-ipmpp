@@ -2,7 +2,6 @@ import sys
 import shutil
 from pathlib import Path
 
-from _pytest.main import normalize_collection_arguments
 import pytest
 from typer.testing import CliRunner
 
