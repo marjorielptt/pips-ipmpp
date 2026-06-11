@@ -1,4 +1,3 @@
-
 import cmd
 import os
 import shlex
@@ -7,22 +6,24 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from controller import ALLOWED_GDX_EXTENSION
-
-IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
+IN_DOCKER = os.getenv("IN_DOCKER", "False") == "True"
 
 CONTROLLER_DIR = Path(__file__).parent
 
-ALLOWED_EXTENSIONS = ['.mps.gz', '.mps', '.lp.gz', '.lp', 'gdx']
-ALLOWED_DEC_EXTENSIONS = ['.dec']
+ALLOWED_EXTENSIONS = [".mps.gz", ".mps", ".lp.gz", ".lp", "gdx"]
+ALLOWED_DEC_EXTENSIONS = [".dec"]
+
 
 class ControllerShell(cmd.Cmd):
     """
     An interactive shell for orchestrating PIPS-IPM++ workflows.
     """
-    intro = 'Welcome to the PIPS-IPM++ interactive controller shell. '\
-            'Type `help` or `?` to list commands, and `exit` or `quit` to leave.'
-    prompt = '(pips-ipm++) > '
+
+    intro = (
+        "Welcome to the PIPS-IPM++ interactive controller shell. "
+        "Type `help` or `?` to list commands, and `exit` or `quit` to leave."
+    )
+    prompt = "(pips-ipm++) > "
 
     def __init__(self):
         super().__init__()
@@ -48,36 +49,35 @@ class ControllerShell(cmd.Cmd):
         cmd = [sys.executable, f"{CONTROLLER_DIR}/controller.py", *args]
 
         if IN_DOCKER:
-            cmd_str = ' '.join(args)
+            cmd_str = " ".join(args)
         else:
-            cmd_str = ' '.join(cmd)
+            cmd_str = " ".join(cmd)
 
         print(f"Executing: {cmd_str}")
         try:
-            process = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, text=True)
+            process = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+            )
 
             last_line = None
             try:
                 for line in process.stdout:
-                    print(line, end='')
-                    last_line = line.rstrip('\n')
+                    print(line, end="")
+                    last_line = line.rstrip("\n")
             finally:
                 process.wait()
 
             # Print stderr for real-time feedback from the controller's run_command
             if process.stderr:
-                print(process.stderr, file=sys.stderr, end='')
+                print(process.stderr, file=sys.stderr, end="")
 
             if process.returncode != 0:
-               raise subprocess.CalledProcessError(
-                     returncode=process.returncode,
-                     cmd = process.args)
+                raise subprocess.CalledProcessError(returncode=process.returncode, cmd=process.args)
 
             # Return the last line of stdout, which contains the process for 'annotate'
             return last_line
         except subprocess.CalledProcessError as e:
-            print(f"Error executing command: {cmd_str}", file=sys.stderr)
+            print(f"Error {e} executing command: {cmd_str}", file=sys.stderr)
             return None
 
     def _get_blocks_from_args(self, line: str):
@@ -102,18 +102,17 @@ class ControllerShell(cmd.Cmd):
         return blocks, blocks_in_args, success
 
     def _allowed_extension(self, suffix, extensions):
-       suffixstr = str(suffix)
-       for ext in extensions:
-          if suffixstr.endswith(ext):
-             return True
+        suffixstr = str(suffix)
+        for ext in extensions:
+            if suffixstr.endswith(ext):
+                return True
 
-       return False
+        return False
 
     def get_commands(self):
         if self.commands is None:
-            self.commands = sorted(name[3:] for name in self.get_names() if name.startswith('do_'))
+            self.commands = sorted(name[3:] for name in self.get_names() if name.startswith("do_"))
         return self.commands
-
 
     # --- Interactive Commands ---
 
@@ -125,33 +124,35 @@ class ControllerShell(cmd.Cmd):
         if arg:
             # fallback to existing per-command help
             try:
-                h = getattr(self, 'help_' + arg, None)
+                h = getattr(self, "help_" + arg, None)
                 if h:
                     return h()
                 else:
-                    doc = getattr(getattr(self, 'do_' + arg), '__doc__')
+                    doc = getattr(getattr(self, "do_" + arg), "__doc__")
                     print(doc)
                     return
             except AttributeError:
                 print(f"No help for {arg}")
         else:
-            shell_cmds = ['help', 'help <command>', 'exit', 'quit', 'EOF']
+            shell_cmds = ["help", "help <command>", "exit", "quit", "EOF"]
 
             def print_help(cmd):
                 # show short description from help_<cmd> or docstring
-                h = getattr(self, 'help_' + cmd, None)
+                h = getattr(self, "help_" + cmd, None)
                 if h:
                     # capture printed help (or call directly)
                     h()
                 else:
-                    doc = getattr(getattr(self, 'do_' + cmd), '__doc__', '')
-                    desc = doc.strip().splitlines()[0].strip() if doc else ''
+                    doc = getattr(getattr(self, "do_" + cmd), "__doc__", "")
+                    desc = doc.strip().splitlines()[0].strip() if doc else ""
                     print(f"  {c:<15} {desc:<}")
 
-
             # custom formatted index
-            cmds = [name[3:] for name in self.get_names() \
-                    if name.startswith('do_') and name[3:] not in shell_cmds]
+            cmds = [
+                name[3:]
+                for name in self.get_names()
+                if name.startswith("do_") and name[3:] not in shell_cmds
+            ]
             print("Controller commands:")
             for c in sorted(set(cmds)):
                 print_help(c)
@@ -159,9 +160,9 @@ class ControllerShell(cmd.Cmd):
             print()
             print("Shell commands:")
             for c in shell_cmds:
-                if c == 'EOF':
+                if c == "EOF":
                     continue
-                if c == 'help <command>':
+                if c == "help <command>":
                     print(f"  {c:<15} displays help for <command>")
                 else:
                     print_help(c)
@@ -185,7 +186,7 @@ class ControllerShell(cmd.Cmd):
             cwd = os.getcwd()
             for arg in args:
                 p = Path(arg)
-                prefix = '' if str(p).startswith('/') else f'{cwd}/'
+                prefix = "" if str(p).startswith("/") else f"{cwd}/"
                 # first checking if the file exists. It may not exist, because
                 # the file stem could be provided. In such cases, we need to
                 # check if the problem has already been split. Not a good
@@ -194,8 +195,8 @@ class ControllerShell(cmd.Cmd):
                 if not p.exists():
                     # checking if the problem is just a filestem, i.e. there is
                     # no suffix
-                    if p.suffix == "" and p.with_name(p.stem + '0.gdx').exists():
-                        input_file = f'{prefix}{p}'
+                    if p.suffix == "" and p.with_name(p.stem + "0.gdx").exists():
+                        input_file = f"{prefix}{p}"
 
                         # we can set the problem as being split, because this
                         # is the only possible path with just a file stem
@@ -204,11 +205,11 @@ class ControllerShell(cmd.Cmd):
                         file_not_found.append(p)
                         continue
 
-                suffix = ''.join(p.suffixes)
+                suffix = "".join(p.suffixes)
                 if self._allowed_extension(suffix, ALLOWED_EXTENSIONS):
-                    input_file = f'{prefix}{p}'
+                    input_file = f"{prefix}{p}"
                 elif self._allowed_extension(suffix, ALLOWED_DEC_EXTENSIONS):
-                    dec_file = f'{prefix}{p}'
+                    dec_file = f"{prefix}{p}"
 
             # if an input file is read, then we reset the state.
             if input_file is not None:
@@ -225,7 +226,10 @@ class ControllerShell(cmd.Cmd):
                 print(f"Error: File not found: {p}", file=sys.stderr)
 
             if input_file is None and dec_file is None:
-                print(f"Error: No valid file ({', '.join(ALLOWED_EXTENSIONS + ALLOWED_DEC_EXTENSIONS)}) or file stem provided.", file=sys.stderr)
+                print(
+                    f"Error: No valid file ({', '.join(ALLOWED_EXTENSIONS + ALLOWED_DEC_EXTENSIONS)}) or file stem provided.",
+                    file=sys.stderr,
+                )
 
         except Exception as e:
             print(f"An error occurred in read: {e}", file=sys.stderr)
@@ -242,9 +246,8 @@ class ControllerShell(cmd.Cmd):
         # the number of blocks is the first argument in the line.
         try:
             num_blocks = int(args[0])
-        except:
-            print(f"Error: {args[0]} is not a valid entry for blocks",
-                  file=sys.stderr)
+        except Exception as e:
+            print(f"Error {e}: {args[0]} is not a valid entry for blocks", file=sys.stderr)
             return
 
         if num_blocks <= 0:
@@ -252,8 +255,6 @@ class ControllerShell(cmd.Cmd):
             return
 
         self.num_blocks = num_blocks
-
-
 
     def do_annotate(self, line: str):
         """
@@ -286,16 +287,20 @@ class ControllerShell(cmd.Cmd):
 
         if result_line:
             try:
-                line_list = result_line.split(' ')
+                line_list = result_line.split(" ")
                 gdx_path_str = line_list[3]
                 num_blocks_str = line_list[5]
                 self.annotated_gdx = Path(gdx_path_str)
                 self.num_blocks = int(num_blocks_str)
-                self.is_split = False # Reset split status
-                print(f"Annotation successful. Output: {self.annotated_gdx}, Blocks: {self.num_blocks}")
+                self.is_split = False  # Reset split status
+                print(
+                    f"Annotation successful. Output: {self.annotated_gdx}, Blocks: {self.num_blocks}"
+                )
             except (ValueError, IndexError):
-                print(f"Annotation unsuccessful.\n"
-                      "TIP: Try using a different the number of blocks.", file=sys.stderr)
+                print(
+                    "Annotation unsuccessful.\nTIP: Try using a different the number of blocks.",
+                    file=sys.stderr,
+                )
 
     def do_split(self, line: str):
         """
@@ -312,11 +317,14 @@ class ControllerShell(cmd.Cmd):
         read_error = False
         try:
             gdx_to_split = self.annotated_gdx or Path(self.input_file)
-        except:
+        except Exception:
             read_error = True
 
         if read_error or not gdx_to_split or gdx_to_split.suffix != ".gdx":
-            print("Error: No valid .gdx file to split. Please 'read' or 'annotate' first.", file=sys.stderr)
+            print(
+                "Error: No valid .gdx file to split. Please 'read' or 'annotate' first.",
+                file=sys.stderr,
+            )
             return
 
         blocks, blocks_in_args, success = self._get_blocks_from_args(line)
@@ -325,7 +333,10 @@ class ControllerShell(cmd.Cmd):
             return
 
         if blocks <= 0:
-            print("Error: Number of blocks not set. Please annotate first or specify with --blocks.", file=sys.stderr)
+            print(
+                "Error: Number of blocks not set. Please annotate first or specify with --blocks.",
+                file=sys.stderr,
+            )
             return
 
         cmd_args = ["split", str(gdx_to_split), "--blocks", str(blocks)]
@@ -333,8 +344,8 @@ class ControllerShell(cmd.Cmd):
             self.is_split = True
             print("Split successful.")
             if blocks_in_args:
-               self.num_blocks = blocks # Update block count if overridden
-               print(f"\nThe number of blocks <{blocks}> will be stored.")
+                self.num_blocks = blocks  # Update block count if overridden
+                print(f"\nThe number of blocks <{blocks}> will be stored.")
         else:
             print("Split unsuccessful")
 
@@ -354,12 +365,12 @@ class ControllerShell(cmd.Cmd):
         read_error = False
         try:
             source_gdx = self.annotated_gdx or Path(self.input_file)
-        except:
+        except Exception:
             read_error = True
 
         if read_error or not source_gdx:
-             print("Error: No source GDX file or filestem is loaded.", file=sys.stderr)
-             return
+            print("Error: No source GDX file or filestem is loaded.", file=sys.stderr)
+            return
 
         # retrieving the blocks from the store or from the arguments.
         blocks, blocks_in_args, success = self._get_blocks_from_args(line)
@@ -412,12 +423,12 @@ class ControllerShell(cmd.Cmd):
         read_error = False
         try:
             source_gdx = self.annotated_gdx or Path(self.input_file)
-        except:
+        except Exception:
             read_error = True
 
         if read_error or not source_gdx:
-             print("Error: No source GDX file or filestem is loaded.", file=sys.stderr)
-             return
+            print("Error: No source GDX file or filestem is loaded.", file=sys.stderr)
+            return
 
         if self.is_split:
             source_gdx = source_gdx.with_name(source_gdx.name.replace(".gdx", ""))
@@ -439,7 +450,7 @@ class ControllerShell(cmd.Cmd):
 
     def do_exit(self, arg: str) -> bool:
         """Exits the interactive shell."""
-        print('Exiting the controller shell. Goodbye!')
+        print("Exiting the controller shell. Goodbye!")
         return True
 
     def do_quit(self, arg: str) -> bool:
@@ -477,14 +488,13 @@ class ControllerShell(cmd.Cmd):
             if len(matches) == 1:
                 parts[0] = matches[0]
                 return " ".join(parts)
-            else: # there are multiple matches
+            else:  # there are multiple matches
                 print(f"Ambiguous command {parts[0]}. Matches: {', '.join(matches)}")
                 return ""
 
         return line  # leave as-is (will result in unknown command or exact match)
 
 
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     shell = ControllerShell()
     shell.cmdloop()

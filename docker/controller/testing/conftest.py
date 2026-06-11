@@ -1,6 +1,7 @@
 from controller import config
 import pytest
 
+
 @pytest.fixture(autouse=True)
 def reset_config_state():
     """
