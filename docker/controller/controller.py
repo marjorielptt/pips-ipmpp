@@ -20,17 +20,30 @@ app = typer.Typer(
 IN_DOCKER = (os.getenv("IN_DOCKER", "False") == "True")
 
 # --- Constants & Config ---
-PIPS_DIR = Path("/usr/local/bin")
 
 if IN_DOCKER:
    CONTROLLER_DIR = Path("/controller")
+   PIPS_DIR = Path("/usr/local/bin")
 else:
    CONTROLLER_DIR = Path(__file__).parent
+   PIPS_DIR = CONTROLLER_DIR / "../../debug/"
 
 GMSCHK_EXE = PIPS_DIR / "gmschk"
 GMSPIPS_EXE = PIPS_DIR / "gmspips"
 
 MPS2JAC_GMS = CONTROLLER_DIR.parent / "mps2jac.gms"
+
+ALLOWED_EXTENSIONS = ['.mps.gz', '.mps', '.lp.gz', '.lp']
+ALLOWED_GDX_EXTENSION = ['.gdx']
+ALLOWED_DEC_EXTENSIONS = ['.dec']
+
+def allowed_extension(suffix, extensions):
+    suffixstr = str(suffix)
+    for ext in extensions:
+        if suffixstr.endswith(ext):
+            return True
+
+    return False
 
 class Config:
     def __init__(self):
@@ -121,8 +134,8 @@ def annotate(
             typer.secho("Warning: Extra arguments are ignored when --dec-file is used.", fg=typer.colors.YELLOW, err=True)
 
         suffix = ''.join(input_file.suffixes)
-        if suffix not in [".mps", ".mps.gz"]:
-            typer.secho("Error: --dec-file requires an .mps or .mps.gz input file.", fg=typer.colors.RED, err=True)
+        if not allowed_extension(suffix, ALLOWED_EXTENSIONS):
+            typer.secho("Error: --dec-file expects an .mps{.gz} or .lp{.gz} input file.", fg=typer.colors.RED, err=True)
             raise typer.Exit(1)
 
         n_blocks = get_n_blocks_from_dec(dec_file)
@@ -260,14 +273,14 @@ def execsolve(
         cmd.extend(["-n", str(mpi)])
 
     cmd.append(str(GMSPIPS_EXE))
-    cmd.extend([str(blocks + 1), filestem, *gmspips_args])
+    cmd.extend([str(blocks + 1), filestem, "writesol", *gmspips_args])
     run_command(cmd, env=env)
 
 
 @app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
 def solve(
     ctx: typer.Context,
-    input_target: Annotated[str, typer.Argument(help="Input file (.mps, .mps.gz, .gdx) or filestem.")],
+    input_target: Annotated[str, typer.Argument(help="Input file (.mps, .mps.gz, .lp, .lp.gz, .gdx) or filestem.")],
     blocks: Annotated[Optional[int], typer.Option("-b", "--blocks", help="Number of blocks.")] = None,
     dec_file: Annotated[Optional[Path], typer.Option(exists=True, help="Path to .dec file for MPS+DEC workflow.")] = None,
     do_annotate: Annotated[bool, typer.Option("--annotate", help="Force annotate step for GDX inputs.")] = False,
@@ -299,6 +312,7 @@ def solve(
 
     input_path = Path(input_target)
     suffixes = input_path.suffixes
+    suffix = ''.join(suffixes)
 
     run_annotate = False
     run_split = False
@@ -306,12 +320,12 @@ def solve(
 
     cleanup_files = []
 
-    try: 
+    try:
         # 1. Determine workflow based on input type
-        if ".mps" in suffixes:  # Catches both .mps and .mps.gz cleanly
+        if allowed_extension(suffix, ALLOWED_EXTENSIONS):
             run_annotate = True
             run_split = True
-        elif ".gdx" in suffixes:
+        elif allowed_extension(suffix, ALLOWED_GDX_EXTENSION):
             if do_annotate:
                 run_annotate = True
                 run_split = True
