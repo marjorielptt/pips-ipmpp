@@ -26,6 +26,8 @@
 - .lp(.gz) files can now be used with Python controller
 - Python controller now calls writesol by default
 - fixed Python controller handling of input filenames with dots in namestem
+- The CLI and interactive shell in the Docker container allows calling `split` on annotated GDX files without
+  specifying the number of blocks.
 
 ## 0.1.0
 

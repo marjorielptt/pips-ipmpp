@@ -80,6 +80,9 @@ def run_command(
     output_handler: Optional[Callable[[str], None]] = None,
     data=None,
 ) -> None:
+    expected_rc = [0]
+    if cmd[0] == str(GMSCHK_EXE) and data[1]:
+        expected_rc.append(2)
     typer.secho(f"Executing: {' '.join(cmd)}", err=True)
     process = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, encoding="utf-8"
@@ -91,7 +94,7 @@ def run_command(
             else:
                 typer.echo(line, nl=False)
     process.wait()
-    if process.returncode != 0:
+    if process.returncode not in expected_rc:
         typer.secho(
             f"Command failed with exit code {process.returncode}", fg=typer.colors.RED, err=True
         )
@@ -234,16 +237,29 @@ def annotate(
 def split(
     ctx: typer.Context,
     gdx_file: Annotated[Path, typer.Argument(exists=True, help="Annotated GDX file to split.")],
-    blocks: Annotated[int, typer.Option("-b", "--blocks", help="Number of blocks.")],
+    blocks: Annotated[
+        Optional[int], typer.Option("-b", "--blocks", help="Number of blocks.")
+    ] = None,
 ):
     """
     Splits an annotated GDX file using gmschk.
-    All extra arguments are passed to gmschk.
+    All extra arguments are passed to gmschk. If --blocks is omitted, the true
+    block count will be deduced directly from the file via an initial silent gmschk probe.
     """
-    success = True
+    success = False
+    actual_blocks = None
     gmschk_args = ctx.args
 
+    # execution_data[0] = deduced blocks, execution_data[1] = is_probe boolean
+    execution_data = [None, False]
+
     def split_output_handler(line: str, data):
+        # Intercept the target message from gmschk output to deduce block configurations
+        match = re.search(r"blocks in GDX file \((\d+)\)", line)
+        if match:
+            # gmschk prints n+1 blocks, so the target blocks n = value - 1
+            data[0] = int(match.group(1)) - 1
+
         if line.strip().startswith("gmspipscall:"):
             filestem = gdx_file.stem
             line_parts = line.strip().split()
@@ -257,27 +273,70 @@ def split(
             else:
                 new_line = "python controller.py"
 
-            new_line += f" solve --blocks {blocks} {filestem}"
+            # Use either the explicit blocks argument or fall back to parsed/detected block value
+            final_blocks = blocks if blocks is not None else data[0]
+            new_line += f" solve --blocks {final_blocks} {filestem}"
 
             if extra_args_exist:
                 new_line += " ..."
 
             new_line += "\n"
 
-            typer.echo(new_line, nl=False)
+            # Only echo the constructed string if we are NOT probing
+            if not data[1]:
+                typer.echo(new_line, nl=False)
         else:
-            typer.echo(line, nl=False)
+            # Only echo standard lines if we are NOT probing
+            if not data[1]:
+                typer.echo(line, nl=False)
 
     try:
+        if blocks is None:
+            typer.secho(
+                "Blocks option omitted. Probing GDX file to deduce block topology...",
+                fg=typer.colors.YELLOW,
+            )
+
+            execution_data[1] = True  # Mute terminal output for the probe
+            try:
+                run_command(
+                    [str(GMSCHK_EXE), "-T", "1", *gmschk_args, str(gdx_file)],
+                    output_handler=split_output_handler,
+                    data=execution_data,
+                )
+            except typer.Exit:
+                # Catch the exit exception if gmschk exits with error when counts mismatch
+                pass
+            execution_data[1] = False  # Unmute terminal output for the real run
+
+            if execution_data[0] is None:
+                typer.secho(
+                    "Error: Could not deduce block dimensions from gmschk output.",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
+                return False, None
+
+            typer.secho(
+                f"Deduced block topology: {execution_data[0]} blocks. Running splitting sequence...",
+                fg=typer.colors.GREEN,
+            )
+            actual_blocks = execution_data[0]
+        else:
+            actual_blocks = blocks
+
+        # Execute final splitting command sequence
         run_command(
-            [str(GMSCHK_EXE), "-T", str(blocks + 1), *gmschk_args, str(gdx_file)],
+            [str(GMSCHK_EXE), "-T", str(actual_blocks + 1), *gmschk_args, str(gdx_file)],
             output_handler=split_output_handler,
+            data=[actual_blocks, False],
         )
+
+        success = True
     except Exception:
         print("Error: Splitting of {gdx_file} failed.")
-        success = False
 
-    return success
+    return success, actual_blocks
 
 
 @app.command(
@@ -434,25 +493,22 @@ def solve(
 
         # 3. Split step
         if run_split:
-            if not current_blocks:
-                typer.secho(
-                    "Error: Number of blocks must be provided (-b) or deduced to run split.",
-                    fg=typer.colors.RED,
-                    err=True,
-                )
-                raise typer.Exit(1)
-
             ctx.args = []  # Clear args so gmschk ignores gmspips args
             typer.secho("\n--- Executing Split ---", fg=typer.colors.CYAN)
-            success = split(ctx, gdx_file=target_file, blocks=int(current_blocks))
+
+            # The split command now handles the optional block count tracking internally
+            success, deduced_blocks = split(ctx, gdx_file=target_file, blocks=current_blocks)
+
+            if success and deduced_blocks is not None:
+                current_blocks = deduced_blocks
+
+            if not success or current_blocks is None:
+                cleanup(cleanup_files)
+                return
 
             for i in range(int(current_blocks) + 1):
                 cleanup_files.append(target_file.with_name(f"{target_file.stem}{i}.gdx"))
             cleanup_files.append(target_file.with_suffix(".map"))
-
-            if not success:
-                cleanup(cleanup_files)
-                return
 
             target_file = target_file.with_suffix("")  # gmschk outputs are referenced by their stem
 

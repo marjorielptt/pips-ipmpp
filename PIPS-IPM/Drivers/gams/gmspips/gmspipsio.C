@@ -1577,7 +1577,7 @@ int gdxSplitting(const int numBlocks,        /** < total number of blocks n in p
    if (intMaxBlock+offset != numBlocks)
    {
       printf("numblocks from command line (%d) does not match blocks in GDX file (%d)\n", numBlocks, intMaxBlock+offset);
-      return 1;
+      return 2;
    }
    {
       char* lastdot;

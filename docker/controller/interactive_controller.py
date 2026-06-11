@@ -1,5 +1,6 @@
 import cmd
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -308,7 +309,7 @@ class ControllerShell(cmd.Cmd):
         When specifying the number of blocks, this is cached.
 
         Arguments:
-            --blocks <num>      the number of blocks to split the problem into.
+            --blocks <num>      (Optional) the number of blocks to split the problem into.
 
         NOTE: all other arguments are passed to the PIPS-IPM++ `split` command.
 
@@ -332,20 +333,31 @@ class ControllerShell(cmd.Cmd):
         if not success:
             return
 
-        if blocks <= 0:
-            print(
-                "Error: Number of blocks not set. Please annotate first or specify with --blocks.",
-                file=sys.stderr,
-            )
-            return
+        cmd_args = ["split", str(gdx_to_split)]
 
-        cmd_args = ["split", str(gdx_to_split), "--blocks", str(blocks)]
-        if self._run_controller_command(cmd_args) is not None:
+        # Only pass --blocks if the user explicitly provided it or it was stored
+        if blocks > 0:
+            cmd_args.extend(["--blocks", str(blocks)])
+
+        last_line = self._run_controller_command(cmd_args)
+
+        if last_line is not None and not last_line.startswith("Error"):
             self.is_split = True
             print("Split successful.")
-            if blocks_in_args:
-                self.num_blocks = blocks  # Update block count if overridden
+
+            if blocks > 0:
+                self.num_blocks = blocks  # Update block count if overridden or preset
                 print(f"\nThe number of blocks <{blocks}> will be stored.")
+            else:
+                # Extract the deduced block count from the final execution string
+                match = re.search(r"--blocks\s+(\d+)", last_line)
+                if match:
+                    self.num_blocks = int(match.group(1))
+                    print(f"\nDeduced number of blocks <{self.num_blocks}> has been stored.")
+                else:
+                    print(
+                        "\nWarning: Could not extract deduced block count from output. Please specify --blocks during solvesplit."
+                    )
         else:
             print("Split unsuccessful")
 
