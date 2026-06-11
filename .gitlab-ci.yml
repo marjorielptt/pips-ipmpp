@@ -6,7 +6,7 @@ variables:
 controller-checks:
    tags:
       - melee
-   image: fedora:44
+   image: python:3
    rules:
       # Auto-run for non-draft MRs
       - if: $CI_MERGE_REQUEST_ID && $CI_MERGE_REQUEST_TITLE !~ /^Draft:/
@@ -17,7 +17,6 @@ controller-checks:
         allow_failure: true
       - when: never
    before_script:
-      - dnf install -y python3 python3-pip
       - pip install ruff
    script:
       # check the formatting
