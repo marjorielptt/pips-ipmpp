@@ -3,12 +3,7 @@ variables:
   GIT_SUBMODULE_STRATEGY: normal
   GIT_CLEAN_FLAGS: -ffdx -e .dnfcache
 
-stages:
-   - static-analysis
-   - build
-
 controller-checks:
-   stage: static-analysis
    tags:
       - melee
    image: fedora:44
