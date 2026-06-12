@@ -22,6 +22,7 @@
 - allow building on macOS
 - fixed use of OpenMP dependency in cmake
 - fixed missing compilation of gdx's system_p3.cpp
+- build PIC library by default, since it seems required also for static builds on some systems
 
 - MPI can now be used within Docker container (--allow-run-as-root added)
 - .lp(.gz) files can now be used with Python controller
