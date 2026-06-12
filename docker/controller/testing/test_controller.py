@@ -94,7 +94,7 @@ def test_split(mocker, tmp_path):
     def mock_run_command(cmd, env=None, output_handler=None, data=None):
         if output_handler:
             # Simulate the output from gmschk
-            output_handler("gmspipscall: mpirun -n 4 gmspips 4 test_4b\n", None)
+            output_handler("gmspipscall: mpirun -n 4 gmspips 4 test_4b\n", data)
 
     mocker.patch("controller.run_command", side_effect=mock_run_command)
 
@@ -163,7 +163,7 @@ def test_annotate_dec_with_wrong_file_type(tmp_path):
     dec_file.touch()
     result = runner.invoke(app, ["annotate", str(input_file), "--dec-file", str(dec_file)])
     assert result.exit_code != 0
-    assert "Error: --dec-file requires an .mps or .mps.gz input file." in result.stderr
+    assert "Error: --dec-file expects an .mps{.gz} or .lp{.gz} input file." in result.stderr
 
 
 def test_solve_with_mpi_lt_2(mocker):
@@ -209,8 +209,8 @@ def test_split_with_extra_args(mocker, tmp_path):
     def mock_run_command(cmd, env=None, output_handler=None, data=None):
         if output_handler:
             # Simulate the output from gmschk
-            output_handler("gmspipscall: mpirun -n 4 gmspips 4 test_4b extra\n", None)
-            output_handler("some other line\n", None)
+            output_handler("gmspipscall: mpirun -n 4 gmspips 4 test_4b extra\n", data)
+            output_handler("some other line\n", data)
 
     mocker.patch("controller.run_command", side_effect=mock_run_command)
 

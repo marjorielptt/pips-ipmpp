@@ -81,7 +81,7 @@ def run_command(
     data=None,
 ) -> None:
     expected_rc = [0]
-    if cmd[0] == str(GMSCHK_EXE) and data[1]:
+    if cmd[0] == str(GMSCHK_EXE) and data is not None and data[1]:
         expected_rc.append(2)
     typer.secho(f"Executing: {' '.join(cmd)}", err=True)
     process = subprocess.Popen(
@@ -219,7 +219,7 @@ def annotate(
             n_blocks = 0
             match = re.search(r"_(\d+)b", final_file)
             if match:
-                n_blocks = match.group(1)
+                n_blocks = int(match.group(1))
 
             annotated_file = final_file
             annotated_blocks = n_blocks
@@ -321,9 +321,9 @@ def split(
                 f"Deduced block topology: {execution_data[0]} blocks. Running splitting sequence...",
                 fg=typer.colors.GREEN,
             )
-            actual_blocks = execution_data[0]
+            actual_blocks = int(execution_data[0])
         else:
-            actual_blocks = blocks
+            actual_blocks = int(blocks)
 
         # Execute final splitting command sequence
         run_command(
@@ -334,7 +334,7 @@ def split(
 
         success = True
     except Exception:
-        print("Error: Splitting of {gdx_file} failed.")
+        print(f"Error: Splitting of {gdx_file} failed.")
 
     return success, actual_blocks
 
