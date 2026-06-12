@@ -136,6 +136,20 @@ class ControllerShell(cmd.Cmd):
         except Exception as e:
             print(f"Error parsing solution file {filepath}: {e}", file=sys.stderr)
 
+    def _check_and_load_solution(self, last_line: Optional[str]):
+        """Checks the final command output line for a generated .sol file and loads it."""
+        if not last_line:
+            return
+
+        last_line = last_line.strip()
+
+        if last_line.startswith("Solution written to"):
+            # Extract the file path by splitting on the exact phrase
+            sol_path = last_line.split("Solution written to")[1].strip()
+            self.sol_file = Path(sol_path)
+            self._parse_sol_file(sol_path)
+            print(f"\n[Auto-loaded solution data from {self.sol_file}]")
+
     def get_commands(self):
         if self.commands is None:
             self.commands = sorted(name[3:] for name in self.get_names() if name.startswith("do_"))
@@ -444,7 +458,8 @@ class ControllerShell(cmd.Cmd):
             cmd_args.extend(["--blocks", str(blocks)])
         cmd_args.extend(shlex.split(line))
 
-        self._run_controller_command(cmd_args)
+        last_line = self._run_controller_command(cmd_args)
+        self._check_and_load_solution(last_line)
 
     def do_solve(self, line: str):
         """
@@ -492,7 +507,8 @@ class ControllerShell(cmd.Cmd):
 
         cmd_args.extend(user_args)
 
-        self._run_controller_command(cmd_args)
+        last_line = self._run_controller_command(cmd_args)
+        self._check_and_load_solution(last_line)
 
     def do_solution(self, line: str):
         """
