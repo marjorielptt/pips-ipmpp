@@ -66,7 +66,7 @@ class Config:
             )
             return Path(result.stdout.strip())
         except (subprocess.CalledProcessError, FileNotFoundError) as e:
-            typer.secho(f"Error: {e}", fg=typer.colors.RED, err=True)
+            typer.secho(f"Error locating GAMS directory: {e}", fg=typer.colors.RED, err=True)
             raise typer.Exit(1) from e
 
 
@@ -81,7 +81,7 @@ def run_command(
     data=None,
 ) -> None:
     expected_rc = [0]
-    if cmd[0] == str(GMSCHK_EXE) and data[1]:
+    if cmd[0] == str(GMSCHK_EXE) and data is not None and data[1]:
         expected_rc.append(2)
     typer.secho(f"Executing: {' '.join(cmd)}", err=True)
     process = subprocess.Popen(
@@ -195,8 +195,19 @@ def annotate(
             )
             annotated_file = annotated_gdx
             annotated_blocks = n_blocks
-        except Exception:
-            print("Error: Annotation using DEC file failed.")
+        except typer.Exit as e:
+            typer.secho(
+                f"Error: Subprocess failed during DEC file annotation (exit code: {e.exit_code}).",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            success = False
+        except Exception as e:
+            typer.secho(
+                f"Error: Annotation using DEC file failed unexpectedly: {e}",
+                fg=typer.colors.RED,
+                err=True,
+            )
             success = False
         finally:
             for f in [temp_gdx, Path("isEmpty.gms")]:
@@ -219,12 +230,30 @@ def annotate(
             n_blocks = 0
             match = re.search(r"_(\d+)b", final_file)
             if match:
-                n_blocks = match.group(1)
+                n_blocks = int(match.group(1))
 
             annotated_file = final_file
             annotated_blocks = n_blocks
-        except Exception:
-            print("Error: Annotation using pipstools failed.")
+        except typer.Exit as e:
+            typer.secho(
+                f"Error: pipstools annotation failed (exit code: {e.exit_code}).",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            success = False
+        except (ValueError, TypeError) as e:
+            typer.secho(
+                f"Error: Failed to parse block count from pipstools output: {e}",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            success = False
+        except Exception as e:
+            typer.secho(
+                f"Error: Annotation using pipstools failed unexpectedly: {e}",
+                fg=typer.colors.RED,
+                err=True,
+            )
             success = False
 
     if annotated_file is not None and annotated_blocks is not None:
@@ -321,9 +350,9 @@ def split(
                 f"Deduced block topology: {execution_data[0]} blocks. Running splitting sequence...",
                 fg=typer.colors.GREEN,
             )
-            actual_blocks = execution_data[0]
+            actual_blocks = int(execution_data[0])
         else:
-            actual_blocks = blocks
+            actual_blocks = int(blocks)
 
         # Execute final splitting command sequence
         run_command(
@@ -333,8 +362,30 @@ def split(
         )
 
         success = True
-    except Exception:
-        print("Error: Splitting of {gdx_file} failed.")
+    except typer.Exit as e:
+        typer.secho(
+            f"Error: Splitting of {gdx_file} failed during gmschk execution (exit code: {e.exit_code}).",
+            fg=typer.colors.RED,
+            err=True,
+        )
+    except ValueError as e:
+        typer.secho(
+            f"Error: Invalid block value encountered while splitting {gdx_file}: {e}",
+            fg=typer.colors.RED,
+            err=True,
+        )
+    except TypeError as e:
+        typer.secho(
+            f"Error: Type mismatch while splitting {gdx_file}: {e}",
+            fg=typer.colors.RED,
+            err=True,
+        )
+    except Exception as e:
+        typer.secho(
+            f"Error: Splitting of {gdx_file} failed due to an unexpected error: {e}",
+            fg=typer.colors.RED,
+            err=True,
+        )
 
     return success, actual_blocks
 
