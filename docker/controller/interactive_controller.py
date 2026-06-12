@@ -516,6 +516,8 @@ class ControllerShell(cmd.Cmd):
 
         Usage:
             solution                       (prints the full solution: value and dual)
+            solution value                 (prints the solution values for all variables and constraints)
+            solution dual                  (prints the dual values for all variables and constraints)
             solution x1 x2 e1              (prints value and dual for specific variables and/or constraints)
             solution value x1 x2 e1        (prints only the value for specific variables and/or constraints)
             solution dual x1 x2 e1         (prints only the dual for specific variables and/or constraints)
