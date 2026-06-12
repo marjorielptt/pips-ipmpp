@@ -66,7 +66,7 @@ class Config:
             )
             return Path(result.stdout.strip())
         except (subprocess.CalledProcessError, FileNotFoundError) as e:
-            typer.secho(f"Error: {e}", fg=typer.colors.RED, err=True)
+            typer.secho(f"Error locating GAMS directory: {e}", fg=typer.colors.RED, err=True)
             raise typer.Exit(1) from e
 
 
@@ -195,8 +195,19 @@ def annotate(
             )
             annotated_file = annotated_gdx
             annotated_blocks = n_blocks
-        except Exception:
-            print("Error: Annotation using DEC file failed.")
+        except typer.Exit as e:
+            typer.secho(
+                f"Error: Subprocess failed during DEC file annotation (exit code: {e.exit_code}).",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            success = False
+        except Exception as e:
+            typer.secho(
+                f"Error: Annotation using DEC file failed unexpectedly: {e}",
+                fg=typer.colors.RED,
+                err=True,
+            )
             success = False
         finally:
             for f in [temp_gdx, Path("isEmpty.gms")]:
@@ -223,8 +234,26 @@ def annotate(
 
             annotated_file = final_file
             annotated_blocks = n_blocks
-        except Exception:
-            print("Error: Annotation using pipstools failed.")
+        except typer.Exit as e:
+            typer.secho(
+                f"Error: pipstools annotation failed (exit code: {e.exit_code}).",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            success = False
+        except (ValueError, TypeError) as e:
+            typer.secho(
+                f"Error: Failed to parse block count from pipstools output: {e}",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            success = False
+        except Exception as e:
+            typer.secho(
+                f"Error: Annotation using pipstools failed unexpectedly: {e}",
+                fg=typer.colors.RED,
+                err=True,
+            )
             success = False
 
     if annotated_file is not None and annotated_blocks is not None:
@@ -333,8 +362,30 @@ def split(
         )
 
         success = True
-    except Exception:
-        print(f"Error: Splitting of {gdx_file} failed.")
+    except typer.Exit as e:
+        typer.secho(
+            f"Error: Splitting of {gdx_file} failed during gmschk execution (exit code: {e.exit_code}).",
+            fg=typer.colors.RED,
+            err=True,
+        )
+    except ValueError as e:
+        typer.secho(
+            f"Error: Invalid block value encountered while splitting {gdx_file}: {e}",
+            fg=typer.colors.RED,
+            err=True,
+        )
+    except TypeError as e:
+        typer.secho(
+            f"Error: Type mismatch while splitting {gdx_file}: {e}",
+            fg=typer.colors.RED,
+            err=True,
+        )
+    except Exception as e:
+        typer.secho(
+            f"Error: Splitting of {gdx_file} failed due to an unexpected error: {e}",
+            fg=typer.colors.RED,
+            err=True,
+        )
 
     return success, actual_blocks
 
