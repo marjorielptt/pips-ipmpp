@@ -50,6 +50,8 @@ MESSAGE(STATUS "Solver libraries: ${lin_solvers_list}")
 foreach(linear_solver ${lin_solvers_list})
     target_link_libraries(pips-ipmpp PRIVATE ${linear_solver})
 endforeach(linear_solver)
+# in case MA27 or MA57 are not linked in, they may be loaded at runtime, which requires -ldl
+target_link_libraries(pips-ipmpp PRIVATE ${CMAKE_DL_LIBS})
 
 add_subdirectory(Preprocessing)
 

@@ -42,6 +42,9 @@ include_directories(SYSTEM ${MPI_CXX_INCLUDE_DIRS})
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# even though we build only static libs currently, -fPIC is needed on some platforms (!159)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 # enable many compiler warnings
 set(WARN_FLAGS -Wall -Wextra -Wpedantic)
 set(WARN_FLAGS_CXX -Wsuggest-override)

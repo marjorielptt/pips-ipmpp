@@ -8,6 +8,7 @@ add_library(gdx
     ${GDXDIR}/src/rtl/p3io.cpp
     ${GDXDIR}/src/rtl/p3utils.cpp
     ${GDXDIR}/src/rtl/sysutils_p3.cpp
+    ${GDXDIR}/src/rtl/system_p3.cpp
     ${GDXDIR}/src/rtl/p3platform.cpp
     ${GDXDIR}/src/rtl/math_p3.cpp
 
