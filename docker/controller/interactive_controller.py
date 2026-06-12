@@ -13,6 +13,7 @@ CONTROLLER_DIR = Path(__file__).parent
 
 ALLOWED_EXTENSIONS = [".mps.gz", ".mps", ".lp.gz", ".lp", "gdx"]
 ALLOWED_DEC_EXTENSIONS = [".dec"]
+ALLOWED_SOL_EXTENSIONS = [".sol"]
 
 
 class ControllerShell(cmd.Cmd):
@@ -33,7 +34,9 @@ class ControllerShell(cmd.Cmd):
         # --- Session State ---
         self.input_file: Optional[Path] = None
         self.dec_file: Optional[Path] = None
+        self.sol_file: Optional[Path] = None
         self.annotated_gdx: Optional[Path] = None
+        self.solution_data: dict = {}
         self.num_blocks: int = 0
         self.is_split: bool = False
 
@@ -41,7 +44,9 @@ class ControllerShell(cmd.Cmd):
         """Resets all state variables to their initial values."""
         self.input_file = None
         self.dec_file = None
+        self.sol_file = None
         self.annotated_gdx = None
+        self.solution_data = {}
         self.num_blocks = 0
         self.is_split = False
 
@@ -109,6 +114,27 @@ class ControllerShell(cmd.Cmd):
                 return True
 
         return False
+
+    def _parse_sol_file(self, filepath: str):
+        """Parses a .sol file and stores the data in self.solution_data."""
+        self.solution_data = {}
+        try:
+            with open(filepath, "r") as f:
+                lines = f.readlines()
+
+                if not lines:
+                    return
+
+                # Skip the first line (header) and parse the rest
+                for line in lines[1:]:
+                    parts = line.strip().split()
+                    if len(parts) >= 3:
+                        name = parts[0]
+                        value = float(parts[1])
+                        dual = float(parts[2])
+                        self.solution_data[name] = {"value": value, "dual": dual}
+        except Exception as e:
+            print(f"Error parsing solution file {filepath}: {e}", file=sys.stderr)
 
     def get_commands(self):
         if self.commands is None:
@@ -182,6 +208,7 @@ class ControllerShell(cmd.Cmd):
 
             input_file = None
             dec_file = None
+            sol_file = None
             file_not_found = []
 
             cwd = os.getcwd()
@@ -211,6 +238,8 @@ class ControllerShell(cmd.Cmd):
                     input_file = f"{prefix}{p}"
                 elif self._allowed_extension(suffix, ALLOWED_DEC_EXTENSIONS):
                     dec_file = f"{prefix}{p}"
+                elif self._allowed_extension(suffix, ALLOWED_SOL_EXTENSIONS):
+                    sol_file = f"{prefix}{p}"
 
             # if an input file is read, then we reset the state.
             if input_file is not None:
@@ -222,11 +251,16 @@ class ControllerShell(cmd.Cmd):
                 self.dec_file = dec_file
                 print(f"Successfully read dec file: {self.dec_file}")
 
+            if sol_file is not None:
+                self.sol_file = sol_file
+                self._parse_sol_file(sol_file)
+                print(f"Successfully read sol file: {self.sol_file}")
+
             # reporting errors that occurred during reading.
             for p in file_not_found:
                 print(f"Error: File not found: {p}", file=sys.stderr)
 
-            if input_file is None and dec_file is None:
+            if input_file is None and dec_file is None and sol_file is None:
                 print(
                     f"Error: No valid file ({', '.join(ALLOWED_EXTENSIONS + ALLOWED_DEC_EXTENSIONS)}) or file stem provided.",
                     file=sys.stderr,
@@ -459,6 +493,77 @@ class ControllerShell(cmd.Cmd):
         cmd_args.extend(user_args)
 
         self._run_controller_command(cmd_args)
+
+    def do_solution(self, line: str):
+        """
+        Prints the loaded solution data.
+
+        Usage:
+            solution                       (prints the full solution: value and dual)
+            solution x1 x2 e1              (prints value and dual for specific variables and/or constraints)
+            solution value x1 x2 e1        (prints only the value for specific variables and/or constraints)
+            solution dual x1 x2 e1         (prints only the dual for specific variables and/or constraints)
+        """
+        if not self.solution_data:
+            print(
+                "Error: No solution data loaded. Please 'read' a .sol file first.", file=sys.stderr
+            )
+            return
+
+        args = shlex.split(line)
+
+        # Determine print mode and solution elements to look up
+        if not args:
+            print_mode = "both"
+            elems_to_print = list(self.solution_data.keys())
+        else:
+            # Check the first argument strictly for the modifiers
+            first_arg = args[0].lower()
+            if first_arg == "value":
+                print_mode = "value"
+                elems_to_print = args[1:]
+            elif first_arg == "dual":
+                print_mode = "dual"
+                elems_to_print = args[1:]
+            else:
+                print_mode = "both"
+                elems_to_print = args
+
+            # If the user typed 'solution value' or 'solution dual' with no solution elements,
+            # we default to printing that specific property for all solution elements.
+            if not elems_to_print:
+                elems_to_print = list(self.solution_data.keys())
+
+        # Print table headers
+        if print_mode == "both":
+            print(f"{'Name':<15} {'Value':<25} {'Dual':<25}")
+            print("-" * 65)
+        elif print_mode == "value":
+            print(f"{'Name':<15} {'Value':<25}")
+            print("-" * 41)
+        elif print_mode == "dual":
+            print(f"{'Name':<15} {'Dual':<25}")
+            print("-" * 41)
+
+        # Print the requested solution elements
+        for elem in elems_to_print:
+            if elem not in self.solution_data:
+                # Provide a clear missing indicator that aligns with the columns
+                if print_mode == "both":
+                    print(f"{elem:<15} {'-- Not found --':<25} {'-- Not found --':<25}")
+                else:
+                    print(f"{elem:<15} {'-- Not found --':<25}")
+                continue
+
+            val = self.solution_data[elem]["value"]
+            dual = self.solution_data[elem]["dual"]
+
+            if print_mode == "both":
+                print(f"{elem:<15} {val:<25} {dual:<25}")
+            elif print_mode == "value":
+                print(f"{elem:<15} {val:<25}")
+            elif print_mode == "dual":
+                print(f"{elem:<15} {dual:<25}")
 
     def do_exit(self, arg: str) -> bool:
         """Exits the interactive shell."""
