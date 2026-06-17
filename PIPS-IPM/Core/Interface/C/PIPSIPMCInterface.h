@@ -82,11 +82,23 @@ void*      pips_solver_create  (void* tree, const char* options_file);
 void       pips_solver_destroy (void* solver);
 PipsStatus pips_solve          (void* solver);
 
-// Results 
+// ------------------ Results -------------------------------------------
+
+// MVP
 double pips_get_objective   (void* solver);
 int    pips_get_primal      (void* solver, double** out, int* size);
 int    pips_get_dual_eq     (void* solver, double** out, int* size);
 int    pips_get_dual_ineq   (void* solver, double** out, int* size);
+
+// Additional
+int pips_get_dual_var_bounds    (void* solver, double** out, int* size);
+int pips_get_equality_values    (void* solver, double** out, int* size);
+int pips_get_inequality_values  (void* solver, double** out, int* size);
+// ----------------------------------------------------------------------
+
+// Default parameters wrapper for the test
+int pips_set_bool_option  (const char* name, int value);
+int pips_set_string_option(const char* name, const char* value);
 
 #ifdef __cplusplus
 }

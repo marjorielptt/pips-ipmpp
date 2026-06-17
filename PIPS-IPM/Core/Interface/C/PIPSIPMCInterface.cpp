@@ -99,7 +99,9 @@ PipsStatus pips_solve(void* solver) {
     }
 }
 
-// Results
+// ------------------------------- Results ----------------------------------------------
+
+// MVP
 double pips_get_objective(void* solver) {
     return static_cast<PIPSIPMppInterface*>(solver)->getObjective();
 }
@@ -125,6 +127,44 @@ int pips_get_dual_ineq(void* solver, double** out, int* size) {
     *size = (int)vec.size();
     *out = (double*)malloc(*size * sizeof(double));
     memcpy(*out, vec.data(), *size * sizeof(double));
+    return 0;
+}
+
+// Additional
+int pips_get_dual_var_bounds(void* solver, double** out, int* size) {
+    auto vec = static_cast<PIPSIPMppInterface*>(solver)->gatherDualSolutionVarBounds();
+    *size = (int)vec.size();
+    *out = (double*)malloc(*size * sizeof(double));
+    memcpy(*out, vec.data(), *size * sizeof(double));
+    return 0;
+}
+
+int pips_get_equality_values(void* solver, double** out, int* size) {
+    auto vec = static_cast<PIPSIPMppInterface*>(solver)->gatherEqualityConsValues();
+    *size = (int)vec.size();
+    *out = (double*)malloc(*size * sizeof(double));
+    memcpy(*out, vec.data(), *size * sizeof(double));
+    return 0;
+}
+
+int pips_get_inequality_values(void* solver, double** out, int* size) {
+    auto vec = static_cast<PIPSIPMppInterface*>(solver)->gatherInequalityConsValues();
+    *size = (int)vec.size();
+    *out = (double*)malloc(*size * sizeof(double));
+    memcpy(*out, vec.data(), *size * sizeof(double));
+    return 0;
+}
+
+// -------------------------------------------------------------------------------------
+
+// Default parameters wrapper for the tests
+int pips_set_bool_option(const char* name, int value) {
+    pipsipmpp_options::set_parameter(std::string(name), (bool)value);
+    return 0;
+}
+
+int pips_set_string_option(const char* name, const char* value) {
+    pipsipmpp_options::set_parameter(std::string(name), std::string(value));
     return 0;
 }
 
