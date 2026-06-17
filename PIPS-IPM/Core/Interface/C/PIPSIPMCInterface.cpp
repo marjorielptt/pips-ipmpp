@@ -88,7 +88,15 @@ void pips_solver_destroy(void* solver) {
 PipsStatus pips_solve(void* solver) {
     auto* s = static_cast<PIPSIPMppInterface*>(solver);
     TerminationStatus r = s->run();
-    return static_cast<PipsStatus>(r);
+
+    switch(r) {
+        case TerminationStatus::SUCCESSFUL_TERMINATION:
+            return PIPS_OPTIMAL;
+        case TerminationStatus::STOPPED_AFTER_PRESOLVE:
+            return PIPS_SOLVED_PRESOLVE;
+        default:
+            return static_cast<PipsStatus>(r);
+    }
 }
 
 // Results

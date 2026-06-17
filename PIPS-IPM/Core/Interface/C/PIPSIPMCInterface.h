@@ -13,11 +13,12 @@ typedef int (*PipsFSCALAR)(void* user_data, int id, double* scalar);
 // Status
 // Based on TerminationStatus.cpp
 typedef enum {
-    PIPS_DID_NOT_RUN = 0,
-    PIPS_OPTIMAL     = 1,
-    PIPS_INFEASIBLE  = 2,
-    PIPS_UNBOUNDED   = 3,
-    PIPS_ERROR       = 4,
+    PIPS_DID_NOT_RUN     = 0,
+    PIPS_OPTIMAL         = 1,
+    PIPS_INFEASIBLE      = 2,
+    PIPS_UNBOUNDED       = 3,
+    PIPS_ERROR           = 4,
+    PIPS_SOLVED_PRESOLVE = 5,
 } PipsStatus;
 
 // Node
