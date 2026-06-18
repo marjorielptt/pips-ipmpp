@@ -3,7 +3,7 @@
 C interface for the solver PIPS-IPM++
 
 ## Language wrappers around the C interface
-- Julia: [PIPSIPMpp.jl](https://gitlab.com/votre-compte/PIPSIPMpp.jl)
+- Julia: [PIPSIPMpp.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl.git)
 - Rust ?
 
 ## Run the C interface callbacks test test_c_interface.c
