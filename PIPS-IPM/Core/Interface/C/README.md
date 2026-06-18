@@ -6,10 +6,9 @@ C interface for the solver PIPS-IPM++
 - Julia: [PIPSIPMpp.jl](https://gitlab.com/votre-compte/PIPSIPMpp.jl)
 - Rust ?
 
-## Run the C interface callbacks test
-## test_pips_c_api.c
+## Run the C interface callbacks test test_c_interface.c
  
-Julia mirror of `callbackExample.cpp` using the PIPS-IPM++ C API.
+C mirror of `callbackExample.cpp` using the PIPS-IPM++ C API.
 Defines the same bordered block-diagonal LP and expects objective = 14.0.
  
 ## Prerequisites
