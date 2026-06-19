@@ -116,10 +116,11 @@ int main(int argc, char** argv) {
 #### Compile your file
 
 ```bash
-gcc your_file.c \
+mpicc your_file.c \
     -I/path/to/pips-ipmpp/PIPS-IPM/Core/Interface/C \
     -L/path/to/build/PIPS-IPM/Core/Interface/C \
-    -lPIPSIPMCInterface -lmpi \
+    -lPIPSIPMCInterface \
+    -Wl,-rpath,/path/to/build/PIPS-IPM/Core/Interface/C \
     -o your_program
 ```
 
