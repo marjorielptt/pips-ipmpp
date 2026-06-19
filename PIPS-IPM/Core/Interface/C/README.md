@@ -1,12 +1,6 @@
 # C interface for the PIPS-IPM++ solver
 
 By using this extension, you will be able to call the [PIPS-IPM++ solver](https://gitlab.com/marjorielptt/pips-ipmpp) from your C code.
-
-## Additional interfaces
-Here is a list of PIPS-IPM++ other interfaces based on this C interface :
-- Julia : [PIPSIPMpp.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl.git)
-- Python : not published yet
-- Rust : not published yet
  
 ## Prerequisites
  
@@ -129,6 +123,12 @@ mpicc your_file.c \
 ```
 mpirun -n 2 ./your_program
 ```
+
+## Additional interfaces
+Here is a list of PIPS-IPM++ other interfaces based on this C interface :
+- Julia : [PIPSIPMpp.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl.git)
+- Python : not published yet
+- Rust : not published yet
 
 ## Contribution
 
