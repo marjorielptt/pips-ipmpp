@@ -2,6 +2,10 @@
 
 By using this extension, you will be able to call the [PIPS-IPM++ solver](https://gitlab.com/marjorielptt/pips-ipmpp) from your C code.
  
+## Relationship to pipstools
+
+This wrapper uses the **callback-based interface** — the user provides the block structure directly in memory. This is different from the pipstools pipeline which detects block structure automatically from MPS files.
+
 ## Prerequisites
  
 - Install MPI (OpenMPI or MPICH)
