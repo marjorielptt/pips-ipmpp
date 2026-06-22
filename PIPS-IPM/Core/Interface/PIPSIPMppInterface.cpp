@@ -20,6 +20,8 @@
 #include <limits>
 #include <memory>
 
+using namespace pipsipmpp;
+
 PIPSIPMppInterface::PIPSIPMppInterface(DistributedInputTree* tree, MPI_Comm comm, const std::string& settings)
     : comm(comm), my_rank(PIPS_MPIgetRank(comm)) {
    try {
