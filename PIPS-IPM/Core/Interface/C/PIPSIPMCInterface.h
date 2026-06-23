@@ -96,8 +96,16 @@ int pips_get_equality_values    (void* solver, double** out, int* size);
 int pips_get_inequality_values  (void* solver, double** out, int* size);
 // ----------------------------------------------------------------------
 
-// Default parameters wrapper for the test
+// Solver option setters. Each forwards to the typed C++ options API; use the
+// setter matching how the option was registered (bool / int / double / string).
+//   bool   e.g. PRESOLVE, POSTSOLVE
+//   int    e.g. OUTER_SOLVE, MAX_ITER (see PIPSIPMppOptions)
+//   double e.g. OUTER_BICG_EPSILON and other tolerances
+//   string e.g. SCALER
+// Return 0 on success.
 int pips_set_bool_option  (const char* name, int value);
+int pips_set_int_option   (const char* name, int value);
+int pips_set_double_option(const char* name, double value);
 int pips_set_string_option(const char* name, const char* value);
 
 #ifdef __cplusplus

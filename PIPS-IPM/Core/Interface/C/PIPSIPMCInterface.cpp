@@ -157,14 +157,25 @@ int pips_get_inequality_values(void* solver, double** out, int* size) {
 
 // -------------------------------------------------------------------------------------
 
-// Default parameters wrapper for the tests
+// Solver option setters. Each forwards to the typed C++ options API; use the
+// setter matching how the option was registered (bool / int / double / string).
 int pips_set_bool_option(const char* name, int value) {
-    pipsipmpp_options::set_parameter(std::string(name), (bool)value);
+    pipsipmpp_options::set_bool_parameter(std::string(name), (bool)value);
+    return 0;
+}
+
+int pips_set_int_option(const char* name, int value) {
+    pipsipmpp_options::set_int_parameter(std::string(name), value);
+    return 0;
+}
+
+int pips_set_double_option(const char* name, double value) {
+    pipsipmpp_options::set_double_parameter(std::string(name), value);
     return 0;
 }
 
 int pips_set_string_option(const char* name, const char* value) {
-    pipsipmpp_options::set_parameter(std::string(name), std::string(value));
+    pipsipmpp_options::set_string_parameter(std::string(name), std::string(value));
     return 0;
 }
 
