@@ -894,41 +894,25 @@ int main(int argc, char** argv) {
 
 
         /* ── MVP validation ── */
-        printf("\n═══════════════════════════════════════\n");
-        printf(" PIPS-IPM++ C API — MVP VALIDATION\n");
-        printf("═══════════════════════════════════════\n");
+        int ok = 1;
 
         /* PIPS_DID_NOT_RUN (0) is valid when the problem is solved in presolve */
-        if (status != PIPS_OPTIMAL && status != PIPS_DID_NOT_RUN) {
-            printf(" [FAIL] Unexpected termination status: %d\n", status);
-        } else {
-            printf(" [PASS] Solver terminated successfully (status=%d)\n", status);
-        }
+        if (status != PIPS_OPTIMAL && status != PIPS_DID_NOT_RUN) { ok = 0; }
 
-        if (objective > 1e20) {
-            printf(" [FAIL] Objective value is infinity\n");
-        } else {
-            printf(" [PASS] Objective: %g (expected: 14)\n", objective);
-        }
+        if (objective < 14.0 - 1e-4 || objective > 14.0 + 1e-4) { ok = 0; };
 
-        if (primal_size == 0)    { printf(" [FAIL] Primal solution is empty\n"); }
-        else printf(" [PASS] Primal solution: %d variables\n", primal_size);
+        if (primal_size == 0)    { ok = 0; };
 
-        if (dual_eq_size == 0)   { printf(" [FAIL] Dual equality is empty\n"); }
-        else printf(" [PASS] Dual equality: %d values\n", dual_eq_size);
+        if (dual_eq_size == 0)   { ok = 0; };
 
-        if (dual_ineq_size == 0) { printf(" [FAIL] Dual inequality is empty\n"); }
-        else printf(" [PASS] Dual inequality: %d values\n", dual_ineq_size);
+        if (dual_ineq_size == 0) { ok = 0; };
 
-        if (dual_vb_size == 0)   { printf(" [FAIL] Dual variable bounds is empty\n"); }
-        else printf(" [PASS] Dual variable bounds: %d values\n", dual_vb_size);
+        if (dual_vb_size == 0)   { ok = 0; };
 
-        if (eq_values_size == 0 && ineq_values_size == 0) {
-            printf(" [FAIL] Constraint values are empty\n");
-        } else {
-            printf(" [PASS] Constraint values: eq=%d, ineq=%d\n",
-                   eq_values_size, ineq_values_size);
-        }
+        if (eq_values_size == 0 && ineq_values_size == 0) { ok = 0; };
+        
+        if (ok) printf("\ntest_c_interface.c validated\n");
+        else    printf("\ntest_c_interface.c FAILED\n");
     }
 
     /* ── Step 8: Free memory ──
