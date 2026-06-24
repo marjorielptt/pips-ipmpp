@@ -137,7 +137,7 @@ Here is a list of PIPS-IPM++ other interfaces based on this C interface :
 ## Contribution
 
 This interface is a contribution to the
-[PEREGRINE Hackathon 2026](https://pips2026@zib.de).
+[PEREGRINE Hackathon 2026](https://www.zib.de/other/PIPS-Hackathon/).
 
 **Author:** Marjorie Lapointe  
 **Language:** C/C++  
