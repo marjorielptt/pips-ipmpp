@@ -137,7 +137,7 @@ For advanced users who want to feed PIPS-IPM++ their own matrices directly, `CIn
 ## Contribution
 
 This package is a contribution to the
-[PEREGRINE Hackathon 2026](https://pips2026@zib.de).
+[PEREGRINE Hackathon 2026](https://www.zib.de/other/PIPS-Hackathon/).
 
 **Author :** Marjorie Lapointe         
 **Language :** Julia          
