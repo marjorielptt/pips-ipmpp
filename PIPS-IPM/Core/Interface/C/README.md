@@ -130,7 +130,7 @@ mpirun -n nb_processes ./your_program
 
 ## Additional interfaces
 Here is a list of PIPS-IPM++ other interfaces based on this C interface :
-- Julia : [PIPSIPMpp.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl.git)
+- Julia : [pipsipmpp.jl](https://gitlab.com/marjorielptt/pipsipmpp.jl.git)
 - Python : not published yet
 - Rust : not published yet
 
