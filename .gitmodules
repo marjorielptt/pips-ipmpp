@@ -4,9 +4,6 @@
 [submodule "ThirdPartyLibs/gdx"]
 	path = ThirdPartyLibs/gdx
 	url = https://github.com/GAMS-dev/gdx.git
-[submodule "wrappers/julia"]
-	path = wrappers/julia
-	url = git@gitlab.com:marjorielptt/PIPSIPMpp.jl.git
 [submodule "PIPS-IPM/Core/Interface/Julia"]
 	path = PIPS-IPM/Core/Interface/Julia
-	url = git@gitlab.com:marjorielptt/pipsipmpp.jl
+	url = git@github.com:marjorielptt/pipsipmpp.jl.git
